@@ -1907,6 +1907,100 @@ class LinesTest(unittest.TestCase):
             "before layout, without the PDK's stress from the diffusion's length",
         )
 
+    def test_a_runs_words_follow_its_heading_once(self) -> None:
+        """An extracted run that rests on two of Ledare's estimates, as on
+        gf180mcuD, the nrs and nrd and the diffusion's stress, names both
+        after "after layout" once, joined by "and"."""
+        reports = _reports()
+        for report in reports.spec:
+            report.resting.append(
+                "without Ledare's rough estimate of the diffusion's stress"
+            )
+        for report in reports.postlayout:
+            report.resting.extend(
+                [
+                    "with Ledare's rough estimate of the diffusion's resistance where "
+                    "a source's or a drain's contacts don't span its width, in its "
+                    "transistor, adding at most 28 mΩ a terminal",
+                    "with Ledare's rough estimate of the diffusion's stress, from "
+                    "SKY130's coefficients",
+                ]
+            )
+        line = table.spec_line(
+            reports.spec, reports.postlayout, table.Listed(), layout=True
+        )
+        self.assertEqual(
+            line.resting,
+            "before layout, without Ledare's rough estimate of the diffusion's "
+            "stress; after layout, with Ledare's rough estimate of the diffusion's "
+            "resistance where a source's or a drain's contacts don't span its "
+            "width, in its transistor, adding at most 28 mΩ a terminal and with "
+            "Ledare's rough estimate of the diffusion's stress, from SKY130's "
+            "coefficients",
+        )
+
+    def test_the_spec_line_says_why_the_block_declines_or_scales_the_stress(
+        self,
+    ) -> None:
+        """What the block declines or scales of Ledare's estimate of a
+        finger's stress, which its extracted fingers take, its result says
+        with the block's reason, after the rating's words; one that nothing
+        rests on, or a scale of 1, fails the line, as it fails the spec
+        test."""
+        reports = _reports()
+        for report in reports.postlayout:
+            report.resting.append(
+                "without Ledare's roughly estimated diffusion's stress"
+            )
+            report.stressed.add(
+                estimate="estimated_diffusion_stress",
+                phrase="diffusion's stress",
+                firmness="Ledare's rough estimate",
+                estimated="Ledare's roughly estimated",
+                basis="another PDK's figure",
+                source="SKY130's coefficients",
+                missing="GF's cards set it to 0",
+                fingers=6,
+                declined=True,
+            )
+        listed = table.Listed(estimates={"estimated_diffusion_stress": "why | not"})
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertEqual(line.status, table.OK)
+        self.assertEqual(
+            line.resting,
+            "after layout, without Ledare's roughly estimated diffusion's stress",
+        )
+        self.assertIn(
+            "After layout its 6 extracted fingers are left without Ledare's rough "
+            "estimate of the diffusion's stress, from another PDK's figure, "
+            "SKY130's coefficients, as GF's cards set it to 0. Its BUILD.bazel "
+            "declines it: why | not",
+            line.result,
+        )
+        for report in reports.postlayout:
+            report.stressed[0].declined = False
+            report.stressed[0].own_scale = 0.5
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertIn(
+            "After layout its 6 extracted fingers take the block's own scale, 0.5 "
+            "times the coefficients of Ledare's rough estimate of the diffusion's "
+            "stress, from another PDK's figure, SKY130's coefficients, as GF's "
+            "cards set it to 0. Its BUILD.bazel gives that scale: why | not",
+            line.result,
+        )
+        for report in reports.postlayout:
+            report.stressed[0].own_scale = 1
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("which is Ledare's rough estimate's own scale", line.result)
+        for report in reports.postlayout:
+            report.stressed[0].own_scale = 0
+            report.stressed[0].declined = True
+            report.stressed[0].fingers = 0
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("no extracted finger is of its classes", line.result)
+
     def test_the_spec_line_names_what_the_block_declines_or_overrides(
         self,
     ) -> None:

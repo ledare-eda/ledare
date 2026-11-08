@@ -142,7 +142,9 @@ py_library(
         "//ic/ledare/pdk:estimate_part_py_pb2",
         "//ic/ledare/pdk:estimates",
         "//ic/ledare/pdk:mismatch_estimates",
+        "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/schematic",
+        "//ic/ledare/sim:stress",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -260,6 +262,10 @@ py_test(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        # The estimates that a run on gf180mcuD loads, which the test of a
+        # block's decline and scale of the stress's runs with.
+        "//ic/ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
@@ -404,6 +410,7 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:extracted_marks",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",

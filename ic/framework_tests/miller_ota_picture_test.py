@@ -132,29 +132,28 @@ ASYMMETRIC = {
 # and their digest, which the failure lists to re-pin: on the frames as
 # near as the rules let them, which the routing doesn't fit, then at the
 # least gaps that its constraints need, from scratch, where the proof
-# lacks what it completes. On gf180mcuD, its supplies' and out's wires
-# 0.9 um wide (wire_width) and its rails as tall (rail_width), and out's
-# lane to CC (K) on m4, and the second stage's middle well tap (well_mid):
-# 9, completing 14, two lowerings more since its vias are two cuts each but
-# on the nets that its parameters state keep single cuts: the second cuts'
-# pads of tail's vias need the core's rows further apart (GAPS). 7,
-# completing 14, since every first via1 on its matched devices' metal, and
-# on the tap rails that its routing joins to them, encloses its cuts by
-# 0.12 um (!317): its pads and the rails' arrays of cuts, which fit along
-# them by the figure, ask for more room and more orders. 3, completing 4,
-# before, where without the tap it made 5, completing 5, as with the lane
-# 0.9 um wide on m2 and m3. One of them keeps two pieces of one conductor
-# apart:
-# via.Q+13.well left of wire.K.tail-well (on m4), the via up to the lane
-# from M6's drains' track and K's column, which the lane's m4 feed and its
-# bend at K join (ic/ledare/docs/proposals/framework_feedback.md, "A
-# completion spaces a column from the via at the end of its own hop"). 17
-# while the frames aligned at their tops, the core's gaps growing to the
-# second stage's height step by step. On sky130A 5, completing 1, two
-# lowerings more than while every via was one cut, for the second cuts'
-# pads (GAPS).
+# lacks what it completes. On gf180mcuD, its supplies' and out's wires 0.9
+# um wide (wire_width) and its rails as tall (rail_width), and out's lane
+# to CC (K) on m4, and the second stage's middle well tap (well_mid): 9,
+# completing 10 (14 before its rows had dummies), two lowerings more since
+# its vias are two cuts each but on the nets that its parameters state
+# keep single cuts: the second cuts' pads of tail's vias need the core's
+# rows further apart (GAPS). 7, completing 14, since every first via1 on
+# its matched devices' metal, and on the tap rails that its routing joins
+# to them, encloses its cuts by 0.12 um (!317): its pads and the rails'
+# arrays of cuts, which fit along them by the figure, ask for more room
+# and more orders. 3, completing 4, before, where without the tap it made
+# 5, completing 5, as with the lane 0.9 um wide on m2 and m3. One of them
+# keeps two pieces of one conductor apart: via.Q+13.well left of
+# wire.K.tail-well (on m4), the via up to the lane from M6's drains' track
+# and K's column, which the lane's m4 feed and its bend at K join
+# (ic/ledare/docs/proposals/framework_feedback.md, "A completion spaces a
+# column from the via at the end of its own hop"). 17 while the frames
+# aligned at their tops, the core's gaps growing to the second stage's
+# height step by step. On sky130A 5, completing 1, two lowerings more than
+# while every via was one cut, for the second cuts' pads (GAPS).
 DRAWS = {
-    "gf180mcuD": (9, 14, "6694e15902505a78"),
+    "gf180mcuD": (9, 10, "96f926d2ad631ddb"),
     "sky130A": (5, 1, "d0274ddbdc5612b7"),
 }
 
@@ -169,30 +168,32 @@ DRAWS = {
 # lane's via up from M6's drains' track from K costs none of it, as the
 # via stands 4.15 um left of K; each frame's rows as near as the routing
 # lets them, the frames aligned at their bottom rails; on sky130A the
-# compensation at compensation_gap, 5 um. On gf180mcuD the second cuts'
-# pads stand the core's top rows 1255 and 865 nm apart and its input row
-# 2505 nm from its well tap at G13's relaxed spaces (1205, 835 and 2395 nm
-# at the PDK's least; 685, 730 and 2135 nm while every via was one cut),
-# and the second stage's rows 805 to 1255 nm apart (1025 to 1130 nm at
-# the least; 510 to 965 nm);
+# compensation at compensation_gap, 5 um. On gf180mcuD, its rows with a
+# dummy at each end but the driver's, the core's top rows stand 1255 and
+# 240 nm apart and its input row 2505 nm from its well tap at G13's
+# relaxed spaces, and the second stage's rows 385 to 1255 nm apart; without
+# the dummies the second cuts' pads stood them 1255, 865 and 2505 nm, and
+# 805 to 1255 nm, apart (1205, 835 and 2395 nm, and 1025 to 1130 nm, at
+# the PDK's least; 685, 730 and 2135 nm, and 510 to 965 nm, while every
+# via was one cut);
 # on sky130A, with y's and the inputs' stated, six of its gaps 200 to
 # 680 nm wider than while every via was one cut, and since G22
 # (proposals/pdk_rules.md) four of them 70 nm narrower, as its matched
 # straps stand their mcons and m1 inside their ends.
 GAPS = {
     "gf180mcuD": (
-        (5860, 1580),
-        (1255, 865, 2505, 390, 1345, 255, 1255, 805, 805, 1255, 510, 945, 345, 1200),
+        (5860, 1630),
+        (1255, 240, 2505, 390, 1345, 255, 1255, 385, 385, 1255, 510, 945, 345, 1200),
     ),
     "sky130A": ((5000,), (690, 1115, 330, 140, 2320, 1270, 1535, 300, 860, 1200)),
 }
 
 TECHNIQUES_STATED = {
     "gf180mcuD": [
-        'clear("input"): holds: input\'s brackets, L20C29–103, hold the metal of '
+        'clear("input"): holds: input\'s brackets, L21C29–103, hold the metal of '
         "inn, inp, tail, vdd, x and y only, the rows' devices' terminals and bulks "
         "and their taps' nets",
-        'clear("load"): holds: load\'s brackets, L28C37–95, hold the metal of vss, '
+        'clear("load"): holds: load\'s brackets, L29C37–95, hold the metal of vss, '
         "x and y only, the rows' devices' terminals and bulks and their taps' nets",
         'width(("vdd", "vss"), 900): holds: vdd and vss\'s wires on each layer from '
         "m2 up (m2, m3) 0.9 um wide, with arrays of cuts where they meet at a via",
@@ -219,7 +220,7 @@ TECHNIQUES_STATED = {
 # second stage's top rail (G), which moves W against its image, S, and
 # which the mirror declaration refuses. On gf180mcuD vss's straps W and F
 # face each other across the gap with nothing between them on one line
-# only, the blank line between the load's row and the bottom rails (29),
+# only, the blank line between the load's row and the bottom rails (30),
 # where y's lane (L) has ended: deleting it loses W's order left of F,
 # which the run between the bottom rails' landings, from W's to the second
 # stage's, implies. A swap of out's strap O and vdd's Q (162>170) moves
@@ -228,11 +229,11 @@ TECHNIQUES_STATED = {
 # goes to O's, which Q's left of O implies.
 EDITS = """
 ROUTING_GF180MCUD
-  ROUTING_GF180MCUD: 227 same, 71 symmetry, 1 changed
+  ROUTING_GF180MCUD: 228 same, 70 symmetry, 1 changed
     moves and swaps: 76 same, 6 symmetry, 1 changed
-    symmetry: insert_columns 25-40 45-66 73-78 92-108, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
-    changed: delete_lines 29 (orders lost 1, gained 0), swap_columns 162>170 (orders lost 1, gained 1)
-    tolerated: insert_lines 25: wire.S.L1-substrate left of wire.D.well-ground+2
+    symmetry: insert_columns 25-40 45-66 73-78 92-108, delete_columns 31 53 55 65 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
+    changed: delete_lines 30 (orders lost 1, gained 0), swap_columns 162>170 (orders lost 1, gained 1)
+    tolerated: insert_lines 26: wire.S.L1-substrate left of wire.D.well-ground+2
     tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.well_mid+1
     tolerated: move_column 114>121: load.y.sd.collect.spine below via.B.well_mid+1
     tolerated: move_column 114>122: load.y.sd.collect.spine below via.B.well_mid+1

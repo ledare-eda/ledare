@@ -1,7 +1,8 @@
 """Tests of what a spec check's report says that its netlist rests on
 (`runner.record_resting`): the extraction's estimate of its transistors'
-nrs and nrd, and before layout, on a PDK whose models have the stress of
-the diffusion's length, a schematic's transistors' want of it."""
+nrs and nrd, Ledare's estimate of a finger's stress where the models leave
+it out, and before layout a schematic's transistors' want of the stress,
+the models' or the estimate's."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from typing import cast
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted_marks as marks
+from ic.ledare.pdk import estimate_part_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 from ic.ledare.spec import runner, spec_report_pb2
@@ -32,23 +34,62 @@ def _schematic(pdk: pdk_lib.Pdk, mosfet: bool) -> Block:
     return netlist.build("dut", [inout("a"), ground("b")])
 
 
-def _extracted(schematic: Block, marks: str = "") -> Block:
+def _extracted(schematic: Block, marks: str = "", body: str = "") -> Block:
     """`schematic` as an extracted netlist would be, a module of SPICE text
-    whose schematic it is, after `marks` (extracted_marks.py)."""
+    whose schematic it is, after `marks` (extracted_marks.py), its devices'
+    lines `body`."""
     module = circuit_pb2.Module(
         name="dut_extracted",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=schematic.module.ports,
         external_spice=circuit_pb2.ExternalSpice(
             subckt="dut_extracted",
-            spice=marks + ".subckt dut_extracted a b\n.ends\n",
+            spice=marks + ".subckt dut_extracted a b\n" + body + ".ends\n",
         ),
     )
     package = circuit_pb2.Package(top="dut_extracted", modules=[module])
     return Block(package, schematic=schematic)
 
 
-def _recorded(pdk: pdk_lib.Pdk, dut: Block, extracted: bool) -> list[str]:
+# An estimate of a finger's stress, as `stress_estimates.load` gives it:
+# of the core NMOS alone.
+_STRESS = estimate_part_pb2.EstimatePart(
+    name="estimated_diffusion_stress",
+    phrase="diffusion's stress",
+    firmness=estimate_part_pb2.ROUGH,
+    basis=estimate_part_pb2.OTHER_PDK_FIGURE,
+    source="SKY130's coefficients",
+    missing="the PDK's cards leave it out",
+    stress=estimate_part_pb2.DiffusionStress(
+        classes=[
+            estimate_part_pb2.ClassStress(
+                device_class="core",
+                polarity="nmos",
+                kvth0_v_m=9.8e-9,
+                ku0_m=-2.7e-8,
+                wkvth0_m=2e-7,
+                reference_m=4.4e-7,
+            )
+        ]
+    ),
+)
+
+
+def _finger(pdk: pdk_lib.Pdk, polarity: str = "nmos") -> str:
+    """An extracted finger's line of the core class's MOSFET of `polarity`
+    on gf180mcuD, in metres, its diffusion 0.44 and 1 um long."""
+    cell = getattr(pdk.device_class("core").descriptor, polarity).cell
+    return f"X0 a a b b {cell} w=1e-06 l=2.8e-07 sa=4.4e-07 sb=1e-06\n"
+
+
+def _report(
+    pdk: pdk_lib.Pdk,
+    dut: Block,
+    extracted: bool,
+    stressed: tuple[estimate_part_pb2.EstimatePart, ...] = (),
+    declined: frozenset[str] = frozenset(),
+    overrides: dict[str, float] | None = None,
+) -> spec_report_pb2.SpecReport:
     report = spec_report_pb2.SpecReport(
         pdk=pdk.name,
         netlist=(
@@ -58,8 +99,20 @@ def _recorded(pdk: pdk_lib.Pdk, dut: Block, extracted: bool) -> list[str]:
         ),
     )
     spec = cast(spec_lib.Spec, SimpleNamespace(pdk=pdk, dut=dut))
-    runner.record_resting(spec, report)
-    return list(report.resting)
+    runner.record_resting(spec, report, stressed, declined, overrides or {})
+    runner.record_stressed(spec, report, stressed, declined, overrides or {})
+    return report
+
+
+def _recorded(
+    pdk: pdk_lib.Pdk,
+    dut: Block,
+    extracted: bool,
+    stressed: tuple[estimate_part_pb2.EstimatePart, ...] = (),
+    declined: frozenset[str] = frozenset(),
+    overrides: dict[str, float] | None = None,
+) -> list[str]:
+    return list(_report(pdk, dut, extracted, stressed, declined, overrides).resting)
 
 
 class RestingTest(unittest.TestCase):
@@ -134,6 +187,104 @@ class RestingTest(unittest.TestCase):
                 )
                 self.assertEqual(_recorded(pdk, _schematic(pdk, True), False), words)
                 self.assertEqual(_recorded(pdk, _schematic(pdk, False), False), [])
+
+    def test_a_fingers_stress_by_ledares_estimate(self) -> None:
+        """Of a block with transistors on a PDK whose estimate of a
+        finger's stress the run loads: after layout, the estimate, from its
+        basis, or what the block declines or scales of it; before layout,
+        its want, but where the block declines it; of a block without
+        transistors, none."""
+        pdk = pdk_lib.load("gf180mcuD")
+        schematic = _schematic(pdk, True)
+        dut = _extracted(schematic, body=_finger(pdk))
+        stressed = (_STRESS,)
+        self.assertEqual(
+            _recorded(pdk, dut, True, stressed),
+            [
+                "with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients"
+            ],
+        )
+        self.assertEqual(
+            _recorded(pdk, dut, True, stressed, frozenset({_STRESS.name})),
+            ["without Ledare's roughly estimated diffusion's stress"],
+        )
+        self.assertEqual(
+            _recorded(pdk, dut, True, stressed, overrides={_STRESS.name: 0.5}),
+            [
+                "with the block's own diffusion's stress, 0.5 times the coefficients, "
+                "in place of Ledare's estimate"
+            ],
+        )
+        self.assertEqual(
+            _recorded(pdk, schematic, False, stressed),
+            ["without Ledare's rough estimate of the diffusion's stress"],
+        )
+        self.assertEqual(
+            _recorded(pdk, schematic, False, stressed, frozenset({_STRESS.name})), []
+        )
+        resistor = _schematic(pdk, False)
+        self.assertEqual(_recorded(pdk, _extracted(resistor), True, stressed), [])
+        self.assertEqual(_recorded(pdk, resistor, False, stressed), [])
+        # An extracted netlist none of whose fingers is of the estimate's
+        # classes takes nothing of it.
+        pmos = _extracted(schematic, body=_finger(pdk, "pmos"))
+        self.assertEqual(_recorded(pdk, pmos, True, stressed), [])
+
+    def test_the_report_records_what_the_fingers_take(self) -> None:
+        """After layout the report records each estimate of a finger's
+        stress that the fingers take, with how many it shifts, and what the
+        block declines or scales of it; one that the block declines or
+        scales though no finger is of its classes too, with none, so that
+        the spec test can refuse it; before layout, none."""
+        pdk = pdk_lib.load("gf180mcuD")
+        schematic = _schematic(pdk, True)
+        dut = _extracted(
+            schematic, body=_finger(pdk) + _finger(pdk).replace("X0", "X1")
+        )
+        stressed = (_STRESS,)
+
+        def recorded(
+            dut: Block,
+            extracted: bool = True,
+            declined: frozenset[str] = frozenset(),
+            overrides: dict[str, float] | None = None,
+        ) -> list[tuple[str, int, bool, float]]:
+            report = _report(pdk, dut, extracted, stressed, declined, overrides)
+            return [
+                (c.estimate, c.fingers, c.declined, c.own_scale)
+                for c in report.stressed
+            ]
+
+        name = _STRESS.name
+        self.assertEqual(recorded(dut), [(name, 2, False, 0.0)])
+        self.assertEqual(
+            recorded(dut, declined=frozenset({name})), [(name, 2, True, 0.0)]
+        )
+        self.assertEqual(recorded(dut, overrides={name: 0.5}), [(name, 2, False, 0.5)])
+        (chosen,) = _report(pdk, dut, True, stressed).stressed
+        self.assertEqual(
+            (chosen.phrase, chosen.firmness, chosen.estimated, chosen.source),
+            (
+                "diffusion's stress",
+                "Ledare's rough estimate",
+                "Ledare's roughly estimated",
+                "SKY130's coefficients",
+            ),
+        )
+        self.assertEqual(chosen.missing, "the PDK's cards leave it out")
+        pmos = _extracted(schematic, body=_finger(pdk, "pmos"))
+        self.assertEqual(recorded(pmos), [])
+        self.assertEqual(
+            recorded(pmos, declined=frozenset({name})), [(name, 0, True, 0.0)]
+        )
+        self.assertEqual(
+            _recorded(pdk, pmos, True, stressed, frozenset({name})),
+            ["without Ledare's roughly estimated diffusion's stress"],
+        )
+        self.assertEqual(recorded(schematic, extracted=False), [])
+        self.assertEqual(
+            recorded(schematic, extracted=False, declined=frozenset({name})), []
+        )
 
 
 if __name__ == "__main__":

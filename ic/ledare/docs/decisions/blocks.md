@@ -2295,22 +2295,32 @@ gap, made taller, or the gap closed, or M7's rows moved into the core's
 well (the README's Layout gives what each measured); listing the shortfall
 at minimal (the level would ask for what M7's role doesn't need).
 
-**On sky130A every row of the Miller OTA has a dummy at each end, and on
-gf180mcuD none.** Since each extracted finger has its diffusion's stress,
-which SKY130's models read (proposals/done/diffusion_stress.md), the
-pair's and the mirror's end fingers, 0.27 µm from their diffusion's end,
-moved its mean offset's bound after layout to 1.12 mV, 3.9 % over its
-limit, and its gain at a low output to 53.60 dB, 1.1 % under, at sf, 125
-°C and 0.9 of the supply. A dummy at each row's end, drawn, brings them to
-4.4 % and 1.0 % inside, in 1455 µm² from 1376, 5.7 % more, within 3500
-µm²; two, to 7.0 % and 1.5 %, in 1518 µm². The pair's row ends on `tail`,
-so its dummies' gates are straps up to the well tap above it, `vdd.g↑` in
-sky130A's picture; the other rows end on their bulk. Both groups then meet
-the dummies rule. GF180MCU's models leave the stress out, so nothing that
-the spec measures rewards them there yet; its rows wait for Ledare's
-estimate of its stress, and list the dummies rule. *Rejected:* two dummies
-(one passes, in less area); none on sky130A (the two specs fall short);
-dummies on gf180mcuD now (nothing measures them there).
+**Every row of the Miller OTA has a dummy at each end, on gf180mcuD but
+the driver's (gf180mcuD's decided by the user, 2026-11-08).** Since each
+extracted finger has its diffusion's stress, which SKY130's models read
+(proposals/done/diffusion_stress.md), the pair's and the mirror's end
+fingers, 0.27 µm from their diffusion's end, moved its mean offset's bound
+after layout on sky130A to 1.12 mV, 3.9 % over its limit, and its gain at
+a low output to 53.60 dB, 1.1 % under, at sf, 125 °C and 0.9 of the
+supply. A dummy at each row's end, drawn, brings them to 4.4 % and 1.0 %
+inside, in 1455 µm² from 1376, 5.7 % more, within 3500 µm²; two, to 7.0 %
+and 1.5 %, in 1518 µm². On gf180mcuD, Ledare's estimate of its stress
+(pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough
+estimate, ...") moved its supply current after layout to 564 µA at ff, −40
+°C and 1.1 of the supply, 0.8 % over its 560 µA budget; with a dummy at
+each end of every row but the driver's, drawn, it is 531 µA, 5.2 % inside,
+every test passing after layout, in 2371 µm² from 2207, 7.4 % more. The
+pair's row ends on `tail`, so its dummies' gates go to `vdd`: on sky130A
+straps up to the well tap above it, `vdd.g↑` in its picture, and on
+gf180mcuD, which has no tap row there, accesses to `vdd`'s straps at the
+core's sides, D and V, on a line of the channel above the pair, its
+picture's one edit; the other rows end on their bulk. Both groups then
+meet the dummies rule on both PDKs. *Rejected:* two dummies (one passes,
+in less area; on gf180mcuD the pair's dummies' gates don't fit the
+picture's accesses); none (the specs fall short); the driver's dummies on
+gf180mcuD (tied to `vss` on `m1` round its row's ends, the lowering can't
+prove them apart from `y`'s `m1` run into RZ, and every test passes
+without them).
 
 ## Folded cascode
 
@@ -2412,6 +2422,32 @@ matching MB3 would take about 2.3 µm, extrapolated linearly from 0.9 and
 1.43 µm, the straps beyond the mirror's and the NMOS cascodes' drain
 accesses); listing MP.9 for the three groups instead (they lengthen with
 the spec met at no area).
+
+**On gf180mcuD the folded cascode lists seven figures after layout as
+shortfalls, its gains, its offsets without mismatch and its settling, at
+today's sizes and without the rows' dummies, which makes it unfinished
+(decided by the user, 2026-11-08).** Ledare's estimate of gf180mcuD's
+diffusion's stress (pdks_and_tools.md, "gf180mcuD's diffusion's stress is
+Ledare's rough estimate, ...") puts its gain at 49.60 dB, at the output's
+ends 49.88 and 43.47 dB, against 54.19 dB; its settling at 61.5 and 63.4
+ns, against 50 ns; its offset without mismatch at −2.08 mV, against 1.815
+mV; and its mean offset's bound at 2.12 mV, against 1.65 mV, where without
+the estimate each passed (72.41, 64.72 and 63.90 dB, 37.6 and 41.5 ns,
+−0.28 and 0.87 mV). Measured to answer it, through the block's sweep, with
+each row's end fingers' diffusion lengthened as one or two dummies at each
+end would: the gains 50.31 and 50.69 dB, 48.60 and 48.61 dB, 46.10 and
+47.01 dB, the settling 63.8 and 63.4 ns, 66.0 and 65.7 ns, and the mean
+offset's bound 2.01 and 1.95 mV, all short, and the offset without
+mismatch −1.85 and −1.75 mV, inside its limit with two alone. So its sizes
+and layout stay as they were, and the listing names the measurements (its
+BUILD.bazel, `postlayout`; README.md, Results). They rest on a rough
+estimate, whose extrapolation of SKY130's coefficients to GF's process and
+to long diffusions is uncertain, and which applies the mobility's term
+that ngspice drops from SKY130's own cards (pdks_and_tools.md, the same
+entry). No other block uses it. *Rejected:* dummies at the rows' ends (six
+of the seven stay short); moving a requirement's limits (the use's, which
+the user didn't move); declining or scaling the estimate (the user ruled
+both out).
 
 ## Preamplifier
 

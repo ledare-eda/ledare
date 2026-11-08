@@ -938,17 +938,21 @@ def unsimulated_words(unsimulated):
 # - `fills`: what it fills, the field of `PdkEstimate.fills` that it sets:
 #   `mismatch`, a mismatch that the PDK's models don't draw, which the copy
 #   of the models takes from each instance and the spec checks' planning
-#   deals, so that it and the sweep depend on it; or `signoff`, a check's
-#   figures, which the check's program reads, filling the catalogue
-#   (ic/ledare/pdk/check_estimates.py);
+#   deals, so that it and the sweep depend on it; `stress`, each finger's
+#   stress from the length of its diffusion, which the PDK's models leave
+#   out, which the spec checks give each finger of an extracted netlist
+#   (ic/ledare/sim/stress.py), so that they and the sweep depend on it; or
+#   `signoff`, a check's figures, which the check's program reads, filling
+#   the catalogue (ic/ledare/pdk/check_estimates.py);
 # - `answers`: of a check's figures, the field of the catalogue (`Signoff`)
 #   whose answer it fills, by which `ESTIMATE_READERS` gives it to the
-#   programs that read that field; "" of a mismatch;
+#   programs that read that field; "" of a model's data;
 # - `figures`: the names of its figures, where it has several, each by its
 #   key in its hazard's message, "core: pmos", by which a block's override
 #   gives each; none where it has one, named by the estimate alone, or is a
 #   rule, which states none;
-# - `unit`: the unit of its figures, `% um` of a mismatch's coefficient, ""
+# - `unit`: the unit of its figures, `% um` of a mismatch's coefficient,
+#   "times the coefficients" of a stress's, a block's own scale of them, ""
 #   of a rule's, which a block declines or lists what falls short of but
 #   gives no figure in place of;
 # - `plans`: whether the pool's planning reads it, a column of the
@@ -986,6 +990,20 @@ ESTIMATES = {
     # pool's planning reads. Its one figure is that derating, which a
     # block's own figure replaces, its column then that times the 90 °C
     # one.
+    # GF180MCU's stress from the length of a finger's diffusion, which its
+    # models set to 0: BSIM4's form with SKY130's coefficients of the class
+    # of the same role, against GF's own reference length, as each
+    # extracted finger's gate source and multiplier (proposals/done/
+    # diffusion_stress.md, "gf180mcuD's stress, by Ledare's estimate"). A
+    # block's own figure scales the coefficients.
+    "estimated_diffusion_stress": struct(
+        pdks = ["gf180mcuD"],
+        fills = "stress",
+        answers = "",
+        figures = [],
+        unit = "times the coefficients",
+        plans = False,
+    ),
     "estimated_electromigration_at_125c": struct(
         pdks = ["sky130A"],
         fills = "signoff",
@@ -1215,13 +1233,14 @@ def estimates_planned(pdk):
 def _reads(listed, reads):
     """Whether a reader of `reads` reads `listed`, an entry of `ESTIMATES`.
 
-    `reads` is "mismatch" or the fields of the catalogue that the reader
-    reads, or None for every estimate.
+    `reads` is the kinds of a model's data, "mismatch" and "stress", or
+    the fields of the catalogue that the reader reads, or None for every
+    estimate.
     """
     if reads == None:
         return True
-    if listed.fills == "mismatch":
-        return "mismatch" in reads
+    if listed.fills in ("mismatch", "stress"):
+        return listed.fills in reads
     return listed.answers in reads
 
 def _taken_problem(estimate, processes, estimates, spec, layout):
@@ -1229,8 +1248,10 @@ def _taken_problem(estimate, processes, estimates, spec, layout):
 
     An estimate that `estimates` doesn't name, or that none of `processes`
     has, or of a model's data in a block without a spec, whose Monte Carlo
-    samples would rest on it, or of a check's figures in a block without a
-    layout, as only a layout's checks hold them.
+    samples would rest on it, or of a finger's stress in a block without a
+    spec or a layout, as only an extracted netlist's fingers take it, or of
+    a check's figures in a block without a layout, as only a layout's
+    checks hold them.
     """
     listed = estimates.get(estimate)
     if not listed:
@@ -1239,6 +1260,8 @@ def _taken_problem(estimate, processes, estimates, spec, layout):
         return "is no estimate of %s: it is %s's" % (" or ".join(processes), ", ".join(listed.pdks))
     if listed.fills == "mismatch" and not spec:
         return "is a mismatch, which only a spec's Monte Carlo samples deal, but the block has no spec"
+    if listed.fills == "stress" and not (spec and layout):
+        return "is a finger's stress, which only a spec's simulations after layout give, but the block has no %s" % ("spec" if not spec else "layout")
     if listed.fills == "signoff" and not layout:
         return "is a check's figure, which only a layout's checks hold, but the block has no layout"
     return None
@@ -1459,6 +1482,7 @@ def sweep_estimate_arguments(declined_estimates, estimate_overrides, pdks, estim
         argument.replace("=", "=%s|" % pdk, 1)
         for pdk in pdks
         for argument in estimate_arguments(declined_estimates, estimate_overrides, pdk, "mismatch", estimates = estimates) +
+                        estimate_arguments(declined_estimates, estimate_overrides, pdk, "stress", estimates = estimates) +
                         planned_estimate_arguments(declined_estimates, estimate_overrides, pdk, estimates = estimates)
     ]
 
@@ -1476,8 +1500,9 @@ def estimate_reason_arguments(declined_estimates, estimate_overrides, pdks, read
       declined_estimates: A LedareBlockInfo's `declined_estimates`.
       estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
       pdks: The processes whose reports the test or the table reads.
-      reads: What the test reads: "mismatch", of a spec's, or the fields of
-        the catalogue whose answers its check reads (`ESTIMATE_READERS`);
+      reads: What the test reads: "mismatch" and "stress", of a spec's, or
+        the fields of the catalogue whose answers its check reads
+        (`ESTIMATE_READERS`);
         None, of the sign-off table, every estimate.
       estimates: `ESTIMATES`, which a test of this replaces with its own.
 

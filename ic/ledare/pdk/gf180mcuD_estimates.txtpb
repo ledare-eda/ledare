@@ -10,7 +10,7 @@
 # program names to load (estimates.py), so that an edit of one reruns its
 # readers alone, and an edit that changes none, as a comment's, its compile
 # alone. The estimates' names, and the PDKs that have each, are `ESTIMATES`
-# in ic/ledare/listing.bzl. The first is a model's data; the others are a
+# in ic/ledare/listing.bzl. The first two are a model's data; the others are a
 # check's figures, each of a figure that the descriptor answers unchecked,
 # with that answer's reason as what it publishes of it
 # (proposals/done/estimates.md, decision 9).
@@ -78,6 +78,195 @@ estimates {
     area: [ "r_l", "r_w" ]
     parallel: "par"
     coefficient_percent_um: 3.47
+  }
+}
+
+# Each finger's stress from the length of its diffusion, which GF's cards
+# set to 0: BSIM4's stress form with SKY130's coefficients of the class of
+# the same role (decisions/pdks_and_tools.md, "An estimate from another
+# PDK's figures for a device class ..."), against the reference length that
+# GF's own cards state, which it assumes the geometry that GF characterised
+# its devices at, so that a finger drawn as the cards state moves by
+# nothing: with their coefficients at 0, nothing in the cards depends on it
+# (proposals/done/diffusion_stress.md, "gf180mcuD's stress, by Ledare's
+# estimate"). The spec checks give each finger of an extracted netlist its
+# shift, a source in series with its gate and its instance multiplier
+# (ic/ledare/sim/stress.py); a block's own figure scales the coefficients.
+estimates {
+  name: "estimated_diffusion_stress"
+  phrase: "diffusion's stress"
+  missing: "GF's cards set BSIM4's stress coefficients, KU0, KVTH0 and KVSAT, "
+           "to 0, without a stated reason, so that a finger's SA and SB move "
+           "nothing"
+  basis: OTHER_PDK_FIGURE
+  firmness: ROUGH
+  source: "SKY130's coefficients"
+  citations: "sky130A/libs.ref/sky130_fd_pr/spice/"
+             "sky130_fd_pr__nfet_01v8__tt.pm3.spice, lines 288 to 307: saref "
+             "3.0e-6 in this bin, kvth0 9.8e-9, wkvth0 2.0e-7, ku0 -2.7e-8, wku0 "
+             "0.0, kvsat 0.2"
+  citations: "sky130A/libs.tech/ngspice/parameters/lod.spice, lines 14 to 18 "
+             "(pfet_01v8) and 27 to 42 (nfet_g5v0d10v5, pfet_g5v0d10v5)"
+  citations: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice: saref=4.4e-007 in "
+             "every card of nfet_03v3 and pfet_03v3 (first at line 887), "
+             "1e-006 in nfet_06v0's (line 37294), and none in pfet_06v0's, "
+             "whose default is 1e-6 (ngspice's b4v5set.c, line 1603)"
+  derivation: "per finger, OD = 1/(SA + L/2) + 1/(SB + L/2) against OD_ref = "
+              "2/(SAREF + L/2), SAREF GF's: Vth0 moves by KVTH0 / (1 + WKVTH0 / "
+              "W) (OD - OD_ref), raising an NMOS finger's |Vth| and lowering a "
+              "PMOS finger's, and the mobility by (1 + rho) / (1 + rho_ref), rho "
+              "= KU0 / (1 + WKU0 / W) OD, as BSIM4 does (b4v5temp.c); KVSAT's "
+              "own factor left out"
+  spread: "SKY130's coefficients of its other classes span 7.9e-9 to 3.5e-8 V m "
+          "of KVTH0 and -4.5e-8 to 7.0e-8 m of KU0; none is of GF's process, "
+          "whose cards give none"
+  # The basis: SKY130's figures, its core NMOS's in its cards, the others'
+  # in lod.spice, which its cards add.
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__nfet_01v8__tt.pm3.spice"
+    cell: "sky130_fd_pr__nfet_01v8__model.0"
+    parameter: "kvth0"
+    value: "9.8e-9"
+  }
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__nfet_01v8__tt.pm3.spice"
+    cell: "sky130_fd_pr__nfet_01v8__model.0"
+    parameter: "ku0"
+    value: "-2.7e-8"
+  }
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__nfet_01v8__tt.pm3.spice"
+    cell: "sky130_fd_pr__nfet_01v8__model.0"
+    parameter: "wkvth0"
+    value: "2.0e-7"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__kvth0_diff"
+    value: "3.29e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__ku0_diff"
+    value: "4.5e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__wkvth0_diff"
+    value: ".20e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__wku0_diff"
+    value: ".25e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__kvth0_diff"
+    value: "11.0e-9"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__ku0_diff"
+    value: "-4.5e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__wkvth0_diff"
+    value: ".65e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__wku0_diff"
+    value: ".2e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_g5v0d10v5__kvth0_diff"
+    value: "3.5e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_g5v0d10v5__ku0_diff"
+    value: "7.0e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_g5v0d10v5__wkvth0_diff"
+    value: ".65e-6"
+  }
+  # The same PDK's figures that the choice weighed: GF's reference lengths,
+  # and its coefficients of 0.
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_03v3.0"
+    parameter: "saref"
+    value: "4.4e-007"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "pfet_03v3.0"
+    parameter: "saref"
+    value: "4.4e-007"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_06v0.0"
+    parameter: "saref"
+    value: "1e-006"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_03v3.0"
+    parameter: "kvth0"
+    value: "0"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_03v3.0"
+    parameter: "ku0"
+    value: "0"
+  }
+  stress {
+    classes {
+      device_class: "core"
+      polarity: "nmos"
+      kvth0_v_m: 9.8e-9
+      ku0_m: -2.7e-8
+      wkvth0_m: 2.0e-7
+      wku0_m: 0
+      reference_m: 4.4e-7
+    }
+    classes {
+      device_class: "core"
+      polarity: "pmos"
+      kvth0_v_m: 3.29e-8
+      ku0_m: 4.5e-8
+      wkvth0_m: 2.0e-7
+      wku0_m: 2.5e-7
+      reference_m: 4.4e-7
+    }
+    classes {
+      device_class: "thick_oxide"
+      polarity: "nmos"
+      kvth0_v_m: 1.1e-8
+      ku0_m: -4.5e-8
+      wkvth0_m: 6.5e-7
+      wku0_m: 2.0e-7
+      reference_m: 1e-6
+    }
+    classes {
+      device_class: "thick_oxide"
+      polarity: "pmos"
+      kvth0_v_m: 3.5e-8
+      ku0_m: 7.0e-8
+      wkvth0_m: 6.5e-7
+      wku0_m: 0
+      reference_m: 1e-6
+    }
   }
 }
 

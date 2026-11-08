@@ -89,6 +89,7 @@ the planning and the report fail, without simulating.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import functools
 import importlib
 import os
@@ -120,10 +121,11 @@ from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parallel import map_conditions
-from ic.ledare.pdk import estimate_part_pb2, mismatch_estimates
+from ic.ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
 from ic.ledare.pdk import estimates as estimates_lib
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
+from ic.ledare.sim import stress
 from ic.ledare.spec import measurement_pb2, preparation_pb2, spec_report_pb2
 from ic.ledare.spec import preparation as preparation_lib
 from ic.ledare.spec import spec as spec_lib
@@ -357,18 +359,91 @@ def _has_mosfets(block: Block) -> bool:
     )
 
 
-def record_resting(spec: spec_lib.Spec, report: spec_report_pb2.SpecReport) -> None:
+def with_stress(
+    dut: Block,
+    pdk: pdk_lib.Pdk,
+    stressed: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> Block:
+    """`dut`, of an extracted netlist, with each of its fingers shifted by
+    `stressed`, Ledare's estimates of a finger's stress that the PDK's
+    models leave out (`stress_estimates.load(pdk)`), but those that
+    `declined` names, each scaled by the block's own figure where
+    `overrides` gives one (ic/ledare/sim/stress.py); a schematic as it is,
+    as its fingers have no SA and SB, as on a PDK whose models have the
+    stress (decisions/netlists_and_simulation.md, "A schematic's netlist
+    gives its MOSFETs no sa or sb, ..."). Its places and units, which
+    `with_places` gave it, are of the extraction as it was, whose devices
+    are the drawn fingers by their nets: a shifted finger's gate is a
+    source's node, and keeps its name."""
+    module = dut.module
+    if not module.HasField("external_spice"):
+        return dut
+    spice = module.external_spice.spice
+    for estimate in stressed:
+        if estimate.name in declined:
+            continue
+        spice = stress.stressed(
+            module.name,
+            spice,
+            stress_estimates.cells(pdk, {estimate.name: estimate.stress}),
+            pdk.descriptor.simulation.length_unit_m,
+            overrides.get(estimate.name, 1.0),
+        )
+    if spice == module.external_spice.spice:
+        return dut
+    package = circuit_pb2.Package()
+    package.CopyFrom(dut.package)
+    (found,) = [m for m in package.modules if m.name == module.name]
+    found.external_spice.spice = spice
+    return dataclasses.replace(dut, package=package)
+
+
+def stress_words(
+    estimate: estimate_part_pb2.EstimatePart,
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> str:
+    """The words of an extracted netlist's fingers shifted by `estimate`,
+    or not where `declined` names it, or by the block's own scale of its
+    coefficients where `overrides` gives one, as a mismatch's are."""
+    if estimate.name in declined:
+        return f"without {estimates_lib.ESTIMATED[estimate.firmness]} {estimate.phrase}"
+    if estimate.name in overrides:
+        return (
+            f"with the block's own {estimate.phrase}, {overrides[estimate.name]:g} "
+            "times the coefficients, in place of Ledare's estimate"
+        )
+    return (
+        f"with {estimates_lib.FIRMNESS[estimate.firmness]} of the {estimate.phrase}, "
+        f"from {estimate.source}"
+    )
+
+
+def record_resting(
+    spec: spec_lib.Spec,
+    report: spec_report_pb2.SpecReport,
+    stressed: Sequence[estimate_part_pb2.EstimatePart] = (),
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> None:
     """Records in `report` what its netlist rests on that the PDK doesn't
     publish, or leaves out of what its models read (`SpecReport.resting`):
     of an extracted netlist, Ledare's estimate of its transistors' nrs and
     nrd where it gives other squares than the wide-contact reading alone,
     with how many and the most that it adds to a terminal, as the
     extraction counts them (`extracted_marks.estimated_squares`), none
-    where none does; of a
-    schematic's with transistors on a PDK whose models have the stress of
-    the diffusion's length, its want of it. Each shard of a check records
-    it alike."""
+    where none does, and each of `stressed`, Ledare's estimates of a
+    finger's stress that the models leave out, that its fingers take or
+    that the block declines or scales (`stress_uses`), in the words of
+    that (`stress_words`); of a
+    schematic's with transistors, the stress of the diffusion's length on a
+    PDK whose models have it, or each of `stressed` that the block doesn't
+    decline, as a schematic's fingers have no SA and SB. Each shard of a
+    check records it alike."""
     del report.resting[:]
+    mosfets = _has_mosfets(spec.dut)
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
         module = spec.dut.module
         counted = (
@@ -378,8 +453,94 @@ def record_resting(spec: spec_lib.Spec, report: spec_report_pb2.SpecReport) -> N
         )
         if counted is not None and counted.estimated:
             report.resting.append(estimated_squares(counted))
-    elif _has_mosfets(spec.dut) and spec.pdk.descriptor.simulation.diffusion_stress:
-        report.resting.append(WITHOUT_STRESS)
+        report.resting.extend(
+            stress_words(e, declined, overrides)
+            for e, _ in stress_uses(spec, stressed, declined, overrides)
+        )
+    elif mosfets:
+        if spec.pdk.descriptor.simulation.diffusion_stress:
+            report.resting.append(WITHOUT_STRESS)
+        report.resting.extend(
+            f"without {estimates_lib.FIRMNESS[e.firmness]} of the {e.phrase}"
+            for e in stressed
+            if e.name not in declined
+        )
+
+
+def stress_uses(
+    spec: spec_lib.Spec,
+    stressed: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> list[tuple[estimate_part_pb2.EstimatePart, int]]:
+    """Of an extracted netlist, each of `stressed` with how many of its
+    fingers it shifts, or would, where the block declines it
+    (`stress.fingers`): each that shifts one, and each that the block
+    declines or scales though none is of its classes; none of a
+    schematic's, whose fingers have no SA and SB."""
+    module = spec.dut.module
+    if not module.HasField("external_spice") or not stressed:
+        return []
+    found = []
+    for estimate in stressed:
+        count = stress.fingers(
+            module.name,
+            module.external_spice.spice,
+            stress_estimates.cells(spec.pdk, {estimate.name: estimate.stress}),
+            spec.pdk.descriptor.simulation.length_unit_m,
+        )
+        if count or estimate.name in declined or estimate.name in overrides:
+            found.append((estimate, count))
+    return found
+
+
+def record_stressed(
+    spec: spec_lib.Spec,
+    report: spec_report_pb2.SpecReport,
+    stressed: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> None:
+    """Records in `report` each of `stressed`, Ledare's estimates of a
+    finger's stress that the models leave out, that its extracted
+    netlist's fingers take, or that the block declines or scales though
+    none is of its classes, with how many it shifts and what the block
+    takes of it (`SpecReport.stressed`), so that the spec test can refuse
+    a choice that nothing rests on, or a scale that is the estimate's own,
+    and the tests and tables say each choice's reason. Each shard of a
+    check records it alike."""
+    del report.stressed[:]
+    for estimate, count in sorted(
+        stress_uses(spec, stressed, declined, overrides), key=lambda u: u[0].name
+    ):
+        report.stressed.add(
+            estimate=estimate.name,
+            phrase=estimate.phrase,
+            firmness=estimates_lib.FIRMNESS[estimate.firmness],
+            estimated=estimates_lib.ESTIMATED[estimate.firmness],
+            basis=estimates_lib.BASIS[estimate.basis],
+            source=estimate.source,
+            missing=estimate.missing,
+            fingers=count,
+            declined=estimate.name in declined,
+            own_scale=overrides.get(estimate.name, 0.0),
+        )
+
+
+def mismatch_choices(
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str],
+    overrides: Mapping[str, float],
+) -> tuple[frozenset[str], dict[str, float]]:
+    """Of what a block declines and overrides of Ledare's estimates, those
+    of `estimated`, the estimates of a mismatch that a Monte Carlo sample
+    deals (`estimates.dealt`): a run validates them all against every
+    estimate that it loaded (`estimates.taken`), and deals these."""
+    names = {estimate.name for estimate in estimated}
+    return (
+        frozenset(name for name in declined if name in names),
+        {name: value for name, value in overrides.items() if name in names},
+    )
 
 
 def record_chosen(
@@ -451,7 +612,10 @@ class SpecRun:
     deal `estimated`, Ledare's estimates of a mismatch that the PDK's
     models don't draw, but those that the block declines (`declined`), by
     the block's own figure where it gives one (`overrides`, in % um), which
-    its report names (`record_chosen`)."""
+    its report names (`record_chosen`); and its report names `stressed`,
+    Ledare's estimates of a finger's stress that the models leave out, which
+    the caller gives the spec's extracted block (`with_stress`), likewise
+    (`record_resting`)."""
 
     def __init__(
         self,
@@ -462,6 +626,7 @@ class SpecRun:
         tests: Sequence[str] = (),
         *,
         estimated: Sequence[estimate_part_pb2.EstimatePart],
+        stressed: Sequence[estimate_part_pb2.EstimatePart],
         declined: Collection[str] = (),
         overrides: Mapping[str, float] = {},
     ) -> None:
@@ -470,7 +635,8 @@ class SpecRun:
         record_supply_cap(
             spec, report, [name for name in self.tests() if not tests or name in tests]
         )
-        record_resting(spec, report)
+        record_resting(spec, report, stressed, declined, overrides)
+        record_stressed(spec, report, stressed, declined, overrides)
         self.estimated = tuple(estimated)
         self.declined = frozenset(declined)
         self.overrides = dict(overrides)
@@ -479,7 +645,9 @@ class SpecRun:
         self.catalog = preparation_lib.Catalog(
             spec,
             tests,
-            estimated=estimates_lib.dealt(spec.pdk, estimated, declined, overrides),
+            estimated=estimates_lib.dealt(
+                spec.pdk, estimated, *mismatch_choices(estimated, declined, overrides)
+            ),
         )
         self.prepared = prepared
         self.results = results or preparation_lib.Results()
@@ -768,6 +936,7 @@ def run_spec(
     requirements: Message | None = None,
     *,
     estimated: Sequence[estimate_part_pb2.EstimatePart],
+    stressed: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
 ) -> spec_report_pb2.SpecReport:
@@ -782,7 +951,9 @@ def run_spec(
     the block's checks do (`SpecRun`): `mismatch_estimates.load(pdk)`,
     which a caller gives, so that none leaves them out unsaid; but none of
     those that `declined` names, and by the block's own figure where
-    `overrides` gives one."""
+    `overrides` gives one. An extracted `dut`'s fingers take `stressed`
+    likewise, Ledare's estimates of a finger's stress that the models leave
+    out, `stress_estimates.load(pdk)` (`with_stress`)."""
     cell = None
     package = dut.package
     if layout is not None:
@@ -790,7 +961,13 @@ def run_spec(
         package = layout.schematic(parameters, pdk).package
     run = SpecRun(
         spec_class(
-            with_places(dut, cell, package, pdk, estimated=estimated),
+            with_stress(
+                with_places(dut, cell, package, pdk, estimated=estimated),
+                pdk,
+                stressed,
+                declined,
+                overrides,
+            ),
             pdk,
             parameters,
             layout_size(cell),
@@ -799,6 +976,7 @@ def run_spec(
         report,
         tests=tests,
         estimated=estimated,
+        stressed=stressed,
         declined=declined,
         overrides=overrides,
     )
@@ -934,6 +1112,7 @@ def main(argv: Sequence[str]) -> int:
 
     pdk = pdk_lib.load(args.pdk)
     estimated = mismatch_estimates.load(pdk)
+    stressed = stress_estimates.load(pdk)
     declined = frozenset(args.declined_estimate)
     overrides: dict[str, float] = {}
     for argument in args.estimate_override:
@@ -944,7 +1123,7 @@ def main(argv: Sequence[str]) -> int:
             )
         overrides[name] = float(value)
     try:
-        estimates_lib.taken(estimated, declined, overrides)
+        estimates_lib.taken([*estimated, *stressed], declined, overrides)
     except ValueError as error:
         print(f"{args.block} on {pdk.name}: {error}", file=sys.stderr)
         return 1
@@ -997,7 +1176,13 @@ def main(argv: Sequence[str]) -> int:
         input_file(args.requirements_file) if args.requirements_file else None,
         f"{args.block} on {pdk.name}",
     )
-    dut = with_places(dut, cell, schematic.package, pdk, estimated=estimated)
+    dut = with_stress(
+        with_places(dut, cell, schematic.package, pdk, estimated=estimated),
+        pdk,
+        stressed,
+        declined,
+        overrides,
+    )
     instance = spec_class(
         dut,
         pdk,
@@ -1025,7 +1210,9 @@ def main(argv: Sequence[str]) -> int:
         catalog = preparation_lib.Catalog(
             instance,
             tests,
-            estimated=estimates_lib.dealt(pdk, estimated, declined, overrides),
+            estimated=estimates_lib.dealt(
+                pdk, estimated, *mismatch_choices(estimated, declined, overrides)
+            ),
         )
         previous = (
             preparation_pb2.Preparation.FromString(
@@ -1066,6 +1253,7 @@ def main(argv: Sequence[str]) -> int:
         results(prepared),
         tests,
         estimated=estimated,
+        stressed=stressed,
         declined=declined,
         overrides=overrides,
     )

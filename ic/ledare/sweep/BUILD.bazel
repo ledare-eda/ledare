@@ -81,6 +81,7 @@ py_library(
         "//ic/ledare/pdk:estimate_part_py_pb2",
         "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:mismatch_estimates",
+        "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/pdk:pool_estimates_listed",
         # The PDKs' sign-off files, whose `matching` the matching report
         # holds a variant's groups to, and whose answers the sign-off
@@ -161,10 +162,11 @@ py_test(
         "//tools/python:protobuf",
     ] + [
         # The sweeps' variants deal the estimates of a mismatch of each PDK,
-        # and their checks hold those of a check's figures.
+        # their extracted fingers take those of a finger's stress, and their
+        # checks hold those of a check's figures.
         "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
         for pdk in PDKS
-        for fills in ("mismatch", "signoff")
+        for fills in ("mismatch", "stress", "signoff")
         for estimate in estimates_of(pdk, fills)
     ],
 )

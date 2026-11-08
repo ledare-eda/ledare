@@ -93,7 +93,9 @@ from ic.ledare.pdk import (
     estimate_part_pb2,
     estimated_figure_pb2,
     mismatch_estimates,
+    stress_estimates,
 )
+from ic.ledare.pdk import estimates as estimates_lib
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.electromigration_estimates_listing import (
     ESTIMATES as ELECTROMIGRATION_ESTIMATES,
@@ -104,7 +106,11 @@ from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, preparation, runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.reading import describe_chosen, describe_supply_cap
+from ic.ledare.spec.reading import (
+    describe_chosen,
+    describe_stressed,
+    describe_supply_cap,
+)
 from ic.ledare.sweep import sweep_pb2
 
 
@@ -298,12 +304,14 @@ def taken(
     estimated: Sequence[estimate_part_pb2.EstimatePart],
 ) -> tuple[frozenset[str], dict[str, float]]:
     """What the variants of `sweep` take of `estimated`, Ledare's estimates
-    of a mismatch on its PDK: those that they decline, and their own
-    figures in place of others', by name: the block's BUILD.bazel's, but of
-    an estimate that the sweep's file declines or overrides, the sweep's
-    (decision 2 of proposals/done/estimates.md). Raises SweepError for one in
-    the sweep's file that isn't of `estimated`, that it both declines and
-    overrides, or whose figure isn't above 0 or is the estimate's own."""
+    on its PDK that its runs deal, of a mismatch and of a finger's stress:
+    those that they decline, and their own figures in place of others', by
+    name: the block's BUILD.bazel's, but of an estimate that the sweep's
+    file declines or overrides, the sweep's (decision 2 of
+    proposals/done/estimates.md). Raises SweepError for one in the sweep's
+    file that isn't of `estimated`, that it both declines and overrides, or
+    whose figure isn't above 0 or is the estimate's own
+    (`estimates.own_figure`)."""
     names = {estimate.name: estimate for estimate in estimated}
     own = set(sweep.declined_estimates) | set(sweep.estimate_overrides)
     unknown = sorted(own - set(names))
@@ -319,10 +327,10 @@ def taken(
             f"the sweep's file both declines and overrides {', '.join(both)}"
         )
     for name, value in sorted(sweep.estimate_overrides.items()):
-        if not value > 0 or value == names[name].mismatch.coefficient_percent_um:
+        if not value > 0 or value == estimates_lib.own_figure(names[name]):
             raise SweepError(
-                f"the sweep's file gives {value:g} % µm for {name}, which is "
-                "not above 0, or is the estimate's own figure"
+                f"the sweep's file gives {value:g} for {name}, in its unit, "
+                "which is not above 0, or is the estimate's own figure"
             )
     overrides = {
         name: value
@@ -518,7 +526,10 @@ def _check_variant(
     # that the block or the sweep's file declines, by their own figures
     # where either gives one.
     estimated = mismatch_estimates.load(pdk)
-    declined, overrides = taken(block, sweep, estimated)
+    # And of a finger's stress that they leave out, which the variants'
+    # extracted fingers take, as the block's checks' do.
+    stressed = stress_estimates.load(pdk)
+    declined, overrides = taken(block, sweep, [*estimated, *stressed])
     # The limits that the pool's checks hold, as the block's do.
     filled = limits(block, pdk)
     generator = _generator(block)
@@ -562,6 +573,7 @@ def _check_variant(
         layout,
         requirements,
         estimated=estimated,
+        stressed=stressed,
         declined=declined,
         overrides=overrides,
     )
@@ -655,6 +667,7 @@ def _check_variant(
             layout,
             requirements,
             estimated=estimated,
+            stressed=stressed,
             declined=declined,
             overrides=overrides,
         )
@@ -976,7 +989,12 @@ def run(
             )
     # What the sweep's file takes of Ledare's estimates, which every variant
     # takes: a wrong one is the sweep's error, not each variant's.
-    taken(block, sweep, mismatch_estimates.load(pdk_lib.load(sweep.pdk)))
+    swept_pdk = pdk_lib.load(sweep.pdk)
+    taken(
+        block,
+        sweep,
+        [*mismatch_estimates.load(swept_pdk), *stress_estimates.load(swept_pdk)],
+    )
     # Every variant reads the same requirements: a broken file is the
     # sweep's error, not each variant's.
     requirements_lib.read(
@@ -1350,8 +1368,9 @@ def table(
         if (found := describe_supply_cap(spec_report)) is not None
     )
     # The mismatches of Ledare's choosing that the variants' Monte Carlo
-    # tests rest on, as their records name them, a sentence each, once,
-    # with whose call each decline or override is, the block's or the
+    # tests rest on, and the estimates of a finger's stress that their
+    # extracted fingers take, as their records name them, a sentence each,
+    # once, with whose call each decline or override is, the block's or the
     # sweep's file's.
     swept = [*report.declined_estimates, *report.estimate_overrides]
     chosen = dict.fromkeys(
@@ -1359,6 +1378,10 @@ def table(
         for variant in report.variants
         for spec_report in (variant.schematic, variant.extracted)
         for sentence in describe_chosen(spec_report, swept=swept)
+    ) | dict.fromkeys(
+        sentence
+        for variant in report.variants
+        for sentence in describe_stressed(variant.extracted, swept=swept, counted=False)
     )
     estimated = estimated_columns(report)
     instances = (

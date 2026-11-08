@@ -74,6 +74,11 @@ def block_arguments(info, pdk):
         info.estimate_overrides,
         pdk,
         "mismatch",
+    ) + estimate_arguments(
+        info.declined_estimates,
+        info.estimate_overrides,
+        pdk,
+        "stress",
     )
 
 def spec_cells(label, info, pdk, layout):

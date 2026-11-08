@@ -93,5 +93,109 @@ class ChosenTest(unittest.TestCase):
         )
 
 
+def _stressed(
+    fingers: int, declined: bool = False, own_scale: float = 0.0
+) -> spec_report_pb2.SpecReport:
+    """A report after layout on gf180mcuD whose `fingers` extracted fingers
+    take Ledare's estimate of a finger's stress, as `runner.record_stressed`
+    records it, declined or scaled."""
+    report = spec_report_pb2.SpecReport(
+        pdk="gf180mcuD", netlist=spec_report_pb2.SpecReport.EXTRACTED
+    )
+    report.stressed.add(
+        estimate="estimated_diffusion_stress",
+        phrase="diffusion's stress",
+        firmness="Ledare's rough estimate",
+        estimated="Ledare's roughly estimated",
+        basis="another PDK's figure",
+        source="SKY130's coefficients",
+        missing="GF's cards set it to 0",
+        fingers=fingers,
+        declined=declined,
+        own_scale=own_scale,
+    )
+    return report
+
+
+class StressedTest(unittest.TestCase):
+    """What the spec test says and refuses of an estimate of a finger's
+    stress that the block declines or scales (`reading.describe_stressed`,
+    `reading.estimate_problems`)."""
+
+    def test_says_what_the_fingers_take_with_the_reason(self) -> None:
+        reasons = {"estimated_diffusion_stress": "why"}
+        self.assertEqual(
+            reading.describe_stressed(_stressed(6), reasons),
+            [
+                "On gf180mcuD, after layout, 6 extracted fingers take Ledare's "
+                "rough estimate of the diffusion's stress (another PDK's figure: "
+                "SKY130's coefficients), as GF's cards set it to 0."
+            ],
+        )
+        self.assertEqual(
+            reading.describe_stressed(_stressed(6, declined=True), reasons),
+            [
+                "On gf180mcuD, after layout, 6 extracted fingers are left without "
+                "Ledare's roughly estimated diffusion's stress (another PDK's "
+                "figure: SKY130's coefficients). Its BUILD.bazel declines it: why."
+            ],
+        )
+        self.assertEqual(
+            reading.describe_stressed(_stressed(1, own_scale=0.5), reasons),
+            [
+                "On gf180mcuD, after layout, 1 extracted finger takes the block's "
+                "own diffusion's stress, 0.5 times the coefficients of Ledare's "
+                "rough estimate (another PDK's figure: SKY130's coefficients). Its "
+                "BUILD.bazel gives that scale: why."
+            ],
+        )
+        self.assertEqual(
+            reading.describe_stressed(
+                _stressed(6, own_scale=0.5),
+                swept=["estimated_diffusion_stress"],
+                counted=False,
+            ),
+            [
+                "On gf180mcuD, after layout, its extracted fingers take the "
+                "sweep's own diffusion's stress, 0.5 times the coefficients of "
+                "Ledare's rough estimate (another PDK's figure: SKY130's "
+                "coefficients). The sweep's file gives that scale."
+            ],
+        )
+        for report in (_stressed(6), _stressed(6, True), _stressed(6, own_scale=0.5)):
+            self.assertEqual(reading.estimate_problems(report), [])
+
+    def test_refuses_one_that_nothing_rests_on_or_its_own_scale(self) -> None:
+        """A decline or a scale of an estimate that no extracted finger is
+        of its classes takes is refused, as a mismatch's is, and so is a
+        scale of 1, the estimate's own."""
+        self.assertEqual(
+            reading.estimate_problems(_stressed(0, declined=True)),
+            [
+                "declined_estimates lists estimated_diffusion_stress, but nothing "
+                "in the block rests on it on gf180mcuD: no extracted finger is of "
+                "its classes; remove it"
+            ],
+        )
+        (sentence,) = reading.describe_stressed(
+            _stressed(0, declined=True), {"estimated_diffusion_stress": "why"}
+        )
+        self.assertEqual(
+            sentence,
+            "On gf180mcuD, nothing rests on Ledare's roughly estimated diffusion's "
+            "stress, which its BUILD.bazel declines: no extracted finger is of its "
+            "classes. Its BUILD.bazel declines it: why.",
+        )
+        self.assertEqual(
+            reading.estimate_problems(_stressed(4, own_scale=1)),
+            [
+                "estimate_overrides gives 1 times the coefficients for "
+                "estimated_diffusion_stress on gf180mcuD, which is Ledare's rough "
+                "estimate's own scale; remove it"
+            ],
+        )
+        self.assertEqual(len(reading.estimate_problems(_stressed(0, own_scale=1))), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

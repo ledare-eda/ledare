@@ -70,6 +70,24 @@ py_library(
     srcs = ["mismatch.py"],
 )
 
+# Ledare's estimate of each finger's stress from the length of its
+# diffusion, for a PDK whose models leave it out (stress.py).
+py_library(
+    name = "stress",
+    srcs = ["stress.py"],
+    deps = [":gradient"],
+)
+
+py_test(
+    name = "stress_test",
+    size = "small",
+    srcs = ["stress_test.py"],
+    deps = [
+        ":gradient",
+        ":stress",
+    ],
+)
+
 py_test(
     name = "mismatch_test",
     size = "small",

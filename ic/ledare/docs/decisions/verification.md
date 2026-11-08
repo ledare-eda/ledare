@@ -1755,12 +1755,14 @@ diffusion's length: nfet_01v8's `kvth0` 9.8e-9, `ku0` −2.7e-8 and `kvsat`
 `lod.spice`, and their subcircuits pass `sa`, `sb` and `sd`, 0 by default,
 which turns the model off. GF180MCU's 198 BSIM4 cards set `ku0`, `kvth0`
 and `kvsat` to 0, or, two of them, leave them at BSIM4's default of 0, so
-the same lengths move none of its figures. Magic extracts each finger as a
-device of its own, with no `nf` ("An extracted netlist says where each
-transistor is"), so each gets its own sa and sb, BSIM4's form for one
-finger (b4temp.c takes the stress where sa and sb are above 0), and no
-`sd`. `_diffusions` measures them from the flat GDS, as it measures the
-nrs and nrd: the run of diffusion and taps that covers the channel's
+the same lengths move none of its figures through its models; Ledare's
+estimate of its stress reads them (pdks_and_tools.md, "gf180mcuD's
+diffusion's stress is Ledare's rough estimate, ..."). Magic extracts each
+finger as a device of its own, with no `nf` ("An extracted netlist says
+where each transistor is"), so each gets its own sa and sb, BSIM4's form
+for one finger (b4temp.c takes the stress where sa and sb are above 0),
+and no `sd`. `_diffusions` measures them from the flat GDS, as it measures
+the nrs and nrd: the run of diffusion and taps that covers the channel's
 width, on from the channel along its length both ways, to where it ends or
 narrows. They are the SA and SB that fingers.py measures of a drawn finger
 (`Finger.sa`, `sb`), which the matching test's same diffusion lengths
@@ -1780,9 +1782,16 @@ current alike by −17.6 %, where in µm a 0.27 µm diffusion moves it by
 −10.5 % and a 30 µm one by +3.0 %. Each PDK's conformance test holds the
 unit, a short diffusion moving a core finger's current one way and a long
 one less the other way where the models have the stress, and neither
-moving it where they don't. The current mirror's mean ratio after layout
-on sky130A moved by −5.8 %, from 2.025 to 1.908, as matching.md's probe
-measured; what it moved of every block is in
+moving it where they don't, but by Ledare's estimate, which moves it the
+same ways, by nothing at its reference
+(`test_ledares_estimate_of_a_fingers_stress`). ngspice applies SKY130's
+stress to the threshold and the saturation velocity alone: its BSIM4 code
+sets the mobility that a device's evaluation reads back to the unstressed
+one times the instance's `mulu0` (b4v5temp.c), so KU0 moves nothing
+(pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough
+estimate, ..."). The current mirror's mean ratio after layout on sky130A
+moved by −5.8 %, from 2.025 to 1.908, as matching.md's probe measured;
+what it moved of every block is in
 [diffusion_stress.md](../proposals/done/diffusion_stress.md). *Rejected:*
 fingers.py's measure in the extraction's program (it would carry the
 cells' code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's
@@ -5162,29 +5171,42 @@ it moves: "Spec: OK, before layout, without the PDK's stress from the
 diffusion's length; after layout, with Ledare's rough estimate of the
 diffusion's resistance where a source's or a drain's contacts don't span
 its width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal".
-The stress after layout is the PDK's own model, and each finger's sa and
-sb, as the nrs and nrd counted to the nearest contact before, a reading of
-the drawn layout, as the extraction's others are, so neither has words;
-the spreading along a stretch that no contact reaches, through the
-diffusion's depth, is no reading but a model, so it has, where it moves a
-transistor's squares. Neither is against a figure, so the heading counts
-neither. *Rejected:* the words without the estimate's size, on every block
-with transistors, as first built, or only where some transistor's squares
-differ from the reading (every contacted side of today's layouts differs,
-so neither tells a block whose terminals the estimate adds 3 mΩ from one
-that it adds 0.5 Ω); the words only above a bound in ohms (a bound of
-Ledare's choosing would decide for the reader what resistance matters, and
-at 1 Ω today's layouts would name it on none, so no reader would see it);
-the words only where a figure moves against a second run after layout on
-the wide-contact reading (it would double the simulations after layout,
-for what the size lets a reader judge); the words in the result alone (a
-reader who scans the ratings wouldn't see them); a rating of its own (a
-result that rests on an estimate is held as any other); the nrs and nrd as
-an estimate of <pdk>_estimates.txtpb, which a block could decline (the
-extraction's program would read the blocks' listings, and declined, the
-nrs and nrd would fall back on a reading that counts a corner contact as a
-column); the stress before layout unsaid (a reader comparing the two would
-see a shift that nothing names).
+Where Ledare estimates the stress, on gf180mcuD (pdks_and_tools.md,
+"gf180mcuD's diffusion's stress is Ledare's rough estimate, ..."), it is
+an estimate's, so after layout, of one with transistors, "with Ledare's
+rough estimate of the diffusion's stress, from SKY130's coefficients", or
+what the block declines or gives in its place, "without Ledare's roughly
+estimated diffusion's stress", "with the block's own diffusion's stress,
+0.5 times the coefficients, in place of Ledare's estimate", and before
+layout "without Ledare's rough estimate of the diffusion's stress", which
+a schematic's netlist leaves out too, but where the block declines it. A
+run's words follow its heading once, joined by "and": "after layout, with
+Ledare's rough estimate of the diffusion's resistance ..., adding at most
+55 mΩ a terminal and with Ledare's rough estimate of the diffusion's
+stress, from SKY130's coefficients". On sky130A the stress after layout is
+the PDK's own model, and each finger's sa and sb, as the nrs and nrd
+counted to the nearest contact before, a reading of the drawn layout, as
+the extraction's others are, so neither has words; the spreading along a
+stretch that no contact reaches, through the diffusion's depth, is no
+reading but a model, so it has, where it moves a transistor's squares.
+Neither is against a figure, so the heading counts neither. *Rejected:*
+the words without the estimate's size, on every block with transistors, as
+first built, or only where some transistor's squares differ from the
+reading (every contacted side of today's layouts differs, so neither tells
+a block whose terminals the estimate adds 3 mΩ from one that it adds 0.5
+Ω); the words only above a bound in ohms (a bound of Ledare's choosing
+would decide for the reader what resistance matters, and at 1 Ω today's
+layouts would name it on none, so no reader would see it); the words only
+where a figure moves against a second run after layout on the wide-contact
+reading (it would double the simulations after layout, for what the size
+lets a reader judge); the words in the result alone (a reader who scans
+the ratings wouldn't see them); a rating of its own (a result that rests
+on an estimate is held as any other); the nrs and nrd as an estimate of
+<pdk>_estimates.txtpb, which a block could decline (the extraction's
+program would read the blocks' listings, and declined, the nrs and nrd
+would fall back on a reading that counts a corner contact as a column);
+the stress before layout unsaid (a reader comparing the two would see a
+shift that nothing names).
 
 **A line whose check holds one of Ledare's estimates of a check's figure
 is listed and rated by its check against the estimate, "Well bias: OK,

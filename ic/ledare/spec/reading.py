@@ -237,6 +237,71 @@ def describe_chosen(
     return found
 
 
+def describe_stressed(
+    report: spec_report_pb2.SpecReport,
+    reasons: Mapping[str, str] = {},
+    swept: Collection[str] = (),
+    counted: bool = True,
+) -> list[str]:
+    """Each of Ledare's estimates of a finger's stress that `report`'s
+    extracted fingers take, a sentence each, as the spec test and a
+    sweep's table say it: "On gf180mcuD, after layout, 6 extracted fingers
+    take Ledare's rough estimate of the diffusion's stress (another PDK's
+    figure: SKY130's coefficients), as <what the PDK publishes of it>.";
+    where the block declines it, "... 6 extracted fingers are left without
+    Ledare's roughly estimated diffusion's stress (...). Its BUILD.bazel
+    declines it: <why>."; where it scales it, "... 6 extracted fingers
+    take the block's own diffusion's stress, 0.5 times the coefficients of
+    Ledare's rough estimate (...). Its BUILD.bazel gives that scale:
+    <why>."; with whose call it is, as `describe_chosen` says it. Without
+    `counted`, as a sweep's table says it of variants of other fingers,
+    "its extracted fingers" in place of how many."""
+    found = []
+    for chosen in report.stressed:
+        basis = f"({chosen.basis}: {chosen.source})"
+        estimate = f"{chosen.estimated} {chosen.phrase}"
+        swept_one = chosen.estimate in swept
+        whose = "The sweep's file" if swept_one else "Its BUILD.bazel"
+        own = f"{'the sweep' if swept_one else 'the block'}'s own"
+        why = "" if swept_one else reasons.get(chosen.estimate, "")
+        one = counted and chosen.fingers == 1
+        fingers = (
+            f"{chosen.fingers} extracted finger{'' if one else 's'}"
+            if counted
+            else "its extracted fingers"
+        )
+        take = "takes" if one else "take"
+        if chosen.declined:
+            lead = f"{fingers} {'is' if one else 'are'} left without {estimate} {basis}"
+            call = f"{whose} declines it"
+            missed = f"{estimate}, which {whose[0].lower() + whose[1:]} declines"
+        elif chosen.own_scale:
+            lead = (
+                f"{fingers} {take} {own} {chosen.phrase}, {chosen.own_scale:g} "
+                f"times the coefficients of {chosen.firmness} {basis}"
+            )
+            call = f"{whose} gives that scale"
+            missed = (
+                f"{estimate}, of which {whose[0].lower() + whose[1:]} gives the "
+                f"scale {chosen.own_scale:g}"
+            )
+        else:
+            found.append(
+                f"On {report.pdk}, after layout, {fingers} {take} {chosen.firmness} "
+                f"of the {chosen.phrase} {basis}, as {chosen.missing}."
+            )
+            continue
+        if chosen.fingers:
+            sentence = f"On {report.pdk}, after layout, {lead}."
+        else:
+            sentence = (
+                f"On {report.pdk}, nothing rests on {missed}: no extracted "
+                "finger is of its classes."
+            )
+        found.append(f"{sentence} {call}" + (f": {why}." if why else "."))
+    return found
+
+
 def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
     """What fails `report` of what its target takes of Ledare's estimates,
     as the report records it (`ChosenMismatch`): an estimate that it
@@ -244,8 +309,29 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
     Monte Carlo test's samples having a unit of its cell, so that neither
     can go stale (decisions/verification.md, "A check's accepted shortfalls
     are entries of `known_violations`, ..."); and its own figure where it
-    is the estimate's."""
+    is the estimate's; and likewise of an estimate of a finger's stress
+    that it declines or scales, that no extracted finger is of its classes
+    (`ChosenStress`), or its scale, where it is the estimate's own, 1."""
     found = []
+    for stressed in report.stressed:
+        if stressed.declined:
+            taken = f"declined_estimates lists {stressed.estimate}"
+        elif stressed.own_scale:
+            taken = (
+                f"estimate_overrides gives {stressed.own_scale:g} times the "
+                f"coefficients for {stressed.estimate} on {report.pdk}"
+            )
+        else:
+            continue
+        if not stressed.fingers:
+            found.append(
+                f"{taken}, but nothing in the block rests on it on {report.pdk}: "
+                "no extracted finger is of its classes; remove it"
+            )
+        if stressed.own_scale == 1:
+            found.append(
+                f"{taken}, which is {stressed.firmness}'s own scale; remove it"
+            )
     for chosen in report.chosen:
         if not chosen.estimate:
             continue
@@ -469,6 +555,8 @@ def print_summary(
         print(f"  {capped}")
     for chosen in describe_chosen(report, reasons):
         print(f"  {chosen}")
+    for stressed in describe_stressed(report, reasons):
+        print(f"  {stressed}")
     for summary in report.expectations:
         worst = summary.worst
         status = "PASS" if summary.passed else "FAIL"

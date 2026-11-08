@@ -46,8 +46,9 @@ class CouplingTest(unittest.TestCase):
             tests=("test_coupling",),
             requirements=double_tail_parameters.requirements("sky130A"),
             # sky130A has no estimate of a mismatch, and the test deals
-            # none.
+            # none, nor of a finger's stress, which its models have.
             estimated=(),
+            stressed=(),
         )
         self.assertFalse(report.errors, report)
         self.assertEqual(

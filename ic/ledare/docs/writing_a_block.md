@@ -1394,17 +1394,17 @@ publish, in `ic/ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
 mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched
 sizes, which GF180MCU's rules give, sky130A's electromigration limits at
 125 °C and of `licon`, which GF180MCU's derating and its contact give,
-and gf180mcuD's junctions' forward bias and poly resistors' voltage,
-which SKY130's ranges give. Every check
-and simulation that reads one uses it, and every result that rests on
-one says so, and how far to trust it: "Spec: OK, with Ledare's estimated
-resistor mismatch"; "Well bias: OK, against Ledare's rough estimate". A
-shortfall against one is a shortfall, which the block fixes or lists as
-any other. Where you judge an estimate too strict or too loose for the
-block, give your own figure in its place, with why, in
-`estimate_overrides`, by PDK; or decline it, with why, in
-`declined_estimates`, so that the block's results don't rest on it.
-Either says so in every result that it moves:
+gf180mcuD's junctions' forward bias and poly resistors' voltage, which
+SKY130's ranges give, and its diffusion's stress, which SKY130's
+coefficients give, whose figure is a scale of them. Every check and
+simulation that reads one uses it, and every result that rests on one says
+so, and how far to trust it: "Spec: OK, with Ledare's estimated resistor
+mismatch"; "Well bias: OK, against Ledare's rough estimate". A shortfall
+against one is a shortfall, which the block fixes or lists as any other.
+Where you judge an estimate too strict or too loose for the block, give
+your own figure in its place, with why, in `estimate_overrides`, by PDK;
+or decline it, with why, in `declined_estimates`, so that the block's
+results don't rest on it. Either says so in every result that it moves:
 
 ```starlark
 ledare_block(
@@ -2221,22 +2221,25 @@ resistance where a source's or a drain's contacts don't span its width, in
 6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and before
 layout, on a PDK whose models have the stress of the diffusion's length,
 as sky130A's do, which a schematic's transistors lack, "before layout,
-without the PDK's stress from the diffusion's length". A line whose check
-holds one of Ledare's estimates of a check's figure is rated against it,
-"Well bias: OK, against Ledare's rough estimate", or in part, "Voltages:
-Not OK, V_GB against Ledare's rough estimate", Not OK so only where an
-item that the estimate holds falls short, and what checked it is the
-estimate, with why the PDK has none; declined, it is Unchecked, with the
-reason; overridden, "against the block's own figure, in place of Ledare's
-estimate", with both figures and the reason. A Voltages line whose
-transients the block's own figure for a class holds is rated against it,
-"Voltages: OK, transients against the block's own figure", Not OK so only
-where an item that it holds falls short, its result saying what the
-figure holds, with the figure and the reason. A heading counts the lines
-against Ledare's estimates, and those with transients against the block's
-own figure, within OK and Not OK, "sky130A rules: 15 OK (2 against
-Ledare's estimates, 1 with transients against the block's own figure),
-2 Not OK (1 against Ledare's estimate)".
+without the PDK's stress from the diffusion's length"; on gf180mcuD, where
+Ledare estimates the stress, "before layout, without Ledare's rough
+estimate of the diffusion's stress; after layout, with ... and with
+Ledare's rough estimate of the diffusion's stress, from SKY130's
+coefficients". A line whose check holds one of Ledare's estimates of a
+check's figure is rated against it, "Well bias: OK, against Ledare's rough
+estimate", or in part, "Voltages: Not OK, V_GB against Ledare's rough
+estimate", Not OK so only where an item that the estimate holds falls
+short, and what checked it is the estimate, with why the PDK has none;
+declined, it is Unchecked, with the reason; overridden, "against the
+block's own figure, in place of Ledare's estimate", with both figures and
+the reason. A Voltages line whose transients the block's own figure for a
+class holds is rated against it, "Voltages: OK, transients against the
+block's own figure", Not OK so only where an item that it holds falls
+short, its result saying what the figure holds, with the figure and the
+reason. A heading counts the lines against Ledare's estimates, and those
+with transients against the block's own figure, within OK and Not OK,
+"sky130A rules: 15 OK (2 against Ledare's estimates, 1 with transients
+against the block's own figure), 2 Not OK (1 against Ledare's estimate)".
 
 ## Rendering the tables
 

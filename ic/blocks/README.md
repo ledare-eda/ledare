@@ -3,9 +3,12 @@
 Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
 README describing it and its spec, and passes its spec on every PDK it has
 parameters for (currently sky130A and gf180mcuD for all of them but the
-preamp and the folded-cascode OTA, which have gf180mcuD only). A block with a
-recorded post-layout failure cannot be used by other blocks; the double tail
-passes on both PDKs, drawn from its pictures, with its qualified SKY130 latch.
+preamp and the folded-cascode OTA, which have gf180mcuD only), but for
+what two list after layout, since each extracted finger has its
+diffusion's stress: the double tail's decision time on sky130A, and the
+folded cascode's gains, offsets without mismatch and settling on
+gf180mcuD. A block with a recorded post-layout failure cannot be used by
+other blocks.
 
 | Block | What it shows |
 |---|---|
