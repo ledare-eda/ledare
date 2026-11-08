@@ -24,6 +24,7 @@ from ic.blocks.strongarm.strongarm_bench import (
     OffsetBracket,
     StrongArmBench,
     _decision_bracket,
+    _refined_bracket,
 )
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
@@ -302,6 +303,66 @@ class DecisionBracketTest(unittest.TestCase):
             with self.subTest(values=values):
                 with self.assertRaisesRegex(ValueError, message):
                     _decision_bracket(self.cycles(values))
+
+    def test_edge_scans_refine_each_end_where_they_agree(self) -> None:
+        """A fine bracket of 0 to 300 uV, 3 undecided cycles inside, and the
+        scans about its ends, at 6.25 uV from a fine step below an end to
+        one above: the last negative of the lower scan raises the lower
+        end, the first positive of the upper scan lowers the upper end."""
+        fine = OffsetBracket(0.0, 300e-6, 3)
+        lower = self.cycles(
+            [(-25e-6, -1), (-12.5e-6, -1), (0.0, -1), (6.25e-6, -1), (12.5e-6, 0)]
+        )
+        upper = self.cycles([(281.25e-6, 0), (287.5e-6, 1), (300e-6, 1), (325e-6, 1)])
+        self.assertEqual(
+            _refined_bracket(fine, lower, upper), OffsetBracket(6.25e-6, 287.5e-6, 3)
+        )
+        undecided = self.cycles([(0.0, 0), (6.25e-6, 0), (12.5e-6, 0)])
+        self.assertEqual(_refined_bracket(fine, undecided, undecided), fine)
+
+    def test_contradicting_edge_scans_refine_nothing(self) -> None:
+        """Of the bracket of 0 to 300 uV: a lower scan that decides positive
+        at 6.25 uV and negative at 12.5 and 18.75 uV, out of order, keeps
+        the lower end, as does one with a positive at or below it, and an
+        upper scan with a negative at or above the upper end keeps that;
+        where the two scans contradict each other, a negative of one at or
+        above a positive of the other, both ends stay the fine scan's."""
+        fine = OffsetBracket(0.0, 300e-6, 3)
+        agreeing_upper = self.cycles([(287.5e-6, 0), (293.75e-6, 1)])
+        cases = [
+            (
+                self.cycles([(6.25e-6, 1), (12.5e-6, -1), (18.75e-6, -1)]),
+                agreeing_upper,
+                OffsetBracket(0.0, 293.75e-6, 3),
+            ),
+            (
+                self.cycles([(-6.25e-6, 1), (6.25e-6, 1), (12.5e-6, 1)]),
+                agreeing_upper,
+                OffsetBracket(0.0, 293.75e-6, 3),
+            ),
+            (
+                self.cycles([(0.0, -1), (6.25e-6, -1)]),
+                self.cycles([(293.75e-6, 1), (306.25e-6, -1)]),
+                OffsetBracket(6.25e-6, 300e-6, 3),
+            ),
+            (
+                self.cycles([(0.0, -1), (6.25e-6, -1), (18.75e-6, -1)]),
+                self.cycles([(12.5e-6, 1), (300e-6, 1)]),
+                fine,
+            ),
+        ]
+        narrow = OffsetBracket(0.0, 25e-6, 0)
+        cases.append(
+            (
+                self.cycles([(12.5e-6, -1), (18.75e-6, -1)]),
+                self.cycles([(6.25e-6, 1), (12.5e-6, 1)]),
+                narrow,
+            )
+        )
+        for lower, upper, expected in cases:
+            bracket = narrow if expected is narrow else fine
+            with self.subTest(lower=lower, upper=upper):
+                self.assertEqual(_refined_bracket(bracket, lower, upper), expected)
 
     def test_spec_uses_both_endpoints_and_reports_lost_precision(self) -> None:
         spec, condition = _spec("gf180mcuD")

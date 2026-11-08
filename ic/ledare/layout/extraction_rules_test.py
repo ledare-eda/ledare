@@ -836,25 +836,52 @@ class ExtractionRulesTest(unittest.TestCase):
         that Magic puts in its drain's and its source's places: a drain
         `_DRAIN_GAPS_NM[0]` further from its gate than the source, as drawn,
         mirrored, so that it is on the low side, and turned, with an odd and
-        an even number of contacts in a column (`_contacts`)."""
+        an even number of contacts in a column (`_contacts`). Each is its
+        column's distance from the gate over the width, and the spreading
+        along the stretches that its cuts don't reach, the enclosure at each
+        end and the space between each two, in its region's depth
+        (`extraction._diffusions`); and its sa and sb, in the netlists'
+        unit, run to its diffusion's ends."""
         cut = self.fixtures.tech.cut("contact")
+        enclosure = self.fixtures.tech.enclosure("diff", "contact")
         gap = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
         extra = _DRAIN_GAPS_NM[0]
+        unit = self.pdk.descriptor.simulation.length_unit_m
         odd = self.fixtures.widths()[0]
         for width in (odd, odd - cut.size_nm - cut.space_nm):
+            count = (width - 2 * enclosure.sides - cut.size_nm) // (
+                cut.size_nm + cut.space_nm
+            ) + 1
+            cubes = 2 * enclosure.sides**3 + (count - 1) * cut.space_nm**3 / 4
+            spaces = {"d": gap + extra, "s": gap}
+            depths = {
+                net: space + cut.size_nm + enclosure.ends
+                for net, space in spaces.items()
+            }
+            squares = {
+                net: spaces[net] / width + cubes / (3 * depths[net] * width**2)
+                for net in spaces
+            }
             for placing in _PLACINGS:
                 name = f"squares_{width}_{placing}"
                 cell, _ = self.fixtures.transistor(name, width, extra)
                 spice = self.fixtures.extract(name, lambda: _placed(cell, placing))
                 (device,) = _devices(spice)
                 values = dict(word.split("=") for word in device if "=" in word)
-                spaces = {"d": gap + extra, "s": gap}
+                drain, source = _net(device[1]), _net(device[3])
                 with self.subTest(width=width, placing=placing):
                     self.assertAlmostEqual(
-                        float(values["nrd"]), spaces[_net(device[1])] / width, places=5
+                        float(values["nrd"]), squares[drain], places=5
                     )
                     self.assertAlmostEqual(
-                        float(values["nrs"]), spaces[_net(device[3])] / width, places=5
+                        float(values["nrs"]), squares[source], places=5
+                    )
+                    # The source is the low side, sa's.
+                    self.assertAlmostEqual(
+                        float(values["sa"]) * unit, depths[source] * 1e-9, places=12
+                    )
+                    self.assertAlmostEqual(
+                        float(values["sb"]) * unit, depths[drain] * 1e-9, places=12
                     )
 
     def test_resistor_bodies(self) -> None:

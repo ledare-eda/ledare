@@ -45,6 +45,27 @@ class ExtractedMarksTest(unittest.TestCase):
                 self.assertIsNone(marks.extracted_from(spice))
                 self.assertIsNone(marks.naming_error(spice))
                 self.assertEqual(marks.device_points(spice), {})
+                self.assertIsNone(marks.estimated_squares(spice))
+
+    def test_estimated_squares_are_read_from_the_netlist(self) -> None:
+        spice = (
+            f"{marks.EXTRACTED_FROM}abc\n* ledare: device X0 at 1 2\n"
+            f"{marks.estimated_squares_line(4, 6, 0.0523416)}"
+            ".subckt cell a y\n.ends\n"
+        )
+        self.assertIn(
+            "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a terminal\n",
+            spice,
+        )
+        self.assertEqual(
+            marks.estimated_squares(spice), marks.EstimatedSquares(4, 6, 0.0523416)
+        )
+        for line in ("4 in 6, at most 1 ohms a terminal", "4 of 6"):
+            with (
+                self.subTest(line=line),
+                self.assertRaisesRegex(ValueError, "not a count"),
+            ):
+                marks.estimated_squares(f"{marks.ESTIMATED_SQUARES}{line}\n")
 
 
 if __name__ == "__main__":

@@ -1550,32 +1550,44 @@ width biases (SR.X; "A wire's resistance a square is of its width as
 made, ...", below), li no fringe to a gate within 0.055 um of it (mos.2),
 and a precision resistor's head poly of a type of its own, without
 capacitance, with `xpc` over its cut alone (res.6 to res.8); GF180MCU's
-gives diffusion the same, and a contact on poly GF's 5.9 ohms where it
-had 8.0. The patches
-change the nominal extraction style alone, the one that Ledare's
-extraction runs, and the descriptors' resistances of the contacts, which
-the electromigration check reads, follow the copies. Two copies of a tech
-file can disagree on the devices that they find, so
-`extraction_devices_test` extracts a device of every class that Ledare
-draws, on each PDK, both ways and holds the parasitic netlist's devices to
-LVS's: the same cells, terminals and sizes, a transistor's bulk aside,
-which no patch touches; `names.check` compares only cells and nets with
-the schematic's. Where the tech file has no syntax for a figure, a patch
-to Magic's source adds it, and the copy gives the figure: a width bias
-(`widthbias`, tools/magic/extract_width_bias.patch) and a fringe rule's
-least distance (`defaultsideoverlap ... <distance>`,
-extract_sideoverlap_distance.patch), each a proposal for upstream Magic,
-which a tech file without them doesn't change; and Ledare's patch for
-model heads (extresist_resistor_heads.patch) takes a contact beside a
-head as part of the head, which the copy's head of its own type needs.
-*Rejected:* patching the pinned file through `patches`, as the LVS decks'
-comparison bugs are (Magic's DRC, the DRC package's, reads its input
-style, and LVS its device recognition, which the patches here needn't
-change, and the findings' hashes are of the pinned file); correcting the
-extracted netlist in Python (as for the networks above, it would rely on
-Magic's undocumented files, and an edit of a figure would rerun no
-extraction); a Magic source patch for what the tech file says (its
-figures are data, which a reviewer reads in the patch).
+gives diffusion the same, a contact on poly GF's 5.9 ohms where it had
+8.0, and the n-channel gates and varactors, whose poly is n+, GF's n+
+poly, 6.8 ohms a square, where all poly had p+ poly's 7.3 (Wide N+ Poly,
+gf180-magic-npoly-sheet): a gate's resistance from its contact to its
+channel's middle holds it, 273.9 ohms on its fixture where it had 294.1,
+and each n-channel gate of the blocks lost 0.02 to 5.4 % of its
+resistance, at most 3.6 ohms. Poly outside the channels keeps 7.3, n+
+poly's too, 7.4 % high. The patches change the nominal extraction style
+alone, the one that Ledare's extraction runs, and the descriptors'
+resistances of the contacts, which the electromigration check reads,
+follow the copies. Two copies of a tech file can disagree on the devices
+that they find, so `extraction_devices_test` extracts a device of every
+class that Ledare draws, on each PDK, both ways and holds the parasitic
+netlist's devices to LVS's: the same cells, terminals and sizes, a
+transistor's bulk aside, which no patch touches; `names.check` compares
+only cells and nets with the schematic's. Where the tech file has no
+syntax for a figure, a patch to Magic's source adds it, and the copy gives
+the figure: a width bias (`widthbias`,
+tools/magic/extract_width_bias.patch) and a fringe rule's least distance
+(`defaultsideoverlap ... <distance>`, extract_sideoverlap_distance.patch),
+each a proposal for upstream Magic, which a tech file without them doesn't
+change; and Ledare's patch for model heads
+(extresist_resistor_heads.patch) takes a contact beside a head as part of
+the head, which the copy's head of its own type needs. *Rejected:* poly
+under n+ implant outside a resistor's body as a type of its own at 6.8
+(the implant's edge runs along a gate bar beside the diffusion and cuts it
+lengthwise into two strips, which `extresist` joins only in part: the
+gf180mcuD current mirror's bar rose 8 to 9.5 %, where the two strips
+together fall 4 %, and some n-channel gates rose up to 35 %, more than the
+7.4 % that the type would fix); patching the pinned file through
+`patches`, as the LVS decks' comparison bugs are (Magic's DRC, the DRC
+package's, reads its input style, and LVS its device recognition, which
+the patches here needn't change, and the findings' hashes are of the
+pinned file); correcting the extracted netlist in Python (as for the
+networks above, it would rely on Magic's undocumented files, and an edit
+of a figure would rerun no extraction); a Magic source patch for what the
+tech file says (its figures are data, which a reviewer reads in the
+patch).
 
 **A wire's resistance a square is of its width as made, its drawn width
 plus the bias of its width that the PDK's models give, where they give
@@ -1607,43 +1619,179 @@ the least width (the sheet rows would then hold SR.X twice and their own
 figure nowhere); correcting the networks in Python (as above, Magic's
 undocumented files).
 
-**A transistor's nrs and nrd are its diffusion's squares from its gate to
-its contacts: on each side of its channel, of the piece of diffusion
-beside it, the distance from the gate's edge to the nearest edge of the
-nearest contact cut on that piece within the channel's width, over the
-width; half the distance to the next gate beside the piece, where it comes
-first, as in a series stack; 0 where neither does.** Magic writes none,
-and SR.diff.2's equations (USC-206) aren't in the pinned sources, so this
-is Ledare's reading: the squares that BSIM4's rsh, which both PDKs' models
-give (SKY130's 1.0, GF180MCU's 7 ohms a square), turns into each
-terminal's series resistance, of the diffusion that the current crosses,
-and with the diffusion's own resistance out of the extraction ("The
-parasitic extraction reads a copy ...", above), the diffusion's resistance
-is the models' alone. Without them, BSIM4 adds none: the pinned ngspice
-gives a terminal the diffusion's resistance only where its squares are
-given and above 0 (b4set.c, b4temp.c), and both PDKs' subcircuits pass 0.
+**A transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry
+forms: on each side of its channel, of the piece of diffusion beside it
+and its contact cuts, within the channel's width or past its ends, each
+strip of the width that a cut covers conducting to the nearest cut that
+covers it, a wide contact's, and each stretch that none covers spreading
+its current along the width to the covered width beside it, within the
+width or past its end, a point contact's; half the distance to the next
+gate beside the piece, over the width, where it comes first, as in a
+series stack; 0 where neither does.** Magic writes none, and SR.diff.2's
+equations (USC-206) aren't in the pinned sources. BSIM4's geometry model
+(ngspice's b4geo.c) gives an end region contacted across its width
+Rsh·DMCG/W and one contacted at a point Rsh·W/(3·(DMCG + DMCI)); neither
+PDK's cards set `rgeomod`, and a given nrs overrides it. So Ledare
+estimates the squares in those forms, which BSIM4's rsh, which both PDKs'
+models give (SKY130's 1.0, GF180MCU's 7 ohms a square), turns into each
+terminal's series resistance, and with the diffusion's own resistance out
+of the extraction ("The parasitic extraction reads a copy ...", above),
+the diffusion's resistance is the models' alone. Without them, BSIM4 adds
+none: the pinned ngspice gives a terminal the diffusion's resistance only
+where its squares are given and above 0 (b4set.c, b4temp.c), and both
+PDKs' subcircuits pass 0. The squares are the gate edge's mean potential,
+with the channel's current spread evenly along its width W, over W
+(`_strips`): the width is cut at every cut's ends, each strip that a cut
+covers adds w·d, d the distance from the gate's edge to the nearest edge
+of the nearest cut that covers it; each stretch that none covers carries
+its current along the width through the piece's depth D, to its far end
+within the width or half way to the next gate on it, whose current shares
+a contacted piece, to the covered width beside it, its mean potential
+exactly: one at an end, u, u·f + u³/(3·D), one between covered width on
+both sides, g, g·(f_left + f_right)/2 + g³/(12·D); and a side's potential
+f is its covered width's d, each strip weighted by exp(−x/D) over its
+distance x from the stretch. Covered width past the width's end, on the
+same piece, a distance x away through diffusion that no cut covers, feeds
+the stretch at that end, which carries its current there through that
+diffusion (`_stretch`): along the stretch the potential is a + b·u −
+u²/(2·D), and each end stands above its side's potential by the current
+through it times x/D, which gives u·f + x·u²/D + u³/(3·D) fed from one
+side alone, the limit as the other side's x grows, and the forms above
+where x is 0. A cut there carries none of the channel's current, so it
+feeds the stretch at its distance's potential or at the stretch's other
+side's, where that is lower, and drives none through the stretch into the
+cuts across it. The sum is over W². A column across the width gives d/W,
+BSIM4's wide contact with its distance to the cut's edge; a cut at the
+corner of a deep piece about W/(3·D) more, its point contact; and a column
+of cuts at one distance d/W and each gap's spreading, as every side of
+today's layouts has. The sum moves continuously as any cut moves, within
+the width, across its ends and past them: a strip's distance is the least
+of continuous ones, a strip's weight shrinks with its width, a stretch
+shrinks to nothing as it closes, and a side's potential and its distance
+move continuously, its covered width never vanishing as it did when a cut
+past the end was dropped. A test holds a cut moved by a nanometre, among
+random cuts within the width, across its ends and past them, along the
+channel's length to 1/W, and along the width to 4·(d_max + g·(g + x)/D)/W²
+of the stretches beside it, each its length g and the distance x to its
+feed, twice each of the cut's ends and twice again for the feeds nearby,
+the most that random cuts reach being 2.6 of the unit: a jump doesn't
+shrink with the step, as this does; and a test slides a cut off each end a
+nanometre at a time. Today the StrongARM's, the DAC comparator's and the
+double tail's narrower devices share diffusion with wider ones, whose cuts
+past their width feed 2 to 4 sides a block: on gf180mcuD they lowered 2 to
+4 transistors' squares a block by 0.3 to 0.7 %, on sky130A none. So a cut
+at a corner near the gate and one a little further, whose spans along the
+channel's length overlap, no longer jump apart as they cease to: grouped
+into columns, the least column taken, an 800 nm deep drain's 0.06606
+squares became 0.26046 for a cut moved 5 nm, where now 0.15344 become
+0.15608. The fixture of a 1 µm channel (`extraction_test`, "a contact at a
+corner against a column") gives a column of three cuts 0.0595 squares and
+one cut at the corner, as far from the gate, 0.69; on gf180mcuD's rsh a 2
+µm region's corner cut is about 7.2 ohms against 0.58 for a column. The
+extraction counts the transistors whose nrd or nrs, as written, differs
+from the wide-contact reading alone, the distance to the nearest cut over
+the width, and marks the count on the netlist
+(`extracted_marks.ESTIMATED_SQUARES`), with the most that the estimate
+adds to a terminal beyond that reading at the models' rsh, which the PDK's
+descriptor gives (`Simulation.diffusion_ohms_per_square`) and its
+conformance test holds against the models; the spec's sign-off line names
+them after layout ("The spec's line names what its results rest on ...").
+On today's layouts `contact_coverage` keeps each stretch under 0.305 µm,
+so the spreading is small, but every contacted side has some: each side's
+squares are 2.5 to 45 % above the wide-contact reading on sky130A and 3.4
+to 34 % on gf180mcuD, the sky130A current mirror's fingers' 0.0315 against
+the 0.0275 that the squares to the nearest contact gave before; at the
+models' rsh the most that it adds to a terminal of a block is 2.9 to 45 mΩ
+on sky130A, the current mirror's 4.0 mΩ, and 23 mΩ to 0.51 Ω on gf180mcuD.
 `extract_parasitics` reads each transistor's channel at its point from the
-flat GDS's diffusion, poly and contact cuts (`_source_drain_squares`) and
-writes them on its line. A channel is a piece of poly over diffusion, and
-a source or a drain a piece of diffusion that no poly covers, from the
+flat GDS's diffusion, poly and contact cuts (`_diffusions`) and writes
+them on its line. A channel is a piece of poly over diffusion, and a
+source or a drain a piece of diffusion that no poly covers, from the
 shapes merged, however they are cut into polygons: a gate merged with its
 head, whose box reaches past the channel, still has the channel's length
 along the sides that diffusion is beside, and a contact on diffusion apart
 from the transistor's is none of its. The low side, left or bottom, is the
 source's, as Magic writes a transistor's terminals, which a test holds on
 fixtures as drawn, mirrored and turned. A shared region between two gates,
-contacted, is each one's to the contacts; uncontacted, half each. A
-gate that bends or rings, whose channel is no rectangle or has
-diffusion beside sides of both directions, has no one length and width,
-and gets none, which BSIM4 reads as no diffusion's resistance.
-*Rejected:* each terminal's area over the width squared (`ad/W^2`, from
-the netlist alone: it counts the diffusion beyond the contacts, which no
-current crosses); the shapes' boxes (a gate merged with its head reads,
-turned, as running the other way, and a contact on another island of
-diffusion as the drain's); a contact column's centre rather than its near
-edge (the current enters a cut at its edge); none, as before (the
-diffusion's resistance would then be nowhere once the extraction leaves it
-out).
+contacted, is each one's to the contacts; uncontacted, half each. A gate
+that bends or rings, whose channel is no rectangle or has diffusion beside
+sides of both directions, has no one length and width, and gets none,
+which BSIM4 reads as no diffusion's resistance. *Rejected:* the cuts past
+the width's ends left out, as the strips first did (a cut that slid off
+the end took its side's feed from the stretch beside it at once, 0.040
+squares of a 505 nm stretch, and a side contacted only past its width
+counted none, as though uncontacted); such a cut at its own distance's
+potential alone (one farther from the gate than the cuts across a stretch
+drove current through it, and raised a fixture's squares, 0.0595 to
+0.0619); a side's feed weakened as its covered width within the width
+narrows (it keeps the cut past the end out, so a side's last cut leaving
+the width still jumps, to an uncontacted side's 0); the least of the
+columns of cuts whose spans along the channel's length overlap, as first
+built (it jumped as two cuts ceased to overlap, above); each strip's
+potential holding the stretch beside it whatever its width (a sliver of a
+further cut at a stretch's end set its feed, which jumped as the sliver
+closed); a lateral sheet that each covered strip drains through its own
+width alone (it lets no current reach a cut from beside it, and doubled a
+column's squares, 0.0595 to 0.117); the squares to the nearest contact
+alone, as before (a cut at a region's corner counted as a column as far
+from the gate, DMF.4's worst as its best); `rgeomod` in the netlists
+(neither PDK's cards set it, and its forms take a region's contacts as one
+figure, its point contact's without their distance from the gate); each
+terminal's area over the width squared (`ad/W^2`, from the netlist alone:
+it counts the diffusion beyond the contacts, which no current crosses);
+the shapes' boxes (a gate merged with its head reads, turned, as running
+the other way, and a contact on another island of diffusion as the
+drain's); a contact column's centre rather than its near edge (the current
+enters a cut at its edge); none (the diffusion's resistance would then be
+nowhere once the extraction leaves it out).
+
+**Each finger's sa and sb are how far its active area, its diffusion and
+any tap butted to it, runs from its gate's edge on its low side and on its
+high side, as wide as its channel, through the gates and diffusion beside
+it, written on its line in the netlists' unit of length, which BSIM4's
+stress model reads.** SKY130's cards have BSIM4's stress from the
+diffusion's length: nfet_01v8's `kvth0` 9.8e-9, `ku0` −2.7e-8 and `kvsat`
+0.2 against `saref` and `sbref` of 1.04 to 3.0 µm by bin, pfet_01v8's in
+`lod.spice`, and their subcircuits pass `sa`, `sb` and `sd`, 0 by default,
+which turns the model off. GF180MCU's 198 BSIM4 cards set `ku0`, `kvth0`
+and `kvsat` to 0, or, two of them, leave them at BSIM4's default of 0, so
+the same lengths move none of its figures. Magic extracts each finger as a
+device of its own, with no `nf` ("An extracted netlist says where each
+transistor is"), so each gets its own sa and sb, BSIM4's form for one
+finger (b4temp.c takes the stress where sa and sb are above 0), and no
+`sd`. `_diffusions` measures them from the flat GDS, as it measures the
+nrs and nrd: the run of diffusion and taps that covers the channel's
+width, on from the channel along its length both ways, to where it ends or
+narrows. They are the SA and SB that fingers.py measures of a drawn finger
+(`Finger.sa`, `sb`), which the matching test's same diffusion lengths
+compares, and `extraction_fingers_test` holds them so on rows_check_test's
+cases on both PDKs, written to GDS and read as the extraction reads it,
+but for a tap butted to a run's end: the extraction's run goes on through
+it, as no isolation stands between them, where the finger's run of
+diffusion stops at it. ngspice runs a card of BSIM4 4.5, as SKY130's are
+and 194 of GF180MCU's, by its bsim4v5, which scales `sa` and `sb` by the
+models' `.option scale` as it does `w` and `l` (b4v5par.c), and its 4.6
+and later don't, which GF180MCU's four cards of 4.6, at a scale of 1, read
+alike; so the extraction writes them as it writes `w` and `l`, in µm on
+sky130A (`sa=0.265`) and in metres on gf180mcuD. In metres on sky130A they
+read as a millionth of their length, every finger as if its diffusion
+ended at its gate: a short diffusion and a long one then moved an NMOS's
+current alike by −17.6 %, where in µm a 0.27 µm diffusion moves it by
+−10.5 % and a 30 µm one by +3.0 %. Each PDK's conformance test holds the
+unit, a short diffusion moving a core finger's current one way and a long
+one less the other way where the models have the stress, and neither
+moving it where they don't. The current mirror's mean ratio after layout
+on sky130A moved by −5.8 %, from 2.025 to 1.908, as matching.md's probe
+measured; what it moved of every block is in
+[diffusion_stress.md](../proposals/done/diffusion_stress.md). *Rejected:*
+fingers.py's measure in the extraction's program (it would carry the
+cells' code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's
+form for several fingers, `nf` with `sd` (Magic's devices are fingers);
+the run stopping at a butted tap, as a finger's run of diffusion does (the
+isolation's edge, whose stress the model reads, is past the tap); BSIM4's
+width-weighted SA of a diffusion that isn't a rectangle (no row draws one,
+and a run narrower than the channel ends it, as a finger's does); metres
+on every PDK (above).
 
 ## Net names
 
@@ -4990,9 +5138,53 @@ own figures (proposals/done/estimates.md, decision 4), so that a reader of
 one line sees that it isn't the foundry's sign-off, and the heading's
 counts stay the ratings'; a line that a decline or an override fails, as
 nothing rests on it, says after its rating what it would have rested on
-all the same. *Rejected:* the words in the result alone (a reader who
-scans the ratings wouldn't see them); a rating of its own (a result that
-rests on an estimate is held as any other).
+all the same. Then, said of the run that it is of, what each run's netlist
+rests on or leaves out, as the spec check records it
+(`SpecReport.resting`, ic/ledare/spec/runner.py, `record_resting`): after
+layout, where the extraction counts transistors whose nrd or nrs differs
+from the wide-contact reading alone, as its netlist marks, "with Ledare's
+rough estimate of the diffusion's resistance where a source's or a drain's
+contacts don't span its width, in 6 of its 6 transistors, adding at most
+4.0 mΩ a terminal", or "in its transistor" of one: the extraction's nrs
+and nrd, which combine BSIM4's two geometry forms by a model of Ledare's
+measured against no figure, with the PDK's rsh ("A transistor's nrs and
+nrd are Ledare's estimate in BSIM4's geometry forms, ..."), and the most
+that the estimate adds to a terminal beyond that reading, as the mark
+gives it, to two significant figures in mΩ or Ω; nothing where each
+transistor's squares are the reading's; and before layout, of one with
+transistors on a PDK whose models have the stress of the diffusion's
+length, as its descriptor says (`Simulation.diffusion_stress`), "without
+the PDK's stress from the diffusion's length", which a schematic's netlist
+leaves out (netlists_and_simulation.md, "A schematic's netlist gives its
+MOSFETs no sa or sb, ..."), so that a reader who compares the results
+before and after layout on sky130A isn't surprised by the few percent that
+it moves: "Spec: OK, before layout, without the PDK's stress from the
+diffusion's length; after layout, with Ledare's rough estimate of the
+diffusion's resistance where a source's or a drain's contacts don't span
+its width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal".
+The stress after layout is the PDK's own model, and each finger's sa and
+sb, as the nrs and nrd counted to the nearest contact before, a reading of
+the drawn layout, as the extraction's others are, so neither has words;
+the spreading along a stretch that no contact reaches, through the
+diffusion's depth, is no reading but a model, so it has, where it moves a
+transistor's squares. Neither is against a figure, so the heading counts
+neither. *Rejected:* the words without the estimate's size, on every block
+with transistors, as first built, or only where some transistor's squares
+differ from the reading (every contacted side of today's layouts differs,
+so neither tells a block whose terminals the estimate adds 3 mΩ from one
+that it adds 0.5 Ω); the words only above a bound in ohms (a bound of
+Ledare's choosing would decide for the reader what resistance matters, and
+at 1 Ω today's layouts would name it on none, so no reader would see it);
+the words only where a figure moves against a second run after layout on
+the wide-contact reading (it would double the simulations after layout,
+for what the size lets a reader judge); the words in the result alone (a
+reader who scans the ratings wouldn't see them); a rating of its own (a
+result that rests on an estimate is held as any other); the nrs and nrd as
+an estimate of <pdk>_estimates.txtpb, which a block could decline (the
+extraction's program would read the blocks' listings, and declined, the
+nrs and nrd would fall back on a reading that counts a corner contact as a
+column); the stress before layout unsaid (a reader comparing the two would
+see a shift that nothing names).
 
 **A line whose check holds one of Ledare's estimates of a check's figure
 is listed and rated by its check against the estimate, "Well bias: OK,

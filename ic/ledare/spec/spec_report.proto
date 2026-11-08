@@ -71,6 +71,19 @@ message SpecReport {
   // the order of their cells; each with the tests that rest on it
   // (ic/ledare/spec/runner.py, `record_chosen`).
   repeated ChosenMismatch chosen = 10;
+
+  // What the run's netlist rests on that the PDK doesn't publish, or leaves
+  // out of what the PDK's models read, in the words that the results quote
+  // after a rating, each once (ic/ledare/spec/runner.py, `record_resting`):
+  // of an extracted netlist, its transistors' nrs and nrd, Ledare's
+  // estimate where a source's or a drain's contacts don't span its width
+  // (ic/ledare/layout/extraction.py), where it gives other squares than
+  // the wide-contact reading alone, with how many and the most that it adds
+  // to a terminal, as the netlist marks (`extracted_marks.ESTIMATED_SQUARES`);
+  // of a schematic's with transistors on a PDK whose models have the stress
+  // of the diffusion's length (`Simulation.diffusion_stress`), that its
+  // transistors have no sa or sb.
+  repeated string resting = 11;
 }
 
 // A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.

@@ -171,7 +171,7 @@ tail         ║         ║         [ ║     ║         ║       ║        
              ║         ║           ║     ║         ║       ║  ibias.g↓ •           ║       ║         ║     ║           ║         ║           [                                       ]
 well_tail    ║ [───────║───────────•─────║─────────║───────║───────────────────────║───────║── vdd ──║─────•───────────║───────] ║           [                                       ]
              ║         ║           ║     • inn.g↑  ║       • inp.g↑         inn.g↑ •       ║  inp.g↑ •     ║           ║         ║           [                                       ]
-input        ║         ║   [       ║               ║                                       ║               ║       ]   ║         ║           [                                       ]
+input        ║         ║   [       ║               ║                vdd.g↑                 ║               ║       ]   ║         ║           [                                       ]
              ║         ║           ║       y.sd↓ ━━║━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━║━━ y.sd↓       ║           ║         ║           [                                       ]
              ║         ║           ║       x.sd↓ ━━║━━━━━━━━━━━━━━━━━━━║━━━━━•━━━━━━━━━━━━━║━━ x.sd↓       ║           ║         ║           [                                       ]
              ║         ║           ║      tail.sd↓━◆━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━◆━tail.sd↓      ║           ║         ║           [                                       ]
@@ -326,17 +326,23 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             # bottom rails level too.
             align=("ground", "ground2", "rz"),
         )
+    # On sky130A every row has a dummy at each end, which SKY130's models
+    # reward: the stress of a diffusion that ends at a finger moved the
+    # mean offset and the gain at a low output past their limits after
+    # layout, which a dummy brings back within them (README.md, "8.
+    # Dummies on sky130A"). The input pair's row ends on `tail`, so its
+    # dummies' gates are straps up to the well tap above it (`vdd.g↑`).
     core = frame(
         "core",
         tap("vdd", name="top", rail_width=rail),
-        row("M7 | M7", name="source", sd="up"),
-        row("M5 M8 | M8 M5", name="tail", sd="up"),
+        row("M7 | M7", name="source", sd="up", dummies=1),
+        row("M5 M8 | M8 M5", name="tail", sd="up", dummies=1),
         tap("vdd", name="well_tail", rail_width=rail),
-        row("M1 M2 | M1 M2", name="input", sd="down"),
+        row("M1 M2 | M1 M2", name="input", sd="down", dummies=1),
         tap("vdd", name="well", rail_width=rail),
         tap("vss", name="substrate", rail_width=rail),
-        row("M3 M4 | M3 M4", name="load", sd="up"),
-        row("M6 | M6", name="driver", sd="down"),
+        row("M3 M4 | M3 M4", name="load", sd="up", dummies=1),
+        row("M6 | M6", name="driver", sd="down", dummies=1),
         tap("vss", name="ground", rail_width=rail),
     )
     return layout.place_frames(

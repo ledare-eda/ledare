@@ -440,8 +440,8 @@ py_test(
         "//ic/blocks/current_mirror:current_mirror_ratio1_parameters",
         "//ic/blocks/current_mirror:current_mirror_width3p6_parameters",
         "//ic/blocks/current_mirror:current_mirror_width4p4_parameters",
-        "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_authored_parameters",
+        "//ic/blocks/double_tail:double_tail_library",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/inverter",
         "//ic/blocks/inverter:inverter_parameters",
@@ -572,7 +572,7 @@ py_test(
     size = "large",
     srcs = ["double_tail_picture_test.py"],
     deps = [
-        "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_library",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/double_tail:double_tail_py_pb2",
         "//ic/ledare/layout",
@@ -596,7 +596,7 @@ py_test(
     size = "medium",
     srcs = ["double_tail_authored_test.py"],
     deps = [
-        "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_library",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/double_tail:double_tail_py_pb2",
         "//ic/ledare/layout",
@@ -633,8 +633,8 @@ py_test(
         ],
         main = "double_tail_authored_variants_check_test.py",
         deps = [
-            "//ic/blocks/double_tail",
             "//ic/blocks/double_tail:double_tail_authored_parameters",
+            "//ic/blocks/double_tail:double_tail_library",
             "//ic/ledare/layout",
             "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
@@ -786,7 +786,7 @@ layout_golden_test(
 layout_golden_test(
     name = "double_tail_size_variants_golden",
     size = "medium",
-    block = "//ic/blocks/double_tail",
+    block = "//ic/blocks/double_tail:double_tail_library",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.txtpb",
     processes = _PDKS,

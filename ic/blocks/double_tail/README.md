@@ -122,7 +122,7 @@ the double tail is for:
   (25.6 mV, three runs of 30 samples pooled), where the bound of 30
   samples, 1.28 times the estimate, failed the limit; of 176, 1.10 times,
   it passes with a 90 % chance at that spread. The spec's 176 give
-  22.6 mV before layout and 23.6 mV after, whose bound, 25.9 mV, is 14 %
+  22.6 mV before layout and 23.1 mV after, whose bound, 25.4 mV, is 15 %
   within the limit. The
   StrongARM's spec measured its offset at 0.6 of the supply too when these
   sizes were chosen, and now measures it at half the supply, where a DAC's
@@ -422,7 +422,7 @@ to:
 The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire, on `m1`,
 or with the dummy switches its `m4` run, and a `vss` strap, on `m1`; and
 on `m3` the `clkb` bar, W for `vdd`, and O and Q for the outputs. No port
-declares an edge. The cell is 14.41 × 16.02 µm (230.9 µm²) on gf180mcuD
+declares an edge. The cell is 14.53 × 17.18 µm (249.6 µm²) on gf180mcuD
 and 10.40 × 16.51 µm (171.7 µm²) on sky130A. It passes DRC and LVS on
 both, the symmetry test, which compares 160 (gf180mcuD) and 186 (sky130A)
 parasitics with their mirror images', the nearest its tolerance the
@@ -436,39 +436,45 @@ Before and after layout, the worst over each test's conditions:
 |---|---|---|---|---|---|
 | Correct decisions (±5 mV) | all | all | all | all | all |
 | Correct decisions, `clkb` half an edge late | all | all | all | all | all |
-| Decision time | 510 ps | 611 ps | 365 ps | 493.7 ps | 1.5 ns, 500 ps |
-| Kickback until the latch commits | 190 µV | 172 µV | 418 µV | 420 µV | 1 mV |
-| Residual at the next decision | 1.0 µV | 0.85 µV | 5.5 µV | 98 µV | 1 mV |
-| Outputs at the end of the reset | 0.35 mV | 0.37 mV | 1.42 mV | 3.10 mV | 5 % of the supply |
-| `fn`, `fp` at the end of the reset | 2.966 V | 2.967 V | 1.611 V | 1.578 V | 95 % of the supply |
+| Decision time | 510 ps | 613 ps | 365 ps | 522.7 ps, over its limit | 1.5 ns, 500 ps |
+| Kickback until the latch commits | 190 µV | 172 µV | 418 µV | 409 µV | 1 mV |
+| Residual at the next decision | 0.98 µV | 0.97 µV | 5.5 µV | 25 µV | 1 mV |
+| Outputs at the end of the reset | 0.35 mV | 0.37 mV | 1.42 mV | 2.52 mV | 5 % of the supply |
+| `fn`, `fp` at the end of the reset | 2.966 V | 2.967 V | 1.611 V | 1.605 V | 95 % of the supply |
 | Offset without mismatch | -0.03 mV | 0.58 mV | 0.09 mV | 0.08 mV | ±1 mV |
-| 3-sigma offset (176 samples; its 95 % bound) | 18.5 mV (20.3) | 19.7 mV (21.6) | 22.6 mV (24.8) | 23.6 mV (25.9) | 30 mV |
-| Mean offset (magnitude; its 95 % bound) | 0.04 mV (0.81) | 0.33 mV (1.15) | 0.06 mV (1.00) | 0.08 mV (1.06) | 5 mV |
-| Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.99 µm | 4.02 µm | 300 µm |
-| Offset per current-factor gradient | 8.90 µV per %/mm | 10.0 µV per %/mm | 0.96 µV per %/mm | 1.03 µV per %/mm | 3 mV per %/mm |
-| Energy per decision | 2.66 pJ | 3.11 pJ | 1.118 pJ | 1.313 pJ | 3.69 pJ, 1.33 pJ |
-| Weighted input coupling | 0 | 0.0224 fC | 0 | 0.0146 fC | 0.077 fC, 0.118 fC |
-| Width | 14.41 µm | | 10.40 µm | | 57.58 µm, 37.575 µm |
-| Area | 230.9 µm² | | 171.7 µm² | | 339 µm², 279 µm² |
+| 3-sigma offset (176 samples; its 95 % bound) | 18.5 mV (20.3) | 19.6 mV (21.5) | 22.6 mV (24.8) | 23.1 mV (25.4) | 30 mV |
+| Mean offset, its 95 % bound | 0.81 mV | 1.16 mV | 1.00 mV | 1.01 mV | 5 mV |
+| Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.99 µm | 4.01 µm | 300 µm |
+| Offset per current-factor gradient | 8.88 µV per %/mm | 10.1 µV per %/mm | 0.956 µV per %/mm | 0.988 µV per %/mm | 3 mV per %/mm |
+| Energy per decision | 2.66 pJ | 3.13 pJ | 1.118 pJ | 1.299 pJ | 3.69 pJ, 1.33 pJ |
+| Weighted input coupling | 0 | 0.0216 fC | 0 | 0.0087 fC | 0.077 fC, 0.118 fC |
+| Width | 14.53 µm | | 10.40 µm | | 57.58 µm, 37.575 µm |
+| Area | 249.6 µm² | | 171.7 µm² | | 339 µm², 279 µm² |
 
-(The reset levels are at 0.9 of the supply, the worst.) The tightest
-margins are sky130A's after layout: its decision time, 6.3 ps (1.3 %)
-inside its 500 ps limit, at ss, -40 °C, 0.9 of the supply and a common
-mode of half of it, and its energy, 17 fJ (1.3 %) inside its 1.33 pJ, at
-sf, 125 °C and 1.95 V; then its precharge, 2.5 % inside, at ss, -40 °C,
-0.9 of the supply and a common mode of 0.8 of it. Layout adds 35 % to
-sky130A's worst decision and 20 % to gf180mcuD's, from the wiring: the
-extraction puts 4.8 fF on each output's nodes on gf180mcuD and 5.0 fF on
-sky130A, against its 5 fF load, and 3.7 and 4.3 fF on `fn`'s and
-`fp`'s. Without the dummy switches, with the gaps that the layout stated
-before they were `auto`, before step 8c's metal around the matched
-contacts, in a cell 5.40 and 3.82 µm taller, it decided in 586.7 and
-473.0 ps, and the 3-sigma offsets of 30 of ngspice's samples, drawn in
-the netlist's order, were 19.0 and 26.3 mV. The offsets before and after
-layout are of the same samples, each device's values dealt by its
-identity (ic/ledare/sim/mismatch.py), so layout adds what its wiring
-does: 6 % on gf180mcuD and 4 % on sky130A. The
-[qualification](qualification/README.md) gives the authored
+(The reset levels are at 0.9 of the supply, the worst.) After layout on
+sky130A a decision takes 522.7 ps at ss, -40 °C and 0.9 of the supply,
+22.7 ps (4.5 %) over its 500 ps limit, and 526.0 ps in the authored
+construction: each extracted finger has its diffusion's stress, which
+SKY130's models read (proposals/done/diffusion_stress.md), and the block
+lists its decision time as a shortfall after layout on sky130A, so that it
+is unfinished: neither the rows' dummies, drawn, nor a wider latch or
+latch tail met both the decision time and the energy budget
+(decisions/blocks.md, "On sky130A the double tail lists its decision time
+after layout ..."). The tightest margins within their limits are then
+sky130A's energy, 31 fJ (2.3 %) inside its 1.33 pJ, at sf, 125 °C and 1.95
+V, and its precharge, 4.3 % inside, at ss, -40 °C and 0.9 of the supply.
+Layout adds 43 % to sky130A's worst decision, the wiring and the stress,
+and 20 % to gf180mcuD's, from the wiring: the extraction puts 4.8 fF on
+each output's nodes on gf180mcuD and 5.0 fF on sky130A, against its 5 fF
+load, and 3.7 and 4.3 fF on `fn`'s and `fp`'s. Without the dummy switches,
+with the gaps that the layout stated before they were `auto`, before step
+8c's metal around the matched contacts, in a cell 5.40 and 3.82 µm taller,
+it decided in 586.7 and 473.0 ps, and the 3-sigma offsets of 30 of
+ngspice's samples, drawn in the netlist's order, were 19.0 and 26.3 mV.
+The offsets before and after layout are of the same samples, each device's
+values dealt by its identity (ic/ledare/sim/mismatch.py), so layout adds
+what its wiring does, 6 % on gf180mcuD, and with the stress 2 % on
+sky130A. The [qualification](qualification/README.md) gives the authored
 construction's results beside these.
 
 ### The picture's crossing
@@ -1010,7 +1016,7 @@ after layout; along y every part was under 0.002 µm and 0.015 µV per
   2.3 % (gf180mcuD) and 1.3 % (sky130A) of the threshold's and 0.32 %
   and 0.03 % of the current factor's. At 10 mV/mm its offset is 69 µV on
   gf180mcuD and 40 µV on sky130A, against 3-sigma random offsets after
-  layout of 19.8 and 23.6 mV.
+  layout of 19.6 and 23.1 mV.
 * The test takes thirty-two transients of four cycles, two a
   condition: 1 to 5 s on gf180mcuD, and 80 to 95 s on sky130A before
   and after layout with three at once, 116 to 128 s with two.

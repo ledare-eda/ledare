@@ -7,9 +7,11 @@ needn't load (eda.py)."""
 from __future__ import annotations
 
 import datetime
+import math
 import re
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import gdstk
@@ -281,21 +283,22 @@ def _named_nets(spice: str, ext: str, named_ext: str) -> str:
 _Box = tuple[int, int, int, int]
 
 
-def _square_layers(pdk: Pdk) -> dict[tuple[int, int], str]:
-    """The GDS layers that a transistor's sources and drains are read from,
-    by their names in `_shapes`: "diff", "poly" and "contact", the cut that
-    contacts diffusion."""
+def _diffusion_layers(pdk: Pdk) -> dict[str, tuple[int, int]]:
+    """The GDS layers that a transistor's diffusion is read from, by their
+    names in `_shapes`: "diff", "tap", "poly" and "contact", the cut that
+    contacts diffusion. A PDK may draw diffusion and taps on one GDS layer,
+    as GF180MCU's COMP."""
     cut = next(c.name for c in pdk.descriptor.layout.cuts if "diff" in c.below)
     return {
-        (layer.gds.layer, layer.gds.datatype): "contact" if name == cut else name
+        "contact" if name == cut else name: (layer.gds.layer, layer.gds.datatype)
         for layer in pdk.descriptor.layout.layers
-        for name in ("diff", "poly", cut)
+        for name in ("diff", "tap", "poly", cut)
         if layer.name == name
     }
 
 
 def _shapes(
-    gds: Path, layers: Mapping[tuple[int, int], str]
+    gds: Path, layers: Mapping[str, tuple[int, int]]
 ) -> dict[str, list[gdstk.Polygon]]:
     """The shapes, in nm, of the flat layout `gds` on `layers`, by their
     names there."""
@@ -303,14 +306,14 @@ def _shapes(
     (top,) = library.top_level()
     assert isinstance(top, gdstk.Cell)
     nm = library.unit / 1e-9
-    found: dict[str, list[gdstk.Polygon]] = {name: [] for name in layers.values()}
+    found: dict[str, list[gdstk.Polygon]] = {name: [] for name in layers}
     paths = [p for path in top.paths for p in path.to_polygons()]
     for polygon in [*top.polygons, *paths]:
-        name = layers.get((polygon.layer, polygon.datatype))
-        if name is not None:
-            found[name].append(
-                gdstk.Polygon([(x * nm, y * nm) for x, y in polygon.points])
-            )
+        for name, layer in layers.items():
+            if (polygon.layer, polygon.datatype) == layer:
+                found[name].append(
+                    gdstk.Polygon([(x * nm, y * nm) for x, y in polygon.points])
+                )
     return found
 
 
@@ -330,31 +333,173 @@ def _meets(polygon: gdstk.Polygon, box: _Box) -> bool:
     )
 
 
-def _source_drain_squares(
+@dataclass(frozen=True)
+class _Diffusion:
+    """What the extraction writes on a transistor's line of its diffusion,
+    for its model: its drain's and its source's squares (nrd, nrs), and
+    how far its active area runs from its gate on its low side and on its
+    high side, left and right of a gate along y (sa, sb, in nm)."""
+
+    nrd: float
+    nrs: float
+    sa_nm: int
+    sb_nm: int
+    # Whether its nrd or its nrs, as the netlist writes them, differs from
+    # what the wide-contact reading alone gives, the distance to the
+    # nearest cut over the width: where its result rests on Ledare's
+    # estimate of the spreading (`_strips`).
+    estimated: bool = False
+    # The squares that the estimate adds to a terminal beyond that reading,
+    # the larger of its drain's and its source's; 0 where it isn't
+    # estimated.
+    beyond: float = 0.0
+
+
+def _stretch(
+    g: float,
+    left: tuple[float, float] | None,
+    right: tuple[float, float] | None,
+    depth: float,
+) -> float:
+    """The mean potential, times its length g, of a stretch of the width
+    that no cut covers, which carries its current along the width through
+    the piece's depth D to the covered width on each side that has some,
+    `left` and `right`, each its potential f and the distance x to it
+    through diffusion that no cut covers (0 where it adjoins the stretch):
+    exactly, of a stretch fed from both sides with x 0, g (f_l + f_r) / 2
+    + g^3 / (12 D); fed from one, g f + x g^2 / D + g^3 / (3 D), which the
+    first tends to as its other side's x grows."""
+    if left is None or right is None:
+        one = right if left is None else left
+        if one is None:
+            raise ValueError("a stretch with no covered width on either side")
+        f, x = one
+        return g * f + x * g**2 / depth + g**3 / (3 * depth)
+    (f_left, x_left), (f_right, x_right) = left, right
+    # The potential along the stretch, a + b u - u^2 / (2 D) from its left
+    # end, whose current b D on the left and g - b D on the right raises
+    # each side's end over its potential by the current times x / D.
+    b = (f_right - f_left + x_right * g / depth + g**2 / (2 * depth)) / (
+        g + x_left + x_right
+    )
+    return g * (f_left + x_left * b) + b * g**2 / 2 - g**3 / (6 * depth)
+
+
+def _strips(
+    cuts: Sequence[tuple[float, int, int]], b0: int, b1: int, depth: float
+) -> float:
+    """The squares, times the width W = b1 - b0 squared, of a piece of
+    diffusion contacted by `cuts`, each its distance from the gate's edge
+    and its span along the width (d, start, end), `depth` nm deep (D),
+    within the width or beyond its ends: the width cut at every cut's
+    ends, each strip that a cut covers conducting to the nearest cut that
+    covers it, w * d, and each stretch that none covers carrying its
+    current along the width to the covered width on each side of it,
+    within the width or beyond it (`_stretch`). A side's potential f is
+    that of its covered width, each strip's d weighted by exp(-x / D) over
+    its distance x from the stretch, so that a strip weighs as little as it
+    is narrow, and where every cut on a side stands at one distance, f is
+    it. Beyond the width the diffusion carries no channel's current, only
+    a stretch's to the cuts there, each at its distance's potential or the
+    stretch's other side's, where that is lower, so that none drives
+    current through the stretch into the cuts across it; within a side's
+    potential it weighs as a cut within the width does. So the sum moves
+    continuously as any
+    cut moves, along the width or the channel's length, across the width's
+    ends and beyond them: a strip's distance is the least of continuous
+    ones, a strip's weight shrinks with its width, a stretch shrinks to
+    nothing where it closes, and a side's potential and its distance move
+    continuously, the side's covered width never vanishing as it would if
+    a cut past the width's end were dropped; a stretch fed from one side
+    alone is the limit of one whose other side's cuts move away."""
+    edges = sorted({b0, b1, *(s for _, s, _ in cuts), *(e for _, _, e in cuts)})
+    pieces: list[tuple[int, int, float | None]] = []
+    for start, end in zip(edges, edges[1:]):
+        nearest = [d for d, s, e in cuts if s <= start and e >= end]
+        pieces.append((start, end, min(nearest) if nearest else None))
+    covered = [(s, e, d) for s, e, d in pieces if d is not None]
+
+    def fed(at: int, below: bool, cap: float = math.inf) -> tuple[float, float] | None:
+        """The potential of the covered width below `at`, or above it, each
+        strip past the width's ends at most `cap`, and the distance to it."""
+        spans = [
+            (at - e, at - s, d if s >= b0 else min(d, cap))
+            if below
+            else (s - at, e - at, d if e <= b1 else min(d, cap))
+            for s, e, d in covered
+            if (e <= at if below else s >= at)
+        ]
+        if not spans:
+            return None
+        # Weighed from the nearest, so that no weight underflows.
+        x = min(near for near, _, _ in spans)
+        weights = [
+            (math.exp(-(near - x) / depth) - math.exp(-(far - x) / depth), d)
+            for near, far, d in spans
+        ]
+        return sum(w * d for w, d in weights) / sum(w for w, _ in weights), x
+
+    total = 0.0
+    for start, end, d in pieces:
+        if end <= b0 or start >= b1:
+            continue
+        if d is not None:
+            total += (end - start) * d
+            continue
+        # A cut past the width's ends carries none of the channel's current:
+        # it takes the stretch's, at its distance's potential or the other
+        # side's, where that is lower, and drives none through it.
+        left, right = fed(start, True), fed(end, False)
+        total += _stretch(
+            end - start,
+            fed(start, True, right[0]) if right else left,
+            fed(end, False, left[0]) if left else right,
+            depth,
+        )
+    return total
+
+
+def _diffusions(
     shapes: Mapping[str, Sequence[gdstk.Polygon]],
     points: Sequence[tuple[str, int, int]],
-) -> dict[str, tuple[float, float]]:
-    """Each transistor's squares of drain and source diffusion (nrd, nrs),
-    by its name in `points`, which gives a point of its channel, its lower
-    left corner. A channel is a piece of poly over diffusion, and a source
-    or a drain a piece of diffusion that no poly covers, however the
-    shapes are cut into polygons: on each side of the channel, of the piece
-    of diffusion beside it, the distance from the gate's edge to the
-    nearest edge of the nearest contact cut on it within the channel's
-    width, or, where another gate beside the piece comes first, as in a
-    series stack, half the distance to it, over the channel's width; with
-    neither, none. The channel's length runs along the sides that
-    diffusion is beside, and a channel that is no rectangle, or has
-    diffusion beside sides of both directions, of a gate that bends or
-    rings, has none; the source is the low side, left or bottom, as
-    Magic writes a transistor's terminals, and the drain the high side
-    (decisions/verification.md, "A transistor's nrs and nrd are its
-    diffusion's squares from its gate to its contacts, ...")."""
+) -> dict[str, _Diffusion]:
+    """Each transistor's diffusion for its model (`_Diffusion`), by its name
+    in `points`, which gives a point of its channel, its lower left corner.
+    A channel is a piece of poly over diffusion, and a source or a drain a
+    piece of diffusion that no poly covers, however the shapes are cut into
+    polygons; the channel's length runs along the sides that diffusion is
+    beside, and a channel that is no rectangle, or has diffusion beside
+    sides of both directions, of a gate that bends or rings, has none of
+    these; the source is the low side, left or bottom, as Magic writes a
+    transistor's terminals, and the drain the high side.
+
+    On each side of the channel, its squares are Ledare's estimate in
+    BSIM4's two forms (ngspice's b4geo.c), of the piece of diffusion
+    beside it and its contact cuts, within the channel's width W or past
+    its ends (`_strips`): each strip of the width that a cut covers
+    conducting over its distance d, from the gate's edge to the cut's
+    nearest edge, to the nearest cut that covers it, a wide contact's
+    d / W, and each stretch that none covers carrying its current along
+    the width to the covered width beside it, within the width or past
+    its end, a point contact's spreading, through the piece's depth D from
+    the gate, to its far end or half way to the next gate on it. Where
+    another gate beside the piece comes first, as in a series
+    stack, half the distance to it, over the width; with neither, none
+    (decisions/verification.md, "A transistor's nrs and nrd are ...").
+
+    Its sa and sb are how far the active area, its diffusion and the taps
+    butted to it, runs from its gate's edge on each side, as wide as the
+    channel, through the gates and the diffusion beside it: BSIM4's SA and
+    SB, as `fingers.Finger.sa` and `sb` measure a drawn finger's run of
+    diffusion, here with the taps butted to it (decisions/verification.md,
+    "Each finger's sa and sb are ...")."""
     diffusion = gdstk.boolean(shapes["diff"], [], "or")
+    active = gdstk.boolean([*shapes["diff"], *shapes.get("tap", [])], [], "or")
     channels = gdstk.boolean(diffusion, shapes["poly"], "and")
     regions = gdstk.boolean(diffusion, shapes["poly"], "not")
     cuts = [_box(c) for c in shapes["contact"]]
     channel_boxes = [_box(c) for c in channels]
+    reach = max((max(b[2] - b[0], b[3] - b[1]) for b in map(_box, active)), default=0)
 
     def on(region: gdstk.Polygon) -> tuple[list[_Box], list[int]]:
         """The contact cuts on `region` and the channels beside it."""
@@ -374,7 +519,7 @@ def _source_drain_squares(
         return contacts, beside
 
     found = [on(region) for region in regions]
-    squares: dict[str, tuple[float, float]] = {}
+    out: dict[str, _Diffusion] = {}
     for name, x, y in points:
         index = next(
             (k for k, c in enumerate(channels) if c.contain((x + 0.5, y + 0.5))),
@@ -398,11 +543,12 @@ def _source_drain_squares(
             index
         ].area() < (x1 - x0) * (y1 - y0) - 1:
             # A gate that bends or rings has no one length and width.
-            squares[name] = (0.0, 0.0)
+            out[name] = _Diffusion(0.0, 0.0, 0, 0)
             continue
         # Along the channel's length (a) and its width (b).
         a0, a1, b0, b1 = (x0, x1, y0, y1) if upright else (y0, y1, x0, x1)
         low, high = ("left", "right") if upright else ("bottom", "top")
+        width = b1 - b0
 
         def span(box: _Box) -> _Box:
             return (
@@ -411,7 +557,28 @@ def _source_drain_squares(
                 else (box[1], box[3], box[0], box[2])
             )
 
-        def reach(side: str) -> float:
+        def band(start: float, end: float) -> gdstk.Polygon:
+            """The rectangle from `start` to `end` along the channel's
+            length, across its width."""
+            if upright:
+                return gdstk.rectangle((start, b0), (end, b1))
+            return gdstk.rectangle((b0, start), (b1, end))
+
+        def depth(side: str) -> int:
+            """How far the pieces of diffusion on `side` run from the
+            gate's edge, within the channel's width."""
+            near, far = (a0 - reach, a0) if side == low else (a1, a1 + reach)
+            pieces = gdstk.boolean(
+                [regions[k] for k in beside[side]], band(near, far), "and"
+            )
+            ends = [span(_box(p)) for p in pieces if p.area() > 1]
+            if side == low:
+                return a0 - min((e[0] for e in ends), default=a0)
+            return max((e[1] for e in ends), default=a1) - a1
+
+        def squares(side: str) -> tuple[float, float]:
+            """The side's squares, and what the wide-contact reading alone
+            gives: the distance to the nearest cut over the width."""
             contacts = [span(c) for k in beside[side] for c in found[k][0]]
             gates = [
                 span(channel_boxes[g])
@@ -419,39 +586,70 @@ def _source_drain_squares(
                 for g in found[k][1]
                 if g != index
             ]
-            contacts, gates = (
-                [c for c in boxes if c[2] < b1 and c[3] > b0]
-                for boxes in (contacts, gates)
-            )
+            # Cuts past the width's ends feed the stretches at those ends
+            # (`_strips`); only the gates within the width bound the piece.
+            gates = [g for g in gates if g[2] < b1 and g[3] > b0]
             if side == low:
-                cut = max((c[1] for c in contacts if c[1] <= a0), default=None)
-                gate = max((g[1] for g in gates if g[1] <= a0), default=None)
-                edge = a0
+                spaced = [(a0 - c[1], c) for c in contacts if c[1] <= a0]
+                gate = min((a0 - g[1] for g in gates if g[1] <= a0), default=None)
             else:
-                cut = min((c[0] for c in contacts if c[0] >= a1), default=None)
-                gate = min((g[0] for g in gates if g[0] >= a1), default=None)
-                edge = a1
-            if cut is not None and (
-                gate is None or abs(cut - edge) <= abs(gate - edge)
-            ):
-                return abs(cut - edge)
+                spaced = [(c[0] - a1, c) for c in contacts if c[0] >= a1]
+                gate = min((g[0] - a1 for g in gates if g[0] >= a1), default=None)
             if gate is not None:
-                return abs(gate - edge) / 2
-            return 0.0
+                spaced = [(d, c) for d, c in spaced if d <= gate]
+            half = 0.0 if gate is None else gate / 2 / width
+            if not spaced:
+                return half, half
+            deep = gate / 2 if gate is not None else depth(side)
+            cuts = [(float(d), c[2], c[3]) for d, c in spaced]
+            inside = [d for d, c in spaced if c[2] < b1 and c[3] > b0]
+            wide = min(inside) / width if inside else half
+            return _strips(cuts, b0, b1, deep) / width**2, wide
 
-        width = b1 - b0
-        squares[name] = (reach(high) / width, reach(low) / width)
-    return squares
+        def lengths() -> tuple[int, int]:
+            """How far the active area as wide as the channel runs from
+            its gate's edge on its low side and on its high side."""
+            pieces = gdstk.boolean(active, band(a0 - reach, a1 + reach), "and")
+            middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+            piece = next(p for p in pieces if p.contain(middle))
+            start, end = span(_box(piece))[:2]
+            missing = gdstk.boolean(band(start, end), piece, "not")
+            for gap in (span(_box(m))[:2] for m in missing if m.area() > 1):
+                if gap[1] <= a0:
+                    start = max(start, gap[1])
+                elif gap[0] >= a1:
+                    end = min(end, gap[0])
+            return a0 - start, end - a1
+
+        sa, sb = lengths()
+        (nrd, wide_nrd), (nrs, wide_nrs) = squares(high), squares(low)
+        estimated = any(
+            f"{written:.6g}" != f"{wide:.6g}"
+            for written, wide in ((nrd, wide_nrd), (nrs, wide_nrs))
+        )
+        beyond = max(nrd - wide_nrd, nrs - wide_nrs) if estimated else 0.0
+        out[name] = _Diffusion(nrd, nrs, sa, sb, estimated, beyond)
+    return out
 
 
-def _with_squares(spice: str, squares: Mapping[str, tuple[float, float]]) -> str:
-    """`spice` with each transistor of `squares` given its nrd and nrs."""
+def _with_diffusions(spice: str, diffusions: Mapping[str, _Diffusion], pdk: Pdk) -> str:
+    """`spice` with each transistor of `diffusions` given its nrd, nrs, sa
+    and sb, the last two in the netlists' unit of length
+    (`Simulation.length_unit_m`), as its w and l: ngspice runs a card of
+    BSIM4 4.5, as SKY130's are and most of GF180MCU's, by its bsim4v5,
+    which scales sa and sb by the models' `.option scale` as it does w and
+    l (b4v5par.c); its 4.6 and later don't, which GF180MCU's few cards of
+    4.6, at a scale of 1, read alike."""
+    metres = 1e-9 / pdk.descriptor.simulation.length_unit_m
     lines = []
     for line in spice.splitlines():
         words = line.split()
-        if words and words[0] in squares:
-            nrd, nrs = squares[words[0]]
-            line += f" nrd={nrd:.6g} nrs={nrs:.6g}"
+        if words and words[0] in diffusions:
+            d = diffusions[words[0]]
+            line += (
+                f" nrd={d.nrd:.6g} nrs={d.nrs:.6g}"
+                f" sa={d.sa_nm * metres:.6g} sb={d.sb_nm * metres:.6g}"
+            )
         lines.append(line)
     return "\n".join(lines) + "\n"
 
@@ -479,7 +677,10 @@ def extract_parasitics(
     capacitances are on the network's largest node. The heads of resistors
     whose models have their resistance (`heads_in_model`) are one node with
     no resistance. (Magic is patched for these; see tools/magic.)
-    Devices get their source and drain geometry (ad, as, pd, ps).
+    Devices get their source and drain geometry (ad, as, pd, ps), and
+    transistors their diffusion's squares (nrd, nrs) and their active
+    area's length from the gate on each side (sa, sb), which BSIM4's stress
+    model reads, from the flat GDS (`_diffusions`).
 
     Nets have the names of the layout's labels (see `gds.py`), which
     are the schematic's, with the path of their instances inside blocks
@@ -500,7 +701,10 @@ def extract_parasitics(
     line after the GDS's hash says where a point of each one's channel is
     (`extracted_marks.device_points`), from Magic's .res.ext file, so that a
     gradient across the layout can shift each finger by its place (see
-    ic/ledare/layout/places.py).
+    ic/ledare/layout/places.py); and one how many of its transistors have
+    an nrd or an nrs that rests on Ledare's estimate of the spreading,
+    where the wide-contact reading alone would give another
+    (`extracted_marks.estimated_squares`).
     """
     gds_hash = eda.gds_sha256(gds)
     netlist = workdir / "extracted.spice"
@@ -582,10 +786,22 @@ puts "{eda.MARK} SCALE [cif scale out]"
         problem = "".join(
             f"{extracted_marks.UNNAMED}{line}\n" for line in str(error).splitlines()
         )
-    shapes = _shapes(workdir / "flat.gds", _square_layers(pdk))
-    spice = _with_squares(spice, _source_drain_squares(shapes, found))
+    shapes = _shapes(workdir / "flat.gds", _diffusion_layers(pdk))
+    diffusions = _diffusions(shapes, found)
+    spice = _with_diffusions(spice, diffusions, pdk)
+    rsh = pdk.descriptor.simulation.diffusion_ohms_per_square
+    estimated = (
+        extracted_marks.estimated_squares_line(
+            sum(d.estimated for d in diffusions.values()),
+            len(diffusions),
+            rsh * max(d.beyond for d in diffusions.values()),
+        )
+        if diffusions
+        else ""
+    )
     netlist.write_text(
-        f"{extracted_marks.EXTRACTED_FROM}{gds_hash}\n{problem}{points}" + spice
+        f"{extracted_marks.EXTRACTED_FROM}{gds_hash}\n{problem}{points}{estimated}"
+        + spice
     )
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:

@@ -109,7 +109,13 @@ from python.runfiles import runfiles
 from ic.ledare import arguments, parameters, units
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import canonical, circuit_pb2
-from ic.ledare.layout import cell_pb2, extracted, lvs_report_pb2, places
+from ic.ledare.layout import (
+    cell_pb2,
+    extracted,
+    extracted_marks,
+    lvs_report_pb2,
+    places,
+)
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
@@ -297,6 +303,85 @@ def _device_class(pdk: pdk_lib.Pdk, cell: str) -> str:
     raise ValueError(f"{pdk.name} has no resistor or capacitor class of {cell}")
 
 
+# What a run's netlist rests on that the PDK doesn't publish, or leaves out
+# of what its models read (`record_resting`): the extraction's nrs and nrd,
+# BSIM4's wide and point contacts' forms combined by Ledare where a source's
+# or a drain's contacts leave stretches of its width (decisions/
+# verification.md, "A transistor's nrs and nrd are Ledare's estimate in
+# BSIM4's geometry forms, ..."), a model of Ledare's measured against no
+# figure, rough, named where it gives other squares than the wide-contact
+# reading alone; and a schematic's transistors without the sa and sb that
+# only a layout gives (decisions/netlists_and_simulation.md, "A schematic's
+# netlist gives its MOSFETs no sa or sb, ...").
+WITHOUT_STRESS = "without the PDK's stress from the diffusion's length"
+
+
+def _ohms(value: float) -> str:
+    """`value` ohms to two significant figures, in the unit that keeps one
+    to three digits before the point: 0.0523 -> "52 mΩ", 7.24 -> "7.2 Ω"."""
+    rounded = float(f"{value:.2g}")
+    scale, unit = next(
+        ((s, u) for s, u in ((1e3, "kΩ"), (1.0, "Ω"), (1e-3, "mΩ")) if rounded >= s),
+        (1e-6, "µΩ"),
+    )
+    scaled = rounded / scale
+    return f"{scaled:.0f} {unit}" if scaled >= 10 else f"{scaled:.1f} {unit}"
+
+
+def estimated_squares(counted: extracted_marks.EstimatedSquares) -> str:
+    """The words of the extraction's estimate of the nrs and nrd of
+    `counted.estimated` of its `counted.total` transistors, where it gives
+    other squares than the wide-contact reading alone, with the most that
+    it adds to a terminal."""
+    which = (
+        "its transistor"
+        if counted.total == 1
+        else f"{counted.estimated} of its {counted.total} transistors"
+    )
+    return (
+        "with Ledare's rough estimate of the diffusion's resistance where a "
+        f"source's or a drain's contacts don't span its width, in {which}, "
+        f"adding at most {_ohms(counted.ohms)} a terminal"
+    )
+
+
+def _has_mosfets(block: Block) -> bool:
+    """Whether the circuit of `block`, or of the schematic that it is the
+    extraction of, has a MOSFET."""
+    source = block.schematic or block
+    return any(
+        device.WhichOneof("kind") == "mosfet"
+        for module in source.package.modules
+        if module.WhichOneof("body") == "netlist"
+        for device in module.netlist.devices
+    )
+
+
+def record_resting(spec: spec_lib.Spec, report: spec_report_pb2.SpecReport) -> None:
+    """Records in `report` what its netlist rests on that the PDK doesn't
+    publish, or leaves out of what its models read (`SpecReport.resting`):
+    of an extracted netlist, Ledare's estimate of its transistors' nrs and
+    nrd where it gives other squares than the wide-contact reading alone,
+    with how many and the most that it adds to a terminal, as the
+    extraction counts them (`extracted_marks.estimated_squares`), none
+    where none does; of a
+    schematic's with transistors on a PDK whose models have the stress of
+    the diffusion's length, its want of it. Each shard of a check records
+    it alike."""
+    del report.resting[:]
+    if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
+        module = spec.dut.module
+        counted = (
+            extracted_marks.estimated_squares(module.external_spice.spice)
+            if module.HasField("external_spice")
+            else None
+        )
+        if counted is not None and counted.estimated:
+            report.resting.append(estimated_squares(counted))
+    elif _has_mosfets(spec.dut) and spec.pdk.descriptor.simulation.diffusion_stress:
+        report.resting.append(WITHOUT_STRESS)
+
+
 def record_chosen(
     spec: spec_lib.Spec,
     report: spec_report_pb2.SpecReport,
@@ -385,6 +470,7 @@ class SpecRun:
         record_supply_cap(
             spec, report, [name for name in self.tests() if not tests or name in tests]
         )
+        record_resting(spec, report)
         self.estimated = tuple(estimated)
         self.declined = frozenset(declined)
         self.overrides = dict(overrides)

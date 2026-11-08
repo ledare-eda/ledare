@@ -95,7 +95,10 @@ simulator, with the gap `auto` (with the 2 um channel reserved before, on
 2026-10-21, in parentheses), but GF180's figures outside the parentheses,
 which are the block's own targets' of 2026-10-31, after step 8c's metal
 around the matched contacts: its spread is the spec's estimate, of the
-samples that each finger's identity deals (ic/ledare/sim/mismatch.py).
+samples that each finger's identity deals (ic/ledare/sim/mismatch.py). All
+of them are of extractions before each finger had its diffusion's stress,
+which moved SKY130's ratio, current and spread after layout; the block's
+[README](../README.md#post-layout) gives them since.
 
 | Metric | GF180 | SKY130 |
 |---|---:|---:|

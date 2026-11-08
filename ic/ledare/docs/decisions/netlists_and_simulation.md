@@ -95,6 +95,29 @@ two ends, as glayout drew them (a transistor of one finger and two
 multipliers then had more than twice the drain area in its netlist that it
 has in its layout: 2.40 against 1.04 um^2 on GF180MCU).
 
+**A schematic's netlist gives its MOSFETs no sa or sb: their models'
+reference lengths, as the PDKs' subcircuits default to them.** The stress
+from the diffusion's length that SKY130's models read is of where a
+device's fingers stand in the diffusion that a layout shares between
+devices: the current mirror's ratio moves after layout because its
+output's fingers are at the row's ends and its input's in the middle,
+which no schematic states. The PDKs' subcircuits default sa and sb to 0,
+which leaves BSIM4's stress model off, the device as characterised at
+`saref` and `sbref`. Each finger's lengths come with its extraction
+(verification.md, "Each finger's sa and sb are ..."), so the same
+requirements judge them after layout, as they judge the wiring. The spec's
+sign-off line says so before layout on a PDK whose models have the stress
+(verification.md, "The spec's line names what its results rest on ...").
+*Rejected:* the lengths of a device alone in a row, as its junctions are
+estimated above (alone, each of the mirror's devices has fingers at both
+ends, so its ratio would move otherwise than its layout moves it, and
+SKY130's netlists write a device's fingers as parallel devices of one
+finger, "SKY130 fingers are simulated as parallel devices", alike); the
+drawn cell's fingers' lengths before layout, as a gradient's places are
+(each device would be written a finger at a time, and the schematic's
+results would be the layout's without its wiring, a third circuit that no
+requirement judges).
+
 ## The simulator
 
 **A deck includes each library section that its corners name from a file of

@@ -386,7 +386,7 @@ record what the user decided of them.
 | Aging: hot carriers, BTI, TDDB lifetime | GF gives qualitative advice and cites R-QR-MI-008 (14.1.1), which we couldn't find published; its supply's 10 % tolerance (14.1.2) covers the drain and the gate alike; its models don't age | Nothing; its models don't age | Check figure and model data | Spend at time zero every margin that a device's drift over its life would take, as a pair's or a mirror's threshold under bias stress | None found: no open PDK publishes a lifetime criterion or a drift, or ships an aging model (IHP's, SKY130's and GF's model trees), and ngspice has no aging model. IHP's process spec bounds V_GS at 125 °C without saying what the bound is for |
 | A gate's transient excursions | Allowed above the DC maximum at a duty cycle that TDDB lifetime sets, which GF doesn't give; Ledare holds every time point to the DC maximum | Nothing | Check figure | None: Ledare's reading is the strictest | A paper on oxides of about 2 nm finds lifetime under unipolar pulses "similar to that under DC conditions" (a measurement, of thinner oxides). An estimate would loosen what Ledare holds, so none is proposed |
 | Self-heating and thermal coupling | No thermal resistances; a design range of −40 to 125 °C; models without self-heating (BSIM4) | No thermal resistances; the same | Model data, and a check's temperature | Put high power density in a small device, or a hot device beside a matched pair: every simulation is at the use's one temperature, so neither the heating nor the gradient across the pair costs anything, and electromigration is held at the use's temperature, not the wire's | Silicon's conductivity, 148 W/(K·m) at 300 K in one model, 130 W/(K·m) in another table (published figures); IHP's HBT models' thermal resistances (another PDK's, another device); BSIM-BULK's `RTH0` and `SHMOD`, a model with self-heating that neither PDK's cards use. Each needs a thermal model in simulation first (decision 10) |
-| Stress from the diffusion's length (LOD) | `ku0`, `kvth0` and `kvsat` 0 in every card | In the models (`kvth0`, `ku0` against `saref`, `sbref`), but no netlist gives a transistor its SA and SB | Model data | Short diffusions and unequal ones in an unmatched ratio, at no cost in simulation; the matching test holds equal diffusion lengths only in a group from moderate up | On sky130A the PDK's own model, which Ledare's netlists would have to feed: Ledare's gap, not an estimate's. On gf180mcuD, SKY130's coefficients (another PDK's figures, of another node's isolation), which moved the current mirror's ratio by −5.8 % at tt on SKY130 (matching.md's probe); they too need the SA and SB that no netlist gives (decision 10) |
+| Stress from the diffusion's length (LOD) | `ku0`, `kvth0` and `kvsat` 0 in every card | In the models (`kvth0`, `ku0` against `saref`, `sbref`), which read each finger's SA and SB in its extracted netlist ([diffusion_stress.md](diffusion_stress.md)) | Model data | Short diffusions and unequal ones in an unmatched ratio, at no cost in simulation; the matching test holds equal diffusion lengths only in a group from moderate up | On sky130A the PDK's own model, which the extracted netlists now feed, moving the current mirror's ratio after layout by −5.8 % at tt, as matching.md's probe did: it was Ledare's gap, not an estimate's. On gf180mcuD, SKY130's coefficients (another PDK's figures, of another node's isolation), applied to each finger's SA and SB, which its extracted netlists give too: a proposal of its own (decision 10) |
 | Well proximity (WPE) | Its parameters 0 (`wpemod` 0) | None in the models | Model data | Matched or ratioed devices near a well's edge; the matching test holds equal well edges only in a precise group | None found: IHP's models leave it out too, and the paper that would give a figure (Hook and others, IEEE TED, 2003) couldn't be confirmed |
 | Substrate injection | No data | No data | Model data, and a check's figure | Place a switching block, or a junction that its transients forward-bias, beside a sensitive one: the spec sees the wiring's coupling (`Spec.coupling`), no path through the substrate | No figure of injection found. IHP's process spec gives its substrate's resistivity, an input to a substrate model, and GF's I/O latch-up rules give guard rings for a forward-biased diffusion, a rule's form. What a block injects into depends on what stands beside it, the chip's |
 | Wire mismatch | Monte Carlo varies devices only; extraction's resistances are nominal, its corners global | The same | Model data | Let a matched path's wiring carry current, as a degeneration of wire or a divider's chain through vias, with equal nominal drops: their spread costs nothing. Vias in the divider's chain once moved its ratio by 0.14 % on gf180mcuD, nominally (framework_feedback.md) | No local figure for metal found. Each PDK's own spread between its typical and high resistances (the descriptors' `resistances`, from Magic's tech file's variants), and IHP's (another PDK's), are global: they say nothing of how a wire differs from its neighbour, so neither is a basis for a local figure, and the gap stays unchecked (decision 10) |
@@ -618,7 +618,7 @@ Every row of [The inventory](#the-inventory), by what it comes to:
 | Electromigration above 90 °C | sky130A | An estimate, a column at 125 °C | Another PDK's formula |
 | Electromigration of `licon` | sky130A | An estimate, GF180MCU's contact figures | Another PDK's figures |
 | Self-heating and thermal coupling | Both | A basis, but no reader | A thermal model in simulation, which Ledare lacks (decision 10) |
-| LOD | gf180mcuD | A basis, but no reader | The SA and SB that no netlist gives (decision 10) |
+| LOD | gf180mcuD | A basis, but no reader | A reader of SKY130's coefficients on each finger's SA and SB, which the extracted netlists give, as `delvto` is ignored (decision 10) |
 | Wire mismatch | Both | Unchecked | No local figure found: each PDK's spread, and IHP's, is global (decision 10) |
 | Aging: hot carriers, BTI, TDDB lifetime | Both | Unchecked | Nothing to base a number on: no lifetime criterion, drift or aging model found. GF180MCU's guidelines on hot carriers, 14.1.4.1 a, b and e, get rough figures of Ledare's for their check, [pdk_rules.md](../pdk_rules.md)'s G21 (its decision 8) |
 | Well proximity | Both | Unchecked | Nothing confirmed to base a number on |
@@ -628,7 +628,7 @@ Every row of [The inventory](#the-inventory), by what it comes to:
 | Electromigration of `li` and the MIM top plate | sky130A; both | Unchecked | No figure found for either |
 | A gate's transient excursions | gf180mcuD | No estimate | It would loosen what Ledare holds |
 | Metal over matched contacts | sky130A | No estimate | Drawing reads it |
-| LOD; distributed gate resistance | sky130A; both | No estimate | Ledare's gaps: the PDKs give the model and the figure |
+| Distributed gate resistance | Both | No estimate | Ledare's gap: the PDKs give the model and the figure. sky130A's LOD, its own model's, which each finger's SA and SB after layout now feed |
 | A resistor's current in a transient | Both | No estimate | A stricter reading of the PDK's own figure |
 | Matched-pair guidelines with no threshold | gf180mcuD | No estimate | Ledare's tolerances hold them already |
 
@@ -1519,9 +1519,9 @@ merge requests, not of priority. Each estimate's figure is decision 9's.
    they don't (`added`); and the conformance test holding the class's
    spread to `par_r` (!335).
 
-The readers that Ledare lacks, a thermal model and SA and SB, are each a
-proposal of its own; wire mismatch has no local figure for one to read
-(decision 10).
+The readers that Ledare lacks, a thermal model and gf180mcuD's stress
+on each finger's SA and SB, are each a proposal of its own; wire
+mismatch has no local figure for one to read (decision 10).
 
 ## Decisions
 
@@ -1764,10 +1764,15 @@ weighed.
       - self-heating and thermal coupling: a thermal model, each
         device's temperature from its power, which the pool simulates,
         its footprint and its neighbours' heat, in simulation;
-      - gf180mcuD's LOD: each finger's SA and SB in the netlists, before
-        and after layout, as matching.md's probe gave them in scratch;
-        SKY130's own model would read them too, which moved its current
-        mirror's ratio by −5.8 % at tt in that probe.
+      - gf180mcuD's LOD: each finger's SA and SB in the netlists, as
+        matching.md's probe gave them in scratch, and SKY130's
+        coefficients applied to them. The SA and SB are built, on each
+        finger of an extracted netlist, which SKY130's own models read,
+        moving the current mirror's ratio by −5.8 % at tt as that probe
+        did; a schematic's netlist gives none
+        ([diffusion_stress.md](diffusion_stress.md)). What reads
+        GF180MCU's estimate from them, as `delvto` is ignored, is to
+        come.
 
       Wire mismatch, each extracted wire's resistance varied in a
       sample, has no basis: each PDK's spread, and IHP's, is global, and
@@ -1821,13 +1826,14 @@ weighed.
 - **Ledare's own gaps, which the PDKs' figures and settings already
   cover**, features for layout_coverage.md, not estimates:
   - SKY130's stress from the diffusion's length, whose coefficients its
-    models have and to which no netlist gives a transistor's SA and SB
-    (proposals/done/matching.md, "Not yet at all"), decision 10's;
+    models have, which each finger's SA and SB in its extracted netlist
+    now feed (decision 10; [diffusion_stress.md](diffusion_stress.md));
   - distributed gate resistance, which both PDKs' models set off
     (`rgatemod` 0) and whose gate poly's sheet resistance both publish:
     turning it on is Ledare's choice of model, as passing SA and SB is.
 - **A reading of a PDK's figure**: a resistor's current in a transient,
   its peak held to the DC figure, the resistor current check's, which
   needs no estimate ([The inventory](#the-inventory)).
-- **The readers that Ledare lacks**, a thermal model and SA and SB, each
-  a proposal of its own (decision 10).
+- **The readers that Ledare lacks**, a thermal model and gf180mcuD's
+  stress on each finger's SA and SB, each a proposal of its own
+  (decision 10).

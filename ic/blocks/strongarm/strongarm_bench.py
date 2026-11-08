@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -48,6 +48,17 @@ _EDGE_FRACTION = 0.02
 # were the same within 0.05 %.
 _SPAN = 10e-3
 _STEP = 1e-3
+# The decision threshold's scans (`decision_threshold`): the fine scan's
+# step, and the step of the scans that refine each end of its bracket, a
+# quarter of it, each from a fine step below the end to a fine step above
+# it. At the fine step alone each end stood up to a step outside the last
+# negative or the first positive decision, so the half-width read up to
+# 25 uV wide: the four tracks' 150 uV on sky130A after layout, its guard,
+# where the ends found so give 134 uV, for 18 cycles more than the 104 of
+# the two scans before them (proposals/done/diffusion_stress.md).
+_FINE_STEP = 25e-6
+_EDGE_STEP = 6.25e-6
+_EDGE_POINTS = 2 * round(_FINE_STEP / _EDGE_STEP)
 _CENTRED = 50e-6
 _CENTRINGS = 3
 _REGENERATION_FRACTION = 0.05
@@ -91,6 +102,70 @@ class OffsetBracket:
     @property
     def half_width(self) -> float:
         return (self.upper - self.lower) / 2
+
+
+def _edge_scans(bracket: OffsetBracket) -> tuple[list[float], list[float]]:
+    """The inputs of the scans that refine `bracket`'s ends, a fine
+    scan's, increasing at _EDGE_STEP: from a fine step below its lower end
+    to the last before the fine scan's next input above it, and from the
+    first after the fine scan's input below its upper end to a fine step
+    above it."""
+    lower = [bracket.lower - _FINE_STEP + k * _EDGE_STEP for k in range(_EDGE_POINTS)]
+    upper = [bracket.upper + _FINE_STEP - k * _EDGE_STEP for k in range(_EDGE_POINTS)][
+        ::-1
+    ]
+    return lower, upper
+
+
+def _ordered(cycles: Sequence[Cycle]) -> bool:
+    """Whether no negative decision follows a positive one in the
+    increasing scan `cycles`."""
+    positive = False
+    for cycle in cycles:
+        if cycle.decision == 1:
+            positive = True
+        elif cycle.decision == -1 and positive:
+            return False
+    return True
+
+
+def _refined_bracket(
+    fine: OffsetBracket, lower: Sequence[Cycle], upper: Sequence[Cycle]
+) -> OffsetBracket:
+    """`fine`, a fine scan's bracket, its lower end raised to the last
+    negative decision of `lower`, the scan about it, and its upper end
+    lowered to the first positive decision of `upper`, the scan about it
+    (`_edge_scans`). A scan whose decisions contradict each other or the
+    fine scan's, a negative after a positive, a positive at or below the
+    fine lower end, or a negative at or above its upper end, refines
+    nothing; and where the two scans' decisions together contradict each
+    other, a negative at or above a positive, neither does. No input of
+    the fine scan stands between an end and its refinement, so the
+    undecided cycles inside are the fine scan's."""
+    valid_lower = _ordered(lower) and not any(
+        c.decision == 1 and c.input_difference <= fine.lower for c in lower
+    )
+    valid_upper = _ordered(upper) and not any(
+        c.decision == -1 and c.input_difference >= fine.upper for c in upper
+    )
+    scans = [s for s, valid in ((lower, valid_lower), (upper, valid_upper)) if valid]
+    negatives = [fine.lower] + [
+        c.input_difference for s in scans for c in s if c.decision == -1
+    ]
+    positives = [fine.upper] + [
+        c.input_difference for s in scans for c in s if c.decision == 1
+    ]
+    if max(negatives) >= min(positives):
+        return fine
+    low = max(
+        [fine.lower]
+        + [c.input_difference for c in lower if valid_lower and c.decision == -1]
+    )
+    high = min(
+        [fine.upper]
+        + [c.input_difference for c in upper if valid_upper and c.decision == 1]
+    )
+    return OffsetBracket(low, high, fine.undecided)
 
 
 def _decision_bracket(cycles: Sequence[Cycle]) -> OffsetBracket:
@@ -333,19 +408,30 @@ class StrongArmBench(Bench):
         self, data: MeasurementData, common_mode: float
     ) -> Step | Done:
         state = data.state_as(ThresholdState)
+        if state.edges:
+            return Done(state=self._refined(data, state, common_mode))
         differences = list(state.differences)
         cycles = type(self).cycles.read(
             self, data, [differences[-1], *differences], common_mode
         )[1:]
         found = _decision_bracket(cycles)
         if state.fine:
-            return Done(
+            lower, upper = _edge_scans(found)
+            return Step(
+                simulations=(
+                    self._prepare_cycles([lower[-1], *lower], common_mode),
+                    self._prepare_cycles([upper[-1], *upper], common_mode),
+                ),
                 state=ThresholdState(
-                    lower=found.lower, upper=found.upper, undecided=found.undecided
-                )
+                    fine=True,
+                    edges=True,
+                    lower=found.lower,
+                    upper=found.upper,
+                    undecided=found.undecided,
+                ),
             )
-        half = max(0.75e-3, found.half_width + 25e-6)
-        steps = math.ceil(2 * half / 25e-6)
+        half = max(0.75e-3, found.half_width + _FINE_STEP)
+        steps = math.ceil(2 * half / _FINE_STEP)
         fine = [
             float(v)
             for v in np.linspace(
@@ -357,7 +443,24 @@ class StrongArmBench(Bench):
             state=ThresholdState(differences=fine, fine=True),
         )
 
-    @measurement(prepare=_start_threshold, advance=_advance_threshold, max_stages=2)
+    def _refined(
+        self, data: MeasurementData, state: ThresholdState, common_mode: float
+    ) -> ThresholdState:
+        """The fine scan's bracket in `state`, refined by the scans about
+        its ends (`_refined_bracket`)."""
+        fine = OffsetBracket(state.lower, state.upper, state.undecided)
+        lower, upper = (
+            type(self).cycles.read(
+                self, replace(data, sessions=(session,)), [s[-1], *s], common_mode
+            )[1:]
+            for session, s in zip(data.sessions, _edge_scans(fine), strict=True)
+        )
+        found = _refined_bracket(fine, lower, upper)
+        return ThresholdState(
+            lower=found.lower, upper=found.upper, undecided=found.undecided
+        )
+
+    @measurement(prepare=_start_threshold, advance=_advance_threshold, max_stages=3)
     def decision_threshold(
         self, data: MeasurementData, common_mode: float
     ) -> OffsetBracket:
@@ -365,10 +468,13 @@ class StrongArmBench(Bench):
 
         A 41-point scan over +/-10 mV locates the transition, then a scan
         at steps of at most 25 uV over +/-0.75 mV about it refines the
-        bracket. A wider coarse bracket widens the fine scan too. Each
-        scan discards a warm-up cycle at its highest input, so the first
-        measured cycle also follows a full reset. Both use the ordinary
-        clock period, output load and decision window of `cycles`.
+        bracket, and a scan at 6.25 uV about each of the bracket's ends,
+        from a fine step below it to a fine step above, refines that end
+        (`_EDGE_STEP`, `_refined`). A wider coarse bracket widens the fine
+        scan too. Each scan discards a warm-up cycle at its highest input,
+        so the first measured cycle also follows a full reset. All use the
+        ordinary clock period, output load and decision window of
+        `cycles`.
         """
         state = data.state_as(ThresholdState)
         return OffsetBracket(state.lower, state.upper, state.undecided)

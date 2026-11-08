@@ -24,8 +24,10 @@ on both PDKs, and pass the spec after layout, the authored construction
 its nominal tests, as its variant leaves the Monte Carlo and gradients
 unsimulated, and every check of their layouts. After layout, the worst
 over each test's conditions, from the block's and the variant's own
-tests on 2026-11-04 (the sections below were measured before the dummy
-switches):
+tests on 2026-11-04, before each extracted finger had its diffusion's
+stress, which moved SKY130's figures after layout (the block's
+[README](../README.md#the-layout-drawn) gives them since; the sections
+below were measured before the dummy switches):
 
 | Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, authored |
 |---|---:|---:|---:|---:|
