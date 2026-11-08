@@ -31,7 +31,7 @@ The mirror has no supply: what it costs is its output's current,
 supply. No use gives it a budget, so at the highest input of the ratio
 test, 20 µA, its output may sink at most a quarter more than it sank
 when the limit was set, at worst over corners and temperatures: 40.6 µA
-on sky130A (40.5 µA after layout) and 40.9 µA on gf180mcuD (the same
+on sky130A (39.1 µA after layout) and 40.9 µA on gf180mcuD (the same
 after layout). A variant with a larger ratio, whose ratio spreads less
 relative to its target, pays for its current. Its area is limited to
 45.75 µm² on sky130A and 65.5 µm² on gf180mcuD.
@@ -43,24 +43,29 @@ layout (the worst case over each test's conditions):
 
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Current ratio (target 2) | 2.060 | 2.059 | 2.081 | 2.081 |
-| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 40.6 µA | 40.9 µA | 40.9 µA |
-| Area (at most 45.8 µm², 65.5 µm²) | 28.4 µm² | | 42.0 µm² | |
-| 3-sigma ratio spread, 40 samples (its 95 % bound; at most 15 %) | 10.9 % (13.4) | 10.9 % (13.4) | 9.2 % (11.4) | 9.1 % (11.2) |
+| Current ratio (target 2) | 2.060 | 1.875 | 2.081 | 2.081 |
+| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 39.1 µA | 40.9 µA | 40.9 µA |
+| Area (at most 45.8 µm², 65.5 µm²) | 29.2 µm² | | 42.5 µm² | |
+| 3-sigma ratio spread, 40 samples (its 95 % bound; at most 15 %) | 10.9 % (13.4) | 10.6 % (13.0) | 9.2 % (11.3) | 9.1 % (11.2) |
 
-The spread before and after layout is of the same samples: each
-finger's random values depend on the sample and its identity
-(ic/ledare/sim/mismatch.py), and the schematic's devices with
-multipliers take their fingers' values summed over the root of their
-number, so the spreads differ by what the wiring does, 1 %. A standard
-deviation from 40 samples is only known to about 11 %, and the spec
-holds its 95 % bound, 1.23 times it, to the limit. When ngspice drew the
-values in the netlist's order, which extraction lists the fingers in,
-the spreads were 11.7 and 11.3 % on sky130A and 8.7 and 9.7 % on
-gf180mcuD; with the 2 µm channel that the layout reserved for the
-output's collector before its gap was `auto`, in a cell 1.53 and
-1.33 µm taller, 10.0 and 8.5 % after layout: other fingers drew the
-samples' values, and the ratio and the current didn't move.
+On sky130A after layout the ratio is 1.875 at worst, 6.3 % under its
+target and within its limit of 10 %, and the output's current 39.1 µA:
+each extracted finger has its diffusion's stress, which SKY130's models
+read (proposals/done/diffusion_stress.md), and M2's outer fingers end the
+row's diffusion ([Matching](#matching), "Same diffusion lengths"). The
+spread before and after layout is of the same samples: each finger's
+random values depend on the sample and its identity
+(ic/ledare/sim/mismatch.py), and the schematic's devices with multipliers
+take their fingers' values summed over the root of their number, so the
+spreads differ by what the wiring does, 1 % on gf180mcuD, and on sky130A
+by what it and the stress do, 3 %. A standard deviation from 40 samples is
+only known to about 11 %, and the spec holds its 95 % bound, 1.23 times
+it, to the limit. When ngspice drew the values in the netlist's order,
+which extraction lists the fingers in, the spreads were 11.7 and 11.3 % on
+sky130A and 8.7 and 9.7 % on gf180mcuD; with the 2 µm channel that the
+layout reserved for the output's collector before its gap was `auto`, in a
+cell 1.53 and 1.33 µm taller, 10.0 and 8.5 % after layout: other fingers
+drew the samples' values, and the ratio and the current didn't move.
 
 The [qualification record](qualification/README.md) gives nominal layout and
 parasitic measurements, full-spec sweep instructions, and the tested
@@ -129,20 +134,21 @@ both PDKs, which `known_violations` in `BUILD.bazel` lists:
   (8.18 to 10.74 µm on sky130A), 31 % in area, to 50.4 µm² and
   37.3 µm², within the limits of 65.5 µm² and 45.75 µm² since the gap
   below the row is `auto` (with the 2 µm channel reserved before, they
-  were past them). Nothing that the spec measures rewards them (below),
-  so the layout doesn't choose them; a ratio error that the spec could
-  see (it can't: below) would.
+  were past them). The ratio that the spec measures after layout on
+  sky130A would gain from them (below), but holds its limit without
+  them, so the layout doesn't choose them.
 * **Same diffusion lengths.** M2's outer fingers are at the diffusion's
   ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
   1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over
   M1's on gf180mcuD (66.5 % apart, against a limit of 2 %), and 1.05 and
   0.518 on sky130A (68.1 %). GF180MCU's models leave the effect out;
-  SKY130's have it, but no netlist gives them SA and SB, so the spec
-  doesn't see it. Given those of this layout, they would move the ratio
-  by −5.8 % at tt, against the limit of 10 %, and with a dummy at each end
-  of the row by −1.5 %, at 30 % apart (proposals/done/matching.md, "STI stress
-  (LOD) on SKY130"): dummies bring a ratioed mirror's members closer, not
-  together.
+  SKY130's have it, and the extracted netlist gives each finger its SA and
+  SB (proposals/done/diffusion_stress.md), so the spec sees it after
+  layout: the mean ratio falls from 2.04 before layout to 1.89 after, 7.5
+  % at tt, and the worst ratio to 1.875, within the limit of 10 %. With a
+  dummy at each end of the row, matching.md's probe moved it by −1.5 %, at
+  30 % apart (proposals/done/matching.md, "STI stress (LOD) on SKY130"):
+  dummies bring a ratioed mirror's members closer, not together.
 * **Same wiring.** `iin`'s pin is between M1's fingers, on the row's
   axis, and one m1 bus over the gate bar, with the bar's poly under it,
   carries it out to M2's fingers on either side, so M2's gates are 5.59

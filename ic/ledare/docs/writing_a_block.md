@@ -2212,13 +2212,22 @@ it, "Spec: OK, with Ledare's estimated resistor mismatch", or against the
 block's own figure, "with the block's own resistor mismatch, in place of
 Ledare's estimate", or what a decline leaves out, "without Ledare's
 estimated resistor mismatch", and in its result what each varies and in
-which tests, and the block's reason. A line whose check holds one of
-Ledare's estimates of a check's figure is rated against it, "Well bias:
-OK, against Ledare's rough estimate", or in part, "Voltages: Not OK, V_GB
-against Ledare's rough estimate", Not OK so only where an item that the
-estimate holds falls short, and what checked it is the estimate,
-with why the PDK has none; declined, it is Unchecked, with the reason;
-overridden, "against the block's own figure, in place of Ledare's
+which tests, and the block's reason; then what each run's netlist rests
+on or leaves out: after layout, the extraction's estimate of the
+transistors' nrs and nrd, where it gives other squares than the
+wide-contact reading alone, with how many and the most that it adds to a
+terminal, "after layout, with Ledare's rough estimate of the diffusion's
+resistance where a source's or a drain's contacts don't span its width, in
+6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and before
+layout, on a PDK whose models have the stress of the diffusion's length,
+as sky130A's do, which a schematic's transistors lack, "before layout,
+without the PDK's stress from the diffusion's length". A line whose check
+holds one of Ledare's estimates of a check's figure is rated against it,
+"Well bias: OK, against Ledare's rough estimate", or in part, "Voltages:
+Not OK, V_GB against Ledare's rough estimate", Not OK so only where an
+item that the estimate holds falls short, and what checked it is the
+estimate, with why the PDK has none; declined, it is Unchecked, with the
+reason; overridden, "against the block's own figure, in place of Ledare's
 estimate", with both figures and the reason. A Voltages line whose
 transients the block's own figure for a class holds is rated against it,
 "Voltages: OK, transients against the block's own figure", Not OK so only

@@ -2519,6 +2519,7 @@ bugs {
   code_location: "extract, variants (): resist (allpolynonres)/active 7300 (line 3324)"
   confidence: confirmed_by_source
   status: not_reported
+  workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
 }
 bugs {
   id: "gf180-manual-parasitic-capacitance"

@@ -47,7 +47,11 @@ from ic.ledare.spec.spec import (
 # supply after layout, where it was 87.5 uV without them (README.md,
 # "Dummy switches"). The user raised the bound from 125 to 150 uV for
 # them (2026-11-04), so that it still bounds the measurement's quality
-# rather than quietly treating every scan as +/-12.5 uV.
+# rather than quietly treating every scan as +/-12.5 uV. Each end of the
+# bracket is found to 6.25 uV, a quarter of the fine scan's step
+# (strongarm_bench.py, `_EDGE_STEP`): at the fine step alone the four
+# tracks' read 150 uV after layout on sky130A once each finger had its
+# diffusion's stress, where the ends found so give 134 uV.
 _MAX_THRESHOLD_HALF_WIDTH_V = 150e-6
 
 # The common mode at which test_offset and test_gradient measure the

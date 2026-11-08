@@ -1849,6 +1849,64 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual((plain.resting, table._rated(plain)), ("", "Spec: OK"))
 
+    def test_the_spec_line_names_what_its_netlists_rest_on(self) -> None:
+        """What each run's netlist rests on or leaves out, as its report
+        records it, follows the rating after the mismatches of Ledare's
+        choosing, said of the run that it is of: before layout, a
+        schematic's transistors without the PDK's stress from the
+        diffusion's length; after layout, Ledare's rough estimate of their
+        nrs and nrd; none where the reports record none. Neither is
+        against a figure of Ledare's, so the heading counts neither."""
+        reports = _reports()
+        for report in reports.spec:
+            report.resting.append(
+                "without the PDK's stress from the diffusion's length"
+            )
+        for report in reports.postlayout:
+            report.resting.append(
+                "with Ledare's rough estimate of the diffusion's resistance where "
+                "a source's or a drain's contacts don't span its width, in 4 of its "
+                "6 transistors, adding at most 52 mΩ a terminal"
+            )
+            report.chosen.add(
+                device_class="mim",
+                cell="cap_mim_2f0fF",
+                coefficient_percent_um=5.27,
+                tests=["test_delay"],
+            )
+        line = table.spec_line(
+            reports.spec, reports.postlayout, table.Listed(), layout=True
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertEqual(
+            table._rated(line),
+            "Spec: OK, with the `mim` mismatch that Ledare reads from the PDK's "
+            "documented matching; before layout, without the PDK's stress from "
+            "the diffusion's length; after layout, with Ledare's rough estimate "
+            "of the diffusion's resistance where a source's or a drain's "
+            "contacts don't span its width, in 4 of its 6 transistors, adding at "
+            "most 52 mΩ a terminal",
+        )
+        self.assertEqual(table.heading("sky130A", [line]), "## sky130A: 1 OK")
+        for report in reports.postlayout:
+            del report.resting[:]
+        unestimated = table.spec_line(
+            reports.spec, reports.postlayout, table.Listed(), layout=True
+        )
+        self.assertEqual(
+            unestimated.resting,
+            "with the `mim` mismatch that Ledare reads from the PDK's documented "
+            "matching; before layout, without the PDK's stress from the "
+            "diffusion's length",
+        )
+        schematic_only = table.spec_line(
+            reports.spec, reports.postlayout, table.Listed(), layout=False
+        )
+        self.assertEqual(
+            schematic_only.resting,
+            "before layout, without the PDK's stress from the diffusion's length",
+        )
+
     def test_the_spec_line_names_what_the_block_declines_or_overrides(
         self,
     ) -> None:

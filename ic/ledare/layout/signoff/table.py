@@ -2364,7 +2364,12 @@ def spec_line(
 ) -> Line:
     """The spec: its requirements before layout and after it, at their
     conditions, as the spec tests hold them, and the supplies that its
-    tests state above what the PDK's voltage figures allow. Of a block whose
+    tests state above what the PDK's voltage figures allow; after its
+    rating, what its results rest on that the PDK doesn't publish, the
+    mismatches of Ledare's choosing (`_resting`), then what each run's
+    netlist rests on or leaves out, "before layout, without the PDK's
+    stress from the diffusion's length; after layout, with Ledare's rough
+    estimate of the diffusion's resistance where ...". Of a block whose
     spec checks leave tests out (`unsimulated`), which says why, and that
     leaving them out marks it unfinished, Unchecked, as the block leaves
     them unchecked, unless it is Not OK."""
@@ -2404,7 +2409,18 @@ def spec_line(
     chosen = {
         _chosen(found, listed): found for report in merged for found in report.chosen
     }
-    resting = _resting(list(chosen.values()))
+    # And what each run's netlist rests on, before or after layout: the
+    # extraction's estimate of the transistors' nrs and nrd, and before
+    # layout, on a PDK whose models have it, the stress of the diffusion's
+    # length that a schematic's transistors lack (`SpecReport.resting`).
+    netlist = [
+        f"{when}, {words}"
+        for (when, _, _), report in zip(checks, merged, strict=True)
+        for words in report.resting
+    ]
+    resting = "; ".join(
+        part for part in (_resting(list(chosen.values())), *netlist) if part
+    )
     if problems:
         return Line("Spec", by, _fails(problems), NOT_OK, resting)
     count = len(merged[0].expectations)

@@ -545,6 +545,8 @@ simulation {
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 25 }
+  # Each of the 198 MOSFET cards' rsh in sm141064.ngspice.
+  diffusion_ohms_per_square: 7
 }
 
 verification {

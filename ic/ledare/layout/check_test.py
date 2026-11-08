@@ -772,7 +772,9 @@ class CheckTest(unittest.TestCase):
 
     def test_extracted_device_simulates_like_the_schematic(self) -> None:
         """Catches sizes in the extracted netlist that the simulator reads
-        differently, e.g. in other units; parasitics change DC little.
+        differently, e.g. in other units; parasitics change DC little, and
+        the stress of the diffusion's length, where the models have it,
+        more (the PDKs' conformance tests hold its units).
 
         Both are in one testbench, as a post-layout block is next to other
         devices, so that settings in the extracted netlist that would change
@@ -793,9 +795,11 @@ class CheckTest(unittest.TestCase):
         schematic = abs(result.scalar_i("VSCHEMATIC"))
         layout = abs(result.scalar_i("VLAYOUT"))
         self.assertGreater(schematic, 1e-6)
-        # The layout's wire resistance takes a little off; wrong units would
-        # be off by orders of magnitude.
-        self.assertAlmostEqual(layout / schematic, 1, delta=0.1)
+        # The layout's wire resistance takes a little off, and on sky130A
+        # the stress of M1's diffusion, shorter than its models' reference
+        # lengths, 12 % more; wrong units would be off by orders of
+        # magnitude.
+        self.assertAlmostEqual(layout / schematic, 1, delta=0.2)
 
     def _drain_wire(self, length: int) -> Path:
         """`self.block`'s layout, from `ONE`, its drain's pin moved from D

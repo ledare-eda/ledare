@@ -151,9 +151,10 @@ rules {
 rules {
   key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv:5"
   published: true
-  # An n+ gate's poly: the tech file has one poly, at p+ poly's 7.3 ohms a
-  # square, 7.4 % over n+ poly's 6.8 (gf180-magic-npoly-sheet); holding it
-  # needs a poly type by its implant, which no patch here draws.
+  # An n+ gate's poly: the pinned tech file has one poly, at p+ poly's 7.3
+  # ohms a square, 7.4 % over n+ poly's 6.8 (gf180-magic-npoly-sheet),
+  # which the extraction's copy takes to GF's for the n-channel gates;
+  # poly outside the channels keeps 7.3.
   measures {
     gate {
       sheet {
@@ -163,6 +164,7 @@ rules {
         words: "Wide N+ Poly (salicided),,5 um (measured @I=100uA),1,6.8,15"
       }
     }
+    held: true
     disagreeing {
       value: 7.3
       file: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"

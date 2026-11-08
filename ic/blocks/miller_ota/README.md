@@ -237,11 +237,13 @@ for the extra capacitance on `x` and `y`.
 
 ## Results
 
-The figures of this section are of today's layout, its well tap between
-the tail and the pair among it (see [The well tap between the tail and
-the pair](#the-well-tap-between-the-tail-and-the-pair)), on sky130A at
-up to 1.1 of the supply as the spec caps it, 1.95 V, measured on
-2026-10-30
+The figures of this section are of the layout before its rows' dummies on
+sky130A and before each extracted finger had its diffusion's stress
+([finding 8](#8-dummies-on-sky130a), which gives the layout's figures
+since, and proposals/done/diffusion_stress.md), its well tap between the
+tail and the pair among it (see [The well tap between the tail and the
+pair](#the-well-tap-between-the-tail-and-the-pair)), on sky130A at up to
+1.1 of the supply as the spec caps it, 1.95 V, measured on 2026-10-30
 ([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md), step
 6b-2). Where the text compares them with the rows engine's layout, which the
 block no longer has, or with the original sizing, those figures are dated, and
@@ -284,7 +286,8 @@ gives each quantity's worst value over those 180 PVT conditions, by its
 margin to its limit; offset statistics are the separate nominal-passive,
 50-sample Monte Carlo check. The rows engine's column is of its layout
 with the pair and the mirror kept clear, on 2026-10-19, at up to 1.98 V;
-the others are of today's, at up to 1.95 V, on 2026-10-30.
+the others are of the pictures' layout before its dummies and the stress,
+at up to 1.95 V, on 2026-10-30.
 
 | | Schematic | Extracted, rows engine | Extracted, picture | Limit |
 |---|---|---|---|---|
@@ -852,10 +855,10 @@ gf180mcuD at the least widths, before
 [Electromigration](#electromigration)'s, which gives its own figures
 before and after, and on sky130A before its well tap, with 1.1 of the
 supply at 1.98 V, above the 1.95 V up to which SKY130's models are valid
-([Results](#results) gives today's). Every one passes on both PDKs, before
-and after layout, as before; the Monte Carlo offsets are of the same 50
-samples, each device's values dealt by its identity, and their 95 %
-bounds in brackets.
+([Results](#results) gives later figures, and the qualification table the
+current ones). Every one passes on both PDKs, before and after layout, as
+before; the Monte Carlo offsets are of the same 50 samples, each device's
+values dealt by its identity, and their 95 % bounds in brackets.
 
 | | gf180mcuD, rows engine | gf180mcuD, picture | sky130A, rows engine | sky130A, picture | Limit |
 |---|---|---|---|---|---|
@@ -1655,9 +1658,9 @@ Where the rows drawn differ from those wanted, and why:
 * **Tap rows for the latch-up distance.** Without the `tap("vdd")` row
   below the pair, the pair is 15.5 µm from its tap on sky130A (15 µm
   allowed) and 27.84 µm on gf180mcuD (20 µm allowed).
-* **No dummies.** The rows draw them where a row states them
-  (`row(..., dummies=1)`, proposals/done/matching.md's step 6), but this
-  layout doesn't yet (finding 8).
+* **Dummies on sky130A alone.** Its rows state a dummy at each end
+  (`row(..., dummies=1)`, proposals/done/matching.md's step 6), which
+  SKY130's models reward; gf180mcuD's don't yet (finding 8).
 
 ### Keeping columns off the pair and the mirror
 
@@ -1780,9 +1783,9 @@ is within 9 µV of the schematic's at sky130A's worst condition and within
 mirrored row, two places per member, their centroids 0.27 and 0.29 of
 the group's extent apart, with the same current directions, diffusion
 lengths and metal (other nets' `m3` over 17.8 % of each member's gate
-area in the pair on sky130A, 9 % on gf180mcuD); each row's end fingers
-have no dummy (the rows' dummies, which the layout doesn't choose yet,
-would give them one: finding 8). Precise, they fall short of a common
+area in the pair on sky130A, 9 % on gf180mcuD); on sky130A each row has a
+dummy at each end, and on gf180mcuD each row's end fingers have none
+(finding 8). Precise, they fall short of a common
 centroid and of no unrelated conductors too. The bias mirror's members are
 within 2.1 µm (sky130A) and 2.75 µm (gf180mcuD) of each other. See
 [Matching](#matching).
@@ -1931,50 +1934,48 @@ lists):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.32 µm on gf180mcuD) |
-| M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm) |
+| M1, M2 | precise | moderate on sky130A, minimal on gf180mcuD | common centroid (centroids 3.12 µm apart along x on sky130A, 4.32 µm on gf180mcuD); dummies on gf180mcuD |
+| M3, M4 | precise | moderate on sky130A, minimal on gf180mcuD | common centroid (2.56 and 3.04 µm); dummies on gf180mcuD |
 | M8, M5 | minimal | minimal | |
 | M8, M5, M7 | minimal without same well | minimal without same well | |
 
-The pair and the mirror meet every rule of moderate but dummies, on both
-PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
-centroids are 3.12 and 2.56 µm apart on sky130A (0.27 and 0.29 of the
-group's extent), half of each member's fingers with their source on the
-left, and each member's gates under the same metal, their own nets':
-in the pictures, the tail's columns and `vdd`'s straps over 15.2 % of
-each of the pair's members' gate area on gf180mcuD, the pair 0.56 µm
-long (at 0.5 µm 16.5 %, 19.5 % with the frames aligned at their tops,
-12.5 % at the least widths) and the
-tail's over 5.62 % on sky130A, none over the mirror's on gf180mcuD, and
-on sky130A `y`'s, on the axis, over 0.25 % of
-each of the mirror's (the rows engine's layouts: 11 % and 8.25 % on
-sky130A, none and 5.25 % on gf180mcuD). A wire of the compensation's
-that ran over the mirror's row in the rows engine's layout broke "same
-metal": `m4` over 4.59 % of M4's gate area and none of M3's on sky130A
-(`m5` over 5.5 % and 1.98 % on gf180mcuD), until it ran over the tap rows
-instead (finding 2); in the pictures an `x` column across the mirror's
-row, which the lowering stood over one of M3's gates on sky130A, broke it
-too, 7.62 % against 0.375 % (see [The pictures](#the-pictures)). Of
-precise's rules they meet dispersion, compactness and the same well
-edges, but not a common centroid, which two places per member in one
-mirrored row can't give (ABBA BAAB, four places per member, as the
-folded cascode's mirror, would; the block doesn't try it, as every
-measurement after layout here is of these rows). The pair's well-edge
-sums are 0.202 and 0.214 on gf180mcuD, 0.0114 apart against a tolerance
-of 0.0143 (0.210 and 0.222 before !407, 0.0119 apart against 0.0144;
-0.223 and 0.235 before step 8c's metal around the matched
-contacts, against 0.0147; 0.222 and 0.233 with the frames aligned at their tops, 0.228
-and 0.240 at the least widths; 0.13 and 0.14 in the rows
-engine's layout, whose core's well
-reached further past the pair), 0.218 each on sky130A (0.219 without its
-well tap between the tail and the pair). They meet no
-unrelated conductors, as the pictures keep their rows clear (`clear`), and
-in the rows engine's layouts each was in a group whose columns were clear:
-`vss`'s and `out`'s columns, which crossed the pair's gates (14.1 % of
-each member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
-`vdd`'s, which crossed the mirror's (5.5 % and 10 %), stood beside their
-rows (see
-[Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
+The pair and the mirror meet every rule of moderate on sky130A, and all
+but dummies on gf180mcuD (finding 8): two places per member in one
+mirrored row (`M1 M2 | M1 M2`), whose centroids are 3.12 and 2.56 µm apart
+on sky130A (0.27 and 0.29 of the group's extent), half of each member's
+fingers with their source on the left, and each member's gates under the
+same metal, their own nets': in the pictures, the tail's columns and
+`vdd`'s straps over 15.2 % of each of the pair's members' gate area on
+gf180mcuD, the pair 0.56 µm long (at 0.5 µm 16.5 %, 19.5 % with the frames
+aligned at their tops, 12.5 % at the least widths) and the tail's over
+5.62 % on sky130A, none over the mirror's on gf180mcuD, and on sky130A
+`y`'s, on the axis, over 0.25 % of each of the mirror's (the rows engine's
+layouts: 11 % and 8.25 % on sky130A, none and 5.25 % on gf180mcuD). A wire
+of the compensation's that ran over the mirror's row in the rows engine's
+layout broke "same metal": `m4` over 4.59 % of M4's gate area and none of
+M3's on sky130A (`m5` over 5.5 % and 1.98 % on gf180mcuD), until it ran
+over the tap rows instead (finding 2); in the pictures an `x` column
+across the mirror's row, which the lowering stood over one of M3's gates
+on sky130A, broke it too, 7.62 % against 0.375 % (see [The
+pictures](#the-pictures)). Of precise's rules they meet dispersion,
+compactness and the same well edges, but not a common centroid, which two
+places per member in one mirrored row can't give (ABBA BAAB, four places
+per member, as the folded cascode's mirror, would; the block doesn't try
+it, as every measurement after layout here is of these rows). The pair's
+well-edge sums are 0.202 and 0.214 on gf180mcuD, 0.0114 apart against a
+tolerance of 0.0143 (0.210 and 0.222 before !407, 0.0119 apart against
+0.0144; 0.223 and 0.235 before step 8c's metal around the matched
+contacts, against 0.0147; 0.222 and 0.233 with the frames aligned at their
+tops, 0.228 and 0.240 at the least widths; 0.13 and 0.14 in the rows
+engine's layout, whose core's well reached further past the pair), 0.218
+each on sky130A (0.219 without its well tap between the tail and the
+pair). They meet no unrelated conductors, as the pictures keep their rows
+clear (`clear`), and in the rows engine's layouts each was in a group
+whose columns were clear: `vss`'s and `out`'s columns, which crossed the
+pair's gates (14.1 % of each member's gate area on sky130A, 4.5 % on
+gf180mcuD), and `out`'s and `vdd`'s, which crossed the mirror's (5.5 % and
+10 %), stood beside their rows (see [Keeping columns off the pair and the
+mirror](#keeping-columns-off-the-pair-and-the-mirror)).
 
 After layout, the symmetry test compares the drops in the pair's and the
 mirror's wiring at the typical DC state that the spec declares (`idle`:
@@ -2308,26 +2309,38 @@ are higher, 0.29 mA a `via1` and 6.8 mA per µm of `m3`, against 0.18 and
 resistances, is one `via1` where a `vss` strap lands on the bottom rail,
 0.175 mA, 0.60 of its limit, and `vdd`'s on the top rail, 0.56.
 
-### 8. No dummies
+### 8. Dummies on sky130A
 
-*Picture-vocabulary when measured: the rows drew no dummies. Since
-proposals/done/matching.md's step 6 a row states them (`row(..., dummies=1)`),
-which this layout doesn't yet: a trade-off.*
+*Since proposals/done/matching.md's step 6 a row states its dummies
+(`row(..., dummies=1)`); since proposals/done/diffusion_stress.md each
+extracted finger has its SA and SB, which SKY130's models read.*
 
-The pair's and the mirror's rows end in one finger of each member, where
-the wanted layout has dummies, and both groups fall short of the dummies
-that moderate and precise ask for, on both PDKs (`known_violations`).
-The extracted transistors carry no stress or well-proximity parameters,
-so the spec can't see what they would buy. With a dummy at each end of
-every row (a scratch probe on the parameter files), both groups meet the
-dummies rule on both PDKs. The mirror's, the tail's and the second
-stage's rows end on their bulk, so their dummies are tied where they
-are; but the pair's row ends on `tail`, so its dummies' gates, on `vdd`,
-are routed, they load `tail` with their junctions and gate overlap, and
-the tail's row turns the other way, its sources and drains down. The
-cell is 2.04 µm (3.4 %) wider on gf180mcuD and 1.56 µm (3.3 %) on
-sky130A, as tall. What they buy against that, a parameter and a sweep
-after layout would have to show, as the mirror bank's did.
+On sky130A every row has a dummy at each end. Each finger of the extracted
+netlist carries the length of its diffusion on each side, and SKY130's
+models move its threshold and mobility by it: without dummies, the pair's
+and the mirror's end fingers, 0.27 µm from their diffusion's end, moved
+the mean offset after layout to a 95 % bound of 1.12 mV, 3.9 % over its
+1.08 mV, and the gain at a low output to 53.60 dB, 1.1 % under its 54.19
+dB at sf, 125 °C and 0.9 of the supply, and the supply current up by 18.6
+%. With a dummy at each end of every row, drawn, the bound is 1.03 mV (4.4
+% inside) and the gain 54.72 dB (1.0 % inside), the supply current 297 µA
+against 345 µA without; with two, 1.00 mV (7.0 %) and 54.97 dB (1.5 %), in
+a cell 4.3 % larger again. One each end, the least that passes, costs 79
+µm², 5.7 %: 42.3 by 34.4 µm, 1455 µm², against 1376 µm², within the 3500
+µm² limit. The mirror's, the tail's, M7's and the driver's rows end on
+their bulk, so their dummies are tied where they are; the pair's row ends
+on `tail`, so its dummies' gates, on `vdd`, are straps up to the well's
+tap row above it, one label in the picture (`vdd.g↑`), and they load
+`tail` with their junctions and gate overlap. Both groups then meet the
+dummies rule. The layout takes as long to draw, 3.5 to 3.6 s.
+
+On gf180mcuD the rows have none: GF180MCU's models leave the stress of the
+diffusion's length out, so nothing that the spec measures rewards them
+there yet, and both groups fall short of the dummies rule that moderate
+and precise ask for (`known_violations`). With a dummy at each end of
+every row (a scratch probe on the parameter files, of the rows engine's
+layouts) the cell was 2.04 µm (3.4 %) wider. They wait for Ledare's
+estimate of its stress (proposals/done/diffusion_stress.md, "Later").
 
 ### 9. The inputs cross the axis at the top of the cell, beside `out`'s columns
 

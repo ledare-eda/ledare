@@ -43,6 +43,12 @@ a descriptor, the netlister or the PDK's models broke once:
 * Library sections: a deck includes each section from a file of its own
   (ic/ledare/pdk/sections.py), as `.lib` made ngspice read the whole
   library; it must simulate as the PDK's library does.
+* Stress: the extraction writes each finger's sa and sb, its diffusion's
+  length on each side of its gate, in the netlists' unit of length, as
+  its w and l, which ngspice's BSIM4 4.5 scales by the models' `.option
+  scale`; written in metres on SKY130, they read as a millionth of their
+  length. A short diffusion must move a transistor's current by its
+  models' stress, and a long one the other way, where they have it.
 
 Run for each PDK: conformance_test.py <pdk name>.
 """
@@ -60,7 +66,7 @@ from functools import cache, partial
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
-from ic.ledare.pdk import estimates, mismatch_estimates, model_bins, sections
+from ic.ledare.pdk import estimates, mismatch_estimates, model_bins, pdk_pb2, sections
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
@@ -448,6 +454,59 @@ def _relative_spread(values: Sequence[float]) -> Estimate:
     """The standard deviation of `values` over their mean, with its
     bounds."""
     return sigma(values) / statistics.fmean(values)
+
+
+def _finger_current(
+    condition: Condition,
+    pdk: pdk_lib.Pdk,
+    polarity: int,
+    cell: str,
+    sa_nm: int = 0,
+    nrs: float = 0,
+    gate: float = 0.5,
+    drain_v: float | None = None,
+) -> float:
+    """The drain current of a finger of MOSFET `cell`, as an extracted
+    netlist writes it, 4 times its class's least width wide and twice its
+    least length long, with its sa and sb `sa_nm` in the netlists' unit of
+    length, or none where `sa_nm` is 0, and `nrs` squares on its source;
+    its gate `gate` of the supply from its source, and its drain `drain_v`
+    volts from it, or half the supply where None."""
+    core = pdk.device_class("core")
+    simulation = pdk.descriptor.simulation
+    unit = 1e-9 / simulation.length_unit_m
+    w, l = 4 * core.min_width_nm * unit, 2 * core.min_length_nm * unit
+    lengths = f" sa={sa_nm * unit:.6g} sb={sa_nm * unit:.6g}" if sa_nm else ""
+    squares = f" nrs={nrs:.6g}" if nrs else ""
+    prefix = "M" if simulation.mosfet_form == pdk_pb2.Simulation.MODEL else "X"
+    spice = (
+        ".subckt finger d g s b\n"
+        f"{prefix}0 d g s b {cell} w={w:.6g} l={l:.6g}{lengths}{squares}\n"
+        ".ends\n"
+    )
+    module = circuit_pb2.Module(
+        name="finger",
+        kind=circuit_pb2.Module.MANUFACTURABLE,
+        ports=[
+            circuit_pb2.Port(name=name, direction=circuit_pb2.Port.INOUT)
+            for name in "dgsb"
+        ],
+        external_spice=circuit_pb2.ExternalSpice(subckt="finger", spice=spice),
+    )
+    finger = Block(circuit_pb2.Package(top="finger", modules=[module]))
+    vdd = condition.vdd
+    drain = vdd / 2 if drain_v is None else drain_v
+    nmos = polarity == circuit_pb2.NMOS
+    rail = "gnd" if nmos else "vdd"
+    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+    bench.add(
+        "VG", parts.vsource(gate * vdd if nmos else vdd - gate * vdd), p="g", n="gnd"
+    )
+    bench.add("VD", parts.vsource(drain if nmos else vdd - drain), p="d", n="gnd")
+    bench.add("DUT", finger, d="d", g="g", s=rail, b=rail)
+    result = condition._simulator.op(bench.build("conformance", [ground("gnd")]))
+    return abs(result.scalar_i("VD"))
 
 
 class ConformanceTest(unittest.TestCase):
@@ -1117,6 +1176,76 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(resistor=name):
                 self.assertAlmostEqual(r1[name] / r2[name], 2, delta=1e-3)
         self.assertAlmostEqual(c2 / c1, 2, delta=1e-3)
+
+    def test_a_fingers_sa_and_sb_are_in_the_netlists_unit(self) -> None:
+        """A core finger with a diffusion of 0.3 um on each side of its
+        gate, and one of 30 um, against one without sa and sb, which turns
+        BSIM4's stress model off, at the models' reference lengths: where
+        the PDK's models have the stress, as its descriptor says
+        (`Simulation.diffusion_stress`), the short diffusion moves an
+        NMOS's current down and a PMOS's up by more than 1 %, and the long
+        one moves it the other way, by less; where they don't, no length
+        moves it."""
+        condition = _nominal(self.pdk)
+        cases = [
+            (polarity, cell, sa)
+            for polarity, cell in (
+                (circuit_pb2.NMOS, self.core.descriptor.nmos.cell),
+                (circuit_pb2.PMOS, self.core.descriptor.pmos.cell),
+            )
+            for sa in (0, 300, 30_000)
+        ]
+        found = map_conditions(
+            lambda c: _finger_current(condition, self.pdk, *c), cases
+        )
+        currents = dict(zip(cases, found))
+        for polarity, cell, _ in cases[::3]:
+            off = currents[(polarity, cell, 0)]
+            short = currents[(polarity, cell, 300)] / off - 1
+            long = currents[(polarity, cell, 30_000)] / off - 1
+            with self.subTest(cell=cell):
+                if not self.pdk.descriptor.simulation.diffusion_stress:
+                    self.assertAlmostEqual(short, 0, delta=1e-9)
+                    self.assertAlmostEqual(long, 0, delta=1e-9)
+                    continue
+                sign = -1 if polarity == circuit_pb2.NMOS else 1
+                self.assertGreater(sign * short, 0.01)
+                self.assertLess(sign * long, 0)
+                self.assertLess(abs(long), abs(short))
+
+    def test_the_descriptors_rsh_is_the_models(self) -> None:
+        """A core finger in deep triode, its gate at the supply from its
+        source and its drain 1 mV from it, with 1000 squares on its source
+        against none: the resistance that they add, 1 mV over each current,
+        the one less the other, is the descriptor's rsh
+        (`Simulation.diffusion_ohms_per_square`) a square, within 2 %, of
+        the NMOS and the PMOS, by which the extraction says what Ledare's
+        estimate of the squares adds to a terminal."""
+        condition = _nominal(self.pdk)
+        cases = [
+            (polarity, cell, squares)
+            for polarity, cell in (
+                (circuit_pb2.NMOS, self.core.descriptor.nmos.cell),
+                (circuit_pb2.PMOS, self.core.descriptor.pmos.cell),
+            )
+            for squares in (0, 1000)
+        ]
+        found = map_conditions(
+            lambda c: _finger_current(
+                condition, self.pdk, c[0], c[1], nrs=c[2], gate=1, drain_v=1e-3
+            ),
+            cases,
+        )
+        currents = dict(zip(cases, found))
+        rsh = self.pdk.descriptor.simulation.diffusion_ohms_per_square
+        self.assertGreater(rsh, 0)
+        for polarity, cell, _ in cases[::2]:
+            with self.subTest(cell=cell):
+                added = (
+                    1e-3 / currents[(polarity, cell, 1000)]
+                    - 1e-3 / currents[(polarity, cell, 0)]
+                )
+                self.assertAlmostEqual(added / 1000, rsh, delta=0.02 * rsh)
 
     def test_diodes_conduct_from_the_anode_at_their_models_capacitance(
         self,

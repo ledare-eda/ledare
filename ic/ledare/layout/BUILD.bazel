@@ -524,6 +524,26 @@ py_test(
     ],
 )
 
+# The extraction's sa and sb against fingers.py's SA and SB, on the rows'
+# cases, written to GDS and read as the extraction reads it.
+py_test(
+    name = "extraction_fingers_test",
+    size = "small",
+    srcs = ["extraction_fingers_test.py"],
+    deps = [
+        ":cells",
+        ":extraction",
+        ":fingers",
+        ":gds",
+        ":rows_check_cases",
+        "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 # The rules that a KLayout DRC deck checked, read from its report, which
 # DRC's tests read, apart from what runs the tools (klayout_report.py).
 py_library(

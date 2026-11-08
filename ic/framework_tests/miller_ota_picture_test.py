@@ -184,7 +184,7 @@ GAPS = {
         (5860, 1580),
         (1255, 865, 2505, 390, 1345, 255, 1255, 805, 805, 1255, 510, 945, 345, 1200),
     ),
-    "sky130A": ((5000,), (540, 1585, 600, 240, 2320, 870, 1535, 300, 860, 1200)),
+    "sky130A": ((5000,), (690, 1115, 330, 140, 2320, 1270, 1535, 300, 860, 1200)),
 }
 
 TECHNIQUES_STATED = {
@@ -248,9 +248,9 @@ ROUTING_GF180MCUD
     tolerated: move_column 118>113: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.well_mid+1
     tolerated: swap_columns 114>118: load.y.sd.collect.spine below via.B.well_mid+1
 ROUTING_SKY130A
-  ROUTING_SKY130A: 128 same, 114 symmetry
-    moves and swaps: 9 same, 23 symmetry
-    symmetry: insert_columns 15-42 55-72 85-92 103-130, delete_columns 20-23 37 39 55-59 61 71 85-91 103-105 107 121-124, insert_lines 4 5 8 9, move_column 24>(21-23) 36>(38) 60>(55-59 62 63) 72>(71 74) 84>(86-91) 108>(107) 120>(122-124)
+  ROUTING_SKY130A: 128 same, 110 symmetry
+    moves and swaps: 9 same, 21 symmetry
+    symmetry: insert_columns 15-42 55-69 85-92 103-130, delete_columns 20-23 37 39 55-59 61 85-91 103-105 107 121-124, insert_lines 4 5 8 9, move_column 24>(21-23) 36>(38) 60>(55-59 62 63) 84>(86-91) 108>(107) 120>(122-124)
     tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-well_tail+1
     tolerated: insert_lines 11: wire.O.L1-top+2 left of wire.D.top-cc+1
     tolerated: insert_lines 40: wire.S.substrate-ground left of wire.O.driver+1-ground+2

@@ -276,6 +276,22 @@ message Simulation {
   // load its diodes' with its MOSFETs'. A deck of a circuit without one
   // is then as it was without diode classes.
   repeated LibSection diodes = 14;
+
+  // Whether the MOSFETs' models have BSIM4's stress from the diffusion's
+  // length, which reads each transistor's sa and sb: SKY130's do (kvth0,
+  // ku0 and kvsat against saref and sbref), GF180MCU's have it at 0. The
+  // extraction gives each finger its sa and sb, a schematic's netlist none,
+  // so that the spec's results before layout leave it out where the
+  // models have it, which their sign-off line says (each PDK's conformance
+  // test holds it).
+  bool diffusion_stress = 15;
+
+  // BSIM4's rsh of the MOSFETs' models, in ohms a square, which turns a
+  // terminal's nrs or nrd into its series resistance, by which the
+  // extraction says how much Ledare's estimate of the squares adds to a
+  // terminal (ic/ledare/layout/extraction.py). Each PDK's conformance test
+  // holds it against the models.
+  double diffusion_ohms_per_square = 16;
 }
 
 message MismatchCell {

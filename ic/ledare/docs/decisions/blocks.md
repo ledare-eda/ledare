@@ -1297,9 +1297,24 @@ the decisions', as the latch saturates); steps of 0.3 mV (the same
 within 0.3 %).
 
 **StrongARM's deterministic threshold is checked separately from
-capacitance intent.** The existing `decision_threshold` scan returns
-resolved negative and positive endpoints, widening the bracket for
-undecided cycles and rejecting absent or nonmonotonic transitions.
+capacitance intent, its bracket's ends each found to 6.25 uV.** The
+`decision_threshold` scan returns resolved negative and positive
+endpoints, widening the bracket for undecided cycles and rejecting absent
+or nonmonotonic transitions. After its coarse and fine scans (25 uV), a
+scan at 6.25 uV about each end, from a fine step below it to a fine step
+above, raises the lower end to its last negative decision and lowers the
+upper to its first positive one where they stand inside, else keeps the
+fine scan's: at the fine step alone each end stood up to a step outside,
+and the four tracks' half-width read 150 uV on sky130A after layout, at
+its guard, once each finger had its diffusion's stress, where its ends
+found so give 134 uV. The two scans of 9 cycles add 18 to each
+measurement's 104 (17.3 %), and a stage, on both variants and PDKs; the
+DAC comparator has no spec, and its comparator is the StrongARM's own
+target. *Rejected:* a fine scan at 6.25 uV over its whole span (it found
+128 uV, for 180 cycles more a measurement); one scan across the bracket
+from a fine step below to one above (on sky130A after layout, where the
+bracket is wide and mostly undecided, it found no resolved transition at
+any of the 30 conditions).
 `test_systematic_offset` checks both endpoints against a provisional
 1.5 mV regression guard and the half-width against 150 uV over five
 corners, three temperatures and two common modes, before and after layout
@@ -1565,6 +1580,28 @@ two-finger switches (above); the 6/24 µm latch with two-finger
 switches, which decides in 491.8 ps in 1.118 pJ and 169 µm² (the latch
 sweep; not through the whole spec): 7/28 µm keeps 27 ps of the 500 ps
 limit against its 8 ps, within the energy and area limits still.
+
+**On sky130A the double tail lists its decision time after layout as a
+shortfall, at today's sizes and without the rows' dummies, which makes it
+unfinished.** Each extracted finger's diffusion's stress, which SKY130's
+models read (proposals/done/diffusion_stress.md), slowed its decision at
+ss and fs, -40 °C and 0.9 of the supply, to 522.7 ps, 526.0 ps in the
+authored construction, against 500 ps. Measured to answer it, through the
+block's sweep: a dummy at each row's end, drawn, its picture's columns
+joining the gates of the dummies of the three rows that don't end on their
+bulk to vdd and vss, decided in 533 ps and spent 0.8 % more than the 1.33
+pJ energy budget, as the dummies' junctions and gates load fn and fp, in
+200.4 µm² from 171.7; and the PMOS latch at 7, 7.5 and 8 µm with the
+latch's tail at 28 and 30 µm, drawn with the dummies, met 500 ps at 8 µm
+alone (+1.0 % and +1.6 %) and fell short of the energy budget by 3.3 to
+6.1 % in each. Without dummies a wider latch or tail decided within 500 ps
+but spent more than the budget (latch 7.5 µm: +1.8 % and -0.5 %). Nothing
+passed with a margin that didn't rest on the probe's form, which leaves
+the dummies' loading out, so the sizes and the layout stay as they were
+and the listing names the measurements. No other block uses it.
+*Rejected:* the dummies drawn (slower and over the energy budget); a wider
+latch or tail (over the energy budget); moving the requirement's limits
+(the use's, which the user didn't move).
 
 **The double tail's dummy switches are half its precharge switches and
 half its latch's tail, each beside its switch at its row's ends, and
@@ -2257,6 +2294,23 @@ minimal, with the layout's wells joined by a band of n-well across the
 gap, made taller, or the gap closed, or M7's rows moved into the core's
 well (the README's Layout gives what each measured); listing the shortfall
 at minimal (the level would ask for what M7's role doesn't need).
+
+**On sky130A every row of the Miller OTA has a dummy at each end, and on
+gf180mcuD none.** Since each extracted finger has its diffusion's stress,
+which SKY130's models read (proposals/done/diffusion_stress.md), the
+pair's and the mirror's end fingers, 0.27 µm from their diffusion's end,
+moved its mean offset's bound after layout to 1.12 mV, 3.9 % over its
+limit, and its gain at a low output to 53.60 dB, 1.1 % under, at sf, 125
+°C and 0.9 of the supply. A dummy at each row's end, drawn, brings them to
+4.4 % and 1.0 % inside, in 1455 µm² from 1376, 5.7 % more, within 3500
+µm²; two, to 7.0 % and 1.5 %, in 1518 µm². The pair's row ends on `tail`,
+so its dummies' gates are straps up to the well tap above it, `vdd.g↑` in
+sky130A's picture; the other rows end on their bulk. Both groups then meet
+the dummies rule. GF180MCU's models leave the stress out, so nothing that
+the spec measures rewards them there yet; its rows wait for Ledare's
+estimate of its stress, and list the dummies rule. *Rejected:* two dummies
+(one passes, in less area); none on sky130A (the two specs fall short);
+dummies on gf180mcuD now (nothing measures them there).
 
 ## Folded cascode
 

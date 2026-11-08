@@ -134,6 +134,7 @@ py_library(
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:extracted_marks",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout:lvs_report_py_pb2",
         "//ic/ledare/layout:places",
@@ -388,6 +389,24 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ic/ledare/pdk:mismatch_estimates",
+    ],
+)
+
+# What a spec check's report says that its netlist rests on, on both PDKs.
+py_test(
+    name = "resting_test",
+    size = "small",
+    srcs = ["resting_test.py"],
+    deps = [
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:extracted_marks",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
     ],
 )
 

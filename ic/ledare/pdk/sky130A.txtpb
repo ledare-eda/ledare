@@ -130,6 +130,14 @@ source_drain { shared_nm: 280 end_nm: 265 }
 simulation {
   mosfet_form: SUBCIRCUIT
   length_unit_m: 1e-6
+  # BSIM4's stress from the diffusion's length: nfet_01v8's kvth0 9.8e-9,
+  # ku0 -2.7e-8 and kvsat 0.2 against saref and sbref of 1.04 to 3.0 um by
+  # bin (libs.ref/sky130_fd_pr/spice/*.pm3.spice), pfet_01v8's in
+  # libs.tech/ngspice/parameters/lod.spice.
+  diffusion_stress: true
+  # Each MOSFET card's rsh, 1.0, which no corner scales but the SRAM pass
+  # transistor's (rshn_mult).
+  diffusion_ohms_per_square: 1
   # SKY130's library pairs each MOSFET corner with each corner of its
   # resistors and capacitors in a section of its own, which includes the
   # MOSFET corner's files in corners/ and the passive corner's in r+c/,

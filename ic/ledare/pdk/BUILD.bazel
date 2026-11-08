@@ -874,6 +874,7 @@ no_dependency_test(
             ":mismatch_estimates",
             ":model_bins",
             ":pdk",
+            ":pdk_py_pb2",
             ":sections",
             "//ic/ledare:parallel",
             "//ic/ledare:units",
