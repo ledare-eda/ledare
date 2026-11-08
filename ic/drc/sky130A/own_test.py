@@ -11,6 +11,7 @@ import gdstk
 from ic.drc import report_pb2, runner
 from ic.drc.resources import Resources, configuration
 from ic.drc.sky130A import fixtures as f
+from ic.drc.sky130A import fixtures_magic_assumptions as assumptions
 from tools.python import sharded_unittest
 
 
@@ -75,6 +76,54 @@ class OwnTest(unittest.TestCase):
         else:
             self.assertFalse(any(failures.values()), str(failures))
         return report
+
+    def test_field_poly_reports_once(self) -> None:
+        """Standalone field POLY's parallel gap to DIFF reports poly.4 alone.
+
+        At 60 nm it is under both poly.4's 0.075 um and PFDSE's 0.065 um;
+        PFDSE keeps the corner that poly.4 leaves out, 55 and 25 nm off.
+        """
+        self.check(assumptions.field_poly_gap(0.060), "poly.4", 90, True)
+        self.check(
+            assumptions.field_poly_gap(0.055, above=0.025),
+            "assumptions.PFDSE",
+            90,
+            True,
+        )
+
+    def test_poly_tap_gap_reports_once(self) -> None:
+        """POLY touching TAP reports one rule.
+
+        A resistor's POLY reports poly.9, field and periphery gate POLY
+        poly.5, and a core gate's PFTSE, each alone. A gate's tip 5 nm
+        over a P+ tap outside N-well reports poly.12 alone.
+        """
+        for cell, rule in (
+            (assumptions.field_poly_gap(0.000, to_tap=True, resistor=True), "poly.9"),
+            (assumptions.field_poly_gap(0.000, to_tap=True), "poly.5"),
+            (assumptions.attached_field_poly_gap(0.000, to_tap=True), "poly.5"),
+            (
+                assumptions.attached_field_poly_gap(0.000, to_tap=True, core=True),
+                "assumptions.PFTSE",
+            ),
+            (assumptions.attached_field_poly_gap(-0.005, to_tap=True), "poly.12"),
+        ):
+            with self.subTest(cell=cell.name, rule=rule):
+                self.check(cell, rule, 90, True)
+
+    def test_gate_field_poly_reports_once(self) -> None:
+        """A gate's parallel gap to other DIFF reports poly.4 alone.
+
+        At 60 nm it is under both poly.4's 0.075 um and PFDSE's 0.065 um;
+        PFDSE keeps the corner that poly.4 leaves out, 55 and 25 nm off.
+        """
+        self.check(assumptions.attached_field_poly_gap(0.060), "poly.4", 90, True)
+        self.check(
+            assumptions.attached_field_poly_gap(0.055, above=0.025),
+            "assumptions.PFDSE",
+            90,
+            True,
+        )
 
     def test_licon9(self) -> None:
         """Check distance/overlap outputs, RPM and Magic's covered context.

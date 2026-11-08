@@ -788,7 +788,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill  \t*ndiff,*mvndiff,*ndiode,*nndiode,ndiffres,*ndiodelvt,*pdiff,*mvpdiff,*pdiode,pdiffres,*pdiodelvt,*pdiodehvt  \t75 corner_ok allfets  \t\"poly spacing to Diffusion < %d (poly.4)\""
   message: "poly spacing to Diffusion < %d (poly.4)"
   held_by {
-    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 4 }
+    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 6 }
+  }
+  held_by {
+    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 16 }
   }
 }
 checks {
@@ -804,7 +807,7 @@ checks {
   declaration: "overhang *ndiff,rndiff nfet,scnfet,scnfetlvt,npd,npass,nsonos 250 \"N-Diffusion overhang of nFET < %d (poly.7)\""
   message: "N-Diffusion overhang of nFET < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 22 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
   }
 }
 checks {
@@ -812,7 +815,7 @@ checks {
   declaration: "overhang *mvndiff,mvrndiff mvnfet,mvnnfet,nnfet 250  \t\"N-Diffusion overhang of nFET < %d (poly.7)\""
   message: "N-Diffusion overhang of nFET < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 22 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
   }
 }
 checks {
@@ -820,7 +823,7 @@ checks {
   declaration: "overhang *pdiff,rpdiff pfet,scpfet,ppu 250 \"P-Diffusion overhang of pmos < %d (poly.7)\""
   message: "P-Diffusion overhang of pmos < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 22 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
   }
 }
 checks {
@@ -828,7 +831,7 @@ checks {
   declaration: "overhang *mvpdiff,mvrpdiff mvpfet,mvpfetesd 250 \"P-Diffusion overhang of pmos < %d (poly.7)\""
   message: "P-Diffusion overhang of pmos < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 22 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
   }
 }
 checks {
@@ -836,7 +839,7 @@ checks {
   declaration: "overhang *poly allfetsstd,allfetsspecial 130 \"poly overhang of transistor < %d (poly.8)\""
   message: "poly overhang of transistor < %d (poly.8)"
   held_by {
-    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 25 }
+    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 37 }
   }
 }
 checks {
@@ -844,7 +847,7 @@ checks {
   declaration: "overhang *poly allfetscore 110 \"poly overhang of SRAM core transistor < %d (poly.8)\""
   message: "poly overhang of SRAM core transistor < %d (poly.8)"
   held_by {
-    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 25 }
+    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 37 }
   }
 }
 checks {
@@ -852,7 +855,7 @@ checks {
   declaration: "rect_only allfets \"No bends in transistors (poly.11)\""
   message: "No bends in transistors (poly.11)"
   held_by {
-    own { name: "poly.11" file: "sky130A/sections/magic_poly.drc" line: 29 }
+    own { name: "poly.11" file: "sky130A/sections/magic_poly.drc" line: 41 }
   }
 }
 checks {
@@ -2341,7 +2344,7 @@ checks {
   declaration: "width pfetlvt 350 \"LVT PMOS gate length < %d (poly.1b)\""
   message: "LVT PMOS gate length < %d (poly.1b)"
   held_by {
-    own { name: "poly.1b" file: "sky130A/sections/magic_poly.drc" line: 65 }
+    own { name: "poly.1b" file: "sky130A/sections/magic_poly.drc" line: 77 }
   }
 }
 checks {
@@ -2349,7 +2352,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *nsd 55 corner_ok var,varhvt,corenvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 6 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+  }
+  held_by {
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
   }
 }
 checks {
@@ -2357,7 +2363,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *psd 55 corner_ok corepvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 6 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+  }
+  held_by {
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
   }
 }
 checks {
@@ -2365,7 +2374,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *mvnsd 55 corner_ok mvvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 6 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+  }
+  held_by {
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
   }
 }
 checks {
@@ -2373,7 +2385,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *mvpsd 55 touching_illegal  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 6 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+  }
+  held_by {
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
   }
 }
 checks {
@@ -2381,7 +2396,7 @@ checks {
   declaration: "edge4way *psd *ndiff 300 ~(nfet,npass,npd,scnfet,scnfetlvt,nfetlvt,nsonos)/a *psd 300  \t\"Butting P-tap spacing to NMOS gate < %d (poly.6)\""
   message: "Butting P-tap spacing to NMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 19 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
   }
 }
 checks {
@@ -2389,7 +2404,7 @@ checks {
   declaration: "edge4way *nsd *pdiff 300 ~(pfet,ppu,scpfet,scpfethvt,pfetlvt,pfetmvt)/a *nsd 300  \t\"Butting N-tap spacing to PMOS gate < %d (poly.6)\""
   message: "Butting N-tap spacing to PMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 19 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
   }
 }
 checks {
@@ -2397,7 +2412,7 @@ checks {
   declaration: "edge4way *mvpsd *mvndiff 300 ~(mvnfet,mvnfetesd,mvnnfet,nnfet)/a *mvpsd 300  \t\"Butting MV P-tap spacing to MV NMOS gate < %d (poly.6)\""
   message: "Butting MV P-tap spacing to MV NMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 19 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
   }
 }
 checks {
@@ -2405,7 +2420,7 @@ checks {
   declaration: "edge4way *mvnsd *mvpdiff 300 ~(mvpfet,mvpfetesd)/a *mvnsd 300  \t\"Butting MV N-tap spacing to MV PMOS gate < %d (poly.6)\""
   message: "Butting MV N-tap spacing to MV PMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 19 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
   }
 }
 checks {
@@ -2489,7 +2504,7 @@ checks {
   declaration: "edge4way mvndiff mvnfet,mvnfetesd 500 mvnfet,mvnfetesd 0 0  \t\"MV NMOS minimum length < %d (poly.13)\""
   message: "MV NMOS minimum length < %d (poly.13)"
   held_by {
-    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 68 }
+    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 80 }
   }
 }
 checks {
@@ -2497,7 +2512,7 @@ checks {
   declaration: "edge4way mvnsd mvvaractor 500 mvvaractor 0 0  \t\"MV Varactor minimum length < %d (poly.13)\""
   message: "MV Varactor minimum length < %d (poly.13)"
   held_by {
-    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 68 }
+    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 80 }
   }
 }
 checks {
@@ -2505,7 +2520,7 @@ checks {
   declaration: "edge4way mvpdiff mvpfet,mvpfetesd 500 mvpfet,mvpfetesd 0 0  \t\"MV PMOS minimum length < %d (poly.13)\""
   message: "MV PMOS minimum length < %d (poly.13)"
   held_by {
-    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 68 }
+    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 80 }
   }
 }
 checks {

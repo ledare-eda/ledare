@@ -5894,7 +5894,8 @@ Published figure: 20 um.
 Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
-Fixture references: gf180mcuD/deck_test.py::test_de4.
+Fixture references: gf180mcuD/deck_test.py::test_de4,
+gf180mcuD/deck_test.py::test_de4_notch.
 
 Deck klayout_drc: full.
 
@@ -12943,7 +12944,8 @@ referenced below.
 
 Fixture references: gf180mcuD/own_test.py::test_metal_notches,
 gf180mcuD/own_test.py::test_front_end_notches,
-gf180mcuD/own_test.py::test_contact_notch_spacing.
+gf180mcuD/own_test.py::test_contact_notch_spacing,
+gf180mcuD/deck_test.py::test_de4_notch.
 
 Deck klayout_drc: partial. Its limits: Several space() checks include
 notches, but there is no complete notch check of every manual layer and
@@ -12985,17 +12987,21 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb:49.
 - Output: MT.2a. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:70.
 
+- Output: DE.4. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb:53.
+
 Deck own: none.
 
 Deck guidelines: none.
 
-Case unchecked_geometry (flagged): Drawn FEOL and metal U notches and a
-contact-array U gap are fixture-tested at their spacing edges; cut-purpose
-polygon and special-purpose notches remain untested.
+Case unchecked_geometry (flagged): Drawn FEOL and metal U notches, a
+contact-array U gap and an NDMY U notch are fixture-tested at their
+spacing edges; cut-purpose polygon and other special-purpose notches
+remain untested.
 
 At least one of: COMP (22/0), Contact (33/0), Poly2 (30/0), Nwell (21/0),
 LVPWELL (204/0), DNWELL (12/0), SAB (49/0), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), NDMY (111/5).
 
 #### 7.4 Nwell resistor isolation; lines 4-4
 

@@ -914,6 +914,15 @@ class DeckTest(unittest.TestCase):
         """Two 1 um NDMY squares straddle 20 um spacing by one step."""
         self.check_dummy_exclude("space", "DE.4")
 
+    def test_de4_notch(self) -> None:
+        """A U of NDMY with a 19.995/20 um mouth is one polygon's notch.
+
+        Three rectangles merge into it, and one boundary draws it turned
+        a quarter; DE.4's space check measures the mouth of each.
+        """
+        self.check_dummy_exclude("notch", "DE.4")
+        self.check_dummy_exclude("notch_outline", "DE.4")
+
     def check_mim(
         self, kind: str, output: str, coupled_output: str | None = None
     ) -> None:

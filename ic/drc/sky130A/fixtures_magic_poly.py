@@ -21,6 +21,35 @@ def field_gap(layer: str, gap: float, *, corner: bool = False) -> gdstk.Cell:
     return cell
 
 
+def end_cap_gap(place: str, gap: float, *, core: bool = False) -> gdstk.Cell:
+    """Put diffusion beside a gate's end cap, 0.3 um past its own diffusion.
+
+    "end" faces another diffusion to the cap's tip; "side" faces one to
+    the cap's side, 0.3 um above the gate's diffusion; "step" widens the
+    gate's own diffusion beside the cap; "corner" sets another diffusion
+    diagonally off the cap's corner, gap in each axis.
+    """
+    cell = gdstk.Cell(f"end_cap_{place}")
+    base.box(cell, "diff", (0, 0, 2, 1))
+    top = 1.8 if place == "side" else 1.3
+    base.box(cell, "poly", (0.9, -0.3, 1.1, top))
+    if place == "end":
+        other = (0, 1.3 + gap, 2, 2.3 + gap)
+    elif place == "side":
+        other = (1.1 + gap, 1.3, 2.1 + gap, 2.3)
+    elif place == "step":
+        other = (1.1 + gap, 0, 2.5, 1.6)
+    elif place == "corner":
+        other = (1.1 + gap, 1.3 + gap, 2.1 + gap, 2.3 + gap)
+    else:
+        raise ValueError(place)
+    base.box(cell, "diff", other)
+    base.box(cell, "nsdm", (-0.125, -0.125, other[2] + 0.125, other[3] + 0.125))
+    if core:
+        base.box(cell, "areaid_core", (-1, -1, 4, 4))
+    return cell
+
+
 def gate_bend(bent: bool) -> gdstk.Cell:
     """A wide implanted diffusion crossed by one straight or bent poly."""
     cell = gdstk.Cell("gate_bend")

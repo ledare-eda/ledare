@@ -435,6 +435,18 @@ def dummy_exclude(
         gap = 19.995 if bad else 20
         _box(cell, 111, 0, 0, 1, 1, 5)
         _box(cell, 111, 1 + gap, 0, 2 + gap, 1, 5)
+    elif kind == "notch":
+        # Three rectangles merge into one U, its mouth a notch.
+        gap = 19.995 if bad else 20
+        _box(cell, 111, 0, 0, 2 + gap, 1, 5)
+        _box(cell, 111, 0, 1, 1, 5, 5)
+        _box(cell, 111, 1 + gap, 1, 2 + gap, 5, 5)
+    elif kind == "notch_outline":
+        # One boundary draws the U, turned to open along x.
+        gap = 19.995 if bad else 20
+        outline = [(0, 0), (5, 0), (5, 2 + gap), (0, 2 + gap)]
+        outline += [(0, 1 + gap), (4, 1 + gap), (4, 1), (0, 1)]
+        cell.add(gdstk.Polygon(outline, layer=111, datatype=5))
     elif kind == "area":
         _box(
             cell,

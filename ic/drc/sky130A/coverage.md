@@ -2,8 +2,8 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 346 |
-| partial | 86 |
+| full | 347 |
+| partial | 85 |
 | none | 760 |
 | not_applicable | 131 |
 | Not yet read | 0 |
@@ -129,7 +129,7 @@ The manuals' full inventory is not checked yet.
 | flagged | 0 | 12 |
 | other_check | 14 | 76 |
 | no_figure | 5 | 29 |
-| not_coded | 59 | 465 |
+| not_coded | 58 | 465 |
 | published_layout_rule | 1 | 0 |
 | explicit_exemption | 4 | 0 |
 
@@ -2272,7 +2272,7 @@ Deck own: full.
 
 - Output: poly.1b. Source: sky130A/sections/fet_bins.drc:55.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
 
 Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
@@ -2349,6 +2349,45 @@ Interpretation: KLayout's 'poly.3' misnames poly.c2
 
 Upstream findings: sky-klayout-poly3-name.
 
+### poly.4
+
+Entry: p028-poly_dotdash.csv:8.
+
+> Spacing of poly on field to diff (parallel edges only)
+
+Source: p028-poly_dotdash.csv, CSV record 8.
+
+Published figure: 0.075 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_poly_test.py.
+
+Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
+
+Deck own: full.
+
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:6.
+
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:16.
+
+Reading detail: Both outputs keep parallel edge pairs only: projection is
+a metric, which also measures edges at an angle. A gate's poly polygon is
+measured whole: its overlap with its own diffusion faces no diffusion
+edge, so its end cap is held at 0.075 um to another diffusion and to a
+step of its own. Resistor poly is held by poly.9's 0.480 um, and gate poly
+inside areaid.ce by the core's poly.c1.
+
+Deck guidelines: none.
+
+All required layers: diff (65/20), poly (66/20).
+
+Interpretation: Magic measures every edge, corners included except at FETs
+(corner_ok allfets): stricter than 'parallel edges only'
+
 ### poly.5
 
 Entry: p028-poly_dotdash.csv:9.
@@ -2370,7 +2409,16 @@ Deck klayout_drc: none. Its limits: No poly-to-tap spacing check
 
 Deck own: full.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:8.
+
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:18.
+
+Reading detail: Field poly clear of active, and a periphery poly polygon
+on active, a gate's or one touching or over a tap, measured whole, are
+held to tap at 0.055 um by Euclidean distance, corners included; touching
+reports. Poly over tap is poly.12's, which the separation doesn't measure.
+Resistor poly is held by poly.9's 0.480 um, and core poly on active by the
+core's poly.c1.
 
 Deck guidelines: none.
 
@@ -2397,7 +2445,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.6. Source: sky130A/sections/magic_poly.drc:19.
+- Output: poly.6. Source: sky130A/sections/magic_poly.drc:31.
 
 Deck guidelines: none.
 
@@ -2424,7 +2472,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.7. Source: sky130A/sections/magic_poly.drc:22.
+- Output: poly.7. Source: sky130A/sections/magic_poly.drc:34.
 
 Deck guidelines: none.
 
@@ -2451,7 +2499,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.8. Source: sky130A/sections/magic_poly.drc:25.
+- Output: poly.8. Source: sky130A/sections/magic_poly.drc:37.
 
 Deck guidelines: none.
 
@@ -2516,7 +2564,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.10. Source: sky130A/sections/magic_poly.drc:35.
+- Output: poly.10. Source: sky130A/sections/magic_poly.drc:47.
 
 Deck guidelines: none.
 
@@ -2543,7 +2591,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.11. Source: sky130A/sections/magic_poly.drc:29.
+- Output: poly.11. Source: sky130A/sections/magic_poly.drc:41.
 
 Deck guidelines: none.
 
@@ -10028,7 +10076,7 @@ Deck own: full.
 
 - Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
 
-- Output: poly.13. Source: sky130A/sections/magic_poly.drc:68.
+- Output: poly.13. Source: sky130A/sections/magic_poly.drc:80.
 
 Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
@@ -10065,7 +10113,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.14. Source: sky130A/sections/magic_poly.drc:41.
+- Output: poly.14. Source: sky130A/sections/magic_poly.drc:53.
 
 Deck guidelines: none.
 
@@ -10100,7 +10148,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.c3. Source: sky130A/sections/magic_poly.drc:49.
+- Output: poly.c3. Source: sky130A/sections/magic_poly.drc:61.
 
 Deck guidelines: none.
 
@@ -10977,7 +11025,9 @@ referenced below.
 
 Fixture references:
 sky130A/own_magic_assumptions_test.py::test_field_poly_spacing,
-sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing.
+sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing,
+sky130A/own_test.py::test_field_poly_reports_once,
+sky130A/own_test.py::test_gate_field_poly_reports_once.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -10985,21 +11035,42 @@ was identified in the configured klayout_drc code.
 Deck own: full.
 
 - Output: assumptions.PFDSE. Source:
-sky130A/sections/magic_assumptions.drc:24.
-
-- Output: assumptions.PFDSE. Source:
 sky130A/sections/magic_assumptions.drc:33.
 
+- Output: assumptions.PFDSE. Source:
+sky130A/sections/magic_assumptions.drc:42.
+
+- Output: assumptions.PFDSE. Source:
+sky130A/sections/magic_assumptions.drc:44.
+
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:6.
+
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:16.
+
+- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+
 Reading detail: Standalone and gate-attached POLY use drawn DIFF at 0.065
-um; overlap with the gate's own DIFF is not a spacing pair.
+um; overlap with the gate's own DIFF is not a spacing pair. Of the POLY
+that poly.4 measures, standalone field POLY and a periphery gate's, poly.4
+holds the parallel edges that project onto each other at its stricter
+0.075 um, parallel pairs only, and PFDSE reports the rest, corners and
+edges at an angle, so that each pair reports once. Resistor POLY,
+standalone or gate-attached, is poly.9's: the same POLY polygons, held to
+every active edge at 0.480 um by Euclidean distance, corners included,
+with overlap reported apart, so PFDSE leaves it out. A core gate's POLY,
+which neither measures, keeps the whole check.
 
 Deck guidelines: none.
 
 All required layers: diff (65/20), poly (66/20).
 
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
+Interpretation: The row is quoted in source-column order. The periphery
+rules of the pair govern it at their own figures, as the package's
+decision on process criteria reads: poly.4 governs field POLY's parallel
+gaps, and poly.9 resistor POLY's by Euclidean distance, corners included;
+the criterion's 0.065 um holds what they leave out, corners and edges at
+an angle of field and gate POLY, and a core gate's POLY. Process biases
+and different back-end options are not silently substituted.
 
 ### CSV record 5
 
@@ -11016,7 +11087,9 @@ referenced below.
 
 Fixture references:
 sky130A/own_magic_assumptions_test.py::test_field_poly_spacing,
-sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing.
+sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing,
+sky130A/own_test.py::test_poly_tap_gap_reports_once,
+sky130A/own_magic_poly_test.py::test_poly_over_tap_is_poly12s.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -11024,21 +11097,38 @@ was identified in the configured klayout_drc code.
 Deck own: full.
 
 - Output: assumptions.PFTSE. Source:
-sky130A/sections/magic_assumptions.drc:26.
+sky130A/sections/magic_assumptions.drc:51.
 
-- Output: assumptions.PFTSE. Source:
-sky130A/sections/magic_assumptions.drc:35.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:8.
 
-Reading detail: Standalone and gate-attached POLY use drawn TAP at 0.005
-um; the 5 nm grid makes edge touching the failing spacing.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:18.
+
+- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+
+- Output: poly.12. Source: sky130A/sections/geometry.drc:74.
+
+Reading detail: The 5 nm grid makes edge touching the failing spacing.
+poly.5 holds POLY other than a resistor's to TAP at its 0.055 um by
+Euclidean distance, but in the core POLY on active, and poly.9 resistor
+POLY at 0.480 um, so PFTSE keeps the core's POLY on active, a gate's or
+one touching TAP. None of these spacing outputs measures POLY over TAP:
+poly.12 governs it, reporting it outside N-well that isn't HVI and
+permitting it inside, in UHVI and in its named cells, where no spacing
+check reports it; the whole deck reads POLY over an N+ tap in N-well as a
+varactor, whose rules hold it.
 
 Deck guidelines: none.
 
 All required layers: poly (66/20), tap (65/44).
 
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
+Interpretation: The row is quoted in source-column order. Its words space
+POLY on field from TAP and say nothing of POLY over TAP, which poly.12
+governs. The periphery rules of the pair govern it at their own figures,
+as the package's decision on process criteria reads: poly.5 governs POLY
+on field, a gate's field POLY too, outside the core, and poly.9 resistor
+POLY; the criterion's 0.005 um holds what they leave out, the core's POLY
+on active. Process biases and different back-end options are not silently
+substituted.
 
 ### CSV record 3
 
@@ -13976,7 +14066,7 @@ corresponding minimum bounds.
 
 - Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
 
 Reading detail: Fixtures OwnTest.test_polyx1_length_top_edge,
 test_polyx1_width_top_edge, test_polyx1_shared_bin_edges,
@@ -14290,7 +14380,7 @@ RF/native/ESD/SRAM W/L sets are not published.
 
 - Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
 
 Deck guidelines: none.
 
@@ -14591,7 +14681,7 @@ corresponding minimum bounds.
 
 - Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
 
 Reading detail: Fixtures OwnTest.test_polyx1_length_top_edge,
 test_polyx1_width_top_edge, test_polyx1_shared_bin_edges,
@@ -14651,44 +14741,6 @@ sky130A.tech:4333 and 4771-4778 checked only drawn gate L >= 0.150 um and
 W >= 0.420 um (standard), 0.360 um (standard cell), 0.210/0.140 um (SRAM);
 KLayout poly.1a and own difftap.2/.2b meet or exceed those minima. Magic
 did not check the unpublished MRGA list.
-
-#### poly.4
-
-Entry: p028-poly_dotdash.csv:8.
-
-> Spacing of poly on field to diff (parallel edges only)
-
-Source: p028-poly_dotdash.csv, CSV record 8.
-
-Published figure: 0.075 µm.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. Rule fixtures are
-referenced below.
-
-Fixture references: sky130A/own_magic_poly_test.py.
-
-Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
-
-Deck own: partial. Its limits: field_poly drops every poly polygon that
-touches active, so a gate's own field poly, its end cap, is held to
-diffusion only by assumptions.PFDSE's 0.065 um, not by poly.4's 0.075 um:
-a diffusion stepped 0.070 um from a narrower gate's end cap passes every
-deck
-
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
-
-Deck guidelines: none.
-
-Case gate_field_poly (not_coded): A gate's own field poly, its end cap,
-beside diffusion is held only to assumptions.PFDSE's 0.065 um, not to
-poly.4's 0.075 um
-
-All required layers: diff (65/20), poly (66/20).
-
-Interpretation: Magic measures every edge, corners included except at FETs
-(corner_ok allfets): stricter than 'parallel edges only'
 
 #### licon.11a
 
@@ -15286,11 +15338,11 @@ Deck own: partial. Its limits: The field-poly outputs are stricter than
 the 0.030 um core allowance; the attached-gate residual uses the published
 figure.
 
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:6.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:8.
 
-- Output: poly.c1. Source: sky130A/sections/magic_poly.drc:57.
+- Output: poly.c1. Source: sky130A/sections/magic_poly.drc:69.
 
 Deck guidelines: none.
 

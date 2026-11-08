@@ -10676,9 +10676,7 @@ rules {
   ledger_case {
     key: "drm_03.rst:8:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "Has in part: DRC fixtures exercise drawn FEOL and metal U notches and a contact-array U gap. Cut-purpose polygon notches are undrawn because Ledare's Contact and Via1-4 cuts are fixed squares; slot and dummy purposes have no descriptor layers. Drawn mark-layer notches remain untested against their separate spacing figures."
-    }
+    has_check: "drc"
   }
 }
 

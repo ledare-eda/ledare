@@ -15,6 +15,7 @@ import klayout.db as kdb
 from ic.drc import runner
 from ic.drc.resources import Resources, rule_configuration
 from ic.drc.sky130A import fixtures as base
+from ic.drc.sky130A import fixtures_magic_assumptions as assumptions
 from ic.drc.sky130A import fixtures_magic_poly as f
 
 
@@ -38,9 +39,31 @@ class MagicPolyTest(unittest.TestCase):
             )
         )
         self.resources = dataclasses.replace(resources, package_root=self.directory)
+        # poly.4 and the PFDSE criterion divide field poly's gaps to
+        # diffusion; this deck runs both, to show which one reports.
+        criteria = self.directory / "criteria"
+        (criteria / "sky130A").mkdir(parents=True)
+        (criteria / "sky130A" / "sections").symlink_to(
+            destination / "sections", target_is_directory=True
+        )
+        (criteria / "sky130A" / "own.drc").write_text(
+            re.sub(
+                r"magic_takeover[^]]*]",
+                "magic_takeover magic_poly magic_assumptions]",
+                original,
+                count=1,
+            )
+        )
+        self.criteria = dataclasses.replace(resources, package_root=criteria)
         self.serial = 0
 
-    def check(self, cell: gdstk.Cell, expected: str = "", rotation: int = 0) -> None:
+    def check(
+        self,
+        cell: gdstk.Cell,
+        expected: str = "",
+        rotation: int = 0,
+        resources: Resources | None = None,
+    ) -> None:
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
         base.write(gds, cell, rotation, True)
@@ -49,7 +72,7 @@ class MagicPolyTest(unittest.TestCase):
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",
-            self.resources,
+            resources or self.resources,
         )
         failures = {
             deck.configuration.id: {rule.name for rule in deck.rules if rule.violations}
@@ -71,6 +94,45 @@ class MagicPolyTest(unittest.TestCase):
             self.check(f.field_gap("diff", 0.075), rotation=rotation)
         self.check(f.field_gap("diff", 0.050, corner=True))
 
+    def test_poly4_end_cap(self) -> None:
+        """A gate's end cap holds 70/75 nm to diffusion by parallel edges.
+
+        Another diffusion faces the cap's tip or its side, or the gate's
+        own diffusion steps beside it, in every orientation. A corner
+        50 nm off in each axis has no parallel edges, and core poly is
+        held by poly.c1 instead.
+        """
+        for place in ("end", "side", "step"):
+            for rotation in (0, 90, 180, 270):
+                with self.subTest(place=place, rotation=rotation):
+                    self.check(f.end_cap_gap(place, 0.070), "poly.4", rotation)
+                    self.check(f.end_cap_gap(place, 0.075), rotation=rotation)
+        self.check(f.end_cap_gap("corner", 0.050))
+        self.check(f.end_cap_gap("end", 0.070, core=True))
+
+    def test_poly4_parallel_edges_only(self) -> None:
+        """A cap's 45 degree edge 50 nm from diffusion is PFDSE's alone.
+
+        poly.4 reads parallel edges only; projection is a metric, which
+        also measures edges at an angle, so the deck keeps the parallel
+        pairs. At 65 nm the angled edge meets PFDSE's 0.065 um. The deck
+        here runs both poly.4 and PFDSE; x.2, which reports the edge
+        outside its exemptions, doesn't run.
+        """
+        for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation):
+                self.check(
+                    assumptions.attached_field_poly_gap(0.050, chamfer=True),
+                    "assumptions.PFDSE",
+                    rotation,
+                    self.criteria,
+                )
+                self.check(
+                    assumptions.attached_field_poly_gap(0.065, chamfer=True),
+                    rotation=rotation,
+                    resources=self.criteria,
+                )
+
     def test_poly5(self) -> None:
         """The 50/55 nm tap gap and a diagonal corner use Euclidean spacing.
 
@@ -81,6 +143,55 @@ class MagicPolyTest(unittest.TestCase):
             self.check(f.field_gap("tap", 0.050), "poly.5", rotation)
             self.check(f.field_gap("tap", 0.055), rotation=rotation)
         self.check(f.field_gap("tap", 0.035, corner=True), "poly.5")
+
+    def test_poly_over_tap_is_poly12s(self) -> None:
+        """No spacing check reports POLY over TAP; poly.12 governs it.
+
+        5 nm over a P+ tap outside N-well reports poly.12 alone, and 5 nm
+        over an N+ tap inside N-well, which poly.12 permits, reports
+        nothing: poly.5 and PFTSE measure no overlap. The whole deck reads
+        the second as a varactor, which its rules hold.
+        """
+        for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation):
+                self.check(
+                    assumptions.attached_field_poly_gap(-0.005, to_tap=True),
+                    "poly.12",
+                    rotation,
+                    self.criteria,
+                )
+                self.check(
+                    assumptions.field_poly_gap(-0.005, to_tap=True),
+                    rotation=rotation,
+                    resources=self.criteria,
+                )
+
+    def test_poly5_gate_and_tap_touching_poly(self) -> None:
+        """A gate's end cap holds 50/55 nm to a tap, and touching reports.
+
+        field_poly drops poly on active, so a gate's field poly and poly
+        touching a tap are measured whole: a tap 50 nm past a cap's tip,
+        35 nm off its corner each way, or touching it, breaks. Core poly
+        on active is poly.c1's and PFTSE's instead.
+        """
+        for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation):
+                self.check(
+                    assumptions.attached_field_poly_gap(0.050, to_tap=True),
+                    "poly.5",
+                    rotation,
+                )
+                self.check(
+                    assumptions.attached_field_poly_gap(0.055, to_tap=True),
+                    rotation=rotation,
+                )
+        self.check(
+            assumptions.attached_field_poly_gap(0.035, to_tap=True, above=0.035),
+            "poly.5",
+        )
+        self.check(assumptions.attached_field_poly_gap(0.000, to_tap=True), "poly.5")
+        self.check(assumptions.field_poly_gap(0.000, to_tap=True), "poly.5")
+        self.check(assumptions.attached_field_poly_gap(0.050, to_tap=True, core=True))
 
     def test_poly6(self) -> None:
         """A 295/300 nm gate gap is measured to the shared active edge.

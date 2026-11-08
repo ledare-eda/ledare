@@ -20,17 +20,33 @@ assumptions_hl_only.separation(assumptions_lv_well, 2.000, euclidian).with_dista
 
 # The first branch selects poly wholly on field. The attached branch
 # below checks gate overhang without measuring its own DIFF overlap.
+# poly.4 holds the parallel DIFF edges, projecting onto each other, of
+# the POLY that it measures, at its stricter 0.075 um (magic_poly.drc).
+# Of that POLY each branch keeps the rest, corners and edges at an
+# angle. Resistor POLY is poly.9's, 0.480 um to DIFF and TAP by
+# Euclidean distance.
+assumptions_beside_poly4 = lambda do |measured|
+  measured.separation(diff, 0.065, euclidian, projecting < 1.dbu).with_internal_angle(0) +
+    measured.separation(diff, 0.065, euclidian).without_internal_angle(0)
+end
 assumptions_field_poly = poly.not_interacting(diff | tap)
-assumptions_field_poly.separation(diff, 0.065, euclidian).output(
-  "assumptions.PFDSE", "Field POLY to DIFF spacing < 0.065 um")
-poly.not_interacting(diff).separation(tap, 0.005, euclidian).output(
-  "assumptions.PFTSE", "Field POLY to TAP spacing < 0.005 um")
+assumptions_beside_poly4.call(assumptions_field_poly.not_interacting(poly_rs)).output(
+  "assumptions.PFDSE", "Field POLY corner or angled edge to DIFF < 0.065 um")
 
 # A gate-shaped POLY polygon also has field overhang. Its own DIFF
 # overlaps it and is not a separated pair; compare the whole drawn
-# polygon to other DIFF and TAP shapes at the field figures.
+# polygon to other DIFF shapes at the field figure. poly.4 measures a
+# periphery gate, so a core gate keeps the whole DIFF check.
 assumptions_attached_poly = poly.interacting(diff)
-assumptions_attached_poly.separation(diff, 0.065, euclidian).output(
-  "assumptions.PFDSE", "Gate-attached field POLY to other DIFF < 0.065 um")
-assumptions_attached_poly.separation(tap, 0.005, euclidian).output(
-  "assumptions.PFTSE", "Gate-attached field POLY to TAP < 0.005 um")
+assumptions_gate_poly = assumptions_attached_poly.not_interacting(poly_rs)
+assumptions_beside_poly4.call(assumptions_gate_poly.not_inside(input(81, 2))).output(
+  "assumptions.PFDSE", "Gate-attached field POLY corner or angled edge to other DIFF < 0.065 um")
+assumptions_gate_poly.inside(input(81, 2)).separation(diff, 0.065, euclidian).output(
+  "assumptions.PFDSE", "Core gate-attached POLY to other DIFF < 0.065 um")
+
+# poly.5 holds POLY other than a resistor's to TAP at its 0.055 um by
+# Euclidean distance (magic_poly.drc), but in the core POLY on active,
+# a gate's or one touching or over TAP; the separation measures no
+# overlap, which is poly.12's. PFTSE keeps the core's POLY on active.
+poly.interacting(active).not_interacting(poly_rs).inside(input(81, 2)).separation(tap, 0.005, euclidian).output(
+  "assumptions.PFTSE", "Core POLY on active to TAP spacing < 0.005 um")

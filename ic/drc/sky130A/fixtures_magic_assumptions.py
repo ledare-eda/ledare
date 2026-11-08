@@ -32,10 +32,23 @@ def hv_well_gap(
     return cell
 
 
-def field_poly_gap(gap: float, *, to_tap: bool = False) -> gdstk.Cell:
-    """Put a standalone poly polygon beside DIFF or contacted TAP."""
+def field_poly_gap(
+    gap: float,
+    *,
+    to_tap: bool = False,
+    above: float | None = None,
+    resistor: bool = False,
+) -> gdstk.Cell:
+    """Put a standalone poly polygon beside DIFF or contacted TAP.
+
+    The DIFF is gap past the poly's side, facing it, or with above, also
+    that far above its top, so that only corners face; resistor marks
+    the poly a resistor's.
+    """
     cell = gdstk.Cell("field_poly_gap")
     f.box(cell, "poly", (1, 1, 2, 2))
+    if resistor:
+        f.box(cell, "res", (1, 1, 2, 2))
     if to_tap:
         f.box(cell, "tap", (2 + gap, 1, 3 + gap, 2))
         f.box(cell, "nsdm", (2 + gap - 0.125, 0.875, 3 + gap + 0.125, 2.125))
@@ -43,24 +56,56 @@ def field_poly_gap(gap: float, *, to_tap: bool = False) -> gdstk.Cell:
         f.support_tap(cell, 3.7, 1, True)
         f.tap_contact(cell, 2 + gap + 0.15, 1.15)
     else:
-        f.box(cell, "diff", (2 + gap, 1, 3 + gap, 2))
-        f.box(cell, "nsdm", (2 + gap - 0.125, 0.875, 3 + gap + 0.125, 2.125))
+        bottom = 1 if above is None else 2 + above
+        f.box(cell, "diff", (2 + gap, bottom, 3 + gap, bottom + 1))
+        f.box(
+            cell,
+            "nsdm",
+            (2 + gap - 0.125, bottom - 0.125, 3 + gap + 0.125, bottom + 1.125),
+        )
         f.support_tap(cell, 4, 1, False)
     return cell
 
 
-def attached_field_poly_gap(gap: float, *, to_tap: bool = False) -> gdstk.Cell:
-    """A gate's field overhang approaches an independent DIFF or TAP."""
+def attached_field_poly_gap(
+    gap: float,
+    *,
+    to_tap: bool = False,
+    above: float | None = None,
+    core: bool = False,
+    chamfer: bool = False,
+) -> gdstk.Cell:
+    """A gate's field overhang approaches an independent DIFF or TAP.
+
+    The other active is gap past the overhang's tip, facing it, or with
+    above, also that far above its side, so that only corners face.
+    With chamfer, the overhang is 0.4 um wide, its tip's lower corner cut
+    at 45 degrees from (1.6, 0.3) to (1.8, 0.5), and the other active's
+    edge, below y = 0.5, faces only that diagonal edge, gap past its top
+    end; the tip's vertical edge above it projects onto it in no length.
+    """
     cell = gdstk.Cell("attached_field_poly_gap")
     f.box(cell, "diff", (0, 0, 1, 1))
     f.box(cell, "nsdm", (-0.125, -0.125, 1.125, 1.125))
-    f.box(cell, "poly", (-0.2, 0.4, 1.6, 0.6))
-    f.support_tap(cell, -2, -2, False)
-    if to_tap:
-        f.box(cell, "tap", (1.6 + gap, 0, 2.6 + gap, 1))
-        f.box(cell, "psdm", (1.475 + gap, -0.125, 2.725 + gap, 1.125))
-        f.tap_contact(cell, 1.9 + gap, 0.4)
+    if chamfer:
+        outline = [(-0.2, 0.3), (1.6, 0.3), (1.8, 0.5), (1.8, 0.7), (-0.2, 0.7)]
+        cell.add(gdstk.Polygon(outline, *f.LAYERS["poly"]))
     else:
-        f.box(cell, "diff", (1.6 + gap, 0, 2.6 + gap, 1))
-        f.box(cell, "nsdm", (1.475 + gap, -0.125, 2.725 + gap, 1.125))
+        f.box(cell, "poly", (-0.2, 0.4, 1.6, 0.6))
+    f.support_tap(cell, -2, -2, False)
+    left = (1.8 if chamfer else 1.6) + gap
+    bottom = -0.5 if chamfer else 0 if above is None else 0.6 + above
+    if to_tap:
+        f.box(cell, "tap", (left, bottom, left + 1, bottom + 1))
+        f.box(
+            cell, "psdm", (left - 0.125, bottom - 0.125, left + 1.125, bottom + 1.125)
+        )
+        f.tap_contact(cell, left + 0.3, bottom + 0.4)
+    else:
+        f.box(cell, "diff", (left, bottom, left + 1, bottom + 1))
+        f.box(
+            cell, "nsdm", (left - 0.125, bottom - 0.125, left + 1.125, bottom + 1.125)
+        )
+    if core:
+        f.box(cell, "areaid_core", (-3, -3, 4, 3))
     return cell

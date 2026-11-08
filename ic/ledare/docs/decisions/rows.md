@@ -160,9 +160,7 @@ there, and the narrower finger's diffusion as running on, as its band
 does. `finish` checks the drawn cell against the marks
 (`techniques.unmarked_sharing`): a step only where a `~` stands, at those
 distances; shared diffusion where a `~` stands; and none where a `/`
-does, as no deck knows the marks, and sky130A's own deck holds a gate's
-end cap to diffusion only by Magic's assumptions' 0.065 um, not
-poly.4's 0.075 um (its ledger's case "gate_field_poly"). A group
+does, as no deck knows the marks. A group
 narrower than both its neighbours, a `~` on each side, as a dummy
 switch between two switches on its node (`M1 ~ MD1 ~ M2`), draws a U of
 diffusion, which GF180MCU's SH.6 guideline advises against: the rows
