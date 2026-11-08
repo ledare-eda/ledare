@@ -489,6 +489,7 @@ py_test(
     shard_count = 5,
     deps = [
         ":fixtures",
+        ":fixtures_magic_assumptions",
         "//ic/drc:report_py_pb2",
         "//ic/drc:resources",
         "//ic/drc:runner",
@@ -934,6 +935,7 @@ py_test(
     data = [":own"],
     deps = [
         ":fixtures",
+        ":fixtures_magic_assumptions",
         ":fixtures_magic_poly",
         "//ic/drc:device_libraries",
         "//ic/drc:resources",

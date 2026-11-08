@@ -1,10 +1,22 @@
 # Field poly has no drawn active under it. Magic classified this with
 # device CIF types; use the drawn poly, diffusion and tap masks here.
+# poly.4 measures parallel edges only: projection is a metric, which
+# also measures edges at an angle, so keep the parallel pairs.
 field_poly = poly.not_interacting(active).not_interacting(poly_rs)
-field_poly.separation(diff, 0.075, projection).output(
+field_poly.separation(diff, 0.075, projection).with_internal_angle(0).output(
   "poly.4", "poly.4: parallel field-poly to diffusion edges < 0.075 um")
 field_poly.separation(tap, 0.055, euclidian).output(
   "poly.5", "poly.5: field poly to tap < 0.055 um")
+# A gate's field poly, its end cap, is in a polygon that field_poly
+# drops, as is poly touching or over a tap. Its overlap with its own
+# active faces no edge of it, so a gap of the whole drawn polygon is its
+# field poly's, to other active or to a step of its own; poly over tap
+# is poly.12's. Resistor poly has poly.9; core poly has poly.c1 below.
+gate_field_poly = poly.interacting(active).not_interacting(poly_rs).not_inside(input(81, 2))
+gate_field_poly.separation(diff, 0.075, projection).with_internal_angle(0).output(
+  "poly.4", "poly.4: parallel gate field-poly to diffusion edges < 0.075 um")
+gate_field_poly.separation(tap, 0.055, euclidian).output(
+  "poly.5", "poly.5: gate or tap-touching field poly to tap < 0.055 um")
 
 # The drawn gate is the poly/diff overlap. After merging touching
 # polygons, any orthogonal bent gate is nonrectangular; x.2 already

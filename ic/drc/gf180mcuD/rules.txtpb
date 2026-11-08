@@ -11378,6 +11378,7 @@ rules {
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_de4"
+  fixtures: "gf180mcuD/deck_test.py::test_de4_notch"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -40558,12 +40559,18 @@ rules {
       line: 70
       end_line: 70
     }
+    outputs {
+      name: "DE.4"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb"
+      line: 53
+      end_line: 53
+    }
     missing: "Several space() checks include notches, but there is no complete notch check of every manual layer and purpose."
   }
   cases {
     name: "unchecked_geometry"
     reason: flagged
-    words: "Drawn FEOL and metal U notches and a contact-array U gap are fixture-tested at their spacing edges; cut-purpose polygon and special-purpose notches remain untested."
+    words: "Drawn FEOL and metal U notches, a contact-array U gap and an NDMY U notch are fixture-tested at their spacing edges; cut-purpose polygon and other special-purpose notches remain untested."
   }
   needs {
     any_of {
@@ -40579,6 +40586,7 @@ rules {
       layers { name: "Metal3" layer: 42 datatype: 0 }
       layers { name: "Metal4" layer: 46 datatype: 0 }
       layers { name: "Metal5" layer: 81 datatype: 0 }
+      layers { name: "NDMY" layer: 111 datatype: 5 }
     }
   }
   reading { confidence: high followed_up: true }
@@ -40587,6 +40595,7 @@ rules {
   fixtures: "gf180mcuD/own_test.py::test_metal_notches"
   fixtures: "gf180mcuD/own_test.py::test_front_end_notches"
   fixtures: "gf180mcuD/own_test.py::test_contact_notch_spacing"
+  fixtures: "gf180mcuD/deck_test.py::test_de4_notch"
 }
 rules {
   key: "drm_03.rst:10:prose"

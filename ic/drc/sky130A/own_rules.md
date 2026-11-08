@@ -292,6 +292,25 @@ or a Via1 tech-file error; the own deck uses Table Ig's figures.
 - `poly.3`: the drawn resistor body, poly intersected with its
   resistor purpose, has 330 nm minimum width. A 325 nm body
   reproduces Magic's case; 330 nm in a rotated child passes.
+- `poly.4`: field poly is 0.075 um from drawn diff by parallel
+  edges, and only those: projection is a metric, which also measures
+  edges at an angle, so the deck keeps the parallel pairs. A gate's
+  poly polygon is measured whole: its overlap with its own diff faces
+  no diff edge, so its end cap holds the figure to another diff and
+  to a step of its own. Gate poly inside areaid.ce has poly.c1's core
+  figure instead. Fixtures put another diff 70/75 nm from the cap's
+  tip or side, or step the gate's own, in four orientations; a corner
+  50 nm off in each axis passes, and a cap's 45-degree edge 50 nm
+  from diff reports PFDSE alone. The device and HD libraries add no
+  finding.
+- `poly.5`: field poly is 0.055 um from drawn tap by Euclidean
+  distance. As for poly.4, a periphery poly polygon on active, a
+  gate's or one touching or over a tap, is measured whole, so a gate's
+  end cap and poly touching a tap are held; poly over tap is poly.12's,
+  which the separation doesn't measure. Fixtures put a tap 50/55 nm
+  past a cap's tip in four orientations, 35 nm off its corner each
+  way, or touching it or field poly; a core gate's 50 nm passes. The
+  device and HD libraries add no finding.
 - `capm.7`: a joined L-shaped MiM plate is nonrectangular, while
   a rectangular plate with the same legal met3 support passes.
   The L reproduces Magic's shape case in a mirrored child.
@@ -320,8 +339,29 @@ or a Via1 tech-file error; the own deck uses Table Ig's figures.
   spacing figure and the stripe width one step on either side.
 - `PFDSE` and `PFTSE`: standalone field POLY and the field overhang of
   a gate-shaped POLY polygon need 0.065 um to DIFF and 0.005 um to TAP.
-  Fixtures check one 5 nm step under each figure, equality, and the
-  gate's own DIFF overlap, with rotation and reflection.
+  The periphery rules govern the pairs that they measure, so each pair
+  reports once. Of the POLY that poly.4 measures, standalone field POLY
+  and a periphery gate's, poly.4 holds the parallel DIFF edges that
+  project onto each other at its stricter 0.075 um, and PFDSE reports
+  the rest, corners and edges at an angle; a core gate's POLY keeps
+  the whole PFDSE check. poly.5 holds POLY other than a resistor's to
+  TAP at 0.055 um, but in the core POLY on active, which PFTSE keeps.
+  Resistor POLY is poly.9's, held to active at 0.480 um by Euclidean
+  distance, and neither criterion measures it. PFTSE's words space
+  POLY on field from TAP; POLY over TAP is poly.12's, reported outside
+  N-well that isn't HVI and permitted inside, in UHVI and in its named
+  cells, and no spacing output measures it. Fixtures check one 5 nm
+  step under each figure, equality, and the gate's own DIFF overlap,
+  with rotation and reflection: a corner 55 or 60 nm and 25 nm off,
+  60.4 or 65 nm, breaks or meets PFDSE, for field POLY and a gate; a
+  core gate's POLY keeps both criteria; a resistor's parallel DIFF
+  gap, DIFF corner and touching TAP report poly.9 alone; and in the
+  whole deck a parallel 60 nm gap of field or gate POLY reports poly.4
+  alone, the breaking corner PFDSE alone, POLY touching TAP poly.5
+  alone, or poly.9 for a resistor's and PFTSE for a core gate's, and
+  a gate's tip 5 nm over a P+ tap outside N-well poly.12 alone. POLY
+  5 nm over an N+ tap in N-well reports none of these; the whole deck
+  reads it as a varactor, whose rules hold it.
 - `licon.14`: a poly licon must be at least 0.190 um from drawn diff
   and tap. Both active masks have 185/190 nm boundary fixtures.
   Overlap also reports this rule; the same fixture separately fails

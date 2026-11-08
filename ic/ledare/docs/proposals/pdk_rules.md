@@ -1444,9 +1444,12 @@ what can't be checked. The rest are this proposal's: those that need what
 a GDS doesn't carry, which now name a step here, and those that a check of
 Ledare's holds already, which now name it.
 
-Seven sky130A rows and 24 gf180mcuD rows are still answered `unchecked` in
-the index, with their reasons, gf180mcuD's 5.3 item 6 among them, by
-decision. Neither index has a `not_yet` answer left: sky130A's went as
+Of the index's rows answered `unchecked`, six sky130A rows and 23
+gf180mcuD rows give the reason why no check holds them, gf180mcuD's 5.3
+item 6 among them, by decision. gf180mcuD's other 65 say what holds them
+instead: 63 the PDK's fill scripts, which draw a block's fill ("Held by
+construction"), and two a block's statement or Ledare's drawing
+("Held:"). Neither index has a `not_yet` answer left: sky130A's went as
 G27's extraction follow-up was built, and gf180mcuD's four as G13 was. Two
 of the rows below, DMF.4's and DFM.10's under the ledger's prose keys,
 answered "Not yet" without a step as the inventory's rows of the same

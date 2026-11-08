@@ -82,7 +82,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
-    sha256: "cec772c4740ef984c1af84641c78fbd3e62b4bced1342994a9ad3faa8ff90253"
+    sha256: "b2747be461aa043dc240196231307fbb39e1effd8b5521005c52ffdd727c48b1"
   }
   files {
     path: "sky130A/sections/magic_cap2m.drc"
@@ -154,7 +154,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_poly.drc"
-    sha256: "82bdd689cbef0d8881414289c31215e9c4abb24295fd6b8f7260a30d47c62945"
+    sha256: "1f868170564559b23db80b17ef0b6fa2990e2560c16aa2f1f6532c4027683748"
   }
   files {
     path: "sky130A/sections/magic_pwres.drc"
@@ -248,7 +248,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
-    sha256: "cec772c4740ef984c1af84641c78fbd3e62b4bced1342994a9ad3faa8ff90253"
+    sha256: "b2747be461aa043dc240196231307fbb39e1effd8b5521005c52ffdd727c48b1"
   }
   files {
     path: "sky130A/sections/magic_cap2m.drc"
@@ -320,7 +320,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_poly.drc"
-    sha256: "82bdd689cbef0d8881414289c31215e9c4abb24295fd6b8f7260a30d47c62945"
+    sha256: "1f868170564559b23db80b17ef0b6fa2990e2560c16aa2f1f6532c4027683748"
   }
   files {
     path: "sky130A/sections/magic_pwres.drc"
@@ -6759,8 +6759,8 @@ rules {
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/magic_poly.drc"
-      line: 65
-      end_line: 66
+      line: 77
+      end_line: 78
     }
     missing: "Only seven common rectangular model classes and their exclusive 100 um upper W/L bounds are checked. PDK decks own the corresponding minimum bounds."
     notes: "Fixtures OwnTest.test_polyx1_length_top_edge, test_polyx1_width_top_edge, test_polyx1_shared_bin_edges, test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library tops have no new output."
@@ -6933,8 +6933,8 @@ rules {
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/magic_poly.drc"
-      line: 65
-      end_line: 66
+      line: 77
+      end_line: 78
     }
     notes: "The model-bin output owns ordinary rectangles; this output owns specially marked drawn gates. Nonrectangular gates are already reported by poly.10 or poly.11."
   }
@@ -7028,7 +7028,7 @@ rules {
   figure: "0.075"
   unit: "µm"
   flags: "P"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -7036,19 +7036,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: partial
+    coverage: full
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 4
-      end_line: 5
+      line: 6
+      end_line: 7
     }
-    missing: "field_poly drops every poly polygon that touches active, so a gate\'s own field poly, its end cap, is held to diffusion only by assumptions.PFDSE\'s 0.065 um, not by poly.4\'s 0.075 um: a diffusion stepped 0.070 um from a narrower gate\'s end cap passes every deck"
-  }
-  cases {
-    name: "gate_field_poly"
-    reason: not_coded
-    words: "A gate\'s own field poly, its end cap, beside diffusion is held only to assumptions.PFDSE\'s 0.065 um, not to poly.4\'s 0.075 um"
+    outputs {
+      name: "poly.4"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 16
+      end_line: 17
+    }
+    notes: "Both outputs keep parallel edge pairs only: projection is a metric, which also measures edges at an angle. A gate\'s poly polygon is measured whole: its overlap with its own diffusion faces no diffusion edge, so its end cap is held at 0.075 um to another diffusion and to a step of its own. Resistor poly is held by poly.9\'s 0.480 um, and gate poly inside areaid.ce by the core\'s poly.c1."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -7084,9 +7085,16 @@ rules {
     outputs {
       name: "poly.5"
       file: "sky130A/sections/magic_poly.drc"
-      line: 6
-      end_line: 7
+      line: 8
+      end_line: 9
     }
+    outputs {
+      name: "poly.5"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 18
+      end_line: 19
+    }
+    notes: "Field poly clear of active, and a periphery poly polygon on active, a gate\'s or one touching or over a tap, measured whole, are held to tap at 0.055 um by Euclidean distance, corners included; touching reports. Poly over tap is poly.12\'s, which the separation doesn\'t measure. Resistor poly is held by poly.9\'s 0.480 um, and core poly on active by the core\'s poly.c1."
   }
   needs {
     layers { name: "poly" layer: 66 datatype: 20 }
@@ -7117,8 +7125,8 @@ rules {
     outputs {
       name: "poly.6"
       file: "sky130A/sections/magic_poly.drc"
-      line: 19
-      end_line: 20
+      line: 31
+      end_line: 32
     }
   }
   needs {
@@ -7149,8 +7157,8 @@ rules {
     outputs {
       name: "poly.7"
       file: "sky130A/sections/magic_poly.drc"
-      line: 22
-      end_line: 23
+      line: 34
+      end_line: 35
     }
   }
   needs {
@@ -7181,8 +7189,8 @@ rules {
     outputs {
       name: "poly.8"
       file: "sky130A/sections/magic_poly.drc"
-      line: 25
-      end_line: 26
+      line: 37
+      end_line: 38
     }
   }
   needs {
@@ -7256,8 +7264,8 @@ rules {
     outputs {
       name: "poly.10"
       file: "sky130A/sections/magic_poly.drc"
-      line: 35
-      end_line: 36
+      line: 47
+      end_line: 48
     }
   }
   fixtures: "sky130A/own_magic_poly_test.py"
@@ -7291,8 +7299,8 @@ rules {
     outputs {
       name: "poly.11"
       file: "sky130A/sections/magic_poly.drc"
-      line: 29
-      end_line: 30
+      line: 41
+      end_line: 42
     }
   }
   needs {
@@ -25083,8 +25091,8 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/magic_poly.drc"
-      line: 68
-      end_line: 69
+      line: 80
+      end_line: 81
     }
     notes: "The model-bin output owns ordinary rectangles; this output owns specially marked drawn gates. Nonrectangular gates are already reported by poly.10 or poly.11."
   }
@@ -25120,8 +25128,8 @@ rules {
     outputs {
       name: "poly.14"
       file: "sky130A/sections/magic_poly.drc"
-      line: 41
-      end_line: 42
+      line: 53
+      end_line: 54
     }
   }
   needs {
@@ -25157,8 +25165,8 @@ rules {
     outputs {
       name: "poly.c3"
       file: "sky130A/sections/magic_poly.drc"
-      line: 49
-      end_line: 50
+      line: 61
+      end_line: 62
     }
   }
   fixtures: "sky130A/own_magic_poly_test.py"
@@ -25224,20 +25232,20 @@ rules {
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 4
-      end_line: 5
-    }
-    outputs {
-      name: "poly.5"
-      file: "sky130A/sections/magic_poly.drc"
       line: 6
       end_line: 7
     }
     outputs {
+      name: "poly.5"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 8
+      end_line: 9
+    }
+    outputs {
       name: "poly.c1"
       file: "sky130A/sections/magic_poly.drc"
-      line: 57
-      end_line: 58
+      line: 69
+      end_line: 70
     }
     missing: "The field-poly outputs are stricter than the 0.030 um core allowance; the attached-gate residual uses the published figure."
   }
@@ -25368,8 +25376,8 @@ rules {
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/magic_poly.drc"
-      line: 65
-      end_line: 66
+      line: 77
+      end_line: 78
     }
     missing: "Only the seven pinned TT model-bin classes and their exclusive 100 um upper limits are checked; the MRGA RF/native/ESD/SRAM W/L sets are not published."
   }
@@ -34901,16 +34909,40 @@ rules {
     outputs {
       name: "assumptions.PFDSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 24
-      end_line: 25
+      line: 33
+      end_line: 34
     }
     outputs {
       name: "assumptions.PFDSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 33
-      end_line: 34
+      line: 42
+      end_line: 43
     }
-    notes: "Standalone and gate-attached POLY use drawn DIFF at 0.065 um; overlap with the gate's own DIFF is not a spacing pair."
+    outputs {
+      name: "assumptions.PFDSE"
+      file: "sky130A/sections/magic_assumptions.drc"
+      line: 44
+      end_line: 45
+    }
+    outputs {
+      name: "poly.4"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 6
+      end_line: 7
+    }
+    outputs {
+      name: "poly.4"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 16
+      end_line: 17
+    }
+    outputs {
+      name: "poly.9"
+      file: "sky130A/sections/resistors.drc"
+      line: 23
+      end_line: 24
+    }
+    notes: "Standalone and gate-attached POLY use drawn DIFF at 0.065 um; overlap with the gate's own DIFF is not a spacing pair. Of the POLY that poly.4 measures, standalone field POLY and a periphery gate's, poly.4 holds the parallel edges that project onto each other at its stricter 0.075 um, parallel pairs only, and PFDSE reports the rest, corners and edges at an angle, so that each pair reports once. Resistor POLY, standalone or gate-attached, is poly.9's: the same POLY polygons, held to every active edge at 0.480 um by Euclidean distance, corners included, with overlap reported apart, so PFDSE leaves it out. A core gate's POLY, which neither measures, keeps the whole check."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -34919,7 +34951,9 @@ rules {
   reading { confidence: high followed_up: true }
   fixtures: "sky130A/own_magic_assumptions_test.py::test_field_poly_spacing"
   fixtures: "sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing"
-  interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/own_test.py::test_field_poly_reports_once"
+  fixtures: "sky130A/own_test.py::test_gate_field_poly_reports_once"
+  interpretation: "The row is quoted in source-column order. The periphery rules of the pair govern it at their own figures, as the package's decision on process criteria reads: poly.4 governs field POLY's parallel gaps, and poly.9 resistor POLY's by Euclidean distance, corners included; the criterion's 0.065 um holds what they leave out, corners and edges at an angle of field and gate POLY, and a core gate's POLY. Process biases and different back-end options are not silently substituted."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -34940,16 +34974,34 @@ rules {
     outputs {
       name: "assumptions.PFTSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 26
-      end_line: 27
+      line: 51
+      end_line: 52
     }
     outputs {
-      name: "assumptions.PFTSE"
-      file: "sky130A/sections/magic_assumptions.drc"
-      line: 35
-      end_line: 36
+      name: "poly.5"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 8
+      end_line: 9
     }
-    notes: "Standalone and gate-attached POLY use drawn TAP at 0.005 um; the 5 nm grid makes edge touching the failing spacing."
+    outputs {
+      name: "poly.5"
+      file: "sky130A/sections/magic_poly.drc"
+      line: 18
+      end_line: 19
+    }
+    outputs {
+      name: "poly.9"
+      file: "sky130A/sections/resistors.drc"
+      line: 23
+      end_line: 24
+    }
+    outputs {
+      name: "poly.12"
+      file: "sky130A/sections/geometry.drc"
+      line: 74
+      end_line: 75
+    }
+    notes: "The 5 nm grid makes edge touching the failing spacing. poly.5 holds POLY other than a resistor\'s to TAP at its 0.055 um by Euclidean distance, but in the core POLY on active, and poly.9 resistor POLY at 0.480 um, so PFTSE keeps the core\'s POLY on active, a gate\'s or one touching TAP. None of these spacing outputs measures POLY over TAP: poly.12 governs it, reporting it outside N-well that isn\'t HVI and permitting it inside, in UHVI and in its named cells, where no spacing check reports it; the whole deck reads POLY over an N+ tap in N-well as a varactor, whose rules hold it."
   }
   needs {
     layers { name: "poly" layer: 66 datatype: 20 }
@@ -34958,7 +35010,9 @@ rules {
   reading { confidence: high followed_up: true }
   fixtures: "sky130A/own_magic_assumptions_test.py::test_field_poly_spacing"
   fixtures: "sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing"
-  interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/own_test.py::test_poly_tap_gap_reports_once"
+  fixtures: "sky130A/own_magic_poly_test.py::test_poly_over_tap_is_poly12s"
+  interpretation: "The row is quoted in source-column order. Its words space POLY on field from TAP and say nothing of POLY over TAP, which poly.12 governs. The periphery rules of the pair govern it at their own figures, as the package\'s decision on process criteria reads: poly.5 governs POLY on field, a gate\'s field POLY too, outside the core, and poly.9 resistor POLY; the criterion\'s 0.005 um holds what they leave out, the core\'s POLY on active. Process biases and different back-end options are not silently substituted."
   decks { deck: "guidelines" coverage: none }
 }
 rules {

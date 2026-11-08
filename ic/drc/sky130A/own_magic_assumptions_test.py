@@ -88,24 +88,47 @@ class MagicAssumptionsTest(unittest.TestCase):
         self.check(fixture.hv_well_gap(2.000, second_hv=True, vhv=True))
 
     def test_field_poly_spacing(self) -> None:
-        """One grid step under the field-POLY figures breaks; exact figures pass."""
-        self.check(fixture.field_poly_gap(0.060), "assumptions.PFDSE")
-        self.check(fixture.field_poly_gap(0.065))
-        self.check(fixture.field_poly_gap(0.000, to_tap=True), "assumptions.PFTSE")
-        self.check(fixture.field_poly_gap(0.005, to_tap=True))
+        """One grid step under the field-POLY figures breaks; exact figures pass.
+
+        poly.4 holds field POLY's parallel DIFF gaps, so PFDSE keeps its
+        corners: one 55 and 25 nm off, 60.4 nm, breaks, and one 60 and 25
+        nm off, 65 nm, meets. Resistor POLY is poly.9's at 0.480 um, a
+        parallel gap, a corner or touching TAP, so each reports poly.9
+        alone. POLY touching TAP outside the core is poly.5's, which this
+        deck doesn't run, so PFTSE leaves it.
+        """
+        self.check(fixture.field_poly_gap(0.055, above=0.025), "assumptions.PFDSE")
+        self.check(fixture.field_poly_gap(0.060, above=0.025))
+        self.check(fixture.field_poly_gap(0.060, resistor=True), "poly.9")
+        self.check(fixture.field_poly_gap(0.055, above=0.025, resistor=True), "poly.9")
+        self.check(fixture.field_poly_gap(0.000, to_tap=True))
+        self.check(fixture.field_poly_gap(0.000, to_tap=True, resistor=True), "poly.9")
 
     def test_attached_field_poly_spacing(self) -> None:
-        """A gate's own DIFF overlap is ignored; another active is checked."""
+        """A gate's own DIFF overlap is ignored; another active is checked.
+
+        poly.4 holds a periphery gate's parallel DIFF gaps, so PFDSE keeps
+        its corners: one 55 and 25 nm off, 60.4 nm, breaks, and one 60
+        and 25 nm off, 65 nm, meets. A core gate keeps parallel gaps too,
+        and its TAP check: touching breaks PFTSE, and 5 nm meets it. A
+        periphery gate's TAP gap is poly.5's, which this deck doesn't run.
+        """
         self.check(
-            fixture.attached_field_poly_gap(0.060),
+            fixture.attached_field_poly_gap(0.055, above=0.025),
             "assumptions.PFDSE",
         )
-        self.check(fixture.attached_field_poly_gap(0.065))
+        self.check(fixture.attached_field_poly_gap(0.060, above=0.025))
         self.check(
-            fixture.attached_field_poly_gap(0.000, to_tap=True),
+            fixture.attached_field_poly_gap(0.060, core=True),
+            "assumptions.PFDSE",
+        )
+        self.check(fixture.attached_field_poly_gap(0.065, core=True))
+        self.check(fixture.attached_field_poly_gap(0.000, to_tap=True))
+        self.check(
+            fixture.attached_field_poly_gap(0.000, to_tap=True, core=True),
             "assumptions.PFTSE",
         )
-        self.check(fixture.attached_field_poly_gap(0.005, to_tap=True))
+        self.check(fixture.attached_field_poly_gap(0.005, to_tap=True, core=True))
 
     def test_pinned_device_library(self) -> None:
         """Every device top checks raw well and field-POLY relationships in marker context."""
