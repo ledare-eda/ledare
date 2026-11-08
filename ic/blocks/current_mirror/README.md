@@ -31,7 +31,7 @@ The mirror has no supply: what it costs is its output's current,
 supply. No use gives it a budget, so at the highest input of the ratio
 test, 20 µA, its output may sink at most a quarter more than it sank
 when the limit was set, at worst over corners and temperatures: 40.6 µA
-on sky130A (39.1 µA after layout) and 40.9 µA on gf180mcuD (the same
+on sky130A (38.5 µA after layout) and 40.9 µA on gf180mcuD (the same
 after layout). A variant with a larger ratio, whose ratio spreads less
 relative to its target, pays for its current. Its area is limited to
 45.75 µm² on sky130A and 65.5 µm² on gf180mcuD.
@@ -43,13 +43,13 @@ layout (the worst case over each test's conditions):
 
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Current ratio (target 2) | 2.060 | 1.875 | 2.081 | 2.081 |
-| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 39.1 µA | 40.9 µA | 40.9 µA |
+| Current ratio (target 2) | 2.060 | 1.848 | 2.081 | 2.081 |
+| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 38.5 µA | 40.9 µA | 40.9 µA |
 | Area (at most 45.8 µm², 65.5 µm²) | 29.2 µm² | | 42.5 µm² | |
-| 3-sigma ratio spread, 40 samples (its 95 % bound; at most 15 %) | 10.9 % (13.4) | 10.6 % (13.0) | 9.2 % (11.3) | 9.1 % (11.2) |
+| 3-sigma ratio spread, 40 samples (its 95 % bound; at most 15 %) | 10.9 % (13.4) | 10.4 % (12.9) | 9.2 % (11.3) | 9.1 % (11.2) |
 
-On sky130A after layout the ratio is 1.875 at worst, 6.3 % under its
-target and within its limit of 10 %, and the output's current 39.1 µA:
+On sky130A after layout the ratio is 1.848 at worst, 7.6 % under its
+target and within its limit of 10 %, and the output's current 38.5 µA:
 each extracted finger has its diffusion's stress, which SKY130's models
 read (proposals/done/diffusion_stress.md), and M2's outer fingers end the
 row's diffusion ([Matching](#matching), "Same diffusion lengths"). The
@@ -58,7 +58,7 @@ random values depend on the sample and its identity
 (ic/ledare/sim/mismatch.py), and the schematic's devices with multipliers
 take their fingers' values summed over the root of their number, so the
 spreads differ by what the wiring does, 1 % on gf180mcuD, and on sky130A
-by what it and the stress do, 3 %. A standard deviation from 40 samples is
+by what it and the stress do, 4 %. A standard deviation from 40 samples is
 only known to about 11 %, and the spec holds its 95 % bound, 1.23 times
 it, to the limit. When ngspice drew the values in the netlist's order,
 which extraction lists the fingers in, the spreads were 11.7 and 11.3 % on
@@ -95,6 +95,38 @@ before layout). Its limit is a regression ceiling of its own, a quarter more
 than that bound on each PDK, 18.95 % on sky130A and 16.88 % on gf180mcuD
 (`requirements/ratio1/`). The odd-finger and larger-size boundary probes
 remain in the qualification sweeps.
+
+### Dummies of the unity-ratio mirror
+
+On sky130A the unity-ratio mirror draws a dummy at each end of its row
+(`dummies: 1` in its parameters there, `BUILD.bazel`). Since each
+extracted finger's mobility takes its diffusion's stress
+(tools/ngspice/README.md, "Patches"), M2's two fingers, one at each end of
+the row with its diffusion ending beside it, carried less than M1's
+inside it: after layout its mean ratio's 95 % bound was 0.899 and its
+ratio 0.887 at −40 °C, under the 0.9 that its requirements allow. Its row
+ends on `iout`, M2's drains, so the dummies' gates, on `vss`, need joining
+to it: strapped down to the tap row below, they cross `iout`'s collector,
+which the lowering can't order, so the picture with dummies
+(`ROUTING_DUMMIED` in `current_mirror_layout.py`) puts a second `vss` tap
+row above the row, which they strap up to (`vss.g↑`), and makes `vss` a
+strap over the cell's height beyond the rows' ends, which joins the two
+rails, its pin. Measured through its sweep after layout, by lengthening
+the end fingers' diffusion as the dummies would and then drawn:
+
+| Dummies | Mean ratio's bound | Ratio at worst | Area |
+|---|---|---|---|
+| none | 0.899, short | 0.887, short | 20.5 µm² |
+| 1, lengthened | 0.979 | 0.988 | |
+| 2, lengthened | 1.01 | 1.02 | |
+| 1, drawn | 0.979 | 0.988 | 38.4 µm² |
+
+Drawn, the cell is 8.5 by 4.5 µm, within its 45.75 µm², and passes DRC,
+LVS and every other test; the pair then meets the dummies rule, while its
+diffusion lengths stay 24 % apart (0.659 against M1's 0.518 per µm) and
+its gates' wiring 21.9 % (52.2 against 40.7 ohms). The other variants,
+and the unity-ratio mirror on gf180mcuD, whose models' stress
+coefficients are 0, keep the row without dummies.
 
 The tests of Ledare that use the mirror as a specimen, its picture's
 explanation, edits and lowering, the extra gate bars of odd fingers, the
@@ -136,7 +168,9 @@ both PDKs, which `known_violations` in `BUILD.bazel` lists:
   below the row is `auto` (with the 2 µm channel reserved before, they
   were past them). The ratio that the spec measures after layout on
   sky130A would gain from them (below), but holds its limit without
-  them, so the layout doesn't choose them.
+  them, so the layout doesn't choose them, but for the unity-ratio
+  mirror's on sky130A ([Dummies of the unity-ratio
+  mirror](#dummies-of-the-unity-ratio-mirror)).
 * **Same diffusion lengths.** M2's outer fingers are at the diffusion's
   ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
   1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over
@@ -144,8 +178,8 @@ both PDKs, which `known_violations` in `BUILD.bazel` lists:
   0.518 on sky130A (68.1 %). GF180MCU's models leave the effect out;
   SKY130's have it, and the extracted netlist gives each finger its SA and
   SB (proposals/done/diffusion_stress.md), so the spec sees it after
-  layout: the mean ratio falls from 2.04 before layout to 1.89 after, 7.5
-  % at tt, and the worst ratio to 1.875, within the limit of 10 %. With a
+  layout: the mean ratio falls from 2.04 before layout to 1.86 after, 8.8
+  % at tt, and the worst ratio to 1.848, within the limit of 10 %. With a
   dummy at each end of the row, matching.md's probe moved it by −1.5 %, at
   30 % apart (proposals/done/matching.md, "STI stress (LOD) on SKY130"):
   dummies bring a ratioed mirror's members closer, not together.

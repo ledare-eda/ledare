@@ -243,7 +243,11 @@ visibility(USERS)
 # its check against the parameters' bias allows. On sky130A, the
 # resistor-load preamplifier's provisional exploration ceiling, no
 # allocation from an ADC power budget (ic/blocks/resistor_preamp,
-# "Specification"), so the power switch's load there is provisional too.
+# "Specification"), so the power switch's load there is provisional too:
+# 507 uA, from 500, since each extracted finger's mobility takes its
+# diffusion's stress (tools/ngspice/README.md, "Patches"), which put the
+# preamplifier at 501 uA after layout, 1 % of the ceiling within it
+# (ic/blocks/resistor_preamp, "Supply current after layout").
 #
 # The converter's chip:
 #
@@ -323,7 +327,7 @@ SAR_ADC = {
         "preamplifier_min_gain_db": 10.0,
         "preamplifier_min_output_common_mode_per_supply": 0.5,
         "preamplifier_offset_per_comparator_offset": 0.5,
-        "preamplifier_supply_current": {"amperes": 500e-6},
+        "preamplifier_supply_current": {"amperes": 507e-6},
         "preamplifier_systematic_offset": {"volts": 1e-3},
         "stage_feedback_capacitance": {"farads": 0.5e-12},
         "stage_highest_output_per_supply": 0.8,

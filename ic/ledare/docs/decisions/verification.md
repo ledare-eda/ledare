@@ -1785,13 +1785,12 @@ one less the other way where the models have the stress, and neither
 moving it where they don't, but by Ledare's estimate, which moves it the
 same ways, by nothing at its reference
 (`test_ledares_estimate_of_a_fingers_stress`). ngspice applies SKY130's
-stress to the threshold and the saturation velocity alone: its BSIM4 code
-sets the mobility that a device's evaluation reads back to the unstressed
-one times the instance's `mulu0` (b4v5temp.c), so KU0 moves nothing
-(pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough
-estimate, ..."). The current mirror's mean ratio after layout on sky130A
-moved by −5.8 %, from 2.025 to 1.908, as matching.md's probe measured;
-what it moved of every block is in
+stress whole, its mobility's term too, since a patch of its BSIM4 code,
+which had set the mobility back to the unstressed one, so that KU0 moved
+nothing (tools/ngspice/README.md, "Patches"; `stress_bsim4_test` holds the
+cards to BSIM4's form). The current mirror's mean ratio after layout on
+sky130A moved by −5.8 %, from 2.025 to 1.908, as matching.md's probe
+measured; what it moved of every block is in
 [diffusion_stress.md](../proposals/done/diffusion_stress.md). *Rejected:*
 fingers.py's measure in the extraction's program (it would carry the
 cells' code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's

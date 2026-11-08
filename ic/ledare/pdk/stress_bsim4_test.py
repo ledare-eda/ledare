@@ -3,23 +3,23 @@ against BSIM4's own, which sky130A's cards have: a core finger simulated
 with SKY130's cards at a diffusion length moves, against another length,
 as stress.py moves the same finger without its lengths, the cards then at
 their reference, by the coefficients that gf180mcuD's estimate takes from
-SKY130's core classes, against that other length as its reference. So a
-form, a unit or a coefficient of the threshold's wrong by any factor
-fails, where conformance_test.py's holds only the directions.
+SKY130's core classes, against that other length as its reference: its
+threshold by a source at its gate and its mobility by its multiplier. So
+a form, a unit or a coefficient wrong by any factor fails, where
+conformance_test.py's holds only the directions.
 
-The simulator that Ledare runs, ngspice, applies BSIM4's stress to the
-threshold (KVTH0) and the saturation velocity (KVSAT) but not to the
-mobility (KU0): its BSIM4 code computes the stressed mobility, then sets
-the mobility that the device's evaluation reads to the unstressed one
-times the instance's `mulu0` (b4v5temp.c, as in its later versions), so
-that SKY130's own simulations carry no mobility shift. So the cards are
-held to the estimate's threshold alone, at a bias where the saturation
-velocity hardly counts, the linear region near threshold on a finger
-1 um long, and the estimate's mobility factor, its multiplier, to
-BSIM4's form. The two differ besides by their base: the cards' fingers
-move from the other length, the estimate's from the cards' own
-reference. SKY130's core cards set XL, XW, STK2, STETA0, LKU0 and LKVTH0
-to 0, so BSIM4's form is the estimate's otherwise."""
+It is a regression test of tools/ngspice/bsim4_mulu0_stress.patch too:
+without it, ngspice dropped BSIM4's stress from the mobility, setting it
+back to the unstressed one times the instance's `mulu0`, so the cards
+moved a finger by the threshold's term alone, by up to half as much again
+less than the estimate (tools/ngspice/README.md, "Patches").
+
+The two differ by what the estimate leaves out, KVSAT's factor on the
+saturation velocity, which the bias, the linear region near threshold on
+a finger 1 um long, keeps small, and by their base: the cards' fingers
+move from the other length, the estimate's from the cards' own reference.
+SKY130's core cards set XL, XW, STK2, STETA0, LKU0 and LKVTH0 to 0, so
+BSIM4's form is the estimate's otherwise."""
 
 from __future__ import annotations
 
@@ -138,20 +138,21 @@ class StressBsim4Test(unittest.TestCase):
             for sa_nm in _LENGTHS_NM:
                 with self.subTest(polarity=polarity, sa_nm=sa_nm):
                     models = _current(condition, native, polarity, sa_nm) / reference
+                    whole = _current(condition, native, polarity, sa_nm, cells) / plain
                     threshold = (
                         _current(condition, native, polarity, sa_nm, vth_only) / plain
                     )
-                    whole = _current(condition, native, polarity, sa_nm, cells) / plain
                     print(
                         f"{polarity} SA {sa_nm} nm against {_REFERENCE_NM} nm: "
-                        f"SKY130's cards {models - 1:+.4%}, the estimate's "
-                        f"threshold {threshold - 1:+.4%}, with its mobility "
-                        f"{whole - 1:+.4%}"
+                        f"SKY130's cards {models - 1:+.4%}, the estimate "
+                        f"{whole - 1:+.4%}, its threshold's term alone "
+                        f"{threshold - 1:+.4%}"
                     )
                     self.assertGreater(abs(models - 1), 0.02)
                     self.assertAlmostEqual(
-                        threshold - 1, models - 1, delta=0.02 * abs(models - 1)
+                        whole - 1, models - 1, delta=0.02 * abs(models - 1)
                     )
+                    # The multiplier is BSIM4's mobility factor.
                     (_, coefficients) = cells[cell]
                     w = 4 * native.device_class("core").min_width_nm * 1e-9
                     _, mobility = stress.shift(

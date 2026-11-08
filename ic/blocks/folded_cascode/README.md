@@ -1312,8 +1312,7 @@ side, and lowers the NMOS fingers'; dummies at the rows' ends lengthen the
 end fingers' diffusion alone, and bring only the offset without mismatch
 within its limit, with two. How far these figures hold is uncertain: the
 estimate extrapolates SKY130's coefficients to GF's process and, against
-GF's reference, to diffusions tens of µm long, and it applies the
-mobility's term, which ngspice drops from SKY130's own cards
+GF's reference, to diffusions tens of µm long
 (decisions/pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's
 rough estimate, ...").
 

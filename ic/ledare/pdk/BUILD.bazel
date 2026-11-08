@@ -876,10 +876,11 @@ no_dependency_test(
 
 # Ledare's estimate of a finger's stress, in the form and with the
 # coefficients that gf180mcuD's estimate takes from SKY130's core classes,
-# against BSIM4's own, which sky130A's cards have: the threshold's
-# magnitude, which conformance_test.py's directions don't hold, and the
-# mobility's factor against BSIM4's form, as ngspice drops it from the
-# cards' (stress_bsim4_test.py). Sixteen operating points.
+# against BSIM4's own, which sky130A's cards have: the magnitudes, which
+# conformance_test.py's directions don't hold, and a regression test of
+# tools/ngspice/bsim4_mulu0_stress.patch, without which ngspice drops the
+# mobility's term from the cards (stress_bsim4_test.py). Sixteen operating
+# points.
 py_test(
     name = "stress_bsim4_test",
     size = "small",

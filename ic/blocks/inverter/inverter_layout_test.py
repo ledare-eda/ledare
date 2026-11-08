@@ -19,10 +19,15 @@ from ic.ledare.layout.signoff import tap_distance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 
+# inverter_x3's widths in um, NMOS and PMOS, by PDK: three times the
+# inverter's on gf180mcuD and its earlier ones on sky130A, as the buffer's
+# BUILD.bazel gives them.
+_X3_WIDTHS = {"gf180mcuD": (3.0, 7.5), "sky130A": (2.52, 6.3)}
+
 
 class WellTapTest(unittest.TestCase):
     def test_a_well_tap_between_the_rows_draws_on_each_pdk(self) -> None:
-        # Three times the inverter's widths, as inverter_x3's, where its
+        # inverter_x3's widths (ic/blocks/buffer/BUILD.bazel), where its
         # PMOS's one tap row holds it furthest from a tap: with the well tap,
         # nearer its taps on each PDK; without it, further on gf180mcuD, and
         # on sky130A 6.575 um away, beyond its 6 um, which the rows refuse.
@@ -30,8 +35,7 @@ class WellTapTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 p = inverter_parameters.parameters(name)
-                p.wn.um = round(p.wn.um * 3, 2)
-                p.wp.um = round(p.wp.um * 3, 2)
+                p.wn.um, p.wp.um = _X3_WIDTHS[name]
                 worst: dict[bool, float] = {}
                 for well in (True, False):
                     p.well_tap_between_rows = well

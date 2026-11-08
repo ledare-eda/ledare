@@ -2,7 +2,10 @@ load(":defs.bzl", "ngspice_binary")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["ngspice.sh.tpl"])
+exports_files([
+    "bsim4_mulu0_stress.patch",
+    "ngspice.sh.tpl",
+])
 
 ngspice_binary(
     name = "ngspice",

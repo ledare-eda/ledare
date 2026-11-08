@@ -425,6 +425,19 @@ quality allowed, which the user raised to 150 µV (`strongarm_spec.py`);
 lighter internal dummies, 3/2 rather than twice M9's and M10's width on
 sky130A, widened it to 150 µV and decided no sooner (428 and 450 ps).
 
+Since each extracted finger's mobility on sky130A takes its diffusion's
+stress (tools/ngspice/README.md, "Patches"), the bracket after layout
+there is 137.5 µV half-wide at worst on three levels, from 87.5 µV, and
+219 µV on the four tracks, from 134 µV, past the guard's 150 µV, which
+the variant lists after layout on sky130A (`BUILD.bazel`); the decisions
+take 3.3 and 5.0 % longer. With a dummy at each row's end, or two,
+measured through the variant's sweep by lengthening the end fingers'
+diffusion as they would, the four tracks' bracket was 103 and 84 µV
+half-wide, but drawn, the pictures leave the dummies' gates of three rows
+unjoined, the PMOS row's on `vdd` and the latch's and the input pair's
+on `vss`, and the rows, 1.01 µm wider, would stand the cell at about 191
+of its 193.8 µm² before anything joins them.
+
 The bench integrates its transients by the trapezoidal rule, as before.
 With the dummies, `clk` and `clkb` switch at once, ideally, on both sides
 of a node, and the rule rings there before layout, where nothing damps

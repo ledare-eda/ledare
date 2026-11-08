@@ -2,7 +2,8 @@
 
 Vary finger width, gate pitch and output split, as the block's qualified
 variants do, on both PDKs, with the block's m2 collector and the fixture's
-m3 one (current_mirror_case.py).
+m3 one (current_mirror_case.py), and each case's picture: the plain one,
+or with dummies at the row's ends where its parameters ask for them.
 """
 
 import unittest
@@ -19,10 +20,13 @@ from ic.blocks.current_mirror import (
     current_mirror_width4p4_parameters,
 )
 from ic.blocks.current_mirror.current_mirror import current_mirror
-from ic.blocks.current_mirror.current_mirror_layout import ROUTING, place_mirror
+from ic.blocks.current_mirror.current_mirror_layout import (
+    ROUTING,
+    ROUTING_DUMMIED,
+    place_mirror,
+)
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.framework_tests import current_mirror_case
-from ic.framework_tests.current_mirror_case import ROUTING_M3
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
@@ -37,6 +41,7 @@ from ic.ledare.layout.routing.pictures import (
 )
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
+    Expand,
     assert_edits_keep_routing,
 )
 from ic.ledare.layout.routing.renaming import drawn, fingerprints
@@ -71,10 +76,17 @@ def geometry(
     return shapes, pins
 
 
+def picture(p: CurrentMirrorParameters) -> str:
+    """The picture that the block draws from `p`."""
+    return ROUTING_DUMMIED if p.dummies else ROUTING
+
+
 # How many edits the tools accept on each picture, and what they do.
 EDITS = """
 ROUTING
   ROUTING: 76 same
+ROUTING_DUMMIED
+  ROUTING_DUMMIED: 92 same
 """
 
 
@@ -84,33 +96,45 @@ class MirrorPictureTest(unittest.TestCase):
         for name, pdk_name, p in cases():
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name, variant=name):
-                for picture in (ROUTING, ROUTING_M3):
+                for text in (picture(p), picture(p).replace("━", "═")):
                     layout = Layout(current_mirror(p, pdk), pdk)
-                    native = place_mirror(layout)
-                    expansion = expand(parse(picture), native, name="mirror")
+                    native = place_mirror(layout, p.dummies)
+                    expansion = expand(parse(text), native, name="mirror")
                     completed = draw(layout, expansion, native).completed
                     self.assertEqual(completed, ())
 
     def test_a_nameless_port_beside_straps_takes_their_net(self) -> None:
-        # The block's picture names the ports of vss and iin once each,
-        # beside their straps; without the names, they take the straps' nets.
+        # The block's pictures name the port of iin once, beside its
+        # straps, and the plain one vss's too; without the names, they take
+        # the straps' nets. The dummied picture's vss pin is its strap's.
         self.assertEqual((ROUTING.count("@vss"), ROUTING.count("@iin")), (1, 1))
-        nameless = ROUTING.replace("@vss", "@   ").replace("@iin", "@   ")
-        self.assertEqual(nameless.count("@"), ROUTING.count("@"))
-        self.assertNotIn("@vss", nameless)
-        self.assertNotIn("@iin", nameless)
-        misnamed = ROUTING.replace("@vss", "@iin")
+        self.assertEqual(
+            (ROUTING_DUMMIED.count("@vss↕"), ROUTING_DUMMIED.count("@iin")), (1, 1)
+        )
         for name, pdk_name, p in cases():
             with self.subTest(pdk=pdk_name, variant=name):
+                text = picture(p)
+                nameless = text.replace("@iin", "@   ")
+                if not p.dummies:
+                    nameless = nameless.replace("@vss", "@   ")
+                self.assertEqual(nameless.count("@"), text.count("@"))
+                self.assertNotIn("@iin", nameless)
                 pdk = pdks.load(pdk_name)
                 named = current_mirror_case.build(pdk, p)
                 drawn = Layout(current_mirror(p, pdk), pdk)
-                native = place_mirror(drawn)
+                native = place_mirror(drawn, p.dummies)
                 draw(drawn, expand(parse(nameless), native, name="mirror"), native)
                 # G13 finishes the cell after picture lowering. Compare
                 # both completed drawings, including its added metal.
                 self.assertEqual(geometry(drawn.finish()), geometry(named.cell))
-                with self.assertRaisesRegex(PictureError, "@iin is drawn on vss"):
+                # Named iin, the dummied picture's vss strap joins the nets.
+                misnamed = text.replace("@vss", "@iin")
+                refused = (
+                    r"one conductor joins nets \['iin', 'vss'\]"
+                    if p.dummies
+                    else "@iin is drawn on vss"
+                )
+                with self.assertRaisesRegex(PictureError, refused):
                     expand(parse(misnamed), native, name="mirror")
 
     def test_accepted_edits_keep_the_routing(self) -> None:
@@ -123,22 +147,37 @@ class MirrorPictureTest(unittest.TestCase):
     def edits_keep_the_routing(
         self, pdk_name: str, p: CurrentMirrorParameters, layer: str
     ) -> None:
+        # The plain picture over the case's row; the dummied one over the
+        # unity mirror's with a dummy at each end, which ends on M2's
+        # drains, as it must (current_mirror_layout.py), on the case's PDK.
         pdk = pdks.load(pdk_name)
-        native = place_mirror(Layout(current_mirror(p, pdk), pdk))
+        unity = current_mirror_ratio1_parameters.parameters(pdk_name)
+        unity.dummies = 1
+        natives = {
+            0: place_mirror(Layout(current_mirror(p, pdk), pdk)),
+            1: place_mirror(Layout(current_mirror(unity, pdk), pdk), 1),
+        }
 
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            if layer == "m3":
-                # As current_mirror_case.ROUTING_M3 is the block's picture.
-                text = picture.formatted()
-                self.assertIn("━", text)
-                picture = parse(text.replace("━", "═"))
-            return expand(picture, native, name="mirror", symmetry=symmetry)
+        def expander(dummies: int) -> Expand:
+            def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+                if layer == "m3":
+                    # As current_mirror_case.ROUTING_M3 is the block's picture.
+                    text = picture.formatted()
+                    self.assertIn("━", text)
+                    picture = parse(text.replace("━", "═"))
+                return expand(
+                    picture, natives[dummies], name="mirror", symmetry=symmetry
+                )
 
+            return expanded
+
+        plain = Composition(("ROUTING",))
+        dummied = Composition(("ROUTING_DUMMIED",))
         assert_edits_keep_routing(
             self,
             current_mirror_layout,
-            [(Composition(("ROUTING",)), parse(ROUTING))],
-            expanded,
+            [(plain, parse(ROUTING)), (dummied, parse(ROUTING_DUMMIED))],
+            {plain: expander(0), dummied: expander(1)},
             expected=EDITS,
         )
 
@@ -150,14 +189,15 @@ class MirrorPictureTest(unittest.TestCase):
 
             def placed() -> tuple[Layout, NativeRows]:
                 layout = Layout(current_mirror(p, pdk), pdk)
-                return layout, place_mirror(layout)
+                return layout, place_mirror(layout, p.dummies)
 
-            for layer, picture in zip(
-                current_mirror_case.LAYERS, (ROUTING, ROUTING_M3)
+            for layer, text in zip(
+                current_mirror_case.LAYERS,
+                (picture(p), picture(p).replace("━", "═")),
             ):
                 with self.subTest(pdk=pdk_name, variant=name, layer=layer):
                     layout, native = placed()
-                    expansion = expand(parse(picture), native, name="mirror")
+                    expansion = expand(parse(text), native, name="mirror")
                     first, renamed = fingerprints(
                         placed, drawn(layout, expansion, native)
                     )
