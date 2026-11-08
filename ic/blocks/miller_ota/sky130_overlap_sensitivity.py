@@ -214,6 +214,9 @@ def main(argv: Sequence[str]) -> int:
                     tests=[test],
                     requirements=requirements,
                     estimated=mismatch_estimates.load(selected),
+                    # SKY130's models have the stress of the diffusion's
+                    # length: no estimate of it.
+                    stressed=(),
                 )
                 (directory / "report.txtpb").write_text(
                     text_format.MessageToString(report)

@@ -505,7 +505,7 @@ py_test(
     srcs = ["folded_cascode_picture_test.py"],
     shard_count = 5,
     deps = [
-        "//ic/blocks/folded_cascode",
+        "//ic/blocks/folded_cascode:folded_cascode_library",
         "//ic/blocks/folded_cascode:folded_cascode_parameters",
         "//ic/blocks/folded_cascode:folded_cascode_py_pb2",
         "//ic/ledare/layout",

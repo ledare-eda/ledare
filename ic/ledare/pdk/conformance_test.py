@@ -66,12 +66,19 @@ from functools import cache, partial
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
-from ic.ledare.pdk import estimates, mismatch_estimates, model_bins, pdk_pb2, sections
+from ic.ledare.pdk import (
+    estimates,
+    mismatch_estimates,
+    model_bins,
+    pdk_pb2,
+    sections,
+    stress_estimates,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
-from ic.ledare.sim import kernel, mismatch, session_pb2
+from ic.ledare.sim import kernel, mismatch, session_pb2, stress
 from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.kernel import SimulationError
@@ -465,13 +472,16 @@ def _finger_current(
     nrs: float = 0,
     gate: float = 0.5,
     drain_v: float | None = None,
+    stressed: Mapping[str, tuple[Polarity, stress.Coefficients]] | None = None,
 ) -> float:
     """The drain current of a finger of MOSFET `cell`, as an extracted
     netlist writes it, 4 times its class's least width wide and twice its
     least length long, with its sa and sb `sa_nm` in the netlists' unit of
     length, or none where `sa_nm` is 0, and `nrs` squares on its source;
     its gate `gate` of the supply from its source, and its drain `drain_v`
-    volts from it, or half the supply where None."""
+    volts from it, or half the supply where None; shifted by Ledare's
+    estimate of its stress where `stressed` gives its cell's
+    (`stress.stressed`), as a spec check shifts an extracted finger."""
     core = pdk.device_class("core")
     simulation = pdk.descriptor.simulation
     unit = 1e-9 / simulation.length_unit_m
@@ -484,6 +494,8 @@ def _finger_current(
         f"{prefix}0 d g s b {cell} w={w:.6g} l={l:.6g}{lengths}{squares}\n"
         ".ends\n"
     )
+    if stressed is not None:
+        spice = stress.stressed("finger", spice, stressed, simulation.length_unit_m)
     module = circuit_pb2.Module(
         name="finger",
         kind=circuit_pb2.Module.MANUFACTURABLE,
@@ -1212,6 +1224,48 @@ class ConformanceTest(unittest.TestCase):
                 self.assertGreater(sign * short, 0.01)
                 self.assertLess(sign * long, 0)
                 self.assertLess(abs(long), abs(short))
+
+    def test_ledares_estimate_of_a_fingers_stress(self) -> None:
+        """Where the PDK's estimates give a finger's stress
+        (`stress_estimates.load`), as its models leave it out: a core
+        finger whose diffusion runs the estimate's reference on both sides
+        moves by nothing, and one whose diffusion runs 0.3 um moves as
+        SKY130's models move theirs, an NMOS's current down and a PMOS's up,
+        by more than 1 %, and one whose diffusion runs 30 um the other way;
+        the estimate shifts its cells alone, and none where the PDK has
+        none."""
+        estimated = stress_estimates.load(self.pdk)
+        cells = stress_estimates.cells(self.pdk, {e.name: e.stress for e in estimated})
+        if not cells:
+            self.assertEqual(estimated, [])
+            return
+        condition = _nominal(self.pdk)
+        cases = []
+        for polarity, cell in (
+            (circuit_pb2.NMOS, self.core.descriptor.nmos.cell),
+            (circuit_pb2.PMOS, self.core.descriptor.pmos.cell),
+        ):
+            reference = round(cells[cell][1].reference * 1e9)
+            for sa in (reference, 300, 30_000):
+                cases += [(polarity, cell, sa, False), (polarity, cell, sa, True)]
+        found = map_conditions(
+            lambda c: _finger_current(
+                condition, self.pdk, c[0], c[1], c[2], stressed=cells if c[3] else None
+            ),
+            cases,
+        )
+        currents = dict(zip(cases, found))
+        for polarity, cell, sa, _ in cases[::6]:
+            sign = -1 if polarity == circuit_pb2.NMOS else 1
+            plain = {s: currents[(polarity, cell, s, False)] for s in (sa, 300, 30_000)}
+            moved = {
+                s: currents[(polarity, cell, s, True)] / plain[s] - 1
+                for s in (sa, 300, 30_000)
+            }
+            with self.subTest(cell=cell):
+                self.assertAlmostEqual(moved[sa], 0, delta=1e-9)
+                self.assertGreater(sign * moved[300], 0.01)
+                self.assertLess(sign * moved[30_000], 0)
 
     def test_the_descriptors_rsh_is_the_models(self) -> None:
         """A core finger in deep triode, its gate at the supply from its

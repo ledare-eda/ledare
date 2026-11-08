@@ -233,7 +233,15 @@ estimated resistor mismatch, ...: offset. Its BUILD.bazel declines it:
 µm, in place of Ledare's estimate, ...", with the reason from the
 BUILD.bazel, which the spec test and the tables get as lines of their
 arguments and the reports don't carry; of a sweep's file's decline or
-override, which has none, "The sweep's file declines it.". *Rejected*
+override, which has none, "The sweep's file declines it.". An extracted
+netlist's report records each of Ledare's estimates of a finger's stress
+likewise (`SpecReport.stressed`, `record_stressed`), with how many of its
+fingers it shifts, or would, and what the block declines or scales of it,
+its scale in place of `own_percent_um`, so that the spec test refuses a
+decline or a scale that no finger rests on and a scale of 1, the
+estimate's own, and the spec test, a sweep's table and the sign-off
+table's spec line say each with its reason (`describe_stressed`); a
+schematic's records none, as its fingers have no SA and SB. *Rejected*
 (decision 3): a sentence after the table alone (a reader of one row
 wouldn't see it); a column of each figure without the estimate (twice the
 Monte Carlo work, and the table a comparison); the estimate's name in the

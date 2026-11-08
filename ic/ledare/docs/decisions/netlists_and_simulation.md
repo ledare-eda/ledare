@@ -106,17 +106,44 @@ which leaves BSIM4's stress model off, the device as characterised at
 `saref` and `sbref`. Each finger's lengths come with its extraction
 (verification.md, "Each finger's sa and sb are ..."), so the same
 requirements judge them after layout, as they judge the wiring. The spec's
-sign-off line says so before layout on a PDK whose models have the stress
-(verification.md, "The spec's line names what its results rest on ...").
-*Rejected:* the lengths of a device alone in a row, as its junctions are
-estimated above (alone, each of the mirror's devices has fingers at both
-ends, so its ratio would move otherwise than its layout moves it, and
-SKY130's netlists write a device's fingers as parallel devices of one
-finger, "SKY130 fingers are simulated as parallel devices", alike); the
-drawn cell's fingers' lengths before layout, as a gradient's places are
-(each device would be written a finger at a time, and the schematic's
-results would be the layout's without its wiring, a third circuit that no
-requirement judges).
+sign-off line says so before layout on a PDK whose models have the stress,
+or where Ledare estimates it (verification.md, "The spec's line names what
+its results rest on ..."). *Rejected:* the lengths of a device alone in a
+row, as its junctions are estimated above (alone, each of the mirror's
+devices has fingers at both ends, so its ratio would move otherwise than
+its layout moves it, and SKY130's netlists write a device's fingers as
+parallel devices of one finger, "SKY130 fingers are simulated as parallel
+devices", alike); the drawn cell's fingers' lengths before layout, as a
+gradient's places are (each device would be written a finger at a time,
+and the schematic's results would be the layout's without its wiring, a
+third circuit that no requirement judges).
+
+**Ledare's estimate of a PDK's diffusion's stress shifts each extracted
+finger of a cell that it names by a source in series with its gate and by
+its instance multiplier, after layout alone, as a gradient shifts a
+finger.** GF's cards ignore `delvto` (ic/ledare/pdk/conformance_test.py),
+so `stressed` (ic/ledare/sim/stress.py) rewrites the extracted module's
+text, naming nothing inside the PDK's subcircuits: each finger of a cell
+of the estimate's classes whose `sa` and `sb` are above 0 and whose `nf`
+is 1, as BSIM4 takes the stress, gets a source in series with its gate,
+which lowers an NMOS finger's gate or raises a PMOS finger's by the rise
+of its |Vth|, and its multiplier times its mobility's factor, in BSIM4's
+form (pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough
+estimate, ..."), as gradient.py shifts a finger under a gradient. It
+leaves out KVSAT's own factor on the saturation velocity, which neither a
+source nor a multiplier gives, and the multiplier scales the finger's
+charges with its current, as a gradient's current factor does. The spec
+checks and the sweeps apply it to the extracted netlist after they read
+its fingers' places (`with_places`, then `with_stress`,
+ic/ledare/spec/runner.py), as each source's node is a net that no drawn
+finger has. A schematic's netlist gets none, as it gets no sa or sb
+(above). The symmetry check simulates the schematic's operating point on
+both PDKs (ic/ledare/layout/operating_point.py), so it takes neither PDK's
+stress. *Rejected:* `delvto` (GF's cards ignore it); the coefficients in
+Ledare's copy of the models (pdks_and_tools.md, the same entry); the
+stress before layout from the drawn cell's fingers, where a gradient's
+places are found (each device would be written a finger at a time, a third
+circuit that no requirement judges, as above).
 
 ## The simulator
 

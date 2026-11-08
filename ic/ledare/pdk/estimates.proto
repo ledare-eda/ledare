@@ -67,6 +67,9 @@ message PdkEstimate {
     Signoff signoff = 11;
     // A model's data: a mismatch that the PDK's models don't draw.
     MismatchEstimate mismatch = 12;
+    // A model's data: each finger's stress from the length of its
+    // diffusion, which the PDK's models leave out.
+    DiffusionStress stress = 13;
   }
 }
 

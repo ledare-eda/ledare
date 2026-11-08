@@ -248,7 +248,12 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(len(list((self.root / "requests").iterdir())), 13)
         results = self._results(plan, self.root / "requests", "results")
         run = SpecRun(
-            instance, spec_report_pb2.SpecReport(), plan, results, estimated=()
+            instance,
+            spec_report_pb2.SpecReport(),
+            plan,
+            results,
+            estimated=(),
+            stressed=(),
         )
         self.assertEqual(reading.failures(run.run_test("test_first")), [])
         self.assertEqual(reading.failures(run.run_test("test_second")), [])
@@ -277,6 +282,7 @@ class PreparationTest(unittest.TestCase):
             spec_report_pb2.SpecReport(),
             tests=["test_first"],
             estimated=(),
+            stressed=(),
         )
         self.addCleanup(run.close)
         self.assertEqual(len(run.catalog.entries), 1)
@@ -332,6 +338,7 @@ class PreparationTest(unittest.TestCase):
             spec_report_pb2.SpecReport(),
             tests=["test_first"],
             estimated=(),
+            stressed=(),
         )
         self.addCleanup(run.close)
         plan = prep.plan_stage(
@@ -789,6 +796,7 @@ class PreparationTest(unittest.TestCase):
             ExampleSpec(_block(), self.pdk, NoParameters()),
             spec_report_pb2.SpecReport(),
             estimated=(),
+            stressed=(),
         )
         self.addCleanup(run.close)
         with patch(
@@ -804,6 +812,7 @@ class PreparationTest(unittest.TestCase):
             ExampleSpec(_block(), self.pdk, NoParameters()),
             spec_report_pb2.SpecReport(),
             estimated=(),
+            stressed=(),
         )
         self.addCleanup(run.close)
         with patch(

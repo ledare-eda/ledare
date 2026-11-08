@@ -748,7 +748,10 @@ the straps beside the rows and state the rows clear (`clear(...)`, which
 it checks), for a wider cell and pins that no parent asks for there;
 only another picture could try that, as this one draws the parameter
 file's sizes only, and the spec after layout would have to show it worth
-it.
+it. With Ledare's estimate of gf180mcuD's stress, a dummy at each end of
+every row, or two, measured by lengthening the end fingers' diffusion as
+they would, leave the gains, the mean offset and the settling short after
+layout ([Results](#results)), so the layout draws none.
 
 MB1's two fingers stand at the ends of the lower sink row, where the
 picture wanted puts them, as the sinks' dummies and at their centroid
@@ -1220,17 +1223,17 @@ copy of the sinks' fingers. The ends are shared alike (each half of the
 input pair has one place at an end of each of its rows, each half of the
 mirror one at an end of its row, and each half of the sinks one at an
 end of the upper sink row), but they are ends. The input pair's well
-has a tap row below it and none above, where a ring would close it. The
-cost isn't measurable here: the
-extracted transistors carry no stress or well-proximity parameters (no
-`sa` or `sb`), so the post-layout spec sees no edge effects either way.
+has a tap row below it and none above, where a ring would close it.
 Dummies had to be schematic devices, tied off, which LVS and the
 simulations would then see. Since step 6 of
 [proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md) a row
 states dummies at its ends (`row(..., dummies=1)`), which the layout
-reports for LVS and the schematic doesn't have; what they would cost
-this layout is in [Matching](#matching), and it doesn't choose them
-yet.
+reports for LVS and the schematic doesn't have. Since
+[proposals/done/diffusion_stress.md](../../ledare/docs/proposals/done/diffusion_stress.md)
+each extracted finger carries its SA and SB, which Ledare's estimate of
+gf180mcuD's stress reads, so the post-layout spec sees the ends: a dummy
+at each row's end, or two, leave it short (see [Results](#results)), and
+the layout draws none.
 
 ## Results
 
@@ -1279,6 +1282,41 @@ holds their 95 % bounds to the limits. Over 800 of ngspice's samples
 layout's are 6.50 and 6.39 mV, ±2.5 %, so layout doesn't change the
 spread.
 
+The post-layout column is of the layout before each extracted finger had
+its diffusion's stress. Since it has, by Ledare's rough estimate on
+gf180mcuD (SKY130's coefficients against GF's own reference length;
+proposals/done/diffusion_stress.md, "gf180mcuD's stress, by Ledare's
+estimate"), seven figures fall short after layout, which the block lists
+as shortfalls (`postlayout` in BUILD.bazel), so it is unfinished; no
+other block uses it. Each is the worst over the test's conditions, then
+with a dummy at each end of every row and with two, measured by
+lengthening the end fingers' diffusion as they would, the layout
+otherwise as it is:
+
+| | Without the stress | With the estimate | 1 dummy | 2 dummies | Limit |
+|---|---|---|---|---|---|
+| DC gain, output at half the supply | 72.41 dB | 49.60 dB | 50.31 dB | 50.69 dB | 54.2 dB |
+| DC gain, output at 0.25 of the supply | 64.72 dB | 49.88 dB | 48.60 dB | 48.61 dB | 54.2 dB |
+| DC gain, output at 0.75 of the supply | 63.90 dB | 43.47 dB | 46.10 dB | 47.01 dB | 54.2 dB |
+| Settling, rising step | 37.6 ns | 61.5 ns | 63.8 ns | 63.4 ns | 50 ns |
+| Settling, falling step | 41.5 ns | 63.4 ns | 66.0 ns | 65.7 ns | 50 ns |
+| Offset without mismatch, at worst | -0.28 mV | -2.08 mV | -1.85 mV | -1.75 mV | ±1.815 mV |
+| Mean offset's 95 % bound | 0.87 mV | 2.12 mV | 2.01 mV | 1.95 mV | 1.65 mV |
+
+The rest pass with the estimate: the unity-gain frequency 47.2 MHz, the
+phase margin 77.2°, the supply current 601.6 µA, 2.3 % inside its
+616 µA, the 3-sigma offset's bound 10.42 mV, and the offsets per
+gradient 3.59 µm and 6.20 µV per %/mm. The estimate raises each PMOS
+finger's |Vth| by up to 84 mV, by how far its diffusion runs on each
+side, and lowers the NMOS fingers'; dummies at the rows' ends lengthen the
+end fingers' diffusion alone, and bring only the offset without mismatch
+within its limit, with two. How far these figures hold is uncertain: the
+estimate extrapolates SKY130's coefficients to GF's process and, against
+GF's reference, to diffusions tens of µm long, and it applies the
+mobility's term, which ngspice drops from SKY130's own cards
+(decisions/pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's
+rough estimate, ...").
+
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
@@ -1295,8 +1333,10 @@ bias current that they carry, sets the sinks' and the mirror's drain
 voltages, and so the output's gain at its ends (see Design and the
 parameter file). What the use needs of them is that gain, at least
 54.2 dB at both ends, so that the converter's error stays within half an
-LSB over the output's range (Spec). After layout the gain at the ends is
-64.66 and 63.88 dB, about 9.7 dB over the limit. Before layout, MB8
+LSB over the output's range (Spec). After layout, without the
+diffusion's stress, the gain at the ends is 64.66 and 63.88 dB, about
+9.7 dB over the limit; with Ledare's estimate of the stress, 49.88 and
+43.47 dB, short of it ([Results](#results)). Before layout, MB8
 more than a third narrower, its drive weaker in proportion, raised the
 sinks' drains to 0.47 V and cost 5.4 dB at the worst corner (59.9
 against 65.3 dB). So the use doesn't need their drive held as it is over

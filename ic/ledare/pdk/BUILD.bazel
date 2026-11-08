@@ -670,6 +670,11 @@ estimates_listing_python(
     fills = "mismatch",
 )
 
+estimates_listing_python(
+    name = "stress_estimates_listing",
+    fills = "stress",
+)
+
 # Of a check's figures, those that each program that reads a check's
 # figures reads (`ESTIMATE_READERS` in ic/ledare/listing.bzl): the sign-off
 # checks' action's, the voltage check's and the matching check's, so that
@@ -751,6 +756,25 @@ py_library(
     ],
 )
 
+# A PDK's estimates of each finger's stress that its models leave out,
+# which a spec check's planning and reports give each finger of an
+# extracted netlist, each from its library (`<pdk>_<name>`), on which they
+# depend.
+py_library(
+    name = "stress_estimates",
+    srcs = [
+        "stress_estimates.py",
+        ":stress_estimates_listing",
+    ],
+    deps = [
+        ":estimate_part_py_pb2",
+        ":estimates",
+        ":pdk",
+        "//ic/ledare/sim:gradient",
+        "//ic/ledare/sim:stress",
+    ],
+)
+
 # Each PDK's estimates against `ESTIMATES` and the pinned PDK's files: what
 # each states, that its firmness is one that its basis allows, that it
 # fills only what the PDK leaves out, and that the figures that it pins are
@@ -775,6 +799,7 @@ py_test(
         ":pool_estimates_listed",
         ":signoff",
         ":signoff_py_pb2",
+        ":stress_estimates",
         "//tools/python:protobuf",
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
         ":" + pdk + "_signoff"
@@ -849,6 +874,33 @@ no_dependency_test(
     ],
 )
 
+# Ledare's estimate of a finger's stress, in the form and with the
+# coefficients that gf180mcuD's estimate takes from SKY130's core classes,
+# against BSIM4's own, which sky130A's cards have: the threshold's
+# magnitude, which conformance_test.py's directions don't hold, and the
+# mobility's factor against BSIM4's form, as ngspice drops it from the
+# cards' (stress_bsim4_test.py). Sixteen operating points.
+py_test(
+    name = "stress_bsim4_test",
+    size = "small",
+    srcs = ["stress_bsim4_test.py"],
+    deps = [
+        ":gf180mcuD_descriptor",
+        ":gf180mcuD_estimated_diffusion_stress",
+        ":pdk",
+        ":pdk_py_pb2",
+        ":sky130A",
+        ":stress_estimates",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:gradient",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/sim:stress",
+        "//ic/ledare/spec",
+    ],
+)
+
 # Physical invariants every PDK must satisfy as described and simulated by
 # Ledare; see conformance_test.py. One target for each PDK of pdks.bzl.
 [
@@ -876,6 +928,7 @@ no_dependency_test(
             ":pdk",
             ":pdk_py_pb2",
             ":sections",
+            ":stress_estimates",
             "//ic/ledare:parallel",
             "//ic/ledare:units",
             "//ic/ledare/circuit:circuit_py_pb2",
@@ -886,10 +939,14 @@ no_dependency_test(
             "//ic/ledare/sim:mismatch",
             "//ic/ledare/sim:session_py_pb2",
             "//ic/ledare/sim:simulator",
+            "//ic/ledare/sim:stress",
             "//ic/ledare/spec",
             "//ic/ledare/spec:quantiles",
             "//ic/ledare/spec:sampling_error",
-        ] + [":" + pdk + "_" + name for name in estimates_of(pdk, "mismatch")],
+        ] + [
+            ":" + pdk + "_" + name
+            for name in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
+        ],
     )
     for pdk in PDKS
 ]

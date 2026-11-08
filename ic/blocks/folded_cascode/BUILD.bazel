@@ -100,7 +100,7 @@ py_proto_library(
     deps = [":folded_cascode_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the picture doesn't draw; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the picture doesn't draw; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it; with gf180mcuD's diffusion's stress by Ledare's estimate, one or two at each row's end, measured by lengthening the end fingers' diffusion as they would, leave the gains, the mean offset and the settling short after layout (postlayout, below)"
 
 _METAL = "keeping all metal off the members' gates (same_metal(..., coverage=\"none\")) can't hold, as the picture's columns cross their rows where no place between their gates fits them, and neither can the same share of each member's gates under each metal (coverage=\"equal\"), as no column reaches MB1's gates, at the lower sink row's ends, while each of the 16 that cross the sinks' rows covers 0.28 um or more of M4's gates' length where it can stand"
 
@@ -110,6 +110,26 @@ _QUAD_METAL = "the ports' straps over the cell's height stand near the axis, ove
 
 # The input pair's well, on its source.
 _SOURCE_TIED = "the input pair's bulk is its source, tail, so that its n-well is on tail, below vdd by M0's source-drain voltage, not on the highest potential that LU.9 asks for: it removes the body effect from the pair's threshold and the mismatch of its body-effect coefficient, for the well's capacitance on tail (README.md, Design; layout_coverage.md, Separate wells)"
+
+# After layout on gf180mcuD the gains, the offsets without mismatch and the
+# settling fall short, since each extracted finger has its diffusion's
+# stress by Ledare's rough estimate (SKY130's coefficients,
+# ic/ledare/pdk/gf180mcuD_estimates.txtpb): each entry gives its figure
+# with the estimate, without it, and with one and two dummies at each
+# row's end, measured by lengthening the end fingers' diffusion as they
+# would, which a sweep's scratch layout did (proposals/done/
+# diffusion_stress.md, "gf180mcuD's stress, by Ledare's estimate").
+_STRESS = "after layout on gf180mcuD, each extracted finger's diffusion's stress by Ledare's rough estimate puts %s, against %s, where it was %s without the estimate; a dummy at each row's end, or two, measured by lengthening the end fingers' diffusion as they would, put it at %s and %s, so the layout draws none (proposals/done/diffusion_stress.md, \"gf180mcuD's stress, by Ledare's estimate\")"
+
+_POSTLAYOUT = {
+    "frequency_response: dc_gain": {"why": _STRESS % ("the gain at 49.60 dB, at fs, -40 C and 0.9 of the supply", "at least 54.19 dB", "72.41 dB", "50.31", "50.69 dB")},
+    "offset: offset_mean": {"why": _STRESS % ("the mean offset's 95 % bound at 2.12 mV", "at most 1.65 mV", "0.87 mV", "2.01", "1.95 mV")},
+    "operating_point: systematic_offset": {"why": _STRESS % ("the offset without mismatch at -2.08 mV, at ff, -40 C and 1.1 of the supply", "within 1.815 mV", "-0.28 mV", "-1.85", "-1.75 mV, inside it with two but no other figure")},
+    "output_swing: dc_gain_at_output_high": {"why": _STRESS % ("the gain at the output's high end at 43.47 dB, at ss, 125 C and 0.9 of the supply", "at least 54.19 dB", "63.90 dB", "46.10", "47.01 dB")},
+    "output_swing: dc_gain_at_output_low": {"why": _STRESS % ("the gain at the output's low end at 49.88 dB, at ss, 125 C and 0.9 of the supply", "at least 54.19 dB", "64.72 dB", "48.60", "48.61 dB")},
+    "settling: settling_time_falling": {"why": _STRESS % ("the falling step's settling at 63.4 ns, at ss, 125 C and 1.1 of the supply", "at most 50 ns", "41.5 ns", "66.0", "65.7 ns")},
+    "settling: settling_time_rising": {"why": _STRESS % ("the rising step's settling at 61.5 ns, at ss, 125 C and 1.1 of the supply", "at most 50 ns", "37.6 ns", "63.8", "63.4 ns")},
+}
 
 # The devices at its rows' outer ends whose sources are on their bodies,
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
@@ -177,6 +197,7 @@ ledare_block(
             "MB3/M0: same diffusion lengths": {"why": "MB3's fingers are in runs of 2.52 um with MB4's, at the row's ends, and M0's in one of 26.28 um"},
             "MB3/M0: same wiring": {"why": "MB3's sources, outside M0's in the tail's row (`MB4 MB3 M0 | M0 MB3 MB4`), are 6.94 ohms a finger from vdd's pin, and M0's 5.63: MB3 stands where the rows engine drew it (README.md, The picture drawn); the symmetry test's same drops, which weigh the wiring by the currents, are within their limits"},
         },
+        "postlayout": _POSTLAYOUT,
         "symmetry": {
             "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.591 fF per finger to x, M10's 0.181 (README.md, Matching)"},
         },
@@ -234,7 +255,7 @@ py_test(
     size = "small",
     srcs = ["folded_cascode_layout_test.py"],
     deps = [
-        ":folded_cascode",
+        ":folded_cascode_library",
         ":folded_cascode_parameters",
         ":folded_cascode_py_pb2",
         "//ic/ledare/layout",

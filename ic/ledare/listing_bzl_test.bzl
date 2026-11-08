@@ -551,14 +551,16 @@ def _unsimulated_impl(ctx):
 _unsimulated_test = unittest.make(_unsimulated_impl)
 
 # Estimates of the tests' own: a mismatch of gf180mcuD's, one of both
-# PDKs', and of sky130A's check figures, which no spec check reads, one of
-# several figures, one of one and a rule, which states none.
+# PDKs', a finger's stress of gf180mcuD's, and of sky130A's check figures,
+# which no spec check reads, one of several figures, one of one and a rule,
+# which states none.
 _ESTIMATES = {
     "estimated_both": struct(pdks = ["gf180mcuD", "sky130A"], fills = "mismatch", answers = "", figures = [], unit = "% um"),
     "estimated_column": struct(pdks = ["sky130A"], fills = "signoff", answers = "electromigration", figures = [], unit = "times", plans = True),
     "estimated_fraction": struct(pdks = ["sky130A"], fills = "signoff", answers = "tap_contacts", figures = [], unit = "%"),
     "estimated_mismatch": struct(pdks = ["gf180mcuD"], fills = "mismatch", answers = "", figures = [], unit = "% um"),
     "estimated_rule": struct(pdks = ["sky130A"], fills = "signoff", answers = "voltages", figures = ["core: nmos", "core: pmos"], unit = "V"),
+    "estimated_stress": struct(pdks = ["gf180mcuD"], fills = "stress", answers = "", figures = [], unit = "times the coefficients"),
     "estimated_well": struct(pdks = ["sky130A"], fills = "signoff", answers = "well_bias", figures = [], unit = ""),
 }
 
@@ -585,10 +587,22 @@ def _estimates_impl(ctx):
     ))
     _one(env, _taken(declined = ["estimated_mismatch"]), "declined_estimates: t's is a list, not a dict")
     _one(env, _taken(overrides = []), "estimate_overrides: t's is a list, not a dict")
-    _one(env, _taken(declined = {"estimated_none": _WHY}), "declined_estimates: t's estimated_none is no estimate of Ledare's; those are estimated_both, estimated_column, estimated_fraction, estimated_mismatch, estimated_rule, estimated_well")
+    _one(env, _taken(declined = {"estimated_none": _WHY}), "declined_estimates: t's estimated_none is no estimate of Ledare's; those are estimated_both, estimated_column, estimated_fraction, estimated_mismatch, estimated_rule, estimated_stress, estimated_well")
     _one(env, _taken(declined = {"estimated_rule": _WHY}, processes = ["gf180mcuD"]), "declined_estimates: t's estimated_rule is no estimate of gf180mcuD: it is sky130A's")
     _one(env, _taken(declined = {"estimated_mismatch": _WHY}, spec = False), "is a mismatch, which only a spec's Monte Carlo samples deal, but the block has no spec")
     _one(env, _taken(declined = {"estimated_well": _WHY}, layout = False), "declined_estimates: t's estimated_well is a check's figure, which only a layout's checks hold, but the block has no layout")
+
+    # A finger's stress, which only an extracted netlist's fingers take:
+    # declined or scaled where the block has a spec and a layout alone.
+    asserts.equals(env, [], _taken(
+        declined = {"estimated_stress": _WHY},
+    ))
+    asserts.equals(env, [], _taken(
+        overrides = {"gf180mcuD": {"estimated_stress": _override(0.5)}},
+    ))
+    _one(env, _taken(declined = {"estimated_stress": _WHY}, spec = False), "declined_estimates: t's estimated_stress is a finger's stress, which only a spec's simulations after layout give, but the block has no spec")
+    _one(env, _taken(declined = {"estimated_stress": _WHY}, layout = False), "declined_estimates: t's estimated_stress is a finger's stress, which only a spec's simulations after layout give, but the block has no layout")
+    _one(env, _taken(overrides = {"gf180mcuD": {"estimated_stress": _override(0.5)}}, layout = False), "estimate_overrides: t on gf180mcuD: estimated_stress is a finger's stress, which only a spec's simulations after layout give, but the block has no layout")
     asserts.equals(env, [], _taken(declined = {"estimated_well": _WHY}))
     _one(env, _taken(overrides = {"sky130A": {"estimated_well": _override()}}), "estimate_overrides: t on sky130A: estimated_well is a rule, which states no figure to give in its place")
     asserts.equals(env, [], _taken(overrides = {"sky130A": {

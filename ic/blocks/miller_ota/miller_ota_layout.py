@@ -45,6 +45,13 @@ stands left of CC on CC's lines as well as RZ's, so that its run stands
 apart from CC's terminals whatever RZ's length, and down it to RZ; and
 vss along the line of the ground rail and RZ's tap's.
 
+Every row has a dummy at each end, but on gf180mcuD the driver's
+(`place_miller_ota`). The input pair's row ends on `tail`, so its
+dummies' gates are on `vdd`: on gf180mcuD the picture lands them on
+vdd's straps at the core's sides (D, V), on a line of the channel above
+the pair, and on sky130A it straps them up to the well tap between the
+tail and the pair.
+
 On gf180mcuD the second stage's well has a third well tap, between M7's
 rows (`well_mid`), its rail at its least (UNLOADED): M7's 144 um^2 of
 channel ask GF180MCU's LU.7, a guideline, for tap contacts of 3 % of it,
@@ -133,6 +140,7 @@ tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║
                        ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║     ║                       ║           ║           ║       ║                               ┇         [                                       ]
 , well_mid             ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║     ║             [─────────║───────────║───────────║───────•────── vdd ──────────]         ┇         [                                       ]
                        ║       ║       ║         ║   ║  ibias.g↓ •━━━━━━━━━━━║━━━║━━━━━━━━━║━━━━━━━║━━━━━━━║━━━━━•                       ║  ibias.g↑ •           ║       ║                               ┇         [                                       ]
+                       ║       • vdd.g↑║         ║   ║                       ║   ║         ║vdd.g↑ •       ║                             ║                       ║       ║                               ┇         [                                       ]
 , source_1             ║       ║inn.g↑ •  inp.g↑ •   ║                       ║   • inn.g↑  • inp.g↑║       ║                   [         ║                       ║       ║     vdd.sd↓         ]         ┇         [                                       ]
 input                  ║   [   ║                     ║                       ║                     ║   ]   ║                    out.sd↓ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↓                      ┇         [                 CC.a                  ]
 , well_bottom          ║       ║         y.sd↓ ━━━━━━║━━━━━•━━━━━━━━━━━━━━━━━║━y.sd↓               ║       ║                   [─────────║───────────────────────║───────•────── vdd ──────────]         ┇                            ┆
@@ -284,11 +292,19 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
         else auto
     )
     if layout.pdk.name == "gf180mcuD":
+        # Every row but the driver's has a dummy at each end, which Ledare's
+        # estimate of gf180mcuD's diffusion's stress rewards: without them
+        # it moved the supply current past its budget after layout, which
+        # they bring back within it (README.md, "8. Dummies"). The input
+        # pair's row ends on `tail`, so its dummies' gates go up to vdd's
+        # straps at the core's sides (`vdd.g↑`, at D and V). The driver's
+        # dummies, tied to vss on m1 at its row's ends, the lowering can't
+        # prove apart from y's m1 run into RZ.
         core = frame(
             "core",
             tap("vdd", name="top", rail_width=rail),
-            row("M5 M8 | M8 M5", name="tail", sd="up"),
-            row("M1 M2 | M1 M2", name="input", sd="down"),
+            row("M5 M8 | M8 M5", name="tail", sd="up", dummies=1),
+            row("M1 M2 | M1 M2", name="input", sd="down", dummies=1),
             tap("vdd", name="well", rail_width=rail),
             tap("vss", name="substrate", rail_width=rail),
             # The load's and the driver's rows butt a tap at each end,
@@ -296,15 +312,15 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             # sizes costs the cell nothing, the taps standing within the
             # frames' width; a frame whose widest row is butted widens by
             # its taps (README.md, "Butted taps").
-            row("M3 M4 | M3 M4", name="load", sd="up", butted=True),
+            row("M3 M4 | M3 M4", name="load", sd="up", butted=True, dummies=1),
             tap("vss", name="ground", rail_width=rail),
         )
         second = frame(
             "second",
             tap("vdd", name="well2", rail_width=rail),
-            row("M7", name="source_0", sd="up"),
+            row("M7", name="source_0", sd="up", dummies=1),
             tap("vdd", name="well_mid"),
-            row("M7", name="source_1", sd="down"),
+            row("M7", name="source_1", sd="down", dummies=1),
             tap("vdd", name="well_bottom", rail_width=rail),
             tap("vss", name="substrate2", rail_width=rail),
             row("M6", name="driver_0", sd="up", butted=True),
@@ -330,7 +346,7 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
     # reward: the stress of a diffusion that ends at a finger moved the
     # mean offset and the gain at a low output past their limits after
     # layout, which a dummy brings back within them (README.md, "8.
-    # Dummies on sky130A"). The input pair's row ends on `tail`, so its
+    # Dummies"). The input pair's row ends on `tail`, so its
     # dummies' gates are straps up to the well tap above it (`vdd.g↑`).
     core = frame(
         "core",

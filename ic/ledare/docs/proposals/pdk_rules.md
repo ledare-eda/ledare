@@ -15,14 +15,10 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 0 | none |
-| gf180mcuD | 5 | G30 3 |
+| gf180mcuD | 3 | G30 3 |
 
-Two gf180mcuD outcomes, MP.4's and MP.5's stress, still say "Not yet"
-without naming a model-building step: estimates.md's decision 10 calls for
-a proposal of its own where Ledare lacks a reader, and
-[diffusion_stress.md](done/diffusion_stress.md) names theirs, gf180mcuD's
-stress by Ledare's estimate, as later work. [Later steps](#later-steps)
-names the work; decisions/ records each decision with its MR.
+[Later steps](#later-steps) names the work; decisions/ records each
+decision with its MR.
 
 The user's completion criterion (2026-11-04) is:
 
@@ -852,10 +848,10 @@ section 5 gap shows.
   any basis stays "not possible".
 - **estimates.md's decision 10**: a reader that Ledare lacks is a
   proposal of its own. The index answers the outcomes that wait for one
-  so, and builds none here; nrs and nrd by the contacts' span and each
-  finger's SA and SB came so
-  ([diffusion_stress.md](done/diffusion_stress.md)), and gf180mcuD's
-  stress by Ledare's estimate is to come. The extracted cuts' and wires'
+  so, and builds none here; nrs and nrd by the contacts' span, each
+  finger's SA and SB, and gf180mcuD's stress by Ledare's estimate, which
+  reads them, came so ([diffusion_stress.md](done/diffusion_stress.md)).
+  The extracted cuts' and wires'
   variation has no local figure to read, as that decision says of wire
   mismatch, and its outcomes are "No".
 - **decisions/verification.md, "The redundant cuts hold every
@@ -1074,8 +1070,8 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | MP.2a | Same dimensions; a ratio of 1:n of unit cells of one size | Has: groups | Has: the schematic's finger size, count and multiplier. Passives: unit strips and unit capacitors (layout_coverage.md) | Has: "unit devices" (minimal), on fingers, strips and plates | Has: Monte Carlo; LVS compares sizes |
 | MP.2b | Avoid 1 finger against n, and one finger of n against the rest | Has: groups | Has: as MP.2a | Has: "unit devices" (minimal), on fingers, strips and plates: a member drawn as units of another size than the others' falls short | Has: Monte Carlo |
 | MP.3 | "As close as possible to each other" | Has: groups | Has: adjacent places, rows and frames | Has: "distance" (minimal, within 20 µm) and "compactness" (precise), tolerances of Ledare's own, as MP.3 states none, on fingers, strips and plates | Has: gradients, on transistors' fingers |
-| MP.4 | "Preferably surrounded by one row of identical dummy devices" | Has: groups | Has: `row(..., dummies=n)`. Resistors and capacitors: real schematic dummies only (layout_coverage.md, "Dummy resistors") | Has: "dummies" (moderate): a gate beside every finger; an identical strip beside each long side of every strip, and an identical plate beside each side of every plate, as near as the group's widest gap between its own, a reach of Ledare's own, as MP.4 states none | Not yet: their stress on gf180mcuD, as MP.5. Their etch: No, lithography, which nothing gives a basis to model (estimates.md, "What it leaves out") |
-| MP.5 | "Identical surrounding around it", as an n-well beside one and a tap beside the other | Has: groups | Has: rows and frames; the same metal by `same_metal`, which the lowering's solve holds, none over a group's gates or each member's share alike (!320, !324) | Has: "same diffusion lengths" and "same metal" (moderate), "same well edges" (precise), to tolerances of Ledare's own. Strips and plates: "same metal", over them; a channel's diffusion lengths and well edges don't apply to them | Not yet: the diffusion's stress on gf180mcuD, whose models leave it out, by Ledare's estimate from SKY130's coefficients, a proposal of its own on each finger's SA and SB, which the extraction writes and sky130A's own models read (proposals/done/diffusion_stress.md, "Later"). Well proximity: No, nothing confirmed to base a number on (estimates.md) |
+| MP.4 | "Preferably surrounded by one row of identical dummy devices" | Has: groups | Has: `row(..., dummies=n)`. Resistors and capacitors: real schematic dummies only (layout_coverage.md, "Dummy resistors") | Has: "dummies" (moderate): a gate beside every finger; an identical strip beside each long side of every strip, and an identical plate beside each side of every plate, as near as the group's widest gap between its own, a reach of Ledare's own, as MP.4 states none | Has in part: their stress after layout, on gf180mcuD by Ledare's rough estimate from SKY130's coefficients, as MP.5. Their etch: No, lithography, which nothing gives a basis to model (estimates.md, "What it leaves out") |
+| MP.5 | "Identical surrounding around it", as an n-well beside one and a tap beside the other | Has: groups | Has: rows and frames; the same metal by `same_metal`, which the lowering's solve holds, none over a group's gates or each member's share alike (!320, !324) | Has: "same diffusion lengths" and "same metal" (moderate), "same well edges" (precise), to tolerances of Ledare's own. Strips and plates: "same metal", over them; a channel's diffusion lengths and well edges don't apply to them | Has in part: the diffusion's stress after layout, read from each finger's SA and SB, which the extraction writes: sky130A's by its own models, and gf180mcuD's, which its models leave out, by Ledare's rough estimate from SKY130's coefficients (proposals/done/diffusion_stress.md). Well proximity: No, nothing confirmed to base a number on (estimates.md) |
 | MP.6 | "Metal connection width and lengths to each identical node of the matched pair shall be similar" | Has: groups from moderate up (`EqualWiring`); `ParasiticSymmetry` and a group's drops | Has: pictures reflect wiring | Has: the matching test's "same wiring" (moderate, G10), each member's wiring to each net that the members share, its drawn widths' and lengths' resistance per unit, within 10 % of the largest's, a tolerance of Ledare's own; and the symmetry test's mirrored parasitics, drops and coupling, where declared, what the wiring does; both of transistors, resistors and capacitors, to tolerances of Ledare's own (`left_out`) | Has: the extraction. Its variation: No, local variation, as the legend's: estimates.md's one basis for wire mismatch is each PDK's global spread (its decision 10) |
 | MP.7 | "Shall run in parallel and not in perpendicular or anti Parallel" | Has: groups | Has: one gate direction in the rows; and the current direction as a placement choice, the rows turning a group's places, where it asks for it, among the ways that share diffusion as often, so that each member has the same fraction of its fingers with its source on the left (decisions/rows.md; G11). A plain mirrored pair of an odd number of fingers a side can't be turned to meet it, as the mirror turns each of the image's fingers: an even number each, the schematic's | Has: "gate direction" (minimal) and "current direction" (moderate), tolerances of Ledare's own, on fingers and strips, a strip's by its heads and its terminal a. Plates: neither applies, as a plate carries no current along it | No: lithography, the source and drain's asymmetry, as the legend's |
 | MP.8 | "Use cross-coupled or interleave kind of layout" | Has: groups | Has: the native rows' orders (ABBA, ABAB, quads) | Has: "interdigitation" (moderate) and "common centroid" (precise), tolerances of Ledare's own, on fingers, strips and plates | Has: gradients |
@@ -1319,7 +1315,7 @@ outcome, counted as Has:
 | Intent | 65 | 40 | 0 | 0 |
 | Technique | | 103 | 2 | 0 |
 | Check | | 104 | 1 | 0 |
-| Outcome | | 55 | 45 | 5 |
+| Outcome | | 57 | 45 | 3 |
 
 Of the intents, 65 are All: no block states anything, and 40 rest on a
 block's statement, matched groups' above all.
@@ -1345,20 +1341,21 @@ G21 gives them rough figures of Ledare's ([Decisions](#decisions), 8),
 and holds them to those figures (`hot_carriers`), b of the devices that
 a block states aging-critical.
 
-The 45 understate what no simulation measures: 18 outcomes counted as
-Has, and 3 counted as not yet, MP.4's, MP.5's and DE.1's, are "No" for
-part of what their rule buys, as DMF.3a's opens and LU.9's latch-up.
+The 45 understate what no simulation measures: 20 outcomes counted as
+Has, MP.4's and MP.5's among them, and 1 counted as not yet, DE.1's, are
+"No" for part of what their rule buys, as DMF.3a's opens and LU.9's
+latch-up.
 
-Of the outcome's 5 "not yet", 7.7 note 2, 13's exclusion of fill and
-DE.1's coupling wait for G30. The other 2, MP.4 and MP.5, wait for
-gf180mcuD's stress from the diffusion's length, which its models leave
-out, by Ledare's estimate, a proposal of its own as estimates.md's
-decision 10 decides of a reader that Ledare lacks
-([diffusion_stress.md](done/diffusion_stress.md), "Later"). That proposal
-built each finger's SA and SB in the netlists after layout, which
-sky130A's own models read, and nrs and nrd that count how much of a
-source's or a drain's width its contacts span, which answered DMF.4,
-DFM.10's rest and licon.12.
+The outcome's 3 "not yet", 7.7 note 2, 13's exclusion of fill and
+DE.1's coupling, wait for G30. MP.4's and MP.5's stress on gf180mcuD,
+which its models leave out, is Ledare's rough estimate, SKY130's
+coefficients on each finger's SA and SB after layout, a proposal of its
+own as estimates.md's decision 10 decides of a reader that Ledare lacks
+([diffusion_stress.md](done/diffusion_stress.md)). It built each
+finger's SA and SB in the netlists after layout, which sky130A's own
+models read, and nrs and nrd that count how much of a source's or a
+drain's width its contacts span, which answered DMF.4, DFM.10's rest and
+licon.12.
 
 ## Later steps
 

@@ -183,6 +183,19 @@ def taken(
             raise ValueError(f"{name}'s own figure is {value}, not above 0")
 
 
+def own_figure(estimate: estimate_part_pb2.EstimatePart) -> float:
+    """The figure of `estimate` in the unit in which a block or a sweep
+    gives its own in its place: a mismatch's coefficient, in % um, and a
+    finger's stress's scale of its coefficients, 1. An own figure equal to
+    it would change nothing. Raises ValueError for an estimate of neither."""
+    kind = estimate.WhichOneof("fills")
+    if kind == "mismatch":
+        return estimate.mismatch.coefficient_percent_um
+    if kind == "stress":
+        return 1.0
+    raise ValueError(f"{estimate.name} is no mismatch or stress that a run deals")
+
+
 def dealt(
     pdk: pdk_lib.Pdk,
     estimated: Sequence[estimate_part_pb2.EstimatePart],

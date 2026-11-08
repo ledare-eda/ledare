@@ -893,9 +893,11 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     # reports, each ic/ledare/spec/runner.py as a binary that imports the
     # block's code without its layout's (`schematic`) and its PDK's
     # descriptor and nothing else, but Ledare's estimates of a mismatch that
-    # the PDK's models don't draw, which its samples deal, each its library
-    # (ic/ledare/pdk/mismatch_estimates.py), so that an edit of one reruns
-    # the planning on its PDK alone. No PDK file and no copy of the models:
+    # the PDK's models don't draw, which its samples deal, and of each
+    # finger's stress that they leave out, which its extracted fingers
+    # take, each its library (ic/ledare/pdk/mismatch_estimates.py,
+    # stress_estimates.py), so that an edit of one reruns the planning on
+    # its PDK alone. No PDK file and no copy of the models:
     # planning names the copy by the kernel's placeholder. The reports'
     # program adds scipy's quantiles, by which its Monte Carlo statistics are
     # bounded, which planning, which runs none of the spec's tests, doesn't
@@ -905,7 +907,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     # block_info.bzl).
     program = [schematic, "//ic/ledare/pdk:" + pdk + "_descriptor", "//ic/ledare/spec:runner"] + [
         "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
-        for estimate in estimates_of(pdk, "mismatch")
+        for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
     ]
     planner = name + "_simulations_plan"
     py_binary(
@@ -962,7 +964,7 @@ def _spec_arguments_impl(ctx):
         ctx,
         [_rlocationpath(ctx, report) for report in reports] +
         (known_arguments(info.known_violations, pdk, ["postlayout"]) if ctx.attr.postlayout else []) +
-        estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = ["mismatch"]),
+        estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = ["mismatch", "stress"]),
     )
     return [DefaultInfo(
         files = depset([out]),
@@ -4170,11 +4172,12 @@ def _block_checks(
             "//ic/ledare/sweep:main",
         ] + ["//ic/ledare/pdk:" + pdk for pdk in processes] + [
             # Ledare's estimates of a mismatch that a PDK's models don't
-            # draw, which its variants' samples deal, as the block's
-            # checks' do.
+            # draw, which its variants' samples deal, and of a finger's
+            # stress that they leave out, which its variants' extracted
+            # fingers take, as the block's checks' do.
             "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
             for pdk in processes
-            for estimate in estimates_of(pdk, "mismatch")
+            for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
         ] + [
             # And of a check's figures that a PDK leaves out, which its
             # variants' checks hold, as the block's checks do.
@@ -4221,7 +4224,7 @@ def _qualification_table(name, reports, processes, unsimulated = {}, declined_es
     """
     package = native.package_name()
     binary = name + "_qualification_table"
-    reasons = unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch"])
+    reasons = unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch", "stress"])
     target = "--target=//%s:%s" % (package, binary)
     py_binary(
         name = binary,

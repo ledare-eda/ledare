@@ -82,8 +82,51 @@ message SpecReport {
   // to a terminal, as the netlist marks (`extracted_marks.ESTIMATED_SQUARES`);
   // of a schematic's with transistors on a PDK whose models have the stress
   // of the diffusion's length (`Simulation.diffusion_stress`), that its
-  // transistors have no sa or sb.
+  // transistors have no sa or sb; and of each of Ledare's estimates of a
+  // finger's stress that `stressed` names, its words, after layout as the
+  // fingers take it and before layout as they lack it, but where the block
+  // declines it.
   repeated string resting = 11;
+
+  // Of an extracted netlist, each of Ledare's estimates of a finger's
+  // stress that the PDK's models leave out (ic/ledare/pdk/estimates.proto,
+  // `DiffusionStress`) that its fingers take, as the run took it, by the
+  // block's own scale of its coefficients where it gives one, or not at
+  // all, where it declines it, and each that it declines or scales, though
+  // no finger is of its classes, so that its test can refuse that; in the
+  // order of their names (ic/ledare/spec/runner.py, `record_stressed`).
+  // None of a schematic's, whose fingers have no SA and SB.
+  repeated ChosenStress stressed = 12;
+}
+
+// One of Ledare's estimates of a finger's stress that an extracted
+// netlist's fingers take. It names the estimate in the words that the
+// results quote, as `ChosenMismatch` does, so that the report's readers
+// import nothing of estimates.proto.
+message ChosenStress {
+  // Its name, "estimated_diffusion_stress", and what it estimates,
+  // "diffusion's stress"; how far to trust it, "Ledare's rough estimate",
+  // and before its phrase, "Ledare's roughly estimated"; the kind of its
+  // basis, "another PDK's figure", its basis, "SKY130's coefficients", and
+  // what the PDK publishes of it.
+  string estimate = 1;
+  string phrase = 2;
+  string firmness = 3;
+  string estimated = 4;
+  string basis = 5;
+  string source = 6;
+  string missing = 7;
+  // How many of the netlist's fingers it shifts, or, where the block
+  // declines it, would shift: those of its classes' cells whose SA and SB
+  // are above 0 (ic/ledare/sim/stress.py, `fingers`).
+  int32 fingers = 8;
+  // Whether the block declines it (`declined_estimates`), so that its
+  // fingers took none; and the block's own scale of its coefficients, by
+  // which they took it, where it gives one (`estimate_overrides`), 0 where
+  // it doesn't. Its reasons are its BUILD.bazel's, which reach the tests
+  // and tables alone.
+  bool declined = 9;
+  double own_scale = 10;
 }
 
 // A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.

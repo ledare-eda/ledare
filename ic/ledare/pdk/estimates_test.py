@@ -39,6 +39,7 @@ from ic.ledare.pdk import (
     pool_estimates_listing,
     signoff_estimates_listing,
     signoff_pb2,
+    stress_estimates,
     voltages_estimates_listing,
 )
 from ic.ledare.pdk import pdk as pdk_lib
@@ -54,7 +55,7 @@ _NAME = re.compile(r"estimated_[a-z][a-z0-9_]*")
 
 # The unit of each kind of estimate's figure, as `ESTIMATES` gives it; a
 # check's figures' is its hazard's.
-_UNITS = {"mismatch": "% um"}
+_UNITS = {"mismatch": "% um", "stress": "times the coefficients"}
 
 # The readers of a check's figures, by the key of `ESTIMATE_READERS` in
 # ic/ledare/listing.bzl, and the listing that each carries.
@@ -105,25 +106,41 @@ _ANOTHERS_LAYER = {"estimated_licon_electromigration": ("gf180mcuD", "contact", 
 _COLUMN = {"estimated_contact_coverage": "contact"}
 
 _SUBCKT = re.compile(r"^\.subckt\s+(\S+)", re.IGNORECASE)
+_MODEL = re.compile(r"^\.model\s+(\S+)", re.IGNORECASE)
 _ENDS = re.compile(r"^\.ends\b", re.IGNORECASE)
 
 
 def _definitions(text: str, cell: str) -> list[str]:
     """Each definition of `cell` in `text`, its lines from its .subckt line
-    to its .ends, joined, its continuation lines' `+` dropped."""
-    found: list[str] = []
+    to its .ends, or a .model card's to its last continuation line, among
+    them its comments and blank lines, joined, its continuation lines' `+`
+    and its comments dropped; of no cell, "", the whole text so
+    joined, whose .param lines a pin of no cell names."""
     lines = text.splitlines()
+    if not cell:
+        return [" ".join(line.strip().removeprefix("+") for line in lines)]
+    found: list[str] = []
     index = 0
     while index < len(lines):
-        match = _SUBCKT.match(lines[index].strip())
+        stripped = lines[index].strip()
+        subckt, model = _SUBCKT.match(stripped), _MODEL.match(stripped)
+        match = subckt or model
         if match is None or match.group(1).lower() != cell.lower():
             index += 1
             continue
         end = index + 1
-        while end < len(lines) and not _ENDS.match(lines[end].strip()):
-            end += 1
+        if subckt:
+            while end < len(lines) and not _ENDS.match(lines[end].strip()):
+                end += 1
+        else:
+            while end < len(lines) and (lines[end].strip()[:1] in ("+", "*", "")):
+                end += 1
         found.append(
-            " ".join(line.strip().removeprefix("+") for line in lines[index:end])
+            " ".join(
+                line.strip().removeprefix("+")
+                for line in lines[index:end]
+                if not line.strip().startswith("*")
+            )
         )
         index = end
     return found
@@ -178,6 +195,7 @@ class EstimatesTest(unittest.TestCase):
                             estimate_part_pb2.EstimatePart,
                         )
                         self.assertEqual(part.mismatch, read.mismatch)
+                        self.assertEqual(part.stress, read.stress)
                         for hazard in filled:
                             self.assertEqual(
                                 getattr(part.signoff, hazard),
@@ -241,6 +259,55 @@ class EstimatesTest(unittest.TestCase):
                 if entry.fills == "mismatch"
             },
         )
+
+    def test_the_listing_of_stresses_is_the_listings_of_them(self) -> None:
+        """The listing that the programs which give a finger its stress
+        read, of those estimates alone."""
+        self.assertEqual(
+            stress_estimates.LISTED,
+            {
+                name: entry
+                for name, entry in self.listed.items()
+                if entry.fills == "stress"
+            },
+        )
+
+    def test_a_stress_is_of_classes_whose_models_leave_it_out(self) -> None:
+        """Of the descriptor's classes by their roles, each polarity once,
+        on a PDK whose descriptor says that its models lack the stress
+        (`Simulation.diffusion_stress`), as the PDK's own model always
+        wins; each class's reference its own cards' (a pinned `saref`, or
+        BSIM4's default of 1e-6 m where its cards give none), and its
+        coefficients a pinned PDK's."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            for estimate in self.loaded(name):
+                if estimate.WhichOneof("fills") != "stress":
+                    continue
+                with self.subTest(pdk=name, estimate=estimate.name):
+                    self.assertFalse(pdk.descriptor.simulation.diffusion_stress)
+                    found = stress_estimates.cells(
+                        pdk, {estimate.name: estimate.stress}
+                    )
+                    roles = {c.name for c in pdk.descriptor.device_classes}
+                    entries = [
+                        (c.device_class, c.polarity) for c in estimate.stress.classes
+                    ]
+                    self.assertEqual(len(set(entries)), len(entries))
+                    self.assertLessEqual({role for role, _ in entries}, roles)
+                    self.assertEqual(len(found), len(entries))
+                    pinned = {
+                        (pin.cell.rsplit(".", 1)[0], pin.parameter): pin.value
+                        for pin in estimate.pins
+                    }
+                    for cell, (_, coefficients) in found.items():
+                        given = pinned.get((cell, "saref"))
+                        reference = float(given) if given else 1e-6
+                        self.assertAlmostEqual(
+                            coefficients.reference, reference, places=15
+                        )
+                        self.assertNotEqual(coefficients.kvth0, 0.0)
+                        self.assertNotEqual(coefficients.ku0, 0.0)
 
     def test_the_listing_names_its_pdks_and_what_each_fills(self) -> None:
         """Each name is `estimated_<what>`, of one of the PDKs, filling a

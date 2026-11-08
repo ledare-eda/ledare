@@ -112,11 +112,9 @@ py_proto_library(
     deps = [":miller_ota_proto"],
 )
 
-_DUMMIES = "each interdigitated row's end fingers, one of each member, end its diffusion on gf180mcuD, whose picture draws the rows without dummies: GF180MCU's models leave the stress of the diffusion's length out, so nothing that the spec measures rewards them there yet, where with a dummy at each end of every row the pair and the mirror meet this rule and the cell was 3.4 % larger in the rows engine's layouts; sky130A's rows have them, which its models reward (README.md, finding 8), and gf180mcuD's wait for Ledare's estimate of its stress (proposals/done/diffusion_stress.md, \"Later\")"
-
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.300 against 0.261 fF on gf180mcuD)"
+_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.277 against 0.241 fF per finger on sky130A, 0.371 against 0.320 fF on gf180mcuD, with the rows' dummies)"
 
 # The inverting input's excursion in the slewing activity, held to Ledare's
 # rough estimate of |V_GB| on sky130A, which its ranges give no figure of
@@ -127,8 +125,7 @@ _INN = "inn, the inverting input, stands at -0.462 V in the slewing activity, at
 
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
 # each kept clear of other nets' metal, without a common centroid, and the
-# pair's drains unlike to its sources (see README.md, "Matching"); on
-# gf180mcuD without dummies too.
+# pair's drains unlike to its sources (see README.md, "Matching").
 _MISMATCHES = {
     "matching": {
         "M1/M2: common centroid": {"why": _CENTROID},
@@ -137,11 +134,6 @@ _MISMATCHES = {
     "symmetry": {
         "M1/M2: same coupling": {"why": _COUPLING},
     },
-}
-
-_UNDUMMIED = {
-    "M1/M2: dummies": {"why": _DUMMIES},
-    "M3/M4: dummies": {"why": _DUMMIES},
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies,
@@ -171,7 +163,7 @@ ledare_block(
     ),
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": _MISMATCHES | {"matching": _MISMATCHES["matching"] | _UNDUMMIED},
+        "gf180mcuD": _MISMATCHES,
         "sky130A": _MISMATCHES | {"voltages": {"inn: overshoot": {
             "at_most": 1.25,
             "why": _INN,

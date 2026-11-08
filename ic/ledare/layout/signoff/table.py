@@ -2410,13 +2410,15 @@ def spec_line(
         _chosen(found, listed): found for report in merged for found in report.chosen
     }
     # And what each run's netlist rests on, before or after layout: the
-    # extraction's estimate of the transistors' nrs and nrd, and before
-    # layout, on a PDK whose models have it, the stress of the diffusion's
-    # length that a schematic's transistors lack (`SpecReport.resting`).
+    # extraction's estimate of the transistors' nrs and nrd, and Ledare's
+    # estimate of a finger's stress where the models leave it out; before
+    # layout, the stress that a schematic's transistors lack, the models'
+    # or Ledare's estimate's (`SpecReport.resting`). A run's words follow
+    # its "before layout" or "after layout" once, joined by "and".
     netlist = [
-        f"{when}, {words}"
+        f"{when}, {' and '.join(report.resting)}"
         for (when, _, _), report in zip(checks, merged, strict=True)
-        for words in report.resting
+        if report.resting
     ]
     resting = "; ".join(
         part for part in (_resting(list(chosen.values())), *netlist) if part
@@ -2453,6 +2455,16 @@ def spec_line(
             f"{cap.highest:.4g} V, the highest that the PDK's voltage figures allow"
         )
     parts += list(chosen)
+    # What the block declines or scales of Ledare's estimates of a finger's
+    # stress, which its extracted fingers take, with its reason, each once.
+    parts += list(
+        dict.fromkeys(
+            _stressed(found, listed)
+            for report in merged
+            for found in report.stressed
+            if found.declined or found.own_scale
+        )
+    )
     # A listed shortfall after layout is an issue that the block accepts;
     # tests that its checks leave out, a part that it leaves unchecked.
     status = NOT_OK if entries else UNCHECKED if left_out else OK
@@ -2528,6 +2540,42 @@ def _chosen(chosen: spec_report_pb2.ChosenMismatch, listed: Listed) -> str:
     if not chosen.tests:
         return f"No Monte Carlo test's samples have a unit of {device}. {reason}"
     return f"Its Monte Carlo tests {does}: {tests}. {reason}"
+
+
+def _stressed(chosen: spec_report_pb2.ChosenStress, listed: Listed) -> str:
+    """What a block declines or scales of one of Ledare's estimates of a
+    finger's stress, as the spec's line says it, with the reason that its
+    BUILD.bazel gives (`listed.estimates`): "After layout its 6 extracted
+    fingers are left without Ledare's rough estimate of the diffusion's
+    stress, from another PDK's figure, SKY130's coefficients, as <what the
+    PDK publishes of it>. Its BUILD.bazel declines it: <why>"; or "... take
+    the block's own scale, 0.5 times the coefficients of Ledare's rough
+    estimate ... Its BUILD.bazel gives that scale: <why>"."""
+    estimate = (
+        f"{chosen.firmness} of the {chosen.phrase}, from {chosen.basis}, "
+        f"{chosen.source}, as {chosen.missing}"
+    )
+    one = chosen.fingers == 1
+    fingers = f"its {chosen.fingers} extracted finger{'' if one else 's'}"
+    if one:
+        fingers = "its extracted finger"
+    if chosen.declined:
+        does = f"{fingers} {'is' if one else 'are'} left without {estimate}"
+        call = "declines it"
+    else:
+        does = (
+            f"{fingers} {'takes' if one else 'take'} the block's own scale, "
+            f"{chosen.own_scale:g} times the coefficients of {estimate}"
+        )
+        call = "gives that scale"
+    why = listed.estimates.get(chosen.estimate, "")
+    reason = f"Its BUILD.bazel {call}" + (f": {why}" if why else "")
+    if not chosen.fingers:
+        return (
+            f"No extracted finger is of the classes of {chosen.firmness} of the "
+            f"{chosen.phrase}. {reason}"
+        )
+    return f"After layout {does}. {reason}"
 
 
 def _unanswered_line(

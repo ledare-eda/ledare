@@ -624,6 +624,7 @@ class RunnerTest(unittest.TestCase):
             _ExampleSpec(_empty_block(), _sky130(), NoParameters()),
             report,
             estimated=(),
+            stressed=(),
         )
         return run, report
 
@@ -742,6 +743,7 @@ class RunnerTest(unittest.TestCase):
             selected,
             tests=["test_threshold"],
             estimated=(),
+            stressed=(),
         )
         self.assertEqual(selected.supply_cap.highest, 1.95)
         self.assertEqual(list(selected.supply_cap.capped), [])
@@ -752,6 +754,7 @@ class RunnerTest(unittest.TestCase):
             _ExampleSpec(_empty_block(), _unchecked(_sky130()), NoParameters()),
             none,
             estimated=(),
+            stressed=(),
         )
         self.assertFalse(none.HasField("supply_cap"))
 
@@ -856,6 +859,121 @@ class PostLayoutRunnerTest(unittest.TestCase):
             )
 
 
+class _StressedSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
+):
+    """What the netlist under test has of Ledare's estimate of a finger's
+    stress: the sources in series with its fingers' gates, and the sum of
+    the shifts that they give, in volts."""
+
+    @spec()
+    def test_stress(self, condition: Condition) -> None:
+        spice = self.dut.module.external_spice.spice
+        sources = [
+            line.split()
+            for line in spice.splitlines()
+            if line.startswith("V") and line.split()[0].endswith("_stress")
+        ]
+        expect(len(sources), "sources").at_least(0)
+        expect(sum(abs(float(words[-1])) for words in sources), "shift", "V").at_least(
+            0
+        )
+
+
+class StressChoicesRunnerTest(unittest.TestCase):
+    """A block's decline and its own scale of Ledare's estimate of a
+    finger's stress run end to end through a spec check's report and its
+    planning, on gf180mcuD, whose estimate it is: its extracted fingers take
+    the estimate, none of it, or half of it, and the report records which
+    (`SpecReport.stressed`), with the words of the rating."""
+
+    def _run(self, directory: Path, *choices: str) -> spec_report_pb2.SpecReport:
+        pdk = _gf180()
+        core = pdk.device_class("core").descriptor
+        name = inverter(NoParameters(), pdk).name
+        (directory / "parameters.txtpb").write_text("")
+        (directory / "extracted.spice").write_text(
+            "* ledare: extracted from the GDS with sha256 5c1e\n"
+            f".subckt {name} a y vdd vss\n"
+            f"X0 y a vdd vdd {core.pmos.cell} w=2e-06 l=2.8e-07 sa=4.4e-07 sb=3e-06\n"
+            f"X1 y a vss vss {core.nmos.cell} w=1e-06 l=2.8e-07 sa=4.4e-07 sb=3e-06\n"
+            ".ends\n"
+        )
+        (directory / "lvs.binpb").write_bytes(
+            verification_pb2.LvsReport(
+                cell=name,
+                netlists_match=True,
+                properties_match=True,
+                result="Circuits match uniquely.",
+                gds_sha256="5c1e",
+            ).SerializeToString()
+        )
+        given = [
+            f"--generator={__name__}:inverter",
+            f"--spec={__name__}:_StressedSpec",
+            f"--parameters-file={directory / 'parameters.txtpb'}",
+            "--pdk=gf180mcuD",
+            "--block=//test:inverter",
+            f"--extracted={directory / 'extracted.spice'}",
+            f"--lvs={directory / 'lvs.binpb'}",
+            "--input-paths",
+            *choices,
+        ]
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            planned = runner.main(
+                [
+                    *given,
+                    f"--simulation-plan-out={directory / 'plan.binpb'}",
+                    f"--simulation-requests-out={directory / 'requests'}",
+                ]
+            )
+            reported = runner.main([*given, f"--report={directory / 'report.txtpb'}"])
+        self.assertEqual((planned, reported), (0, 0), printed.getvalue())
+        return text_format.Parse(
+            (directory / "report.txtpb").read_text(), spec_report_pb2.SpecReport()
+        )
+
+    def test_a_decline_and_a_scale_run_end_to_end(self) -> None:
+        name = "estimated_diffusion_stress"
+        found: dict[str, tuple[float, float]] = {}
+        for case, choices in [
+            ("taken", ()),
+            ("declined", (f"--declined-estimate={name}",)),
+            ("scaled", (f"--estimate-override={name}|0.5",)),
+        ]:
+            with self.subTest(case=case):
+                report = self._run(Path(tempfile.mkdtemp()), *choices)
+                values = {m.label: m.value for m in report.measurements}
+                found[case] = (values["sources"], values["shift"])
+                (stressed,) = report.stressed
+                self.assertEqual(
+                    (stressed.estimate, stressed.fingers),
+                    (name, 2),
+                )
+                self.assertEqual(stressed.declined, case == "declined")
+                self.assertEqual(stressed.own_scale, 0.5 if case == "scaled" else 0)
+                self.assertEqual(reading.estimate_problems(report), [])
+                self.assertEqual(
+                    list(report.resting)[-1],
+                    {
+                        "taken": "with Ledare's rough estimate of the diffusion's "
+                        "stress, from SKY130's coefficients",
+                        "declined": "without Ledare's roughly estimated "
+                        "diffusion's stress",
+                        "scaled": "with the block's own diffusion's stress, 0.5 "
+                        "times the coefficients, in place of Ledare's estimate",
+                    }[case],
+                )
+        self.assertEqual(found["taken"][0], 2)
+        self.assertEqual(found["declined"], (0, 0))
+        self.assertEqual(found["scaled"][0], 2)
+        self.assertGreater(found["taken"][1], 0)
+        self.assertAlmostEqual(found["scaled"][1], found["taken"][1] / 2, places=12)
+
+
 @generator(
     parameters=NoParameters, ports=[inp("a"), out("y"), supply("vdd"), ground("vss")]
 )
@@ -944,6 +1062,7 @@ def _run_counted(tests: list[str]) -> tuple[spec_report_pb2.SpecReport, int]:
         tests,
         layout=counting,
         estimated=(),
+        stressed=(),
     )
     return report, counting.calls
 
@@ -1006,6 +1125,7 @@ class LayoutSizeTest(unittest.TestCase):
             spec_report_pb2.SpecReport(),
             layout=inverter_layout,
             estimated=(),
+            stressed=(),
         )
         by_label = {m.label: m for m in report.measurements}
         self.assertAlmostEqual(by_label["area"].value / _inverter_area(), 1)

@@ -34,6 +34,7 @@ message EstimatePart {
     // every hazard.
     DescriptorSignoff signoff = 11;
     MismatchEstimate mismatch = 12;
+    DiffusionStress stress = 13;
   }
 }
 
@@ -99,4 +100,32 @@ message MismatchEstimate {
   // A: a unit's relative standard deviation times the square root of its
   // area, in % um.
   double coefficient_percent_um = 5;
+}
+
+// A model's data: each MOSFET finger's stress from the length of its
+// diffusion, which the PDK's models leave out, by BSIM4's stress form with
+// another PDK's coefficients, which the spec checks give each finger of an
+// extracted netlist as a source in series with its gate and its instance
+// multiplier (ic/ledare/sim/stress.py). The finger's SA and SB are on its
+// line (ic/ledare/layout/extraction.py); a schematic's fingers have none.
+message DiffusionStress {
+  repeated ClassStress classes = 1;
+}
+
+// The coefficients of one device class's fingers of one polarity.
+message ClassStress {
+  // The descriptor's device class by its role, "core", and the polarity,
+  // "nmos" or "pmos".
+  string device_class = 1;
+  string polarity = 2;
+  // BSIM4's KVTH0, in V m, and KU0, in m.
+  double kvth0_v_m = 3;
+  double ku0_m = 4;
+  // WKVTH0 and WKU0, in m, with WLODVTH and WLODKU0 1 and WLOD 0.
+  double wkvth0_m = 5;
+  double wku0_m = 6;
+  // The diffusion length against which the coefficients shift a finger,
+  // SAREF = SBREF, in m: that which the PDK's own cards of the class state,
+  // which the estimate assumes the geometry that their figures describe.
+  double reference_m = 7;
 }

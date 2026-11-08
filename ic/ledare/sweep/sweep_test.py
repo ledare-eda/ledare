@@ -1926,6 +1926,52 @@ class TableTest(unittest.TestCase):
                     text_format.Parse(f'pdk: "gf180mcuD" {broken}', sweep_pb2.Sweep()),
                     estimated,
                 )
+        # An estimate of a finger's stress, whose own figure is a scale of
+        # its coefficients, 1: the sweep's file declines or scales it as a
+        # mismatch, and a scale of 1 is the estimate's own.
+        stressed = estimate_part_pb2.EstimatePart(
+            name="estimated_diffusion_stress",
+            stress=estimate_part_pb2.DiffusionStress(),
+        )
+        for given, expected in [
+            (
+                'declined_estimates: "estimated_diffusion_stress"',
+                (
+                    frozenset(
+                        {"estimated_resistor_mismatch", "estimated_diffusion_stress"}
+                    ),
+                    {"estimated_other": 2.0},
+                ),
+            ),
+            (
+                'estimate_overrides { key: "estimated_diffusion_stress" value: 0.5 }',
+                (
+                    frozenset({"estimated_resistor_mismatch"}),
+                    {"estimated_other": 2.0, "estimated_diffusion_stress": 0.5},
+                ),
+            ),
+        ]:
+            with self.subTest(given=given):
+                self.assertEqual(
+                    sweep.taken(
+                        block,
+                        text_format.Parse(
+                            f'pdk: "gf180mcuD" {given}', sweep_pb2.Sweep()
+                        ),
+                        [*estimated, stressed],
+                    ),
+                    expected,
+                )
+        with self.assertRaisesRegex(sweep.SweepError, "is the estimate's own figure"):
+            sweep.taken(
+                block,
+                text_format.Parse(
+                    'pdk: "gf180mcuD" estimate_overrides '
+                    '{ key: "estimated_diffusion_stress" value: 1 }',
+                    sweep_pb2.Sweep(),
+                ),
+                [*estimated, stressed],
+            )
 
         chosen = text_format.Parse(
             """
