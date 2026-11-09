@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from ic.ledare import units
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.layout import names
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
@@ -92,7 +92,12 @@ class CalibrationTest(unittest.TestCase):
         self.instance = BiasedSpec(self.dut, self.pdk, NoParameters())
 
     def _plan(self, samples: int = 19) -> calibration_pb2.CalibrationPlan:
-        names.check(self.spice, self.dut.package)
+        names.check(
+            external_spice.parse(
+                "bank", self.spice, external_spice.vocabulary(self.pdk.descriptor)
+            ),
+            self.dut.package,
+        )
         with mock.patch.object(
             operating_point, "device_state", return_value=(self.currents, {})
         ):
@@ -120,8 +125,11 @@ class CalibrationTest(unittest.TestCase):
         # The lower 95 % bound of the samples' spread, as the drops' limit
         # takes it.
         bound = sigma([sample**2 * 1e-5 for sample in range(1, 20)]).lower
+        parsed = external_spice.parse(
+            "bank", self.spice, external_spice.vocabulary(self.pdk.descriptor)
+        )
         expected = mirror.compare_groups(
-            self.spice,
+            parsed,
             self.dut.package,
             operating=mirror.OperatingPoint(self.currents, lambda unit, amperes: bound),
             without=mirror.NO_SPEC,
@@ -138,7 +146,7 @@ class CalibrationTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     mirror.compare_groups(
-                        self.spice,
+                        parsed,
                         self.dut.package,
                         operating=measured.operating,
                         without=mirror.NO_SPEC,
@@ -278,7 +286,9 @@ class CalibrationTest(unittest.TestCase):
         )
         self.assertAlmostEqual(found.value, 50e-15)
         (group,) = mirror.compare_groups(
-            spice,
+            external_spice.parse(
+                "array", spice, external_spice.vocabulary(self.pdk.descriptor)
+            ),
             dut.package,
             without=mirror.NO_SPEC,
             units=calibrated.units,

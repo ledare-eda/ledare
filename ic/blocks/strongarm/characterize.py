@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 from collections.abc import Collection, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -19,10 +20,14 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import parameters
+from ic.ledare.circuit import external_spice
+from ic.ledare.circuit.external_spice import Card, Spice
 from ic.ledare.layout import extracted, names, parasitics
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.simulator import IntegrationMethod
+from ic.ledare.spec import runner
 from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.preparation import prepare
@@ -30,14 +35,14 @@ from ic.ledare.sweep import sweep_pb2
 
 
 def equal_coupling(
-    original: Block, known: Collection[str], references: Sequence[str]
+    original: Block, known: Collection[str], references: Sequence[str], pdk: Pdk
 ) -> Block:
     """Equalize output totals to references, preserving their RC distribution.
 
     Only selected wiring capacitors change. This diagnostic copy has no
     extraction identity; it cannot establish acceptance of a physical layout.
     """
-    totals = parasitics.capacitances(original.module.external_spice.spice, known)
+    totals = parasitics.capacitances(extracted.parsed(original, pdk), known)
     factors: dict[frozenset[str], float] = {}
     for reference in references:
         pairs = [frozenset((reference, net)) for net in ("outn", "outp")]
@@ -46,21 +51,29 @@ def equal_coupling(
         target = sum(totals[pair] for pair in pairs) / 2
         factors.update({pair: target / totals[pair] for pair in pairs})
 
-    def transform(spice: str) -> str:
-        lines: list[str] = []
-        for line in spice.splitlines():
-            caps = names.capacitors(line)
-            if caps:
-                a, b, value = caps[0]
-                pair = frozenset((names.net(a, known), names.net(b, known)))
-                if pair in factors:
-                    words = line.split()
-                    words[3] = f"{value * factors[pair] * 1e-15:.17g}"
-                    line = " ".join(words)
-            lines.append(line)
-        return "\n".join(lines) + "\n"
+    def scaled(card: Card) -> Card:
+        if card.kind != "C":
+            return card
+        a, b = card.nodes
+        pair = frozenset((names.net(a, known), names.net(b, known)))
+        if pair not in factors:
+            return card
+        value = external_spice.number(card.value, -15)
+        return replace(
+            card, words=(*card.words[:3], f"{value * factors[pair] * 1e-15:.17g}")
+        )
 
-    return extracted.diagnostic(original, "equal_" + "_".join(references), transform)
+    def transform(spice: Spice) -> Spice:
+        return replace(
+            spice,
+            body=tuple(
+                scaled(item) if isinstance(item, Card) else item for item in spice.body
+            ),
+        )
+
+    return extracted.diagnostic(
+        original, "equal_" + "_".join(references), transform, pdk
+    )
 
 
 def characterize(
@@ -83,8 +96,16 @@ def characterize(
         schematic = strongarm(params, pdk)
         folder = directory / case.variant
         dut = extracted.from_files(
-            schematic, folder / "extracted.spice", folder / "layout.gds", variant.lvs
+            schematic,
+            folder / "extracted.spice",
+            folder / "layout.gds",
+            variant.lvs,
+            pdk,
         )
+        # The block's choice of Ledare's estimate of the stress, as the
+        # sweep's post-layout spec simulated it, which the interventions'
+        # copies keep.
+        dut = runner.with_recorded_stress(dut, variant.extracted)
         result.baseline_gds_sha256 = variant.lvs.gds_sha256
         references = {
             case.BASELINE: (),
@@ -93,7 +114,9 @@ def characterize(
             case.EQUAL_CLOCK_AND_SUPPLIES: ("clk", "vdd", "vss"),
         }[case.intervention]
         if references:
-            dut = equal_coupling(dut, names.flat_nets(schematic.package), references)
+            dut = equal_coupling(
+                dut, names.flat_nets(schematic.package), references, pdk
+            )
         result.verified_layout = not references
         result.module = dut.name
         condition = Condition(

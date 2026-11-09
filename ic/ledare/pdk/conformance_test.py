@@ -48,7 +48,9 @@ a descriptor, the netlister or the PDK's models broke once:
   its w and l, which ngspice's BSIM4 4.5 scales by the models' `.option
   scale`; written in metres on SKY130, they read as a millionth of their
   length. A short diffusion must move a transistor's current by its
-  models' stress, and a long one the other way, where they have it.
+  models' stress, and a long one the other way, where they have it, or
+  where Ledare's copies of the models hold its estimate, at the scale that
+  the netlister writes on the finger's instance.
 
 Run for each PDK: conformance_test.py <pdk name>.
 """
@@ -78,7 +80,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
-from ic.ledare.sim import kernel, mismatch, session_pb2, stress
+from ic.ledare.sim import kernel, mismatch, session_pb2
 from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.kernel import SimulationError
@@ -472,16 +474,18 @@ def _finger_current(
     nrs: float = 0,
     gate: float = 0.5,
     drain_v: float | None = None,
-    stressed: Mapping[str, tuple[Polarity, stress.Coefficients]] | None = None,
+    stress_scale: float = 0.0,
 ) -> float:
     """The drain current of a finger of MOSFET `cell`, as an extracted
     netlist writes it, 4 times its class's least width wide and twice its
     least length long, with its sa and sb `sa_nm` in the netlists' unit of
     length, or none where `sa_nm` is 0, and `nrs` squares on its source;
     its gate `gate` of the supply from its source, and its drain `drain_v`
-    volts from it, or half the supply where None; shifted by Ledare's
-    estimate of its stress where `stressed` gives its cell's
-    (`stress.stressed`), as a spec check shifts an extracted finger."""
+    volts from it, or half the supply where None; on a PDK whose
+    subcircuits take Ledare's estimate of its stress, at `stress_scale`,
+    which the netlister writes on its instance, as a spec check gives an
+    extracted finger (`Block.stress_scale`): 0, the models without it, by
+    default, as the netlister refuses an extracted finger without one."""
     core = pdk.device_class("core")
     simulation = pdk.descriptor.simulation
     unit = 1e-9 / simulation.length_unit_m
@@ -494,8 +498,6 @@ def _finger_current(
         f"{prefix}0 d g s b {cell} w={w:.6g} l={l:.6g}{lengths}{squares}\n"
         ".ends\n"
     )
-    if stressed is not None:
-        spice = stress.stressed("finger", spice, stressed, simulation.length_unit_m)
     module = circuit_pb2.Module(
         name="finger",
         kind=circuit_pb2.Module.MANUFACTURABLE,
@@ -505,7 +507,11 @@ def _finger_current(
         ],
         external_spice=circuit_pb2.ExternalSpice(subckt="finger", spice=spice),
     )
-    finger = Block(circuit_pb2.Package(top="finger", modules=[module]))
+    takes = simulation.HasField("stress_subcircuits")
+    finger = Block(
+        circuit_pb2.Package(top="finger", modules=[module]),
+        stress_scale=stress_scale if takes else None,
+    )
     vdd = condition.vdd
     drain = vdd / 2 if drain_v is None else drain_v
     nmos = polarity == circuit_pb2.NMOS
@@ -1227,17 +1233,21 @@ class ConformanceTest(unittest.TestCase):
 
     def test_ledares_estimate_of_a_fingers_stress(self) -> None:
         """Where the PDK's estimates give a finger's stress
-        (`stress_estimates.load`), as its models leave it out: a core
-        finger whose diffusion runs the estimate's reference on both sides
-        moves by nothing, and one whose diffusion runs 0.3 um moves as
-        SKY130's models move theirs, an NMOS's current down and a PMOS's up,
-        by more than 1 %, and one whose diffusion runs 30 um the other way;
-        the estimate shifts its cells alone, and none where the PDK has
-        none."""
+        (`stress_estimates.load`), as its models leave it out, at the
+        estimate's own scale, which the netlister writes on the finger's
+        instance: a core finger whose diffusion runs the estimate's
+        reference on both sides moves by nothing, and one whose diffusion
+        runs 0.3 um moves as SKY130's models move theirs, an NMOS's current
+        down and a PMOS's up, by more than 1 %, and one whose diffusion runs
+        30 um the other way; and none where the PDK has none, whose
+        subcircuits take no scale."""
         estimated = stress_estimates.load(self.pdk)
         cells = stress_estimates.cells(self.pdk, {e.name: e.stress for e in estimated})
         if not cells:
             self.assertEqual(estimated, [])
+            self.assertFalse(
+                self.pdk.descriptor.simulation.HasField("stress_subcircuits")
+            )
             return
         condition = _nominal(self.pdk)
         cases = []
@@ -1250,7 +1260,12 @@ class ConformanceTest(unittest.TestCase):
                 cases += [(polarity, cell, sa, False), (polarity, cell, sa, True)]
         found = map_conditions(
             lambda c: _finger_current(
-                condition, self.pdk, c[0], c[1], c[2], stressed=cells if c[3] else None
+                condition,
+                self.pdk,
+                c[0],
+                c[1],
+                c[2],
+                stress_scale=1.0 if c[3] else 0.0,
             ),
             cases,
         )

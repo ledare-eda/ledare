@@ -19,7 +19,7 @@ import argparse
 import os
 from collections import defaultdict
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -34,10 +34,14 @@ from ic.blocks.current_dac.current_dac_pb2 import (
     CurrentDacRequirements,
 )
 from ic.ledare import parameters
+from ic.ledare.circuit import external_spice
+from ic.ledare.circuit.external_spice import Card, Spice
 from ic.ledare.layout import extracted, names, parasitics
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.signoff import verification_pb2
+from ic.ledare.spec import runner
 from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition, nominal
 from ic.ledare.spec.preparation import prepare
@@ -87,8 +91,9 @@ def _update(value: str) -> tuple[int, int]:
     return before, after
 
 
-def coupling(spice: str, nets: Collection[str]) -> dict[str, float]:
-    """Extracted wiring cross-capacitance in fF, excluding MOS intrinsic C."""
+def coupling(spice: Spice, nets: Collection[str]) -> dict[str, float]:
+    """Extracted wiring cross-capacitance in fF, excluding MOS intrinsic C, of
+    `spice`, an extracted netlist, parsed."""
     sums: dict[str, float] = defaultdict(float)
     for pair, farads in parasitics.capacitances(spice, nets).items():
         if len(pair) != 2:
@@ -114,64 +119,63 @@ class Perturbation:
     unit: str
 
 
-def _perturb(block: Block, mode: _MODES) -> Perturbation:
+def _perturb(block: Block, mode: _MODES, pdk: Pdk) -> Perturbation:
     if block.module.WhichOneof("body") != "external_spice":
         raise ValueError("a diagnostic needs an extracted ExternalSpice block")
     changed = 0
     total = 0.0
 
-    def transform(spice: str) -> str:
+    def transform(spice: Spice) -> Spice:
         nonlocal changed, total
-        lines: list[str] = []
-        for line in spice.splitlines():
-            words = line.split()
-            if words and words[0].upper().startswith("C") and len(words) >= 4:
-                ends = {names.net(words[1], ()), names.net(words[2], ())}
+        body: list[Card | str] = []
+        for item in spice.body:
+            if isinstance(item, Card) and item.kind == "C":
+                ends = {names.net(node, ()) for node in item.nodes}
                 if (
                     mode == "no_control_bias_caps"
                     and "ibias" in ends
                     and bool(ends & _CONTROLS)
                 ):
                     changed += 1
-                    total += names.capacitors(line)[0][2]
+                    total += external_spice.number(item.value, -15)
                     continue
-            if words and words[0].upper().startswith("R") and len(words) >= 4:
+            if isinstance(item, Card) and item.kind == "R":
+                a, b = item.nodes
                 if (
                     mode == "short_vss_returns"
-                    and names.net(words[1], ()) == names.net(words[2], ()) == "vss"
+                    and names.net(a, ()) == names.net(b, ()) == "vss"
                 ):
                     changed += 1
-                    total += float(words[3])
-                    words[3] = "0.001"
-                    line = " ".join(words)
-            lines.append(line)
-        return "\n".join(lines) + "\n"
+                    total += external_spice.number(item.value)
+                    item = replace(item, words=(*item.words[:3], "0.001"))
+            body.append(item)
+        return replace(spice, body=tuple(body))
 
     return Perturbation(
-        block=extracted.diagnostic(block, mode, transform),
+        block=extracted.diagnostic(block, mode, transform, pdk),
         changed=changed,
         total=total,
         unit="fF" if mode == "no_control_bias_caps" else "ohm",
     )
 
 
-def without_control_bias_caps(block: Block) -> Perturbation:
+def without_control_bias_caps(block: Block, pdk: Pdk) -> Perturbation:
     """Remove only C elements between digital controls and ibias.
 
     This leaves transistor capacitances and every other extracted element
     unchanged. The renamed copy carries no extracted-layout provenance.
     """
-    return _perturb(block, "no_control_bias_caps")
+    return _perturb(block, "no_control_bias_caps", pdk)
 
 
-def short_vss_returns(block: Block) -> Perturbation:
+def short_vss_returns(block: Block, pdk: Pdk) -> Perturbation:
     """Set all VSS-network resistors to 1 mΩ in an unverified copy.
 
     This includes return, tap and substrate connections. The measurement
     cannot separate source-potential and body effects or validate the PDK's
     substrate extraction. Other nets' resistors stay unchanged.
     """
-    return _perturb(block, "short_vss_returns")
+    return _perturb(block, "short_vss_returns", pdk)
 
 
 def verify_extraction(
@@ -179,9 +183,10 @@ def verify_extraction(
     spice_path: Path,
     gds_path: Path,
     lvs: verification_pb2.LvsReport,
+    pdk: Pdk,
 ) -> Block:
     """Bind passing LVS and extracted provenance to the actual GDS file."""
-    block = extracted.from_files(schematic, spice_path, gds_path, lvs)
+    block = extracted.from_files(schematic, spice_path, gds_path, lvs, pdk)
     print("VERIFIED_GDS_LVS", str(gds_path), lvs.gds_sha256, flush=True)
     return block
 
@@ -209,8 +214,11 @@ def _variant(
     schematic = current_dac(params, pdk)
     folder = directory / name
     block = verify_extraction(
-        schematic, folder / "extracted.spice", folder / "layout.gds", found.lvs
+        schematic, folder / "extracted.spice", folder / "layout.gds", found.lvs, pdk
     )
+    # The block's choice of Ledare's estimate of the stress, as the sweep's
+    # post-layout spec simulated it, which the diagnostics' copies keep.
+    block = runner.with_recorded_stress(block, found.extracted)
     return PhysicalVariant(name, params, schematic, block)
 
 
@@ -383,7 +391,7 @@ def _diagnostics(
         "COUPLING_FF",
         label,
         coupling(
-            variant.extracted.module.external_spice.spice,
+            extracted.parsed(variant.extracted, condition.pdk),
             names.flat_nets(variant.schematic.package),
         ),
         flush=True,
@@ -393,7 +401,7 @@ def _diagnostics(
     updates = selected if selected is not None else [(3, 4), (4, 3), (0, 7), (7, 0)]
     for before, after in updates:
         _transition(label, bench, before, after, need, fine=True)
-    reduced = without_control_bias_caps(variant.extracted)
+    reduced = without_control_bias_caps(variant.extracted, condition.pdk)
     print(
         "UNVERIFIED_DIAGNOSTIC",
         "no_control_bias_caps",
@@ -411,7 +419,7 @@ def _diagnostics(
         _transition(
             label + ":no_control_bias_caps", bench, before, after, need, fine=True
         )
-    shorted = short_vss_returns(variant.extracted)
+    shorted = short_vss_returns(variant.extracted, condition.pdk)
     print(
         "UNVERIFIED_DIAGNOSTIC",
         "short_vss_returns",
@@ -469,7 +477,7 @@ def main() -> None:
         "COUPLING_FF",
         label,
         coupling(
-            base.extracted.module.external_spice.spice,
+            extracted.parsed(base.extracted, pdk),
             names.flat_nets(base.schematic.package),
         ),
         flush=True,

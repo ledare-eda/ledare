@@ -5,10 +5,20 @@ from __future__ import annotations
 import unittest
 
 from ic.blocks.strongarm.characterize import equal_coupling
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.layout import extracted, parasitics
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.signoff import verification_pb2
+
+_PDK = pdk_lib.load("gf180mcuD")
+
+
+def _parsed(spice: str) -> external_spice.Spice:
+    return external_spice.parse(
+        "fixture", spice, external_spice.vocabulary(_PDK.descriptor)
+    )
+
 
 _SPICE = """* ledare: extracted from the GDS with sha256 abc
 * ledare: device X0 at 1 2
@@ -44,10 +54,10 @@ class DiagnosticTest(unittest.TestCase):
         before = original.package.SerializeToString(deterministic=True)
         known = {p.name for p in original.module.ports}
         for references in (("clk",), ("vdd", "vss"), ("clk", "vdd", "vss")):
-            changed = equal_coupling(original, known, references)
+            changed = equal_coupling(original, known, references, _PDK)
             spice = changed.module.external_spice.spice
-            old = parasitics.capacitances(_SPICE, known)
-            new = parasitics.capacitances(spice, known)
+            old = parasitics.capacitances(_parsed(_SPICE), known)
+            new = parasitics.capacitances(_parsed(spice), known)
             for reference in references:
                 a, b = (frozenset((n, reference)) for n in ("outn", "outp"))
                 self.assertAlmostEqual(new[a] / 1e-15, new[b] / 1e-15)
@@ -80,12 +90,13 @@ class DiagnosticTest(unittest.TestCase):
                         properties_match=True,
                         gds_sha256="abc",
                     ),
+                    _PDK,
                 )
         self.assertEqual(original.package.SerializeToString(deterministic=True), before)
 
     def test_zero_or_missing_couplings_do_not_silently_equalize(self) -> None:
         with self.assertRaisesRegex(ValueError, "positive coupling"):
-            equal_coupling(_fixture(), (), ("absent",))
+            equal_coupling(_fixture(), (), ("absent",), _PDK)
 
 
 if __name__ == "__main__":

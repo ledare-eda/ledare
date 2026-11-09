@@ -65,6 +65,22 @@ py_library(
     srcs = ["gradient.py"],
 )
 
+# A reader of the PDKs' model text as ngspice reads it into cards, for
+# Ledare's copies of the models and the model bins' extraction
+# (spice_cards.py). The tool that makes the copies takes it, so it has no
+# dependencies.
+py_library(
+    name = "spice_cards",
+    srcs = ["spice_cards.py"],
+)
+
+py_test(
+    name = "spice_cards_test",
+    size = "small",
+    srcs = ["spice_cards_test.py"],
+    deps = [":spice_cards"],
+)
+
 py_library(
     name = "mismatch",
     srcs = ["mismatch.py"],
@@ -75,7 +91,7 @@ py_library(
 py_library(
     name = "stress",
     srcs = ["stress.py"],
-    deps = [":gradient"],
+    deps = ["//ic/ledare/circuit:external_spice"],
 )
 
 py_test(
@@ -83,8 +99,10 @@ py_test(
     size = "small",
     srcs = ["stress_test.py"],
     deps = [
-        ":gradient",
         ":stress",
+        "//ic/ledare/circuit:external_spice",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
     ],
 )
 
@@ -106,8 +124,10 @@ py_library(
     deps = [
         ":gradient",
         ":mismatch",
+        ":stress",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
@@ -191,6 +211,29 @@ py_test(
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What the netlister writes of a module of SPICE text, held to ngspice: a
+# deck of the written cards simulates with the nodes, values and instance
+# parameters that Ledare parsed, for every character of the grammar's
+# alphabet in every position of a word (external_spice_ngspice_test.py).
+py_test(
+    name = "external_spice_ngspice_test",
+    size = "small",
+    srcs = ["external_spice_ngspice_test.py"],
+    data = ["//tools/ngspice"],
+    deps = [
+        ":netlister",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sections",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
         "@rules_python//python/runfiles",
     ],
 )

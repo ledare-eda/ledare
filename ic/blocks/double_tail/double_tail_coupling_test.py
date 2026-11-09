@@ -37,6 +37,7 @@ class CouplingTest(unittest.TestCase):
             _file("double_tail_sky130A_extracted.spice"),
             _file("double_tail_sky130A.gds"),
             lvs,
+            pdk,
         )
         report = runner.run_spec(
             DoubleTailSpec,

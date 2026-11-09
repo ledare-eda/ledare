@@ -1508,53 +1508,58 @@ in its 6 V devices' (`pfet_06v0`'s by BSIM4's default), so each finger's SA and
 SB, which the extraction writes (verification.md, "Each finger's sa and sb are
 ..."), move nothing there. `estimated_diffusion_stress` gives each class and
 polarity SKY130's KVTH0, KU0, WKVTH0 and WKU0, from nfet_01v8's cards and
-lod.spice, and GF's `saref` as its reference, which the spec checks apply to
-each extracted finger (netlists_and_simulation.md, "Ledare's estimate of a PDK's
-diffusion's stress shifts each extracted finger ..."). The reference is the
-`saref` that GF's cards state, on an assumption: that GF characterised its
-devices at that geometry, so that a finger drawn as the card states is the
-device that it describes, which moves by nothing, and any other by the stress
-beyond it, as BSIM4's terms are differences of 1/(SA + L/2) from the
-reference's. The cards don't establish it: with their coefficients at 0, nothing
-that they predict depends on `saref` (b4v5temp.c), and no source of GF's that
-Ledare has says at what geometry its devices were measured. On that assumption
-SKY130's reference, 1.04 to 3.0 µm by bin, would count again what GF's card
-holds: against its 3 µm a core NMOS finger 1 µm wide and 0.28 µm long at SA = SB
-= 0.44 µm moves its |Vth| by +23.0 mV and its mobility by −7.7 %, a PMOS one by
-−77.1 mV and +9.9 %; without it, neither reference is the better, and GF's at
-least moves a finger drawn as the cards state by nothing. The current mirror, a
-ratio of its fingers, moves alike against either: after layout its mean ratio by
-−6.11 % against both, and its worst ratio over its conditions by −7.32 % against
-GF's reference and −7.35 % against SKY130's 3 µm, as a ratio cancels what its
-fingers share. The classes follow "An estimate from another PDK's figures for a
-device class takes those of that PDK's class of the same role, ...": `core`,
-GF's 3.3 V devices, takes SKY130's 1.8 V devices' coefficients, and
-`thick_oxide`, its 6 V devices, SKY130's g5v0d10v5's; GF's 5 V devices, which no
-class names and no block draws, get none, and would take g5v0d10v5's by the same
-role. It is a rough estimate, and how far it holds is uncertain. Its
-coefficients are another process's, of another node and its isolation, which
-SKY130 fitted to its own devices over its own diffusion lengths, extrapolated to
-GF's process and, against GF's reference, to diffusions tens of µm long;
-SKY130's own classes span 7.9e-9 to 3.5e-8 V m of KVTH0, and no figure of GF's
-process holds them. So the shifts that it gives a finger inside a long
-diffusion, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30 µm against 0.44 µm,
-and with them the folded cascode's shortfalls after layout (blocks.md, "On
-gf180mcuD the folded cascode lists ..."), are as uncertain. It applies BSIM4's
-form whole, the mobility's term too, as ngspice applies it to SKY130's own cards
-since a patch of its BSIM4 code, which had set the mobility back to the
-unstressed one (tools/ngspice/README.md, "Patches"): a core NMOS finger 1 µm
-long, at 0.27 µm against 3 µm, near threshold in the linear region, moves by
-−14.7 % with SKY130's cards and by −14.8 % by the estimate
-(ic/ledare/pdk/stress_bsim4_test.py). A block declines it, or gives its own
-scale of the coefficients, with a reason (blocks.md, "A block declines one of
-Ledare's estimates ..."), which its spec checks and sweeps take as they take a
-mismatch's and its Spec line names (verification.md, "The spec's line names what
-its results rest on ..."). *Rejected:* SKY130's reference (on the assumption
-above, it counts what GF's card holds again); the coefficients written into
-Ledare's copy of GF's models, which BSIM4 would apply with KVSAT's factor too
-(an edit of a coefficient would rerun every gf180mcuD simulation, and a block's
-decline or scale would need a copy of its own); "Ledare's estimate" (no measured
-figure of GF's process or of a like device within its range).
+lod.spice, and GF's `saref` as its reference, which Ledare's copies of GF's
+models write into GF's subcircuits of the four classes' cells, and each
+extracted finger takes at the scale that its block's choice gives
+(netlists_and_simulation.md, "Ledare's estimate of a PDK's diffusion's stress is
+written into the PDK's MOSFET subcircuits ..."). The reference is the `saref`
+that GF's cards state, on an assumption: that GF characterised its devices at
+that geometry, so that a finger drawn as the card states is the device that it
+describes, which moves by nothing, and any other by the stress beyond it, as
+BSIM4's terms are differences of 1/(SA + L/2) from the reference's. The cards
+don't establish it: with their coefficients at 0, nothing that they predict
+depends on `saref` (b4v5temp.c), and no source of GF's that Ledare has says at
+what geometry its devices were measured. On that assumption SKY130's reference,
+1.04 to 3.0 µm by bin, would count again what GF's card holds: against its 3 µm
+a core NMOS finger 1 µm wide and 0.28 µm long at SA = SB = 0.44 µm moves its
+|Vth| by +23.0 mV and its mobility by −7.7 %, a PMOS one by −77.1 mV and +9.9 %;
+without it, neither reference is the better, and GF's at least moves a finger
+drawn as the cards state by nothing. The current mirror, a ratio of its fingers,
+moves alike against either: after layout its mean ratio by −6.11 % against both,
+and its worst ratio over its conditions by −7.32 % against GF's reference and
+−7.35 % against SKY130's 3 µm, as a ratio cancels what its fingers share. The
+classes follow "An estimate from another PDK's figures for a device class takes
+those of that PDK's class of the same role, ...": `core`, GF's 3.3 V devices,
+takes SKY130's 1.8 V devices' coefficients, and `thick_oxide`, its 6 V devices,
+SKY130's g5v0d10v5's; GF's 5 V devices, which no class names and no block draws,
+get none, and would take g5v0d10v5's by the same role. It is a rough estimate,
+and how far it holds is uncertain. Its coefficients are another process's, of
+another node and its isolation, which SKY130 fitted to its own devices over its
+own diffusion lengths, extrapolated to GF's process and, against GF's reference,
+to diffusions tens of µm long; SKY130's own classes span 7.9e-9 to 3.5e-8 V m of
+KVTH0, and no figure of GF's process holds them. So the shifts that it gives a
+finger inside a long diffusion, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30
+µm against 0.44 µm, and with them the folded cascode's shortfalls after layout
+(blocks.md, "On gf180mcuD the folded cascode lists ..."), are as uncertain. It
+applies BSIM4's form whole, the mobility's term too, as ngspice applies it to
+SKY130's own cards since a patch of its BSIM4 code, which had set the mobility
+back to the unstressed one (tools/ngspice/README.md, "Patches"): a core NMOS
+finger 1 µm long, at 0.27 µm against 3 µm, near threshold in the linear region,
+moves by −14.7 % with SKY130's cards and by −14.8 % by the estimate
+(ic/ledare/pdk/stress_bsim4_test.py, which wraps SKY130's cards, their KVTH0 and
+KU0 set to 0, in a subcircuit as the copy writes GF's). A block declines it, or
+gives its own scale of the coefficients, with a reason (blocks.md, "A block
+declines one of Ledare's estimates ..."), which its spec checks and sweeps take
+as they take a mismatch's and its Spec line names (verification.md, "The spec's
+line names what its results rest on ..."). *Rejected:* SKY130's reference (on
+the assumption above, it counts what GF's card holds again); the coefficients
+written into the cards, as KVTH0, KU0 and KVSAT, which BSIM4 would apply with
+KVSAT's factor too (GF's cards of the four cells are copied into each corner's
+section of them, 16 bins of each 3.3 V cell in each of six, about 200 cards in
+15 sections, any one of which, missed, would leave a corner without the
+estimate, where the subcircuits are in one section that every corner loads);
+"Ledare's estimate" (no measured figure of GF's process or of a like device
+within its range).
 
 **gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form, the
 most that a centred column of contacts at CO.2a's space leaves past its end,
@@ -1586,16 +1591,16 @@ so a matched pair at MP.9's least width, 0.44 µm, one with a corner contact and
 one centred, passes either. So DFM.10's comparison of matched devices' contact
 positions is the matching test's same contact positions (verification.md, "Every
 matched group asks for the same contact positions, ..."). The rows' sources and
-drains on every gf180mcuD layout meet it, at worst 0.29 µm (verification.md, the
-same entry). *Rejected:* CO.2a's 0.25 µm alone (no contacts meet it on regions
-of some widths, 0.72 to 0.83 µm, and 5 µm among others: 88 of the rows' 843
-sources and drains, none of which holds another contact, would fall short, and
-it holds DFM.10 no better); SKY130's licon.12, 5.7 µm (another PDK's rule of the
-same quantity, which passes a corner contact on any region narrower than that,
-so DMF.4 in part and DFM.10 not at all, decision 7's alternative); estimates.md
-as it stood, the hazard unchecked with its reason corrected (decision 7's other
-alternative); a figure of a conductor's squares (gf180mcuD has no local
-interconnect, and DMF.4 asks nothing of metal).
+drains on every gf180mcuD layout meet it, at worst 0.295 µm (verification.md,
+the same entry). *Rejected:* CO.2a's 0.25 µm alone (no contacts meet it on
+regions of some widths, 0.72 to 0.83 µm, and 5 µm among others: 88 of the rows'
+843 sources and drains, none of which holds another contact, would fall short,
+and it holds DFM.10 no better); SKY130's licon.12, 5.7 µm (another PDK's rule of
+the same quantity, which passes a corner contact on any region narrower than
+that, so DMF.4 in part and DFM.10 not at all, decision 7's alternative);
+estimates.md as it stood, the hazard unchecked with its reason corrected
+(decision 7's other alternative); a figure of a conductor's squares (gf180mcuD
+has no local interconnect, and DMF.4 asks nothing of metal).
 
 **A program reads the part of a PDK's file that it needs, which a build step
 extracts, and the file keeps the form in which people read and write it, rather

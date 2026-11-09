@@ -1,13 +1,14 @@
-"""Tests stress.py: BSIM4's stress form of a finger, and the extracted
-module's fingers that it shifts."""
+"""Tests stress.py: BSIM4's stress form of a finger, the lines that write it
+into a subcircuit, and the extracted module's fingers that it shifts."""
 
 from __future__ import annotations
 
 import math
 import unittest
 
+from ic.ledare.circuit import external_spice
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim import stress
-from ic.ledare.sim.gradient import Polarity
 
 # SKY130's nfet_01v8 and pfet_01v8 (its cards and lod.spice), against a
 # reference of 0.44 um.
@@ -58,112 +59,112 @@ class ShiftTest(unittest.TestCase):
         )
 
 
-class StressedTest(unittest.TestCase):
-    _CELLS: dict[str, tuple[Polarity, stress.Coefficients]] = {
-        "nfet": ("nmos", _N),
-        "pfet": ("pmos", _P),
-    }
+class LinesTest(unittest.TestCase):
+    def test_the_lines_assign_the_shift_and_the_factor(self) -> None:
+        """The .param lines assign `THRESHOLD` and `MOBILITY` of the
+        estimate's coefficients, in the netlists' unit, read by Python as
+        ngspice reads them (`&&`, `==` and `?:` taken as Python's), and
+        each other name that they assign begins with `PARAMETER`."""
+        for unit, (w, l, sa, sb) in (
+            (1.0, (1e-6, 2.8e-7, 2.7e-7, 4.4e-7)),
+            (1e-6, (1.0, 0.28, 0.27, 0.44)),
+        ):
+            for coefficients in (_N, _P):
+                for scale, nf in ((1.0, 1), (0.5, 1), (0.0, 1), (1.0, 2)):
+                    with self.subTest(unit=unit, scale=scale, nf=nf):
+                        values = _evaluated(
+                            stress.lines(coefficients, unit),
+                            {"w": w, "l": l, "sa": sa, "sb": sb, "nf": nf}
+                            | {stress.PARAMETER: scale},
+                        )
+                        vth, mobility = stress.shift(
+                            coefficients,
+                            w * unit,
+                            l * unit,
+                            sa * unit,
+                            sb * unit,
+                            scale if nf == 1 else 0.0,
+                        )
+                        self.assertTrue(
+                            math.isclose(values[stress.THRESHOLD], vth, rel_tol=1e-12)
+                            or abs(vth) < 1e-15
+                        )
+                        self.assertTrue(
+                            math.isclose(
+                                values[stress.MOBILITY], mobility, rel_tol=1e-12
+                            )
+                        )
+                        self.assertTrue(
+                            all(name.startswith(stress.PARAMETER) for name in values)
+                        )
 
-    def test_each_finger_of_a_cell_is_shifted_on_its_line(self) -> None:
-        """An NMOS finger's gate goes through a source that lowers it by
-        the rise of its |Vth|, a PMOS finger's through one that raises it
-        by the fall of its |Vth|, which is the rise, with its sign, of an
-        NMOS card's Vth0; each multiplier is its mobility's factor, times
-        the one it had."""
-        spice = (
-            ".subckt cell a y vdd vss\n"
-            "X0 y a vss vss nfet w=1u l=0.28u sa=2.7e-07 sb=4.4e-07\n"
-            "X1 y a vdd vdd pfet m=2 w=1u l=0.28u sa=2.7e-07 sb=4.4e-07\n"
-            "R0 a y 10\n"
-            ".ends cell\n"
-        )
-        out = stress.stressed("cell", spice, self._CELLS, 1.0).splitlines()
-        vth_n, mobility_n = stress.shift(_N, 1e-6, 2.8e-7, 2.7e-7, 4.4e-7)
-        vth_p, mobility_p = stress.shift(_P, 1e-6, 2.8e-7, 2.7e-7, 4.4e-7)
-        self.assertEqual(
-            out[1],
-            f"X0 y X0_stress_gate vss vss nfet w=1u l=0.28u sa=2.7e-07 sb=4.4e-07 m={mobility_n!r}",
-        )
-        self.assertEqual(out[2], f"VX0_stress a X0_stress_gate DC {vth_n!r}")
-        self.assertEqual(
-            out[3],
-            f"X1 y X1_stress_gate vdd vdd pfet w=1u l=0.28u sa=2.7e-07 sb=4.4e-07 m={2 * mobility_p!r}",
-        )
-        # A PMOS card's Vth0 rises by vth_p, so its |Vth| falls by it: its
-        # gate rises by -vth_p, its source's value -1 times the rise.
-        self.assertEqual(out[4], f"VX1_stress a X1_stress_gate DC {vth_p!r}")
-        self.assertEqual(out[5:], ["R0 a y 10", ".ends cell"])
-
-    def test_lengths_in_the_netlists_unit(self) -> None:
-        """Micrometres, as SKY130's netlists write them, give the same
-        shift as metres."""
-        microns = stress.stressed(
-            "c", "X0 d g s b nfet w=1 l=0.28 sa=0.27 sb=0.44\n", self._CELLS, 1e-6
-        )
-        metres = stress.stressed(
-            "c",
-            "X0 d g s b nfet w=1e-6 l=2.8e-7 sa=2.7e-7 sb=4.4e-7\n",
-            self._CELLS,
-            1.0,
-        )
-        self.assertTrue(
-            math.isclose(
-                float(microns.split()[-1]), float(metres.split()[-1]), rel_tol=1e-12
+    def test_no_shift_without_sa_or_sb(self) -> None:
+        for sa, sb in ((0.0, 4.4e-7), (4.4e-7, 0.0)):
+            values = _evaluated(
+                stress.lines(_N, 1.0),
+                {"w": 1e-6, "l": 2.8e-7, "sa": sa, "sb": sb, "nf": 1}
+                | {stress.PARAMETER: 1.0},
             )
-        )
-        self.assertTrue(
-            math.isclose(
-                float(microns.splitlines()[0].split("m=")[1]),
-                float(metres.splitlines()[0].split("m=")[1]),
-                rel_tol=1e-12,
-            )
-        )
+            self.assertEqual(values[stress.THRESHOLD], 0.0)
+            self.assertEqual(values[stress.MOBILITY], 1.0)
 
-    def test_a_finger_without_sa_and_sb_or_of_another_cell_is_as_it_was(self) -> None:
-        spice = "X0 d g s b nfet w=1u l=0.28u\nX1 d g s b nfet w=1u l=0.28u sa=0 sb=0\nX2 d g s b other w=1u l=1u sa=1u sb=1u\n"
-        with self.assertRaisesRegex(ValueError, "X0 has no 'sa'"):
-            stress.stressed("c", spice, self._CELLS, 1.0)
-        kept = spice.split("\n", 1)[1]
-        self.assertEqual(stress.stressed("c", kept, self._CELLS, 1.0), kept)
 
-    def test_names_already_taken_are_skipped(self) -> None:
-        spice = (
-            "X0 d g s b nfet w=1u l=0.28u sa=1u sb=1u\nR9 X0_stress_gate VX0_stress 1\n"
-        )
-        out = stress.stressed("c", spice, self._CELLS, 1.0)
-        self.assertIn("X0 d X0_stress_gate1 s b", out)
-        self.assertIn("VX0_stress1 g X0_stress_gate1 DC", out)
+def _evaluated(lines: list[str], given: dict[str, float]) -> dict[str, float]:
+    """The values that `lines`, .param lines of ngspice's expressions,
+    assign, by name, with the subcircuit's parameters `given`."""
+    names = dict(given)
+    found: dict[str, float] = {}
+    for line in lines:
+        name, _, value = line.removeprefix(".param ").partition("=")
+        expression = value.strip("'")
+        condition, _, rest = expression.partition("?")
+        if rest:
+            chosen, _, other = rest.partition(":")
+            expression = f"({chosen}) if ({condition}) else ({other})"
+        expression = expression.replace("&&", " and ")
+        found[name] = names[name] = float(eval(expression, {}, names))
+    return found
 
-    def test_names_taken_in_another_case_are_skipped(self) -> None:
-        """SPICE compares names ignoring case, so a node `x0_stress_gate`
-        is the node `X0_stress_gate`: the finger's gate and its source take
-        others, and the resistor stays on its own nodes."""
-        spice = (
-            "X0 d g s b nfet w=1u l=0.28u sa=1u sb=1u\nR9 x0_STRESS_gate vx0_stress 1\n"
-        )
-        out = stress.stressed("c", spice, self._CELLS, 1.0).splitlines()
-        self.assertTrue(out[0].startswith("X0 d X0_stress_gate1 s b "), out[0])
-        self.assertTrue(out[1].startswith("VX0_stress1 g X0_stress_gate1 DC "), out[1])
-        self.assertEqual(out[2], "R9 x0_STRESS_gate vx0_stress 1")
-        names = {word.lower() for line in out for word in line.split()[:3]}
-        self.assertIn("x0_stress_gate1", names)
 
+def _parsed(text: str) -> external_spice.Spice:
+    """`text`, a module's on gf180mcuD, as the grammar parses it."""
+    pdk = pdk_lib.load("gf180mcuD")
+    return external_spice.parse("c", text, external_spice.vocabulary(pdk.descriptor))
+
+
+class FingersTest(unittest.TestCase):
     def test_the_fingers_that_it_shifts_are_counted(self) -> None:
-        """`fingers` counts the lines that `stressed` shifts: a finger of
-        a cell of the estimate's with SA and SB above 0 and one finger, not
-        one without them, of several fingers or of another cell."""
-        spice = (
-            "X0 d g s b nfet w=1u l=0.28u sa=1u sb=1u\n"
-            "X1 d g s b pfet w=1u l=0.28u sa=1u sb=0.5u m=2\n"
-            "X2 d g s b nfet w=1u l=0.28u sa=0 sb=0\n"
-            "X3 d g s b nfet w=1u l=0.28u sa=1u sb=1u nf=2\n"
-            "X4 d g s b other w=1u l=1u sa=1u sb=1u\n"
+        """`fingers` counts a finger of a cell of the estimate's with SA and
+        SB above 0, not one without them or of another cell; the grammar
+        gives no card several fingers (`nf`)."""
+        spice = _parsed(
+            ".subckt c d g s b\n"
+            "X0 d g s b nfet_03v3 w=1u l=0.28u sa=1u sb=1u\n"
+            "X1 d g s b pfet_03v3 w=1u l=0.28u sa=1u sb=0.5u\n"
+            "X2 d g s b nfet_03v3 w=1u l=0.28u sa=0 sb=0\n"
+            "X3 d g s b nfet_06v0 w=1u l=1u sa=1u sb=1u\n"
             "R0 d g 1\n"
+            ".ends\n"
         )
-        self.assertEqual(stress.fingers("c", spice, self._CELLS, 1.0), 2)
-        shifted = stress.stressed("c", spice, self._CELLS, 1.0)
-        self.assertEqual(shifted.count("_stress_gate DC"), 2)
-        self.assertEqual(stress.fingers("c", spice, {}, 1.0), 0)
+        self.assertEqual(stress.fingers(spice, {"nfet_03v3", "pfet_03v3"}), 2)
+        self.assertEqual(stress.fingers(spice, set()), 0)
+
+    def test_only_the_netlister_writes_the_scale(self) -> None:
+        """The scale's name, and those of the subcircuits' parameters that
+        `lines` assigns, begin with what the grammar refuses on a card."""
+        self.assertTrue(stress.PARAMETER.startswith(external_spice.NETLISTER))
+        for line in stress.lines(_N, 1.0):
+            name = line.removeprefix(".param ").partition("=")[0]
+            self.assertTrue(name.startswith(external_spice.NETLISTER), name)
+
+    def test_a_finger_without_sa_and_sb_is_an_error(self) -> None:
+        with self.assertRaisesRegex(ValueError, "X0 has no 'sa'"):
+            stress.fingers(
+                _parsed(
+                    ".subckt c d g s b\nX0 d g s b nfet_03v3 w=1u l=0.28u\n.ends\n"
+                ),
+                {"nfet_03v3"},
+            )
 
 
 if __name__ == "__main__":

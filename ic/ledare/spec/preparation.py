@@ -184,10 +184,32 @@ class Entry:
     call: MeasurementCall[Any, Any]
 
 
+def _stress_scales(block: Block) -> tuple[tuple[str, float], ...]:
+    """The scales of Ledare's estimate of each finger's stress that `block`
+    and the blocks that it places carry (`Block.stress_scale`), by module,
+    which the netlister writes on their extracted MOSFETs' instances: what
+    of a block's simulations its package doesn't say, so that a plan
+    prepared at another scale belongs to another circuit."""
+    found: set[tuple[str, float]] = set()
+
+    def walk(inner: Block) -> None:
+        if inner.stress_scale is not None:
+            found.add((inner.name, inner.stress_scale))
+        for placed in inner.blocks.values():
+            walk(placed)
+
+    walk(block)
+    return tuple(sorted(found))
+
+
 def _configuration(value: object) -> object:
     """Stable configuration identity; never execute a preparation or reader."""
     if isinstance(value, Block):
-        return ("block", value.package.SerializeToString(deterministic=True))
+        return (
+            "block",
+            value.package.SerializeToString(deterministic=True),
+            _stress_scales(value),
+        )
     if isinstance(value, pdk_lib.Pdk):
         return ("pdk", value.descriptor.SerializeToString(deterministic=True))
     if isinstance(value, Condition):
@@ -249,6 +271,7 @@ class Catalog:
         self.arguments: dict[tuple[str, int], tuple[object, ...]] = {}
         identity = hashlib.sha256()
         identity.update(instance.dut.package.SerializeToString(deterministic=True))
+        identity.update(repr(_stress_scales(instance.dut)).encode())
         identity.update(instance.pdk.descriptor.SerializeToString(deterministic=True))
         identity.update(instance.parameters.SerializeToString(deterministic=True))
         identity.update(instance.requirements.SerializeToString(deterministic=True))
@@ -466,6 +489,21 @@ def plan_stage(
                 estimates=sorted(lowered.estimates),
                 added=sorted(lowered.added),
             )
+            # Kept across the stages, which replace `sessions`.
+            if lowered.stressed:
+                invocation.stressed.add(
+                    digest=digest,
+                    mismatch_models=dealt,
+                    modules=[
+                        preparation_pb2.StressedModule(
+                            module=found.module,
+                            instances=found.instances,
+                            scaled=found.scaled,
+                            scales=sorted(found.scales),
+                        )
+                        for found in sorted(lowered.stressed, key=lambda f: f.module)
+                    ],
+                )
         plan.invocations.append(invocation)
     # By their ids, as merging writes them, so that a round whose previous
     # plan is complete, which the planning tool copies without the catalog

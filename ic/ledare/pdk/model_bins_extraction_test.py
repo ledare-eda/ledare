@@ -15,6 +15,7 @@ from pathlib import Path
 from ic.ledare.pdk import model_bins, model_bins_extraction, model_bins_pb2, pdk_pb2
 from ic.ledare.pdk.model_bins_extraction import BinsError
 from ic.ledare.pdk.models import copy
+from ic.ledare.pdk.sections import SectionError
 
 # A library of two corners, as SKY130's: each section includes a corner's
 # file, which includes the cells' models, whose subcircuit holds its bins.
@@ -387,16 +388,6 @@ class ExtractTest(unittest.TestCase):
         """Each the error of the file that holds it."""
         where = "test/libs.ref/models/spice/nfet.spice"
         for text, refused in (
-            (
-                ".inchs 'h.spice'\n",
-                f"{where}: .inchs 'h.spice', a file that ngspice reads in a "
-                "compatibility of its own, which Ledare doesn't read as it does",
-            ),
-            (
-                ".incpslt p.spice\n",
-                f"{where}: .incpslt p.spice, a file that ngspice reads in a "
-                "compatibility of its own, which Ledare doesn't read as it does",
-            ),
             (".include\n", f"{where}: an include that names no file: .include"),
             (".subckt\n", f"{where}: a .subckt without its name"),
             (".ends\n", f"{where}: a .ends outside a subcircuit"),
@@ -413,6 +404,47 @@ class ExtractTest(unittest.TestCase):
                 self.setUp()
                 self.root.write("libs.ref/models/spice/nfet.spice", text + _NFET)
                 self.assertEqual(self._refused(), refused)
+
+    def test_an_include_that_the_reader_wouldnt_follow_is_refused(self) -> None:
+        """ngspice expands an include where it stands, as it reads the line,
+        before it joins continuations or drops comments: an include that two
+        backslashes fold into a card that ngspice drops, which would include
+        a file whose `.option scale` the bins' extraction wouldn't see, or
+        that isn't `.include` or `.inc`, as `.inchs` and `.incpslt`, whose
+        file ngspice reads in a compatibility of its own, is refused, in a
+        library's section and in a file of no library, by the copy
+        (sections.py) and by the bins' extraction of a copy that holds it
+        (ic/ledare/sim/spice_cards.py)."""
+        hidden = '.param marker=1\n;c \\\\\n.inc "hidden.spice"\n.param marker2=2\n'
+        for name, text, message in (
+            (
+                "libs.tech/ngspice/library.spice",
+                _LIBRARY.replace(".lib ff\n", f".lib ff\n{hidden}"),
+                "is a continuation line",
+            ),
+            (
+                "libs.ref/models/spice/nfet.spice",
+                hidden + _NFET,
+                "is a continuation line",
+            ),
+            ("libs.ref/models/spice/nfet.spice", ".inchs 'h.spice'\n" + _NFET, "spell"),
+            ("libs.ref/models/spice/nfet.spice", ".incpslt p.spice\n" + _NFET, "spell"),
+        ):
+            with self.subTest(name=name, text=text):
+                self.setUp()
+                self.root.write(
+                    "libs.ref/models/spice/hidden.spice", ".option scale=2\n;c\n"
+                )
+                self.root.write(name, text)
+                with self.assertRaisesRegex(SectionError, message):
+                    self.root.copied()
+        # A copy that holds one, which the copy wouldn't make.
+        self.setUp()
+        output = self.root.copied()
+        nfet = output / _VARIANT / "libs.ref/models/spice/nfet.spice"
+        nfet.write_text(hidden + _NFET)
+        with self.assertRaisesRegex(BinsError, "is a continuation line"):
+            model_bins_extraction.extract(_descriptor(), output)
 
     def test_a_library_included_whole_is_refused(self) -> None:
         """The copy keeps a library's `.lib` and `.endl` in its own file,

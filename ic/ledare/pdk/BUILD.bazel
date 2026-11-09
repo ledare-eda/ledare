@@ -647,6 +647,25 @@ py_binary(
     if name in estimates_of(pdk, "mismatch")
 ]
 
+# Of an estimate of a finger's stress, its coefficients alone, which both
+# copies of the models write into the subcircuits that the descriptor names
+# (stress_models.py), without its words, so that an edit of them reruns the
+# copy of no model.
+[
+    estimate_part(
+        name = pdk + "_" + name + "_coefficients_binpb",
+        src = ":" + pdk + "_" + name + ".binpb",
+        out = pdk + "_" + name + "_coefficients.binpb",
+        keep = [
+            "name",
+            "stress",
+        ],
+    )
+    for name in ESTIMATES
+    for pdk in PDKS
+    if name in estimates_of(pdk, "stress")
+]
+
 py_binary(
     name = "estimate_part_tool",
     srcs = ["estimate_part.py"],
@@ -903,13 +922,13 @@ no_dependency_test(
     ],
 )
 
-# Ledare's estimate of a finger's stress, in the form and with the
-# coefficients that gf180mcuD's estimate takes from SKY130's core classes,
-# against BSIM4's own, which sky130A's cards have: the magnitudes, which
-# conformance_test.py's directions don't hold, and a regression test of
-# tools/ngspice/bsim4_mulu0_stress.patch, without which ngspice drops the
-# mobility's term from the cards (stress_bsim4_test.py). Sixteen operating
-# points.
+# Ledare's estimate of a finger's stress, as the copy of the models writes
+# it into a subcircuit, with the coefficients that gf180mcuD's estimate
+# takes from SKY130's core classes, against BSIM4's own, which sky130A's
+# cards have: the magnitudes, which conformance_test.py's directions don't
+# hold, and a regression test of tools/ngspice/bsim4_mulu0_stress.patch,
+# without which ngspice drops the mobility's term from the cards
+# (stress_bsim4_test.py). Two operating points, of eight fingers each.
 py_test(
     name = "stress_bsim4_test",
     size = "small",
@@ -919,8 +938,10 @@ py_test(
         ":gf180mcuD_estimated_diffusion_stress",
         ":pdk",
         ":pdk_py_pb2",
+        ":sections",
         ":sky130A",
         ":stress_estimates",
+        ":stress_models",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
@@ -928,6 +949,73 @@ py_test(
         "//ic/ledare/sim:simulator",
         "//ic/ledare/sim:stress",
         "//ic/ledare/spec",
+    ],
+)
+
+# Ledare's estimate of each finger's stress as its copies of the models hold
+# it, on each PDK whose descriptor names subcircuits for it: every deck loads
+# them with it, a finger moves by it at its scale at every corner, and keeps
+# its mismatch (stress_subcircuits_test.py). Six simulations and 48 Monte
+# Carlo samples, and the cards of every file of both copies of both PDKs that
+# a deck includes, read once each, most of it SKY130's: 18 s in a run of many
+# tests.
+py_test(
+    name = "stress_subcircuits_test",
+    size = "medium",
+    srcs = ["stress_subcircuits_test.py"],
+    deps = [
+        ":gf180mcuD",
+        ":gf180mcuD_estimated_diffusion_stress",
+        ":pdk",
+        ":pdk_py_pb2",
+        ":sections",
+        ":sky130A",
+        ":stress_estimates",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:mismatch",
+        "//ic/ledare/sim:netlister",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/sim:spice_cards",
+        "//ic/ledare/sim:stress",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The cells and parameters of the grammar of a module of SPICE text, each
+# PDK's (//ic/ledare/circuit:external_spice), against both of Ledare's copies
+# of its models.
+py_test(
+    name = "vocabulary_test",
+    size = "small",
+    srcs = ["vocabulary_test.py"],
+    deps = [
+        ":gf180mcuD",
+        ":pdk",
+        ":sky130A",
+        "//ic/ledare/circuit:external_spice",
+    ],
+)
+
+# The reader of the PDKs' model text (//ic/ledare/sim:spice_cards), as the
+# copy's matching of the subcircuits that it edits and the copy's and the
+# model bins' following of includes read with it, held to ngspice itself, of
+# generated forms of their cards (spice_cards_ngspice_test.py): of each form
+# that they accept, an operating point.
+py_test(
+    name = "spice_cards_ngspice_test",
+    size = "small",
+    srcs = ["spice_cards_ngspice_test.py"],
+    data = ["//tools/ngspice"],
+    deps = [
+        ":estimate_part_py_pb2",
+        ":pdk_py_pb2",
+        ":sections",
+        ":stress_models",
+        "//ic/ledare/sim:spice_cards",
+        "//ic/ledare/sim:stress",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -969,7 +1057,6 @@ py_test(
             "//ic/ledare/sim:mismatch",
             "//ic/ledare/sim:session_py_pb2",
             "//ic/ledare/sim:simulator",
-            "//ic/ledare/sim:stress",
             "//ic/ledare/spec",
             "//ic/ledare/spec:quantiles",
             "//ic/ledare/spec:sampling_error",
@@ -987,11 +1074,16 @@ py_test(
 # Carlo samples simulate with, in which the cells that vary also take their
 # mismatch from each instance, which Ledare deals (mismatch_models.py), and
 # so do those of Ledare's estimates of a mismatch that the models don't
-# draw, by each estimate's form. Solver actions take them as their models,
-# without descriptors, Python or layout tools.
+# draw, by each estimate's form. Both hold Ledare's estimate of each
+# finger's stress where the models leave it out, written into the
+# subcircuits that the descriptor names, from its coefficients
+# (stress_models.py), so that an edit of a coefficient reruns every
+# simulation of the PDK. Solver actions take them as their models, without
+# descriptors, Python or layout tools.
 py_library(
     name = "sections",
     srcs = ["sections.py"],
+    deps = ["//ic/ledare/sim:spice_cards"],
 )
 
 py_test(
@@ -1008,6 +1100,30 @@ py_library(
         ":estimate_part_py_pb2",
         ":pdk_py_pb2",
         "//ic/ledare/circuit",
+        "//ic/ledare/sim:spice_cards",
+    ],
+)
+
+py_library(
+    name = "stress_models",
+    srcs = ["stress_models.py"],
+    deps = [
+        ":estimate_part_py_pb2",
+        ":pdk_py_pb2",
+        "//ic/ledare/sim:spice_cards",
+        "//ic/ledare/sim:stress",
+    ],
+)
+
+py_test(
+    name = "stress_models_test",
+    size = "small",
+    srcs = ["stress_models_test.py"],
+    deps = [
+        ":estimate_part_py_pb2",
+        ":pdk_py_pb2",
+        ":stress_models",
+        "//ic/ledare/sim:stress",
     ],
 )
 
@@ -1020,6 +1136,7 @@ py_binary(
         ":mismatch_models",
         ":pdk_py_pb2",
         ":sections",
+        ":stress_models",
         "//tools/python:protobuf",
     ],
 )
@@ -1058,6 +1175,10 @@ py_test(
         mismatch = mismatch,
         models = "@" + family + "//:" + pdk + "_simulation",
         root = "@" + family + "//:PDK_ROOT",
+        stress = [
+            ":" + pdk + "_" + name + "_coefficients.binpb"
+            for name in estimates_of(pdk, "stress")
+        ],
         variant = pdk,
     )
     for family, pdk in [
@@ -1105,6 +1226,7 @@ py_binary(
         ":model_bins_py_pb2",
         ":pdk_py_pb2",
         ":sections",
+        "//ic/ledare/sim:spice_cards",
         "//tools/python:protobuf",
     ],
 )
@@ -1121,6 +1243,7 @@ py_test(
         ":model_bins_tool",
         ":models_tool",
         ":pdk_py_pb2",
+        ":sections",
     ],
 )
 

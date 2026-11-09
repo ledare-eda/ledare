@@ -21,6 +21,27 @@ py_library(
     deps = ["//ic/ledare/circuit:circuit_py_pb2"],
 )
 
+# The grammar of a module of external SPICE's text, which Ledare parses and
+# writes into the decks that ngspice reads (external_spice.py).
+py_library(
+    name = "external_spice",
+    srcs = ["external_spice.py"],
+    deps = ["//ic/ledare/pdk:pdk_py_pb2"],
+)
+
+py_test(
+    name = "external_spice_test",
+    size = "small",
+    srcs = ["external_spice_test.py"],
+    deps = [
+        ":external_spice",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 py_test(
     name = "circuit_test",
     size = "small",

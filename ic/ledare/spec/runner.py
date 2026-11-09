@@ -109,7 +109,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters, units
 from ic.ledare import requirements as requirements_lib
-from ic.ledare.circuit import canonical, circuit_pb2
+from ic.ledare.circuit import canonical, circuit_pb2, external_spice
 from ic.ledare.layout import cell_pb2, extracted, extracted_marks, places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
@@ -397,38 +397,61 @@ def with_stress(
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
 ) -> Block:
-    """`dut`, of an extracted netlist, with each of its fingers shifted by
-    `stressed`, Ledare's estimates of a finger's stress that the PDK's
-    models leave out (`stress_estimates.load(pdk)`), but those that
-    `declined` names, each scaled by the block's own figure where
-    `overrides` gives one (ic/ledare/sim/stress.py); a schematic as it is,
-    as its fingers have no SA and SB, as on a PDK whose models have the
-    stress (decisions/netlists_and_simulation.md, "A schematic's netlist
-    gives its MOSFETs no sa or sb, ..."). Its places and units, which
-    `with_places` gave it, are of the extraction as it was, whose devices
-    are the drawn fingers by their nets: a shifted finger's gate is a
-    source's node, and keeps its name."""
-    module = dut.module
-    if not module.HasField("external_spice"):
+    """`dut`, of an extracted netlist, with the scale of `stressed`,
+    Ledare's estimate of a finger's stress that the PDK's models leave out
+    (`stress_estimates.load(pdk)`), that the netlister writes on each of its
+    MOSFETs' instances (`Block.stress_scale`): 0 where `declined` names it,
+    the block's own scale where `overrides` gives one, else 1, from the
+    record of the block's choice that its report keeps (`chosen_stress`),
+    from which its Spec line says it, so that the two can't disagree; a
+    schematic as it is, as its fingers have no SA and SB, as on a PDK whose
+    models have the stress (decisions/netlists_and_simulation.md, "A
+    schematic's netlist gives its MOSFETs no sa or sb, ...")."""
+    if not dut.module.HasField("external_spice") or not stressed:
         return dut
-    spice = module.external_spice.spice
-    for estimate in stressed:
-        if estimate.name in declined:
-            continue
-        spice = stress.stressed(
-            module.name,
-            spice,
-            stress_estimates.cells(pdk, {estimate.name: estimate.stress}),
-            pdk.descriptor.simulation.length_unit_m,
-            overrides.get(estimate.name, 1.0),
+    if len(stressed) != 1:
+        raise ValueError(
+            f"{pdk.name} has {len(stressed)} estimates of a finger's stress, but "
+            "its subcircuits take one scale"
         )
-    if spice == module.external_spice.spice:
+    (estimate,) = stressed
+    return dataclasses.replace(
+        dut, stress_scale=stress_scale(chosen_stress(estimate, 0, declined, overrides))
+    )
+
+
+def with_recorded_stress(dut: Block, report: spec_report_pb2.SpecReport) -> Block:
+    """`dut`, of an extracted netlist, with the scale of Ledare's estimate of
+    a finger's stress that `report`, a check's or a sweep's report of the
+    same netlist, records of the block's choice (`SpecReport.stressed`,
+    `stress_scale`), as a tool that simulates a checked netlist again takes
+    it, so that it simulates what the check did; as it is where `report`
+    records none, as of a netlist without MOSFETs, whose instances then
+    need none, or on a PDK without the estimate. Raises ValueError where
+    `report` is of another netlist."""
+    if not report.stressed:
         return dut
-    package = circuit_pb2.Package()
-    package.CopyFrom(dut.package)
-    (found,) = [m for m in package.modules if m.name == module.name]
-    found.external_spice.spice = spice
-    return dataclasses.replace(dut, package=package)
+    if (
+        report.netlist != spec_report_pb2.SpecReport.EXTRACTED
+        or report.module != dut.name
+    ):
+        raise ValueError(
+            f"the report records the stress of {report.module}, not of the "
+            f"extracted {dut.name}"
+        )
+    (chosen,) = report.stressed
+    return dataclasses.replace(dut, stress_scale=stress_scale(chosen))
+
+
+def stress_scale(chosen: spec_report_pb2.ChosenStress) -> float:
+    """The scale of an estimate of a finger's stress that the netlister
+    writes on each extracted finger's instance, by the block's choice as
+    its report records it (`SpecReport.stressed`): 0 where the block
+    declines it, its own scale where it gives one, else the estimate's own,
+    1."""
+    if chosen.declined:
+        return 0.0
+    return chosen.own_scale or 1.0
 
 
 def stress_words(
@@ -520,17 +543,44 @@ def stress_uses(
     module = spec.dut.module
     if not module.HasField("external_spice") or not stressed:
         return []
+    spice = external_spice.parse(
+        module.name,
+        module.external_spice.spice,
+        external_spice.vocabulary(spec.pdk.descriptor),
+    )
     found = []
     for estimate in stressed:
         count = stress.fingers(
-            module.name,
-            module.external_spice.spice,
-            stress_estimates.cells(spec.pdk, {estimate.name: estimate.stress}),
-            spec.pdk.descriptor.simulation.length_unit_m,
+            spice, stress_estimates.cells(spec.pdk, {estimate.name: estimate.stress})
         )
         if count or estimate.name in declined or estimate.name in overrides:
             found.append((estimate, count))
     return found
+
+
+def chosen_stress(
+    estimate: estimate_part_pb2.EstimatePart,
+    fingers: int,
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> spec_report_pb2.ChosenStress:
+    """The record of `estimate`, Ledare's estimate of a finger's stress, of
+    which an extracted netlist's `fingers` take it, or would, and of what
+    the block takes of it (`declined`, `overrides`), which a report keeps
+    and from which its Spec line says it and the netlister writes its scale
+    (`stress_scale`)."""
+    return spec_report_pb2.ChosenStress(
+        estimate=estimate.name,
+        phrase=estimate.phrase,
+        firmness=estimates_lib.FIRMNESS[estimate.firmness],
+        estimated=estimates_lib.ESTIMATED[estimate.firmness],
+        basis=estimates_lib.BASIS[estimate.basis],
+        source=estimate.source,
+        missing=estimate.missing,
+        fingers=fingers,
+        declined=estimate.name in declined,
+        own_scale=overrides.get(estimate.name, 0.0),
+    )
 
 
 def record_stressed(
@@ -544,26 +594,52 @@ def record_stressed(
     finger's stress that the models leave out, that its extracted
     netlist's fingers take, or that the block declines or scales though
     none is of its classes, with how many it shifts and what the block
-    takes of it (`SpecReport.stressed`), so that the spec test can refuse
-    a choice that nothing rests on, or a scale that is the estimate's own,
-    and the tests and tables say each choice's reason. Each shard of a
-    check records it alike."""
+    takes of it (`chosen_stress`, `SpecReport.stressed`), so that the spec
+    test can refuse a choice that nothing rests on, or a scale that is the
+    estimate's own, and the tests and tables say each choice's reason. Each
+    shard of a check records it alike."""
     del report.stressed[:]
     for estimate, count in sorted(
         stress_uses(spec, stressed, declined, overrides), key=lambda u: u[0].name
     ):
-        report.stressed.add(
-            estimate=estimate.name,
-            phrase=estimate.phrase,
-            firmness=estimates_lib.FIRMNESS[estimate.firmness],
-            estimated=estimates_lib.ESTIMATED[estimate.firmness],
-            basis=estimates_lib.BASIS[estimate.basis],
-            source=estimate.source,
-            missing=estimate.missing,
-            fingers=count,
-            declined=estimate.name in declined,
-            own_scale=overrides.get(estimate.name, 0.0),
-        )
+        report.stressed.append(chosen_stress(estimate, count, declined, overrides))
+
+
+def record_netlisted_stress(
+    report: spec_report_pb2.SpecReport, plan: preparation_pb2.Preparation
+) -> None:
+    """Records in each of `report`'s estimates of a finger's stress
+    (`record_stressed`) what the check's sessions simulated of it, at every
+    stage, as `plan` keeps what the netlister wrote of each session's
+    modules of SPICE text (`PreparedInvocation.stressed`), which the spec
+    test holds to the block's choice (`reading.estimate_problems`): how
+    many distinct sessions simulate an extracted MOSFET instance, how many
+    such instances they have in all, how many of them carry a scale, and
+    the scales that they carry. An adaptive measurement's earlier stages
+    count, though their sessions' results no reader reads any more, as
+    their results chose what the last stage simulates. It records, and
+    judges nothing. Each shard of a check records it alike, from the whole
+    plan."""
+    seen: set[tuple[str, bool]] = set()
+    sessions = instances = scaled = 0
+    scales: set[float] = set()
+    for invocation in plan.invocations:
+        for session in invocation.stressed:
+            key = (session.digest, session.mismatch_models)
+            if key in seen:
+                continue
+            seen.add(key)
+            sessions += 1
+            for module in session.modules:
+                instances += module.instances
+                scaled += module.scaled
+                scales.update(module.scales)
+    for chosen in report.stressed:
+        chosen.sessions = sessions
+        chosen.instances = instances
+        chosen.scaled = scaled
+        del chosen.scales[:]
+        chosen.scales.extend(sorted(scales))
 
 
 def mismatch_choices(
@@ -698,6 +774,7 @@ class SpecRun:
             record_chosen(
                 spec, report, prepared, self.estimated, self.declined, self.overrides
             )
+            record_netlisted_stress(report, prepared)
 
     def close(self) -> None:
         if self._temporary is not None:
@@ -732,6 +809,7 @@ class SpecRun:
                     self.declined,
                     self.overrides,
                 )
+                record_netlisted_stress(self.report, self.prepared)
             except Exception as error:
                 self._prepare_error = error
                 self.close()
@@ -1183,7 +1261,7 @@ def main(argv: Sequence[str]) -> int:
         extracted_file = input_file(args.extracted)
         lvs = lvs_report_pb2.LvsReport.FromString(lvs_file.read_bytes())
         try:
-            dut = extracted.block(schematic, extracted_file.read_text(), lvs)
+            dut = extracted.block(schematic, extracted_file.read_text(), lvs, pdk)
         except extracted.UnverifiedError as error:
             # The layout of a generated block that fails LVS is a gap in
             # what `finish` and the checks before LVS catch, not a failure

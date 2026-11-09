@@ -1,10 +1,11 @@
 """Ledare's estimates of each MOSFET finger's stress from the length of its
 diffusion, which a PDK's models leave out (`PdkEstimate.stress` in
-estimates.proto), which a spec check's planning and reports and the sweeps
-give each finger of an extracted netlist (ic/ledare/sim/stress.py): those
-of `ESTIMATES` in ic/ledare/listing.bzl that fill `stress`, through a
-listing of their own (`stress_estimates_listing`, estimates.bzl), so that
-an estimate of another kind reruns none of them
+estimates.proto), whose scale a spec check's planning and reports and the
+sweeps give each finger of an extracted netlist, and which Ledare's copies
+of the models write into the PDK's subcircuits (ic/ledare/sim/stress.py,
+stress_models.py): those of `ESTIMATES` in ic/ledare/listing.bzl that fill
+`stress`, through a listing of their own (`stress_estimates_listing`,
+estimates.bzl), so that an estimate of another kind reruns none of them
 (ic/ledare/docs/decisions/pdks_and_tools.md, "Estimates").
 """
 

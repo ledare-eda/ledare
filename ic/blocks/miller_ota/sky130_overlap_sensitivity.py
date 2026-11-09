@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import math
 import os
-import re
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,7 +27,8 @@ from ic.blocks.miller_ota.miller_ota_pb2 import (
 from ic.blocks.miller_ota.miller_ota_spec import MillerOtaSpec
 from ic.blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ic.ledare import parameters
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
+from ic.ledare.circuit.external_spice import Card, Spice
 from ic.ledare.layout import extracted
 from ic.ledare.pdk import mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
@@ -37,72 +37,47 @@ from ic.ledare.spec import runner, spec_report_pb2
 from ic.ledare.sweep import sweep_pb2
 
 
-def _farads(token: str) -> float:
-    match = re.fullmatch(
-        r"([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(meg|[tgkmunpfa]?)",
-        token.lower(),
-    )
-    if match is None:
-        raise ValueError(f"unsupported extracted capacitance {token!r}")
-    scales = {
-        "": 1.0,
-        "t": 1e12,
-        "g": 1e9,
-        "meg": 1e6,
-        "k": 1e3,
-        "m": 1e-3,
-        "u": 1e-6,
-        "n": 1e-9,
-        "p": 1e-12,
-        "f": 1e-15,
-        "a": 1e-18,
-    }
-    value = float(match[1]) * scales[match[2]]
-    if not math.isfinite(value) or value <= 0:
-        raise ValueError(f"invalid extracted capacitance {token!r}")
-    return value
-
-
 def _net(node: str, name: str) -> bool:
     return node == name or node.startswith(name + ".")
 
 
-def without_overlap(spice: str) -> tuple[str, list[str], float]:
-    """Remove only C devices joining n/out, including their resistor nodes.
+def without_overlap(spice: Spice) -> tuple[Spice, list[str], float]:
+    """Remove only C devices joining n/out, including their resistor nodes,
+    from `spice`, an extracted netlist, parsed.
 
     Removing all such C also removes any real fringe coupling between these
     nets, making this a conservative check of the documented MIM artifact.
     The returned capacitance is in farads.
     """
-    kept: list[str] = []
     removed: list[str] = []
     total = 0.0
-    mim_count = 0
-    for line in spice.splitlines():
-        words = line.split()
-        if words and words[0].lower().startswith("x"):
-            mim_count += "sky130_fd_pr__cap_mim_m3_1" in words
-        if (
-            len(words) >= 4
-            and words[0].lower().startswith("c")
-            and (
-                (_net(words[1], "n") and _net(words[2], "out"))
-                or (_net(words[1], "out") and _net(words[2], "n"))
-            )
-        ):
-            total += _farads(words[3])
-            removed.append(line)
-        elif not line.startswith("* ledare: extracted from the GDS with sha256 "):
-            kept.append(line)
+    mim_count = sum(
+        card.kind == "X" and card.cell == "sky130_fd_pr__cap_mim_m3_1"
+        for card in spice.cards
+    )
+    body: list[Card | str] = []
+    for item in spice.body:
+        if isinstance(item, Card) and item.kind == "C":
+            a, b = item.nodes
+            if (_net(a, "n") and _net(b, "out")) or (_net(a, "out") and _net(b, "n")):
+                value = external_spice.number(item.value)
+                if value <= 0:
+                    raise ValueError(f"invalid extracted capacitance {item.value!r}")
+                total += value
+                removed.append(item.text())
+                continue
+        body.append(item)
     if not removed or mim_count != 1:
         raise ValueError("expected n/out parasitics and one explicit SKY130 MIM")
-    return (
-        "* Unverified sensitivity circuit: n/out parasitic capacitors removed.\n"
-        + "\n".join(kept)
-        + "\n",
-        removed,
-        total,
-    )
+    head = [
+        "* Unverified sensitivity circuit: n/out parasitic capacitors removed.",
+        *(
+            line
+            for line in spice.head
+            if not line.startswith("* ledare: extracted from the GDS with sha256 ")
+        ),
+    ]
+    return replace(spice, head=tuple(head), body=tuple(body)), removed, total
 
 
 def verified_source(
@@ -125,6 +100,7 @@ def verified_source(
         miller_ota(params, pdk),
         (directory / "extracted.spice").read_text(),
         variant.lvs,
+        pdk,
     )
     return params, dut, variant
 
@@ -158,14 +134,19 @@ def main(argv: Sequence[str]) -> int:
             str(args.requirements_file),
         )
     params, original, variant = verified_source(source, args.variant, pdk)
-    spice, removed, capacitance = without_overlap(original.module.external_spice.spice)
+    parsed, removed, capacitance = without_overlap(extracted.parsed(original, pdk))
     # Give the derivative its own name and remove the extraction-origin marker;
     # its source remains verified, but the derivative has no LVS claim.
     package = circuit_pb2.Package()
     package.CopyFrom(original.package)
     module = package.modules[0]
     name = module.name + "_without_overlap"
-    spice = re.sub(rf"\b{re.escape(module.name)}\b", name, spice)
+    renamed = replace(
+        parsed,
+        subckt=name,
+        ends=(parsed.ends[0], name) if len(parsed.ends) == 2 else parsed.ends,
+    )
+    spice = "\n".join(renamed.text().splitlines()) + "\n"
     package.top = module.name = module.external_spice.subckt = name
     module.external_spice.spice = spice
     dut = Block(package)

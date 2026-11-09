@@ -3,11 +3,19 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare import units
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import names
 from ic.ledare.layout.names import NamesError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, inp
+
+
+def _parsed(pdk: pdk_lib.Pdk, name: str, pins: str, cards: list[str]) -> Spice:
+    """Subcircuit `name` with `pins` of `cards`, an extracted netlist, as
+    the grammar parses it with the cells of `pdk`'s classes."""
+    text = "\n".join([f".subckt {name} {pins}", *cards, ".ends"]) + "\n"
+    return external_spice.parse(name, text, external_spice.vocabulary(pdk.descriptor))
 
 
 def _stack(pdk: pdk_lib.Pdk) -> Block:
@@ -34,11 +42,11 @@ class NamesTest(unittest.TestCase):
         self.block = _stacks(self.pdk)
         self.cell = self.block.package.modules[0].netlist.devices[0].mosfet.cell
 
-    def _spice(self, *devices: str) -> str:
+    def _spice(self, *devices: str) -> Spice:
         lines = [
             f"X{k} {nodes} {self.cell} w=1u l=0.5u" for k, nodes in enumerate(devices)
         ]
-        return "\n".join([f".subckt {self.block.name} d g s", *lines, ".ends"]) + "\n"
+        return _parsed(self.pdk, self.block.name, "d g s", lines)
 
     def _good(self) -> list[str]:
         """The extracted devices, as Magic names their terminals' nodes:
@@ -157,10 +165,11 @@ class NamesTest(unittest.TestCase):
         netlist.add("C", mim, a="top", b="bottom")
         block = netlist.build("cap", [inout("top"), inout("bottom")])
         cell = block.module.netlist.devices[0].pdk_capacitor.cell
-        spice = "X0 top bottom extracted_cap\n"
+        extracted = self.pdk.capacitor_class("mim").descriptor.extracted_cell
+        spice = _parsed(self.pdk, "cap", "top bottom", [f"X0 top bottom {extracted}"])
         with self.assertRaisesRegex(names.NamesError, "is no schematic device"):
             names.check(spice, block.package)
-        names.check(spice, block.package, {"extracted_cap": cell})
+        names.check(spice, block.package, {extracted: cell})
 
     def test_devices_in_parallel_are_one(self) -> None:
         netlist = Netlist()
@@ -169,7 +178,12 @@ class NamesTest(unittest.TestCase):
             netlist.add(name, nmos, d="d", g="g", s="s", b="s")
         block = netlist.build("split", [inout("d"), inp("g"), ground("s")])
         cell = block.module.netlist.devices[0].mosfet.cell
-        spice = f"X0 d.t0 g.t0 s.t0 s.t1 {cell}\nX1 s.t2 g.t1 d.t1 s.t3 {cell}\n"
+        spice = _parsed(
+            self.pdk,
+            "split",
+            "d g s",
+            [f"X0 d.t0 g.t0 s.t0 s.t1 {cell}", f"X1 s.t2 g.t1 d.t1 s.t3 {cell}"],
+        )
         names.check(spice, block.package)
         groups = {
             tuple(d.name for d in group)

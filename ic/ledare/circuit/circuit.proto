@@ -113,7 +113,11 @@ message ExternalSpice {
   // order.
   string subckt = 1;
 
-  // SPICE text defining `subckt` and anything it needs.
+  // SPICE text defining `subckt`, in the strict grammar of what the
+  // extraction writes, which the netlister parses and writes into the decks
+  // that ngspice reads, never as it is (ic/ledare/circuit/external_spice.py):
+  // one subcircuit of R, C, X and D cards, of the PDK's cells and their
+  // parameters, and comment lines.
   string spice = 2;
 }
 

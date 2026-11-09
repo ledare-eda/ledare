@@ -17,7 +17,8 @@ MOSFET corner's sections with each of its passive corners'
 (`sections.section_file`), in which the copy has made every `.lib`
 reference an `.include`, and each file that they include, relative to
 the file that includes it, each card as ngspice reads it
-(`sections.cards`). Of each cell, it follows the instances of its
+(ic/ledare/sim/spice_cards.py), which refuses an include that isn't a card
+of its own, where ngspice would include a file that it doesn't follow. Of each cell, it follows the instances of its
 subcircuit, where the models define one, to the transistor that it
 holds, and takes the bins of that transistor's model as ngspice does:
 each `.model` named the model's name, a "." and digits, that gives all
@@ -43,8 +44,11 @@ would have to hold by corner; a `scale` option other than the
 descriptor's unit of length, by which ngspice scales an instance's sizes
 before it bins them; a setup or a transistor that would have ngspice bin
 a transistor by the width of all its fingers; PSpice compatibility, in
-which ngspice reads a card's "$" otherwise; a file that `.inchs` or
-`.incpslt` includes, which ngspice reads in a compatibility of its own;
+which ngspice reads a card's "$" otherwise; an include that isn't
+`.include` or `.inc`, as `.inchs` and `.incpslt`, whose file ngspice
+reads in a compatibility of its own, or that isn't a card of its own,
+which ngspice expands where it stands before it joins continuations or
+drops comments (the reader refuses both, ic/ledare/sim/spice_cards.py);
 a `.lib` or `.endl` card, which the copy keeps only in a library's own
 file; and a file outside the copy's root, or that isn't there. A bin's
 width is a finger's: the check holds each finger to it, as ngspice bins
@@ -67,6 +71,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
 
 from ic.ledare.pdk import model_bins_pb2, pdk_pb2, sections
+from ic.ledare.sim import spice_cards
 
 
 class BinsError(ValueError):
@@ -94,8 +99,6 @@ _NUMBER = re.compile(
 _TOLERANCE_NM = Decimal(1)
 # The bounds of a bin, as a model names them.
 _BOUNDS = ("lmin", "lmax", "wmin", "wmax")
-# The includes that ngspice reads in a compatibility of their own.
-_OTHER_INCLUDES = (".inchs", ".incpslt")
 
 
 def number(text: str) -> Decimal:
@@ -216,7 +219,7 @@ def _beside(path: str, name: str, where: str) -> str:
 
 
 def parse(cards: Iterable[str], path: str) -> _Unit:
-    """What `cards`, of file `path` (`sections.cards`), define and
+    """What `cards`, of file `path` (`spice_cards.read`), define and
     include."""
     unit = _Unit()
     subcircuit: str | None = None
@@ -228,11 +231,6 @@ def parse(cards: Iterable[str], path: str) -> _Unit:
             raise BinsError(
                 f"{path}: a {command} card, which the copy of the models keeps "
                 "only in a library's own file, which no simulation includes whole"
-            )
-        if command in _OTHER_INCLUDES:
-            raise BinsError(
-                f"{path}: {card}, a file that ngspice reads in a compatibility "
-                "of its own, which Ledare doesn't read as it does"
             )
         if command in (".include", ".inc"):
             try:
@@ -305,7 +303,13 @@ class Reader:
             if not file.is_file():
                 raise BinsError(f"{path} isn't in the copy of the PDK's models")
             text = file.read_bytes().decode("utf-8", errors="surrogateescape")
-            self._units[path] = parse(sections.cards(text), path)
+            try:
+                found = spice_cards.read(text)
+            except spice_cards.CardError as error:
+                raise BinsError(f"{path}: {error}") from None
+            self._units[path] = parse(
+                [card.text for card in found if not card.dropped], path
+            )
         return self._units[path]
 
     def loaded(self, roots: Sequence[str]) -> _Unit:
@@ -406,7 +410,7 @@ class Behaviour:
         "hs" or "spe" in `ngbehavior` selects compatibility, but "ps",
         PSpice's, cancels "hs" unless "spe" cancels it. Raises a BinsError
         on PSpice compatibility, in which a card's "$" is no comment, which
-        `sections.cards` reads as one."""
+        `spice_cards.read` reads as one."""
         behaviour = ""
         wnflag: Decimal | None = None
         for line in simulation.spiceinit:

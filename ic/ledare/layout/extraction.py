@@ -11,13 +11,14 @@ import math
 import re
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import gdstk
 
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.circuit import devices as circuit_devices
+from ic.ledare.circuit.external_spice import Card, Spice
 from ic.ledare.layout import eda, extracted_marks, floating, names
 from ic.ledare.layout.fill import fill_cells
 from ic.ledare.pdk.pdk import Pdk
@@ -28,9 +29,11 @@ from ic.ledare.pdk.pdk import Pdk
 _GDS_TIMESTAMP = datetime.datetime(2000, 1, 1)
 
 
-def _points(spice: str, res_ext: str, um_per_unit: float) -> list[tuple[str, int, int]]:
+def _points(
+    spice: Spice, res_ext: str, um_per_unit: float
+) -> list[tuple[str, int, int]]:
     """The transistors of `spice`, the netlist that Magic extracted with
-    resistance, before its nets are named, with a point of each one's
+    resistance, parsed, before its nets are named, with a point of each one's
     channel, in nm: from the `device` lines of the cell's .res.ext file
     (see Magic's ext(5)), each with a point of its channel, in Magic's
     units (`um_per_unit`), and its substrate, gate and other terminals as
@@ -53,16 +56,14 @@ def _points(spice: str, res_ext: str, um_per_unit: float) -> list[tuple[str, int
         )
         by_nodes[(words[2], gate, substrate, frozenset((one, other)))].append(point)
     by_device: dict[tuple[object, ...], list[str]] = defaultdict(list)
-    for line in spice.splitlines():
-        words = [word.rstrip("#") for word in line.split() if "=" not in word]
+    for card in spice.cards:
         if (
-            len(words) != 6
-            or words[0][0].upper()
-            not in circuit_devices.KINDS["mosfet"].extracted_prefixes
+            len(card.nodes) != 4
+            or card.kind not in circuit_devices.KINDS["mosfet"].extracted_prefixes
         ):
             continue
-        name, d, g, s, b, model = words
-        by_device[(model, g, b, frozenset((d, s)))].append(name)
+        d, g, s, b = (node.rstrip("#") for node in card.nodes)
+        by_device[(card.cell, g, b, frozenset((d, s)))].append(card.name)
     found: list[tuple[str, int, int]] = []
     for key, devices in by_device.items():
         points = sorted(by_nodes.get(key, []))
@@ -317,8 +318,8 @@ def _nodes(ext: str) -> list[tuple[str, tuple[str, str, str]]]:
 _NETWORK_SUFFIX = re.compile(r"^\.[a-z]\d+$")
 
 
-def _named_nets(spice: str, ext: str, named_ext: str) -> str:
-    """The netlist `spice`, extracted from the cell whose .ext file is `ext`,
+def _named_nets(spice: Spice, ext: str, named_ext: str) -> Spice:
+    """The netlist `spice`, parsed, extracted from the cell whose .ext file is `ext`,
     with each net named as in `named_ext`, the .ext file of the same cell
     with every net labelled: Magic puts a net at the same location in both.
 
@@ -348,8 +349,7 @@ def _named_nets(spice: str, ext: str, named_ext: str) -> str:
                 f"two nets are labelled {name}: pieces of it that aren't connected"
             )
 
-    lines = spice.splitlines()
-    used = {word for line in lines if not line.startswith("*") for word in line.split()}
+    used = {*spice.pins, *(node for card in spice.cards for node in card.nodes)}
     capacitance: dict[str, float] = {}
     for a, b, femtofarads in names.capacitors(spice):
         for node in (a, b):
@@ -374,15 +374,28 @@ def _named_nets(spice: str, ext: str, named_ext: str) -> str:
             return names_of[net] + dot + suffix
         return word
 
-    return (
-        "\n".join(
-            line
-            if line.startswith("*")
-            else " ".join(rename(word) for word in line.split())
-            for line in lines
-        )
-        + "\n"
+    return replace(
+        spice,
+        pins=tuple(rename(pin) for pin in spice.pins),
+        body=tuple(
+            item
+            if isinstance(item, str)
+            else replace(
+                item,
+                words=tuple(
+                    rename(word) if node else word
+                    for word, node in zip(item.words, _nodes_of(item), strict=True)
+                ),
+            )
+            for item in spice.body
+        ),
     )
+
+
+def _nodes_of(card: Card) -> list[bool]:
+    """Which of `card`'s words are its nodes."""
+    count = len(card.nodes)
+    return [1 <= index <= count for index in range(len(card.words))]
 
 
 # A rectangle in nm: x0, y0, x1, y1.
@@ -738,8 +751,10 @@ def _diffusions(
     return out
 
 
-def _with_diffusions(spice: str, diffusions: Mapping[str, _Diffusion], pdk: Pdk) -> str:
-    """`spice` with each transistor of `diffusions` given its nrd, nrs, sa
+def _with_diffusions(
+    spice: Spice, diffusions: Mapping[str, _Diffusion], pdk: Pdk
+) -> Spice:
+    """`spice`, parsed, with each transistor of `diffusions` given its nrd, nrs, sa
     and sb, the last two in the netlists' unit of length
     (`Simulation.length_unit_m`), as its w and l: ngspice runs a card of
     BSIM4 4.5, as SKY130's are and most of GF180MCU's, by its bsim4v5,
@@ -747,17 +762,27 @@ def _with_diffusions(spice: str, diffusions: Mapping[str, _Diffusion], pdk: Pdk)
     l (b4v5par.c); its 4.6 and later don't, which GF180MCU's few cards of
     4.6, at a scale of 1, read alike."""
     metres = 1e-9 / pdk.descriptor.simulation.length_unit_m
-    lines = []
-    for line in spice.splitlines():
-        words = line.split()
-        if words and words[0] in diffusions:
-            d = diffusions[words[0]]
-            line += (
-                f" nrd={d.nrd:.6g} nrs={d.nrs:.6g}"
-                f" sa={d.sa_nm * metres:.6g} sb={d.sb_nm * metres:.6g}"
-            )
-        lines.append(line)
-    return "\n".join(lines) + "\n"
+
+    def given(card: Card) -> Card:
+        d = diffusions[card.name]
+        return replace(
+            card,
+            words=(
+                *card.words,
+                f"nrd={d.nrd:.6g}",
+                f"nrs={d.nrs:.6g}",
+                f"sa={d.sa_nm * metres:.6g}",
+                f"sb={d.sb_nm * metres:.6g}",
+            ),
+        )
+
+    return replace(
+        spice,
+        body=tuple(
+            given(item) if isinstance(item, Card) and item.name in diffusions else item
+            for item in spice.body
+        ),
+    )
 
 
 def extract_parasitics(
@@ -859,7 +884,22 @@ puts "{eda.MARK} SCALE [cif scale out]"
     res_ext = workdir / f"{cell}.res.ext"
     if scale is None or not res_ext.exists():
         raise eda.ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
-    found = _points(netlist.read_text(), res_ext.read_text(), scale)
+    # Magic's text, parsed by the grammar of external SPICE before anything
+    # reads it, with the names that Magic makes up for nets without a label,
+    # which `_named_nets` renames.
+    try:
+        spice = external_spice.parse(
+            cell,
+            netlist.read_text(),
+            external_spice.vocabulary(pdk.descriptor),
+            generated=True,
+        )
+    except external_spice.SpiceError as error:
+        raise eda.ToolError(
+            f"magic's netlist of {gds} is outside the grammar of external SPICE: "
+            f"{error}"
+        ) from None
+    found = _points(spice, res_ext.read_text(), scale)
     points = "".join(
         f"{extracted_marks.DEVICE}{name} at {x} {y}\n" for name, x, y in found
     )
@@ -886,7 +926,7 @@ puts "{eda.MARK} SCALE [cif scale out]"
     named_ext = named / f"{cell}.ext"
     if not named_ext.exists():
         raise eda.ToolError(f"magic did not extract {gds}; see {named / 'magic.log'}")
-    spice = eda.in_netlist_units(netlist.read_text(), pdk)
+    spice = eda.extracted_in_netlist_units(spice, pdk)
     # The squares of the block's own fill, each a conductor that joins no
     # net, taken out exactly as the couplings that they add (floating.py);
     # but the substrate, which only capacitors touch where no pin is on it.
@@ -922,9 +962,9 @@ puts "{eda.MARK} SCALE [cif scale out]"
     netlist.write_text(
         f"{extracted_marks.EXTRACTED_FROM}{gds_hash}\n{problem}{points}{estimated}"
         + own
-        + spice
+        + spice.text()
     )
-    unconnected = _unconnected_pins(netlist.read_text())
+    unconnected = _unconnected_pins(spice)
     if unconnected:
         raise eda.ToolError(
             f"pins {', '.join(unconnected)} of {gds} are connected to nothing in "
@@ -933,27 +973,7 @@ puts "{eda.MARK} SCALE [cif scale out]"
     return netlist
 
 
-def _unconnected_pins(spice: str) -> list[str]:
-    """The pins of the subcircuits in `spice` that no element uses."""
-    unconnected: list[str] = []
-    pins: list[str] = []
-    used: set[str] = set()
-    header = False
-    for line in spice.splitlines():
-        words = line.split()
-        if not words or words[0].startswith("*"):
-            continue
-        keyword = words[0].lower()
-        if keyword == ".subckt":
-            pins, used, header = [w for w in words[2:] if "=" not in w], set(), True
-            continue
-        if keyword.startswith("+") and header:
-            pins += [w for w in words[1:] if "=" not in w]
-            continue
-        header = False
-        if keyword == ".ends":
-            unconnected += [pin for pin in pins if pin not in used]
-            pins = []
-        else:
-            used.update(words[1:])
-    return unconnected
+def _unconnected_pins(spice: Spice) -> list[str]:
+    """The pins of `spice`'s subcircuit, parsed, that no element uses."""
+    used = {node for card in spice.cards for node in card.nodes}
+    return [pin for pin in spice.pins if pin not in used]

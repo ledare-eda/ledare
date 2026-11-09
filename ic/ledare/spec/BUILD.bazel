@@ -40,6 +40,7 @@ py_library(
         "//ic/ledare:parameters",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/layout:names",
         "//ic/ledare/layout:parasitics",
         "//ic/ledare/pdk",
@@ -130,6 +131,7 @@ py_library(
         "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
@@ -144,6 +146,7 @@ py_library(
         "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/schematic",
         "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ic/ledare/sim:netlister",
         "//ic/ledare/sim:stress",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
@@ -237,6 +240,33 @@ py_test(
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
         "//tools/python:protobuf",
+    ],
+)
+
+# What a spec's report records of the scale of Ledare's estimate of the
+# stress that its sessions simulated, with a bench that simulates an
+# extracted inverter on gf180mcuD: five operating points.
+py_test(
+    name = "stress_evidence_test",
+    size = "small",
+    srcs = ["stress_evidence_test.py"],
+    deps = [
+        ":reading",
+        ":runner",
+        ":spec",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ic/ledare/pdk:stress_estimates",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec:measurement_py_pb2",
+        "//ic/ledare/spec:spec_report_py_pb2",
     ],
 )
 

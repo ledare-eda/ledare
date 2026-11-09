@@ -324,6 +324,20 @@ simulation {
   process_params { name: "mc_pr_switch" value: "1" }
   # Scales mismatch for parallel devices (m).
   mosfet_parallel_param: "mult"
+  # What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
+  # and ps, and the extraction's nrd, nrs, sa and sb.
+  mosfet_parameters: [
+    "w",
+    "l",
+    "ad",
+    "as",
+    "pd",
+    "ps",
+    "nrd",
+    "nrs",
+    "sa",
+    "sb"
+  ]
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 27 }

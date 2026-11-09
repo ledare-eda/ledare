@@ -14,12 +14,13 @@ import hashlib
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.circuit import devices
+from ic.ledare.circuit import devices, external_spice
+from ic.ledare.circuit.external_spice import Card, Spice
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -209,8 +210,55 @@ ext2spice -o {tcl_string(str(netlist))}
     return cell, netlist
 
 
+def extracted_in_netlist_units(spice: Spice, pdk: Pdk) -> Spice:
+    """`spice`, a netlist that Magic extracted with its parasitics, parsed
+    (ic/ledare/circuit/external_spice.py), with each diode's area and
+    perimeter divided by what Magic multiplies them by beyond the netlists'
+    units (`DiodeSpice.extracted_area_factor` and
+    `extracted_perimeter_factor` in pdk.proto), as the schematic's
+    netlists write them and ngspice takes them (`in_netlist_units`): each
+    a number as ngspice reads a parameter (`external_spice.number`),
+    divided, and written as Python writes it, which ngspice reads back
+    alike."""
+    classes = {
+        c.cell: c.spice
+        for c in pdk.descriptor.diode_classes
+        if c.spice.extracted_area_factor > 1 or c.spice.extracted_perimeter_factor > 1
+    }
+
+    def divided(card: Card) -> Card:
+        given = classes[card.cell]
+        factors = {
+            given.area: given.extracted_area_factor,
+            given.perimeter: given.extracted_perimeter_factor,
+        }
+        values = card.parameters
+        if given.area not in values or given.perimeter not in values:
+            return card
+        return replace(
+            card,
+            words=tuple(
+                f"{name}={external_spice.number(values[name]) / factors[name]!r}"
+                if name in factors
+                else word
+                for word, (name, _, _) in ((w, w.partition("=")) for w in card.words)
+            ),
+        )
+
+    return replace(
+        spice,
+        body=tuple(
+            divided(item)
+            if isinstance(item, Card) and item.kind in "XD" and item.cell in classes
+            else item
+            for item in spice.body
+        ),
+    )
+
+
 def in_netlist_units(spice: str, pdk: Pdk) -> str:
-    """`spice`, a netlist that Magic extracted, with each diode's area and
+    """`spice`, a netlist that Magic extracted for LVS, which netgen reads
+    and no grammar of Ledare's does (`extract`), with each diode's area and
     perimeter divided by what Magic multiplies them by beyond the netlists'
     units (`DiodeSpice.extracted_area_factor` and
     `extracted_perimeter_factor` in pdk.proto), as the schematic's

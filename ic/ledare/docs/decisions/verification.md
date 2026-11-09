@@ -5494,9 +5494,10 @@ net's diffusion, as a check does where an estimate holds its figure, so that a
 block's own figure in its place holds each. Measured before it, the rows' column
 of contacts left 755 of the 843 sources and drains of the 29 gf180mcuD layouts
 at CO.2a's 0.25 µm, between two contacts, and 88 at their column's ends, 0.275
-to 0.29 µm, none of them long enough for another contact: every layout meets it,
-the folded cascode's at worst, 0.95 of it. *Rejected:* each shape alone, as 8b-1
-first measured (a chain of shapes without cuts passes however long it runs, the
+to 0.295 µm, none of them long enough for another contact: every layout meets
+it, the double tail's input tail and its source's `vss` at worst, 0.97 of it,
+and the folded cascode's next, 0.95. *Rejected:* each shape alone, as 8b-1 first
+measured (a chain of shapes without cuts passes however long it runs, the
 review's L); a run's length over the merged piece's least width (a narrow neck
 would multiply every piece's squares); a source or drain without any contact
 alone, as "without licon" may read (a contact at one end of a wide source leaves

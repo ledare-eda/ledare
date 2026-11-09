@@ -879,29 +879,26 @@ class _StressedSpec(
     no_operating_point="a fixture of specs, which simulates nothing",
     no_activity="a fixture of specs, which simulates nothing",
 ):
-    """What the netlist under test has of Ledare's estimate of a finger's
-    stress: the sources in series with its fingers' gates, and the sum of
-    the shifts that they give, in volts."""
+    """What the block under test has of Ledare's estimate of a finger's
+    stress: the scale that the netlister writes on its extracted fingers'
+    instances (`Block.stress_scale`), -1 where none, and its extracted text's
+    words of it, which it leaves as they were."""
 
     @spec()
     def test_stress(self, condition: Condition) -> None:
+        scale = self.dut.stress_scale
+        expect(-1.0 if scale is None else scale, "scale").at_least(-1)
         spice = self.dut.module.external_spice.spice
-        sources = [
-            line.split()
-            for line in spice.splitlines()
-            if line.startswith("V") and line.split()[0].endswith("_stress")
-        ]
-        expect(len(sources), "sources").at_least(0)
-        expect(sum(abs(float(words[-1])) for words in sources), "shift", "V").at_least(
-            0
-        )
+        expect(
+            spice.count("ledare_stress") + spice.count("_stress_gate"), "words"
+        ).at_least(0)
 
 
 class StressChoicesRunnerTest(unittest.TestCase):
     """A block's decline and its own scale of Ledare's estimate of a
     finger's stress run end to end through a spec check's report and its
     planning, on gf180mcuD, whose estimate it is: its extracted fingers take
-    the estimate, none of it, or half of it, and the report records which
+    the estimate's scale, 1, 0 or 0.5, and the report records which
     (`SpecReport.stressed`), with the words of the rating."""
 
     def _run(self, directory: Path, *choices: str) -> spec_report_pb2.SpecReport:
@@ -953,16 +950,17 @@ class StressChoicesRunnerTest(unittest.TestCase):
 
     def test_a_decline_and_a_scale_run_end_to_end(self) -> None:
         name = "estimated_diffusion_stress"
-        found: dict[str, tuple[float, float]] = {}
-        for case, choices in [
-            ("taken", ()),
-            ("declined", (f"--declined-estimate={name}",)),
-            ("scaled", (f"--estimate-override={name}|0.5",)),
+        for case, choices, scale in [
+            ("taken", (), 1.0),
+            ("declined", (f"--declined-estimate={name}",), 0.0),
+            ("scaled", (f"--estimate-override={name}|0.5",), 0.5),
         ]:
             with self.subTest(case=case):
                 report = self._run(Path(tempfile.mkdtemp()), *choices)
                 values = {m.label: m.value for m in report.measurements}
-                found[case] = (values["sources"], values["shift"])
+                # The extracted block takes the scale that the choice gives,
+                # and its text is as the extraction wrote it.
+                self.assertEqual((values["scale"], values["words"]), (scale, 0))
                 (stressed,) = report.stressed
                 self.assertEqual(
                     (stressed.estimate, stressed.fingers),
@@ -970,6 +968,18 @@ class StressChoicesRunnerTest(unittest.TestCase):
                 )
                 self.assertEqual(stressed.declined, case == "declined")
                 self.assertEqual(stressed.own_scale, 0.5 if case == "scaled" else 0)
+                # Its spec simulates nothing, so no session's netlist has
+                # the extracted MOSFETs (ic/ledare/spec/stress_evidence_test.py
+                # simulates them).
+                self.assertEqual(
+                    (
+                        stressed.sessions,
+                        stressed.instances,
+                        stressed.scaled,
+                        list(stressed.scales),
+                    ),
+                    (0, 0, 0, []),
+                )
                 self.assertEqual(reading.estimate_problems(report), [])
                 self.assertEqual(
                     list(report.resting)[-1],
@@ -982,11 +992,6 @@ class StressChoicesRunnerTest(unittest.TestCase):
                         "times the coefficients, in place of Ledare's estimate",
                     }[case],
                 )
-        self.assertEqual(found["taken"][0], 2)
-        self.assertEqual(found["declined"], (0, 0))
-        self.assertEqual(found["scaled"][0], 2)
-        self.assertGreater(found["taken"][1], 0)
-        self.assertAlmostEqual(found["scaled"][1], found["taken"][1] / 2, places=12)
 
 
 @generator(

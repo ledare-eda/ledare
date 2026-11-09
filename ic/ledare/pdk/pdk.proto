@@ -166,7 +166,9 @@ message DiodeClass {
 // do, so that netgen compares it with what Magic extracts: its two nets,
 // anode first, then the cell and its junction's area and perimeter, in the
 // netlists' unit of length (`Simulation.length_unit_m`) squared and in it,
-// as the models take them.
+// as the models take them. A card of an extracted netlist, an X card of a
+// subcircuit's or a D card of a model's, may give it these two and no
+// other parameter (`Simulation.mosfet_parameters`).
 message DiodeSpice {
   // Whether the cell is a subcircuit, an X device (SKY130's), rather than
   // a model, a D device (GF180MCU's).
@@ -187,7 +189,10 @@ message DiodeSpice {
 
 // Names of a cell's SPICE parameters for geometry, which differ between PDKs.
 // Netlists write a passive as the PDK's schematic symbols do, so that netgen
-// compares it with what Magic extracts.
+// compares it with what Magic extracts. An X card of a module of SPICE text
+// may give its cell, and a capacitor's `CapacitorClass.extracted_cell`, the
+// width and the length, and no other parameter
+// (`Simulation.mosfet_parameters`).
 //
 // Parallel devices (a multiplier) are always written with the instance
 // multiplier `m`: the PDKs' own multiplier parameters ("par", "mult", "mf")
@@ -255,6 +260,19 @@ message Simulation {
   // without this parallel devices get the mismatch of a single one.
   string mosfet_parallel_param = 12;
 
+  // The parameters that an X card of an extracted netlist may give a
+  // MOSFET, of the cell of any of `Pdk.device_classes`: the w, l, ad, as,
+  // pd and ps that Magic writes, and the nrd, nrs, sa and sb that the
+  // extraction adds (ic/ledare/layout/extraction.py). The grammar of a
+  // module of SPICE text refuses any other on such a card, as
+  // `SpiceGeometry` and `DiodeSpice` say a passive's and a diode's
+  // (ic/ledare/circuit/external_spice.py, `vocabulary`): ngspice takes an
+  // instance's parameter in place of any of the subcircuit's own of its
+  // name, which the cell may compute for itself. Each is one that each
+  // class's cell's subcircuit declares, in both of Ledare's copies of the
+  // models (ic/ledare/pdk/vocabulary_test.py).
+  repeated string mosfet_parameters = 18;
+
   // The cells whose mismatch the models draw, and how, or the copy of them
   // adds (`MismatchCell.added`) or puts back (`MismatchCell.restored`):
   // Ledare deals each device's random values itself, from the sample's
@@ -292,6 +310,36 @@ message Simulation {
   // terminal (ic/ledare/layout/extraction.py). Each PDK's conformance test
   // holds it against the models.
   double diffusion_ohms_per_square = 16;
+
+  // Where the subcircuits that wrap the MOSFETs' models are, into which
+  // Ledare's copies of the models write its estimate of each finger's
+  // stress from the length of its diffusion, where the models leave it out
+  // (ic/ledare/pdk/stress_models.py): GF180MCU's. Unset where the PDK has
+  // no such estimate (`PdkEstimate.stress`).
+  StressSubcircuits stress_subcircuits = 17;
+}
+
+// The section of a PDK's models that defines a subcircuit for the cell of
+// each of the descriptor's MOSFET classes, of either polarity, in which the
+// model's instance shifts its threshold by `delvto` and multiplies its
+// mobility by `mulu0`, as the PDK writes them for its mismatch: the copy of
+// the models adds Ledare's estimate of the stress to the one and multiplies
+// it into the other, scaled by an instance parameter of its own, which the
+// netlister writes on each extracted finger, refusing one without it
+// (ic/ledare/sim/stress.py, netlister.py). The copy fails to build where a
+// subcircuit, its model's instance or either expression isn't as stated
+// here, or a subcircuit has a continuation line, so that a change of the
+// PDK's models stops the build rather than simulating otherwise.
+message StressSubcircuits {
+  // The library and its section, as a corner names one, in the file that
+  // the corners' sections load it from, which the copy writes it into:
+  // every deck that loads one of the subcircuits loads it from there.
+  LibSection section = 1;
+  // The values of the model's instance's `delvto` and `mulu0` in each
+  // subcircuit, as the PDK writes them, without their quotes:
+  // "mis_vth*sw_stat_mismatch" and "1-mis_k*sw_stat_mismatch".
+  string delvto = 2;
+  string mulu0 = 3;
 }
 
 message MismatchCell {

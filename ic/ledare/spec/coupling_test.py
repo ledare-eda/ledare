@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
 from ic.ledare.layout import extracted
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
@@ -28,6 +29,7 @@ def _extracted(source: Block, capacitors: str) -> Block:
             netlists_match=True,
             properties_match=True,
         ),
+        pdk_lib.load("gf180mcuD"),
     )
 
 
@@ -81,11 +83,11 @@ class CouplingTest(unittest.TestCase):
             source,
             """
 C1 outd.n1 ibias.t0 2f
-C2 outd.n1.t2 ibias.n1 500a
+C2 outd.n1.t2 ibias.n1 0.5f
 C3 clk.n0 ibias 3f
 C4 ibias.n1 ibias.t0 100f
 C5 vss ibias 10p
-Xmos outd.n1 ibias vss vss nfet w=1u l=1u
+Xmos outd.n1 ibias vss vss nfet_03v3 w=1u l=1u
 """,
         )
         values = self.check(dut).coupling("ibias")
@@ -97,7 +99,13 @@ Xmos outd.n1 ibias vss vss nfet w=1u l=1u
         self.assertEqual(dut.aggressors, source.aggressors)
         self.assertEqual(dut.intents, source.intents)
         diagnostic = extracted.diagnostic(
-            dut, "without_clock", lambda s: s.replace("C3 clk.n0 ibias 3f", "")
+            dut,
+            "without_clock",
+            lambda s: replace(
+                s,
+                body=tuple(c for c in s.body if isinstance(c, str) or c.name != "C3"),
+            ),
+            self.pdk,
         )
         self.assertEqual(self.check(diagnostic).coupling("ibias")["clk"], 0)
 

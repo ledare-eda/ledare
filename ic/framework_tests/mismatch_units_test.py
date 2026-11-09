@@ -17,7 +17,7 @@ from ic.blocks.buffer import buffer_parameters
 from ic.blocks.buffer.buffer_layout import buffer_layout
 from ic.blocks.preamp import preamp_parameters
 from ic.blocks.preamp.preamp_layout import preamp_layout
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.layout import places
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
@@ -62,7 +62,14 @@ def _identities(layout: LayoutGenerator[P], p: P) -> tuple[set[str], set[str]]:
     }
     after = {
         mismatch.unit(f"DUT/{u.device}", u.index, parameter)
-        for u in places.units("", schematic.package, pdk, fingers)
+        for u in places.units(
+            external_spice.parse(
+                "none", ".subckt none\n.ends\n", external_spice.vocabulary(None)
+            ),
+            schematic.package,
+            pdk,
+            fingers,
+        )
         for parameter in parameters[u.cell]
     }
     return before, after

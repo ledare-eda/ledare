@@ -491,6 +491,7 @@ py_library(
     srcs = ["eda.py"],
     deps = [
         "//ic/ledare/circuit",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "@rules_python//python/runfiles",
@@ -502,6 +503,7 @@ py_library(
 py_library(
     name = "floating",
     srcs = ["floating.py"],
+    deps = ["//ic/ledare/circuit:external_spice"],
 )
 
 # Two wires with the PDK's fill squares between them, extracted as blocks
@@ -538,6 +540,7 @@ py_test(
     srcs = ["floating_test.py"],
     deps = [
         ":floating",
+        "//ic/ledare/circuit:external_spice",
         "@pypi//numpy",
     ],
 )
@@ -552,6 +555,7 @@ py_library(
         ":names",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/layout/fill:fill_cells",
         "//ic/ledare/pdk",
         "@pypi//gdstk",
@@ -565,6 +569,9 @@ py_test(
     deps = [
         ":extraction",
         ":names",
+        "//ic/ledare/circuit:external_spice",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "@pypi//gdstk",
     ],
 )
@@ -595,6 +602,7 @@ py_library(
     deps = [
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
     ],
 )
 
@@ -645,6 +653,7 @@ py_test(
     srcs = ["eda_test.py"],
     deps = [
         ":eda",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -659,6 +668,7 @@ py_test(
         ":names",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
@@ -668,14 +678,22 @@ py_test(
 py_library(
     name = "parasitics",
     srcs = ["parasitics.py"],
-    deps = [":names"],
+    deps = [
+        ":names",
+        "//ic/ledare/circuit:external_spice",
+    ],
 )
 
 py_test(
     name = "parasitics_test",
     size = "small",
     srcs = ["parasitics_test.py"],
-    deps = [":parasitics"],
+    deps = [
+        ":parasitics",
+        "//ic/ledare/circuit:external_spice",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+    ],
 )
 
 py_binary(
@@ -737,6 +755,7 @@ py_library(
         ":extracted_marks",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/schematic",
         "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
     ],
@@ -1018,6 +1037,7 @@ py_library(
         ":names",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
@@ -1104,6 +1124,7 @@ py_test(
         ":places",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
@@ -1416,6 +1437,7 @@ _EXTRACTION_RULE_SOURCES = {
             ":layout",
             ":names",
             "//ic/ledare/circuit",
+            "//ic/ledare/circuit:external_spice",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_model_sources",
             "//ic/ledare/pdk:" + pdk + "_verification",
@@ -1464,6 +1486,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
+            "//ic/ledare/circuit:external_spice",
             "//ic/ledare/layout",
             "//ic/ledare/layout/routing/pictures",
             "//ic/ledare/pdk",

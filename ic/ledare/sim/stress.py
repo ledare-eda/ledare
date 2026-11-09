@@ -1,9 +1,10 @@
 """Ledare's estimate of each MOSFET finger's stress from the length of its
 diffusion, for a PDK whose models leave it out: BSIM4's stress form, with
-another PDK's coefficients, as a shift of the finger's threshold, a source
-in series with its gate, and of its mobility, its instance multiplier, as
-ic/ledare/sim/gradient.py shifts a finger under a gradient, naming nothing
-inside the PDK's subcircuits.
+another PDK's coefficients, as a shift of the finger's threshold and a
+factor of its mobility, which Ledare's copy of the PDK's models writes into
+the subcircuits that wrap its MOSFET models (ic/ledare/pdk/stress_models.py),
+scaled by an instance parameter, `PARAMETER`, which the netlister writes on
+each extracted finger (ic/ledare/sim/netlister.py).
 
 An extracted netlist gives each finger its SA and SB, how far its active
 area runs from its gate's edge on each side (ic/ledare/layout/extraction.py),
@@ -15,34 +16,38 @@ OD_ref its value at the reference, SA = SB = SAREF (b4v5temp.c):
     u0 *= (1 + rho) / (1 + rho_ref),  rho = KU0 / (1 + WKU0 / W) * OD
 
 BSIM4 adds the first to a PMOS card's Vth0, which is negative, so that it
-lowers a PMOS finger's |Vth| as it raises an NMOS finger's. The estimate
-leaves out the saturation velocity's own factor (`KVSAT`), and the
-multiplier scales the finger's charges with its current, as a gradient's
-current factor does (see ic/ledare/docs/proposals/done/diffusion_stress.md).
+lowers a PMOS finger's |Vth| as it raises an NMOS finger's; ngspice adds an
+instance's `delvto` to the card's Vth0 alike, of either polarity, and
+multiplies its mobility by its `mulu0` (tools/ngspice/README.md, "Patches"),
+so the subcircuit adds the first to the `delvto` and multiplies the second
+into the `mulu0` that it gives its model, and its charges and noise follow
+from the device so moved. The estimate leaves out the saturation velocity's
+own factor (`KVSAT`) (see ic/ledare/docs/proposals/done/diffusion_stress.md).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 
-from ic.ledare.sim.gradient import Polarity
+from ic.ledare.circuit import external_spice
 
-# The SI prefixes that a SPICE number may end in, by their letters, longest
-# first.
-_PREFIXES = (
-    ("meg", 1e6),
-    ("t", 1e12),
-    ("g", 1e9),
-    ("k", 1e3),
-    ("m", 1e-3),
-    ("u", 1e-6),
-    ("n", 1e-9),
-    ("p", 1e-12),
-    ("f", 1e-15),
-    ("a", 1e-18),
-)
+# The instance parameter of each MOSFET subcircuit of Ledare's copy of a
+# PDK's models that the estimate is written into: the scale of its
+# coefficients, which the netlister writes on each extracted finger from the
+# block's choice, 1 the estimate's own, 0 a decline's, or the block's own
+# scale, and refuses an extracted finger without (netlister.py,
+# `_stress`); the grammar of a module's text refuses it, and every name that
+# begins with it, on a card (external_spice.NETLISTER). Its default, 0,
+# serves a schematic's instances alone, whose sa and sb are 0, where the
+# shift is none at any scale.
+PARAMETER = "ledare_stress"
+# The subcircuit's parameters that `lines` assigns, which its model's
+# `delvto` adds and its `mulu0` multiplies: the rise of a card's Vth0, in
+# volts, and the factor of the mobility.
+THRESHOLD = f"{PARAMETER}_dvth0"
+MOBILITY = f"{PARAMETER}_mulu0"
 
 
 @dataclass(frozen=True)
@@ -68,10 +73,10 @@ def shift(
     sb: float,
     scale: float = 1.0,
 ) -> tuple[float, float]:
-    """The rise of the |Vth| of a finger `w` wide and `l` long whose active
-    area runs `sa` and `sb` from its gate's edge, all in metres, in volts as
-    an NMOS card's Vth0 moves, and the factor of its mobility, with the
-    coefficients times `scale`."""
+    """The rise of the Vth0 of a finger `w` wide and `l` long whose active
+    area runs `sa` and `sb` from its gate's edge, all in metres, in volts,
+    which raises an NMOS finger's |Vth| and lowers a PMOS finger's, and the
+    factor of its mobility, with the coefficients times `scale`."""
     c = coefficients
     od = 1 / (sa + l / 2) + 1 / (sb + l / 2)
     reference = 2 / (c.reference + l / 2)
@@ -80,142 +85,53 @@ def shift(
     return vth, (1 + ku0 * od) / (1 + ku0 * reference)
 
 
-def _number(text: str) -> float:
-    """A SPICE number, with an SI prefix or none."""
-    lowered = text.lower()
-    for prefix, factor in _PREFIXES:
-        if lowered.endswith(prefix) and lowered[: -len(prefix)]:
-            try:
-                return float(lowered[: -len(prefix)]) * factor
-            except ValueError:
-                break
-    return float(text)
+def lines(coefficients: Coefficients, length_unit_m: float) -> list[str]:
+    """`shift` as the .param lines of a subcircuit whose parameters `w`,
+    `l`, `sa`, `sb` and `nf` are a finger's, in the netlists' unit of
+    length, `length_unit_m` metres, and `PARAMETER` the scale: `THRESHOLD`,
+    the rise of a card's Vth0, and `MOBILITY`, the mobility's factor; 0 and
+    1 where `sa` or `sb` isn't above 0 or `nf` isn't 1, as BSIM4 takes the
+    stress. Their other parameters' names begin with `PARAMETER` too."""
+    c, unit = coefficients, length_unit_m
+    on, od = f"{PARAMETER}_on", f"{PARAMETER}_od"
+    reference, ku0 = f"{PARAMETER}_odref", f"{PARAMETER}_ku0"
+    return [
+        f".param {on}='((sa>0)&&(sb>0)&&(nf==1))?{PARAMETER}:0'",
+        f".param {od}='1/(sa+l/2)+1/(sb+l/2)'",
+        f".param {reference}='2/({_written(c.reference / unit)}+l/2)'",
+        f".param {THRESHOLD}='{on}*{_written(c.kvth0 / unit)}"
+        f"/(1+{_written(c.wkvth0 / unit)}/w)*({od}-{reference})'",
+        f".param {ku0}='{on}*{_written(c.ku0 / unit)}/(1+{_written(c.wku0 / unit)}/w)'",
+        f".param {MOBILITY}='(1+{ku0}*{od})/(1+{ku0}*{reference})'",
+    ]
 
 
-@dataclass(frozen=True)
-class _Finger:
-    """A finger of an extracted netlist's line that an estimate shifts: its
-    words, its cell's polarity and coefficients, its lengths in metres and
-    its multiplier."""
-
-    words: list[str]
-    polarity: Polarity
-    coefficients: Coefficients
-    w: float
-    l: float
-    sa: float
-    sb: float
-    multiplier: float
-
-
-def _finger(
-    module: str,
-    line: str,
-    cells: Mapping[str, tuple[Polarity, Coefficients]],
-    length_unit_m: float,
-) -> _Finger | None:
-    """The finger of `line` that an estimate of `cells` shifts, or None: a
-    device of one of `cells`, on a line of its own, whose SA and SB are
-    above 0 and whose `nf` is 1, as BSIM4 takes the stress. Raises
-    ValueError for a device of one of `cells` without its lengths."""
-    words = line.split()
-    cell = next((w for w in reversed(words) if "=" not in w), "")
-    found = cells.get(cell) if len(words) >= 6 and words[0][0].upper() in "XM" else None
-    if found is None:
-        return None
-    params = {
-        key.lower(): value
-        for key, _, value in (w.partition("=") for w in words if "=" in w)
-    }
-    try:
-        w, l, sa, sb = (
-            _number(params[k]) * length_unit_m for k in ("w", "l", "sa", "sb")
-        )
-    except KeyError as missing:
-        raise ValueError(f"{module}: {words[0]} has no {missing}: {line}") from None
-    nf = round(_number(params.get("nf", "1")))
-    if sa <= 0 or sb <= 0 or nf != 1:
-        return None
-    multiplier = _number(params["m"]) if "m" in params else 1.0
-    return _Finger(words, *found, w, l, sa, sb, multiplier)
-
-
-def fingers(
-    module: str,
-    spice: str,
-    cells: Mapping[str, tuple[Polarity, Coefficients]],
-    length_unit_m: float,
-) -> int:
-    """How many fingers of extracted module `module`'s SPICE text an
-    estimate of `cells` shifts (`stressed`), or would, where a block
-    declines it."""
-    return sum(
-        _finger(module, line, cells, length_unit_m) is not None
-        for line in spice.splitlines()
-    )
-
-
-def stressed(
-    module: str,
-    spice: str,
-    cells: Mapping[str, tuple[Polarity, Coefficients]],
-    length_unit_m: float,
-    scale: float = 1.0,
-) -> str:
-    """The SPICE text of extracted module `module`, every finger a device
-    of its own on one line, with each finger of a cell of `cells` shifted
-    by the estimate (`shift`) of its polarity and coefficients, times
-    `scale`: a source in series with its gate, which lowers an NMOS finger's
-    gate by the rise of its |Vth| or raises a PMOS finger's by it, after its
-    line, and its instance multiplier times its mobility's factor. Its
-    lengths are in the netlists' unit, `length_unit_m` metres; a finger
-    without SA and SB above 0 is as it was, as BSIM4 leaves it. The names
-    of the sources and their nodes are of none that the text has, which
-    SPICE compares ignoring case, as the netlister's are."""
-    taken = {word.lower() for word in spice.split()}
-
-    def unused(name: str) -> str:
-        found, index = name, 1
-        while found.lower() in taken:
-            found, index = f"{name}{index}", index + 1
-        taken.add(found.lower())
-        return found
-
-    lines: list[str] = []
-    for line in spice.splitlines():
-        finger = _finger(module, line, cells, length_unit_m)
-        if finger is None:
-            lines.append(line)
+def fingers(spice: external_spice.Spice, cells: Collection[str]) -> int:
+    """How many fingers of `spice`, an extracted module's parsed text
+    (ic/ledare/circuit/external_spice.py), an estimate of `cells` shifts, or
+    would, where a block declines it: each X card of one of `cells` whose
+    SA and SB are above 0, as BSIM4 takes the stress of a card of one
+    finger, which the grammar's are. Raises ValueError for a device of one
+    of `cells` without its lengths."""
+    found = 0
+    for card in spice.cards:
+        if card.kind != "X" or card.cell not in cells:
             continue
-        words = finger.words
-        vth, mobility = shift(
-            finger.coefficients, finger.w, finger.l, finger.sa, finger.sb, scale
-        )
-        rise = vth if finger.polarity == "nmos" else -vth
-        d, g, s, b = words[1:5]
-        gate = unused(f"{words[0]}_stress_gate")
-        source = unused(f"V{words[0]}_stress")
-        kept = [w for w in words[5:] if not w.lower().startswith("m=")]
-        lines.append(
-            " ".join(
-                [
-                    words[0],
-                    d,
-                    gate,
-                    s,
-                    b,
-                    *kept,
-                    f"m={_written(finger.multiplier * mobility)}",
-                ]
-            )
-        )
-        sign = 1.0 if finger.polarity == "nmos" else -1.0
-        lines.append(f"{source} {g} {gate} DC {_written(sign * rise)}")
-    return "\n".join(lines) + ("\n" if spice.endswith("\n") else "")
+        params = card.parameters
+        try:
+            sa, sb = (external_spice.number(params[k]) for k in ("sa", "sb"))
+        except KeyError as missing:
+            raise ValueError(
+                f"{spice.subckt}: line {card.line}: {card.name} has no {missing}"
+            ) from None
+        if sa > 0 and sb > 0:
+            found += 1
+    return found
 
 
 def _written(value: float) -> str:
-    """A number as SPICE text, which round-trips exactly."""
+    """A number as SPICE text, which round-trips exactly, in parentheses,
+    so that a negative one takes its sign in any expression."""
     if not math.isfinite(value):
         raise ValueError(f"not a finite number: {value}")
-    return repr(float(value))
+    return f"({float(value)!r})"

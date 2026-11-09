@@ -66,11 +66,13 @@ named one wrongly would simulate the device without it.
 `instance_parameters_test` netlists a device of each of a PDK's classes and
 checks each parameter of its line against those that the cell's `.subckt` line,
 or the `.param` lines straight after it, declare; `m`, ngspice's multiplier of
-any instance, excepted, and the mismatch parameters, declared only in the copy
-of the models that deals them, checked by `mismatch_models`. *Rejected:*
-checking while netlisting (it would read the models on every netlist, and the
-parameters come from the descriptor and the netlister alone, which the test
-covers whole).
+any instance, excepted, the mismatch parameters, declared only in the copy of
+the models that deals them, checked by `mismatch_models`, and the scale of
+Ledare's estimate of the stress, `ledare_stress`, which only an extracted
+module's instances carry, declared only in Ledare's copies, whose every deck
+`stress_subcircuits_test` checks. *Rejected:* checking while netlisting (it
+would read the models on every netlist, and the parameters come from the
+descriptor and the netlister alone, which the test covers whole).
 
 **Netlists give MOSFETs their layout's source and drain geometry.** Without
 `ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which made
@@ -112,31 +114,245 @@ cell's fingers' lengths before layout, as a gradient's places are (each device
 would be written a finger at a time, and the schematic's results would be the
 layout's without its wiring, a third circuit that no requirement judges).
 
-**Ledare's estimate of a PDK's diffusion's stress shifts each extracted finger
-of a cell that it names by a source in series with its gate and by its instance
-multiplier, after layout alone, as a gradient shifts a finger.** GF's cards
-ignore `delvto` (ic/ledare/pdk/conformance_test.py), so `stressed`
-(ic/ledare/sim/stress.py) rewrites the extracted module's text, naming nothing
-inside the PDK's subcircuits: each finger of a cell of the estimate's classes
-whose `sa` and `sb` are above 0 and whose `nf` is 1, as BSIM4 takes the stress,
-gets a source in series with its gate, which lowers an NMOS finger's gate or
-raises a PMOS finger's by the rise of its |Vth|, and its multiplier times its
-mobility's factor, in BSIM4's form (pdks_and_tools.md, "gf180mcuD's diffusion's
-stress is Ledare's rough estimate, ..."), as gradient.py shifts a finger under a
-gradient. It leaves out KVSAT's own factor on the saturation velocity, which
-neither a source nor a multiplier gives, and the multiplier scales the finger's
-charges with its current, as a gradient's current factor does. The spec checks
-and the sweeps apply it to the extracted netlist after they read its fingers'
-places (`with_places`, then `with_stress`, ic/ledare/spec/runner.py), as each
-source's node is a net that no drawn finger has. A schematic's netlist gets
+**Ledare's estimate of a PDK's diffusion's stress is written into the PDK's
+MOSFET subcircuits in Ledare's copies of its models, and each extracted finger
+takes it at the scale that the netlister writes on its instance from the block's
+choice, after layout alone.** The descriptor names the section that wraps each
+MOSFET model in the subcircuit that the netlists call
+(`Simulation.stress_subcircuits`), GF's `fets_mm`, which every MOSFET corner's
+section and `statistical` load, whose model's instance shifts its threshold by
+`delvto` and its mobility by `mulu0` for its mismatch. Both copies of the
+models, the one that Monte Carlo samples simulate with too, add the estimate's
+rise of Vth0 to that `delvto` and multiply its mobility's factor into that
+`mulu0`, in BSIM4's form (pdks_and_tools.md, "gf180mcuD's diffusion's stress is
+Ledare's rough estimate, ..."), as expressions of the subcircuit's `w`, `l`,
+`sa`, `sb` and `nf` and of `ledare_stress`, the scale of the coefficients, with
+no shift where `sa` or `sb` is 0 or `nf` isn't 1, as BSIM4 takes the stress
+(ic/ledare/sim/stress.py, ic/ledare/pdk/stress_models.py); its default, 0,
+serves a schematic's instances alone, whose `sa` and `sb` are 0. ngspice adds
+`delvto` to a card's Vth0 of either polarity as BSIM4 adds its stress's, and
+multiplies `mulu0` into the mobility alone (tools/ngspice/README.md, "Patches"),
+so a finger's charges and noise are those of the device so moved; the estimate
+leaves out KVSAT's own factor on the saturation velocity, as neither gives it.
+The copy matches the PDK's cards strictly, as ngspice reads them (the entry
+"Ledare reads the PDKs' model text with one reader, ..."), and fails the build
+on any difference, a section, a subcircuit or its model's instance not found or
+found twice, a parameter that the expressions read not passed on as it is,
+`delvto` or `mulu0` not as the descriptor states them, or a `.subckt` card or a
+model's instance continued, across comment lines of any form and blank lines, or
+with an end-of-line comment, so that a change of the PDK's models stops the
+build rather than simulating the estimate otherwise. The descriptor names the
+section in the file that the corners' sections load it from, so that each deck
+loads the edited subcircuits, which a test holds of every deck that the
+descriptor makes in either copy (ic/ledare/pdk/stress_subcircuits_test.py). The
+copies read the estimate's coefficients alone
+(`<pdk>_<name>_coefficients.binpb`), so an edit of its words reruns no
+simulation, and an edit of a coefficient reruns every simulation of the PDK,
+those before layout too, whose results it leaves as they were. The netlister
+writes `ledare_stress=<scale>` on each instance of a cell of the PDK's MOSFET
+classes in an extracted module whose block has a scale (`Block.stress_scale`),
+which the spec checks and the sweeps give the extracted block from the record of
+the block's choice that its report keeps, 1 the estimate's own, 0 a decline's,
+or the block's own scale (`with_stress` and `chosen_stress`,
+ic/ledare/spec/runner.py), from which its Spec line says it, so that the two
+can't disagree; a tool that simulates a checked netlist again, as a block's
+characterisation, takes the choice that the check's or the sweep's report
+records (`with_recorded_stress`), and `extracted.diagnostic` keeps it. On a PDK
+whose subcircuits take the scale, the netlister refuses, naming the module and
+the line, an extracted MOSFET's instance without one, as the subcircuits would
+take 0 for it, the PDK's models without the estimate, whatever the block chose,
+and a module whose subcircuit is named as a class's cell (`_stress`,
+ic/ledare/sim/netlister.py); the grammar that it parses a module's text by
+refuses an M device of a class's models, which would bypass the subcircuit, a
+scale on a card, which only the netlister writes, and any parameter that would
+override what the subcircuit computes of the estimate (`ledare_stress_on`), as
+it refuses every parameter but a cell's own (the entry "Ledare writes the
+external SPICE that ngspice reads, ..."). Where it writes each session's
+netlist, it records the scale on each of the modules' MOSFETs' instances, which
+the plan carries for every stage of an invocation, which an adaptive
+measurement's later stages don't replace (`PreparedInvocation.stressed`), and
+the report keeps (`ChosenStress.scales`, `record_netlisted_stress`), and each
+block's spec test after layout holds it to the choice
+(`reading.estimate_problems`), so that the report says what the sessions
+simulated, at every stage, not what a reconstruction of them would. The scale is
+no part of the circuit, but a plan's identity takes the scales that a spec's
+block and its benches' blocks carry, so that a plan prepared at one scale is
+refused at another (ic/ledare/spec/preparation.py). A schematic's netlist gets
 none, as it gets no sa or sb (above). The symmetry check simulates the
 schematic's operating point on both PDKs
 (ic/ledare/signoff/symmetry/operating_point.py), so it takes neither PDK's
-stress. *Rejected:* `delvto` (GF's cards ignore it); the coefficients in
-Ledare's copy of the models (pdks_and_tools.md, the same entry); the stress
-before layout from the drawn cell's fingers, where a gradient's places are found
-(each device would be written a finger at a time, a third circuit that no
-requirement judges, as above).
+stress. *Rejected:* the extracted module's text rewritten, each finger's gate
+through a source in series and its instance multiplier times the mobility's
+factor, as a gradient shifts a finger (the multiplier scaled the finger's
+charges and noise with its current, and each source added a node); the cards'
+own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on the
+subcircuit's instance (GF's subcircuits declare none, so ngspice ignores it,
+ic/ledare/pdk/conformance_test.py); a default scale for an extracted instance
+that no choice reaches, 1 or 0 (it would take an estimate that its block
+declines, or simulate GF's models without the estimate, whatever the block
+chose, without a word); the report's record of the scale from the extracted
+block and the benches' attributes (a bench that rebuilt the block from its
+package would lose its scale, where the record still passed); the stress before
+layout from the drawn cell's fingers, where a gradient's places are found (each
+device would be written a finger at a time, a third circuit that no requirement
+judges, as above).
+
+**Ledare writes the external SPICE that ngspice reads, from a strict grammar
+whose vocabulary is its producers', rather than passing a module's text
+through.** A module of SPICE text (`ExternalSpice`), an extracted layout's from
+Magic's ext2spice, as the extraction names its nets and gives its transistors
+their diffusion, or a tool's copy of one, is parsed by
+ic/ledare/circuit/external_spice.py, which refuses anything else, naming the
+module and the line. Its form: comment lines, which begin with `*`; one
+`.subckt` with its pins, continued only by `+` lines right after it, and its
+`.ends`; and R, C, X and D cards of words separated by one blank, with an end
+comment, ` ;` and anything after it. Its vocabulary is an allowlist of what the
+producers write, by card, by parameter and by value:
+
+- An R or a C card has two nodes and a value, and no parameter: ngspice takes a
+  capacitor's `m=` and a resistor's `m=`, `r=` and `scale=` as changing it.
+- An X card's cell is one of the descriptor's classes' cells, and its parameters
+  are that cell's alone, which the descriptor states where it states the class
+  (`vocabulary`): a MOSFET's, `Simulation.mosfet_parameters` (w, l, ad, as, pd,
+  ps, nrd, nrs, sa and sb, both PDKs'); a resistor's and a capacitor's, its
+  `SpiceGeometry`'s width and length, a capacitor's extracted cell's too; a
+  diode's of a subcircuit, its `DiodeSpice`'s area and perimeter. A D card's
+  model is a diode's of a model, GF180MCU's, with its area and its perimeter
+  (`area`, `pj`). No parameter's name begins with `ledare_stress`, which only
+  the netlister writes. ngspice takes an instance's parameter in place of any of
+  the subcircuit's own of its name, as it moves every `.param` of a subcircuit's
+  body onto its `.subckt` card (inpcom.c, `inp_add_params_to_subckt`), so that
+  `ledare_stress_on=0` turned the estimate of the stress off;
+  ic/ledare/pdk/vocabulary_test.py holds each allowed parameter to its cell's
+  interface in both of Ledare's copies of the models, never one that its body
+  computes.
+- A node or a pin is names of letters, digits and `_`, the first beginning with
+  a letter or `_`, joined by `.`; in Magic's own text, before the extraction
+  names its nets, a name that Magic made up ends in `#`. It isn't `gnd` or `0`,
+  nor `temper`, in any case, on which ngspice 47 crashes, nor a node whose first
+  name is an X card's, in any case, which ngspice would join to the node of that
+  name inside the instance (`x0.11` to node 11 of a GF180MCU poly resistor).
+- The subcircuit's name is letters, digits and `_`, beginning with a letter, and
+  not `temper`, `gnd` or `0`, in any case (`reserved_subcircuit`): ngspice
+  crashes on `temper` in an X card, and reads `gnd` as `0` in an X card but not
+  in the `.subckt` card, so that the instance finds no subcircuit. A probe of
+  every identifier that ngspice 47's parsers give a meaning to, 197 names in
+  either case, as a module of SPICE text's and a netlist module's subcircuit,
+  found these alone to crash or fail; `0` simulates as written, and is refused
+  as the ground's name.
+- A value is a number of at most 21 digits, with a `.` between two of them or
+  none, an exponent of `e`, a sign and one or two digits or none, and a scale's
+  suffix of its card's: none on an R card, whose value ngspice reads otherwise
+  (`4k7`, no `f` or `a`), `f` or `p` on a C card, `u` or `p` on a parameter; in
+  lower case. An R card's is at least 1 mΩ, Magic's least as the extraction sets
+  it, as ngspice raises a resistance below 1e-12 Ω to it.
+
+The netlister refuses alike every subcircuit that it writes of those names, a
+netlist module's or a module of SPICE text's, naming the module
+(`_check_subckt`), and, naming the module and the net, in each module that it
+writes from a netlist, a schematic's or a bench's (`_check_nets`): a net named
+`temper`, in any case, and a net of a `.` whose name before it is, in any case,
+that of a subcircuit's instance that the module writes, a module's (`Xdut`) or a
+device's (`XR1`), as a bench's `xdut.n` joins the node `n` inside the instance,
+and a module's `XR1.11` node 11 of GF180MCU's poly resistor. A probe of the
+written forms found that those, and only those, join or crash, but for a name
+under an instance that the instance has no node of yet, which is the same form.
+
+The extraction parses Magic's text by the grammar before anything reads it;
+every reader of an extracted netlist reads the parsed cards (the extraction's
+own steps, `floating.eliminate`, `names`, `places`, `parasitics`, the symmetry
+check, `Spec.coupling`, `extracted.block` and `diagnostic`, `stress.fingers`,
+the simulator's nodes and diodes, and the tools that derive a copy), and reads
+Ledare's marks from its comment lines; and the netlister writes the cards that
+it parsed, one per line, the `.subckt` card on one, with its rewrites done on
+them (the scale of the estimate of the stress, a gradient's shift, a Monte Carlo
+sample's units), never a comment or the text as it is. ngspice reads a number
+two ways: an R or a C card's value and a D card's parameter as the integer of
+its digits times pow(10, n) (inpeval.c, `INPevaluate`), and an X card's
+parameter as Python's float of its digits and its exponent times its suffix's
+scale (numparam's `fetchnumber`), which a device of the subcircuit takes through
+16 digits. Ledare's readers read every number the second way
+(`external_spice.number`), which is ngspice's reading of a parameter to the bit.
+The two readings differ in the last bits of a double, for about half of the
+producers' values, by at most 4.3e-16 relative over the 10,193 distinct values
+of the 59 extracted netlists and 6.5e-16 over a million spellings within the
+grammar's bounds, so no one reading is ngspice's in every position. Nothing that
+the guard or the stress decides rests on those bits: the grammar takes or
+refuses a text by its spelling, but for an R card's least value, 1 mΩ, nine
+orders of magnitude above the 1e-12 Ω to which ngspice raises a resistance; the
+netlister writes the scale of the estimate as Python's `repr`, which ngspice
+reads back as a parameter to the bit; and `stress.fingers` counts a finger by
+its sa and sb above 0, which both readings give alike, while ngspice computes
+the finger's shift from them itself.
+ic/ledare/sim/external_spice_ngspice_test.py holds what the netlister writes to
+ngspice, for every character of a name and a node, for numbers of each form in
+each position and at the grammar's bounds (each reading to the bit, a card's
+value within 2e-15 of Ledare's, and past the bounds, where ngspice's readings
+part: `0e309` is a NaN in a C card's value and 0 in a parameter), for each cell
+and parameter of both PDKs' vocabularies, and for the refusals of what ngspice
+would read otherwise than Ledare's readers, as it would read it: a parameter
+that overrides one that the subcircuit computes, a node joined to one inside an
+instance, an R or a C card's `m=`, `r=` or `scale=`, `temper`, and an exponent
+of three digits. It covers those, not every text that the grammar accepts or
+refuses; ic/ledare/circuit/external_spice_test.py holds each refusal, and
+ic/ledare/sim/netlister_test.py the netlister's. *Why:* imitating ngspice's
+reader kept leaving holes, as each review found another place where ngspice
+gives a meaning to text that the reader took as inert (continuations across
+comment lines, blanks around `=`, an include folded into a card that ngspice
+drops, a NUL, a comment that ngspice runs as a command, a title that makes the
+deck a script); a grammar that accepted more than its producers write left the
+same class open, as ngspice gave the rest a meaning that Ledare's readers didn't
+(an overridden `.param`, a joined node, a resistor's `r=`, `temper`, an exponent
+past a double's range); refusing is simpler than modelling, and the producers'
+output is small in form. *Rejected:* imitating ngspice's reader for a module's
+text; running ngspice's own reader on it, which works but needs C code and
+accepts more than the producers write; a vocabulary of every parameter that a
+cell declares (ngspice's meaning of each, as `nf` and `m`, would need modelling
+in every reader); Ledare's readers reading a value as ngspice reads a card's (a
+reading would then depend on the card's kind, for differences in the last bits
+that no check can see, and the extracted netlists' sums of capacitance would
+change in them).
+
+**Ledare reads the PDKs' model text with one reader, which follows ngspice's own
+reading and refuses what it can't read as ngspice would.** ngspice reads a text
+by its own rules (src/frontend/inpcom.c): a line that begins with ";" is a card
+until its continuation lines are joined to it, and then a comment, with them; a
+line that begins with "//" is a comment, which a continuation line after it
+crosses; a line that ends with two backslashes is continued by the next, even a
+comment line; spaces around a parameter's "=" are nothing; a parameter given
+twice takes its last value. ic/ledare/sim/spice_cards.py ports those rules, and
+the copies of the models' sections, their edits of the stress and of the
+mismatch, and the model bins' extraction read their cards there. Where it can't
+read a card unambiguously, a parameter given twice, a positional word after a
+parameter, parentheses, a comma, `params:` or a double quote on an element, a
+";" right after a quoted string, it refuses the card where its caller needs to
+know what ngspice simulates (`element`), rather than guessing; and the text,
+where ngspice would read past it or by other rules: a line that begins with "@",
+a `.control` section, a continuation of nothing, a last line that two
+backslashes continue, a carriage return within a line, every other ASCII control
+character but a tab, a line whose second character is "#", which ngspice runs as
+a command where its first is "*" or one that ngspice turns into "*" (inp.c,
+`inp_spsource`), and a `.title` or a `*ng_script` line, by which ngspice can
+read a deck as commands. ngspice expands an include (`.inc...`) or a library's
+section (`.lib...`) as it reads the line, before it joins continuations or drops
+comments (inpcom.c, `inp_read` and `expand_section_references`): where its
+caller must know every card, the section of the models that the copy edits and
+the definitions that the mismatch's copy deals, the reader refuses each such
+line; where it follows the includes, the copies and the model bins' extraction,
+of every model file, a library or not, it refuses one that isn't `.include`,
+`.inc` or `.lib`, or that a continuation or two backslashes join to another
+card, so that what they follow is what ngspice expands. A test holds its reading
+to ngspice's own, of generated forms of the edited subcircuit's cards and of a
+library section's includes (ic/ledare/pdk/spice_cards_ngspice_test.py).
+*Rejected:* each caller's own scanning of lines, which two reviews found to read
+a "//", `.title` or `.end` line as a card that ends the search for
+continuations, so that `+ delvto=...` after one reached ngspice past the copy's
+matching; a check of includes among the cards, which missed an include that two
+backslashes fold into a card that ngspice drops; refusing only a NUL, of the
+control characters (the whitelist is the one that needs no reading of each of
+ngspice's steps); a reader that takes what ngspice would take where it can read
+it, as the last of a parameter given twice (a card that relies on it is a
+mistake to report, not to simulate).
 
 ## The simulator
 

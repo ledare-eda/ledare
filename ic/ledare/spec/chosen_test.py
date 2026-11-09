@@ -98,7 +98,9 @@ def _stressed(
 ) -> spec_report_pb2.SpecReport:
     """A report after layout on gf180mcuD whose `fingers` extracted fingers
     take Ledare's estimate of a finger's stress, as `runner.record_stressed`
-    records it, declined or scaled."""
+    records it, declined or scaled, with what three sessions simulated of
+    it, as `runner.record_netlisted_stress` records it: each of its MOSFET
+    instances at the scale that the choice gives."""
     report = spec_report_pb2.SpecReport(
         pdk="gf180mcuD", netlist=spec_report_pb2.SpecReport.EXTRACTED
     )
@@ -113,6 +115,10 @@ def _stressed(
         fingers=fingers,
         declined=declined,
         own_scale=own_scale,
+        sessions=3,
+        instances=3 * fingers,
+        scaled=3 * fingers,
+        scales=[0.0 if declined else own_scale or 1.0],
     )
     return report
 
@@ -195,6 +201,33 @@ class StressedTest(unittest.TestCase):
             ],
         )
         self.assertEqual(len(reading.estimate_problems(_stressed(0, own_scale=1))), 2)
+
+    def test_refuses_sessions_without_the_scale_that_the_choice_gives(
+        self,
+    ) -> None:
+        """A session that simulates an extracted MOSFET at another scale
+        than the block's choice gives, or without a scale, as the netlister
+        wrote them, is refused."""
+        declined = _stressed(6, declined=True)
+        declined.stressed[0].scales[:] = [0.0, 1.0]
+        unscaled = _stressed(6)
+        unscaled.stressed[0].scaled = 15
+        self.assertEqual(
+            reading.estimate_problems(declined),
+            [
+                "the check's sessions on gf180mcuD simulate extracted MOSFETs at "
+                "estimated_diffusion_stress's scale 1, where the block's choice "
+                "gives 0"
+            ],
+        )
+        self.assertEqual(
+            reading.estimate_problems(unscaled),
+            [
+                "3 of the extracted MOSFET instances that the check's 3 sessions on "
+                "gf180mcuD simulate carry no scale of estimated_diffusion_stress, "
+                "which the PDK's subcircuits take as 0"
+            ],
+        )
 
 
 if __name__ == "__main__":

@@ -67,5 +67,5 @@ def extract_verified(
     report, path = map_conditions(lambda task: task(), tasks)
     assert isinstance(report, lvs_report_pb2.LvsReport)
     assert isinstance(path, Path)
-    block = extracted.block(schematic, path.read_text(), report)
+    block = extracted.block(schematic, path.read_text(), report, pdk)
     return PostLayout(block=block, lvs=report, netlist=path)
