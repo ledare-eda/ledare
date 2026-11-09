@@ -1,0 +1,139 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+# The poly checks' report, in a file of its own, which only the checks'
+# programs and the readers of reports load.
+proto_library(
+    name = "poly_currents_report_proto",
+    srcs = ["poly_currents_report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
+)
+
+py_proto_library(
+    name = "poly_currents_report_py_pb2",
+    deps = [":poly_currents_report_proto"],
+)
+
+# Each net's runs of poly that carry a DC current against the PDK's figure,
+# at the DC states that the electromigration check's pool simulates, poly
+# meshed in each net's network by that check's code: the current per um of
+# a run's width, and the guideline beside it, the width of a run that
+# carries a DC current. A library of its own, as the resistor current check
+# is.
+py_library(
+    name = "poly_currents",
+    srcs = ["poly_currents.py"],
+    deps = [
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:figures",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:holding",
+        "//ic/ledare/signoff:pool_measuring",
+        "//ic/ledare/signoff/electromigration:at",
+        "//ic/ledare/signoff/electromigration:poly",
+        "//ic/ledare/signoff/electromigration:simulation",
+        "//ic/ledare/sim:tolerances",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The poly current check's command line, the main module of blocks'
+# `<block>_<pdk>_poly_currents_report` actions (see `_layout_checks` in
+# ic/ledare/ledare.bzl).
+py_library(
+    name = "poly_currents_main",
+    srcs = ["poly_currents_main.py"],
+    deps = [
+        ":poly_currents",
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:poly_currents_estimates_listed",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/signoff:pool",
+        "//ic/ledare/signoff/electromigration:simulation",
+    ],
+)
+
+# The poly checks' tests' verdict on their reports, apart from the actions'
+# programs; the tests' command line is ic/ledare/signoff/reading.py's.
+py_library(
+    name = "poly_currents_reading",
+    srcs = ["poly_currents_reading.py"],
+    deps = [
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/signoff:holding",
+        "//ic/ledare/signoff:pool_reading",
+        "//ic/ledare/sim:tolerances",
+    ],
+)
+
+# The checks' parts against gf180mcuD's figures, on a resistor with
+# currents made up for it, and the actions' programs on the inverter of
+# Ledare's electromigration tests, simulated in process. Small: a few
+# seconds.
+py_test(
+    name = "poly_currents_test",
+    size = "small",
+    srcs = ["poly_currents_test.py"],
+    deps = [
+        ":poly_currents",
+        ":poly_currents_main",
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_estimated_narrow_poly",
+        "//ic/ledare/pdk:gf180mcuD_estimated_narrow_poly_drop",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_estimated_narrow_poly",
+        "//ic/ledare/pdk:sky130A_estimated_narrow_poly_drop",
+        "//ic/ledare/pdk:sky130A_estimated_poly_currents",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/signoff:narrow_poly_main",
+        "//ic/ledare/signoff/electromigration:at",
+        "//ic/ledare/signoff/electromigration:poly",
+        "//ic/ledare/signoff/electromigration:simulation",
+        "//ic/ledare/signoff/electromigration:testing",
+        "//ic/ledare/signoff/electromigration:testing_py_pb2",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The poly tests' verdict on reports made up for them.
+py_test(
+    name = "poly_currents_reading_test",
+    size = "small",
+    srcs = ["poly_currents_reading_test.py"],
+    deps = [
+        ":poly_currents_reading",
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
+    ],
+)

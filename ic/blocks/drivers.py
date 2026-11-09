@@ -20,7 +20,7 @@ inverter's README measures one to six ("Electromigration").
 The chain is a module of its own, which a bench places once, so that a
 testbench of a block driven by copies of itself places the block's module
 once, as the electromigration and voltage checks require
-(ic/ledare/layout/operating_point.py)."""
+(ic/ledare/signoff/symmetry/operating_point.py)."""
 
 from __future__ import annotations
 

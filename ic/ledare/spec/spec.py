@@ -426,7 +426,7 @@ def operating_point(
     symmetry test simulates the typical state at the nominal condition,
     with the block's schematic as `dut`, for each device's current, at
     which it compares the drops in the wiring of the block's matched groups
-    (see ic/ledare/layout/mirror.py); the electromigration test simulates
+    (see ic/ledare/signoff/symmetry/mirror.py); the electromigration test simulates
     every state at its use's conditions, and the voltage test reads each
     device's terminals' voltages from the same simulations; the children
     test checks the blocks that every state's testbench places. A spec

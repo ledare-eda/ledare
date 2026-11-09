@@ -1,7 +1,8 @@
 """The extraction of a layout that passes LVS, for post-layout simulation,
-which a sweep and tests run (`extract_verified`): LVS (lvs_check.py) and the
+which a sweep and tests run (`extract_verified`): LVS
+(signoff/lvs/lvs_check.py) and the
 extraction with parasitics (extraction.py), which the build runs as actions
-of their own (lvs.py and extract.py).
+of their own (signoff/lvs/lvs.py and extract.py).
 """
 
 from __future__ import annotations
@@ -11,10 +12,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ic.ledare.layout import dummies as dummies_lib
-from ic.ledare.layout import extracted, extraction, lvs_check, lvs_report_pb2
+from ic.ledare.layout import extracted, extraction
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.signoff.lvs import lvs_check, lvs_report_pb2
 
 
 @dataclass(frozen=True)

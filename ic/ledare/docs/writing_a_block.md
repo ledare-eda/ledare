@@ -1111,7 +1111,7 @@ corner, the worst of them, to the PDK's limits there: per µm
 of a wire's drawn width, the current through each cross-section of its
 metal over its length, and per cut of a via or contact, with the current
 leaving at each pin alone, at either end or its middle, and at every pin
-joined (ic/ledare/layout/electromigration). An activity's current is
+joined (ic/ledare/signoff/electromigration). An activity's current is
 held by its average to the steady limit, and as the PDK's source holds a
 current that reverses: on gf180mcuD, by its average in the direction
 with the higher peak to the bidirectional limit; on sky130A, which gives
@@ -1148,8 +1148,9 @@ that the use states against every class of the block's devices, as no DC
 node of a block that its bench drives from its supplies leaves them;
 then each device's terminals at each DC state that the spec declares, at
 every condition of the electromigration test's simulations, which it
-reads, simulating nothing of its own (ic/ledare/layout/signoff/
-voltages.py). Each figure holds a magnitude: the gate to the source, the
+reads, simulating nothing of its own (ic/ledare/signoff/
+voltages/voltages.py). Each figure holds a magnitude: the gate to the
+source, the
 drain and the body, the drain to the source, each body junction's
 forward and reverse bias, and a resistor's or a capacitor's across it;
 one that the PDK doesn't give is held to Ledare's estimate of it, where
@@ -1600,10 +1601,12 @@ groups in `unchecked`:
 A group is named by its members joined by `/`, in any order, and a group
 of a block placed in this one by its instance's path, `X1:M1/M2: same
 metal`; the matching test reads the rules of `RULES` in
-`ic/ledare/layout/matching_rules.py`, under `matching`, and the symmetry
+`ic/ledare/signoff/matching/matching_rules.py`, under `matching`, and the
+symmetry
 test the coupling, `M1/M2: same coupling`, under `symmetry`, and the
 drops, by group, `M1/M2`, under `drops`, of the block's own groups
-(`RULES` in `ic/ledare/layout/mirror.py`); every entry needs a reason.
+(`RULES` in `ic/ledare/signoff/symmetry/mirror.py`); every entry needs a
+reason.
 Each test then passes if the items that it reads that fall short are
 exactly those listed, and names any other one that does, and any listed
 one that doesn't, by its item as `known_violations` takes it, so copy it
@@ -2150,7 +2153,7 @@ resistors' currents, the high-voltage wells, and the spec before and after
 layout), as the qualification table's does, with what the block's
 BUILD.bazel lists, `known_violations`, `guideline_declines` and
 `unchecked`, and the PDK's answers
-to what sign-off checks (ic/ledare/layout/signoff/table.py). Each line's
+to what sign-off checks (ic/ledare/signoff/table.py). Each line's
 words are the reports' and the PDK's, and the block's only where they say
 what it accepts and why, or why a check has nothing to read in it
 ("Unchecked, as its BUILD.bazel lists: ..."):

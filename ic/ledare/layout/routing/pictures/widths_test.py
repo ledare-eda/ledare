@@ -45,7 +45,7 @@ from ic.ledare.layout.routing.pictures.width_cases import (
     Case,
     switch,
 )
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 

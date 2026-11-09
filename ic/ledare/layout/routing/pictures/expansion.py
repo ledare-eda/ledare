@@ -576,7 +576,7 @@ def draw(
     given = layout.native_rows
     layout.state(*(verdict.statement for verdict in expansion.techniques))
     # A picture that is its own image top to bottom as a whole gets the
-    # block's fill so too (ic/ledare/layout/fill.py).
+    # block's fill so too (ic/ledare/layout/fill/fill.py).
     if any(
         declared.transform == "mirror_y"
         and declared.within is None

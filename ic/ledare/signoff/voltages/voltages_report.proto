@@ -1,0 +1,249 @@
+// The voltage check's report of a block's layout on a PDK
+// (ic/ledare/signoff/voltages/voltages.py): the voltages across each device's
+// terminals against the PDK's figures. In a file of its own, as each check's
+// readers load only theirs (decisions/verification.md, "A report is in a
+// file that only its readers load").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/pdk/estimated_figure.proto";
+import "ic/ledare/pdk/pdk.proto";
+
+// What the check measured, at the use's supplies: the use's highest supply
+// against each class of the block's devices (`supplies`, part 1 of
+// proposals/done/signoff.md's "Safe operating voltages"), and each device's
+// terminals at each DC state that the block's spec declares (`terminals`, part
+// 2) and over the period of each activity that it declares (`transients`, part
+// 3), as the electromigration check's pool simulates them.
+message VoltagesReport {
+  reserved 14;
+  reserved "activities_unchecked";
+
+  // The block's top module, and the process.
+  string cell = 1;
+  string pdk = 2;
+  // What the block's spec declares that the check reads, by the
+  // electromigration check's words ("the DC state typical_input", "the
+  // activity cycling"), and why it declares none of either, as the spec
+  // says, by which the test holds the target's opt-out
+  // (ElectromigrationReport's alike).
+  repeated string declared = 3;
+  string no_operating_point = 4;
+  string no_activity = 5;
+  // Why the check has nothing to read: of a block with a device, a block
+  // without a spec or a spec that declares no DC state and no activity; a
+  // PDK that answers the hazard unchecked; and, as its test marks it, the
+  // target's opt-out. A block without a device has nothing at risk, and
+  // measures nothing (`device_count` 0).
+  string unchecked = 6;
+  // What kept the check from measuring: a use that states no lifetime, a
+  // descriptor without a class's figures, the electromigration check's pool
+  // simulating nothing (a PDK without its limits, a use that they don't
+  // cover). It fails the test.
+  string error = 7;
+  // The figures' kind and source, as the descriptor answers the hazard.
+  VoltageFigures.Kind kind = 8;
+  string source = 9;
+  // The conditions at which the pool simulates the DC states and the
+  // activities, for people ("tt, ff, ss, fs and sf, passives tt, ll, hh, hl
+  // and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V").
+  string conditions = 10;
+  // The use's highest supply, in volts, which bounds every DC terminal
+  // voltage of a block that its bench drives from the supplies.
+  double supply_v = 11;
+  // The DC states and the activities read, by their methods' names, in the
+  // spec's order.
+  repeated string states = 12;
+  repeated string activities = 13;
+  // How many of the PDK's devices the block has, at every level of its
+  // hierarchy, MOSFETs, resistors, capacitors and diodes, whatever else the
+  // report holds.
+  int32 device_count = 23;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 24;
+  // The use's highest supply against each class of the block's devices,
+  // in the descriptor's order of classes.
+  repeated VoltageFinding supplies = 15;
+  // Each device's worst of each quantity at the DC states, each device
+  // named by the path of its instances ("X1:M3"), in the order of the
+  // block's flat netlist, then of `QUANTITIES`.
+  repeated VoltageFinding terminals = 16;
+  // Each device's worst of each quantity over the activities' periods, at
+  // every time, alike, against the figures that hold it at DC.
+  repeated VoltageFinding transients = 17;
+  // The figures that the check held devices to where the PDK gives none,
+  // each one of Ledare's estimates, by class and polarity ("core: pmos")
+  // and figure ("gate_body"), with how many of `terminals` and
+  // `transients` it held: so that the report says whose each figure is,
+  // `source` the PDK's, and the test holds what the block declines or
+  // overrides of them. The use's highest supply is held to the PDK's
+  // figures alone (`supplies`), as the cap of a test's supplies is.
+  repeated EstimatedFigure estimated = 18;
+  // Of each figure of `estimated` that holds a body junction's forward
+  // bias, how many of the block's diodes have that junction
+  // (`DiodeClass.junction_class`), which the diode bias check holds to the
+  // same figure (signoff/diode_bias/diode_bias.py): so that the test
+  // refuses a decline or an
+  // override of the estimate by what either check holds, not by the
+  // MOSFETs alone.
+  repeated JunctionDiodes junction_diodes = 19;
+  // The junctions that the block's modules state their circuits may
+  // forward-bias (`ForwardBiased`), a placed block's by its instance's
+  // path, on a PDK that marks such a diffusion (`latchup_marked`), which
+  // the test holds the findings to once it holds them to the target's own
+  // figures (voltages_reading.py's `held_statements`).
+  repeated ForwardBiasStatement forward_biased = 20;
+  // Of `forward_biased`, those that no condition puts past their figure as
+  // the test holds them: each a statement for which the simulations give no
+  // evidence, which the test holds as a shortfall that the target may list
+  // with what its bench lacks. The test fills it in.
+  repeated ForwardBiasStatement stale_forward_bias = 21;
+  // Whether the PDK marks a diffusion that its circuit may forward-bias
+  // (`LayoutRules.latchup_mark`, GF180MCU's Latchup_MK): then a junction past
+  // its forward-bias figure must be stated (14.3), which no entry of
+  // known_violations waives.
+  bool latchup_marked = 22;
+}
+
+// The diodes whose junction a figure of an estimate holds.
+message JunctionDiodes {
+  // As `EstimatedFigure`'s: "estimated_forward_bias", "core: pmos".
+  string estimate = 1;
+  string figure = 2;
+  int32 diodes = 3;
+}
+
+// An item that the check measured: its worst value against its figure.
+message VoltageFinding {
+  // As known_violations names it, a device or a class and a quantity:
+  // "M3: V_GS", "X1:M3: V_GS", "core: supply".
+  string item = 1;
+  // The device as an item names it, a placed block's by the path of its
+  // instances and ":", "X1:M3", "X1/X3:M3" (voltages.py's `device`), or
+  // the class.
+  string device = 2;
+  string device_class = 3;
+  // "nmos", "pmos", "resistor" or "capacitor"; empty for a class's supply.
+  string kind = 4;
+  // "V_GS", "V_GD", "V_GB", "V_DS", "forward V_SB", "forward V_DB",
+  // "reverse V_SB", "reverse V_DB", "V_AB" or "supply".
+  string quantity = 5;
+  // Its worst value, in volts, and where: the DC state or the activity, by
+  // the name of the spec's method that builds it, and the condition, as
+  // `Condition.describe` says it; empty for a class's supply, whose
+  // `conditions` the report says. In an activity, also when: how far into
+  // the period that its transient ends with, in seconds.
+  double volts = 6;
+  string state = 7;
+  string condition = 8;
+  optional double time_s = 16;
+  // The nodes that may put it there (voltages.py's `causes`), by name: at
+  // every time of every DC state or activity and condition where it is as
+  // bad as its worst, within both values' tolerances, the net of each of
+  // its two terminals that stands beyond the supplies, above the
+  // condition's vdd or below 0 V, by more than its tolerance (and, where
+  // both do, as far as the other within both's); none for a class's supply.
+  // The report keeps each such node and chooses none of them, as mirror
+  // images put many items as far to the solver's noise.
+  repeated VoltageCause causes = 18;
+  // The figure that holds it, in volts, and their ratio; for a class's
+  // supply, the least of the figures that the supply bounds, those of
+  // `bound`. Both 0 where the descriptor answers the figure unchecked, with
+  // its reason.
+  double limit_v = 9;
+  double ratio = 10;
+  string unchecked = 11;
+  // Whether it is beyond its figure, by more than the tolerance of the
+  // analysis that gave it, at any time (signoff/holding.py's
+  // `tolerance`), and,
+  // where one of Ledare's estimates holds it (`estimate`), the most that
+  // its value was beyond that tolerance at any time, in volts, by which it
+  // is over a figure where that is above the figure: so that a test holds
+  // it to a block's own figure in place of the estimate as the action held
+  // it to the estimate's. 0 of a finding that the PDK's figure holds.
+  bool over = 12;
+  double beyond_v = 20;
+  // The estimate whose figure holds it, where it is one of Ledare's
+  // (`VoltagesReport.estimated`), by its name; empty where the PDK's.
+  string estimate = 21;
+  repeated string bound = 13;
+  // What the target's known_violations accepts of it, as its test marks it:
+  // the entry's why and at_most, and what the entry names (`known_by`), the
+  // node that covers it or the item itself.
+  string known = 14;
+  double at_most = 15;
+  string known_by = 19;
+  // Of a finding over its figure over the activities' periods, how long
+  // it stays past it in a period (`TimePast`), by which, with `beyond_v`,
+  // which such a finding keeps too, its test holds it to a block's own
+  // figure for its class's transients in place of the figure that holds it
+  // at DC (decisions/verification.md, "A block may hold its devices'
+  // transients to a figure of its own, ..."). Unset of every other finding,
+  // as none stays past its figure for any time.
+  TimePast past = 22;
+  // The target's own figure for the transients of the finding's class, as
+  // its test marks it, where it gives one that holds the finding.
+  OwnTransientFigure transient_figure = 23;
+  // Of a body junction's forward bias over its figure, the reason of the
+  // block's statement that its circuit may forward-bias it (`ForwardBiased`),
+  // on a PDK that marks such a diffusion: then `over` is unset, as the
+  // layout marks it and rings it, which is what GF180MCU's 14.3 asks of it.
+  string stated = 24;
+}
+
+// A junction that the block states its circuit may forward-bias.
+message ForwardBiasStatement {
+  // As a finding's: "M3: forward V_DB", "X1:M3: forward V_SB".
+  string item = 1;
+  // The statement's reason.
+  string why = 2;
+  // Of a stale statement, the reason of the entry of known_violations that
+  // accepts it, as its test marks it.
+  string known = 3;
+}
+
+// How long a finding over its figure over an activity's period stays past
+// it: the most, over the activities and conditions, of the time in one
+// period at which its value is beyond its figure by more than its
+// tolerance, as a time is over it (signoff/holding.py's `tolerance`),
+// linear
+// between the transient's times, its excursions in the period summed, as a
+// fraction of the period and in seconds; and where, the activity, by the
+// name of the spec's method, and the condition, as `Condition.describe`
+// says it, the earliest where several are as long.
+message TimePast {
+  double fraction = 1;
+  double seconds = 2;
+  string state = 3;
+  string condition = 4;
+}
+
+// A target's own figure for the transients of a class of its devices, in
+// place of the figures that hold them at DC, as its BUILD.bazel gives it
+// (`transient_figures`), with whether a finding meets it: its value beyond
+// its tolerance at most `peak` times the figure that holds it at DC, and
+// its time past that figure (`TimePast`) at most `duty` of a period.
+message OwnTransientFigure {
+  double peak = 1;
+  double duty = 2;
+  string why = 3;
+  bool met = 4;
+}
+
+// A node that may put a finding where it is: its net, named in the block's
+// terms, by the outermost module that has it, as an item names a device: a
+// net of the block's own module, a port's among them, by its name, "fn";
+// one inside a placed block that no port of it carries out by the path of
+// its instances, "X1:mid", "X1/X3:mid" (voltages.py's `placed`). With the
+// most that it stood beyond its rail, in volts, at the times where the
+// finding is as bad as its worst, and its voltage there, by which its test
+// holds two nodes' excursions within their tolerances.
+message VoltageCause {
+  string node = 1;
+  double beyond_v = 2;
+  double volts = 3;
+}

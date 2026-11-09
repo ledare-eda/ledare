@@ -1,7 +1,7 @@
 """The tap rows that reach a transistor row (`reaching`), and the check,
 once the rows are placed, that each transistor row is within the PDK's
 latch-up distance of its taps (`check_distances`), by the module that the
-sign-off check holds a finished cell to (ic/ledare/layout/signoff/taps.py),
+sign-off check holds a finished cell to (ic/ledare/layout/taps/taps.py),
 so that the rows draw their taps by the rule that the check holds them to.
 
 The rows are bottom up, planned (`planning`) and drawn: a drawn row's kind
@@ -37,7 +37,7 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.rows import stacking
 from ic.ledare.layout.rows.declarations import RowsError, located, tap_item
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow, in_well
-from ic.ledare.layout.signoff import taps as distance
+from ic.ledare.layout.taps import taps as distance
 from ic.ledare.layout.tech import Tech
 
 
@@ -138,7 +138,7 @@ def check_distances(
 ) -> list[Held]:
     """Checks that each transistor row of the `placed` rows is within the
     PDK's latch-up distance for its devices, as the sign-off check measures
-    it (ic/ledare/layout/signoff/taps.py) in `drawn`, the rows' `drawing`:
+    it (ic/ledare/layout/taps/taps.py) in `drawn`, the rows' `drawing`:
     the furthest point of its diffusion from the contacts of the nearest tap
     row that reaches it below it or above it (`reaching`, a well ending at
     each of `breaks`), alone, or of both together, around the wells,

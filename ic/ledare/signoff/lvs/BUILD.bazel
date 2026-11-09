@@ -1,0 +1,99 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+# LVS of a block's layout and the extraction of one that passes it, what
+# LVS's report action (`:lvs`), a sweep and tests run: without the other
+# checks' code or reports, so that a change to them reruns no LVS.
+py_library(
+    name = "lvs_check",
+    srcs = ["lvs_check.py"],
+    deps = [
+        ":lvs_report_py_pb2",
+        "//ic/ledare/layout:eda",
+        "//ic/ledare/pdk",
+    ],
+)
+
+py_binary(
+    name = "lvs",
+    srcs = ["lvs.py"],
+    deps = [
+        ":lvs_check",
+        "//ic/ledare/layout:eda",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/pdk:sky130A_verification",
+    ],
+)
+
+proto_library(
+    name = "lvs_report_proto",
+    srcs = ["lvs_report.proto"],
+)
+
+py_proto_library(
+    name = "lvs_report_py_pb2",
+    deps = [":lvs_report_proto"],
+)
+
+# The fixtures of device recognition that foundry_lvs_test runs on each
+# PDK (<pdk>_foundry_lvs.txtpb).
+proto_library(
+    name = "foundry_lvs_proto",
+    srcs = ["foundry_lvs.proto"],
+)
+
+py_proto_library(
+    name = "foundry_lvs_py_pb2",
+    deps = [":foundry_lvs_proto"],
+)
+
+# The PDK's own LVS deck, KLayout's, and Ledare's LVS, Magic's and
+# netgen's, on the devices that Ledare draws, each fixture as drawn and
+# changed. Small: gf180mcuD's 15 runs of both took 18 s, sky130A's 5, 5 s.
+[
+    py_test(
+        name = "foundry_lvs_test_" + pdk,
+        size = "small",
+        srcs = ["foundry_lvs_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath :" + pdk + "_foundry_lvs.txtpb)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+        ],
+        data = [
+            pdk + "_foundry_lvs.txtpb",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "foundry_lvs_test.py",
+        deps = [
+            ":foundry_lvs_py_pb2",
+            ":lvs_check",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:inverter_case",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_klayout_lvs",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/schematic",
+            "//ic/ledare/sim:netlister",
+            "//tools/python:protobuf",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

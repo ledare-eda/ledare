@@ -14,7 +14,7 @@ syntax = "proto3";
 
 package ledare;
 
-import "ic/ledare/layout/lvs_report.proto";
+import "ic/ledare/signoff/lvs/lvs_report.proto";
 import "ic/ledare/pdk/pdk.proto";
 import "ic/ledare/spec/measurement.proto";
 

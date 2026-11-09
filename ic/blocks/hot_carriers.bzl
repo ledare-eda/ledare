@@ -8,7 +8,8 @@ ic/ledare/listing.bzl).
 Each block's BUILD.bazel states its own `_HOT_CARRIERS`, by PDK, each item
 as the hot carrier test's failure prints it, "M3: V_DS", with its
 `at_most`, two of its tolerances above its ratio, rounded up to a
-hundredth (hot_carriers_reading.py's `at_most`), and, of an item whose
+hundredth (signoff/hot_carriers/hot_carriers_reading.py's `at_most`), and,
+of an item whose
 least length the block's own sources give a reason for, that reason,
 quoted with its file. Every other item says what it is: the least length
 as the block draws it, not yet weighed against hot-carrier aging

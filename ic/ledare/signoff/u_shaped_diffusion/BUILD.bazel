@@ -1,0 +1,42 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+py_library(
+    name = "u_shaped_diffusion",
+    srcs = ["u_shaped_diffusion.py"],
+    deps = [
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The U-shaped diffusion's check of a dummy switch narrower than the
+# switches on both sides of it, of a step between two widths and of
+# rectangles drawn by hand, and its run by each PDK's answer in the
+# sign-off checks' report.
+py_test(
+    name = "u_shaped_diffusion_test",
+    size = "small",
+    srcs = ["u_shaped_diffusion_test.py"],
+    deps = [
+        "//ic/ledare:listing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff",
+        "//ic/ledare/signoff:answers_reading",
+        "//ic/ledare/signoff:estimated",
+        "//ic/ledare/signoff:main",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)

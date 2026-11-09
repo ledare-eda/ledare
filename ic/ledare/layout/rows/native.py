@@ -50,9 +50,9 @@ from ic.ledare.layout.rows.declarations import (
 )
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import Hold, check_distances, drawing, holds
-from ic.ledare.layout.signoff.taps import Furthest
 from ic.ledare.layout.spacing import clearance as shapes_clearance
 from ic.ledare.layout.spacing import plate_obstacles
+from ic.ledare.layout.taps.taps import Furthest
 from ic.ledare.layout.tech import Tech, TechError
 
 

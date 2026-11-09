@@ -99,9 +99,10 @@ intent beside it reads custom, not the higher preset less many. The
 presets nest, so of those that hold a set the smallest leaves out the
 fewest. The matching test holds such a group to each level up to its
 preset less what it leaves out and says that it meets one named so
-(matching_rules.py's `meets`). An empty set, a group of electrical intents
-alone, is "custom". *Rejected:* listing the intents by hand (what the
-Miller OTA did: three declarations for one preset less one, which read
+(signoff/matching/matching_rules.py's `meets`). An empty set, a group of
+electrical intents alone, is "custom". *Rejected:* listing the intents by
+hand (what the Miller OTA did: three declarations for one preset less one,
+which read
 "custom" and hid that the group is minimal but the same well); a label
 from the call site (the helper's call is provenance, outside the module's
 content, so two declarations of one set would read differently); the

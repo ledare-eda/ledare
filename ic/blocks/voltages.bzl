@@ -13,10 +13,12 @@ failure prints them, with an `at_most` for each cause of those items (a
 bound for each cause, decided by the user on 2026-10-30), a junction's
 forward bias by its device's polarity, "PMOS forward bias" or "NMOS
 forward bias" (the polarity named at the user's request, !391), or
-"overshoot" (voltages_reading.py's `CAUSES`, which ledare.bzl gives as
+"overshoot" (signoff/voltages/voltages_reading.py's `CAUSES`, which
+ledare.bzl gives as
 `VOLTAGE_CAUSES`): the largest over the node's items of that cause, each
 two of its tolerances above its worst ratio, rounded up to a hundredth
-(voltages_reading.py's `at_most`). `excursions` makes each node's cause an
+(signoff/voltages/voltages_reading.py's `at_most`). `excursions` makes
+each node's cause an
 entry, "fn: overshoot", with the reason of its PDK and cause and the
 stimulus that it depends on. A cause gets its reason on a PDK from the
 first block that lists it there, which measured it, and keeps it when no

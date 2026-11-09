@@ -26,28 +26,20 @@ from ic.drc.resources import configuration
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
-    answers_reading,
-    check,
     connectivity,
-    drc_check,
     eda,
     extracted,
     extracted_marks,
     extraction,
     gds,
-    mirror,
     names,
-    operating_point,
     places,
-    reading,
-    verification_pb2,
     verified,
 )
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Native, layout, row, tap
 from ic.ledare.layout.routing.pictures import Symmetry, draw, expand, mirror_x, parse
-from ic.ledare.layout.signoff import fixtures
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
@@ -63,6 +55,9 @@ from ic.ledare.schematic.schematic import (
     inp,
     out,
 )
+from ic.ledare.signoff import answers_reading, fixtures, reading, verification_pb2
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.symmetry import check, mirror, operating_point
 from ic.ledare.sim import netlister
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition, nominal

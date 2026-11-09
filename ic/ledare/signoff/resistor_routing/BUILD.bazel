@@ -1,0 +1,41 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+py_library(
+    name = "resistor_routing",
+    srcs = ["resistor_routing.py"],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:items",
+        "//ic/ledare/signoff:passive_units",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The routing over resistors' check of each PDK's poly_high resistor, as
+# Layout draws it, with other nets' shapes over and under its strip.
+py_test(
+    name = "resistor_routing_test",
+    size = "small",
+    srcs = ["resistor_routing_test.py"],
+    deps = [
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff",
+        "//ic/ledare/signoff:passive_units",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)

@@ -874,7 +874,7 @@ diffusion to the contacts of the nearest tap rows that reach it, around
 wells, within what the PDK's rules allow at its space to an n-well.**
 The latch-up distance is a hazard of the descriptor's catalogue
 (`Pdk.signoff.tap_distance`; pdks_and_tools.md, "A PDK's tap distance is
-per device class, ..."), and the rows call ic/ledare/layout/signoff/taps.py
+per device class, ..."), and the rows call ic/ledare/layout/taps/taps.py
 (verification.md, "The tap distance is the furthest point's, ..."), which
 the sign-off test holds the finished cell to, on the rows as placed: the
 wells that `stacking` draws, the tap rows' contacts and the NMOS rows'
@@ -952,7 +952,7 @@ that sent a path across a widened gap and back, as one beside the row
 whose arm the path climbs over does, would lengthen it by up to twice
 that gap's widening, a gap that needn't be between the row and the tap
 row at all; the rows draw none (rows/taps_test.py widens random gaps of
-rows in wells and outside them, and signoff/taps_test.py draws such a
+rows in wells and outside them, and layout/taps/taps_test.py draws such a
 well). If the premise ever failed, the rows placed again, which
 `check_distances` measures again, or the sign-off test, which measures
 the finished cell, would find the row beyond its distance.
@@ -998,8 +998,8 @@ its groups turned to share diffusion), `building` (each row's shapes in
 its own coordinates, a mirrored row's halves `axis_clearance` from the
 axis where their diffusion doesn't meet), `stacking` (the rows' y,
 implants and wells), `taps` (the tap rows that reach a row, and the
-latch-up distance once the rows are placed, by the sign-off check's module,
-ic/ledare/layout/signoff/taps.py, a library of its own that judges nothing)
+latch-up distance once the rows are placed, by shared tap geometry,
+ic/ledare/layout/taps/taps.py)
 and `native` (the rows placed,
 their contacts and bounds, for `place_rows` and `place_frames`). Each
 module's docstring says what it relies on and guarantees, so that a change
@@ -1234,7 +1234,8 @@ checks, the lowering, the pictures' crossings, widths and statements,
 hierarchy and matching, and a tap row that 6 um asked of one would change
 what it tests, for a hazard that isn't its subject. So a fixture that
 6 um refuses takes its PDK from `fixture_pdk`
-(ic/ledare/layout/signoff/tap_distance_testing.py, a test-only library
+(ic/ledare/layout/taps/tap_distance_testing.py, a test-only
+library
 that only Ledare's packages see), case by case, or by family where a
 seed draws the cases (the random pictures), which gives sky130A at
 15 um from a tap, as Magic's drc(full) codes LU.2 and LU.3 for every

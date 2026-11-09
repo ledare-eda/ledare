@@ -20,14 +20,7 @@ from google.protobuf.message import Message
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import (
-    block_golden,
-    cell_pb2,
-    generate,
-    golden,
-    golden_pb2,
-    matching,
-)
+from ic.ledare.layout import block_golden, cell_pb2, generate, golden, golden_pb2
 from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import (
@@ -41,14 +34,8 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import moderate_match
-from ic.ledare.schematic.schematic import (
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
+from ic.ledare.signoff.matching import matching
 
 _PDKS = ("gf180mcuD", "sky130A")
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]

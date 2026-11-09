@@ -1,7 +1,7 @@
 // The high-voltage wells' rule, with which a PDK's sign-off file answers
 // the hazard (signoff.proto's `HighVoltageWells`) and which the check's
 // report holds as the PDK states it
-// (ic/ledare/layout/signoff/high_voltage_wells_report.proto): in a file of
+// (ic/ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto): in a file of
 // its own, which both import, so that the report's readers, the
 // high-voltage wells' test among them, load none of signoff.proto's code,
 // and a new hazard reruns none of them

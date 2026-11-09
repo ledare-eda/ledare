@@ -8,14 +8,14 @@ syntax = "proto3";
 
 package ledare;
 
-import "ic/ledare/layout/signoff/diode_bias_report.proto";
-import "ic/ledare/layout/signoff/high_voltage_wells_report.proto";
-import "ic/ledare/layout/signoff/hot_carriers_report.proto";
-import "ic/ledare/layout/signoff/poly_currents_report.proto";
-import "ic/ledare/layout/signoff/report.proto";
-import "ic/ledare/layout/signoff/resistor_currents_report.proto";
-import "ic/ledare/layout/signoff/voltages_report.proto";
-import "ic/ledare/layout/verification.proto";
+import "ic/ledare/signoff/diode_bias/diode_bias_report.proto";
+import "ic/ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto";
+import "ic/ledare/signoff/hot_carriers/hot_carriers_report.proto";
+import "ic/ledare/signoff/poly_currents/poly_currents_report.proto";
+import "ic/ledare/signoff/report.proto";
+import "ic/ledare/signoff/resistor_currents/resistor_currents_report.proto";
+import "ic/ledare/signoff/voltages/voltages_report.proto";
+import "ic/ledare/signoff/verification.proto";
 import "ic/ledare/spec/spec_report.proto";
 
 message Sweep {
@@ -124,7 +124,7 @@ message VariantReport {
   // `error`.
   ElectromigrationReport electromigration = 14;
   // The sign-off checks of the cell and the circuit, as the block's
-  // sign-off test's action measures them (ic/ledare/layout/signoff/main.py),
+  // sign-off test's action measures them (ic/ledare/signoff/main.py),
   // or, in a schematic_only sweep, those of the circuit alone, the well
   // bias; without what the block lists (known_violations), which a sweep
   // doesn't read. With every hazard that the PDK answers as unchecked.

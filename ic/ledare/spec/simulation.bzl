@@ -356,7 +356,7 @@ symmetry_simulations = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The planner: the symmetry test's own program,
-        # ic/ledare/layout/check.py as a binary that imports the block's code
+        # ic/ledare/signoff/symmetry/check.py as a binary that imports the block's code
         # and its PDK, which the macro makes beside the test, as
         # `spec_simulations`'s.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
@@ -365,7 +365,7 @@ symmetry_simulations = rule(
 
 # The electromigration check's stages: at a DC state, the operating point,
 # then each device held at its terminals' voltages (`max_stages` of
-# `_DcTerminals.terminals` in ic/ledare/layout/electromigration/simulation.py);
+# `_DcTerminals.terminals` in ic/ledare/signoff/electromigration/simulation.py);
 # over an activity's period, its transient alone, in the first.
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
@@ -431,7 +431,7 @@ electromigration_simulations = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The planner: the electromigration test's own program,
-        # ic/ledare/layout/electromigration/main.py as a binary that imports
+        # ic/ledare/signoff/electromigration/main.py as a binary that imports
         # the block's code and its PDK, which the macro makes beside the
         # test, as `symmetry_simulations`'s.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
@@ -439,7 +439,7 @@ electromigration_simulations = rule(
 )
 
 # The hot carrier check's stage: over an activity's period, its transient
-# alone (`_ActivityChannels` in ic/ledare/layout/signoff/channels.py).
+# alone (`_ActivityChannels` in ic/ledare/signoff/channels.py).
 _CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
 
 def _channel_simulations_impl(ctx):
@@ -458,7 +458,7 @@ channel_simulations = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The planner: the hot carrier test's own program,
-        # ic/ledare/layout/signoff/hot_carriers_main.py as a binary that
+        # ic/ledare/signoff/hot_carriers/hot_carriers_main.py as a binary that
         # imports the block's code and its PDK.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),

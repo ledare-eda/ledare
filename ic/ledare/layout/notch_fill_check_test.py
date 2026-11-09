@@ -9,9 +9,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ic.ledare.layout import drc_check, gds, notch_fill_case
+from ic.ledare.layout import gds, notch_fill_case
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.signoff.drc import drc_check
 
 PDK = ""
 

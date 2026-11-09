@@ -88,7 +88,7 @@ message Geometry {
   repeated G13Outcome g13_outcomes = 11;
   // The guard rings that the block states around its rows
   // (`Layout.place_rows`'s `ring`), each as drawn: the guard rings' check
-  // reads the cell, not the rows (ic/ledare/layout/signoff/guard_rings.py).
+  // reads the cell, not the rows (ic/ledare/signoff/guard_rings/guard_rings.py).
   repeated GuardRing guard_rings = 12;
   // The matched devices whose cuts the block states keep their layers' own
   // least enclosures, each statement with its reason
@@ -109,12 +109,12 @@ message Geometry {
   repeated OpenLayers open_layers = 15;
   // Whether the block's drawing is its own image top to bottom, as its
   // picture declares as a whole (mirror_y without `within` or `frame`):
-  // its fill is too (ic/ledare/layout/fill.py).
+  // its fill is too (ic/ledare/layout/fill/fill.py).
   bool top_to_bottom = 16;
   // The rows' tap rows, each as the rows finally stand: the source's
   // distance to its taps' check rebuilds a tap of the rows as they draw it,
   // its rail as tall as it records, rather than read the metal over it,
-  // which routing may widen (ic/ledare/layout/signoff/source_taps.py).
+  // which routing may widen (ic/ledare/signoff/source_taps/source_taps.py).
   repeated TapRow tap_rows = 17;
   // The rows' transistor rows, each as planned and as it finally stands,
   // which that check draws again as the rows draw it
@@ -187,7 +187,7 @@ message GuardRing {
   // The ring that it surrounds, a ring of the other region's taps, which
   // makes it a second ring (`Taps.around`); empty for a ring of rows. The
   // well bias's check holds a second ring's net to a supply port's or a
-  // ground port's, as it holds a body's (signoff/well_bias.py).
+  // ground port's, as it holds a body's (signoff/well_bias/well_bias.py).
   string around = 10;
 }
 

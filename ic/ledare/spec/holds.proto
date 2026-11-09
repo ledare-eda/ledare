@@ -5,7 +5,7 @@
 // it (measurement.proto), and a PDK's sign-off file says which of its
 // guidelines each holds (signoff.proto, `SpecHeldGuideline`), by which
 // the sign-off table finds the limits that hold them
-// (ic/ledare/layout/signoff/table.py). Its own file, which imports
+// (ic/ledare/signoff/table.py). Its own file, which imports
 // nothing, so that neither of its importers reruns the other's readers.
 
 syntax = "proto3";

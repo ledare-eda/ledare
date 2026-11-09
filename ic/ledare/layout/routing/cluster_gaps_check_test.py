@@ -12,13 +12,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ic.ledare.layout import drc_check, gds
+from ic.ledare.layout import gds
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.cluster_cases import CASES, MISSES
 from ic.ledare.layout.routing.lowering import _cluster_gaps
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.signoff.drc import drc_check
 
 
 class ClusterGapsCheckTest(unittest.TestCase):

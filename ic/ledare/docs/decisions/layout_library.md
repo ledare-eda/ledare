@@ -1111,7 +1111,7 @@ over a block only on the layers that the block leaves open.** The
 generator that the descriptor names (`Verification.fill`: GF180MCU's
 KLayout scripts, SkyWater's Magic fill style as Ledare runs it) fills
 the block's cell in an action after the layout's
-(ic/ledare/layout/fill.py), so that its extraction, its specs and its
+(ic/ledare/layout/fill/fill.py), so that its extraction, its specs and its
 checks include its fill, which proposals/done/signoff.md had left to the
 chip, and a chip's fill can't come between its wires once delivered.
 While the generator runs, a ring inside the box keeps the block's fill
@@ -1147,8 +1147,9 @@ image's union with the shapes, or with another image, takes such a
 boundary inside it, around which the generator keeps nothing, the fill
 blocks the part of that boundary's ring that the generator misses, so a
 drawing that is its own image there fills as before
-(ic/ledare/layout/fill_test.py, fill_pattern_test.py). The sky130A fill is
-the style's coarser passes, each metal's kept from the metals beside it
+(ic/ledare/layout/fill/fill_test.py, layout/fill/fill_pattern_test.py).
+The sky130A fill is the style's coarser passes, each metal's kept from the
+metals beside it
 (`MagicFill`): with every pass its squares filled gaps between wires and
 moved the StrongARM's outputs by 28 % and its threshold scan. The PDK's
 tools are patched where they misread the marks (pdks_and_tools.md, "Ledare

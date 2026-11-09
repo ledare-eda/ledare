@@ -157,7 +157,7 @@ message DiodeClass {
   // N+ in the substrate an NMOS's, P+ in an n-well a PMOS's: so that the
   // voltage check's forward bias of that class and polarity
   // (`TerminalVoltages.forward_bias`) holds the diode too, which the diode
-  // bias check reads (ic/ledare/layout/signoff/diode_bias.py), and the
+  // bias check reads (ic/ledare/signoff/diode_bias/diode_bias.py), and the
   // voltage test counts against a block's decline or override of it.
   string junction_class = 8;
 }
@@ -705,7 +705,7 @@ message SecondRing {
 // The tap distance near a marked diffusion (`SecondRing`): of the other
 // polarity's diffusion within `within_nm` of the marked one's edge, every
 // point at most `distance_nm` from the contacts of its region's nearest
-// tap, as the tap distance measures it (ic/ledare/layout/signoff/taps.py).
+// tap, as the tap distance measures it (ic/ledare/layout/taps/taps.py).
 message NearTaps {
   int64 within_nm = 1;
   int64 distance_nm = 2;
@@ -970,7 +970,7 @@ message LengthMarker {
 // `Tech.matched_enclosure`); the voltage figures, which cap every supply
 // that a test states (`supply_cap` in ic/ledare/spec/conditions.py); and
 // the electromigration limits, which the pool's planner reads
-// (`conditions_of` in ic/ledare/layout/electromigration/simulation.py).
+// (`conditions_of` in ic/ledare/signoff/electromigration/simulation.py).
 // Each field is the catalogue's of the same name, number and message
 // (`IN_DESCRIPTOR` in pdk.py, which ic/ledare/pdk/pdk_test.py holds to
 // it). The other hazards' messages, which only the sign-off file answers,
@@ -987,15 +987,15 @@ message DescriptorSignoff {
 
 // A hazard that one of the DRC package's decks checks, and the rules of it
 // that report the hazard, which only tests read: the conformance test
-// (ic/ledare/layout/signoff/conformance_test.py), and a block's DRC test,
+// (ic/ledare/signoff/conformance_test.py), and a block's DRC test,
 // which judges a rule that an answer claims under the hazard's key
-// (ic/ledare/layout/reading.py).
+// (ic/ledare/signoff/reading.py).
 message DeckRules {
   enum Deck {
     DECK_UNSPECIFIED = 0;
     // The package's `magic_drc`, whose rules have no names in its report,
     // only descriptions, so that no answer can name it until they do
-    // (ic/ledare/layout/signoff/catalogue.py's UNNAMED).
+    // (ic/ledare/signoff/catalogue.py's UNNAMED).
     MAGIC_DRC = 1;
     // The package's `klayout_drc`.
     KLAYOUT_DRC = 2;
@@ -1007,7 +1007,7 @@ message DeckRules {
   }
   Deck deck = 1;
   // As the deck names them in its report (`DrcRule.name` in
-  // ic/ledare/layout/drc_report.proto), e.g. "ANT.1", each one that the
+  // ic/ledare/signoff/drc/drc_report.proto), e.g. "ANT.1", each one that the
   // deck checks; none for a deck of the hazard alone (MAGIC_ANTENNA), which
   // describes its rules without names.
   repeated string rules = 2;
@@ -1069,7 +1069,7 @@ message TapStep {
 
 // The metal around a matched device's cuts on every side (GF180MCU's
 // CO.6iii, Vn.3iii and Vn.4iii), which Ledare's check reads from the drawn
-// cell (ic/ledare/layout/signoff/matched_cuts.py) and the rows and the
+// cell (ic/ledare/signoff/matched_cuts/matched_cuts.py) and the rows and the
 // resistors draw over those cuts (ic/ledare/layout/mos.py, passives.py): in
 // the descriptor, as a program that draws reads it.
 message MatchedCuts {
@@ -1108,7 +1108,7 @@ message CutEnclosure {
 // What the voltage check holds the voltages across each device's terminals
 // to, at the use's supplies, in its DC states and, from
 // proposals/done/signoff.md's step 7, over its activities
-// (ic/ledare/layout/signoff/voltages.py). No layout generator reads it, but
+// (ic/ledare/signoff/voltages/voltages.py). No layout generator reads it, but
 // every program that resolves a condition does, as its figures cap the
 // supplies that a test states (`supply_cap` in ic/ledare/spec/conditions.py),
 // so it is in the descriptor.
@@ -1195,9 +1195,9 @@ message VoltageFigure {
 
 // What the electromigration check holds a layout's wires and cuts to, and
 // the resistances that split a net's current where its metal has loops
-// (ic/ledare/layout/electromigration). No layout generator reads it, but
+// (ic/ledare/signoff/electromigration). No layout generator reads it, but
 // the pool's planner does (`conditions_of` in
-// ic/ledare/layout/electromigration/simulation.py, which plans nothing for
+// ic/ledare/signoff/electromigration/simulation.py, which plans nothing for
 // a use whose temperature they don't cover), which plans the simulations
 // of every check that reads the pool, so it is in the descriptor.
 message Electromigration {

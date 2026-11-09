@@ -136,7 +136,6 @@ py_library(
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:extracted_marks",
         "//ic/ledare/layout:fingers",
-        "//ic/ledare/layout:lvs_report_py_pb2",
         "//ic/ledare/layout:places",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:estimate_part_py_pb2",
@@ -144,6 +143,7 @@ py_library(
         "//ic/ledare/pdk:mismatch_estimates",
         "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
         "//ic/ledare/sim:stress",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
@@ -183,7 +183,7 @@ py_library(
 )
 
 # The spec checks' tests' program, as `_spec_check` in ic/ledare/ledare.bzl
-# makes it, which //ic/ledare/layout:reading_measuring_imports_test holds.
+# makes it, which //ic/ledare/signoff:reading_measuring_imports_test holds.
 py_binary(
     name = "reading_program",
     testonly = True,
@@ -259,7 +259,7 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout:inverter_case",
-        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/signoff:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         # The estimates that a run on gf180mcuD loads, which the test of a
@@ -308,10 +308,10 @@ py_test(
         ":spec",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/layout:extracted",
-        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff:verification_py_pb2",
     ],
 )
 
@@ -531,8 +531,8 @@ proto_library(
     srcs = ["spec_report.proto"],
     deps = [
         ":measurement_proto",
-        "//ic/ledare/layout:lvs_report_proto",
         "//ic/ledare/pdk:pdk_proto",
+        "//ic/ledare/signoff/lvs:lvs_report_proto",
     ],
 )
 

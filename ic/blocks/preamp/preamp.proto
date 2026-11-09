@@ -65,7 +65,7 @@ message PreampRequirements {
   ledare.Area max_area = 14 [features.field_presence = LEGACY_REQUIRED];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
-  // and cuts to (ic/ledare/layout/electromigration): stated on each
+  // and cuts to (ic/ledare/signoff/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 15;
 }

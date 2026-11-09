@@ -186,7 +186,8 @@ one, a report that drops its mark:
 
 Ledare already chooses some figures, each said to be what it is where it
 is stated:
-- **The matching test's tolerances** (ic/ledare/layout/matching.py):
+- **The matching test's tolerances**
+  (ic/ledare/signoff/matching/matching.py):
   members joined within 20 µm, centroids within 10 nm, diffusion lengths
   within 2 %, and others. gf180mcuD's sign-off file says that MP.3, MP.7
   and MP.8 "state no threshold" and are held "to tolerances of Ledare's
@@ -642,7 +643,7 @@ the PDK's own figure would:
 | Estimate | Kind | Where it enters |
 |---|---|---|
 | Resistor mismatch, gf180mcuD | Model data | The copy of the models, by the estimate's form, and the samples' netlists, which the spec checks' planning writes ([A model's data](#a-models-data)) |
-| Well bias, tap contacts, sky130A | Check figures | The sign-off checks' action of the cell and the circuit, `//ic/ledare/layout/signoff:report`, through the loader ([A check's figure](#a-checks-figure)) |
+| Well bias, tap contacts, sky130A | Check figures | The sign-off checks' action of the cell and the circuit, `//ic/ledare/signoff:report`, through the loader ([A check's figure](#a-checks-figure)) |
 | \|V_GB\|, sky130A; forward bias and a poly resistor's voltage, gf180mcuD | Check figures, of the descriptor's voltages | The voltage check alone, never the supply cap |
 | Matched sizes, sky130A | Check figure | The matching test, which reads the sign-off file's `matching` |
 | Electromigration above 90 °C, sky130A | Check figure that planning reads | The pool's planning and the electromigration check |

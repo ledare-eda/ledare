@@ -720,7 +720,7 @@ netlist.add("D1", diode, a="vss", c="g")
 * It returns `Devices`, as `capacitor` does: place it beside the gate,
   join its terminals to their nets with `route` or `wire`. The
   conformance suite's repaired antenna fixture (`repaired_antenna` in
-  ic/ledare/layout/signoff/fixtures.py) draws one 2 µm square beside a
+  ic/ledare/signoff/fixtures.py) draws one 2 µm square beside a
   gate whose m1 wire is about eight times each PDK's limit, which then
   breaks no rule, in its cell or in a cell of its own.
 * Its models simulate it: SKY130's vary with the MOSFET corners, whose
@@ -911,7 +911,8 @@ decides.
 
 LVS tells a device's class by its layers, as the PDK's rules of device
 recognition say (GF180MCU's truth table, 4.4). The devices that Ledare
-draws are held to them by `//ic/ledare/layout:foundry_lvs_test_<pdk>`,
+draws are held to them by
+`//ic/ledare/signoff/lvs:foundry_lvs_test_<pdk>`,
 which draws each fixture of `<pdk>_foundry_lvs.txtpb`, an inverter,
 resistors or a capacitor, and runs the PDK's KLayout LVS deck, with the
 repository's patches of its comparison (tools/pdk/), and Ledare's LVS on
@@ -1053,7 +1054,7 @@ the pass recorded no blocker fails, as a difference between Ledare's
 reading of DMF.5 and the deck's.
 
 The sign-off check, `:<block>_<pdk>_signoff_report`
-(`ic/ledare/layout/signoff`), holds the cells and the circuit that the
+(`ic/ledare/signoff`), holds the cells and the circuit that the
 layout action drew to the hazards of the PDK's catalogue that Ledare's
 checks answer from them: the tap distance, the well bias, the device
 sizes, the tap contacts, the contact coverage, the redundant cuts and the
@@ -1399,7 +1400,7 @@ reads the cells that the block's layout action drew, as the golden test
 reads its Drawing, so it takes about a second however long the layout
 takes to draw, without PDK files or extraction:
 
-| Level | Rules (`RULES` in `ic/ledare/layout/matching_rules.py`) |
+| Level | Rules (`RULES` in `ic/ledare/signoff/matching/matching_rules.py`) |
 |---|---|
 | minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other), same well (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13), same contact positions (each member's sources' and drains' contacts, apart: their number equal, and their offset from the middle of its gates' width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared as whole distributions per unit, GF180MCU's DFM.10) |
 | moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), same wiring (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one, within 10 % of the largest member's, GF180MCU's MP.6) |
@@ -1472,7 +1473,8 @@ PDK, each a group and a rule, `M1/M2: common centroid`, with why
 [writing_a_block.md](writing_a_block.md#build)); the test passes if the
 rules that fall short are exactly those, so a group's other rules stay
 checked. The groups' electrical properties are the symmetry test's
-(`:<block>_<pdk>_symmetry`, `ic/ledare/layout/mirror.py`): in the
+(`:<block>_<pdk>_symmetry`, `ic/ledare/signoff/symmetry/mirror.py`): in
+the
 extracted netlist, the members' drops in the wiring at the operating
 point that the spec names (`moderate_match` and `precise_match` ask for
 them by default), and their drains' coupling to the nets that they
@@ -1485,7 +1487,7 @@ nothing to read. Where the rules and their tolerances come
 from is in [proposals/done/matching.md](proposals/done/matching.md).
 
 The electromigration check, `:<block>_<pdk>_electromigration_report`
-(`ic/ledare/layout/electromigration`), also reads the cells that the
+(`ic/ledare/signoff/electromigration`), also reads the cells that the
 layout action drew: it splits each net's current, at the DC states and
 over the periods of the activities that the spec declares, at the
 junction temperature and each supply that the use states and every
@@ -1501,35 +1503,40 @@ stated widths; a block that accepts one lists its net and layer for the
 check in `known_violations`, `"vdd: m3"`, with the worst ratio to its
 limit that it accepts (see [writing_a_block.md](writing_a_block.md#build)).
 The voltage check, `:<block>_<pdk>_voltages_report`
-(`ic/ledare/layout/signoff/voltages.py`), reads none of the layout but its
+(`ic/ledare/signoff/voltages/voltages.py`), reads none of the layout but
+its
 circuit: the voltages across each device's terminals at the DC states,
 from the electromigration check's simulations, and the use's highest
 supply against each class of its devices, held to the PDK's figures.
 So does the resistor current check, `:<block>_<pdk>_resistor_currents_report`
-(`ic/ledare/layout/signoff/resistor_currents.py`): each resistor's current
+(`ic/ledare/signoff/resistor_currents/resistor_currents.py`): each
+resistor's current
 per µm of its width at the DC states; and its guideline's,
 `:<block>_<pdk>_preferred_resistor_currents_report`, the same currents
 against the current that the PDK prefers. The poly current check,
 `:<block>_<pdk>_poly_currents_report`
-(`ic/ledare/layout/signoff/poly_currents.py`), reads the cells too: each
+(`ic/ledare/signoff/poly_currents/poly_currents.py`), reads the cells too:
+each
 run of poly's current per µm of its width at the DC states, poly meshed
 in each net's network as the electromigration check meshes metal; and its
 guideline's, `:<block>_<pdk>_narrow_poly_report`, each run of poly whose
 DC drop is critical against a width below which it is narrow. The hot
 carrier check, `:<block>_<pdk>_hot_carriers_report`
-(`ic/ledare/layout/signoff/hot_carriers.py`), reads the circuit alone:
+(`ic/ledare/signoff/hot_carriers/hot_carriers.py`), reads the circuit
+alone:
 each MOSFET at its class's least length, its channel's current and its
 terminals' voltages at the DC states and over the activities' periods,
 the last from a pool of its own, which saves each device's static drain
 current, a guideline (GF180MCU's 14.1.4.1 a, b and e, at Ledare's rough
 estimates), b of the devices that the block states aging-critical. The
 diode bias check, `:<block>_<pdk>_diode_bias_report`
-(`ic/ledare/layout/signoff/diode_bias.py`), reads the circuit alone:
+(`ic/ledare/signoff/diode_bias/diode_bias.py`), reads the circuit alone:
 each diode's anode less its cathode at the DC states and over the
 activities' periods, against the forward bias that the voltage check
 allows its junction, a rule. The high-voltage wells' check,
 `:<block>_<pdk>_high_voltage_wells_report`
-(`ic/ledare/layout/signoff/high_voltage_wells.py`), reads the cells too:
+(`ic/ledare/signoff/high_voltage_wells/high_voltage_wells.py`), reads the
+cells too:
 each well's net, from the taps in it, its voltage at the DC states and
 over the activities' periods at the supply that the PDK's rule states,
 and whether the PDK's marker covers it where the net is above the PDK's
@@ -1868,7 +1875,7 @@ diff -r scratch/before scratch/after
    simulations include, and `:<pdk>_model_sources` its own models, for the
    tests that compare against them. The tests that hold programs to what
    they may carry name its targets: `HEAVY` in
-   `ic/ledare/layout/heavy.bzl`, and `_VERIFICATION_ALLOWED` and
+   `ic/ledare/signoff/heavy.bzl`, and `_VERIFICATION_ALLOWED` and
    `_NOT_VERIFICATION` in `ic/ledare/layout/BUILD.bazel`; each block's
    `name_check_imports_test` finds its tree by `REPOSITORIES`.
 3. Add the PDK to the layout tests, which list the PDKs they run on: the
@@ -1896,7 +1903,7 @@ diff -r scratch/before scratch/after
    every kind, draw via stacks, resistors and capacitors and check them
    with its DRC decks and LVS, and check that DRC, LVS and extraction
    catch what they should. The sign-off conformance suite
-   (`//ic/ledare/layout/signoff:conformance_<pdk>`, for every PDK of
+   (`//ic/ledare/signoff:conformance_<pdk>`, for every PDK of
    pdks.bzl) draws a layout that breaks each hazard that has a fixture, a
    least gate on a long `m1` wire, joined on `m3` alone, through stacked
    vias, to a larger one, for the antenna, and checks that the

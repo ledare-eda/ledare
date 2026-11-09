@@ -18,27 +18,15 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import (
-    drc_check,
-    eda,
-    extracted_marks,
-    extraction,
-    gds,
-    lvs_check,
-    names,
-)
+from ic.ledare.layout import eda, extracted_marks, extraction, gds, names
 from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.schematic.schematic import (
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inout,
-)
+from ic.ledare.schematic.schematic import Block, Netlist, generator, ground, inout
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.lvs import lvs_check
 from ic.ledare.sim import netlister
 
 PDK = ""

@@ -27,7 +27,7 @@ simulation_schedule = _simulation_schedule
 VOLTAGE_CAUSES = _VOLTAGE_CAUSES
 
 # The symmetry test's simulation stages: as many as its calibration's
-# measurement takes (`max_stages` in ic/ledare/layout/calibration.py).
+# measurement takes (`max_stages` in ic/ledare/signoff/symmetry/calibration.py).
 _SYMMETRY_STAGES = 3
 
 _FRAMEWORK_DEPS = [
@@ -740,7 +740,7 @@ def _depended_on_impl(target, ctx):
     # What a block's own tests check its layout at: for the matching tests
     # of the blocks that place it, which leave to its own test what the cell
     # that that test checks falls short of by itself (see
-    # ic/ledare/layout/matching.py). And whose code a block is, its declared
+    # ic/ledare/signoff/matching/matching.py). And whose code a block is, its declared
     # generator and the modules of its sources: for the children tests of
     # the blocks that depend on it, which fail for another block's module at
     # parameters that no child has (ic/ledare/children.py), and their
@@ -1262,7 +1262,7 @@ def ledare_block(
       OK, Unchecked or Unsupported, what came of it and what checked the
       block, from every check's report, the PDK's answers to what sign-off
       checks and what the block lists (see
-      ic/ledare/layout/signoff/table.py). `bazel run` it to print the
+      ic/ledare/signoff/table.py). `bazel run` it to print the
       table, which it builds the reports for first, or with `--
       --output=<path>` to write it there; no table is in the source tree.
       A rule writes its arguments (`name_signoff_table_arguments`) from the
@@ -1316,7 +1316,8 @@ def ledare_block(
       `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
       layout passes, and fails, with the decks' logs, where a deck does.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
-      and LVS (ic/ledare/layout/answers_reading.py and reading.py). Each
+      and LVS (ic/ledare/signoff/answers_reading.py and
+      signoff/reading.py). Each
       reads its report, prints it, and writes it as a DrcReport or
       LvsReport textproto to the test's undeclared outputs, with KLayout's
       `drc/drc.lyrdb` or netgen's report. Rules write their arguments
@@ -1336,7 +1337,8 @@ def ledare_block(
     Each of the checks below is, as DRC is, a build action that writes its
     report, binary, `name_<pdk>_<check>_report.binpb`, whether or not the
     layout passes, without what the block lists, and a small test that reads
-    it (ic/ledare/layout/reading.py, or answers_reading.py for the sign-off
+    it (ic/ledare/signoff/reading.py, or signoff/answers_reading.py for
+    the sign-off
     checks', whose verdict reads the PDK's answers, programs that contain no
     action's code and that no action's contains), judges it by what the
     block lists (`known_violations`, `unchecked`), prints it and writes it,
@@ -1354,14 +1356,14 @@ def ledare_block(
       its taps, the guard rings, the U-shaped diffusion, the contact
       coverage, the redundant cuts, the matched cuts, the MOS capacitors'
       gate area, the speed-critical fanout and the routing over resistors
-      (see ic/ledare/layout/signoff), but for the items that
+      (see ic/ledare/signoff), but for the items that
       `known_violations` and `guideline_declines` list for `tap_distance`,
       `well_bias`, `tap_contacts`, `butted_taps`, `source_tap_distance`,
       `guard_rings`, `u_shaped_diffusion`, `contact_coverage`,
       `redundant_cuts`, `matched_cuts`, `mos_capacitor_area`,
       `speed_critical_fanout` and `routing_over_resistors`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
-      program (`//ic/ledare/layout/signoff:report`) writes, the same for
+      program (`//ic/ledare/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
       hazards that the PDK answers as unchecked. A rule writes the test's
       arguments (`name_<pdk>_signoff_arguments`) from the report and the
@@ -1369,7 +1371,7 @@ def ledare_block(
     * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality of
       mirror-related parasitics where ParasiticSymmetry requests it, and the
       wiring drops/coupling requested for matched groups, the drops at the
-      typical DC state that the spec declares (see ic/ledare/layout/mirror.py),
+      typical DC state that the spec declares (see ic/ledare/signoff/symmetry/mirror.py),
       but for the shortfalls that `known_violations` lists for `symmetry` and
       `drops`; or, where its target's `unchecked` names `drops`, with the drops
       unchecked. It reads the SymmetryReport of `name_<pdk>_symmetry_report`,
@@ -1383,7 +1385,7 @@ def ledare_block(
     * `name_<pdk>_matching`: a test that the layout does what the geometric
       intents of the schematic's matched groups ask of it, and of the blocks it
       places, measured from the transistor fingers of the cells that
-      `name_<pdk>_layout` drew (see ic/ledare/layout/matching.py), but for the
+      `name_<pdk>_layout` drew (see ic/ledare/signoff/matching/matching.py), but for the
       rules that `known_violations` lists for `matching`. It reads the
       MatchingReport of `name_<pdk>_matching_report`, which the check's program
       (`name_<pdk>_matching_tool`) writes. A placed block's shortfall that
@@ -1406,7 +1408,7 @@ def ledare_block(
       junction temperature that they state, but for the shortfalls
       that `known_violations` lists for `electromigration`; or, where its
       target's `unchecked` names `electromigration`, that it is unchecked
-      (see ic/ledare/layout/electromigration). It reads the
+      (see ic/ledare/signoff/electromigration). It reads the
       ElectromigrationReport of `name_<pdk>_electromigration_report`,
       which measures the cells and the circuit that `name_<pdk>_layout`
       drew and says what the spec declares, which the test judges, needing
@@ -1429,7 +1431,7 @@ def ledare_block(
       transients where `transient_figures` gives one; but for the shortfalls
       that `known_violations` lists for `voltages`, or, where its target's
       `unchecked` names `voltages`, that it is unchecked (see
-      ic/ledare/layout/signoff/voltages.py). It reads the VoltagesReport of
+      ic/ledare/signoff/voltages/voltages.py). It reads the VoltagesReport of
       `name_<pdk>_voltages_report`, which its own program writes
       (`name_<pdk>_voltages_tool`), from the LedareBlockInfo of `name`, the
       layout's circuit and the electromigration check's pool; and its
@@ -1443,7 +1445,7 @@ def ledare_block(
       periods reported unchecked; but for the shortfalls that
       `known_violations` lists for `resistor_currents`, or, where its
       target's `unchecked` names it, that it is unchecked (see
-      ic/ledare/layout/signoff/resistor_currents.py). It reads the
+      ic/ledare/signoff/resistor_currents/resistor_currents.py). It reads the
       ResistorCurrentsReport of `name_<pdk>_resistor_currents_report`, which
       its own program writes (`name_<pdk>_resistor_currents_tool`), as the
       voltage test reads its own.
@@ -1463,7 +1465,7 @@ def ledare_block(
       layout action drew it; but for the nets that
       `known_violations` lists for `high_voltage_wells`, or, where its
       target's `unchecked` names it, that it is unchecked (see
-      ic/ledare/layout/signoff/high_voltage_wells.py). It reads the
+      ic/ledare/signoff/high_voltage_wells/high_voltage_wells.py). It reads the
       HighVoltageWellsReport of `name_<pdk>_high_voltage_wells_report`, which
       its own program writes (`name_<pdk>_high_voltage_wells_tool`), from the
       layout's cells too.
@@ -1474,7 +1476,7 @@ def ledare_block(
       poly meshed in each net's network of the layout's cells; but for the
       nets that `known_violations` lists for `poly_currents`, or, where its
       target's `unchecked` names it, that it is unchecked (see
-      ic/ledare/layout/signoff/poly_currents.py). It reads the
+      ic/ledare/signoff/poly_currents/poly_currents.py). It reads the
       PolyCurrentsReport of `name_<pdk>_poly_currents_report`, which its
       own program writes (`name_<pdk>_poly_currents_tool`).
     * `name_<pdk>_narrow_poly`: the same test of each run of poly whose DC
@@ -1498,7 +1500,7 @@ def ledare_block(
       current; but for the shortfalls that `known_violations` lists for
       `hot_carriers`, with what the block takes of the estimates, or, where
       its target's `unchecked` names it, that it is unchecked (see
-      ic/ledare/layout/signoff/hot_carriers.py). It reads the
+      ic/ledare/signoff/hot_carriers/hot_carriers.py). It reads the
       HotCarriersReport of `name_<pdk>_hot_carriers_report`, which its own
       program writes (`name_<pdk>_hot_carriers_tool`).
     * `name_<pdk>_diode_bias`: a test that each diode, at every level of the
@@ -1509,7 +1511,7 @@ def ledare_block(
       which the block may override with its own, at the DC states and over
       the activities' periods, from the electromigration check's pool; or,
       where its target's `unchecked` names it, that it is unchecked (see
-      ic/ledare/layout/signoff/diode_bias.py). A block without a diode
+      ic/ledare/signoff/diode_bias/diode_bias.py). A block without a diode
       passes it. It reads the DiodeBiasReport of
       `name_<pdk>_diode_bias_report`, which its own program writes
       (`name_<pdk>_diode_bias_tool`).
@@ -1581,7 +1583,7 @@ def ledare_block(
         {"electromigration": {"vdd: m3": {"at_most": 1.3, "why": "..."}}}}`;
         `matching`'s a matched group and a geometric rule, "M1/M2: dummies"
         ("X1:M1/M2: same metal" for a group of the block placed as X1; see RULES
-        in ic/ledare/layout/matching.py); `symmetry`'s a parasitic that differs
+        in ic/ledare/signoff/matching/matching.py); `symmetry`'s a parasitic that differs
         from its mirror image's, as the report names it, "capacitance between
         M1.d and vss", or a group and its parasitic rule, "M1/M2: same
         coupling"; and `drops`'s a group whose drops fall short, or aren't
@@ -2360,8 +2362,8 @@ def _drc_arguments_impl(ctx):
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
-# (`@` and its path in the runfiles; see ic/ledare/layout/reading.py and
-# answers_reading.py): DRC's
+# (`@` and its path in the runfiles; see ic/ledare/signoff/reading.py and
+# signoff/answers_reading.py): DRC's
 # report and the directory of KLayout's report of where each violation is,
 # from its LedareDrcInfo, with them in its runfiles, and the target's
 # entries of `known_violations` for `drc` and for the hazards that a deck
@@ -2571,11 +2573,11 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         "drc",
         name = name + "_drc",
         size = "small",
-        main_module = "ic.ledare.layout.answers_reading",
+        main_module = "ic.ledare.signoff.answers_reading",
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
         data = [":" + name + "_drc_arguments"],
         deps = [
-            "//ic/ledare/layout:answers_reading",
+            "//ic/ledare/signoff:answers_reading",
             "//ic/ledare/pdk:" + pdk + "_signoff",
         ],
     )
@@ -2590,10 +2592,10 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         "lvs",
         name = name + "_lvs",
         size = "small",
-        main_module = "ic.ledare.layout.reading",
+        main_module = "ic.ledare.signoff.reading",
         args = ["@$(rlocationpath :" + name + "_lvs_arguments)"],
         data = [":" + name + "_lvs_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
+        deps = ["//ic/ledare/signoff:reading"],
     )
 
 def _symmetry_report_impl(ctx):
@@ -2643,7 +2645,7 @@ def _symmetry_report_impl(ctx):
 
 # The symmetry check's report, `<name>.binpb`, a build action that writes
 # it whether or not the layout passes (`symmetry-report` of
-# ic/ledare/layout/check.py, its pool's planner): of the netlist extracted
+# ic/ledare/signoff/symmetry/check.py, its pool's planner): of the netlist extracted
 # from the layout, from its extraction's LedareExtractionInfo, which must be
 # of the layout, and the layout's circuit and process, from its
 # LedareLayoutInfo; with the block's generator, spec, parameters and
@@ -2658,7 +2660,7 @@ _symmetry_report = rule(
         "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The check's program, ic/ledare/layout/check.py as a binary that
+        # The check's program, ic/ledare/signoff/symmetry/check.py as a binary that
         # imports the block's code without its layout's (`name_schematic`)
         # and its PDK's descriptor: the one that plans `simulations`.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
@@ -2685,7 +2687,7 @@ def _symmetry_arguments_impl(ctx):
     )]
 
 # The symmetry test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# reads (`@` and its path in the runfiles; see ic/ledare/signoff/reading.py):
 # the check's report, which says what the spec declares; why the target's
 # `unchecked` says that the drops have nothing to read, and its entries of
 # `known_violations` for `symmetry` and `drops` on the process, from its
@@ -2742,7 +2744,7 @@ def _matching_report_impl(ctx):
 
 # The matching check's report, `<name>.binpb`, a build action that
 # writes it whether or not the layout passes (`report` of
-# ic/ledare/layout/matching.py, run by `runner`): of the block's layout
+# ic/ledare/signoff/matching/matching.py, run by `runner`): of the block's layout
 # generator and parameters on the process, from its LedareBlockInfo; as
 # `--cells`, the cells that the block's layout action drew, from its
 # LedareLayoutInfo, which the check reads rather than drawing the layout; as
@@ -2760,7 +2762,7 @@ _matching_report = rule(
         # The block's `name_<pdk>_layout`, whose cells the check reads.
         "drawn": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "pdk": attr.string(mandatory = True),
-        # The check's program, ic/ledare/layout/matching.py as a binary that
+        # The check's program, ic/ledare/signoff/matching/matching.py as a binary that
         # imports the block's code and its PDK's descriptor.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     },
@@ -2779,7 +2781,7 @@ def _matching_arguments_impl(ctx):
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# reads (`@` and its path in the runfiles; see ic/ledare/signoff/reading.py):
 # the check's report, and the target's entries of `known_violations` for
 # `matching` on the process, from its LedareBlockInfo, as listing.bzl
 # writes them for every check. With the report in its runfiles.
@@ -2813,8 +2815,8 @@ def _matching_check(name, block, pdk, deps, drawn):
     py_binary(
         name = name + "_tool",
         testonly = True,
-        main_module = "ic.ledare.layout.matching",
-        deps = ["//ic/ledare/layout:matching", "//ic/ledare/pdk:" + pdk + "_signoff"] + [
+        main_module = "ic.ledare.signoff.matching.matching",
+        deps = ["//ic/ledare/signoff/matching:matching", "//ic/ledare/pdk:" + pdk + "_signoff"] + [
             # Ledare's estimates of the figures of the PDK's that it reads
             # that the PDK leaves out (`ESTIMATE_READERS`).
             "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
@@ -2846,15 +2848,15 @@ def _matching_check(name, block, pdk, deps, drawn):
         "matching",
         name = name,
         size = "small",
-        main_module = "ic.ledare.layout.reading",
+        main_module = "ic.ledare.signoff.reading",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
+        deps = ["//ic/ledare/signoff:reading"],
     )
 
 # The checks that read the electromigration check's pool, that check's own
 # among them, by their keys in CHECKS (ic/ledare/listing.bzl), the commands
-# of ic/ledare/layout/reading.py that judge their reports: each one's
+# of ic/ledare/signoff/reading.py that judge their reports: each one's
 # program, and what its action and test read beside the circuit that the
 # layout action drew, the block's spec and the pool (decisions/
 # verification.md, "The checks that read the electromigration check's pool,
@@ -2873,7 +2875,7 @@ def _matching_check(name, block, pdk, deps, drawn):
 #   test reads (decisions/verification.md, "A block of blocks is measured
 #   flat, ..."): the electromigration check's alone, as what the others
 #   measure from has no children (`Given` in
-#   ic/ledare/layout/signoff/pool.py), nor their command line;
+#   ic/ledare/signoff/pool.py), nor their command line;
 # - `memory`: what its action reserves, in MB (`single_cpu_action`);
 # - `channels`, the hot carrier check's alone: that it plans a pool of its
 #   own beside the electromigration check's, which it reads too, each
@@ -2894,7 +2896,7 @@ _POOL_CHECKS = {
     # Each diode's forward bias against the voltage check's figure of its
     # junction, a guideline that reads each terminal's voltage.
     "diode_bias": struct(
-        program = "//ic/ledare/layout/signoff:diode_bias_main",
+        program = "//ic/ledare/signoff/diode_bias:diode_bias_main",
         plans = False,
         signoff = True,
         cells = False,
@@ -2902,10 +2904,10 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareDiodeBiasReport",
         progress_message = "Holding the diodes of %{label} reverse-biased",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "diode_bias"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "diode_bias"),
     ),
     "electromigration": struct(
-        program = "//ic/ledare/layout/electromigration:main",
+        program = "//ic/ledare/signoff/electromigration:main",
         plans = True,
         signoff = False,
         cells = True,
@@ -2918,7 +2920,7 @@ _POOL_CHECKS = {
         shortfalls = None,
     ),
     "high_voltage_wells": struct(
-        program = "//ic/ledare/layout/signoff:high_voltage_wells_main",
+        program = "//ic/ledare/signoff/high_voltage_wells:high_voltage_wells_main",
         plans = False,
         signoff = True,
         cells = True,
@@ -2926,14 +2928,14 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "high_voltage_wells"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "high_voltage_wells"),
     ),
     # Each MOSFET at its class's least length that conducts at a high V_DS,
     # each NMOS at it whose current reverses, and each that the block
     # states aging-critical, a guideline that reads each terminal's current
     # and voltage.
     "hot_carriers": struct(
-        program = "//ic/ledare/layout/signoff:hot_carriers_main",
+        program = "//ic/ledare/signoff/hot_carriers:hot_carriers_main",
         plans = False,
         signoff = True,
         cells = False,
@@ -2942,12 +2944,12 @@ _POOL_CHECKS = {
         channels = True,
         mnemonic = "LedareHotCarriersReport",
         progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "hot_carriers"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "hot_carriers"),
     ),
     # A run of poly narrower than a width whose DC drop is critical, a
     # guideline beside `poly_currents`' figure, which the same code holds.
     "narrow_poly": struct(
-        program = "//ic/ledare/layout/signoff:narrow_poly_main",
+        program = "//ic/ledare/signoff:narrow_poly_main",
         plans = False,
         signoff = True,
         cells = True,
@@ -2955,13 +2957,13 @@ _POOL_CHECKS = {
         memory = 1024,
         mnemonic = "LedareNarrowPolyReport",
         progress_message = "Measuring the width and the DC drop of the poly of %{label}",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "poly_currents"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "poly_currents"),
     ),
     # Each run of poly's current per um of its width, poly meshed in each
     # net's network by the electromigration check's code, whose peak
     # memory it reserves.
     "poly_currents": struct(
-        program = "//ic/ledare/layout/signoff:poly_currents_main",
+        program = "//ic/ledare/signoff/poly_currents:poly_currents_main",
         plans = False,
         signoff = True,
         cells = True,
@@ -2969,12 +2971,12 @@ _POOL_CHECKS = {
         memory = 1024,
         mnemonic = "LedarePolyCurrentsReport",
         progress_message = "Measuring the current in the poly of %{label}",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "poly_currents"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "poly_currents"),
     ),
     # The current that the PDK prefers in a resistor, a guideline beside
     # `resistor_currents`' figure, which the same code holds.
     "preferred_resistor_currents": struct(
-        program = "//ic/ledare/layout/signoff:preferred_resistor_currents_main",
+        program = "//ic/ledare/signoff/resistor_currents:preferred_resistor_currents_main",
         plans = False,
         signoff = True,
         cells = False,
@@ -2982,10 +2984,10 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedarePreferredResistorCurrentsReport",
         progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "resistor_currents"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "resistor_currents"),
     ),
     "resistor_currents": struct(
-        program = "//ic/ledare/layout/signoff:resistor_currents_main",
+        program = "//ic/ledare/signoff/resistor_currents:resistor_currents_main",
         plans = False,
         signoff = True,
         cells = False,
@@ -2993,10 +2995,10 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareResistorCurrentsReport",
         progress_message = "Measuring the current in the resistors of %{label}",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "resistor_currents"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "resistor_currents"),
     ),
     "voltages": struct(
-        program = "//ic/ledare/layout/signoff:voltages_main",
+        program = "//ic/ledare/signoff/voltages:voltages_main",
         plans = False,
         signoff = False,
         cells = False,
@@ -3004,7 +3006,7 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareVoltagesReport",
         progress_message = "Measuring the voltages across the devices of %{label}",
-        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "voltages"),
+        shortfalls = ("//ic/ledare/signoff:shortfalls", "voltages"),
     ),
 }
 
@@ -3093,8 +3095,9 @@ _pool_report = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The check's program as a binary that imports the block's code and
-        # its PDK: ic/ledare/layout/electromigration/main.py, the one that
-        # plans `simulations`, or ic/ledare/layout/signoff/<check>_main.py.
+        # its PDK: ic/ledare/signoff/electromigration/main.py, the one that
+        # plans `simulations`, or the check's main module under
+        # ic/ledare/signoff.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         # The block's `name_<pdk>_electromigration_simulations`.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
@@ -3130,7 +3133,7 @@ def _pool_arguments_impl(ctx):
 
 # The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
 # them, one a line, which the test reads (`@` and its path in the runfiles;
-# see ic/ledare/layout/reading.py): the check's report, which says what the
+# see ic/ledare/signoff/reading.py): the check's report, which says what the
 # spec declares; the block's label, why its target's `unchecked` says that
 # the check has nothing to read, its entries of `known_violations` for the
 # check on the process, and, where the check reads its children, what each
@@ -3142,7 +3145,7 @@ _pool_arguments = rule(
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The check's key, one of `_POOL_CHECKS`, the command of
-        # ic/ledare/layout/reading.py that judges its report.
+        # ic/ledare/signoff/reading.py that judges its report.
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
@@ -3191,15 +3194,15 @@ def _pool_check(name, check, block, layout, runner, pool, channels = None):
         check,
         name = name,
         size = "small",
-        main_module = "ic.ledare.layout.reading",
+        main_module = "ic.ledare.signoff.reading",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
+        deps = ["//ic/ledare/signoff:reading"],
     )
 
 # The checks that the sign-off checks' action runs, which the sign-off test
 # reads: the hazards of the catalogue that Ledare's checks answer from the
-# drawn cell and the circuit (ic/ledare/layout/signoff/main.py).
+# drawn cell and the circuit (ic/ledare/signoff/main.py).
 _SIGNOFF_CHECKS = [
     "tap_distance",
     "well_bias",
@@ -3249,8 +3252,8 @@ def _signoff_arguments_impl(ctx):
     )]
 
 # The sign-off test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py
-# and answers_reading.py):
+# reads (`@` and its path in the runfiles; see ic/ledare/signoff/reading.py
+# and signoff/answers_reading.py):
 # the report of the sign-off checks' action, and the target's entries of
 # `known_violations` for the checks that it runs on the process, from its
 # LedareBlockInfo, as listing.bzl writes them for every check. With the
@@ -3300,11 +3303,11 @@ def _layout_checks(name, block, schematic, pdk):
     private = ["//visibility:private"]
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
-    deps = [schematic, "//ic/ledare/layout:check", "//ic/ledare/pdk:" + pdk + "_descriptor"]
+    deps = [schematic, "//ic/ledare/signoff/symmetry:check", "//ic/ledare/pdk:" + pdk + "_descriptor"]
 
     # The hazards of the PDK's catalogue that Ledare's checks answer from the
     # cells and the circuit that the layout action drew, the tap distance and
-    # the well bias; see ic/ledare/layout/signoff. Its program is Ledare's,
+    # the well bias; see ic/ledare/signoff. Its program is Ledare's,
     # the same for every block, as DRC's is.
     signoff = name + "_signoff"
     layout_signoff(
@@ -3328,20 +3331,20 @@ def _layout_checks(name, block, schematic, pdk):
         "signoff",
         name = signoff,
         size = "small",
-        main_module = "ic.ledare.layout.answers_reading",
+        main_module = "ic.ledare.signoff.answers_reading",
         args = ["@$(rlocationpath :" + signoff + "_arguments)"],
         data = [":" + signoff + "_arguments"],
         # The PDK's answers, the descriptor's and the sign-off file's, whose
         # sources the test prints for a check that finds nothing.
         deps = [
-            "//ic/ledare/layout:answers_reading",
+            "//ic/ledare/signoff:answers_reading",
             "//ic/ledare/pdk:" + pdk + "_signoff",
         ],
     )
 
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see
-    # ic/ledare/layout/mirror.py. The planner is the check's own program, as
+    # ic/ledare/signoff/symmetry/mirror.py. The planner is the check's own program, as
     # a spec check's is, which depends on the block's code without its
     # layout's (`schematic`), as it draws nothing, and which the pool and the
     # report take as their runner.
@@ -3350,7 +3353,7 @@ def _layout_checks(name, block, schematic, pdk):
     py_binary(
         name = planner,
         testonly = True,
-        main_module = "ic.ledare.layout.check",
+        main_module = "ic.ledare.signoff.symmetry.check",
         # With Ledare's estimates of a mismatch on the process, which the
         # units of a group of resistors or capacitors deal, each its
         # library, as a spec check's planner has them.
@@ -3398,15 +3401,15 @@ def _layout_checks(name, block, schematic, pdk):
         "symmetry",
         name = symmetry,
         size = "small",
-        main_module = "ic.ledare.layout.reading",
+        main_module = "ic.ledare.signoff.reading",
         args = ["@$(rlocationpath :" + symmetry + "_arguments)"],
         data = [":" + symmetry + "_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
+        deps = ["//ic/ledare/signoff:reading"],
     )
 
     # How well the matched groups match, measured from the cells that the
     # layout action drew, as the golden test reads them; see
-    # ic/ledare/layout/matching.py. The blocks that the block depends on,
+    # ic/ledare/signoff/matching/matching.py. The blocks that the block depends on,
     # each with the parameters that its own test checks it at, say which
     # placed cells' shortfalls are their own tests'; the check draws those
     # cells in its process, to compare them with those placed.
@@ -3424,17 +3427,22 @@ def _layout_checks(name, block, schematic, pdk):
     # activities' periods, at every MOSFET corner with every passive corner
     # and its use's supplies, against the PDK's limits at its use's
     # temperature, from the cells that the layout action drew (see
-    # ic/ledare/layout/electromigration), whose program plans the pool, as
+    # ic/ledare/signoff/electromigration), whose program plans the pool, as
     # the symmetry check's does its own; and, reading the pool beside it,
     # the voltages across each device's terminals against the PDK's figures
-    # (ic/ledare/layout/signoff/voltages.py), each resistor's current per um
-    # of its width (resistor_currents.py), against the PDK's figure and the
+    # (ic/ledare/signoff/voltages/voltages.py), each resistor's current per um
+    # of its width (signoff/resistor_currents/resistor_currents.py),
+    # against the PDK's figure and the
     # current that it prefers, each run of poly's current per um of its
-    # width and its width where its DC drop is critical (poly_currents.py),
+    # width and its width where its DC drop is critical
+    # (signoff/poly_currents/poly_currents.py),
     # every well on a net above a voltage under its marker
-    # (high_voltage_wells.py), each MOSFET at its least length against
-    # hot carriers' figures (hot_carriers.py), and each diode's forward
-    # bias against its junction's figure (diode_bias.py). Of the block's
+    # (signoff/high_voltage_wells/high_voltage_wells.py), each MOSFET at
+    # its least length against
+    # hot carriers' figures (signoff/hot_carriers/hot_carriers.py), and
+    # each diode's forward
+    # bias against its junction's figure
+    # (signoff/diode_bias/diode_bias.py). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ...").
@@ -4353,7 +4361,7 @@ def _signoff_table_arguments_impl(ctx):
 
 # The sign-off table's arguments, a file of them, one a line, which its
 # binary and its launcher read (`@` and its path in the runfiles; see
-# ic/ledare/layout/signoff/table.py): what the block is (its label, whether
+# ic/ledare/signoff/table.py): what the block is (its label, whether
 # it has a layout and a spec), the checks whose listed shortfall marks a
 # block unfinished, from `CHECKS`, what its `unchecked` names, and what it
 # takes of Ledare's estimates, with why; then, on
@@ -4381,7 +4389,7 @@ def _signoff_table(name, block, processes, reports):
     writes it where its `--output` says; the launcher,
     `name_signoff_table_launcher`, writes it as `name_signoff.md` at the
     package in the directory that `//ic/ledare/tables:render` gives it
-    (ic/ledare/tables/tables.bzl). Both run ic/ledare/layout/signoff/table.py
+    (ic/ledare/tables/tables.bzl). Both run ic/ledare/signoff/table.py
     on a file of arguments that a rule writes from the block's
     LedareBlockInfo and the reports, so that `bazel run` of the binary
     builds the reports first, and neither reads a report that an earlier
@@ -4415,7 +4423,7 @@ def _signoff_table(name, block, processes, reports):
 
     # The PDKs' answers, the descriptors' and the sign-off files', whose
     # sources and reasons the table gives.
-    deps = ["//ic/ledare/layout/signoff:table"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in processes] + [
+    deps = ["//ic/ledare/signoff:table"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in processes] + [
         # And Ledare's estimates of the figures that they leave out, with
         # which the checks' programs fill them.
         "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
@@ -4425,7 +4433,7 @@ def _signoff_table(name, block, processes, reports):
     py_binary(
         name = binary,
         testonly = True,
-        main_module = "ic.ledare.layout.signoff.table",
+        main_module = "ic.ledare.signoff.table",
         args = args,
         data = [":" + binary + "_arguments"],
         deps = deps,

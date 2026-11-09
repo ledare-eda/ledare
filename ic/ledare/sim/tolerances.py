@@ -33,7 +33,7 @@ def reltol(option: str) -> float:
 # their commands say, so that a change of it moves it: for a check that
 # holds a node's voltage at an operating point to a figure, which a node
 # that ngspice puts at the figure exactly may pass by as much
-# (ic/ledare/layout/signoff/voltages.py).
+# (ic/ledare/signoff/voltages/voltages.py).
 STATIC_RELTOL = reltol(STATIC_RELTOL_OPTION)
 # A transient's, alike, from the option that `Tran`'s command says: for the
 # same check's activities, whose every time point ngspice converges to it.

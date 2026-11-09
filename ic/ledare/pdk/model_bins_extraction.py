@@ -1,6 +1,6 @@
 """The bins of the models of each MOSFET cell of a PDK's descriptor, as
 its simulations load them, for the device sizes' check
-(ic/ledare/layout/signoff/device_sizes.py): a build step, `pdk_model_bins`
+(ic/ledare/signoff/device_sizes/device_sizes.py): a build step, `pdk_model_bins`
 (model_bins.bzl), which reads Ledare's copy of the PDK's models,
 `<pdk>_models` (models.py), which the simulations include, and writes
 `<pdk>_model_bins.binpb` (model_bins.proto), so that no copy of the bins

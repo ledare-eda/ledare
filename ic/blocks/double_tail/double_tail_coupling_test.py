@@ -10,8 +10,9 @@ from python.runfiles import runfiles
 from ic.blocks.double_tail import double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
-from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout import extracted
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.signoff import verification_pb2
 from ic.ledare.spec import runner, spec_report_pb2
 
 

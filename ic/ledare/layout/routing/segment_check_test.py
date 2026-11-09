@@ -10,10 +10,12 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import drc_check, gds, lvs_check
+from ic.ledare.layout import gds
 from ic.ledare.layout.routing import segment_cases as cases
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.lvs import lvs_check
 from ic.ledare.sim import netlister
 
 PDK = MAGIC = NETGEN = ""

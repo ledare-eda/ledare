@@ -12,7 +12,7 @@ rows' dummy fingers at their ends, which the schematic doesn't have).
 flat, where it is in the cell: rows, transistors drawn with shapes and
 blocks placed in a cell alike. It reads the cell as drawn, not what the
 code that drew it says it drew, so that the matching test, which measures
-fingers (ic/ledare/layout/matching.py), doesn't trust the code it checks.
+fingers (ic/ledare/signoff/matching/matching.py), doesn't trust the code it checks.
 
 With each finger come what that test measures: which side its source is
 on, the run of diffusion it is in, and the n-wells' edges near it. A finger

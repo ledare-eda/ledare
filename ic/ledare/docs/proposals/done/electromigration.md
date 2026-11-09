@@ -572,7 +572,8 @@ layout's checks don't, and the format is Magic's).
 ### At the terminals
 
 **In each DC state.** `operating_point.device_currents`
-(ic/ledare/layout/operating_point.py) already gives the current into each
+(ic/ledare/signoff/symmetry/operating_point.py) already gives the current
+into each
 terminal of each of the block's devices in a testbench, for the symmetry
 test's drops: it simulates it, then holds a copy of each device at its
 terminals' voltages, as ngspice reports currents only of voltage
@@ -1111,7 +1112,7 @@ order in which they're built is their own: step 8 is built before step
    declares an operating point, at 125 °C and supplies of 0.9, 1.0 and
    1.1 on gf180mcuD, through `SAR_ADC` for the SAR ADC's blocks; the
    network, currents and report
-   (`ic/ledare/layout/electromigration`), MOSFETs and resistors, at
+   (`ic/ledare/signoff/electromigration`), MOSFETs and resistors, at
    the three sets of resistances; `:<block>_<pdk>_electromigration` with
    its pool, `known_overcurrents` and `no_electromigration_check`, which
    the StrongARM's, the double tail's, the inverter's and the buffer's
@@ -1124,7 +1125,7 @@ order in which they're built is their own: step 8 is built before step
    requirement by its type, beside step 1's rule for hooks; and
    decisions/authored_routing.md's rejection of a width derived from a
    current, whose reason "the pinned PDKs carry none" it makes stale.
-   **Built** (!238): the check is ic/ledare/layout/electromigration (one
+   **Built** (!238): the check is ic/ledare/signoff/electromigration (one
    module then, a package of them since), the limits and resistances
    `Pdk.electromigration`, read through `Tech.limit_column`,
    `current_limit` and `resistance`. The Miller
@@ -1153,7 +1154,7 @@ order in which they're built is their own: step 8 is built before step
    temperature and each of its `supply_scales`, at every MOSFET corner,
    with resistors and capacitors typical: `corners()`, the typical first
    (`conditions_of` and `catalog`, now in
-   ic/ledare/layout/electromigration/simulation.py, a bench of the pool a
+   ic/ledare/signoff/electromigration/simulation.py, a bench of the pool a
    condition, `preparation.Catalog.for_bench` of several benches). It
    takes, wire by wire, the worst of them all, each figure with its
    state, condition, set of resistances and exit, the earliest in the
@@ -1300,7 +1301,8 @@ order in which they're built is their own: step 8 is built before step
    enters at its heads.
    **Built** (!256): the check measures a cell that places others
    with the cells that it places, flat (`Flat`, now in
-   ic/ledare/layout/electromigration/shapes.py): every shape where it is in
+   ic/ledare/signoff/electromigration/shapes.py): every shape where it is
+   in
    the cell, on its net as the cell names it (`cell.Nets`, which the matching
    test names them by too), a child's other nets by their path, "X1/mid",
    its own pins, and its devices at every level by their flat names,

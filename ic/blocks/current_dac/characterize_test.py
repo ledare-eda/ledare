@@ -13,8 +13,9 @@ from ic.blocks.current_dac.characterize import (
     without_control_bias_caps,
 )
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout import extracted
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.signoff import verification_pb2
 
 _FINGERPRINT = "a" * 64
 _SPICE = f"""* ledare: extracted from the GDS with sha256 {_FINGERPRINT}

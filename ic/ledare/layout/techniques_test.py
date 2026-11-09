@@ -32,7 +32,7 @@ from ic.ledare.layout.routing.pictures import dummy_switch_cases
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ic.ledare.layout.rows.native import place as native_rows_place
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric

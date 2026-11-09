@@ -37,7 +37,7 @@ def unfinished(p: UnfinishedParameters, pdk: Pdk, netlist: Netlist) -> None:
 def unfinished_layout(p: UnfinishedParameters, layout: Layout) -> None:
     """The transistor over its substrate tap, its source and drain joined to
     the tap's rail on m1, as the conformance suite's antenna fixture draws
-    it (ic/ledare/layout/signoff/fixtures.py), and its gate's strap on m1
+    it (ic/ledare/signoff/fixtures.py), and its gate's strap on m1
     continued up beyond everything that the rows draw, then `antenna` to the
     right, to the gate's pin at its end; with a stub `stub` wide, upward
     from the middle of that run; and with `latch_up`, the rows further apart

@@ -12,7 +12,6 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare import requirements, units
-from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
@@ -29,6 +28,7 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
+from ic.ledare.signoff import verification_pb2
 from ic.ledare.sim.tolerances import VNTOL
 from ic.ledare.spec import (
     measurement_pb2,

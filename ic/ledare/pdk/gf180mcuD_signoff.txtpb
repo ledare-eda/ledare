@@ -66,7 +66,7 @@ antenna {
 # LU.9 and LU.10 (14.3.1), guidelines that the deck doesn't code
 # (drm_16): n-well taps on the highest potential, the substrate on the
 # lowest, which Ledare's check holds by the roles of a block's ports
-# (ic/ledare/layout/signoff/well_bias.py). So it covers the
+# (ic/ledare/signoff/well_bias/well_bias.py). So it covers the
 # n-well-to-substrate junction too, which is no device of the circuit, and
 # for which the manual gives no figure: kept so, the junction is
 # reverse-biased at DC.
@@ -162,7 +162,7 @@ high_voltage_wells {
 # intersecting COMP) should be more than 3%. This is a guideline only."
 # Ledare's check holds it in each n-well and in the substrate, the contacts
 # of the region's taps against the channels in it (decided by the user,
-# 2026-10-30; ic/ledare/layout/signoff/tap_contacts.py).
+# 2026-10-30; ic/ledare/signoff/tap_contacts/tap_contacts.py).
 tap_contacts {
   source: "GF180MCU design manual, 14.3.1 (LU.7)"
   guideline: true
@@ -194,7 +194,8 @@ contact_coverage {
 # via to them as it holds SKY130's x.18, each connection by one cut, those
 # on the nets that a block states keep single cuts accepted shortfalls
 # (decided by the user, 2026-10-31;
-# ic/ledare/layout/signoff/redundant_cuts.py). CO.6iii, Vn.3iii and Vn.4iii,
+# ic/ledare/signoff/redundant_cuts/redundant_cuts.py). CO.6iii, Vn.3iii and
+# Vn.4iii,
 # metal over contacts and vias by 0.12 um on every side "for minimum contact
 # resistance variation", guidelines that the mandatory deck doesn't code
 # (drm_16); the package's guideline deck checks the geometry. They
@@ -208,7 +209,8 @@ redundant_cuts {
   limits { cuts: [ "contact", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 # Each device's sizes against what its class allows, from the circuit
-# (ic/ledare/layout/signoff/device_sizes.py): each transistor's finger width
+# (ic/ledare/signoff/device_sizes/device_sizes.py): each transistor's finger
+# width
 # and length within a bin of its cell's models, as the corners load them
 # (gf180mcuD_model_bins.binpb), where ngspice finds a model; a resistor or a
 # capacitor by each size that the design manual publishes for it, in its
@@ -290,7 +292,8 @@ device_sizes {
 # defects, avoid using large gate oxide areas as decoupling capacitors."
 # Ledare's check holds a block's MOSFETs wired as capacitors, their gate
 # area together, against its estimate of a figure
-# (gf180mcuD_estimates.txtpb; ic/ledare/layout/signoff/mos_capacitors.py).
+# (gf180mcuD_estimates.txtpb;
+# ic/ledare/signoff/mos_capacitors/mos_capacitors.py).
 mos_capacitor_area {
   unchecked {
     reason: "GF180MCU's 5.3 item 5 asks to avoid large gate oxide areas as "
@@ -308,8 +311,8 @@ mos_capacitor_area {
 # bi-directional mode". It gives no V_DS at which a FET is stressed, nor a
 # current at which it conducts, which Ledare estimates
 # (gf180mcuD_estimates.txtpb, `estimated_hot_carriers` and
-# `estimated_hot_carriers_current`; ic/ledare/layout/signoff/
-# hot_carriers.py).
+# `estimated_hot_carriers_current`; ic/ledare/signoff/
+# hot_carriers/hot_carriers.py).
 hot_carriers {
   source: "GF180MCU design manual, 14.1.4.1 a, b and e"
   guideline: true
@@ -333,7 +336,7 @@ hot_carriers {
 # each driver has smaller number of fanouts." Ledare's check holds each net
 # that a block states speed-critical, the devices whose gates it drives,
 # its own and its placed blocks', each device once
-# (ic/ledare/layout/signoff/speed_critical_fanout.py).
+# (ic/ledare/signoff/speed_critical_fanout/speed_critical_fanout.py).
 speed_critical_fanout {
   source: "GF180MCU design manual, 14.1.4.1 c"
   guideline: true
@@ -348,7 +351,7 @@ speed_critical_fanout {
 # much as possible". Ledare's check holds each of a block's devices at an
 # outer end of a row whose source is on its body's net, where the rows can
 # butt a tap (`row(..., butted=True)`), turning it to put its source there,
-# to a tap butted there (ic/ledare/layout/signoff/butted_taps.py).
+# to a tap butted there (ic/ledare/signoff/butted_taps/butted_taps.py).
 butted_taps {
   source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
   guideline: true
@@ -366,7 +369,7 @@ butted_taps {
 # figure for a junction's bias (estimated_forward_bias,
 # gf180mcuD_estimates.txtpb), 0.3 V of N+ in the substrate, the core
 # NMOS's, and 0.1 V of P+ in an n-well, the core PMOS's
-# (ic/ledare/layout/signoff/diode_bias.py). A rule, ANT.16's: its reverse
+# (ic/ledare/signoff/diode_bias/diode_bias.py). A rule, ANT.16's: its reverse
 # bias is part of the connection that the deck's credit rests on, so that
 # no block declines it; a block may give its own figure in place of the
 # estimate, with why.
@@ -378,7 +381,7 @@ diode_bias {
 # contacts as fit in its tap and the ring's metal closed (14.3.4 item 4),
 # and no side beside which the finished cell leaves room for another row of
 # contacts (item 5), guidelines without a figure, which the deck doesn't
-# code (ic/ledare/layout/signoff/guard_rings.py). A block's rows without a
+# code (ic/ledare/signoff/guard_rings/guard_rings.py). A block's rows without a
 # ring aren't held: DFM.9 ranks a ring best of a device's taps, and avoids
 # only a single tap, which the rows' tap rows never draw.
 guard_rings {
@@ -400,7 +403,7 @@ routing_over_resistors {
 # deep as its mouth is wide; Ledare's check reports every U of a block's
 # diffusion and taps, shallow ones too, which the rows draw where a "~"
 # stands on each side of a narrower group
-# (ic/ledare/layout/signoff/u_shaped_diffusion.py).
+# (ic/ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py).
 u_shaped_diffusion {
   source: "GF180MCU design manual, 5.1 (SH.6)"
   guideline: true
@@ -412,7 +415,7 @@ u_shaped_diffusion {
 # distance between source active region and the substrate-tap active
 # regions." Ledare's check holds each source off its body to stand no
 # further from the nearest tap of its region than the rows stack a tap row
-# beside its row (ic/ledare/layout/signoff/source_taps.py); its butted
+# beside its row (ic/ledare/signoff/source_taps/source_taps.py); its butted
 # half is LU.8's (`butted_taps`).
 source_tap_distance {
   source: "GF180MCU design manual, 14.3.4 item 3"

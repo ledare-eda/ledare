@@ -13,7 +13,7 @@ load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
 
 # The test block's M1, its source on its body at its row's end, which no
 # tap butts: a fixture whose subject isn't the butted taps (gf180mcuD's
-# LU.8, ic/ledare/layout/signoff/butted_taps.py).
+# LU.8, ic/ledare/signoff/butted_taps/butted_taps.py).
 _UNBUTTED = {"M1": {"why": "a fixture whose subject isn't the butted taps"}}
 
 # Its parameters merge in order, the block's, the file's and the dict's,

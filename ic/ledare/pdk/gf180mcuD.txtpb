@@ -1310,7 +1310,7 @@ signoff {
   # of NCOMP outside n-wells, and from an n-well tap to every point of
   # PCOMP in its n-well, by y, the least space from an n-well to NCOMP
   # outside n-wells within 50 um. The least that any of them allows holds
-  # (ic/ledare/layout/signoff/taps.py). LU.1 and LU.2 are for devices in
+  # (ic/ledare/layout/taps/taps.py). LU.1 and LU.2 are for devices in
   # deep n-wells, which the descriptor has none of; LU.5's guard ring
   # around native NMOS for native devices, of which it has none either.
   tap_distance {
@@ -1357,7 +1357,7 @@ signoff {
   # resistors draw at 0.12 um, and every Via1 on the Metal1 that joins them,
   # whose Metal1 and Metal2 the lowering draws at 0.12 um (decided by the
   # user, 2026-10-30 and 2026-10-31;
-  # ic/ledare/layout/signoff/matched_cuts.py), so the answer is the
+  # ic/ledare/signoff/matched_cuts/matched_cuts.py), so the answer is the
   # descriptor's, as they read it. The vias beyond that Metal2 are the
   # routing's, which a device's guideline doesn't hold, so Via2 to Via4 have
   # no figure here.
@@ -1521,8 +1521,9 @@ signoff {
     }
   }
   # What the electromigration check holds layouts to, and the resistances
-  # that split a net's current over its metal (ic/ledare/layout/
-  # electromigration).
+  # that split a net's current over its metal
+  # (ic/ledare/signoff/electromigration
+  # ).
   #
   # The limits are the design manual's section 14.2, "Electro-migration"
   # (google/gf180mcu-pdk, docs/physical_verification/design_manual/

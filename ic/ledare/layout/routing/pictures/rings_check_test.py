@@ -18,13 +18,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import drc_check, dummies, gds, lvs_check
+from ic.ledare.layout import dummies, gds
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.pictures import draw, expand
 from ic.ledare.layout.routing.pictures.picture import parse
 from ic.ledare.layout.routing.pictures.ring_cases import CASES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""
 

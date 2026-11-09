@@ -1,0 +1,41 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+py_library(
+    name = "contact_coverage",
+    srcs = ["contact_coverage.py"],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The contact coverage's check: each stretch of a shape that no cut reaches,
+# of sources and drains and of li, on cells drawn with the layout's own API,
+# and the inverter of Ledare's layout tests on both PDKs.
+py_test(
+    name = "contact_coverage_test",
+    size = "small",
+    srcs = ["contact_coverage_test.py"],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/signoff",
+        "//ic/ledare/signoff:estimated",
+        "//ic/ledare/signoff:main",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)

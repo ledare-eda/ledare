@@ -482,7 +482,8 @@ estimates {
 # 5.3 item 4 names no figure of: 1 mV, a tenth of a small matched pair's
 # random offset, about 10 mV, the share of a pair's random spread by which
 # the symmetry test lets its members' drops differ (DROPS_FRACTION in
-# ic/ledare/layout/mirror.py, 0.1). A gate strap beside metal of its net
+# ic/ledare/signoff/symmetry/mirror.py, 0.1). A gate strap beside metal of its
+# net
 # carries a share of the metal's current, whose drop is the metal's,
 # microvolts, and a run that carries leakage alone drops less, so neither is
 # critical; a resistor's head 1 um wide drops at most 0.8 mV at 0.25 mA over
@@ -499,7 +500,7 @@ estimates {
   citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
              "applications where DC voltage drops are critical, avoid using "
              "narrow poly2 or diffusion lines\""
-  citations: "ic/ledare/layout/mirror.py, DROPS_FRACTION: two matched members' "
+  citations: "ic/ledare/signoff/symmetry/mirror.py, DROPS_FRACTION: two matched members' "
              "drops may differ by a tenth of the random spread of their gate "
              "voltages' difference"
   derivation: "a small pair's random offset, about 10 mV, a tenth of it: a run "
@@ -515,7 +516,7 @@ estimates {
 # figure of large: Ledare's, from a gate oxide's defect density and a yield
 # that Ledare chooses to spend on them (proposals/done/pdk_rules.md, G19). The
 # check holds the total, as a random defect costs yield wherever it lands
-# (ic/ledare/layout/signoff/mos_capacitors.py).
+# (ic/ledare/signoff/mos_capacitors/mos_capacitors.py).
 estimates {
   name: "estimated_mos_capacitor_area"
   phrase: "MOS capacitors' gate area"
@@ -557,7 +558,7 @@ estimates {
 # threshold's, 100 nA a square of the channel, its width over its length,
 # the current that a threshold voltage is commonly read at, so that a
 # device conducts at its threshold or above, and leakage, well below it,
-# doesn't (ic/ledare/layout/signoff/hot_carriers.py).
+# doesn't (ic/ledare/signoff/hot_carriers/hot_carriers.py).
 estimates {
   name: "estimated_hot_carriers_current"
   phrase: "conducting current"
@@ -595,7 +596,7 @@ estimates {
 # The same fraction holds each way of e's FETs used in both directions, so
 # that a node kicked past a rail, which reverses a channel's current at a
 # few tens of mV, doesn't make one bidirectional
-# (ic/ledare/layout/signoff/hot_carriers.py).
+# (ic/ledare/signoff/hot_carriers/hot_carriers.py).
 estimates {
   name: "estimated_hot_carriers"
   phrase: "hot carriers' high V_DS"

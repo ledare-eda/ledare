@@ -29,7 +29,7 @@ at the level that suits the block:
   transistors.
 * `exclude_fill`: that the area of some of the schematic's resistors,
   capacitors or blocks is fill-sensitive, with why, over which `finish`
-  keeps the foundry's fill out (see ic/ledare/layout/fill_exclusion.py),
+  keeps the foundry's fill out (see ic/ledare/layout/fill/fill_exclusion.py),
   as it does over every MIM capacitor's bottom plate.
 * `abut` and `pins_at`: that the cell is drawn to abut its neighbours,
   keeping its shapes their margins (half their spacing, or more for those
@@ -75,14 +75,7 @@ from __future__ import annotations
 import itertools
 import operator
 from collections import Counter
-from collections.abc import (
-    Callable,
-    Collection,
-    Iterable,
-    Iterator,
-    Mapping,
-    Sequence,
-)
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any, Generic, TypeVar, assert_never
 
@@ -96,7 +89,6 @@ from ic.ledare.layout import (
     abutment,
     cell_pb2,
     connectivity,
-    fill_exclusion,
     geometry,
     intervening_rows,
     latchup,
@@ -127,6 +119,7 @@ from ic.ledare.layout.cell import (
     TransistorRowRecord,
 )
 from ic.ledare.layout.connectivity import PlacedPin
+from ic.ledare.layout.fill import fill_exclusion
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows import native as native_rows
@@ -3047,7 +3040,7 @@ class Layout:
         stated together; and checks that they cover the stated areas and
         every MIM capacitor's bottom plate, and nothing else, and that an
         area reaches no placed block's own fill (see
-        ic/ledare/layout/fill_exclusion.py). A LayoutError if it names
+        ic/ledare/layout/fill/fill_exclusion.py). A LayoutError if it names
         nothing, a name twice, something that isn't a resistor or capacitor
         of the schematic or a block, or a member of another statement, gives
         no reason, or the cell is finished."""

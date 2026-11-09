@@ -1,7 +1,7 @@
 """A parent's child, as BUILD passes it to the tools that read it: the
 merger, which fills in the parent's parameters (merged_parameters.py), and
 the children test (children.py); and whose code a module is, which the
-children test and the matching test (ic/ledare/layout/matching.py) tell
+children test and the matching test (ic/ledare/signoff/matching/matching.py) tell
 from the other blocks that the parent depends on.
 
 BUILD writes each child from the child's LedareBlockInfo as one argument,

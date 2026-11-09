@@ -3,7 +3,8 @@ enclosures and spaces: where the lowering draws a via's cuts after the
 solve (routing/lowering.py, `places`), and whether two fit (`fits`);
 and the connections that cuts make, each between a piece of the
 conductor below and one above, which the redundant cuts' check reads
-(signoff/redundant_cuts.py) and the lowering makes room for a second cut
+(signoff/redundant_cuts/redundant_cuts.py) and the lowering makes room for
+a second cut
 at (`connections`; decisions/verification.md, "The redundant cuts hold
 every connection to two cuts ..."; decisions/authored_routing.md,
 "The lowering makes room for a second cut at every via ...").

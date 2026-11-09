@@ -17,7 +17,7 @@ width and contacts and its space from the marked diffusion; and the tap
 distance of the other polarity's diffusion near a marked one, on the
 assembled cell, its children's markers among them (`near_taps`). The layout draws by
 the statement, never by a simulation; the voltage check holds the
-statement to the simulations (ic/ledare/layout/signoff/voltages.py).
+statement to the simulations (ic/ledare/signoff/voltages/voltages.py).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.rows.declarations import Transistors
 from ic.ledare.layout.rows.native import NativeRing, NativeRow, NativeRows
-from ic.ledare.layout.signoff import taps
+from ic.ledare.layout.taps import taps
 from ic.ledare.pdk import pdk_pb2
 
 
@@ -176,7 +176,7 @@ def near_taps(
     figure's reach of it, PMOS in an n-well near NMOS (IO.1 b), NMOS outside
     n-wells near PMOS (IO.3 b), at its furthest point within its distance
     of its region's taps' contacts, as the tap distance measures
-    (signoff/taps.py), around n-wells."""
+    (layout/taps/taps.py), around n-wells."""
     marked = [s.rect for s in shapes if s.layer == layer]
     if not marked:
         return []

@@ -1,0 +1,207 @@
+// The electromigration check's report of a block's layout, which its
+// action, `<block>_<pdk>_electromigration_report`, writes and its test
+// reads, in a file of its own (decisions/verification.md, "A report is in a
+// file that only its readers load").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/pdk/estimated_figure.proto";
+
+// How the current in a layout's wires and cuts compares with the PDK's
+// electromigration limits, at the DC states and over the periods of the
+// activities that the block's spec declares (see
+// ic/ledare/signoff/electromigration).
+message ElectromigrationReport {
+  string cell = 1;
+  string pdk = 2;
+  // Why nothing was measured: that the spec declares no DC state and no
+  // activity, with its reasons, or that the target has no spec; in the
+  // test's, the reason that the target's `unchecked` gives for the check.
+  // Empty where the check measured.
+  string unchecked = 3;
+  // Why the spec declares no DC state, and why no activity, as its class
+  // statement says (`no_operating_point`, `no_activity`): what the check
+  // leaves out, and why. Empty where it declares them, and for a block
+  // without a spec.
+  string no_operating_point = 12;
+  string no_activity = 13;
+  // What the spec declares that the check reads, for people, "the DC state
+  // midway", "the activity cycling": what the test holds the target's
+  // opt-out to. Empty, with the reasons above, only for a block without a
+  // spec, as a spec that neither declares nor refuses a hook fails when its
+  // class is defined.
+  repeated string declared = 14;
+  // Where the spec declares either, what is wrong with what it says of its
+  // steered states, the states that hold an input of a differential pair
+  // above the other, which fails the test unless the target opts out;
+  // empty where nothing is.
+  string steering = 15;
+  // The junction temperature that the use states, and the tabulated one
+  // whose limits hold at it, in degrees Celsius.
+  double temperature_c = 4;
+  double limits_c = 5;
+  // The conditions at which the states and the activities were simulated,
+  // every MOSFET corner with every passive corner, at each supply that the
+  // use states, at its temperature, for people: "tt, ff, ss, fs and sf,
+  // passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V".
+  string conditions = 6;
+  // The DC states, by the names of the spec's methods that build them.
+  repeated string states = 7;
+  // The activities, by the names of the spec's methods that build them.
+  repeated string activities = 10;
+  // Each net that carries current, 1 pA or more, by name, each of its
+  // figures the worst of every state and activity at every condition.
+  repeated NetCurrent nets = 8;
+  // What the check couldn't take as it is, a line each: the use, the
+  // layout or the circuit, where it measured nothing (a use that states no
+  // lifetime, say; `states` and `activities` are empty); or current with no
+  // way out as drawn,
+  // into metal that no pin leads out of or diffusion that no contact joins
+  // to metal, beside what it measured. Empty where neither. The test fails
+  // on it, and a sweep's `em` column says "error".
+  string error = 9;
+  // How the pair splits its current at each DC state that holds an input
+  // of a differential pair above its mirror image (`steered=`), for
+  // people: informational, which nothing is held to.
+  repeated SteeredSplit steered = 11;
+  // The limits at `limits_c` that are Ledare's estimates, where the PDK's
+  // source gives none (ic/ledare/pdk/check_estimates.py): a column above
+  // the PDK's hottest, "125 °C", or a layer's figure that the PDK names
+  // unlimited, "125 °C: contact", each with how many of the nets' layers it
+  // held, so that a test refuses a decline or an override of it where
+  // nothing rests on it. Empty where the PDK's own limits hold every layer.
+  repeated EstimatedFigure estimated = 16;
+  // Where an estimate's column holds the layout, the share of the PDK's
+  // hottest column that Ledare's estimate takes, its derating, 0.374 on
+  // sky130A at 125 °C, which a block's own figure replaces, the limits then
+  // the block's (`LayerCurrent.estimate`); 0 where none.
+  double estimated_derating = 17;
+}
+
+// How a differential pair splits its current at a DC state that its spec
+// marks steered: through the MOSFETs of the block's own netlist whose gates
+// are on the input that the state holds high, and on its mirror image, at
+// the condition where the split is the most even.
+message SteeredSplit {
+  // The DC state, by the name of the spec's method that builds it.
+  string state = 1;
+  // The input that it holds above its mirror image, and the image.
+  string input = 2;
+  string image = 3;
+  // The MOSFETs whose gates are on each.
+  repeated string input_devices = 4;
+  repeated string image_devices = 5;
+  // Of the current through all of their drains, the share through the
+  // input's, and that current, in amperes, at `condition`, as
+  // `Condition.describe` says it.
+  double input_share = 6;
+  double amperes = 7;
+  string condition = 8;
+}
+
+message NetCurrent {
+  string net = 1;
+  // The most current that the net carries, in amperes: at a DC state, the
+  // larger of what its devices let into it and what they draw from it; over
+  // an activity's period, the average of that larger at each time. Both
+  // count what flows between its regions as well as through its pins, as
+  // a MOSFET's junction current from its source back through its bulk's
+  // tap, so an activity's can be more than its pins carry.
+  double amperes = 2;
+  // Each layer of its metal and each cut layer, bottom up.
+  repeated LayerCurrent layers = 3;
+}
+
+// A net's wires on a layer, or its cuts on a cut layer.
+message LayerCurrent {
+  string layer = 1;
+  // The worst of them: the highest of its limit, or for a layer that no
+  // source limits, the largest current.
+  WireCurrent worst = 2;
+  // Every wire over its limit, each a straight run of metal (the
+  // cross-sections on one axis whose spans overlap with unbroken metal
+  // between them) at its worst, or every cut, worst first.
+  repeated WireCurrent over = 3;
+  // For a layer that the target's known_violations lists for the check:
+  // why, and the worst of its limit that it accepts. The test marks them,
+  // from what the block lists: empty in the report action's.
+  string known = 4;
+  double at_most = 5;
+  // Where one of Ledare's estimates gives the limit that holds it
+  // (`ElectromigrationReport.estimated`), by its name, or, where the block
+  // gives its own figure in its place, the block's in that estimate's
+  // place; empty where the PDK's own limit holds it, or none does.
+  string estimate = 6;
+  // For a layer whose estimate the target declines: that it does, and
+  // why, its limit then none. The test marks it, from what the block
+  // takes: empty in the report action's.
+  string declined = 7;
+}
+
+// A wire's cross-section, or a cut, or a compact array of cuts that share
+// their current, where its current is the most of its limit.
+message WireCurrent {
+  // In mA per um of drawn width, of a wire: the current through the
+  // cross-section over its length; or per cut. Of `figure`.
+  double value_ma = 1;
+  // The limit of `figure` at the use's temperature, in the same unit, and
+  // the value's ratio to it; both 0 for a layer that no source limits.
+  double limit_ma = 2;
+  double ratio = 3;
+  // Which figure of the current the value is, and which of the PDK's
+  // limits holds it: "average", the time average of an activity's period,
+  // or a DC state's current, held to the unidirectional limit, of a steady
+  // current; "bidirectional", the average over the direction with the
+  // higher peak, held to the bidirectional limit, where the PDK gives one
+  // (GF180MCU); "each direction", the average in the direction where it is
+  // larger, held to the unidirectional limit, where the PDK gives no
+  // bidirectional one (SKY130); "rms", held to the RMS limit, where the PDK
+  // gives one (SKY130's metals). An activity's current is held to each
+  // that applies, a DC state's to the average alone; this is the one
+  // nearest its limit, the first of them in that order where several are
+  // as near.
+  string figure = 14;
+  // A wire's width there, the cross-section's length, in um; or an
+  // array's cuts, and the conductor below them.
+  double width_um = 4;
+  int32 cuts = 5;
+  string below = 6;
+  // Where in the cell, in um: the middle of the cross-section, or of the
+  // array.
+  double x_um = 7;
+  double y_um = 8;
+  // Where the current is this: the DC state or the activity, the
+  // condition, as `Condition.describe` says it ("ff, 125 °C, vdd 3.63 V",
+  // or "ff, passives ll, 125 °C, vdd 3.63 V" at a passive corner but the
+  // typical one), the set of
+  // resistances ("typical", "high" or "low") and where it leaves the net.
+  // The condition is words, not spec_report.proto's Condition, as that
+  // file imports this one.
+  string state = 9;
+  string condition = 13;
+  string resistances = 10;
+  string exit = 11;
+  // The drawn shapes of the net that a cross-section crosses, as their
+  // rectangles.
+  repeated string shapes = 12;
+  // In a cell that places others, measured flat: the instance one level
+  // down whose cell holds every shape that a cross-section crosses, or
+  // draws every cut, and the net as that cell names it; empty where the
+  // cell's own shapes are among them, or another instance's.
+  string instance = 15;
+  string instance_net = 16;
+  // For a wire over its limit: the target of the child that the cell
+  // places as `instance`, at that child's parameters, whose own test
+  // measures that cell; empty where `instance` is, or is no child placed
+  // at its parameters.
+  string child = 18;
+  // For a wire over its limit, for a reader: `child`, where its own
+  // known_violations lists `instance_net` and the layer too. The
+  // shortfall counts against this layout all the same, whose
+  // known_violations lists it, as this test has no figure of the child's
+  // own to compare with. The test marks it, from what the child lists:
+  // empty in the report action's.
+  string inner = 17;
+}

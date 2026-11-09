@@ -1,0 +1,44 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+py_library(
+    name = "well_bias",
+    srcs = ["well_bias.py"],
+    deps = [
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:items",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The well bias's check of circuits made up for it, flat; the sign-off
+# report of the inverter of Ledare's layout tests with it, as the action
+# writes it; and the sign-off test's verdict on its findings.
+py_test(
+    name = "well_bias_test",
+    size = "small",
+    srcs = ["well_bias_test.py"],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff",
+        "//ic/ledare/signoff:answers_reading",
+        "//ic/ledare/signoff:estimated",
+        "//ic/ledare/signoff:main",
+        "//ic/ledare/signoff:report_py_pb2",
+    ],
+)

@@ -108,11 +108,11 @@ py_binary(
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:names",
         "//ic/ledare/layout:parasitics",
-        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff:verification_py_pb2",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
         "//ic/ledare/sweep:sweep_py_pb2",
@@ -129,8 +129,8 @@ py_test(
         ":current_dac_characterize",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:extracted",
-        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff:verification_py_pb2",
     ],
 )
 

@@ -15,9 +15,9 @@ import unittest
 from ic.blocks.inverter import inverter_parameters
 from ic.blocks.inverter.inverter_layout import inverter_layout
 from ic.ledare.layout.layout import LayoutError
-from ic.ledare.layout.signoff import tap_distance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.signoff.tap_distance import tap_distance
 
 # inverter_x3's widths in um, NMOS and PMOS, by PDK: three times the
 # inverter's on gf180mcuD and its earlier ones on sky130A, as the buffer's

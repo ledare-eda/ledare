@@ -4,7 +4,7 @@ load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
-load("//ic/ledare/layout:heavy.bzl", "HEAVY", "MEASURING")
+load("//ic/ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
@@ -87,10 +87,10 @@ py_test(
         deps = [
             ":current_mirror_case",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
@@ -638,12 +638,12 @@ py_test(
             "//ic/ledare/layout",
             "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing",
             "//ic/ledare/pdk",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
@@ -978,13 +978,13 @@ py_test(
         "//ic/blocks/inverter",
         "//ic/blocks/inverter:inverter_parameters",
         "//ic/blocks/inverter:inverter_py_pb2",
-        "//ic/ledare/layout/signoff:high_voltage_wells_main",
-        "//ic/ledare/layout/signoff:resistor_currents_main",
-        "//ic/ledare/layout/signoff:shortfalls",
-        "//ic/ledare/layout/signoff:voltages_main",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/signoff:shortfalls",
+        "//ic/ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        "//ic/ledare/signoff/resistor_currents:resistor_currents_main",
+        "//ic/ledare/signoff/voltages:voltages_main",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//ic/ledare/sweep",
         "//ic/ledare/sweep:sweep_py_pb2",
@@ -1014,13 +1014,13 @@ py_test(
     deps = [
         "//ic/blocks/buffer",
         "//ic/blocks/buffer:inverter_x3_parameters",
-        "//ic/ledare/layout/signoff:high_voltage_wells_main",
-        "//ic/ledare/layout/signoff:report_py_pb2",
-        "//ic/ledare/layout/signoff:resistor_currents_main",
-        "//ic/ledare/layout/signoff:shortfalls",
-        "//ic/ledare/layout/signoff:voltages_main",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/signoff:report_py_pb2",
+        "//ic/ledare/signoff:shortfalls",
+        "//ic/ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        "//ic/ledare/signoff/resistor_currents:resistor_currents_main",
+        "//ic/ledare/signoff/voltages:voltages_main",
         "//ic/ledare/sweep",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
@@ -1084,10 +1084,10 @@ check_arguments_test(
 
 # The inverter's tests that read reports, of its spec checks and its
 # layout's checks, and its tables' writers, carry none of what measures, nor
-# a PDK's files or Ledare's copies of the models (ic/ledare/layout/heavy.bzl,
-# whose items //ic/ledare/layout:reading_measuring_imports_found_test shows
+# a PDK's files or Ledare's copies of the models (ic/ledare/signoff/heavy.bzl,
+# whose items //ic/ledare/signoff:reading_measuring_imports_found_test shows
 # exist): the programs as the block's macro makes them, which
-# //ic/ledare/layout:reading_measuring_imports_test holds in programs of
+# //ic/ledare/signoff:reading_measuring_imports_test holds in programs of
 # Ledare's own, so that a dependency that the macro adds to them fails here.
 _READING_TESTS = [
     "",
@@ -1135,8 +1135,8 @@ py_test(
     data = ["//ic/blocks/buck_stage:buck_stage_gf180mcuD_voltages_report_for_framework_tests"],
     deps = [
         "//ic/ledare:listing",
-        "//ic/ledare/layout:report_files",
-        "//ic/ledare/layout/signoff:voltages_reading",
-        "//ic/ledare/layout/signoff:voltages_report_py_pb2",
+        "//ic/ledare/signoff:report_files",
+        "//ic/ledare/signoff/voltages:voltages_reading",
+        "//ic/ledare/signoff/voltages:voltages_report_py_pb2",
     ],
 )

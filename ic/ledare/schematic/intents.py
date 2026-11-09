@@ -54,8 +54,8 @@ class SpeedCritical(Intent):
     speed-critical fanout check holds the devices whose gates it drives,
     its own and its placed blocks', to the PDK's figure (GF180MCU's 14.1.4.1
     c, "In the event of high fanout (>10), speed-critical circuits should
-    preferably be partitioned"; ic/ledare/layout/signoff/
-    speed_critical_fanout.py)."""
+    preferably be partitioned"; ic/ledare/signoff/
+    speed_critical_fanout/speed_critical_fanout.py)."""
 
     net: str
 
@@ -99,8 +99,8 @@ class ForwardBiased(Intent):
     "expected to be forward biased", and the voltage check holds the
     statement to the simulations: a junction past its forward-bias figure
     that isn't stated falls short, and so does a stated one that none puts
-    past it (ic/ledare/layout/latchup.py, ic/ledare/layout/signoff/
-    voltages.py)."""
+    past it (ic/ledare/layout/latchup.py, ic/ledare/signoff/
+    voltages/voltages.py)."""
 
     device: str
     terminal: str
@@ -125,7 +125,7 @@ class AgingCritical(Intent):
     (GF180MCU's 14.1.4.1 b, longer channels "For applications where
     stability of linear region drive current or Tran conductance of an
     NMOSFET is critical and the very same NMOSFET is subjected to high
-    drain-to-source voltage"; ic/ledare/layout/signoff/hot_carriers.py)."""
+    drain-to-source voltage"; ic/ledare/signoff/hot_carriers/hot_carriers.py)."""
 
     device: str
 

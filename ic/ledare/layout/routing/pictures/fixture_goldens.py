@@ -26,7 +26,7 @@ from ic.ledare.layout.routing.pictures import (
     resistor_cases,
     width_cases,
 )
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block

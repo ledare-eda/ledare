@@ -25,7 +25,7 @@ py_library(
     deps = [
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/signoff:taps",
+        "//ic/ledare/layout/taps",
     ],
 )
 
@@ -63,8 +63,8 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/signoff",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff",
     ],
 )
 
@@ -126,7 +126,7 @@ py_test(
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/signoff:taps",
+        "//ic/ledare/layout/taps",
         "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//numpy",
     ],
@@ -192,6 +192,6 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/signoff:taps",
+        "//ic/ledare/layout/taps",
     ],
 )

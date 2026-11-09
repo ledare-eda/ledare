@@ -1,0 +1,80 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+# The rules that a KLayout DRC deck checked, read from its report, which
+# DRC's tests read, apart from what runs the tools (klayout_report.py).
+py_library(
+    name = "klayout_report",
+    srcs = ["klayout_report.py"],
+)
+
+py_test(
+    name = "klayout_report_test",
+    size = "small",
+    srcs = ["klayout_report_test.py"],
+    deps = [":klayout_report"],
+)
+
+# DRC of a block's layout, DRC's report action's program (`:drc`), and what
+# a sweep and tests run DRC with: without the other checks' code or
+# reports, so that a change to them reruns no DRC.
+py_library(
+    name = "drc_check",
+    srcs = ["drc_check.py"],
+    deps = [
+        ":drc_report_py_pb2",
+        "//ic/drc:decks_py_pb2",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:rules_py_pb2",
+        "//ic/drc:runner",
+        "//ic/ledare:arguments",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "drc_check_test",
+    size = "small",
+    srcs = ["drc_check_test.py"],
+    deps = [
+        ":drc_check",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:rules_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+    ],
+)
+
+# DRC of a block's layout through ic/drc, `<block>_<pdk>_drc_report`
+# (`drc_check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
+# whose reports the block's DRC and LVS tests read (layout.bzl).
+py_binary(
+    name = "drc",
+    main_module = "ic.ledare.signoff.drc.drc_check",
+    deps = [
+        ":drc_check",
+    ],
+)
+
+proto_library(
+    name = "drc_report_proto",
+    srcs = ["drc_report.proto"],
+    deps = [
+        "//ic/drc:report_proto",
+        "//ic/ledare/layout:cell_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
+)
+
+py_proto_library(
+    name = "drc_report_py_pb2",
+    deps = [":drc_report_proto"],
+)

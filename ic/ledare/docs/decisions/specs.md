@@ -664,23 +664,24 @@ variant's shortfalls as `known_violations` keys them, with those that the
 block lists; a `schematic_only` sweep runs those that need no layout,
 simulating the pool for `volts` (decided by the user:
 proposals/done/signoff.md, decision 8).** `signoff` runs the sign-off checks'
-action's code (layout/signoff/main.py) on the variant's cell and circuit.
+action's code (signoff/main.py) on the variant's cell and circuit.
 `volts` calls each check's function of what it measures from, its
-program's `measure`, which the program's command line (pool.py's `main`)
-calls with what it loads from its action's files: the sweep gives it the
-variant's circuit, its cells where the check reads them, its spec and its
-pool (pool.py's `Given`), so that the sweep builds no command line;
-ledare.bzl alone writes the action's. `Given`'s fields have no defaults,
-which is what makes both the command line and the sweep give every field,
-as ty refuses a call that leaves one out (pool_test.py). The variant
-simulates its DC states and activities once, as a block's pool action
-does, and the electromigration check and each check read that plan and its
+program's `measure`, which the program's command line (signoff/pool.py's
+`main`) calls with what it loads from its action's files: the sweep gives
+it the variant's circuit, its cells where the check reads them, its spec
+and its pool (signoff/pool.py's `Given`), so that the sweep builds no
+command line; ledare.bzl alone writes the action's. `Given`'s fields have
+no defaults, which is what makes both the command line and the sweep give
+every field, as ty refuses a call that leaves one out
+(signoff/pool_test.py). The variant simulates its DC states and activities
+once, as a block's pool action does, and the electromigration check and
+each check read that plan and its
 results, so that no check simulates again and each measures as the block's
 test's action does; a pool that fails to simulate is each check's error,
 which none simulates again. ledare.bzl gives the
 sweep each check of `_POOL_CHECKS` but the one that plans the pool
 (`--pool-check`), with the function that gives its report's shortfalls
-(`shortfalls`, layout/signoff/shortfalls.py); the sweep's record has a
+(`shortfalls`, signoff/shortfalls.py); the sweep's record has a
 field of each report, named by the check's key, with the report's cell,
 process, error and why it had nothing to measure, which the sweep refuses
 to start without; so a check that joins `_POOL_CHECKS` joins `volts` with
@@ -690,9 +691,10 @@ hazard's item for `signoff`; for `volts` a resistor, a net, and the
 voltages by the node and the cause that put items over their figures, as a
 block lists them (verification.md, "A switching block lists each node that
 its activities kick past a rail, ..."), a small set that covers them, as
-voltages_reading.py's `cover` chooses it, and by its item an item that no
-node puts there. `volts` holds the voltages to the block's own figure for
-a class's transients where it gives one, as its voltage test does, an
+signoff/voltages/voltages_reading.py's `cover` chooses it, and by its item
+an item that no node puts there. `volts` holds the voltages to the block's
+own figure for a class's transients where it gives one, as its voltage
+test does, an
 item within it counting no entry (decided by the user on !380): ledare.bzl
 gives the sweep the block's `transient_figures` (`--transient-figure`),
 and the voltages' function of their shortfalls applies them to a copy of
@@ -1144,7 +1146,8 @@ is the estimate and passes, and `Measurement` would need a field that only
 this sets); refusing in `sigma` and `mean`, which also reduce statistics
 that no check holds to a limit (the CDAC's spread at each code, of which
 it checks the worst, its ends 0 by the line through them, and the drops'
-unit sigma in `layout/calibration.py`); a tolerance of the values' size
+unit sigma in `signoff/symmetry/calibration.py`); a tolerance of the
+values' size
 alone, which misses rounding about a value that is 0 by construction; a
 warning, which passes.
 

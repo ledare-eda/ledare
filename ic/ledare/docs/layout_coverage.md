@@ -468,8 +468,8 @@ automatic router on the authored-routing API are not implemented.
 [mos]: ../layout/mos.py
 [dummies]: layout.md#dummies
 [fingers]: ../layout/fingers.py
-[match]: ../layout/matching.py
-[mirror]: ../layout/mirror.py
+[match]: ../signoff/matching/matching.py
+[mirror]: ../signoff/symmetry/mirror.py
 [passives]: ../layout/passives.py
 [primitives]: ../layout/primitives.py
 [authoring]: ../layout/routing/authoring.py

@@ -3,7 +3,7 @@ taps on gf180mcuD, each device with its block's own reason (`unbutted`).
 
 GF180MCU's LU.8 and its 14.3.4 item 3 ask for a tap butted against a source
 on its body's net wherever possible, guidelines that state no figure, which
-the butted taps' check holds (ic/ledare/layout/signoff/butted_taps.py): each
+the butted taps' check holds (ic/ledare/signoff/butted_taps/butted_taps.py): each
 of a block's own devices at a row's outer end whose source is on its body's
 net, where the rows can butt a tap (`row(..., butted=True)`). A block butts
 the rows where that costs its cell nothing, and declines the others, each

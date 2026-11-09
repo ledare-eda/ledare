@@ -57,37 +57,10 @@ from ic.ledare import children as children_lib
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.child import Child, Other
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import (
-    answers_reading,
-    check,
-    drc_check,
-    dummies,
-    extracted,
-    fill,
-    matching,
-    matching_reading,
-    mirror,
-    operating_point,
-    reading,
-    verification_pb2,
-    verified,
-)
+from ic.ledare.layout import dummies, extracted, verified
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration import check as electromigration
-from ic.ledare.layout.electromigration.at import At
-from ic.ledare.layout.electromigration.entering import Measured
-from ic.ledare.layout.electromigration.simulation import (
-    Limits,
-    catalog,
-    conditions_of,
-    limits_of,
-    prepared,
-    simulated,
-)
-from ic.ledare.layout.signoff import main as signoff_main
-from ic.ledare.layout.signoff import pool_measuring, report_pb2
-from ic.ledare.layout.signoff.pool import Given, Simulations
+from ic.ledare.layout.fill import fill
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import (
     check_estimates,
@@ -103,6 +76,29 @@ from ic.ledare.pdk.electromigration_estimates_listing import (
 )
 from ic.ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ic.ledare.schematic.schematic import Generator
+from ic.ledare.signoff import (
+    answers_reading,
+    pool_measuring,
+    reading,
+    report_pb2,
+    verification_pb2,
+)
+from ic.ledare.signoff import main as signoff_main
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.electromigration import check as electromigration
+from ic.ledare.signoff.electromigration.at import At
+from ic.ledare.signoff.electromigration.entering import Measured
+from ic.ledare.signoff.electromigration.simulation import (
+    Limits,
+    catalog,
+    conditions_of,
+    limits_of,
+    prepared,
+    simulated,
+)
+from ic.ledare.signoff.matching import matching, matching_reading
+from ic.ledare.signoff.pool import Given, Simulations
+from ic.ledare.signoff.symmetry import check, mirror, operating_point
 from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, preparation, runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
@@ -200,7 +196,7 @@ def merged(
 
 # A block's own figures for its devices' transients on a process, by device
 # class (`listing.transient_figures`), which a check's function of its
-# report's shortfalls is given (layout/signoff/shortfalls.py).
+# report's shortfalls is given (signoff/shortfalls.py).
 Figures = Mapping[str, listing.TransientFigure]
 
 
@@ -242,7 +238,7 @@ class PoolCheck:
 
     def measure(self, given: Given) -> Message:
         """The check's report of `given`, as its program's command line
-        writes it of what it loads (pool.py's `main`)."""
+        writes it of what it loads (signoff/pool.py's `main`)."""
         return importlib.import_module(self.program).measure(given)
 
     def count(self, report: Message, figures: Figures) -> int:
@@ -453,7 +449,8 @@ class Pool:
         """Each DC state's currents and each activity's at each of
         `conditions`, simulated in process, as many at once as
         LEDARE_WORKERS allows (`preparation.local`), as
-        electromigration/simulation.py's `simulated` gives them, and kept
+        signoff/electromigration/simulation.py's `simulated` gives them,
+        and kept
         for the checks that read them beside the electromigration check.
         Where the simulation fails, it raises, and keeps why (`failure`) for
         those checks to report rather than simulate again."""
@@ -730,7 +727,7 @@ def electromigration_report(
     that the block's electromigration test simulates
     (`electromigration.measure_layout`), which `simulate` simulates in
     process, as many at once as the variant's workers: by default
-    electromigration/simulation.py's `simulated`, or the variant's
+    signoff/electromigration/simulation.py's `simulated`, or the variant's
     `Pool.simulate`, which keeps them for the checks that read them beside
     it. Without what the target lists for the
     check, its `unchecked` and its `known_violations`, which a sweep doesn't
@@ -828,7 +825,7 @@ def signoff(
 ) -> report_pb2.SignoffReport:
     """The sign-off report of a variant's layout, `cell`, and its circuit,
     `package`, as the block's sign-off checks' action measures them
-    (ic/ledare/layout/signoff/main.py): what the checks of the cell and the
+    (ic/ledare/signoff/main.py): what the checks of the cell and the
     circuit find, a check that can't measure saying why in its `errors`, and
     every hazard that the PDK answers as unchecked. What keeps it from
     measuring at all is an error of its own, not the variant's."""
@@ -846,11 +843,14 @@ def circuit_signoff(
     package: circuit_pb2.Package, pdk: pdk_lib.Pdk
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the checks that read a variant's circuit,
-    `package`, alone, the well bias (ic/ledare/layout/signoff/well_bias.py),
-    the device sizes (device_sizes.py there), the MOS capacitors' gate area
-    (mos_capacitors.py there) and the speed-critical fanout
-    (speed_critical_fanout.py there), as the sign-off checks' action
-    measures them (`measure_circuit` in ic/ledare/layout/signoff/main.py),
+    `package`, alone, the well bias (ic/ledare/signoff/well_bias/well_bias.py),
+    the device sizes (signoff/device_sizes/device_sizes.py there), the MOS
+    capacitors' gate area
+    (signoff/mos_capacitors/mos_capacitors.py there) and the
+    speed-critical fanout
+    (signoff/speed_critical_fanout/speed_critical_fanout.py there), as the
+    sign-off checks' action
+    measures them (`measure_circuit` in ic/ledare/signoff/main.py),
     for a schematic_only sweep, which draws no layout; with every hazard
     that the PDK answers as unchecked. What keeps it from measuring at all
     is an error of its own, not the variant's, as `signoff`'s is."""
@@ -996,7 +996,7 @@ def run(
                 f"the sweep runs {pooled.check}, whose program, "
                 f"{pooled.program}, has no function `measure` of what the "
                 "check measures from (Given in "
-                "ic/ledare/layout/signoff/pool.py), which the sweep calls "
+                "ic/ledare/signoff/pool.py), which the sweep calls "
                 "as the program's command line does"
             )
     # What the sweep's file takes of Ledare's estimates, which every variant

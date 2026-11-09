@@ -34,9 +34,10 @@ from ic.blocks.current_dac.current_dac_pb2 import (
     CurrentDacRequirements,
 )
 from ic.ledare import parameters
-from ic.ledare.layout import extracted, names, parasitics, verification_pb2
+from ic.ledare.layout import extracted, names, parasitics
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.signoff import verification_pb2
 from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition, nominal
 from ic.ledare.spec.preparation import prepare

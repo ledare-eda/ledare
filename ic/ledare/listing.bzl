@@ -102,7 +102,7 @@ def _group_problem(group):
 
 # The rules of matched groups that the symmetry test checks, which the
 # matching test doesn't: the drops, a check of their own, and the coupling,
-# the symmetry check's (ic/ledare/layout/mirror.py's `RULES`).
+# the symmetry check's (ic/ledare/signoff/symmetry/mirror.py's `RULES`).
 _DROPS = "same drops"
 _COUPLING = "same coupling"
 
@@ -130,7 +130,7 @@ def _matching_item(item):
     return _group_and_rule(item, "matching", "M1/M2: dummies")
 
 # How the symmetry test names a parasitic that it compares with its mirror
-# image's (`compare` in ic/ledare/layout/mirror.py).
+# image's (`compare` in ic/ledare/signoff/symmetry/mirror.py).
 _PARASITICS = ("capacitance between ", "resistance on ")
 
 # Why a placed block's group can't be listed under `symmetry` or `drops`.
@@ -190,7 +190,7 @@ def _drops_item(item):
     return None
 
 # The quantities that the voltage check holds a device or a class to
-# (`QUANTITIES` in ic/ledare/layout/signoff/voltages.py): a MOSFET's gate
+# (`QUANTITIES` in ic/ledare/signoff/voltages/voltages.py): a MOSFET's gate
 # to each other terminal, its drain to its source, its body junctions'
 # forward and reverse bias; a resistor's or a capacitor's across it; and a
 # class's figures against the use's highest supply.
@@ -254,8 +254,8 @@ def _node_problem(node):
     return None
 
 # What puts a voltage check's item over its figure at a node, by which a
-# node's entry bounds it (`CAUSES` in ic/ledare/layout/signoff/
-# voltages_reading.py): a junction's forward bias, by its device's
+# node's entry bounds it (`CAUSES` in ic/ledare/signoff/
+# voltages/voltages_reading.py): a junction's forward bias, by its device's
 # polarity, or an overshoot, any other quantity. ledare.bzl passes it on to
 # the blocks' file of reasons, ic/blocks/voltages.bzl, which refuses a
 # cause that isn't one before it looks for its reason.
@@ -442,8 +442,8 @@ CHECKS = {
     ),
     # A device at a row's outer end, its source on its body's net, which no
     # tap butts there, a hazard of the catalogue that Ledare's check
-    # answers by the PDK's rule, which states no figure (ic/ledare/layout/
-    # signoff/butted_taps.py, GF180MCU's LU.8): an item is a device of the
+    # answers by the PDK's rule, which states no figure (ic/ledare/signoff/butted_taps/
+    # butted_taps.py, GF180MCU's LU.8): an item is a device of the
     # block's own cell, "M3". A cell without such a device has nothing to
     # butt, which no opt-out needs to say. A guideline, so a listed
     # shortfall is a trade-off.
@@ -458,8 +458,8 @@ CHECKS = {
     ),
     # How far a source or drain, and a conductor that the PDK names, run
     # without a contact, a hazard of the catalogue that Ledare's check
-    # answers with the PDK's figures (ic/ledare/layout/signoff/
-    # contact_coverage.py, SKY130's licon.12 and li.2), or with Ledare's
+    # answers with the PDK's figures (ic/ledare/signoff/
+    # contact_coverage/contact_coverage.py, SKY130's licon.12 and li.2), or with Ledare's
     # estimate (gf180mcuD's, in DMF.4's form): an item is a net and
     # the layer, "vdd: diff", "vss: li". A cell without diffusion or the
     # conductor has nothing at risk, which no opt-out needs to say. A
@@ -475,8 +475,8 @@ CHECKS = {
     ),
     # Each device's sizes against what its class allows, a hazard of the
     # catalogue that Ledare's check answers by the classes' sizes, which
-    # state no figure that a ratio could hold (ic/ledare/layout/signoff/
-    # device_sizes.py): a transistor's fingers within its models' bins,
+    # state no figure that a ratio could hold (ic/ledare/signoff/
+    # device_sizes/device_sizes.py): a transistor's fingers within its models' bins,
     # SKY130's poly.X.1, a resistor's or a capacitor's within what its
     # source allows. An item is a device. It reads the circuit alone, but in
     # a layout's sign-off action, as the well bias does. A circuit without
@@ -499,8 +499,8 @@ CHECKS = {
     # Every diode reverse-biased, its forward bias within the voltage
     # check's figure of its junction (SkyWater's AntennaDiode, GF180MCU's
     # ANT.16), at the DC states and over the activities that the
-    # electromigration check's pool simulates (ic/ledare/layout/signoff/
-    # diode_bias.py): a hazard of the catalogue that Ledare's check
+    # electromigration check's pool simulates (ic/ledare/signoff/
+    # diode_bias/diode_bias.py): a hazard of the catalogue that Ledare's check
     # answers, which a target opts out of as of `voltages`. A circuit
     # without a diode has none, which no opt-out needs to say. A rule whose
     # shortfall no block accepts, so that every item is refused: the
@@ -550,7 +550,7 @@ CHECKS = {
     # than fit, whose metal isn't closed, or beside whose side the finished
     # cell leaves room for another row of contacts, a hazard of the
     # catalogue that Ledare's check answers by the PDK's rules, which state
-    # no figure (ic/ledare/layout/signoff/guard_rings.py, GF180MCU's 14.3.4
+    # no figure (ic/ledare/signoff/guard_rings/guard_rings.py, GF180MCU's 14.3.4
     # items 4 and 5): an item is a ring and what of it falls short,
     # "pair_ring: left contacts". A cell without a ring has nothing to hold,
     # which no opt-out needs to say. A guideline, so a listed shortfall is a
@@ -565,7 +565,7 @@ CHECKS = {
         unfinished = False,
     ),
     # Every well on a net above a voltage covered by a marker, SKY130's hvi
-    # (ic/ledare/layout/signoff/high_voltage_wells.py): a hazard of the
+    # (ic/ledare/signoff/high_voltage_wells/high_voltage_wells.py): a hazard of the
     # catalogue that Ledare's check answers, a rule, which reads the drawn
     # cell and the DC states that the electromigration check's pool
     # simulates, so a target opts out of it as of `voltages`.
@@ -582,7 +582,7 @@ CHECKS = {
     # an NMOS at it whose current reverses, and one that the block states
     # aging-critical (GF180MCU's 14.1.4.1 a, e and b), at the DC states and
     # over the activities that the electromigration check's pool simulates
-    # (ic/ledare/layout/signoff/hot_carriers.py): a hazard of the catalogue
+    # (ic/ledare/signoff/hot_carriers/hot_carriers.py): a hazard of the catalogue
     # that Ledare's check answers by its estimates, an item a device and a
     # finding, "M3: V_DS", by the worst ratio, which a target opts out of as
     # of `voltages`. A guideline, so a listed shortfall is a trade-off.
@@ -597,7 +597,7 @@ CHECKS = {
     ),
     # The metal around a matched device's cuts on every side against the
     # PDK's figure, a hazard of the catalogue that Ledare's check answers
-    # (ic/ledare/layout/signoff/matched_cuts.py, GF180MCU's CO.6iii and
+    # (ic/ledare/signoff/matched_cuts/matched_cuts.py, GF180MCU's CO.6iii and
     # SKY130's TCONOVLP): an item is a device and a cut's layer, "M1:
     # contact", with the worst ratio of the figure to the least enclosure. A cell
     # without matched devices has none, which no opt-out needs to say. A
@@ -624,8 +624,8 @@ CHECKS = {
     ),
     # The gate area of a block's MOSFETs wired as capacitors, together, a
     # hazard of the catalogue that Ledare's check answers with a figure, on
-    # both PDKs Ledare's estimate (ic/ledare/layout/signoff/
-    # mos_capacitors.py, GF180MCU's 5.3 item 5): its one item, "MOS
+    # both PDKs Ledare's estimate (ic/ledare/signoff/
+    # mos_capacitors/mos_capacitors.py, GF180MCU's 5.3 item 5): its one item, "MOS
     # capacitors", by the ratio of their area to the figure. It reads the
     # circuit alone, but in a layout's sign-off action, as the well bias
     # does. A circuit without one has nothing at risk, which no opt-out
@@ -659,7 +659,7 @@ CHECKS = {
     # Each run of poly's current per um of its width against the PDK's
     # figure, at the DC states that the electromigration check's pool
     # simulates, poly meshed in each net's network
-    # (ic/ledare/layout/signoff/poly_currents.py, GF180MCU's PL.10): a
+    # (ic/ledare/signoff/poly_currents/poly_currents.py, GF180MCU's PL.10): a
     # hazard of the catalogue that Ledare's check answers, an item a net, as
     # `_net` names it, by its worst run's ratio, which a target opts out of
     # as of `resistor_currents`.
@@ -702,7 +702,7 @@ CHECKS = {
     ),
     # A connection by one cut where two fit, a hazard of the catalogue that
     # Ledare's check answers by the PDK's rule, which states no figure
-    # (ic/ledare/layout/signoff/redundant_cuts.py, SKY130's x.18, GF180MCU's
+    # (ic/ledare/signoff/redundant_cuts/redundant_cuts.py, SKY130's x.18, GF180MCU's
     # notes on single cuts): an item is a net and the cut's layer, "vdd:
     # mcon". A cell without cuts has none, which no opt-out needs to say. A
     # guideline, so a listed shortfall is a trade-off.
@@ -717,7 +717,7 @@ CHECKS = {
     ),
     # Each resistor's current per um of its width against the PDK's figure,
     # at the DC states that the electromigration check's pool simulates
-    # (ic/ledare/layout/signoff/resistor_currents.py): a hazard of the
+    # (ic/ledare/signoff/resistor_currents/resistor_currents.py): a hazard of the
     # catalogue that Ledare's check answers, which a target opts out of as
     # of `voltages`.
     "resistor_currents": struct(
@@ -732,7 +732,7 @@ CHECKS = {
     # Another net's conductor over or under a resistor's body, of the
     # classes whose every resistor the PDK asks it of, a hazard of the
     # catalogue that Ledare's check answers by the PDK's classes, which
-    # state no figure (ic/ledare/layout/signoff/resistor_routing.py,
+    # state no figure (ic/ledare/signoff/resistor_routing/resistor_routing.py,
     # SKY130's rcx.rst): an item is a resistor. A cell without one of them
     # has nothing at risk, which no opt-out needs to say. A guideline, so a
     # listed shortfall is a trade-off.
@@ -750,7 +750,7 @@ CHECKS = {
     # intents.py), its own and its placed blocks', a hazard of the
     # catalogue that Ledare's check answers with a figure, on gf180mcuD
     # GF180MCU's 14.1.4.1 c's and on sky130A Ledare's estimate of it
-    # (ic/ledare/layout/signoff/speed_critical_fanout.py): an item is a
+    # (ic/ledare/signoff/speed_critical_fanout/speed_critical_fanout.py): an item is a
     # stated net, a placed block's by its path (`_net`), by the ratio of its
     # fanout to the figure. It reads the circuit alone, but in a layout's
     # sign-off action, as the well bias does. A block that states no net
@@ -760,8 +760,8 @@ CHECKS = {
     # A source off its body, which no tap can butt, further from the
     # nearest tap of its region than the rows stack a tap row beside its
     # row, a hazard of the catalogue that Ledare's check answers by the
-    # PDK's rule, which states no figure (ic/ledare/layout/signoff/
-    # source_taps.py, GF180MCU's 14.3.4 item 3): an item is a device of the
+    # PDK's rule, which states no figure (ic/ledare/signoff/
+    # source_taps/source_taps.py, GF180MCU's 14.3.4 item 3): an item is a device of the
     # block's own cell, "M3". A cell without such a device has nothing to
     # hold, which no opt-out needs to say. A guideline, so a listed
     # shortfall is a trade-off.
@@ -796,7 +796,7 @@ CHECKS = {
     ),
     # Each region's tap contacts against its channels, a hazard of the
     # catalogue that Ledare's check answers with the PDK's figure, a least
-    # (ic/ledare/layout/signoff/tap_contacts.py, GF180MCU's LU.7): an item is
+    # (ic/ledare/signoff/tap_contacts/tap_contacts.py, GF180MCU's LU.7): an item is
     # a region, the substrate or an n-well by the first of its devices, by
     # the figure's worst ratio to its value. A cell without a transistor has
     # no channel, which no opt-out needs to say. A guideline, which no
@@ -812,9 +812,9 @@ CHECKS = {
         unfinished = False,
     ),
     # The latch-up tap distance, a hazard of the catalogue that Ledare's
-    # check answers with the PDK's figures (ic/ledare/layout/signoff/
-    # taps.py): an item is a device whose diffusion is further from its
-    # taps than they allow, by the worst ratio to them. A cell without a
+    # check answers with the PDK's figures (ic/ledare/layout/taps/taps.py):
+    # an item is a device whose diffusion is further from its taps than
+    # they allow, by the worst ratio to them. A cell without a
     # transistor has nothing at risk, which no opt-out needs to say. A
     # foundry's rule, which a foundry rejects though GF180MCU's deck doesn't
     # code it, so a listed shortfall marks the target unfinished, as DRC's
@@ -830,7 +830,7 @@ CHECKS = {
     ),
     # A U of the block's own diffusion and taps, a hazard of the catalogue
     # that Ledare's check answers by the PDK's rule, which states no figure
-    # (ic/ledare/layout/signoff/u_shaped_diffusion.py, GF180MCU's SH.6): an
+    # (ic/ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py, GF180MCU's SH.6): an
     # item is the devices on the U's floor, "M7/MD7" (`_u_item`), its entry
     # with the exact count of its Us as `at_most`. A cell without a U has
     # nothing to hold, which no opt-out needs to say. A guideline, so a
@@ -845,7 +845,7 @@ CHECKS = {
         unfinished = False,
     ),
     # The voltages across each device's terminals against the PDK's
-    # figures, at the use's supplies (ic/ledare/layout/signoff/voltages.py):
+    # figures, at the use's supplies (ic/ledare/signoff/voltages/voltages.py):
     # a hazard of the catalogue that Ledare's check answers, which a target
     # with nothing that declares a DC state or an activity opts out of, as
     # its use states no lifetime. An item is the node that puts what falls
@@ -861,8 +861,8 @@ CHECKS = {
         unfinished = False,
     ),
     # The well bias, a hazard of the catalogue that Ledare's check answers
-    # by the PDK's rules, which state no figure (ic/ledare/layout/signoff/
-    # well_bias.py): an item is a device whose body, an n-well or the
+    # by the PDK's rules, which state no figure (ic/ledare/signoff/
+    # well_bias/well_bias.py): an item is a device whose body, an n-well or the
     # substrate, isn't on a net of a port of the role that they ask for,
     # SUPPLY or GROUND. It reads the circuit alone, but in a layout's
     # sign-off action, so a block without a layout has no test that would
@@ -962,7 +962,7 @@ def check_guideline_listings(name, processes, layout, known_violations, guidelin
 # cases, `Gradients`. The runner, which plans the checks' simulations and
 # writes their reports, runs none of the tests that declare one of those
 # that the target names (`UNSIMULATED` in ic/ledare/spec/runner.py, and the
-# tables' words in reading.py's, which have the same keys, as
+# tables' words in signoff/reading.py's, which have the same keys, as
 # //ic/ledare/spec:unsimulated_kinds_test checks). Each is given with its
 # name in the messages that refuse an unfinished target's use, in the
 # order that they name them (`unsimulated_words`).
@@ -1231,7 +1231,7 @@ ESTIMATES = {
 # The programs that read a check's figures, each by the fields of the
 # catalogue (`Signoff`) whose answers it reads, of which an estimate that
 # answers one reaches it, and its test and the sign-off table: the sign-off
-# checks' action (ic/ledare/layout/signoff/main.py), the voltage check's,
+# checks' action (ic/ledare/signoff/main.py), the voltage check's,
 # the matching check's, the poly checks', the hot carrier check's and the
 # electromigration check's, which holds a layout's wires and cuts to the electromigration
 # limits, those that the pool's planning reads among them (`plans`); and the
@@ -1643,7 +1643,8 @@ def transient_figure_problems(name, processes, transient_figures, layout = True)
     whose figure the block gives its own in place of Ledare's estimate of
     (`estimate_overrides`) the figure doesn't hold, which the voltage test
     tells, as the action measured its time past the estimate's figure
-    (voltages_reading.py's `own_figures`); that a figure holds an item,
+    (signoff/voltages/voltages_reading.py's `own_figures`); that a figure
+    holds an item,
     which the test refuses where none meets it, only the report can tell.
 
     Args:

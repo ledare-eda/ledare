@@ -26,7 +26,7 @@ DEVICE = "* ledare: device "
 # "* ledare: estimated squares 4 of 6, at most 0.0523 ohms a terminal".
 ESTIMATED_SQUARES = "* ledare: estimated squares "
 _ESTIMATED_COUNT = re.compile(r"(\d+) of (\d+), at most (\S+) ohms a terminal")
-# How many squares of the block's own fill (ic/ledare/layout/fill.py) the
+# How many squares of the block's own fill (ic/ledare/layout/fill/fill.py) the
 # extraction took out as floating conductors (ic/ledare/layout/floating.py),
 # and how many areas the block's cells state fill-sensitive, which keep the
 # fill out, and the fill layers that it leaves open (see `own_fill`): "*

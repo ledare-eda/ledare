@@ -381,9 +381,11 @@ _SHORTFALLS = {
 # (decisions/verification.md, "A switching block lists each node that its
 # activities kick past a rail, ..."), by PDK: each node that puts items over
 # their figures, as the voltage test's failure prints it, with an `at_most`
-# for each cause (voltages_reading.py's `CAUSES`), the largest over
+# for each cause (signoff/voltages/voltages_reading.py's `CAUSES`), the
+# largest over
 # its items of that cause, each two of its tolerances above its worst ratio,
-# rounded up to a hundredth (voltages_reading.py's `at_most`), of which
+# rounded up to a hundredth (signoff/voltages/voltages_reading.py's
+# `at_most`), of which
 # ic/blocks/voltages.bzl makes an entry each with its cause's reason. They
 # depend on the activities' ideal clock edges, 2 % of a period, as no use
 # states what drives the clocks: a gate's edge adds items (README.md,
@@ -746,9 +748,9 @@ py_test(
         ":double_tail_library",
         ":double_tail_parameters",
         "//ic/ledare/layout:extracted",
-        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/signoff:verification_py_pb2",
         "//ic/ledare/spec:quantiles",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",

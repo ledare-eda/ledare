@@ -1,0 +1,199 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+# The matching test's verdict on its check's report.
+py_library(
+    name = "matching_reading",
+    srcs = ["matching_reading.py"],
+    deps = [
+        ":matching_rules",
+        "//ic/ledare:listing",
+        "//ic/ledare/signoff:verification_py_pb2",
+    ],
+)
+
+# What a target takes of Ledare's estimates that held its groups, as the
+# test's verdict reads it, on reports made up for it.
+py_test(
+    name = "matching_reading_test",
+    size = "small",
+    srcs = ["matching_reading_test.py"],
+    deps = [
+        ":matching_reading",
+        "//ic/ledare:listing",
+        "//ic/ledare/signoff:verification_py_pb2",
+    ],
+)
+
+# The matching check's rules and how it names groups and figures, which
+# its program and its test's verdict share, apart from what measures.
+py_library(
+    name = "matching_rules",
+    srcs = ["matching_rules.py"],
+)
+
+proto_library(
+    name = "matching_report_proto",
+    srcs = ["matching_report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
+)
+
+py_proto_library(
+    name = "matching_report_py_pb2",
+    deps = [":matching_report_proto"],
+)
+
+# The matching check's same wiring, each member's wiring to the nets that
+# a group's members share, by the electromigration check's network of a
+# net's drawn metal.
+py_library(
+    name = "matching_wiring",
+    srcs = ["matching_wiring.py"],
+    deps = [
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/signoff/electromigration:network",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# The matching check's measures: its tolerances, a cell as its rules see
+# it, and the rules of a group of transistors, with those that read a
+# group's places alone.
+py_library(
+    name = "matching_measures",
+    srcs = ["matching_measures.py"],
+    deps = [
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        ":matching_wiring",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:passive_units",
+    ],
+)
+
+# The matching check's rules as they hold groups of resistors and of
+# capacitors, measured from their strips and plates.
+py_library(
+    name = "matching_passives",
+    srcs = ["matching_passives.py"],
+    deps = [
+        ":matching_measures",
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        ":matching_wiring",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/signoff:passive_units",
+    ],
+)
+
+# How well a cell's transistors, resistors and capacitors match, by the
+# rules of its matched groups' levels, measured from their fingers, strips
+# and plates; the program of blocks' matching report actions
+# (`<block>_<pdk>_matching_report`).
+py_library(
+    name = "matching",
+    srcs = ["matching.py"],
+    deps = [
+        ":matching_measures",
+        ":matching_passives",
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        ":matching_wiring",
+        "//ic/ledare:arguments",
+        "//ic/ledare:child",
+        "//ic/ledare:parameters",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:matching_estimates_listed",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff:passive_units",
+        "//ic/ledare/signoff/electromigration:network",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each rule of matching, on a picture that passes it and one that fails it.
+py_test(
+    name = "matching_test",
+    size = "small",
+    srcs = ["matching_test.py"],
+    deps = [
+        ":matching",
+        ":matching_measures",
+        ":matching_reading",
+        ":matching_rules",
+        ":matching_wiring",
+        "//ic/ledare:child",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/taps:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff:reading",
+        "//ic/ledare/signoff:verification_py_pb2",
+    ],
+)
+
+# Each rule of matching on groups of resistors and of capacitors, drawn
+# with shapes, meeting it and falling short of it.
+py_test(
+    name = "matching_passives_test",
+    size = "small",
+    srcs = ["matching_passives_test.py"],
+    deps = [
+        ":matching",
+        ":matching_measures",
+        ":matching_reading",
+        ":matching_wiring",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_estimated_matched_sizes",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/signoff:verification_py_pb2",
+    ],
+)
