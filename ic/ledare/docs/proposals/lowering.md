@@ -1,9 +1,16 @@
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: a proposal, not started. It begins once the steps of
-[pdk_rules.md](done/pdk_rules.md) are built; until then the lowering keeps its
-present form and file. Nothing here is decided until a step records it in
-[decisions/authored_routing.md](../decisions/authored_routing.md).
+Status: started; step 1 is done. The concepts of "What the IR means", "The line
+between the IR and the lowering", "One solve" and "A pure function" below are
+decisions in [decisions/authored_routing.md](../decisions/authored_routing.md)
+("The routing IR denotes the set of layouts that have what it states, ...", "The
+IR fixes what is discrete; ...", "The lowering decides every open choice inside
+one solve, ...", "The lowering is a pure function from data to data, ..."), and
+the [profile](#profile) orders the steps after it. Decided here too: the solve's
+limits on its work, not its time ("Without a lockfile"), a lockfile only if a
+block needs it (step 7), and each kind's default argued by its step ("Open
+choices"). The rest is decided as each step records it in
+decisions/authored_routing.md.
 
 The lowering (`ic/ledare/layout/routing/lowering.py`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -21,10 +28,10 @@ choices in it are matters of taste. It seeks a consistent one.
   123\) is in better shape.
 - **Time.** The folded cascode's README records about 10 s to draw it, 19
   lowerings, before the redundant cuts and the same-metal statements were built
-  (2abe8b80d); on main, in measurements during G13's build, its layout action
-  took 176 to 212 s on a quiet machine. A scratch probe in G13's measurement put
-  the metric solve's stage at 3.3 s at most. Unprofiled, the likely cost is the
-  loops that each run the whole lowering again:
+  (2abe8b80d); at af2db936c a fresh drawing of it takes 301 s on a quiet
+  machine. A scratch probe in G13's measurement put the metric solve's stage at
+  3.3 s at most. The [profile](#profile) finds most of the time in the loops
+  that each run the whole lowering again, not in the solver:
   - for a picture, `draw`'s attempts (pictures/expansion.py), up to 40 passes,
     which add orders that the separation proof lacks, turn added orders that
     take part in a conflict, and place the rows again wider and draw from
@@ -33,8 +40,9 @@ choices in it are matters of taste. It seeks a consistent one.
   - for authored routing in Python, `lower`'s widenings instead, up to 8
     (`_WIDENINGS`), which place the rows again at the room that a conflict asks;
   - inside each lowering, under either, `_lower_doubled`'s passes, which solve
-    with every via one cut, then two, then the vias turned, then the fallback,
-    and `_lower_clustered`'s re-solves, for the gaps that cut arrays ask.
+    first without the second cuts that it forces, then with them, then with the
+    vias turned, then the fallback, and `_lower_clustered`'s re-solves, for the
+    gaps that cut arrays ask.
 - **Path dependence.** Those loops decide by failing and solving again, so what
   they draw can depend on the path they took, not only on what they were given.
   Building G13's relaxed spaces met one case: a branch that only free gaps open
@@ -52,6 +60,133 @@ choices in it are matters of taste. It seeks a consistent one.
   across many variants would need a sweep tool. What is missing is a rule for
   how it decides.
 
+## Profile
+
+What each loop costs, measured before any step moves one: at af2db936c, on an
+AMD Ryzen 9 7950X (16 cores, 32 threads, 61 GiB), in a quiet window. The only
+other work on the machine was another agent's, in its own worktree, which was to
+run light ngspice probes; samples of the load every 10 s over the seven longest
+runs below showed no ngspice, a 1-minute load average of 0.8 to 1.5, and no
+other process above a tenth of a CPU but in brief blips. Each drawing's wall
+time is its CPU time within 0.1 %.
+
+Each layout was drawn fresh by its `<block>_<pdk>_profile` target, one at a time
+and without cProfile, in one process on one thread. Wall and CPU time are of the
+drawing alone (`LayoutGenerator.draw`: the schematic, the child layouts, the
+lowering and `finish`), not of imports. Temporary instrumentation, not
+committed, timed the lowering's functions and HiGHS's `run`, and read HiGHS's
+node and simplex iteration counts after each solve; it added 1.0 s to the folded
+cascode's 300.3 s. To choose the layouts, every block's and variant's layout, 59
+over both PDKs, was drawn so once, six at a time and with costlier
+instrumentation. The slowest seven, in order, were the folded cascode on
+gf180mcuD (359 s in that pass), the buck stage on gf180mcuD (44 s) and on
+sky130A (21 s), the current DAC on gf180mcuD (20 s), the Miller OTA on gf180mcuD
+(13 s), the low-offset OTA on sky130A (12 s) and the current DAC on sky130A (11
+s); the others took under 10 s. The tables add the StrongARM and the double tail
+on gf180mcuD (7 s and 5 s in that pass), to compare, and the double tail's
+authored construction on sky130A, the one layout whose `lower` widens the rows
+itself.
+
+The drawings, in seconds (CPU but for wall), and HiGHS's counts:
+
+| Layout | Wall | CPU | In `lower` | In `finish` | In HiGHS | Solves | Nodes | Iterations | Largest solve |
+| -- | -: | -: | -: | -: | -: | -: | -: | -: | -- |
+| Folded cascode, gf180mcuD | 301.3 | 301.2 | 285.5 | 3.2 | 69.4 (23 %) | 7,896 | 6,183 | 100,376 | 1,189.2 ms: 1, 33, 5,715 × 1,412 |
+| Buck stage, gf180mcuD | 32.0 | 32.0 | 12.6 | 17.7 | 0.6 (2 %) | 1,038 | 0 | 0 | 3.0 ms: 0, 0, 3,757 × 999 |
+| Buck stage, sky130A | 12.1 | 12.1 | 8.8 | 0.3 | 0.6 (5 %) | 658 | 0 | 0 | 5.8 ms: 0, 0, 7,665 × 2,037 |
+| Current DAC, gf180mcuD | 14.3 | 14.3 | 9.3 | 1.7 | 2.5 (17 %) | 836 | 184 | 2,960 | 31.5 ms: 0, 0, 1,951 × 348 |
+| Miller OTA, gf180mcuD | 8.9 | 8.9 | 5.7 | 1.2 | 1.3 (14 %) | 648 | 390 | 301 | 11.3 ms: 1, 3, 2,588 × 627 |
+| Low-offset OTA, sky130A | 9.8 | 9.8 | 2.5 | 0.1 | 0.3 (3 %) | 274 | 128 | 378 | 7.7 ms: 1, 0, 1,556 × 490 |
+| Current DAC, sky130A | 7.4 | 7.4 | 6.1 | 0.1 | 1.0 (13 %) | 350 | 96 | 1,713 | 11.5 ms: 1, 54, 2,324 × 528 |
+| StrongARM, gf180mcuD | 4.8 | 4.8 | 3.9 | 0.3 | 1.0 (20 %) | 559 | 287 | 4,477 | 5.0 ms: 1, 0, 1,847 × 343 |
+| Double tail, gf180mcuD | 3.7 | 3.7 | 3.2 | 0.2 | 0.9 (25 %) | 734 | 609 | 9,685 | 3.0 ms: 1, 422, 1,046 × 299 |
+| Double tail, authored, sky130A | 2.5 | 2.5 | 2.5 | 0.0 | 0.8 (32 %) | 448 | 181 | 2,693 | 2.9 ms: 1, 0, 1,083 × 343 |
+
+- **In `lower`**: every call of `lower`, the lowerings that fail among them.
+  **In `finish`**: `Layout.finish`, three quarters of whose 17.7 s on the buck
+  stage on gf180mcuD are G13's end pads at cuts (`relaxed_rules.end_pads`), by
+  cProfile.
+- **In HiGHS**: in HiGHS's `run`, over every solve: the metric solves and their
+  tie-breaks, the clearance queries, the rooms and the narrowing of conflicts.
+  The rest of the CPU is Python's, building HiGHS's models among it (0.04 to 1.8
+  s).
+- **Solves**: calls of `run`. **Nodes** and **iterations**: HiGHS's
+  `mip_node_count` and `simplex_iteration_count` after each, summed. **Largest
+  solve**: the one that took the most CPU, with its nodes, iterations, rows and
+  columns.
+
+The loops, by count, and CPU seconds:
+
+| Layout | `draw`: placements; lowerings (orders, conflicts) | `draw`'s repeats | Rows placed again | `lower`'s widenings | Second cuts: first passes on; attempts (failed, most) | Second cuts' cost | Arrays' re-solves |
+| -- | -- | -: | -: | -- | -- | -: | -: |
+| Folded cascode, gf180mcuD | 9; 60 (8, 51) | 286.1 | 1.5 | – | 11; 367 (366, 112) | 229.1 | 0 |
+| Buck stage, gf180mcuD | 4; 11 (3, 7) | 10.1 | 0.4 | – | 2; 3 (2, 2) | 4.2 | 0 |
+| Buck stage, sky130A | 2; 2 (0, 1) | 1.8 | 1.4 | – | 1; 4 (3, 4) | 4.6 | 0 |
+| Current DAC, gf180mcuD | 7; 39 (6, 32) | 10.7 | 1.2 | – | 2; 7 (6, 4) | 2.3 | 0 |
+| Miller OTA, gf180mcuD | 5; 9 (4, 4) | 5.9 | 1.1 | – | 2; 9 (8, 6) | 2.4 | 0 |
+| Low-offset OTA, sky130A | 3; 5 (2, 2) | 6.2 | 4.5 | – | 2; 6 (5, 3) | 1.2 | 0 |
+| Current DAC, sky130A | 3; 5 (2, 2) | 4.1 | 0.5 | – | 2; 21 (20, 11) | 4.2 | 0 |
+| StrongARM, gf180mcuD | 5; 23 (4, 18) | 3.2 | 0.1 | – | 2; 11 (10, 7) | 1.5 | 0 |
+| Double tail, gf180mcuD | 3; 11 (2, 8) | 2.6 | 0.0 | – | 5; 11 (10, 3) | 2.3 | 0 |
+| Double tail, authored, sky130A | – | – | – | 4: 1.5 | 3; 9 (8, 3) | 1.9 | 0 |
+
+- **`draw`**: its placements, the rows as first placed and as each widening
+  placed them, and its lowerings on them, of which those that lacked a proof,
+  each a pass of added orders, and those whose constraints conflicted, after
+  which `draw` turns orders, lowers again for a second cut's conflict, or widens
+  the rows. **`draw`'s repeats**: its CPU beyond the lowering that it returns,
+  which is what the loop adds to one lowering on the final rows: the placements
+  before the last, the lowerings that failed and the rooms found for widening;
+  among them **rows placed again**, `Layout._widened`.
+- **`lower`'s widenings**: its loop's iterations, outside `draw`, and their CPU
+  beyond the iteration that returns.
+- **Second cuts** (`_lower_doubled`): the first passes, which solve without the
+  second cuts that it forces, that go on to the attempts (the others fail, and
+  their lowering with them), and the attempts, each a solve with the second cuts
+  (`_lower_clustered`), of which those that failed and the most in one lowering.
+  **Second cuts' cost**: the first passes that go on, the attempts that failed
+  and the rooms that its recovery finds (`_second_cut_room`). It is part of
+  `draw`'s repeats, and of the lowering that `draw` returns.
+- **Arrays' re-solves**: `_lower_clustered`'s solves again for the gaps that its
+  cuts' clusters ask: none in any of the 59 layouts.
+
+The loops take the time, not the solver. `draw`'s repeats are 95 % of the folded
+cascode's drawing and 15 to 75 % of the other pictures'. HiGHS takes 2 to 32 %
+of the CPU; the rest is Python, spread over the lowering's constraints, its
+separation proof and its check of the differences' cycles, no function over 9 %
+of cProfile's own time on the folded cascode. None of today's solves branched:
+of the 17,885 solves of the 55 layouts that route, none took more than one node,
+which says nothing of a solve with the loops' choices inside it (below). The
+largest, four of 1.1 to 1.2 s, find the rooms by which `draw` widens the folded
+cascode's rows, the rows' offsets free; its median solve takes 4.9 ms.
+
+By kind:
+
+- **Via cuts and their axis** cost the most: 229 s of the folded cascode's 301
+  s, where the second cuts' search runs again whole in every lowering that
+  `draw` repeats (in its last placement, six lowerings ran 23 to 33 attempts
+  each and failed with a conflict, after each of which `draw` lowered again),
+  and 1.2 to 4.6 s on the others, 12 to 77 % of their drawing.
+- **Gaps**: placing the rows again costs 1.5 s or less but on the low-offset
+  OTA, 4.5 s of its 9.8 s (taps.py's distances take most of placing its rows, by
+  cProfile). The placements before the last cost up to 7.7 s, and 124 s on the
+  folded cascode, but that counts the other loops too, which a drawing on rows
+  placed right at once still runs.
+- **Orders**: the passes of added orders cost up to 5.2 s, and 34 s on the
+  folded cascode, where `draw` completes them again from scratch on each
+  placement; a conflict that the first pass finds costs little (0.2 to 0.5 s
+  each on the folded cascode).
+- **Arrays**: no re-solve for them occurred in the 59 layouts measured, so no
+  repeated cost was measured there; pictures/widths_test.py's cases of two
+  landings' arrays and of four small landings exercise that re-solve
+  (`_Clustered`, `_lower_clustered`).
+
+So by payoff, after purity, the via cuts come first, then the gaps, then the
+other kinds, the orders last; the [steps](#steps) follow that order. What a
+solve with a kind's choices costs in place of its loop is not measured: these
+figures are what the loops cost today, not what moving them saves, and a solve
+with the choices' binaries may branch where none does now.
+
 ## What the IR means
 
 A `Graph` (routing/graph.py) states straight conductors, their layers and
@@ -59,13 +194,15 @@ connectivity, relative orders, correspondences and the techniques' statements,
 and no coordinate ("The routing IR states no coordinate; typed objects place
 what is given"). It denotes the set of layouts that have all of these. With
 every open choice at full auto, the lowering returns the best member of that set
-under the PDK's rules and the block's statements, by its objective, or shows
+under the PDK's rules and the block's statements, by its objective, or proves
 that the set is empty and says what room between the rows would make it
-non-empty. A choice at heuristic auto restricts the set (spacing cuts as if they
-formed an array excludes some legal layouts), so then the lowering returns the
-best member of the restricted set, and its failure shows only that set empty,
-not the whole: the restriction is the layout's to lift, by setting that choice
-to full auto.
+non-empty. A solve that reaches its work limits
+([Without a lockfile](#without-a-lockfile)) does neither: it proves nothing of
+the set, and says to state some choices. A choice at heuristic auto restricts
+the set (spacing cuts as if they formed an array excludes some legal layouts),
+so then the lowering returns the best member of the restricted set, and a
+conflict proves only that set empty, not the whole: the restriction is the
+layout's to lift, by setting that choice to full auto.
 
 ## The line between the IR and the lowering
 
@@ -99,15 +236,16 @@ The lowering takes data and returns data, without mutable object parameters:
 - **Inputs:** the IR, a snapshot of the placed geometry, the PDK's rules, the
   block's statements and the open choices' settings.
 - **Result:** the shapes, the value chosen for each open choice, the rows'
-  placement and what `Layout.finish` needs; or, where the set is empty, the
-  conflict and the room.
+  placement and what `Layout.finish` needs; or, where the set is proven empty,
+  the conflict and the room; or, where the solve reached its work limits, that
+  failure, which says to state some choices.
 
 The caller applies the result to the `Layout`. Today `lower(layout, ...)` draws
 into the `Layout`, places its rows again (`Layout._widened`), records what it
 drew for `Layout.state` and `Layout.finish` (`_drew`), restores the rows when it
 fails (`Layout._restoring_rows`), and fills `made` as an output parameter. A
 pure lowering needs no undo: a trial's result is discarded. Caches that depend
-on the PDK alone (`Tech.spaces`) can stay.
+on the PDK alone (`Tech`'s cached properties, as `Tech.conductors`) can stay.
 
 ## Open choices
 
@@ -126,10 +264,10 @@ heuristic auto or stated; a bound on one (two cuts at least) would leave a
 discrete decision to the solve that no lockfile entry records, so where such a
 restriction is wanted it is a value or a kind of its own.
 
-Each kind has a default, by what the choice is normally worth in computation.
-Row gaps are the pattern already: `auto`, `at_least(n)` or a number. A small
-block leaves its choices at their defaults; a slow one states some; searching
-again is setting them back to auto.
+Each kind has a default, full auto or heuristic, which its step's MR measures
+and argues; no rule fixes it ahead. Row gaps are the pattern already: `auto`,
+`at_least(n)` or a number. A small block leaves its choices at their defaults; a
+slow one states some; searching again is setting them back to auto.
 
 The kinds, and a default for each, to be decided by its step:
 
@@ -162,24 +300,30 @@ A PDK rule enters the solve in one of three forms:
 
 ## Without a lockfile
 
-The solve runs to completion, an optimum that its bound proves, with its ties
-broken deterministically: the graph's order, as today ("The metric solve breaks
-its ties in the graph's order"), extended to the open choices' variables.
-Complete tie-breaking makes the answer unique as mathematics; that every machine
-gets it is the invariant to hold, not something a solver's settings guarantee
-alone. The lowering keeps checking the solve's result in exact integer
-arithmetic, as today, and running HiGHS on one thread at a pinned version,
-without a time limit, removes the causes of difference that are known (a time
-limit's stop, threads' timing); any that remain, such as floating point on
-another architecture, are to be caught by the goldens. This replaces the present
-budget of 60 CPU seconds a solve ("Budget metric CPU work separately from
-scheduling delay") outside a lockfile's search; Bazel's timeouts still stop a
-hang. A block whose solve is too slow states some choices or keeps a lockfile.
+The solve runs to completion within its limits, an optimum that its bound
+proves, with its ties broken deterministically: the graph's order, as today
+("The metric solve breaks its ties in the graph's order"), extended to the open
+choices' variables. Complete tie-breaking makes the answer unique as
+mathematics; that every machine gets it is the invariant to hold, not something
+a solver's settings guarantee alone. The lowering keeps checking the solve's
+result in exact integer arithmetic, as today, and running HiGHS on one thread at
+a pinned version, with limits on its work rather than its time, removes the
+causes of difference that are known (a time limit's stop, threads' timing); any
+that remain, such as floating point on another architecture, are to be caught by
+the goldens. The limits are HiGHS's node and iteration limits: a solve that
+reaches them fails, saying to state some choices, or to keep a lockfile where
+the block has one. They replace the present budget of 60 CPU seconds a solve
+("Budget metric CPU work separately from scheduling delay") outside a lockfile's
+search, from step 3, the first that moves a loop into the solve; Bazel's
+timeouts still stop a hang. A block whose solve is too slow states some choices
+or keeps a lockfile.
 
 ## The lockfile
 
 A block variant may keep a lockfile of its open choices' values, on each PDK,
-which builds read and an explicit search writes.
+which builds read and an explicit search writes. It is built only if a block
+needs it: steps 1 to 6 come first and are measured, and step 7, the lockfile,
+only if stating choices in the layout file isn't enough for some block.
 
 - **Opt-in, per block variant.** A variant's lockfile isn't inherited by another
   variant or by the block. Most blocks need none. A variant opts in by an
@@ -242,22 +386,38 @@ Each step keeps every golden file byte for byte, or says in its MR which layouts
 it moves and why; a step that moves a loop into the solve may draw better than
 the loop did, and its goldens move with it.
 
-1. **Record the concepts.** What the IR means, the line, one solve and purity,
-   as decisions in decisions/authored_routing.md, editing the entries that they
-   change.
+1. **Record the concepts, and profile.** What the IR means, the line, one solve
+   and purity, as decisions in decisions/authored_routing.md, editing the
+   entries that they change; and the [profile](#profile) of the slowest layouts,
+   before any step moves a loop, which orders the steps after purity by their
+   payoff.
 2. **Purity.** `lower` returns its result, and the caller applies it. No layout
    moves.
-3. **Gaps in the solve.** The gaps between rows and frames become variables of
+3. **Via cuts and their axis.** Their loop, `_lower_doubled`'s passes, moves
+   into the solve, with its modes, its default and the pinned-equals-derived
+   test for it. The largest payoff: the second cuts' search takes 229 of the
+   folded cascode's 301 s, as it runs again in every lowering that `draw`
+   repeats, and 1.2 to 4.6 s of each other layout profiled.
+4. **Gaps in the solve.** The gaps between rows and frames become variables of
    the solve, in place of the widening loop, with the existing `auto`,
-   `at_least` and pinned modes.
-4. **Each open choice, a kind at a time:** via cuts and their axis, arrays,
-   orders. Each moves its loop into the solve, with its modes, its default and
-   the pinned-equals-derived test for it.
-5. **Reporting and pinning.** The lowering reports the value of each open
+   `at_least` and pinned modes. Next by payoff: placing the rows again takes 4.5
+   of the low-offset OTA's 9.8 s, and the placements before the last, with the
+   other loops in them, up to 7.7 s of a profiled layout and 124 s of the folded
+   cascode.
+5. **The other kinds, a kind at a time:** arrays, then orders. Each moves its
+   loop into the solve, with its modes, its default and the
+   pinned-equals-derived test for it. No re-solve for arrays occurred in the 59
+   layouts profiled, so no repeated cost was measured to remove, only their mode
+   to state; they may join step 3 where that is natural. Orders come last, as
+   `draw`'s attempts are the most entangled of the loops, with the turns, the
+   second cuts' retries and the placements.
+6. **Reporting and pinning.** The lowering reports the value of each open
    choice; a command states them in the layout file.
-6. **The lockfile:** its format (textproto), the search, the update, the check
-   that it still works.
-7. **The files**, as the modules have come out.
+7. **The lockfile, only if a block needs it:** its format (textproto), the
+   search, the update, the check that it still works. Steps 1 to 6 are built and
+   measured first; this step comes only if stating choices in the layout file
+   isn't enough for some block.
+8. **The files**, as the modules have come out.
 
 ## Open questions
 
@@ -290,5 +450,9 @@ the loop did, and its goldens move with it.
 - **Dimensions in a lockfile.** They are the solve's to derive, and would tie a
   lockfile to every parameter.
 - **A time limit on builds' solves.** It would make builds depend on the
-  machine's speed and load.
+  machine's speed and load; a limit on HiGHS's nodes and iterations is the same
+  on every machine.
+- **No limit on builds' solves.** A solve that a block's open choices made too
+  large would run until Bazel's timeout stopped it, saying nothing of which
+  choices to state.
 - **Splitting lowering.py first.** See [The files](#the-files).
