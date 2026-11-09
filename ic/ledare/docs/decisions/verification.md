@@ -607,10 +607,10 @@ would reach a parent and a chip).
 **SKY130 block DRC uses the package's KLayout and own decks, while Magic
 performs extraction and LVS.** The package's own deck now covers the rules that
 led Ledare to run Magic's `drc(full)`; the latter duplicated checks and gave
-Ledare a second DRC authority. See drc_package.md's decision 8 for the
-retirement. *Rejected:* keeping Magic DRC in block sign-off beside the package
-decks, where duplicate findings and different readings would obscure which rule
-a block met.
+Ledare a second DRC authority. See proposals/done/drc_package.md's decision 8
+for the retirement. *Rejected:* keeping Magic DRC in block sign-off beside the
+package decks, where duplicate findings and different readings would obscure
+which rule a block met.
 
 **The DRC package configures each PDK's decks and its own rules; Ledare checks
 every layout with all of them.** GF180MCU's signoff deck is KLayout's. SKY130
@@ -5340,10 +5340,11 @@ them, and each resistor's and capacitor's width, length and area within the
 sizes that the PDK publishes for its class, or, for a size of which it publishes
 no figure, its generator's limit; a device that its class doesn't allow breaks
 the rule, named by its path, and a listed one marks the block unfinished.** The
-first part of G27 of proposals/done/pdk_rules.md, which drc_package.md's
-decision 3 makes Ledare's. ic/ledare/signoff/device_sizes/device_sizes.py, in
-the sign-off checks' action ("The sign-off checks that read the cell or the
-circuit are one action a layout, ..."):
+first part of G27 of proposals/done/pdk_rules.md, which
+proposals/done/drc_package.md's decision 3 makes Ledare's.
+ic/ledare/signoff/device_sizes/device_sizes.py, in the sign-off checks' action
+("The sign-off checks that read the cell or the circuit are one action a layout,
+..."):
 
 - Reads the circuit alone, as the well bias does: the layout draws each device
   at the circuit's sizes, which LVS holds the extracted ones to; a
