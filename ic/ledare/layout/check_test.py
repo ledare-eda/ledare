@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -24,7 +25,7 @@ from python.runfiles import runfiles
 from ic.drc import report_pb2, rules_pb2
 from ic.drc.resources import configuration
 from ic.ledare import units, units_pb2
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.layout import (
     connectivity,
     eda,
@@ -437,6 +438,15 @@ def _junctions(spice: str) -> dict[str, tuple[float, float]]:
     return junctions
 
 
+def _parsed(pdk: pdk_lib.Pdk, spice: str) -> external_spice.Spice:
+    """`spice`, an extracted netlist on `pdk`, as the grammar parses it,
+    with the names that Magic made up, where the extraction couldn't name a
+    net."""
+    return external_spice.parse(
+        "extracted", spice, external_spice.vocabulary(pdk.descriptor), generated=True
+    )
+
+
 def _capacitances(spice: str) -> dict[frozenset[str], float]:
     """The capacitances between nets in an extracted netlist, in fF."""
     scale = {"": 1e15, "a": 1e-3, "f": 1.0, "p": 1e3}
@@ -782,6 +792,12 @@ class CheckTest(unittest.TestCase):
         dut = verified.extract_verified(
             self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
         ).block
+        # Where the PDK's subcircuits take Ledare's estimate of the stress,
+        # at the estimate's own scale, as a spec check gives an extracted
+        # block that takes it: the netlister refuses an extracted finger
+        # without a scale.
+        if self.pdk.descriptor.simulation.HasField("stress_subcircuits"):
+            dut = replace(dut, stress_scale=1.0)
         (condition,) = nominal.resolve(self.pdk)
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         bench.add("VG", parts.vsource(condition.vdd / 2), p="g", n="gnd")
@@ -796,8 +812,8 @@ class CheckTest(unittest.TestCase):
         self.assertGreater(schematic, 1e-6)
         # The layout's wire resistance takes a little off, and on sky130A
         # the stress of M1's diffusion, shorter than its models' reference
-        # lengths, 12 % more; wrong units would be off by orders of
-        # magnitude.
+        # lengths, 12 % more, as on gf180mcuD Ledare's estimate of it moves
+        # it; wrong units would be off by orders of magnitude.
         self.assertAlmostEqual(layout / schematic, 1, delta=0.2)
 
     def _drain_wire(self, length: int) -> Path:
@@ -1143,7 +1159,9 @@ ext2spice -o small.spice small
                     self.directory / block.name,
                 )
                 spice = post_layout.netlist.read_text()
-                found = places.extracted(spice, cell, block.package)
+                found = places.extracted(
+                    extracted.parsed(post_layout.block, self.pdk), cell, block.package
+                )
                 drawn = places.drawn(cell, block.package)
                 self.assertEqual(
                     sorted((p.device, p.x, p.y) for p in found),
@@ -1213,7 +1231,7 @@ ext2spice -o small.spice small
         spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
-        comparison = mirror.compare(spice, block.package)
+        comparison = mirror.compare(_parsed(self.pdk, spice), block.package)
         self.assertEqual(comparison.mismatches, [])
         self.assertGreater(comparison.compared, 10)
         # The drains are loaded, so the comparison means something.
@@ -1420,7 +1438,8 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         quantities = {
-            m.quantity for m in mirror.compare(spice, block.package).mismatches
+            m.quantity
+            for m in mirror.compare(_parsed(self.pdk, spice), block.package).mismatches
         }
         self.assertIn("capacitance between b and d1", quantities)
 

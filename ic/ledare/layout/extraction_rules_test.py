@@ -26,7 +26,7 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.ledare.circuit import devices
+from ic.ledare.circuit import devices, external_spice
 from ic.ledare.layout import (
     eda,
     extraction,
@@ -170,10 +170,18 @@ def _to_terminal(spice: str, pin: str, terminal: int) -> float:
 
 def _capacitance(spice: str, net: str, other: str | None = None) -> float:
     """The capacitance between net `net` and net `other` of an extracted
-    netlist, or every other net, in fF."""
+    netlist on the PDK, or every other net, in fF: of the names that Magic
+    made up too, where the extraction couldn't name a net, as a cell's
+    unlabelled wells."""
+    parsed = external_spice.parse(
+        "extracted",
+        spice,
+        external_spice.vocabulary(pdk_lib.load(PDK).descriptor),
+        generated=True,
+    )
     return sum(
         femtofarads
-        for a, b, femtofarads in names.capacitors(spice)
+        for a, b, femtofarads in names.capacitors(parsed)
         if net in (_net(a), _net(b))
         and _net(a) != _net(b)
         and (other is None or other in (_net(a), _net(b)))

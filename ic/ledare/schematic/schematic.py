@@ -161,6 +161,16 @@ class Block(Part):
     # Carlo samples deal by device (see ic/ledare/sim/mismatch.py): given
     # with its places, from the extraction and the drawn cell.
     units: Units | None = field(default=None, compare=False, repr=False)
+    # Of an extracted block, the scale of Ledare's estimate of each finger's
+    # stress, which the netlister writes on each of its MOSFETs' instances
+    # (see ic/ledare/sim/stress.py): 1 the estimate's own, 0 where the block
+    # declines it, or the block's own scale, given by a spec check from the
+    # block's choice, or by a tool from what a check's report records of it
+    # (ic/ledare/spec/runner.py, `with_stress`, `with_recorded_stress`).
+    # On a PDK whose subcircuits take it, the netlister refuses an extracted
+    # MOSFET's instance without one. Not part of the circuit, but of a plan's
+    # identity (ic/ledare/spec/preparation.py).
+    stress_scale: float | None = field(default=None, compare=False, repr=False)
 
     # The source circuit of an extracted block, for classifications, net names
     # and structural correspondence. It does not change the simulated circuit.

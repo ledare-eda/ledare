@@ -16,7 +16,8 @@ import unittest
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import fingers
@@ -160,6 +161,14 @@ def _extracted(
     )
 
 
+def _parsed(pdk: Pdk, spice: str) -> Spice:
+    """`spice`, an extracted netlist, as the grammar parses it with the
+    cells of `pdk`'s classes."""
+    return external_spice.parse(
+        "pair", spice, external_spice.vocabulary(pdk.descriptor)
+    )
+
+
 class DrawnTest(unittest.TestCase):
     def test_places_are_the_channels_centres_from_the_cells(self) -> None:
         for name in PDKS:
@@ -205,7 +214,9 @@ class ExtractedTest(unittest.TestCase):
 
     def test_each_device_is_the_finger_whose_channel_holds_it(self) -> None:
         found = places.extracted(
-            _extracted(self.block, self.cell), self.cell, self.block.package
+            _parsed(self.pdk, _extracted(self.block, self.cell)),
+            self.cell,
+            self.block.package,
         )
         drawn = {
             (p.device, p.x, p.y) for p in places.drawn(self.cell, self.block.package)
@@ -223,8 +234,9 @@ class ExtractedTest(unittest.TestCase):
         among its device's fingers, y then x, which a netlist's order
         doesn't change."""
         spice = _extracted(self.block, self.cell)
-        extracted = places.extracted(spice, self.cell, self.block.package)
-        found = places.units(spice, self.block.package, self.pdk, extracted)
+        parsed = _parsed(self.pdk, spice)
+        extracted = places.extracted(parsed, self.cell, self.block.package)
+        found = places.units(parsed, self.block.package, self.pdk, extracted)
         where = {p.instance: (p.y, p.x) for p in extracted}
         self.assertEqual(len(found), 12)
         for device in ("M0", "M1", "M2"):
@@ -240,7 +252,9 @@ class ExtractedTest(unittest.TestCase):
         lines = spice.splitlines()
         devices = [line for line in lines if line.startswith("X")]
         others = [line for line in lines if not line.startswith("X")]
-        shuffled = "\n".join([*others[:-1], *devices[::-1], others[-1]])
+        shuffled = _parsed(
+            self.pdk, "\n".join([*others[:-1], *devices[::-1], others[-1]])
+        )
         again = places.units(
             shuffled,
             self.block.package,
@@ -258,7 +272,9 @@ class ExtractedTest(unittest.TestCase):
         pair_block = _pair(pdk)
         cell = _drawn(pair_block, pdk, *QUAD)
         spice = _extracted(pair_block, cell).splitlines()
-        fingers = places.extracted("\n".join(spice), cell, pair_block.package)
+        fingers = places.extracted(
+            _parsed(pdk, "\n".join(spice)), cell, pair_block.package
+        )
         resistor = "sky130_fd_pr__res_high_po_0p35 l=5"
         passives = [
             f"X20 outn.t1 bias.t1 vss.t9 {resistor}",
@@ -268,7 +284,7 @@ class ExtractedTest(unittest.TestCase):
             "X24 outp.t5 outn.t5 sky130_fd_pr__cap_mim_m3_1 l=2 w=2",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
-        found = places.units(text, block.package, pdk, fingers)
+        found = places.units(_parsed(pdk, text), block.package, pdk, fingers)
         by_instance = {u.instance: (u.device, u.index) for u in found}
         self.assertEqual(
             {u.cell for u in found if u.device == "R1"},
@@ -281,7 +297,9 @@ class ExtractedTest(unittest.TestCase):
         self.assertEqual(by_instance["X24"], ("C1", 0))
         with self.assertRaisesRegex(places.PlacesError, "R2 has 2 units"):
             places.units(
-                "\n".join([*spice[:-1], *passives[:3], passives[4], spice[-1]]),
+                _parsed(
+                    pdk, "\n".join([*spice[:-1], *passives[:3], passives[4], spice[-1]])
+                ),
                 block.package,
                 pdk,
                 fingers,
@@ -299,7 +317,9 @@ class ExtractedTest(unittest.TestCase):
         pair_block = _pair(pdk)
         cell = _drawn(pair_block, pdk, *QUAD)
         spice = _extracted(pair_block, cell).splitlines()
-        fingers = places.extracted("\n".join(spice), cell, pair_block.package)
+        fingers = places.extracted(
+            _parsed(pdk, "\n".join(spice)), cell, pair_block.package
+        )
         resistor = "ppolyf_u_1k r_width=1u r_length=5u"
         passives = [
             f"X20 outn.t1 bias.t1 vss.t9 {resistor}",
@@ -309,14 +329,15 @@ class ExtractedTest(unittest.TestCase):
             "X24 outp.t5 outn.t5 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
-        estimated = places.units(text, block.package, pdk, fingers, ["ppolyf_u_1k"])
+        parsed = _parsed(pdk, text)
+        estimated = places.units(parsed, block.package, pdk, fingers, ["ppolyf_u_1k"])
         by_instance = {u.instance: (u.device, u.index, u.cell) for u in estimated}
         self.assertEqual(by_instance["X20"], ("R1", 0, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X22"], ("R1", 1, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X21"], ("R2", 0, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X23"], ("R2", 1, "ppolyf_u_1k"))
         self.assertEqual(by_instance["X24"], ("C1", 0, "cap_mim_2f0fF"))
-        plain = places.units(text, block.package, pdk, fingers)
+        plain = places.units(parsed, block.package, pdk, fingers)
         self.assertEqual(
             {u.instance for u in estimated} - {u.instance for u in plain},
             {"X20", "X21", "X22", "X23"},
@@ -328,13 +349,13 @@ class ExtractedTest(unittest.TestCase):
         with self.assertRaisesRegex(
             places.PlacesError, r"X3 \(.*\) at \(1000, 1000\) um is in no channel"
         ):
-            places.extracted(spice, self.cell, self.block.package)
+            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
 
     def test_two_devices_in_one_channel(self) -> None:
         first = self.fingers[0].channel
         spice = _extracted(self.block, self.cell, {1: (first.x0 + 5, first.y0 + 5)})
         with self.assertRaises(places.PlacesError) as caught:
-            places.extracted(spice, self.cell, self.block.package)
+            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
         self.assertTrue(
             any("X1 and X0 are both in" in p for p in caught.exception.problems)
             or any("X0 and X1 are both in" in p for p in caught.exception.problems),
@@ -360,7 +381,7 @@ class ExtractedTest(unittest.TestCase):
         with self.assertRaisesRegex(
             places.PlacesError, rf"X{m1} \(.* on outn inp.*\) is in the channel of M2"
         ):
-            places.extracted(spice, self.cell, self.block.package)
+            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
 
     def test_a_device_without_a_point(self) -> None:
         spice = "\n".join(
@@ -369,7 +390,7 @@ class ExtractedTest(unittest.TestCase):
             if not line.startswith("* ledare: device X2 ")
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.extracted(spice, self.cell, self.block.package)
+            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
         self.assertIn("X2", caught.exception.problems[0])
         self.assertIn("has no point", caught.exception.problems[0])
 
@@ -395,7 +416,9 @@ class DummiesTest(unittest.TestCase):
         drawn = places.drawn(self.cell, self.block.package)
         self.assertEqual(len(drawn), 12)
         found = places.extracted(
-            _extracted(self.block, self.cell), self.cell, self.block.package
+            _parsed(self.pdk, _extracted(self.block, self.cell)),
+            self.cell,
+            self.block.package,
         )
         self.assertEqual(
             {(p.device, p.x, p.y) for p in found},
@@ -414,7 +437,7 @@ class DummiesTest(unittest.TestCase):
             rf"X{m1} \(.* on outn inp.*\) is in the channel of dummy\d",
         ):
             places.extracted(
-                _extracted(self.block, self.cell, moved),
+                _parsed(self.pdk, _extracted(self.block, self.cell, moved)),
                 self.cell,
                 self.block.package,
             )

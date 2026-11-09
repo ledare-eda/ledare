@@ -5,7 +5,10 @@ ignores an unknown parameter on a subcircuit's instance without a word
 one wrongly would simulate the device as if it weren't given. `m`, which
 ngspice takes as the multiplier of any subcircuit's instance, needs no
 declaring. The mismatch parameters (`mm_*`) are declared only in the copy
-of the models that deals mismatch, which mismatch_models checks. A diode
+of the models that deals mismatch, which mismatch_models checks, and the
+scale of Ledare's estimate of the stress (`stress.PARAMETER`), which only an
+extracted module's instances carry, only in Ledare's copies of the models,
+which ic/ledare/pdk/stress_subcircuits_test.py checks. A diode
 of a model, a D device (GF180MCU's), takes ngspice's own parameters, of
 which ngspice refuses one that it doesn't know; a diode of a subcircuit
 (SKY130's) is held as a subcircuit is."""

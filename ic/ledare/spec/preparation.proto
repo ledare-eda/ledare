@@ -36,6 +36,32 @@ message PreparedSession {
   // them, each in order.
   repeated string estimates = 7;
   repeated string added = 8;
+  // What its netlist's modules of SPICE text had of Ledare's estimate of each
+  // finger's stress is its invocation's (`PreparedInvocation.stressed`).
+  reserved 9;
+  reserved "stressed";
+}
+
+// A session that an invocation's stage simulated whose netlist's modules of
+// SPICE text, an extracted netlist's, have instances of the PDK's MOSFET
+// classes' cells: by its request's digest and its models, as
+// `PreparedSession` names it, what they have of Ledare's estimate of each
+// finger's stress, as the netlister wrote them (ic/ledare/sim/netlister.py,
+// `Stressed`), each module by its name.
+message StressedSession {
+  string digest = 1;
+  bool mismatch_models = 2;
+  repeated StressedModule modules = 3;
+}
+
+// A module of SPICE text in a session's netlist: its instances of the PDK's
+// MOSFET classes' cells, how many of them carry a scale of Ledare's
+// estimate of the stress, and the scales that they carry, in order.
+message StressedModule {
+  string module = 1;
+  uint32 instances = 2;
+  uint32 scaled = 3;
+  repeated double scales = 4;
 }
 
 // A solver session that simulates several requests: by its own request's
@@ -50,8 +76,16 @@ message PreparedInvocation {
   string id = 1;
   WorkflowState state = 2;
   bool complete = 3;
+  // The sessions of its last stage, whose results its measurement reads.
   repeated PreparedSession sessions = 4;
   uint32 stages = 5;
+  // Of every stage that it simulated, the last's and each earlier one's,
+  // whose sessions `sessions` no longer holds once an adaptive measurement
+  // advances, each session with instances of the PDK's MOSFET classes'
+  // cells, in order: the evidence from which a spec's report says what its
+  // sessions simulated (ic/ledare/spec/runner.py,
+  // `record_netlisted_stress`), which every stage keeps.
+  repeated StressedSession stressed = 6;
 }
 
 message Preparation {

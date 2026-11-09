@@ -311,8 +311,29 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
     are entries of `known_violations`, ..."); and its own figure where it
     is the estimate's; and likewise of an estimate of a finger's stress
     that it declines or scales, that no extracted finger is of its classes
-    (`ChosenStress`), or its scale, where it is the estimate's own, 1."""
+    (`ChosenStress`), or its scale, where it is the estimate's own, 1; and
+    of every estimate of a finger's stress, a session of the check that
+    simulates an extracted MOSFET instance at another scale than the
+    block's choice gives, 0 where it declines it, its own where it gives
+    one, else 1, or without a scale, as the netlister wrote them
+    (`ChosenStress.scales`)."""
     found = []
+    for stressed in report.stressed:
+        given = 0.0 if stressed.declined else stressed.own_scale or 1.0
+        other = [scale for scale in stressed.scales if scale != given]
+        if other:
+            found.append(
+                f"the check's sessions on {report.pdk} simulate extracted MOSFETs at "
+                f"{stressed.estimate}'s scale {', '.join(f'{s:g}' for s in other)}, "
+                f"where the block's choice gives {given:g}"
+            )
+        if stressed.scaled != stressed.instances:
+            found.append(
+                f"{stressed.instances - stressed.scaled} of the extracted MOSFET "
+                f"instances that the check's {stressed.sessions} sessions on "
+                f"{report.pdk} simulate carry no scale of {stressed.estimate}, "
+                "which the PDK's subcircuits take as 0"
+            )
     for stressed in report.stressed:
         if stressed.declined:
             taken = f"declined_estimates lists {stressed.estimate}"

@@ -18,7 +18,10 @@ ic/ledare/layout/names.py).
 
 A simulator may have a gradient across the die (`_Simulator.gradient`),
 which shifts each finger of the testbench's blocks that have the places of
-their fingers (`Block.places`) by where it is (see gradient.py).
+their fingers (`Block.places`) by where it is (see gradient.py). The
+netlist of an extracted block that has the scale of Ledare's estimate of
+each finger's stress (`Block.stress_scale`) writes it on each of its
+MOSFETs' instances (see stress.py).
 """
 
 from __future__ import annotations
@@ -314,12 +317,14 @@ def pdk_diodes(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> bool:
     """Whether the circuit of `package` holds one of `pdk`'s diodes, whose
     models a deck includes then alone (`Simulation.diodes`): a PDK diode in
     any of its modules, or a module of SPICE text, as an extracted netlist,
-    that names a diode class's cell."""
-    cells = [c.cell.lower() for c in pdk.diode_classes]
+    with a diode class's cell, as the grammar of what the netlister writes
+    parses it (ic/ledare/circuit/external_spice.py): the cell of an X card,
+    a subcircuit's, or the model of a D card."""
+    cells = {c.cell for c in pdk.diode_classes}
     for module in package.modules:
         if module.HasField("external_spice"):
-            spice = module.external_spice.spice.lower()
-            if any(cell in spice for cell in cells):
+            spice = netlister.parsed(module.name, module.external_spice.spice, pdk)
+            if any(card.kind in "XD" and card.cell in cells for card in spice.cards):
                 return True
             continue
         for device in module.netlist.devices:
@@ -443,12 +448,16 @@ class Lowered:
     their nominal values where the block declines the estimate, and the
     cells whose mismatch the copy of the models adds from the PDK's
     documented matching (`MismatchCell.added`), as the descriptor names
-    them."""
+    them; and of every simulation, what its netlist's modules of SPICE text
+    have of Ledare's estimate of each finger's stress, the scale on each of
+    their MOSFETs' instances (`netlister.Stressed`), so that a spec's report
+    can say what its sessions simulated."""
 
     request: session_pb2.SessionRequest
     shared: int
     estimates: frozenset[str] = frozenset()
     added: frozenset[str] = frozenset()
+    stressed: tuple[netlister.Stressed, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -534,6 +543,7 @@ class _Simulator:
         directory: Path,
         probes: Sequence[str],
         root: Path,
+        stressed: list[netlister.Stressed] | None = None,
     ) -> tuple[str, str, Dealer | None]:
         """The deck in two parts: the lines that a deck which `shares` its
         session shares with the decks of testbenches that differ from
@@ -605,6 +615,8 @@ class _Simulator:
             dealer,
             _units(bench) if dealer is not None else None,
             self.estimated,
+            _stress_scales(bench),
+            stressed,
         )
         # Each device's random values, which each seed sets (below).
         for draw in dealer.draws if dealer is not None else ():
@@ -613,7 +625,7 @@ class _Simulator:
         lines.append(circuit)
         lines.append(".control")
         lines.append("set filetype=binary")
-        save = "save " + " ".join(_saved(bench, probes))
+        save = "save " + " ".join(_saved(bench, probes, descriptor))
         # ngspice seeds its random numbers from its process ID at startup, so
         # the values drawn while loading the deck are not reproducible. Each
         # seed draws its own with setseed and mc_source instead. (A
@@ -716,8 +728,9 @@ class _Simulator:
         # The models' directory is the kernel's placeholder, which it puts
         # in the copy's place, so that planning, which lowers every request,
         # needs no copy of the models, only the descriptor.
+        stressed: list[netlister.Stressed] = []
         shared, own, dealer = self._deck(
-            bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS)
+            bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS), stressed
         )
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
         if self.pdk is not None:
@@ -744,6 +757,7 @@ class _Simulator:
             len(shared),
             frozenset(dealer.estimates) if dealer is not None else frozenset(),
             frozenset(dealer.added) if dealer is not None else frozenset(),
+            tuple(stressed),
         )
 
     def _simulate(
@@ -886,9 +900,34 @@ def _units(bench: Block) -> dict[str, tuple[Unit, ...]]:
     return found
 
 
-def _saved(bench: Block, probes: Sequence[str]) -> list[str]:
+def _stress_scales(bench: Block) -> dict[str, float]:
+    """The scale of Ledare's estimate of each finger's stress of each
+    extracted block in `bench` that a spec check gives one
+    (`Block.stress_scale`), by module, which the netlister writes on its
+    MOSFETs' instances. Blocks of one module must have the same, as a
+    netlist has one subcircuit of the module."""
+    found: dict[str, float] = {}
+
+    def walk(block: Block) -> None:
+        if block.stress_scale is not None:
+            if found.setdefault(block.name, block.stress_scale) != block.stress_scale:
+                raise SimulationError(
+                    f"{bench.name} has blocks of module {block.name} with different "
+                    "scales of the estimate of the stress: the netlist has one "
+                    "subcircuit of the module"
+                )
+            return
+        for inner in block.blocks.values():
+            walk(inner)
+
+    walk(bench)
+    return found
+
+
+def _saved(bench: Block, probes: Sequence[str], pdk: pdk_pb2.Pdk | None) -> list[str]:
     """The vectors to save: the testbench's nets (but ground), its voltage
-    sources' currents and the probed nets inside instances."""
+    sources' currents and the probed nets inside instances, of a circuit on
+    `pdk` (`probe_vector`)."""
     module = bench.module
     grounds = {p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND}
     vectors = [f"v({net})" for net in module.netlist.nets if net not in grounds]
@@ -897,30 +936,19 @@ def _saved(bench: Block, probes: Sequence[str]) -> list[str]:
         for device in module.netlist.devices
         if device.WhichOneof("kind") == "voltage_source"
     ]
-    return vectors + [probe_vector(bench, probe) for probe in probes]
+    return vectors + [probe_vector(bench, probe, pdk) for probe in probes]
 
 
-def _spice_nodes(spice: str) -> set[str]:
-    """The nodes of SPICE text: the subcircuits' pins and the nodes that
-    elements connect (not their names, models or parameters)."""
-    nodes: set[str] = set()
-    for line in spice.splitlines():
-        words = [word for word in line.split() if "=" not in word]
-        if not words or words[0].startswith(("*", "+")):
-            continue
-        kind = words[0][0].upper()
-        if words[0].lower() == ".subckt":
-            nodes.update(words[2:])
-        elif kind in "RCLVIDB":
-            nodes.update(words[1:3])
-        elif kind == "M":
-            nodes.update(words[1:5])
-        elif kind == "X":
-            nodes.update(words[1:-1])
-    return nodes
+def _spice_nodes(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> set[str]:
+    """The nodes of module `module`'s SPICE text, of a circuit on `pdk`, as
+    the grammar of what the netlister writes parses it
+    (ic/ledare/circuit/external_spice.py): its subcircuit's pins and its
+    cards' nodes."""
+    parsed = netlister.parsed(module, spice, pdk)
+    return {*parsed.pins, *(node for card in parsed.cards for node in card.nodes)}
 
 
-def probe_vector(bench: Block, probe: str) -> str:
+def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> str:
     """The vector of a net inside an instance of `bench`, by its path of
     instances: "DUT.mid", "DUT.X1.mid", or "DUT.M1.d" for a net named "M1.d".
 
@@ -942,7 +970,7 @@ def probe_vector(bench: Block, probe: str) -> str:
                 "probe the net that it is connected to"
             )
         if module.WhichOneof("body") == "external_spice":
-            nodes = _spice_nodes(module.external_spice.spice)
+            nodes = _spice_nodes(module.name, module.external_spice.spice, pdk)
             for k in range(len(rest)):
                 net = ".".join([f"X{p}" for p in rest[:k]] + [".".join(rest[k:])])
                 if net in nodes:

@@ -12,20 +12,26 @@ cell whose mismatch Ledare estimates (`mismatch.Estimated`) varies too, by
 the estimate's coefficient, or the block's own in its place, which its
 instances' values carry; where the block declines the estimate, the cell
 doesn't vary, and the netlist is the one without the estimate.
+
+An extracted module that has the scale of Ledare's estimate of each
+finger's stress, which a spec check gives it from the block's choice, has
+it written on each instance of a cell of the PDK's MOSFET classes, whose
+subcircuits in Ledare's copies of the models take it (see
+ic/ledare/sim/stress.py).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import assert_never
 
-from ic.ledare.circuit import circuit_pb2, devices
+from ic.ledare.circuit import circuit_pb2, devices, external_spice
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import gradient as gradient_lib
-from ic.ledare.sim import mismatch
+from ic.ledare.sim import mismatch, stress
 from ic.ledare.sim.gradient import Gradient, Place
 from ic.ledare.sim.mismatch import Dealer, Estimated, Unit
 
@@ -570,21 +576,45 @@ def _module_lines(
     gradient: Gradient | None = None,
     mismatch: _Mismatch | None = None,
     path: str = "",
+    stress_scale: float | None = None,
+    stressed: list[Stressed] | None = None,
 ) -> list[str]:
     """The lines of `module`; with `fingers` and a `gradient`, the places
     of its MOSFETs' fingers, which it shifts; with `mismatch`, its devices'
     random values, by their identities, of which `path` is the module's
-    instance's (see `circuit`)."""
+    instance's; with `stress_scale`, of a module of SPICE text, the scale of
+    Ledare's estimate of each finger's stress on its MOSFETs' instances,
+    and what it writes of it appended to `stressed` (see `circuit`)."""
     prefix = f"{path}/" if path else ""
     if module.WhichOneof("body") == "external_spice":
         if top:
             raise NetlistError("the top module cannot be external SPICE")
-        spice = module.external_spice.spice.rstrip()
+        # Ledare writes the cards that it parsed, which ngspice reads, never
+        # the text as it is (ic/ledare/circuit/external_spice.py).
+        spice = parsed(module.name, module.external_spice.spice, pdk)
+        _check_subckt(module.name, spice.subckt)
+        if spice.subckt != module.external_spice.subckt:
+            raise NetlistError(
+                f"{module.name}'s text defines {spice.subckt}, not its subcircuit, "
+                f"{module.external_spice.subckt}"
+            )
+        cards = [list(card.words) for card in spice.cards]
+        after: dict[int, list[str]] = {}
+        _stress(module.name, spice, cards, pdk, stress_scale, stressed)
         if fingers is not None and gradient is not None:
-            spice = _shifted_spice(module.name, spice, fingers, gradient)
+            _shift(module.name, spice, cards, after, fingers, gradient)
         if mismatch is not None:
-            spice = _dealt_spice(module.name, spice, mismatch, prefix)
-        return [spice]
+            _deal(module.name, spice, cards, mismatch, prefix)
+        header, *body, ends = spice.lines(cards)
+        return [
+            header,
+            *(
+                line
+                for index, card in enumerate(body)
+                for line in [card, *after.get(index, [])]
+            ),
+            ends,
+        ]
     netlist = module.netlist
     _check_case_insensitive(module.name, list(netlist.nets))
     _check_case_insensitive(
@@ -609,6 +639,7 @@ def _module_lines(
         net[grounds[0]] = "0"
         lines.append(f"* testbench {module.name}")
     else:
+        _check_subckt(module.name, module.name)
         lines.append(f".subckt {module.name} " + " ".join(p.name for p in module.ports))
     for instance in netlist.instances:
         connections = {c.port: c.net for c in instance.connections}
@@ -650,67 +681,201 @@ def _module_lines(
             f"{module.name} has no MOSFET {', '.join(sorted(by_device))}, which "
             "have places"
         )
+    _check_nets(module.name, net.values(), lines)
     if not top:
         lines.append(f".ends {module.name}")
     return lines
 
 
-def _shifted_spice(
-    module: str, spice: str, fingers: Sequence[Place], gradient: Gradient
-) -> str:
-    """The SPICE text of an extracted module, whose every finger is a
-    device of its own, with each finger's line (`Place.instance`) shifted
-    by `gradient` (see `gradient.shifted`): on its nodes, with its instance
-    multiplier, and followed by its sources."""
-    by_instance = {place.instance: place for place in fingers}
-    # Reserve every token, including ports, terminals and continued lines.
-    # Reserving model and parameter tokens too can only skip an extra name;
-    # it avoids needing a SPICE parser to allocate these internal names.
-    tokens = spice.split()
-    net_names, instance_names = _Names(tokens), _Names(tokens)
-    lines: list[str] = []
-    for line in spice.splitlines():
-        words = line.split()
-        place = by_instance.pop(words[0], None) if words else None
-        if place is None:
-            lines.append(line)
-            continue
-        if len(words) < 6:
-            raise NetlistError(f"{module}: {words[0]} is no MOSFET: {line}")
-        d, g, s, b = words[1:5]
-        shifted = _shifted(
-            gradient, place, words[0], (d, g, s, b), net_names, instance_names
+def _check_subckt(module: str, subckt: str) -> None:
+    """That ngspice reads the subcircuit `subckt`, which module `module`'s
+    `.subckt` card names, as written, as the grammar of a module of SPICE
+    text holds a text's (external_spice.reserved_subcircuit)."""
+    reserved = external_spice.reserved_subcircuit(subckt)
+    if reserved is not None:
+        raise NetlistError(
+            f"{module}: its subcircuit is named {subckt!r}, {reserved}; rename it"
         )
-        params = words[5:]
+
+
+def _check_nets(module: str, nets: Iterable[str], lines: Sequence[str]) -> None:
+    """That ngspice reads each of `nets`, as module `module`'s lines
+    `lines` write them, as a net of the module's own, as the grammar of a
+    module of SPICE text holds its nodes (ic/ledare/circuit/external_spice.py):
+    none named `temper`, in any case, on which ngspice 47 crashes, as it
+    takes it for an expression's temperature (inpcom.c,
+    `inp_temper_compat`), and none of a "." whose name before it is a
+    subcircuit's instance's that the lines write, in any case, which
+    ngspice names a node inside the instance by (`xdut.n` for `n` in
+    `Xdut`), and would join the net to."""
+    calls = {
+        line.split(maxsplit=1)[0].lower(): line.split(maxsplit=1)[0]
+        for line in lines
+        if line[:1] in "Xx"
+    }
+    for name in nets:
+        if name.lower() == "temper":
+            raise NetlistError(
+                f"{module}: ngspice crashes on a net named {name!r}, which it reads "
+                "as an expression's temperature; rename it"
+            )
+        first, dot, _ = name.partition(".")
+        if dot and first.lower() in calls:
+            raise NetlistError(
+                f"{module}: the net {name!r} is named as a node inside "
+                f"{calls[first.lower()]}, which ngspice would join it to; rename it"
+            )
+
+
+@dataclass(frozen=True)
+class Stressed:
+    """What a netlist writes of Ledare's estimate of each finger's stress
+    in a module of SPICE text, which a spec's report keeps as the evidence
+    of what its sessions simulated (`PreparedInvocation.stressed`): the
+    module, its instances of the PDK's MOSFET classes' cells, how many of
+    them carry a scale, and the scales that they carry."""
+
+    module: str
+    instances: int
+    scaled: int
+    scales: frozenset[float]
+
+
+def parsed(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> external_spice.Spice:
+    """The SPICE text of module `module`, parsed by the grammar of what
+    Ledare writes into a deck, with the cells of `pdk`'s classes
+    (ic/ledare/circuit/external_spice.py), or a NetlistError, naming the
+    module and the line, where it is outside it."""
+    try:
+        return external_spice.parse(module, spice, external_spice.vocabulary(pdk))
+    except external_spice.SpiceError as error:
+        raise NetlistError(str(error)) from None
+
+
+def _class_cells(pdk: pdk_pb2.Pdk) -> set[str]:
+    """The cells of the PDK's MOSFET classes, in lower case."""
+    return {
+        mosfet.cell.lower()
+        for device_class in pdk.device_classes
+        for mosfet in (device_class.nmos, device_class.pmos)
+    }
+
+
+def _stress(
+    module: str,
+    spice: external_spice.Spice,
+    cards: list[list[str]],
+    pdk: pdk_pb2.Pdk | None,
+    scale: float | None,
+    written: list[Stressed] | None = None,
+) -> None:
+    """Writes `scale`, of Ledare's estimate of each finger's stress, on each
+    of `cards`, the words of `spice`'s element cards, that instantiates a
+    cell of the PDK's MOSFET classes (`stress.PARAMETER`), whose subcircuits
+    in Ledare's copies of the models take it (`Simulation.stress_subcircuits`),
+    and appends what it wrote to `written` (`Stressed`). Only the netlister
+    writes it, as the grammar refuses a card that carries its own: without
+    `scale`, an instance is an error, as the subcircuits would take 0 for
+    it, the PDK's models without the estimate, whatever its block chose. A
+    PDK whose subcircuits take no scale leaves the cards as they are, but a
+    `scale` is an error."""
+    if pdk is None or not pdk.simulation.HasField("stress_subcircuits"):
+        if scale is not None:
+            raise NetlistError(
+                f"{module} has a scale of Ledare's estimate of the stress, but the "
+                "PDK's subcircuits take none (Simulation.stress_subcircuits)"
+            )
+        return
+    cells = _class_cells(pdk)
+    if spice.subckt.lower() in cells:
+        raise NetlistError(
+            f"{module}'s text defines {spice.subckt}, a MOSFET of the PDK's "
+            "classes, in place of the subcircuit that holds Ledare's estimate of "
+            "the stress"
+        )
+    instances = scaled = 0
+    scales: set[float] = set()
+    for card, words in zip(spice.cards, cards, strict=True):
+        if card.name[0] != "X" or card.cell.lower() not in cells:
+            continue
+        if scale is None:
+            raise NetlistError(
+                f"{module}: line {card.line}: {card.name} is an instance of a "
+                "MOSFET of the PDK's classes without a scale of Ledare's estimate "
+                "of the stress, which the PDK's subcircuits would take as 0, its "
+                "models without the estimate, whatever the block chose: give the "
+                "extracted block the block's choice (Block.stress_scale; "
+                "ic/ledare/spec/runner.py, `with_stress`)"
+            )
+        words.append(f"{stress.PARAMETER}={_number(scale)}")
+        instances += 1
+        scaled += 1
+        scales.add(float(scale))
+    if written is not None and instances:
+        written.append(Stressed(module, instances, scaled, frozenset(scales)))
+
+
+def _shift(
+    module: str,
+    spice: external_spice.Spice,
+    cards: list[list[str]],
+    after: dict[int, list[str]],
+    fingers: Sequence[Place],
+    gradient: Gradient,
+) -> None:
+    """Shifts by `gradient` (see `gradient.shifted`) each of `cards`, the
+    words of `spice`'s element cards, that is a finger's (`Place.instance`),
+    every finger a device of its own: on its nodes, with its instance
+    multiplier, followed in `after`, by its index, by its sources."""
+    by_instance = {place.instance: place for place in fingers}
+    # Reserve every word of the text's cards, including ports and the
+    # cards' values, cells and parameters: reserving those too can only
+    # skip an extra name.
+    used = [spice.subckt, *spice.pins, *(word for c in spice.cards for word in c.words)]
+    net_names, instance_names = _Names(used), _Names(used)
+    for index, card in enumerate(spice.cards):
+        place = by_instance.pop(card.name, None)
+        if place is None:
+            continue
+        if card.name[0] != "X" or len(card.nodes) != 4:
+            raise NetlistError(
+                f"{module}: line {card.line}: {card.name} is no MOSFET's instance"
+            )
+        d, g, s, b = card.nodes
+        shifted = _shifted(
+            gradient, place, card.name, (d, g, s, b), net_names, instance_names
+        )
+        # Its cell and parameters as written so far, its scale among them,
+        # and its instance multiplier, which the grammar gives no card.
+        params = cards[index][5:]
         if shifted.scale != 1:
-            multiplier = next((p for p in params if p.lower().startswith("m=")), None)
-            scale = shifted.scale * (float(multiplier[2:]) if multiplier else 1.0)
-            params = [p for p in params if p is not multiplier]
-            params.append(f"m={_number(scale)}")
-        lines.append(" ".join([words[0], *shifted.nodes, *params]))
-        lines += shifted.lines
+            params.append(f"m={_number(shifted.scale)}")
+        cards[index] = [card.name, *shifted.nodes, *params]
+        after[index] = list(shifted.lines)
     if by_instance:
         raise NetlistError(
             f"{module} has no device {', '.join(sorted(by_instance))}, which have "
             "places"
         )
-    return "\n".join(lines)
 
 
-def _dealt_spice(module: str, spice: str, mismatch: _Mismatch, prefix: str) -> str:
-    """The SPICE text of an extracted module with each of its units' random
-    values on its line (`Block.units`); `prefix` is the path of the
-    module's instance. A device of a cell that varies that is no unit, a
-    dummy, has none: 0, the models' nominal values."""
+def _deal(
+    module: str,
+    spice: external_spice.Spice,
+    cards: list[list[str]],
+    mismatch: _Mismatch,
+    prefix: str,
+) -> None:
+    """Writes on each of `cards`, the words of `spice`'s element cards, that
+    is a unit (`Block.units`) its random values; `prefix` is the path of
+    the module's instance. A device of a cell that varies that is no unit,
+    a dummy, has none: 0, the models' nominal values."""
     units = mismatch.units.get(module)
-    lines = spice.splitlines()
     if units is None:
         varying = [
-            words[0]
-            for words in (line.split() for line in lines)
-            if words
-            and words[0][0].upper() in "XM"
-            and mismatch.varies_extracted([w for w in words if "=" not in w][-1])
+            card.name
+            for card in spice.cards
+            if card.name[0] == "X" and mismatch.varies_extracted(card.cell)
         ]
         if varying:
             raise NetlistError(
@@ -719,32 +884,32 @@ def _dealt_spice(module: str, spice: str, mismatch: _Mismatch, prefix: str) -> s
                 "sample deals its random values by: they come from the block's "
                 "layout generator (ic/ledare/layout/places.py)"
             )
-        return spice
+        return
     by_instance = {u.instance: u for u in units}
-    out: list[str] = []
-    for line in lines:
-        words = line.split()
-        found = by_instance.pop(words[0], None) if words else None
-        if found is not None:
-            cell = [w for w in words if "=" not in w][-1].lower()
-            if mismatch.extracted.get(cell, cell) != found.cell.lower():
-                raise NetlistError(
-                    f"{module}: {words[0]} is {cell}, but its unit is of "
-                    f"{found.device}, {found.cell}"
-                )
-            params = mismatch.params(found.cell, prefix + found.device, [found.index])
-            if not params and not mismatch.declined_unit(found.cell):
-                raise NetlistError(
-                    f"{module}: {words[0]}, a unit of {found.device}, is of "
-                    f"{found.cell}, which the PDK doesn't list as varying"
-                )
-            line += params
-        out.append(line)
+    for index, card in enumerate(spice.cards):
+        unit = by_instance.pop(card.name, None)
+        if unit is None:
+            continue
+        cell = card.cell.lower()
+        if (
+            card.name[0] != "X"
+            or mismatch.extracted.get(cell, cell) != unit.cell.lower()
+        ):
+            raise NetlistError(
+                f"{module}: {card.name} is {card.cell}, but its unit is of "
+                f"{unit.device}, {unit.cell}"
+            )
+        params = mismatch.params(unit.cell, prefix + unit.device, [unit.index])
+        if not params and not mismatch.declined_unit(unit.cell):
+            raise NetlistError(
+                f"{module}: {card.name}, a unit of {unit.device}, is of "
+                f"{unit.cell}, which the PDK doesn't list as varying"
+            )
+        cards[index] = [*cards[index], *params.split()]
     if by_instance:
         raise NetlistError(
             f"{module} has no device {', '.join(sorted(by_instance))}, which have units"
         )
-    return "\n".join(out)
 
 
 def _varies(
@@ -921,6 +1086,8 @@ def circuit(
     # A sample's, which the simulator gives from its condition; only a
     # `dealer` deals them.
     estimated: Sequence[Estimated] = (),
+    stress_scales: Mapping[str, float] | None = None,
+    stressed: list[Stressed] | None = None,
 ) -> str:
     """The SPICE text of a package's circuit: subcircuits, then the top module.
 
@@ -948,8 +1115,25 @@ def circuit(
     its place, but where the block declines it; `dealer` keeps which of
     them the circuit has units of, as it keeps those of a cell whose
     mismatch the copy of the models adds.
+
+    Each module of extracted SPICE that `stress_scales` gives a scale of
+    Ledare's estimate of each finger's stress, by module, has it on each
+    of its MOSFETs' instances (`stress.PARAMETER`), which the PDK's
+    subcircuits in Ledare's copies of the models take
+    (`Simulation.stress_subcircuits`), and what each such module's text
+    has of it is appended to `stressed` (`_stress`). On such a PDK an
+    instance of SPICE text without a scale is an error. A schematic
+    module's MOSFETs get none: their subcircuits take 0, which moves
+    nothing, as their instances have no sa or sb either.
+
+    A module of SPICE text is parsed by a strict grammar of what its
+    producers write, with the cells of `pdk`'s classes and their
+    parameters (ic/ledare/circuit/external_spice.py), which refuses
+    anything else, and the netlister writes the cards that it parsed, with
+    its rewrites, never the text as it is.
     """
     fingers: dict[str, list[Place]] = {}
+    scales = dict(stress_scales or {})
     if gradient is not None:
         package, fingers = _placed(package, places or {})
     mismatch: _Mismatch | None = None
@@ -966,6 +1150,8 @@ def circuit(
         for name, original in origins.items():
             if name not in fingers and original in fingers:
                 fingers[name] = fingers[original]
+            if name not in scales and original in scales:
+                scales[name] = scales[original]
     ports = {m.name: [p.name for p in m.ports] for m in package.modules}
     subckts = _subckt_names(package)
     top = next((m for m in package.modules if m.name == package.top), None)
@@ -987,9 +1173,16 @@ def circuit(
                     gradient=gradient,
                     mismatch=mismatch if module.name in paths else None,
                     path=paths.get(module.name, ""),
+                    stress_scale=scales.pop(module.name, None),
+                    stressed=stressed,
                 )
             )
             lines.append("")
+    if scales:
+        raise NetlistError(
+            f"the circuit has no module of SPICE text {', '.join(sorted(scales))}, "
+            "which has a scale of the estimate of the stress"
+        )
     lines.extend(
         _module_lines(
             top,

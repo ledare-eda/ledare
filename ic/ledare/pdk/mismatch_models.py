@@ -66,9 +66,13 @@ estimated mismatch that draws a random number; a definition of a cell with
 a restored mismatch that doesn't set its parameter to 0 once, or uses it
 nowhere, or doesn't assign its area or declare its count of units, or uses
 that count, or draws a random number; an estimate of a cell that the
-descriptor lists as varying; and a definition of any other cell that the
+descriptor lists as varying; a definition of any other cell that the
 descriptor's classes name (`extracted_cell` too) that draws a random
-number. models.py makes the copy, `--mismatch`, with `Dealing`.
+number; and a definition of any of these cells that includes a file or a
+library's section, whose cards ngspice inserts into it before it joins
+continuations, so that they could draw what the copy doesn't see
+(ic/ledare/sim/spice_cards.py). models.py makes the copy, `--mismatch`,
+with `Dealing`.
 """
 
 from __future__ import annotations
@@ -80,6 +84,7 @@ from typing import assert_never
 
 from ic.ledare.circuit import devices
 from ic.ledare.pdk import estimate_part_pb2, pdk_pb2
+from ic.ledare.sim import spice_cards
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
 # The functions of ngspice's expressions that draw random numbers.
@@ -202,7 +207,43 @@ _UNIT_OF_PAIR = "0.7071"
 _VALUE = re.compile(r"'[^']*'|\{[^{}]*\}|[^\s'{}$]+")
 
 
-def _added(lines: list[str], cell: str, added: Added) -> list[str]:
+@dataclass(frozen=True)
+class _Line:
+    """A line of a model file, and the columns, from and to, of what ngspice
+    reads of it as a part of a card (ic/ledare/sim/spice_cards.py,
+    `code`), or None where it reads none of it, which the copy searches
+    and rewrites alone."""
+
+    text: str
+    span: tuple[int, int] | None
+
+    @property
+    def code(self) -> str:
+        """What ngspice reads of the line: "" of a comment or a blank line."""
+        return self.text[self.span[0] : self.span[1]] if self.span else ""
+
+    def replaced(self, code: str, blanks: bool = True) -> _Line:
+        """The line with `code` for what ngspice reads of it, before its
+        end-of-line comment, if any, and the blanks that end it, unless
+        `blanks` is False and it has no comment."""
+        assert self.span is not None
+        begin, end = self.span
+        rest = self.text[end:]
+        if not blanks and not rest.strip():
+            rest = ""
+        return _Line(f"{self.text[:begin]}{code}{rest}", (begin, begin + len(code)))
+
+    def extended(self, words: str) -> _Line:
+        """The line with `words` after what ngspice reads of it: before its
+        end-of-line comment, if any, else at its end, after its blanks."""
+        assert self.span is not None
+        rest = self.text[self.span[1] :]
+        if not rest.strip():
+            return _Line(f"{self.text.rstrip()} {words}", self.span)
+        return self.replaced(f"{self.code} {words}")
+
+
+def _added(lines: list[_Line], cell: str, added: Added) -> list[_Line]:
     """The lines of a definition of `cell`, its parameter's one assignment
     on a .param line times the added mismatch. Its count of units must be
     declared on the .subckt line and used nowhere else, as a sample's
@@ -211,23 +252,21 @@ def _added(lines: list[str], cell: str, added: Added) -> list[str]:
     assignment = re.compile(
         rf"^(\.param\s+{re.escape(name)}\s*=\s*)(\S.*?)\s*$", re.IGNORECASE
     )
-    found = [
-        i for i, line in enumerate(lines) if _code(line) and assignment.match(line)
-    ]
+    found = [i for i, line in enumerate(lines) if assignment.match(line.code)]
     if len(found) != 1:
         raise MismatchModelsError(
             f"a definition of {cell} assigns {added.parameter} on {len(found)} "
             "lines of its own; its added mismatch needs one"
         )
-    if not re.search(rf"\b{re.escape(added.parallel)}\s*=", lines[0], re.IGNORECASE):
+    if not re.search(
+        rf"\b{re.escape(added.parallel)}\s*=", lines[0].code, re.IGNORECASE
+    ):
         raise MismatchModelsError(
             f"a definition of {cell} doesn't declare {added.parallel}, which "
             "counts its units for its added mismatch"
         )
     parallel = re.compile(rf"\b{re.escape(added.parallel)}\b", re.IGNORECASE)
-    using = next(
-        (line for line in lines[1:] if _code(line) and parallel.search(line)), None
-    )
+    using = next((line.code for line in lines[1:] if parallel.search(line.code)), None)
     if using is not None:
         raise MismatchModelsError(
             f"a definition of {cell} uses {added.parallel}, which a sample's netlist "
@@ -235,19 +274,20 @@ def _added(lines: list[str], cell: str, added: Added) -> list[str]:
         )
     for each in added.area:
         area = re.compile(rf"\b{re.escape(each)}\s*=", re.IGNORECASE)
-        if not any(_code(line) and area.search(line) for line in lines):
+        if not any(area.search(line.code) for line in lines):
             raise MismatchModelsError(
                 f"a definition of {cell} doesn't assign {each}, of the area of "
                 "its added mismatch"
             )
     (index,) = found
-    match = assignment.match(lines[index])
+    match = assignment.match(lines[index].code)
     assert match is not None
     head, value = match.groups()
     if not _VALUE.fullmatch(value):
         raise MismatchModelsError(
             f"a definition of {cell} assigns {added.parameter} as more than one "
-            f"expression, which its added mismatch can't multiply: {lines[index]}"
+            f"expression, which its added mismatch can't multiply: "
+            f"{lines[index].text}"
         )
     # Within the value's quotes or braces, if any: a bare one takes quotes.
     quoted = (value[0], value[-1]) in (("'", "'"), ("{", "}"))
@@ -259,11 +299,13 @@ def _added(lines: list[str], cell: str, added: Added) -> list[str]:
     else:
         factor = f"(1+{added.scale:.6g}/sqrt({area})*mm_{name})"
     out = list(lines)
-    out[index] = f"{head}{opening}({inner})*{factor}{closing}"
+    out[index] = lines[index].replaced(
+        f"{head}{opening}({inner})*{factor}{closing}", blanks=False
+    )
     return out
 
 
-def _restored(lines: list[str], cell: str, restored: Restored) -> list[str]:
+def _restored(lines: list[_Line], cell: str, restored: Restored) -> list[_Line]:
     """The lines of a definition of `cell`, its parameter's one assignment,
     to 0, replaced by the restored mismatch (`Restored.expression`). The
     definition must use the parameter elsewhere, assign each parameter of
@@ -277,8 +319,7 @@ def _restored(lines: list[str], cell: str, restored: Restored) -> list[str]:
     found = [
         (i, match)
         for i, line in enumerate(lines)
-        if _code(line)
-        for match in assignment.finditer(line)
+        for match in assignment.finditer(line.code)
     ]
     if len(found) != 1:
         raise MismatchModelsError(
@@ -297,24 +338,24 @@ def _restored(lines: list[str], cell: str, restored: Restored) -> list[str]:
             "not 0, which its restored mismatch would replace"
         )
     used = re.compile(rf"\b{re.escape(name)}\b", re.IGNORECASE)
-    if sum(len(used.findall(line)) for line in lines if _code(line)) < 2:
+    if sum(len(used.findall(line.code)) for line in lines) < 2:
         raise MismatchModelsError(
             f"a definition of {cell} doesn't use {restored.parameter}, which its "
             "restored mismatch sets"
         )
     parallel = re.compile(rf"\b{re.escape(restored.parallel)}\b", re.IGNORECASE)
     declared = re.compile(rf"\b{re.escape(restored.parallel)}\s*=", re.IGNORECASE)
-    if not declared.search(lines[0]):
+    if not declared.search(lines[0].code):
         raise MismatchModelsError(
             f"a definition of {cell} doesn't declare {restored.parallel}, which "
             "counts its units for its restored mismatch"
         )
-    if sum(len(parallel.findall(line)) for line in lines if _code(line)) > 1:
+    if sum(len(parallel.findall(line.code)) for line in lines) > 1:
         # Its declaration is one; another is in this line, or on the
         # .subckt line beside it.
         using = next(
-            (line for line in lines[1:] if _code(line) and parallel.search(line)),
-            lines[0],
+            (line.code for line in lines[1:] if parallel.search(line.code)),
+            lines[0].code,
         )
         raise MismatchModelsError(
             f"a definition of {cell} uses {restored.parallel}, which a sample's "
@@ -323,15 +364,15 @@ def _restored(lines: list[str], cell: str, restored: Restored) -> list[str]:
         )
     for each in restored.area:
         area = re.compile(rf"\b{re.escape(each)}\s*=", re.IGNORECASE)
-        if not any(_code(line) and area.search(line) for line in lines):
+        if not any(area.search(line.code) for line in lines):
             raise MismatchModelsError(
                 f"a definition of {cell} doesn't assign {each}, of the area of "
                 "its restored mismatch"
             )
     out = list(lines)
-    line = lines[index]
-    out[index] = (
-        f"{line[: match.start()]}{name}='{restored.expression()}'{line[match.end() :]}"
+    code = lines[index].code
+    out[index] = lines[index].replaced(
+        f"{code[: match.start()]}{name}='{restored.expression()}'{code[match.end() :]}"
     )
     return out
 
@@ -355,51 +396,49 @@ def _arguments(text: str, start: int) -> tuple[list[str], int]:
     raise MismatchModelsError(f"an agauss call without its ')': {text[start:]!r}")
 
 
-def _code(line: str) -> bool:
-    """Whether `line` is SPICE rather than a comment."""
-    return not line.strip().startswith("*")
-
-
-def _dealt(line: str, found: set[str]) -> str:
+def _dealt(line: _Line, found: set[str]) -> _Line:
     """`line` with each `agauss(mu, alpha, n)` replaced by its value for
     the standard normal `mm_<name>`, where `name` is the parameter that the
     line assigns it to; the names go into `found`. One assignment with two
     draws would take one value for both, the sum of their spreads rather
     than its root sum of squares, so it is an error."""
-    if not _code(line):
+    if line.span is None:
         return line
     names: set[str] = set()
-    while (match := _AGAUSS.search(line)) is not None:
-        assigned = _ASSIGNMENT.findall(line[: match.start()])
+    text = line.code
+    while (match := _AGAUSS.search(text)) is not None:
+        assigned = _ASSIGNMENT.findall(text[: match.start()])
         if not assigned:
-            raise MismatchModelsError(f"an agauss call outside an assignment: {line}")
+            raise MismatchModelsError(
+                f"an agauss call outside an assignment: {line.text}"
+            )
         name = assigned[-1].lower()
         if name in names:
             raise MismatchModelsError(
-                f"{name} draws two agauss in one assignment: {line}"
+                f"{name} draws two agauss in one assignment: {line.text}"
             )
         names.add(name)
-        arguments, end = _arguments(line, match.end())
+        arguments, end = _arguments(text, match.end())
         if len(arguments) != 3:
-            raise MismatchModelsError(f"agauss takes three arguments: {line}")
+            raise MismatchModelsError(f"agauss takes three arguments: {line.text}")
         mu, alpha, n = arguments
         found.add(name)
-        line = f"{line[: match.start()]}(({mu})+({alpha})/({n})*mm_{name}){line[end:]}"
-    return line
+        text = f"{text[: match.start()]}(({mu})+({alpha})/({n})*mm_{name}){text[end:]}"
+    return line.replaced(text) if text != line.code else line
 
 
-def _random(lines: list[str]) -> str | None:
+def _random(lines: list[_Line]) -> str | None:
     """The first line of `lines` that draws a random number, if any."""
-    return next((line for line in lines if _code(line) and _RANDOM.search(line)), None)
+    return next((line.text for line in lines if _RANDOM.search(line.code)), None)
 
 
 def _definition(
-    lines: list[str],
+    lines: list[_Line],
     cell: str,
     expected: Sequence[str],
     found: set[str],
     added: Added | Restored | None = None,
-) -> list[str]:
+) -> list[_Line]:
     """The lines of a definition of `cell` (from its .subckt line to its
     .ends), dealt: each random parameter an instance parameter, declared
     0 on the .subckt line if it has parameters, else on the .param line
@@ -432,13 +471,13 @@ def _definition(
     elif added is not None:
         dealt = _added(dealt, cell, added)
     declared = " ".join(f"mm_{name.lower()}=0" for name in names)
-    if "=" in dealt[0]:
-        dealt[0] = f"{dealt[0].rstrip()} {declared}"
+    if "=" in dealt[0].code:
+        dealt[0] = dealt[0].extended(declared)
         return dealt
     for index, line in enumerate(dealt[1:], start=1):
-        stripped = line.strip()
+        stripped = line.code.strip()
         if _PARAM.match(stripped):
-            dealt[index] = f"{line.rstrip()} {declared}"
+            dealt[index] = line.extended(declared)
             return dealt
         if stripped not in ("", "+"):
             break
@@ -457,15 +496,19 @@ def transform(
     it defines. A definition of one of `others`, the cells that the
     descriptor's classes name but doesn't list as varying, that draws a
     random number is an error: it would vary in the netlist's order."""
-    lines = text.split("\n")
-    out: list[str] = []
+    try:
+        spans = spice_cards.code(text)
+    except spice_cards.CardError as error:
+        raise MismatchModelsError(str(error)) from None
+    lines = [_Line(line, span) for line, span in zip(text.split("\n"), spans)]
+    out: list[_Line] = []
     defined: dict[str, set[str]] = {}
     index = 0
     by_name = {cell.lower(): (cell, parameters) for cell, parameters in cells.items()}
     adding = {cell.lower(): mismatch for cell, mismatch in added.items()}
     unlisted = {cell.lower(): cell for cell in others}
     while index < len(lines):
-        match = _SUBCKT.match(lines[index].strip())
+        match = _SUBCKT.match(lines[index].code.strip())
         name = match.group(1).lower() if match else ""
         listed = by_name.get(name)
         if listed is None and name not in unlisted:
@@ -473,12 +516,20 @@ def transform(
             index += 1
             continue
         end = index + 1
-        while end < len(lines) and not _ENDS.match(lines[end].strip()):
+        while end < len(lines) and not _ENDS.match(lines[end].code.strip()):
             end += 1
         if end == len(lines):
             raise MismatchModelsError(
                 f"{match.group(1) if match else ''}'s .subckt has no .ends"
             )
+        try:
+            spice_cards.read(
+                "\n".join(line.text for line in lines[index:end]), includes=False
+            )
+        except spice_cards.CardError as error:
+            raise MismatchModelsError(
+                f"a definition of {match.group(1) if match else ''}: {error}"
+            ) from None
         if listed is None:
             drawing = _random(lines[index:end])
             if drawing is not None:
@@ -499,7 +550,7 @@ def transform(
             adding.get(name),
         )
         index = end
-    return "\n".join(out), defined
+    return "\n".join(line.text for line in out), defined
 
 
 def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:

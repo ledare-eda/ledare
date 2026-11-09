@@ -8,28 +8,39 @@ import unittest
 
 import numpy as np
 
+from ic.ledare.circuit import external_spice
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import floating
 
 
-def _netlist(caps: dict[tuple[str, str], float], used: list[str]) -> str:
-    """A subcircuit whose pins are `used`, with `caps` in femtofarads."""
+def _netlist(caps: dict[tuple[str, str], float], used: list[str]) -> Spice:
+    """A subcircuit whose pins are `used`, with `caps` in femtofarads,
+    parsed."""
     lines = [f".subckt t {' '.join(used)}"]
     lines += [
         f"C{k} {a} {b} {c}f" for k, ((a, b), c) in enumerate(sorted(caps.items()))
     ]
-    return "\n".join([*lines, ".ends", ""])
+    text = "\n".join([*lines, ".ends", ""])
+    return external_spice.parse("t", text, external_spice.vocabulary(None))
 
 
-def _matrix(spice: str, nodes: list[str]) -> np.ndarray:
+def _values(spice: Spice) -> dict[tuple[str, ...], float]:
+    """The capacitance of each capacitor of `spice`, in femtofarads, by its
+    nodes, sorted."""
+    return {
+        tuple(sorted(card.nodes)): external_spice.number(card.value, -15)
+        for card in spice.cards
+    }
+
+
+def _matrix(spice: Spice, nodes: list[str]) -> np.ndarray:
     """The capacitance (Maxwell) matrix of the capacitors in `spice` among
     `nodes`, the first of which is the reference, left out."""
     index = {n: k for k, n in enumerate(nodes)}
     m = np.zeros((len(nodes), len(nodes)))
-    for line in spice.splitlines():
-        words = line.split()
-        if not words or not words[0].upper().startswith("C"):
-            continue
-        a, b, value = index[words[1]], index[words[2]], float(words[3][:-1])
+    for card in spice.cards:
+        a, b = (index[node] for node in card.nodes)
+        value = external_spice.number(card.value, -15)
         m[a, a] += value
         m[b, b] += value
         m[a, b] -= value
@@ -46,15 +57,15 @@ class EliminateTest(unittest.TestCase):
         )
         out, taken = floating.eliminate(spice)
         self.assertEqual(taken, floating.Taken(1, 3))
-        values = {
-            tuple(sorted(line.split()[1:3])): float(line.split()[3][:-1])
-            for line in out.splitlines()
-            if line.startswith("C")
-        }
+        values = _values(out)
         self.assertAlmostEqual(values[("a", "b")], 0.8)
         self.assertAlmostEqual(values[("a", "vss")], 0.4)
         self.assertAlmostEqual(values[("b", "vss")], 0.4)
-        self.assertNotIn("f", out.split())
+        self.assertNotIn("f", [node for card in out.cards for node in card.nodes])
+        # The added capacitors' cards, after the last capacitor, as written.
+        self.assertEqual(
+            out.lines()[-4:-1], ["Cf0 a b 0.8f", "Cf1 a vss 0.4f", "Cf2 b vss 0.4f"]
+        )
 
     def test_kept_lines_keep_their_names(self) -> None:
         """A capacitor between kept nodes keeps its line and its name, with
@@ -63,17 +74,16 @@ class EliminateTest(unittest.TestCase):
             {("a", "b"): 1.0, ("a", "f"): 1.0, ("b", "f"): 1.0}, ["a", "b"]
         )
         out, _ = floating.eliminate(spice)
-        (line,) = [line for line in out.splitlines() if line.startswith("C")]
-        self.assertEqual(line, "C0 a b 1.5f")
+        self.assertEqual(out.text(), ".subckt t a b\nC0 a b 1.5f\n.ends\n")
 
     def test_none_floating(self) -> None:
         spice = _netlist({("a", "b"): 1.0}, ["a", "b"])
         self.assertEqual(floating.eliminate(spice), (spice, floating.Taken(0, 0)))
 
     def test_kept_names(self) -> None:
-        """A node named to keep, as the substrate's where no pin is, stays,
-        as the global ground does."""
-        spice = _netlist({("a", "sub"): 1.0, ("a", "0"): 2.0}, ["a"])
+        """A node named to keep, as the substrate's where no pin is,
+        stays."""
+        spice = _netlist({("a", "sub"): 1.0}, ["a"])
         out, taken = floating.eliminate(spice, kept={"sub"})
         self.assertEqual(taken.nodes, 0)
         self.assertEqual(out, spice)

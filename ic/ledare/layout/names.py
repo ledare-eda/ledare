@@ -30,7 +30,8 @@ from collections.abc import (
 )
 from dataclasses import dataclass, replace
 
-from ic.ledare.circuit import circuit_pb2, devices
+from ic.ledare.circuit import circuit_pb2, devices, external_spice
+from ic.ledare.circuit.external_spice import Spice
 
 # The GDS property of a reference that names the instance; Magic reads it as
 # the instance's name.
@@ -173,36 +174,28 @@ _EXTRACTED_PREFIXES = "".join(
 )
 
 
-def extracted_devices(spice: str, nets: Collection[str]) -> list[Device]:
-    """The devices (not resistors or capacitors) of the one subcircuit in an
-    extracted netlist whose nets are `nets`, with the nets of their
-    terminals: its subcircuits, MOSFETs and diodes."""
-    found: list[Device] = []
-    for line in spice.splitlines():
-        words = [word for word in line.split() if "=" not in word]
-        if len(words) < 3 or words[0][0].upper() not in _EXTRACTED_PREFIXES:
-            continue
-        nodes = tuple(words[1:-1])
-        found.append(
-            Device(words[0], words[-1], tuple(net(n, nets) for n in nodes), nodes)
+def extracted_devices(spice: Spice, nets: Collection[str]) -> list[Device]:
+    """The devices (not resistors or capacitors) of an extracted netlist,
+    parsed (ic/ledare/circuit/external_spice.py), whose nets are `nets`,
+    with the nets of their terminals: its subcircuits, MOSFETs and
+    diodes."""
+    return [
+        Device(
+            card.name, card.cell, tuple(net(n, nets) for n in card.nodes), card.nodes
         )
-    return found
+        for card in spice.cards
+        if card.kind in _EXTRACTED_PREFIXES
+    ]
 
 
-_VALUE = re.compile(r"^([0-9.eE+-]+)([afp]?)$")
-_FEMTOFARADS = {"": 1e15, "a": 1e-3, "f": 1.0, "p": 1e3}
-
-
-def capacitors(spice: str) -> list[tuple[str, str, float]]:
-    """The capacitors of an extracted netlist: their nodes, and femtofarads."""
-    found = []
-    for line in spice.splitlines():
-        words = line.split()
-        if len(words) >= 4 and words[0].startswith("C"):
-            match = _VALUE.match(words[3])
-            if match is None:
-                raise NamesError(f"not a capacitor: {line}")
-            found.append((words[1], words[2], float(match[1]) * _FEMTOFARADS[match[2]]))
+def capacitors(spice: Spice) -> list[tuple[str, str, float]]:
+    """The capacitors of an extracted netlist, parsed: their nodes, and
+    femtofarads."""
+    found: list[tuple[str, str, float]] = []
+    for card in spice.cards:
+        if card.kind == "C":
+            a, b = card.nodes
+            found.append((a, b, external_spice.number(card.value, -15)))
     return found
 
 
@@ -228,7 +221,7 @@ def _by_key(package: circuit_pb2.Package) -> dict[tuple[object, ...], list[Devic
 
 
 def _extracted(
-    spice: str, nets: Collection[str], cells: Mapping[str, str] | None
+    spice: Spice, nets: Collection[str], cells: Mapping[str, str] | None
 ) -> list[Device]:
     """`extracted_devices`, with the schematic's cells for those that Magic
     extracts as `cells`' keys."""
@@ -239,9 +232,9 @@ def _extracted(
 
 
 def matched(
-    spice: str, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
+    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
 ) -> list[tuple[Device, list[Device]]]:
-    """Each device of the extracted netlist `spice` that is a device of
+    """Each device of the extracted netlist `spice`, parsed, that is a device of
     `package`, with the schematic devices it can be: those on the same nets.
     (A schematic device with multipliers is several devices of the netlist,
     and devices in parallel can't be told apart.) `cells` are as for
@@ -256,12 +249,12 @@ def matched(
 
 
 def check(
-    spice: str,
+    spice: Spice,
     package: circuit_pb2.Package,
     cells: Mapping[str, str] | None = None,
     dummies: Mapping[str, Sequence[circuit_pb2.Device]] | None = None,
 ) -> None:
-    """Checks that the extracted netlist `spice` of `package`'s top module
+    """Checks that the extracted netlist `spice`, parsed, of `package`'s top module
     names its nets as the schematic does: that each of its devices is a
     schematic device, or a dummy that the layout's cells report
     (`dummies`, by module, as `dummies.by_module` gives them), by its cell

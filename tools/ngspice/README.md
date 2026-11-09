@@ -91,9 +91,9 @@ form, as Ledare's estimate of gf180mcuD's stress applies it, gives −14.8 %
 (`//ic/ledare/pdk:stress_bsim4_test`, which fails without the patch). GF180MCU's
 cards set the stress's coefficients to 0 and leave the well proximity off, so
 their mobility is as before, and so is their mismatch, which multiplies it by
-`mulu0`. Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old
-code (2026-11-08), and no report of it was found on its bug tracker: not
-reported.
+`mulu0`, as Ledare's estimate of their stress does in its copies of the models.
+Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old code
+(2026-11-08), and no report of it was found on its bug tracker: not reported.
 
 ## Bumping the version
 

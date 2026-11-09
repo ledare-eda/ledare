@@ -18,10 +18,13 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
-from ic.ledare.circuit import circuit_pb2, validate
+from ic.ledare.circuit import circuit_pb2, external_spice, validate
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import extracted_marks
+from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.signoff.lvs import lvs_report_pb2
 
@@ -78,93 +81,59 @@ def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None
         )
 
 
-def _subckt_header(
-    lines: list[str], index: int
-) -> tuple[int, str, list[re.Match[str]]]:
-    """The header's end, original text, and directive/name/pin token spans.
-
-    Continuation markers are replaced by spaces for parsing only, so spans
-    still address the original text. Parameters are a suffix, including when
-    assignments have spaces around '=' or use the optional PARAMS: marker.
-    """
-    end = index + 1
-    while end < len(lines) and lines[end].lstrip().startswith("+"):
-        end += 1
-    header = "\n".join(lines[index:end])
-    logical = re.sub(r"(?m)^(\s*)\+", r"\1 ", header)
-    words = list(re.finditer(r"\S+", logical))
-    if len(words) < 2:
-        raise ExtractedError("a .subckt directive needs a name")
-    tail = words[1].end()
-    parameter = re.search(r"\bparams\s*:|[^\s=]+\s*=", logical[tail:], re.IGNORECASE)
-    if parameter is not None:
-        words = [word for word in words if word.start() < tail + parameter.start()]
-    return end, header, words
-
-
-def _subckt_line(spice: str) -> tuple[int, str, list[str]]:
-    """The line number, name and pins of the only subcircuit in `spice`.
-
-    Handles continuation lines ("+ ...") of the .subckt line.
-    """
-    lines = spice.splitlines()
-    found: list[tuple[int, str, list[str]]] = []
-    for index, line in enumerate(lines):
-        if not re.match(r"\s*\.subckt\s", line, re.IGNORECASE):
-            continue
-        _, _, words = _subckt_header(lines, index)
-        found.append((index, words[1].group(), [w.group() for w in words[2:]]))
-    if len(found) != 1:
-        raise ExtractedError(f"expected one subcircuit, found {len(found)}")
-    return found[0]
-
-
-def _renamed(
-    spice: str, index: int, old: str, new: str, pins: Sequence[str] | None = None
-) -> str:
-    """Rename the subcircuit, optionally reordering only its interface pins."""
-    lines = spice.splitlines()
-    if pins is not None:
-        end, header, words = _subckt_header(lines, index)
-        # Replace only pin tokens; retain continuation lines, parameters, the
-        # circuit body and extraction marks verbatim.
-        for word, pin in reversed(list(zip(words[2:], pins, strict=True))):
-            header = header[: word.start()] + pin + header[word.end() :]
-        lines[index:end] = header.splitlines()
-    lines[index] = re.sub(
-        rf"^(\s*\.subckt\s+){re.escape(old)}\b",
-        rf"\g<1>{new}",
-        lines[index],
-        flags=re.IGNORECASE,
-    )
-    lines = [
-        re.sub(
-            rf"^(\s*\.ends\s+){re.escape(old)}\b",
-            rf"\g<1>{new}",
-            line,
-            flags=re.IGNORECASE,
+def _parsed(module: str, spice: str, pdk: Pdk) -> Spice:
+    """`spice`, module `module`'s text, parsed by the grammar of what the
+    netlister writes into a deck, with the cells of `pdk`'s classes
+    (ic/ledare/circuit/external_spice.py), which refuses anything else;
+    ExtractedError, naming the line, where it isn't."""
+    try:
+        return external_spice.parse(
+            module, spice, external_spice.vocabulary(pdk.descriptor)
         )
-        for line in lines
-    ]
-    return "\n".join(lines) + "\n"
+    except external_spice.SpiceError as error:
+        raise ExtractedError(str(error)) from None
 
 
-def block(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> Block:
-    """A block of the extracted netlist `spice` of `schematic`'s layout,
-    whose LVS report is `lvs`; raises UnverifiedError if `lvs` doesn't pass,
-    or isn't of the GDS `spice` was extracted from, and ExtractedError if
-    `spice` doesn't name its nets as the schematic does."""
+def parsed(block: Block, pdk: Pdk) -> Spice:
+    """The text of `block`, of a module of SPICE text, parsed by the grammar
+    of what the netlister writes, with the cells of `pdk`'s classes
+    (`_parsed`)."""
+    return _parsed(block.module.name, block.module.external_spice.spice, pdk)
+
+
+def _renamed(spice: Spice, name: str, pins: Sequence[str] | None = None) -> str:
+    """The text of `spice`'s subcircuit renamed `name`, and its pins
+    `pins`, in the place of its own, one for one, where they're given; its
+    comment lines, its cards and the lines of its `.subckt` card as they
+    are, and a newline at its end."""
+    renamed = replace(
+        spice,
+        subckt=name,
+        pins=spice.pins if pins is None else tuple(pins),
+        ends=(spice.ends[0], name) if len(spice.ends) == 2 else spice.ends,
+    )
+    return "\n".join(renamed.text().splitlines()) + "\n"
+
+
+def block(
+    schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport, pdk: Pdk
+) -> Block:
+    """A block of the extracted netlist `spice` of `schematic`'s layout on
+    `pdk`, whose LVS report is `lvs`; raises UnverifiedError if `lvs`
+    doesn't pass, or isn't of the GDS `spice` was extracted from, and
+    ExtractedError if `spice` doesn't name its nets as the schematic does,
+    or is outside the grammar of what the netlister writes (`_parsed`)."""
     _verify(schematic, spice, lvs)
-    index, subckt, pins = _subckt_line(spice)
-    if subckt != schematic.name:
+    parsed = _parsed(schematic.name, spice, pdk)
+    if parsed.subckt != schematic.name:
         raise ExtractedError(
-            f"the extracted subcircuit is {subckt}, not {schematic.name}"
+            f"the extracted subcircuit is {parsed.subckt}, not {schematic.name}"
         )
     ports = {port.name: port for port in schematic.module.ports}
-    if sorted(pins) != sorted(ports):
+    if sorted(parsed.pins) != sorted(ports):
         raise ExtractedError(
-            f"{subckt} has pins {' '.join(pins)}, but the schematic has ports "
-            f"{' '.join(ports)}"
+            f"{parsed.subckt} has pins {' '.join(parsed.pins)}, but the schematic "
+            f"has ports {' '.join(ports)}"
         )
     # The subcircuit is renamed so that a netlist can have both the schematic
     # and the extracted layout of a block.
@@ -174,7 +143,7 @@ def block(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> Block:
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=schematic.module.ports,
         external_spice=circuit_pb2.ExternalSpice(
-            subckt=name, spice=_renamed(spice, index, subckt, name, list(ports))
+            subckt=name, spice=_renamed(parsed, name, list(ports))
         ),
     )
     package = circuit_pb2.Package(top=name, modules=[module])
@@ -187,6 +156,7 @@ def from_files(
     spice_path: Path,
     gds_path: Path,
     lvs: lvs_report_pb2.LvsReport,
+    pdk: Pdk,
 ) -> Block:
     """Verify a retained extraction against passing LVS and actual GDS bytes."""
     digest = hashlib.sha256(gds_path.read_bytes()).hexdigest()
@@ -194,15 +164,23 @@ def from_files(
         raise UnverifiedError(
             f"{gds_path}: GDS sha256 {digest} differs from LVS {lvs.gds_sha256}", lvs
         )
-    return block(schematic, spice_path.read_text(), lvs)
+    return block(schematic, spice_path.read_text(), lvs, pdk)
 
 
-def diagnostic(original: Block, label: str, transform: Callable[[str], str]) -> Block:
-    """An explicitly unverified circuit copy of an ExternalSpice block.
+def diagnostic(
+    original: Block, label: str, transform: Callable[[Spice], Spice], pdk: Pdk
+) -> Block:
+    """An explicitly unverified circuit copy of an ExternalSpice block on
+    `pdk`.
 
-    The caller owns the element intervention. This helper discards extraction
+    The caller owns the element intervention, which `transform` makes of
+    the block's parsed text (ic/ledare/circuit/external_spice.py), and the
+    grammar holds what it makes. This helper discards extraction
     provenance and device positions and renames the subcircuit, so the copy
     cannot stand in for a verified physical layout or share its module identity.
+    It keeps the block's scale of Ledare's estimate of each finger's stress
+    (`Block.stress_scale`), the block's choice, which the netlister writes on
+    the copy's MOSFETs' instances as on the original's.
     """
     if original.module.WhichOneof("body") != "external_spice":
         raise ValueError("a diagnostic needs an ExternalSpice block")
@@ -211,25 +189,31 @@ def diagnostic(original: Block, label: str, transform: Callable[[str], str]) -> 
     module = circuit_pb2.Module()
     module.CopyFrom(original.module)
     module.name += "_diagnostic_" + label
-    spice = transform(module.external_spice.spice)
+    made = transform(_parsed(module.name, module.external_spice.spice, pdk))
+
     # Strip after the transformation too: no callback can preserve or add a
     # fingerprint or positions that would falsely describe this derived circuit.
-    spice = (
-        "\n".join(
-            line
-            for line in spice.splitlines()
-            if not line.lstrip().lower().startswith("* ledare:")
-        )
-        + "\n"
+    def marked(item: object) -> bool:
+        return isinstance(item, str) and item.lower().startswith("* ledare:")
+
+    made = replace(
+        made,
+        head=tuple(line for line in made.head if not marked(line)),
+        body=tuple(item for item in made.body if not marked(item)),
+        tail=tuple(line for line in made.tail if not marked(line)),
     )
-    index, subckt, pins = _subckt_line(spice)
-    if subckt != original.module.external_spice.subckt or pins != list(original.pins):
+    spice = _parsed(module.name, "\n".join(made.text().splitlines()) + "\n", pdk)
+    if spice.subckt != original.module.external_spice.subckt or list(
+        spice.pins
+    ) != list(original.pins):
         raise ExtractedError("a diagnostic must preserve the original subcircuit pins")
     module.external_spice.subckt = module.name
     module.external_spice.spice = (
         f"* UNVERIFIED DIAGNOSTIC ONLY: {label}; not physical acceptance\n"
-        + _renamed(spice, index, subckt, module.name)
+        + _renamed(spice, module.name)
     )
     package = circuit_pb2.Package(top=module.name, modules=[module])
     validate.validate(package)
-    return Block(package, schematic=original.schematic)
+    return Block(
+        package, schematic=original.schematic, stress_scale=original.stress_scale
+    )

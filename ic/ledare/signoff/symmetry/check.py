@@ -45,7 +45,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters
 from ic.ledare import requirements as requirements_lib
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.layout import eda, extracted_marks
 from ic.ledare.pdk import estimate_part_pb2, mismatch_estimates
 from ic.ledare.pdk import estimates as estimates_lib
@@ -98,8 +98,11 @@ def symmetry_report(
         report.typical_state = f"the DC state {state.name}" if state else ""
         report.no_operating_point = no_operating_point_reason(spec_class) or ""
     cells = eda.extracted_cells(pdk)
+    parsed = external_spice.parse(
+        schematic.top, spice, external_spice.vocabulary(pdk.descriptor)
+    )
     if report.symmetric:
-        comparison = mirror.compare(spice, schematic, cells)
+        comparison = mirror.compare(parsed, schematic, cells)
         report.compared = comparison.compared
         report.unmirrored.extend(comparison.unmirrored)
         for mismatch in comparison.mismatches:
@@ -121,7 +124,7 @@ def symmetry_report(
             )
     without = operating_point.unchecked_drops(spec_class)
     for group in mirror.compare_groups(
-        spice, schematic, cells, operating, without=without, units=units
+        parsed, schematic, cells, operating, without=without, units=units
     ):
         entry = report.groups.add(
             group=group.group, level=group.level, not_checked=group.not_checked

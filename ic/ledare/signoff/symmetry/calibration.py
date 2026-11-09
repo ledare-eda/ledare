@@ -14,7 +14,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ic.ledare.circuit import circuit_pb2, devices
+from ic.ledare.circuit import circuit_pb2, devices, external_spice
 from ic.ledare.layout import eda
 from ic.ledare.pdk import estimate_part_pb2
 from ic.ledare.pdk import estimates as estimates_lib
@@ -118,7 +118,9 @@ def plan(
         return mirror.PassiveUnit(1.0, 1.0)
 
     mirror.compare_groups(
-        spice,
+        external_spice.parse(
+            package.top, spice, external_spice.vocabulary(pdk.descriptor)
+        ),
         package,
         eda.extracted_cells(pdk),
         mirror.OperatingPoint(currents or {}, request, voltages or {})

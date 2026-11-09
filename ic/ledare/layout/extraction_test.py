@@ -11,7 +11,10 @@ from pathlib import Path
 
 import gdstk
 
+from ic.ledare.circuit import external_spice
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import extraction, names
+from ic.ledare.pdk import pdk as pdk_lib
 
 # A cell as Magic extracts it with only its pin, y, labelled: a_5_8 has a
 # resistor network, which replaced its node; a_9_9 has none, and keeps its
@@ -25,13 +28,21 @@ node "a_9_9#" 1 1 9 9 m2 0 0
 _SPICE = """\
 * comment   kept as  it is
 .subckt cell y
-X0 a_5_8.t0 y.t1 a_9_9# vss nfet
+X0 a_5_8.t0 y.t1 a_9_9# vss nfet_03v3
 R0 a_5_8.t0 a_5_8.n1 3
 R1 y y.t1 2
 C0 a_5_8.n1 y 1f
 C1 a_5_8.t0 vss 0.5f
 .ends
 """
+
+
+def _magic(spice: str) -> Spice:
+    """`spice`, Magic's text on gf180mcuD, as the extraction parses it."""
+    pdk = pdk_lib.load("gf180mcuD")
+    return external_spice.parse(
+        "cell", spice, external_spice.vocabulary(pdk.descriptor), generated=True
+    )
 
 
 def _named_ext(*nodes: tuple[str, str]) -> str:
@@ -43,32 +54,32 @@ def _named_ext(*nodes: tuple[str, str]) -> str:
 class NamedNetsTest(unittest.TestCase):
     def test_nets_are_named_by_their_location(self) -> None:
         named = extraction._named_nets(
-            _SPICE,
+            _magic(_SPICE),
             _EXT,
             _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"), ("XX1.n2", "9 9 m2")),
-        )
+        ).text()
         self.assertIn("* comment   kept as  it is", named)
         # mid's node with the most capacitance, a_5_8.n1, gets its name.
-        self.assertIn("X0 mid.t0 y.t1 XX1.n2 vss nfet", named)
+        self.assertIn("X0 mid.t0 y.t1 XX1.n2 vss nfet_03v3", named)
         self.assertIn("R0 mid.t0 mid 3", named)
         self.assertIn("C0 mid y 1f", named)
 
     def test_every_net_has_a_name(self) -> None:
         with self.assertRaisesRegex(names.NamesError, "a_9_9 is not in the extraction"):
             extraction._named_nets(
-                _SPICE, _EXT, _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"))
+                _magic(_SPICE), _EXT, _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"))
             )
 
     def test_a_name_is_one_net(self) -> None:
         with self.assertRaisesRegex(names.NamesError, "two nets are labelled mid"):
             extraction._named_nets(
-                _SPICE,
+                _magic(_SPICE),
                 _EXT,
                 _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"), ("mid", "9 9 m2")),
             )
         with self.assertRaisesRegex(names.NamesError, "are at one place"):
             extraction._named_nets(
-                _SPICE,
+                _magic(_SPICE),
                 _EXT,
                 _named_ext(("mid", "5 8 m1"), ("y", "5 8 m1"), ("x", "9 9 m2")),
             )
@@ -141,12 +152,12 @@ class LabelsTest(unittest.TestCase):
 # substrate's and the gate's nodes, the gate's length and attributes, and
 # each other terminal's node, length and attributes; then a resistor's
 # line, with two terminals, which isn't a transistor's, and a line of
-# another kind.
+# another kind. A node that Magic named has its `#` in both.
 _RES_EXT = """\
 scale 1000 1 5
-device msubckt nfet -1796 1718 -1795 1719  "vss.t3" "a.t1" 400 0 "y" 400 1,2 "vss.t0" 400 1,2
-device msubckt pfet 50 20 51 21  "vdd.t1" "a.t0" 400 0 "vdd.t2" 400 1,2 "y.t1#" 400 1,2
-device msubckt pfet 30 20 31 21  "vdd.t1" "a.t0" 400 0 "y.t1#" 400 1,2 "vdd.t2" 400 1,2
+device msubckt nfet_03v3 -1796 1718 -1795 1719  "vss.t3" "a.t1" 400 0 "y" 400 1,2 "vss.t0" 400 1,2
+device msubckt pfet_03v3 50 20 51 21  "vdd.t1" "a.t0" 400 0 "vdd.t2" 400 1,2 "a_7_7#" 400 1,2
+device msubckt pfet_03v3 30 20 31 21  "vdd.t1" "a.t0" 400 0 "a_7_7#" 400 1,2 "vdd.t2" 400 1,2
 device rsubckt res 0 0 1 1  "vss" 800 0 "a" 400 0
 resist "a.t1" 100
 """
@@ -157,10 +168,10 @@ resist "a.t1" 100
 # transistor.
 _RES_SPICE = """\
 .subckt cell a y vdd vss
-X0 y a.t1 vss.t0 vss.t3 nfet ad=0.28 pd=2.28 w=2 l=2
-X2 vdd.t2 a.t0 y.t1# vdd.t1 pfet w=2 l=2
-X1 y.t1# a.t0 vdd.t2 vdd.t1 pfet w=2 l=2
-X3 y a vss vss nfet w=2 l=2
+X0 y a.t1 vss.t0 vss.t3 nfet_03v3 ad=0.28p pd=2.28u w=2u l=2u
+X2 vdd.t2 a.t0 a_7_7# vdd.t1 pfet_03v3 w=2u l=2u
+X1 a_7_7# a.t0 vdd.t2 vdd.t1 pfet_03v3 w=2u l=2u
+X3 y a vss vss nfet_03v3 w=2u l=2u
 R0 a a.t0 2.0
 .ends
 """
@@ -171,7 +182,7 @@ class DevicePointsTest(unittest.TestCase):
         # In nm, at 0.005 um per unit; devices in parallel are paired in
         # the order of their names and points.
         self.assertEqual(
-            extraction._points(_RES_SPICE, _RES_EXT, 0.005),
+            extraction._points(_magic(_RES_SPICE), _RES_EXT, 0.005),
             [("X0", -8980, 8590), ("X1", 150, 100), ("X2", 250, 100)],
         )
 

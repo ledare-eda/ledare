@@ -161,6 +161,15 @@ run, tools run in UTC, and no golden hash depends on the order of drawing or on
 [tools](decisions/pdks_and_tools.md#tools) and
 [golden](decisions/layout_library.md#golden-tests) details.
 
+**Ledare writes the external SPICE that ngspice reads, from a strict grammar
+whose vocabulary is its producers'** (ic/ledare/circuit/external_spice.py),
+rather than passing a module's text through: an allowlist of cards, of each
+cell's parameters, which the PDK's descriptor states, and of values. Code that
+reads an extracted netlist reads its parsed cards, parsed once where it reads
+the text, and code that reads the PDKs' model text reads it with
+ic/ledare/sim/spice_cards.py, which follows ngspice's own reading.
+[Details](decisions/netlists_and_simulation.md#netlists).
+
 **Monte Carlo statistics are checked by their confidence bounds.** The common
 confidence level is 95 %. A statistic whose samples do not spread is refused
 because it measures no mismatch. A test holds a statistic to what it expects

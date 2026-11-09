@@ -121,9 +121,10 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
-from ic.ledare.circuit import circuit_pb2, electrical, symmetry
+from ic.ledare.circuit import circuit_pb2, electrical, external_spice, symmetry
 from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.circuit import intents as circuit_intents
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import names, parasitics
 
 # The parasitic rules of matched groups and how groups are named, which
@@ -246,7 +247,7 @@ class MirrorError(ValueError):
     """An extracted netlist can't be compared with its mirror image."""
 
 
-def _capacitances(spice: str, nets: frozenset[str]) -> dict[frozenset[str], float]:
+def _capacitances(spice: Spice, nets: frozenset[str]) -> dict[frozenset[str], float]:
     """The capacitance between each two nets, and between a net and the
     substrate, in fF."""
     return {
@@ -256,15 +257,15 @@ def _capacitances(spice: str, nets: frozenset[str]) -> dict[frozenset[str], floa
 
 
 def _networks(
-    spice: str, nets: frozenset[str]
+    spice: Spice, nets: frozenset[str]
 ) -> dict[str, list[tuple[str, str, float]]]:
     """The resistors of each net's network: their nodes and ohms."""
     networks: dict[str, list[tuple[str, str, float]]] = defaultdict(list)
-    for line in spice.splitlines():
-        words = line.split()
-        if len(words) >= 4 and words[0].startswith("R"):
-            networks[names.net(words[1], nets)].append(
-                (words[1], words[2], float(words[3]))
+    for card in spice.cards:
+        if card.kind == "R":
+            a, b = card.nodes
+            networks[names.net(a, nets)].append(
+                (a, b, external_spice.number(card.value))
             )
     return networks
 
@@ -378,7 +379,7 @@ def _potentials(
 
 
 def _extracted_terminals(
-    spice: str, package: circuit_pb2.Package, cells: Mapping[str, str]
+    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str]
 ) -> list[tuple[str, list[tuple[str, str, str]]]]:
     """Each device of the extracted netlist that is a schematic device: the
     schematic device's name, and each of its terminals' label, node and
@@ -412,7 +413,7 @@ def _extracted_terminals(
 
 
 def _terminals(
-    spice: str, package: circuit_pb2.Package, cells: Mapping[str, str]
+    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str]
 ) -> dict[str, list[tuple[tuple[str, str], str]]]:
     """The terminals on each net: the schematic device's name and terminal,
     and the node of the netlist (see `_extracted_terminals`)."""
@@ -468,10 +469,10 @@ def _required(
 
 
 def compare(
-    spice: str, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
+    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
 ) -> Comparison:
-    """Compares the parasitics of the extracted netlist `spice` of
-    `package`'s top module with those of their mirror images, where they
+    """Compares the parasitics of the extracted netlist `spice`, parsed
+    (ic/ledare/circuit/external_spice.py), of `package`'s top module with those of their mirror images, where they
     have one. `cells` maps the cells Magic extracts devices as to the
     schematic's, as for `names.check`."""
     flat, through = _mirrors(package)
@@ -909,7 +910,7 @@ def _drain(member: circuit_pb2.Device, label: str, sources: set[str]) -> str:
 
 
 def compare_groups(
-    spice: str,
+    spice: Spice,
     package: circuit_pb2.Package,
     cells: Mapping[str, str] | None = None,
     operating: OperatingPoint | None = None,
@@ -919,7 +920,7 @@ def compare_groups(
 ) -> list[GroupComparison]:
     """Compares the members of each matched group of `package`'s top
     module by the explicit electrical intents, in the
-    extracted netlist `spice`, on the nets that they share; the coupling
+    extracted netlist `spice`, parsed, on the nets that they share; the coupling
     only where the symmetry of the pairs doesn't compare them (see the
     module's docstring). The drops are computed at `operating`, and aren't
     without it, for the reason `without`, which

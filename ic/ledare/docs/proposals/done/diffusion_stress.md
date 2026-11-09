@@ -34,8 +34,9 @@ It is the proposal of its own that [estimates.md](estimates.md)'s decision 10
 netlists. On sky130A it is no estimate: the PDK's models have the stress, and
 Ledare's netlists gave it nothing to read. On gf180mcuD, whose models leave the
 stress out, the same lengths move nothing but through Ledare's estimate of
-GF180MCU's stress, SKY130's coefficients applied to each finger through
-gradient.py's gate sources and instance multipliers, built on top of them
+GF180MCU's stress, SKY130's coefficients, which Ledare's copies of GF's models
+write into GF's MOSFET subcircuits, and which each extracted finger takes at its
+block's scale
 ([gf180mcuD's stress, by Ledare's estimate](#gf180mcuds-stress-by-ledares-estimate)).
 They answer [pdk_rules.md](pdk_rules.md)'s outcomes that waited on these
 readers: MP.4's and MP.5's stress on both PDKs, and DMF.4, licon.12 and the rest
@@ -264,25 +265,30 @@ u0 · (1 + ρ) / (1 + ρ_ref),   ρ = KU0 / (1 + WKU0 / W) · OD
 ```
 
 The first raises an NMOS finger's |Vth| and lowers a PMOS finger's where OD is
-above its reference's. GF's cards ignore `delvto` (conformance_test.py), so each
-finger takes it as gradient.py takes a gradient: a source in series with its
-gate, which moves the gate by the rise of its |Vth|, and its instance multiplier
-times its mobility's factor (ic/ledare/sim/stress.py). It leaves out KVSAT's own
-factor on the saturation velocity, which neither gives, and the multiplier
-scales the finger's charges with its current, as a gradient's current factor
-does. The spec checks and the sweeps apply it after layout, to each finger of
-the extracted netlist of a class that it names, once they have read its fingers'
-places; before layout none, as on sky130A, and the Spec line says so: "before
-layout, without Ledare's rough estimate of the diffusion's stress; after layout,
-with ... and with Ledare's rough estimate of the diffusion's stress, from
-SKY130's coefficients". The decisions are in [decisions/](../../decisions/):
-"gf180mcuD's diffusion's stress is Ledare's rough estimate, ..." in
-pdks_and_tools.md, "Ledare's estimate of a PDK's diffusion's stress shifts each
-extracted finger ..." in netlists_and_simulation.md, the Spec line's words in
-verification.md's "The spec's line names what its results rest on ...", and in
-blocks.md "Every row of the Miller OTA has a dummy at each end, ..." and "On
-gf180mcuD the folded cascode lists seven figures after layout as shortfalls,
-..."
+above its reference's. Ledare's copies of GF's models write it into the
+subcircuits that wrap GF's MOSFET models, its `fets_mm` section, which every
+corner's section loads: each subcircuit of the four classes' cells adds the rise
+of Vth0 to the `delvto` and multiplies the mobility's factor into the `mulu0`
+that its model's instance takes for its mismatch, scaled by an instance
+parameter, `ledare_stress` (ic/ledare/pdk/stress_models.py,
+ic/ledare/sim/stress.py), whose default, 0, serves a schematic's instances
+alone, as the netlister refuses an extracted instance without it. The copies
+match GF's lines strictly, so that a change of GF's models fails the build. It
+leaves out KVSAT's own factor on the saturation velocity, and the finger's
+charges and noise are those of the device so moved. The spec checks and the
+sweeps give the extracted block the scale that its choice gives, 1, 0 where it
+declines the estimate or its own, which the netlister writes on each finger
+after layout; before layout none, as on sky130A, and the Spec line says so:
+"before layout, without Ledare's rough estimate of the diffusion's stress; after
+layout, with ... and with Ledare's rough estimate of the diffusion's stress,
+from SKY130's coefficients". The decisions are in
+[decisions/](../../decisions/): "gf180mcuD's diffusion's stress is Ledare's
+rough estimate, ..." in pdks_and_tools.md, "Ledare's estimate of a PDK's
+diffusion's stress is written into the PDK's MOSFET subcircuits ..." in
+netlists_and_simulation.md, the Spec line's words in verification.md's "The
+spec's line names what its results rest on ...", and in blocks.md "Every row of
+the Miller OTA has a dummy at each end, ..." and "On gf180mcuD the folded
+cascode lists seven figures after layout as shortfalls, ..."
 
 The four questions, as the user decided them:
 

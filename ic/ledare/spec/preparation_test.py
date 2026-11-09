@@ -98,6 +98,15 @@ class ExampleBench(Bench):
         return data.sessions[0][0].scalar_v("value")
 
 
+class _GivenBench(ExampleBench):
+    """An ExampleBench given a block, as a block's bench is given the block
+    under test, which its configuration identifies it by."""
+
+    def __init__(self, condition: Condition, given: Block) -> None:
+        super().__init__(condition)
+        self.given = given
+
+
 class AdaptiveBench(ExampleBench):
     def __init__(self, condition: Condition, finish: int = 1) -> None:
         super().__init__(condition)
@@ -708,6 +717,49 @@ class PreparationTest(unittest.TestCase):
         plan = prep.plan_stage(first, None, prep.Results(), self.root / "requests", 1)
         with self.assertRaisesRegex(ValueError, "another circuit or population"):
             second.validate(plan)
+
+    def test_identity_rejects_another_scale_of_the_stress(self) -> None:
+        """A plan prepared for an extracted block at one scale of Ledare's
+        estimate of the stress belongs to another circuit than the same
+        package at another scale or none (`Block.stress_scale`), which the
+        package's bytes don't say: of the spec's block, and of a block that
+        a bench is given, which places the extracted one."""
+
+        def extracted(scale: float | None) -> Block:
+            module = circuit_pb2.Module(
+                name="cell",
+                kind=circuit_pb2.Module.MANUFACTURABLE,
+                ports=[circuit_pb2.Port(name="a")],
+                external_spice=circuit_pb2.ExternalSpice(
+                    subckt="cell", spice=".subckt cell a\nR0 a 0 1\n.ends\n"
+                ),
+            )
+            return Block(
+                circuit_pb2.Package(top="cell", modules=[module]), stress_scale=scale
+            )
+
+        def spec(scale: float | None) -> prep.Catalog:
+            return prep.Catalog(
+                ExampleSpec(extracted(scale), self.pdk, NoParameters()), estimated=()
+            )
+
+        def placed(scale: float | None) -> prep.Catalog:
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("X1", extracted(scale), a=GROUND)
+            bench = _GivenBench(
+                self.condition, netlist.build("wrapper", [ground(GROUND)])
+            )
+            return prep.Catalog.for_bench(use(bench, ExampleBench.value.call()))
+
+        for catalog in (spec, placed):
+            plan = prep.plan_stage(
+                catalog(1.0), None, prep.Results(), self.root / catalog.__name__, 1
+            )
+            catalog(1.0).validate(plan)
+            for scale in (0.0, 0.5, None):
+                with self.subTest(catalog=catalog.__name__, scale=scale):
+                    with self.assertRaisesRegex(ValueError, "another circuit"):
+                        catalog(scale).validate(plan)
 
     def test_identity_rejects_changed_arguments_and_sample_flags(self) -> None:
         def catalog(condition: Condition, scale: float) -> prep.Catalog:

@@ -326,6 +326,7 @@ py_test(
         "//ic/blocks/preamp",
         "//ic/blocks/preamp:preamp_parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:external_spice",
         "//ic/ledare/layout",
         "//ic/ledare/layout:places",
         "//ic/ledare/pdk",

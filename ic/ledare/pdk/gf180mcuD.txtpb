@@ -477,6 +477,34 @@ simulation {
   process_params { name: "sw_stat_global" value: "1" }
   # Scales mismatch for parallel devices (m).
   mosfet_parallel_param: "par"
+  # What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
+  # and ps, and the extraction's nrd, nrs, sa and sb.
+  mosfet_parameters: [
+    "w",
+    "l",
+    "ad",
+    "as",
+    "pd",
+    "ps",
+    "nrd",
+    "nrs",
+    "sa",
+    "sb"
+  ]
+  # The "fets_mm" section, which every MOSFET corner's section and
+  # "statistical" load from sm141064.spice, wraps each MOSFET model in the
+  # subcircuit that the netlists call, which shifts its instance by
+  # `delvto` and `mulu0` for its mismatch; Ledare's copies of the models
+  # add its estimate of the diffusion's stress to both
+  # (gf180mcuD_estimates.txtpb, ic/ledare/pdk/stress_models.py).
+  stress_subcircuits {
+    section {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.spice"
+      section: "fets_mm"
+    }
+    delvto: "mis_vth*sw_stat_mismatch"
+    mulu0: "1-mis_k*sw_stat_mismatch"
+  }
   # Loading the models takes about 0.01 s, but each session is a solver
   # action, whose start, the kernel's, takes about 0.15 s, most of a
   # sample's time; mc_source takes milliseconds.

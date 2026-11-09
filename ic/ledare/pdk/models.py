@@ -8,7 +8,12 @@ simulations simulate with, and `<pdk>_mismatch_models`, `--mismatch`, for
 Monte Carlo samples, in which the cells that vary take their mismatch from
 each instance (mismatch_models.py), those of Ledare's estimates of a
 mismatch that the models don't draw too, each `--estimate`, its compiled
-binary (estimates.proto). A file without either is copied as it is.
+binary (estimates.proto). Both write Ledare's estimate of each finger's
+stress, where the models leave it out, into the subcircuits that the
+descriptor names (`Simulation.stress_subcircuits`), its coefficients from
+`--stress`, the part of the estimate that holds them (stress_models.py),
+before the mismatch is dealt. A file without any of them is copied as it
+is.
 
 It fails to build if a library can't be split (sections.py), if a
 reference names a section that its library doesn't define, if two of
@@ -16,10 +21,12 @@ its files would be one, a section's and a file of the PDK's or two
 sections' (section `a.b` of `lib.spice` and section `b` of
 `lib.spice.a`), or if a section or an include that the descriptor names,
 of every corner or of a MOSFET corner or of a passive corner with it,
-isn't in the copy.
+isn't in the copy, or if the subcircuits aren't as the descriptor states
+them (stress_models.py).
 
     models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
         --variant=<pdk> --output=<directory>
+        [--stress=<pdk>_<name>_coefficients.binpb]
         [--mismatch [--estimate=<pdk>_<name>.binpb ...]]
 """
 
@@ -34,6 +41,7 @@ from pathlib import Path
 
 from ic.ledare.pdk import estimate_part_pb2, pdk_pb2, sections
 from ic.ledare.pdk.mismatch_models import Dealing
+from ic.ledare.pdk.stress_models import Stressing
 
 
 class ModelsError(ValueError):
@@ -61,10 +69,13 @@ def copy(
     dealing: Dealing | None = None,
     named: Sequence[tuple[str, str]] = (),
     includes: Sequence[str] = (),
+    stressing: Stressing | None = None,
 ) -> None:
     """Copies the PDK's root marker and the model files of `variant` under
     `root` to `output`, each library's sections also in files of their
-    own, and with `dealing` the cells' mismatch dealt; and checks that
+    own, with `stressing` the estimate of the stress written into its
+    subcircuits and then with `dealing` the cells' mismatch dealt; and
+    checks that
     each section that `named` names, as (its library, relative to `root`,
     the section), and each file of `includes` is in the copy."""
     output.mkdir(parents=True, exist_ok=True)
@@ -87,11 +98,16 @@ def copy(
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
         text = path.read_bytes().decode("utf-8", errors="surrogateescape")
+        stressed = stressing.stressed(name, text) if stressing is not None else None
+        if stressed is not None:
+            text = stressed
         dealt = dealing.deal(text) if dealing is not None else None
         library = sections.split(text if dealt is None else dealt, name)
         if library is None:
-            if dealt is None:
+            if dealt is None and stressed is None:
                 shutil.copyfile(path, target)
+            elif dealt is None:
+                target.write_bytes(text.encode("utf-8", errors="surrogateescape"))
             else:
                 target.write_bytes(dealt.encode("utf-8", errors="surrogateescape"))
             continue
@@ -106,6 +122,8 @@ def copy(
             own = sections.section_file(name, section)
             claim(own, f"section {section} of {name}")
             (output / own).write_bytes(body.encode("utf-8", errors="surrogateescape"))
+    if stressing is not None:
+        stressing.check()
     if dealing is not None:
         dealing.check()
     for name, library, section in references:
@@ -137,6 +155,10 @@ def main(argv: Sequence[str]) -> int:
     # Ledare's estimates of a mismatch that the models don't draw, whose
     # form the copy for Monte Carlo samples takes, each its binary.
     parser.add_argument("--estimate", action="append", default=[])
+    # Ledare's estimates of a finger's stress that the models leave out,
+    # the part of each that holds its coefficients, which both copies write
+    # into the subcircuits that the descriptor names.
+    parser.add_argument("--stress", action="append", default=[])
     args = parser.parse_args(argv)
     if args.estimate and not args.mismatch:
         parser.error("--estimate goes with --mismatch")
@@ -144,6 +166,10 @@ def main(argv: Sequence[str]) -> int:
     estimated = [
         estimate_part_pb2.EstimatePart.FromString(Path(path).read_bytes())
         for path in args.estimate
+    ]
+    stressed = [
+        estimate_part_pb2.EstimatePart.FromString(Path(path).read_bytes())
+        for path in args.stress
     ]
     simulation = descriptor.simulation
     named = [
@@ -167,6 +193,7 @@ def main(argv: Sequence[str]) -> int:
         Dealing.of(descriptor, estimated) if args.mismatch else None,
         named,
         list(simulation.includes),
+        Stressing.of(descriptor, stressed),
     )
     return 0
 

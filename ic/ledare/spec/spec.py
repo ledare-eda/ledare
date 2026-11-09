@@ -61,7 +61,7 @@ import numpy.typing as npt
 from google.protobuf.message import Message
 
 from ic.ledare import parameters as parameters_lib
-from ic.ledare.circuit import symmetry
+from ic.ledare.circuit import external_spice, symmetry
 from ic.ledare.layout import names, parasitics
 from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.pdk.pdk import Pdk
@@ -205,9 +205,12 @@ class Spec(Generic[P, R]):
         aggressors = sorted(source.aggressors - {net, image})
         if self.dut.module.HasField("netlist"):
             return dict.fromkeys(aggressors, 0.0)
-        capacitances = parasitics.capacitances(
-            self.dut.module.external_spice.spice, names.flat_nets(source.package)
+        spice = external_spice.parse(
+            self.dut.module.name,
+            self.dut.module.external_spice.spice,
+            external_spice.vocabulary(self.pdk.descriptor),
         )
+        capacitances = parasitics.capacitances(spice, names.flat_nets(source.package))
         return {
             aggressor: capacitances.get(frozenset((aggressor, net)), 0.0)
             - (

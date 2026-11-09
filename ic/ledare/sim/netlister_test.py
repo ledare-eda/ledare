@@ -191,6 +191,83 @@ class NetlisterTest(unittest.TestCase):
         with self.assertRaisesRegex(netlister.NetlistError, "global ground"):
             netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
 
+    def test_nets_that_ngspice_reads_otherwise_are_errors(self) -> None:
+        """A net of a bench or a schematic that ngspice crashes on,
+        `temper` in any case, or that it would join to a node inside an
+        instance that the module writes, a module's (`Xdut`) or a device's
+        subcircuit (`XMN`), in any case, is refused, naming the module and
+        the net; a net that only resembles one is written."""
+        pdk = pdk_lib.load("sky130A").descriptor
+        for module, net, message in (
+            ("inverter_tb", "temper", "crashes on a net named 'temper'"),
+            ("inverter_tb", "TEMPER", "crashes on a net named 'TEMPER'"),
+            ("inverter", "Temper", "crashes on a net named 'Temper'"),
+            ("inverter_tb", "Xdut.y", "'Xdut.y' is named as a node inside Xdut"),
+            ("inverter_tb", "XDUT.y", "'XDUT.y' is named as a node inside Xdut"),
+            ("inverter_tb", "xdut.xmn.d", "inside Xdut"),
+            ("inverter", "XMN.d", "'XMN.d' is named as a node inside XMN"),
+            ("inverter", "xmp.b", "inside XMP"),
+        ):
+            with self.subTest(module=module, net=net):
+                package = _inverter()
+                found = next(m for m in package.modules if m.name == module)
+                found.netlist.nets.append(net)
+                with self.assertRaisesRegex(
+                    netlister.NetlistError, f"^{module}: .*{message}"
+                ):
+                    netlister.circuit(package, pdk)
+        for module, net in (
+            ("inverter_tb", "temper.x"),
+            ("inverter_tb", "x.temper"),
+            ("inverter_tb", "tempera"),
+            ("inverter_tb", "dut.y"),
+            ("inverter_tb", "Xdut"),
+            ("inverter_tb", "y.Xdut"),
+            ("inverter_tb", "Xdut_y"),
+            ("inverter_tb", "VVIN.p"),
+            ("inverter", "MN.d"),
+        ):
+            with self.subTest(module=module, net=net):
+                package = _inverter()
+                found = next(m for m in package.modules if m.name == module)
+                found.netlist.nets.append(net)
+                netlister.circuit(package, pdk)
+
+    def test_subcircuits_that_ngspice_reads_otherwise_are_errors(self) -> None:
+        """A module whose subcircuit ngspice reads otherwise, named `temper`,
+        `gnd` or `0` in any case, is refused, naming the module, as the
+        netlister writes a netlist module's or a module of SPICE text's
+        (external_spice.reserved_subcircuit); a name that only resembles
+        one is written."""
+        pdk = pdk_lib.load("sky130A").descriptor
+        for name in ("temper", "TEMPER", "gnd", "GND", "0", "tempera", "gnd2"):
+            with self.subTest(name=name):
+                package = _inverter()
+                inverter = next(m for m in package.modules if m.name == "inverter")
+                bench = next(m for m in package.modules if m.name == "inverter_tb")
+                inverter.name = bench.netlist.instances[0].module = name
+                if name in ("tempera", "gnd2"):
+                    self.assertIn(f".subckt {name} ", netlister.circuit(package, pdk))
+                    continue
+                with self.assertRaisesRegex(
+                    netlister.NetlistError, f"^{name}: its subcircuit is named '{name}'"
+                ):
+                    netlister.circuit(package, pdk)
+        for name in ("temper", "Gnd"):
+            with self.subTest(text=name):
+                package = _inverter()
+                inverter = next(m for m in package.modules if m.name == "inverter")
+                inverter.ClearField("netlist")
+                inverter.external_spice.subckt = name
+                inverter.external_spice.spice = (
+                    f".subckt {name} a y vdd vss\nR0 a y 1000\n.ends\n"
+                )
+                with self.assertRaisesRegex(
+                    netlister.NetlistError,
+                    f"^inverter: line 1 names the subcircuit {name}",
+                ):
+                    netlister.circuit(package, pdk)
+
     def test_top_must_be_a_testbench(self) -> None:
         package = _inverter()
         package.top = "inverter"
@@ -306,7 +383,7 @@ class NetlisterTest(unittest.TestCase):
             "X0 x0_gradient_gate a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
             "R0 x0_gradient_gate y 1.0\n"
             "C0 X0_gradient_gate_1 vss 1f\n"
-            "vX0_gradient vdd vss DC 1.8\n"
+            "R1 vX0_gradient vss 1.8\n"
             ".ends inverter\n"
         )
         spice = netlister.circuit(
@@ -316,8 +393,9 @@ class NetlisterTest(unittest.TestCase):
             {"inverter": [Place("MN", "nmos", 1000, 0, instance="X0")]},
         )
         self.assertIn("X0 x0_gradient_gate X0_gradient_gate_2 vss vss ", spice)
+        # The source's name skips every word of the text's cards, as a node.
         self.assertIn("VX0_gradient_1 a X0_gradient_gate_2 DC ", spice)
-        self.assertIn("vX0_gradient vdd vss DC 1.8\n", spice)
+        self.assertIn("R1 vX0_gradient vss 1.8\n", spice)
 
     def test_current_factor_gradient_scales_each_finger(self) -> None:
         places = {"inverter": [Place("MN", "nmos", 0, 0), Place("MP", "pmos", 2e5, 0)]}
@@ -375,7 +453,7 @@ class NetlisterTest(unittest.TestCase):
             "* ledare: device X0 at 0 0\n"
             ".subckt inverter a y vdd vss\n"
             "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
-            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 m=2\n"
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n"
             "R0 a a.t0 2.0\n"
             ".ends inverter\n"
         )
@@ -395,12 +473,12 @@ class NetlisterTest(unittest.TestCase):
             spice,
         )
         self.assertNotIn("VX1_gradient", spice)
-        # A multiplier that the line has is scaled.
+        # The finger's instance multiplier, which the grammar gives no card.
         gradient = Gradient("current_factor", "pmos", 1.0, 0.0, 10.0)
         spice = netlister.circuit(package, pdk, gradient, places)
         self.assertIn(
             "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 "
-            "m=2.002\n",
+            "m=1.001\n",
             spice,
         )
         self.assertIn(
@@ -596,6 +674,222 @@ class NetlisterTest(unittest.TestCase):
         with self.assertRaisesRegex(netlister.NetlistError, "but its unit is of MP"):
             netlister.circuit(package, pdk, dealer=Dealer(), units=units)
 
+    def test_an_extracted_module_takes_its_scale_of_the_stress(self) -> None:
+        """On a PDK whose subcircuits take Ledare's estimate of the stress,
+        each MOSFET instance of an extracted module that has a scale gets
+        it, under a gradient and in a Monte Carlo sample too; a module
+        without one, none; and a scale where the PDK's subcircuits take
+        none, or of a module that the circuit lacks, is an error."""
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+        module.external_spice.spice = (
+            ".subckt inverter a y vdd vss\n"
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            "X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            "R0 a y 2.0\n"
+            ".ends inverter\n"
+        )
+        lines = netlister.circuit(
+            package, pdk, stress_scales={"inverter": 0.5}
+        ).splitlines()
+        self.assertIn(
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 "
+            "ledare_stress=0.5",
+            lines,
+        )
+        self.assertIn(
+            "X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 "
+            "ledare_stress=0.5",
+            lines,
+        )
+        self.assertIn("R0 a y 2.0", lines)
+        shifted = netlister.circuit(
+            package,
+            pdk,
+            Gradient("threshold", "nmos", 1.0, 0.0, 10.0),
+            {"inverter": [Place("MN", "nmos", 1000, 0, instance="X0")]},
+            stress_scales={"inverter": 0.0},
+        )
+        self.assertIn(
+            "X0 y X0_gradient_gate vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 "
+            "sb=4.4e-7 ledare_stress=0.0\n",
+            shifted,
+        )
+        dealt = netlister.circuit(
+            package,
+            pdk,
+            dealer=Dealer(),
+            units={"inverter": [Unit("X0", "MN", 0, "nfet_03v3")]},
+            stress_scales={"inverter": 1.0},
+        )
+        self.assertIn(
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 "
+            "ledare_stress=1.0 mm_mis_k={ledare_mm_0} mm_mis_vth={ledare_mm_1}\n",
+            dealt,
+        )
+        gf180 = module.external_spice.spice
+        module.external_spice.spice = (
+            ".subckt inverter a y vdd vss\n"
+            "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.15\n"
+            ".ends inverter\n"
+        )
+        with self.assertRaisesRegex(netlister.NetlistError, "take none"):
+            netlister.circuit(
+                package,
+                pdk_lib.load("sky130A").descriptor,
+                stress_scales={"inverter": 1.0},
+            )
+        module.external_spice.spice = gf180
+        with self.assertRaisesRegex(netlister.NetlistError, "no module of SPICE"):
+            netlister.circuit(
+                package, pdk, stress_scales={"inverter": 1.0, "other": 1.0}
+            )
+
+    def test_an_extracted_module_without_a_choice_is_refused(self) -> None:
+        """On a PDK whose subcircuits take Ledare's estimate of the stress,
+        an extracted MOSFET's instance without a scale, which the
+        subcircuits would take as 0, the PDK's models without the estimate,
+        is refused, naming the module and the line; so is a module whose
+        subcircuit isn't its own, and a text outside the grammar of what
+        the netlister writes (ic/ledare/circuit/external_spice.py), as an M
+        device of a class's models, which would bypass the subcircuit, a
+        continued card, an include, a title, a blank around "=", a "$", a
+        NUL, a scale of its own, which only the netlister writes, or any
+        other parameter of the subcircuit's, which ngspice would take in
+        place of the one that the subcircuit computes (`ledare_stress_on`)
+        or that Ledare reads otherwise (`nf`, `m`). What each module's text
+        has of the estimate is collected (`Stressed`). The netlister writes
+        the cards that it parsed, never a comment, so that a comment that
+        ngspice would run as a command doesn't reach it."""
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+
+        def netlisted(*lines: str, scale: float | None = None) -> str:
+            module.external_spice.spice = "\n".join(
+                [".subckt inverter a y vdd vss", *lines, ".ends inverter", ""]
+            )
+            return netlister.circuit(
+                package,
+                pdk,
+                stress_scales=None if scale is None else {"inverter": scale},
+            )
+
+        finger = "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7"
+        with self.assertRaisesRegex(
+            netlister.NetlistError,
+            r"inverter: line 2: X0 is an instance .* without a scale",
+        ):
+            netlisted(finger)
+        for lines in (
+            ["M0 y a vss vss nfet_03v3 w=1e-6"],
+            ["X0 y a vss vss nfet_03v3 w=1e-6", "+ l=2.8e-7 sa=3e-7 sb=4.4e-7"],
+            [".include 'more.spice'", finger],
+            [".title *ng_script", finger],
+            [finger.replace(" w=", " w = ")],
+            [finger + " $ a comment"],
+            [finger + "\x00"],
+            [finger + " ledare_stress=1 LEDARE_STRESS=0"],
+            [finger + " ledare_stress=0.5"],
+            [finger + " ledare_stress_on=0"],
+            [finger + " ledare_stress_dvth0=0"],
+            [finger + " ledare_stress_mulu0=1"],
+            [finger + " nf=1"],
+            [finger + " m=2"],
+            [finger, "## alter @m.xdut.x0.m0[mulu0] = 1"],
+        ):
+            with self.subTest(lines=lines):
+                with self.assertRaisesRegex(
+                    netlister.NetlistError, r"^inverter: line \d"
+                ):
+                    netlisted(*lines, scale=1.0)
+        module.external_spice.spice = (
+            f".subckt nfet_03v3 a y vdd vss\n{finger}\n.ends\n"
+        )
+        with self.assertRaisesRegex(netlister.NetlistError, "defines nfet_03v3"):
+            netlister.circuit(package, pdk, stress_scales={"inverter": 1.0})
+        stressed: list[netlister.Stressed] = []
+        module.external_spice.spice = f".subckt inverter a y vdd vss\n{finger}\n.ends\n"
+        netlister.circuit(
+            package, pdk, stress_scales={"inverter": 0.0}, stressed=stressed
+        )
+        self.assertEqual(
+            stressed, [netlister.Stressed("inverter", 1, 1, frozenset({0.0}))]
+        )
+        # Comments, also those that ngspice would run, and end comments,
+        # aren't written; the cards are, with the scale.
+        written = netlisted(
+            "* ledare: device X0 at 0 0",
+            finger,
+            "*# alter @m.xdut.x0.m0[delvto] = 0",
+            "C0 y vss 1f ; **FLOATING",
+            scale=1.0,
+        )
+        self.assertIn(f"{finger} ledare_stress=1.0\nC0 y vss 1f\n", written)
+        self.assertNotIn("alter", written)
+        self.assertNotIn("ledare:", written)
+        self.assertNotIn(";", written)
+
+    def test_an_extracted_module_outside_the_vocabulary_is_refused(self) -> None:
+        """The netlister refuses a module's text that the grammar refuses
+        (ic/ledare/circuit/external_spice.py), naming the module, as ngspice
+        would read it otherwise than Ledare: a parameter of an R or a C
+        card; a cell that isn't one of the PDK's, or a parameter that isn't
+        its cell's; a diode's model that isn't one of the PDK's; a node
+        named inside an instance, `temper`, or a number past the bounds or
+        of another position's suffix, or a resistance below 1 milliohm. A
+        D card of a diode of the PDK's, as Magic extracts it, is written as
+        it is."""
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+
+        def netlisted(*lines: str, pins: str = "a y vdd vss") -> str:
+            module.external_spice.spice = "\n".join(
+                [f".subckt inverter {pins}", *lines, ".ends inverter", ""]
+            )
+            return netlister.circuit(package, pdk, stress_scales={"inverter": 1.0})
+
+        finger = "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7"
+        diode = "D1 vss y diode_nd2ps_03v3 pj=4u area=1p"
+        self.assertIn(f"\n{diode}\n", netlisted(finger, diode))
+        for lines, message in (
+            (["C0 y vss 1f m=1000"], "parameter"),
+            (["R0 a y 1000 m=2"], "parameter"),
+            (["R0 a y 1000 r=2000"], "parameter"),
+            (["R0 a y 1000 scale=2"], "parameter"),
+            (["X0 y a vss vss nfet w=1e-6"], "one of the PDK's cells"),
+            ([finger + " par=2"], "gives par"),
+            (["X0 y vss ppolyf_u_1k r_w=1e-6"], "gives r_w"),
+            (["D1 vss y diode area=1p"], "diodes' models"),
+            (["D1 vss y diode_nd2ps_03v3 m=2"], "gives m"),
+            ([finger, "R0 x0.d y 1000"], "inside X0"),
+            ([finger, "R0 X0.d y 1000"], "inside X0"),
+            (["R0 a temper 1000"], "temperature"),
+            (["C0 y vss 0e309"], "isn't a number"),
+            (["C0 y vss 1e-100f"], "isn't a number"),
+            (["C0 y vss " + "1" * 22 + "f"], "isn't a number"),
+            (["C0 y vss 1.5E-3f"], "isn't a number"),
+            (["C0 y vss 1u"], "suffix"),
+            (["R0 a y 1k"], "isn't a number"),
+            (["R0 a y 1f"], "suffix"),
+            (["R0 a y 0.0001"], "resistance below"),
+        ):
+            with self.subTest(lines=lines):
+                with self.assertRaisesRegex(
+                    netlister.NetlistError, f"^inverter: .*{message}"
+                ):
+                    netlisted(*lines)
+        with self.assertRaisesRegex(netlister.NetlistError, "^inverter: .*temperature"):
+            netlisted("R0 a y 1000", pins="a y vdd temper")
+
     def test_extracted_cells_take_their_schematic_cells_values(self) -> None:
         """Magic extracts GF180MCU's MIM capacitor as another cell, whose
         unit takes the random values of the schematic's cell."""
@@ -727,8 +1021,8 @@ class NetlisterTest(unittest.TestCase):
         module.ClearField("netlist")
         module.external_spice.spice = (
             ".subckt inverter a y vdd vss\n"
-            "XR0 y vss vss ppolyf_u_1k r_w=1e-06 r_l=1e-05\n"
-            "XR1 vss vss vss ppolyf_u_1k r_w=1e-06 r_l=1e-05\n"
+            "XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n"
+            "XR1 vss vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n"
             ".ends\n"
         )
         module.external_spice.subckt = "inverter"
@@ -743,7 +1037,9 @@ class NetlisterTest(unittest.TestCase):
                 estimated=[declined],
             )
             self.assertEqual(dealer.estimates, found)
-            self.assertIn("XR0 y vss vss ppolyf_u_1k r_w=1e-06 r_l=1e-05\n", spice)
+            self.assertIn(
+                "XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n", spice
+            )
 
     def test_sources(self) -> None:
         source = circuit_pb2.SourceValue(

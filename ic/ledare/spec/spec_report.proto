@@ -127,6 +127,18 @@ message ChosenStress {
   // and tables alone.
   bool declined = 9;
   double own_scale = 10;
+  // What the check's sessions simulated of it, at every stage, as the
+  // netlister wrote each session's modules of SPICE text
+  // (`PreparedInvocation.stressed`), which the spec test holds to the
+  // block's choice (ic/ledare/spec/reading.py, `estimate_problems`): how
+  // many distinct sessions simulate an extracted instance of the PDK's
+  // MOSFET classes' cells, how many such instances they have in all, how
+  // many of them carry a scale, and the scales that they carry, in order
+  // (ic/ledare/spec/runner.py, `record_netlisted_stress`).
+  uint32 sessions = 11;
+  uint32 instances = 12;
+  uint32 scaled = 13;
+  repeated double scales = 14;
 }
 
 // A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.

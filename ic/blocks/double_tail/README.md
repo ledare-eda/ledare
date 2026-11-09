@@ -56,12 +56,12 @@ capacitance, the wrong way, and decides slowly or wrongly. The spec requires
 right decisions with `clkb` half a clock edge late (a hundredth of the clock
 period: 20 ps on sky130A, 50 ps on gf180mcuD) at every condition of the decision
 test. The margin is smallest at -40 °C and a common mode of 0.8 of the supply,
-where `fn` and `fp` fall fastest against the latch, and there at fs and 0.9 of
-the supply, where the latch's PMOS are slow; a late `clkb` also delays the
-decisions there. An inverter inside the block would make `clkb` late by its own
-delay at every corner, more than half an edge; outside it, the clock generator
-can make both phases from one edge, and has to keep them within half an edge of
-each other.
+where `fn` and `fp` fall fastest against the latch, and there at fs, where the
+latch's PMOS are slow, and 1.1 of the supply (see [Late clkb](#late-clkb)); a
+late `clkb` also delays the decisions there. An inverter inside the block would
+make `clkb` late by its own delay at every corner, more than half an edge;
+outside it, the clock generator can make both phases from one edge, and has to
+keep them within half an edge of each other.
 
 ## Spec
 
@@ -169,6 +169,33 @@ How the tests measure stays in the spec: the conditions, the outputs' and `fn`
 and `fp`'s reset within 5 % of the supply, the common mode of 0.6 of the supply
 at which the offset is measured, the 176 samples, the coupling's weights, and
 the gradients' tenth of the offset budget.
+
+## Late clkb
+
+The margin of the late-`clkb` test is the smallest input that its own stimulus,
+±5 mV in turn with `clkb` 50 ps late, decides correctly, which a scratch probe
+bisected to 1 % on the extracted netlists, at fs, -40 °C, 1.1 of the supply and
+a common mode of 0.8 of it, where the margin is least. With the input stage's
+tail at 4 µm the block needed 4.53 mV (the authored construction 4.41 mV) while
+Ledare's estimate of the diffusion's stress shifted each extracted finger by a
+source at its gate and its multiplier, and 5.31 mV (5.20 mV), more than the
+test's 5 mV, once the estimate moved into GF's subcircuits. Of the 0.78 mV, the
+multiplier's scaling of the fingers' charges with their currents, which the
+subcircuits don't scale, went with about three quarters: the old form needed
+0.59 mV more without it, and the subcircuits 0.62 mV less with it. The rest
+went, by elimination, with the gate source in place of `delvto`, which the probe
+didn't resolve further. BSIM4's own stress, written into GF's cards for the
+probe, needed the subcircuits' 5.31 mV, so the flat band, which `delvto` moves
+and BSIM4's stress doesn't, had no resolved effect on the late-`clkb` threshold
+at the probed conditions, at the bisection's 1 %. The authored construction's
+offset without mismatch moved with the charges too, 0.77 mV with the multiplier
+and 0.98 mV without it. With the tail at 3.5 µm, where the input stage's current
+is lower, the block needs 3.81 mV there (3.79 mV), so that the test's input is
+1.31 times what it needs, against 1.10 with the multiplier, 3.20 mV (3.28 mV) at
+the nominal supply, 2.72 mV (2.87 mV) at 0.9 of it and 0.41 mV (0.45 mV) at a
+common mode of half the supply, and its offsets without mismatch are 0.58 mV
+(0.78 mV), for 9 ps more of the worst decision after layout and 0.4 % more
+energy.
 
 ## Coupling regression
 
@@ -398,11 +425,11 @@ elements expands to:
 The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire, on `m1`, or with
 the dummy switches its `m4` run, and a `vss` strap, on `m1`; and on `m3` the
 `clkb` bar, W for `vdd`, and O and Q for the outputs. No port declares an edge.
-The cell is 14.53 × 17.18 µm (249.6 µm²) on gf180mcuD and 10.40 × 16.51 µm
+The cell is 14.53 × 17.15 µm (249.2 µm²) on gf180mcuD and 10.40 × 16.51 µm
 (171.7 µm²) on sky130A. It passes DRC and LVS on both, the symmetry test, which
 compares 160 (gf180mcuD) and 186 (sky130A) parasitics with their mirror images',
 the nearest its tolerance the outputs' capacitances to `tail2` on gf180mcuD,
-0.59 of it, and to `vss` on sky130A, 0.60, and the matching test with the
+0.49 of it, and to `vss` on sky130A, 0.60, and the matching test with the
 shortfalls that [Matching](#matching) lists.
 
 Before and after layout, the worst over each test's conditions:
@@ -411,20 +438,20 @@ Before and after layout, the worst over each test's conditions:
 | -- | -- | -- | -- | -- | -- |
 | Correct decisions (±5 mV) | all | all | all | all | all |
 | Correct decisions, `clkb` half an edge late | all | all | all | all | all |
-| Decision time | 510 ps | 613 ps | 365 ps | 542.8 ps, over its limit | 1.5 ns, 500 ps |
-| Kickback until the latch commits | 190 µV | 172 µV | 418 µV | 412 µV | 1 mV |
-| Residual at the next decision | 0.98 µV | 0.97 µV | 5.5 µV | 13 µV | 1 mV |
+| Decision time | 523 ps | 666 ps | 365 ps | 542.8 ps, over its limit | 1.5 ns, 500 ps |
+| Kickback until the latch commits | 191 µV | 180 µV | 418 µV | 412 µV | 1 mV |
+| Residual at the next decision | 1.06 µV | 1.06 µV | 5.5 µV | 13 µV | 1 mV |
 | Outputs at the end of the reset | 0.35 mV | 0.37 mV | 1.42 mV | 2.43 mV | 5 % of the supply |
-| `fn`, `fp` at the end of the reset | 2.966 V | 2.967 V | 1.611 V | 1.610 V | 95 % of the supply |
+| `fn`, `fp` at the end of the reset | 2.967 V | 2.966 V | 1.611 V | 1.610 V | 95 % of the supply |
 | Offset without mismatch | -0.03 mV | 0.58 mV | 0.09 mV | 0.08 mV | ±1 mV |
-| 3-sigma offset (176 samples; its 95 % bound) | 18.5 mV (20.3) | 19.6 mV (21.5) | 22.6 mV (24.8) | 22.8 mV (25.0) | 30 mV |
-| Mean offset, its 95 % bound | 0.81 mV | 1.16 mV | 1.00 mV | 0.95 mV | 5 mV |
-| Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.99 µm | 4.00 µm | 300 µm |
-| Offset per current-factor gradient | 8.88 µV per %/mm | 10.1 µV per %/mm | 0.956 µV per %/mm | 0.996 µV per %/mm | 3 mV per %/mm |
-| Energy per decision | 2.66 pJ | 3.13 pJ | 1.118 pJ | 1.309 pJ | 3.69 pJ, 1.33 pJ |
-| Weighted input coupling | 0 | 0.0216 fC | 0 | 0.0087 fC | 0.077 fC, 0.118 fC |
+| 3-sigma offset (176 samples; its 95 % bound) | 17.5 mV (19.2) | 19.0 mV (20.8) | 22.6 mV (24.8) | 22.8 mV (25.0) | 30 mV |
+| Mean offset, its 95 % bound | 0.77 mV | 1.12 mV | 1.00 mV | 0.95 mV | 5 mV |
+| Offset per threshold gradient | 6.93 µm | 6.89 µm | 3.99 µm | 4.00 µm | 300 µm |
+| Offset per current-factor gradient | 8.41 µV per %/mm | 9.66 µV per %/mm | 0.956 µV per %/mm | 0.996 µV per %/mm | 3 mV per %/mm |
+| Energy per decision | 2.71 pJ | 3.10 pJ | 1.118 pJ | 1.309 pJ | 3.69 pJ, 1.33 pJ |
+| Weighted input coupling | 0 | 0.0221 fC | 0 | 0.0087 fC | 0.077 fC, 0.118 fC |
 | Width | 14.53 µm |  | 10.40 µm |  | 57.58 µm, 37.575 µm |
-| Area | 249.6 µm² |  | 171.7 µm² |  | 339 µm², 279 µm² |
+| Area | 249.2 µm² |  | 171.7 µm² |  | 339 µm², 279 µm² |
 
 (The reset levels are at 0.9 of the supply, the worst.) After layout on sky130A
 a decision takes 542.8 ps at ss, -40 °C and 0.9 of the supply, 42.8 ps (8.6 %)
@@ -440,16 +467,16 @@ layout ..."). The tightest margins within their limits are then sky130A's
 energy, 21 fJ (1.6 %) inside its 1.33 pJ, at sf, 125 °C and 1.95 V, 12 fJ (0.9
 %) in the authored construction, and its precharge, 4.6 % inside, at ss, -40 °C
 and 0.9 of the supply. Layout adds 49 % to sky130A's worst decision, the wiring
-and the stress, and 20 % to gf180mcuD's, from the wiring: the extraction puts
-4.8 fF on each output's nodes on gf180mcuD and 5.0 fF on sky130A, against its 5
-fF load, and 3.7 and 4.3 fF on `fn`'s and `fp`'s. Without the dummy switches,
-with the gaps that the layout stated before they were `auto`, before step 8c's
-metal around the matched contacts, in a cell 5.40 and 3.82 µm taller, it decided
-in 586.7 and 473.0 ps, and the 3-sigma offsets of 30 of ngspice's samples, drawn
-in the netlist's order, were 19.0 and 26.3 mV. The offsets before and after
-layout are of the same samples, each device's values dealt by its identity
-(ic/ledare/sim/mismatch.py), so layout adds what its wiring does, 6 % on
-gf180mcuD, and with the stress 2 % on sky130A. The
+and the stress, and 27 % to gf180mcuD's, the wiring and Ledare's estimate of the
+stress: the extraction puts 4.8 fF on each output's nodes on gf180mcuD and 5.0
+fF on sky130A, against its 5 fF load, and 3.7 and 4.3 fF on `fn`'s and `fp`'s.
+Without the dummy switches, with the gaps that the layout stated before they
+were `auto`, before step 8c's metal around the matched contacts, in a cell 5.40
+and 3.82 µm taller, it decided in 586.7 and 473.0 ps, and the 3-sigma offsets of
+30 of ngspice's samples, drawn in the netlist's order, were 19.0 and 26.3 mV.
+The offsets before and after layout are of the same samples, each device's
+values dealt by its identity (ic/ledare/sim/mismatch.py), so layout adds what
+its wiring and the stress do, 8 % on gf180mcuD and 2 % on sky130A. The
 [qualification](qualification/README.md) gives the authored construction's
 results beside these.
 
@@ -622,10 +649,10 @@ other clock, turns on at the same edge and takes about as much back (ledare's
 `DummySwitch`, [intents.md](../../ledare/docs/intents.md#dummy-switches)): MD3
 and MD4 on `fn` and `fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`,
 each half its switch's width, as a switch's charge splits about evenly between
-its two nodes. With them the worst forward bias is 0.074 V on gf180mcuD, MD4's
-source and M4's drain at sf, 125 °C and 1.1 of the supply, and 0.075 V on
-sky130A, MD11's and M11's at fs, 90 °C and 0.9 of it, within the figure, and
-`_EXCURSIONS` lists the nodes' overshoots alone (see
+its two nodes. With them the worst forward bias is 0.072 V on gf180mcuD, MD3's
+source and M3's drain, and their mirror images', at sf, 125 °C and 1.1 of the
+supply, and 0.075 V on sky130A, MD11's and M11's at fs, 90 °C and 0.9 of it,
+within the figure, and `_EXCURSIONS` lists the nodes' overshoots alone (see
 [Electromigration](#electromigration)).
 
 The parameters choose them, `dummy_switches { precharge: 1/2, tail2: 1/2 }` on
@@ -636,7 +663,8 @@ comparison, and states its own single cuts in place of the parameter files', as
 they say: `outn`'s and `outp`'s, and `tail2`'s on gf180mcuD and `tail1`'s on
 sky130A, without the dummies' terminals' nets and, on sky130A, the vias that
 only the dummies' pictures draw. It then draws the cells that the layout drew
-before the dummy switches, 249.2 and 167.7 µm² (`double_tail_layout_test`). A
+before the dummy switches, 248.7 and 167.7 µm² at the PDKs' least spaces, and
+253.8 µm² on gf180mcuD at G13's relaxed ones (`double_tail_layout_test`). A
 variant that sets `routing: AUTHORED` states the variant
 `double_tail_authored`'s single cuts (`_AUTHORED_SINGLE_CUTS` in BUILD.bazel). A
 ratio that the rows can't draw is refused: `tail2: 1/4` on gf180mcuD can't split
@@ -758,8 +786,8 @@ declared).
 
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 | -- | -- | -- |
-| The block | 0.50: `vdd`'s `m3` trunk W, 0.28 µm, 0.335 mA/µm on average, at ff and 1.1 of the supply, deciding negative at 0.8 of it, high resistances | 0.55: `vss`'s `m1` strap, 0.14 µm, 3.37 mA/µm RMS, at sf and 1.083, negative at half the supply; 0.53 `vdd`'s `m2` track, 3.22 mA/µm RMS, low resistances |
-| Next | 0.45: `vss`'s `m1` strap, 0.23 µm, 0.303 mA/µm, at sf, negative at half the supply; 0.42 an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.282 mA/µm, at ff, a large input negative at 0.8 of the supply | 0.40: the outputs' single `via1`s, 0.115 mA in one direction; 0.34 their `m2`, 2.05 mA/µm RMS |
+| The block | 0.44: `vdd`'s `m3` trunk W, 0.325 µm, 0.293 mA/µm on average, at ff and 1.1 of the supply, deciding negative at 0.8 of it, high resistances | 0.55: `vss`'s `m1` strap, 0.14 µm, 3.37 mA/µm RMS, at sf and 1.083, negative at half the supply; 0.53 `vdd`'s `m2` track, 3.22 mA/µm RMS, low resistances |
+| Next | 0.41: `vss`'s `m1` strap, 0.26 µm, 0.277 mA/µm, at sf, negative at half the supply; 0.37 `vdd`'s `m1` rail, 0.26 µm, 0.248 mA/µm, at ff, a large input negative at 0.8 of the supply | 0.40: the outputs' single `via1`s, 0.115 mA in one direction; 0.34 their `m2`, 2.05 mA/µm RMS |
 
 So the layout passes, and lists no electromigration shortfall in
 `known_violations`; its supplies' wires are the nearest their limits, on sky130A
@@ -775,9 +803,9 @@ Over the same activities, the voltage test finds 30 items beyond their figures
 on gf180mcuD and 44 on sky130A, every one an overshoot past the devices' DC
 maximum at 1.1 of the supply (1.083 on sky130A) alone: the worst on gf180mcuD
 M5's and M6's gate to source and to bulk and MD3's and MD4's gate to drain and
-to source, 3.704 V, 1.02 of 3.63 V, and on sky130A M5's and M6's gate to drain,
+to source, 3.702 V, 1.02 of 3.63 V, and on sky130A M5's and M6's gate to drain,
 2.033 V, 1.04 of 1.95 V. No PMOS junction is forward-biased past 0.1 V, SKY130's
-figure and Ledare's rough estimate of GF180MCU's: the worst is 0.074 V on
+figure and Ledare's rough estimate of GF180MCU's: the worst is 0.072 V on
 gf180mcuD and 0.075 V on sky130A, where without the dummy switches it was 0.29 V
 and 0.33 V (see [Dummy switches](#dummy-switches)). `known_violations` lists the
 five nodes that put the items there on each PDK, each with a bound for its
@@ -789,7 +817,7 @@ latch's gates to their drains, between the two, as far in the mirror-image
 activities that kick one or the other, which either covers
 (decisions/verification.md, "A finding keeps every node that may put it where it
 is worst, ..."); its tail `tail2`, 4 on each, to 3.672 V and 2.02 V; and the
-input stage's outputs `fn` and `fp`, 5 each and 9 each, to 3.704 V and −0.023 V,
+input stage's outputs `fn` and `fp`, 5 each and 9 each, to 3.702 V and −0.020 V,
 2.017 V and −0.036 V, and on gf180mcuD one more each, M5's and M6's gate to
 drain, between `fn` and `outp` and between `fp` and `outn`. They depend on the
 activities' ideal clock edges, 2 % of a period, as no use states what drives

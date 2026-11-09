@@ -21,19 +21,11 @@ is dropped for being small.
 from __future__ import annotations
 
 import heapq
-import re
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-# A capacitor's line as Magic writes it: name, two nodes, value, and maybe a
-# comment.
-_CAPACITOR = re.compile(r"^(C\S*)\s+(\S+)\s+(\S+)\s+(\S+)(.*)$", re.IGNORECASE)
-_VALUE = re.compile(r"^([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)([a-zA-Z]*)$")
-_SCALE = {"": 1.0, "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "a": 1e-18}
-
-
-class FloatingError(ValueError):
-    """A capacitor's value that this can't read."""
+from ic.ledare.circuit import external_spice
+from ic.ledare.circuit.external_spice import Card, Spice
 
 
 @dataclass(frozen=True)
@@ -45,52 +37,34 @@ class Taken:
     pairs: int
 
 
-def _farads(value: str) -> float:
-    match = _VALUE.match(value)
-    if match is None or match.group(2).lower() not in _SCALE:
-        raise FloatingError(f"can't read the capacitance {value!r}")
-    return float(match.group(1)) * _SCALE[match.group(2).lower()]
-
-
 def _written(farads: float) -> str:
     return f"{farads * 1e15:.9g}f"
 
 
-def _used(lines: list[str]) -> set[str]:
-    """The nodes of `lines` that anything but a capacitor uses: the
-    subcircuits' pins and every other element's nodes and words."""
-    used: set[str] = set()
-    for line in lines:
-        words = line.split(";", 1)[0].split()
-        if not words or words[0].startswith("*") or _CAPACITOR.match(line):
-            continue
-        keyword = words[0].lower()
-        if keyword in (".ends", ".end"):
-            continue
-        if keyword.startswith("+"):
-            used.update(w.lstrip("+") for w in words)
-        else:
-            used.update(words[2:] if keyword == ".subckt" else words[1:])
-    # The global ground is never a conductor of the layout's.
-    used.add("0")
+def _used(spice: Spice) -> set[str]:
+    """The nodes of `spice` that anything but a capacitor uses: the
+    subcircuit's pins and every other card's nodes."""
+    used = set(spice.pins)
+    for card in spice.cards:
+        if card.kind != "C":
+            used.update(card.nodes)
     return used
 
 
-def eliminate(spice: str, kept: Collection[str] = ()) -> tuple[str, Taken]:
-    """`spice`, an extracted netlist, with every node that only capacitors
-    touch taken out exactly (see the module's docstring), but those named
-    in `kept` (the substrate's, where no pin is), and what was taken. A
-    capacitor between two kept nodes keeps its line, with what the floating
-    nodes added; a pair that had none gets a line after the last capacitor,
-    `Cf` and a number its name, the pairs by name."""
-    lines = spice.splitlines()
-    used = _used(lines) | set(kept)
+def eliminate(spice: Spice, kept: Collection[str] = ()) -> tuple[Spice, Taken]:
+    """`spice`, an extracted netlist, parsed (ic/ledare/circuit/external_spice.py),
+    with every node that only capacitors touch taken out exactly (see the
+    module's docstring), but those named in `kept` (the substrate's, where
+    no pin is), and what was taken. A capacitor between two kept nodes
+    keeps its card, with what the floating nodes added; a pair that had
+    none gets a card after the last capacitor, `Cf` and a number its name,
+    the pairs by name."""
+    used = _used(spice) | set(kept)
     caps: dict[str, dict[str, float]] = {}
-    for line in lines:
-        match = _CAPACITOR.match(line)
-        if match is None:
+    for card in spice.cards:
+        if card.kind != "C":
             continue
-        a, b, value = match.group(2), match.group(3), _farads(match.group(4))
+        (a, b), value = card.nodes, external_spice.number(card.value)
         if a == b:
             continue
         caps.setdefault(a, {})
@@ -126,38 +100,31 @@ def eliminate(spice: str, kept: Collection[str] = ()) -> tuple[str, Taken]:
         for other in names:
             if other in floating and other not in gone:
                 heapq.heappush(heap, (len(caps[other]), other))
-    out: list[str] = []
+    body: list[Card | str] = []
     written: set[tuple[str, str]] = set()
     last = -1
-    for line in lines:
-        match = _CAPACITOR.match(line)
-        if match is None:
-            out.append(line)
+    for item in spice.body:
+        if isinstance(item, str) or item.kind != "C":
+            body.append(item)
             continue
-        name, a, b, value, rest = match.groups()
+        a, b = item.nodes
         if a in floating or b in floating:
             continue
         key = (a, b) if a < b else (b, a)
         extra = 0.0 if key in written else added.get(key, 0.0)
         written.add(key)
         if extra:
-            line = f"{name} {a} {b} {_written(_farads(value) + extra)}{rest}"
-        out.append(line)
-        last = len(out) - 1
-    new = [
-        f"Cf{k} {a} {b} {_written(c)}"
+            value = _written(external_spice.number(item.value) + extra)
+            item = replace(item, words=(*item.words[:3], value))
+        body.append(item)
+        last = len(body) - 1
+    new: list[Card | str] = [
+        Card((f"Cf{k}", a, b, _written(c)), 0)
         for k, ((a, b), c) in enumerate(
             sorted((key, c) for key, c in added.items() if key not in written)
         )
     ]
     if last < 0:
-        last = (
-            next(
-                (k for k, line in enumerate(out) if line.lower().startswith(".ends")),
-                len(out),
-            )
-            - 1
-        )
-    out[last + 1 : last + 1] = new
-    text = "\n".join(out) + ("\n" if spice.endswith("\n") else "")
-    return text, Taken(len(gone), len(added))
+        last = len(body) - 1
+    body[last + 1 : last + 1] = new
+    return replace(spice, body=tuple(body)), Taken(len(gone), len(added))

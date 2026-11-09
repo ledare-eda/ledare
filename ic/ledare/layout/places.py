@@ -30,12 +30,14 @@ doesn't draw the layout or build its cell from the cells read.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Sequence
 
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.circuit import devices as circuit_devices
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import dummies, extracted_marks, fingers, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Finger
@@ -102,8 +104,9 @@ def _flat_name(finger: Finger) -> str:
     return name
 
 
-def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Place]:
-    """The places of the transistors of the extracted netlist `spice`, each
+def extracted(spice: Spice, cell: Cell, package: circuit_pb2.Package) -> list[Place]:
+    """The places of the transistors of the extracted netlist `spice`,
+    parsed (ic/ledare/circuit/external_spice.py), each
     a finger of the drawn `cell` (finished, of `package`'s top module): the
     place of the finger whose channel holds the device's point, by its
     name in the netlist (`Place.instance`); a device in the channel of a
@@ -119,7 +122,7 @@ def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Plac
         for d in names.extracted_devices(spice, names.flat_nets(package))
         if d.cell in mosfets
     }
-    points = extracted_marks.device_points(spice)
+    points = extracted_marks.device_points(spice.comments)
     polarity = _polarities(package)
     found = fingers.fingers(cell, package)
     problems: list[str] = []
@@ -204,7 +207,7 @@ def _path(flat: str) -> str:
 
 
 def units(
-    spice: str,
+    spice: Spice,
     package: circuit_pb2.Package,
     pdk: Pdk,
     places: Sequence[Place],
@@ -213,7 +216,7 @@ def units(
     estimated: Collection[str] = (),
 ) -> list[Unit]:
     """Which unit of which schematic device of `package` each device of the
-    extracted netlist `spice` of a cell that varies is, those of
+    extracted netlist `spice`, parsed, of a cell that varies is, those of
     `estimated` too, the cells whose mismatch Ledare estimates (see
     ic/ledare/sim/mismatch.py): a MOSFET's finger by its rank among its
     device's fingers by its place (`extracted`'s `places`), y then x; a
@@ -321,9 +324,17 @@ def attach(
 
     is_extracted = dut.module.WhichOneof("body") == "external_spice"
 
+    @functools.cache
+    def spice() -> Spice:
+        return external_spice.parse(
+            dut.module.name,
+            dut.module.external_spice.spice,
+            external_spice.vocabulary(pdk.descriptor),
+        )
+
     def find() -> Sequence[Place]:
         if is_extracted:
-            return extracted(dut.module.external_spice.spice, draw(), package)
+            return extracted(spice(), draw(), package)
         if dut.name != package.top:
             raise ValueError(
                 f"{dut.name} isn't the block whose cell this is, {package.top}"
@@ -331,8 +342,7 @@ def attach(
         return drawn(draw(), package)
 
     def find_units() -> Sequence[Unit]:
-        spice = dut.module.external_spice.spice
-        return units(spice, package, pdk, found(), estimated)
+        return units(spice(), package, pdk, found(), estimated)
 
     found = Places(find)
 

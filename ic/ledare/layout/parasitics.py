@@ -10,11 +10,13 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Collection
 
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.layout import names
 
 
-def capacitances(spice: str, nets: Collection[str]) -> dict[frozenset[str], float]:
-    """Total wiring capacitance for each unordered net pair, in farads.
+def capacitances(spice: Spice, nets: Collection[str]) -> dict[frozenset[str], float]:
+    """Total wiring capacitance for each unordered net pair, in farads, of
+    `spice`, an extracted netlist, parsed (ic/ledare/circuit/external_spice.py).
 
     Includes substrate (usually node 0) and within-net capacitors; callers
     measuring cross-coupling exclude pairs with only one distinct net.

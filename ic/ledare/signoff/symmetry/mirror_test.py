@@ -8,7 +8,8 @@ from unittest import mock
 import numpy as np
 
 from ic.ledare import units
-from ic.ledare.circuit import canonical, circuit_pb2, validate
+from ic.ledare.circuit import canonical, circuit_pb2, external_spice, validate
+from ic.ledare.circuit.external_spice import Spice
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
@@ -202,6 +203,14 @@ def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     )
 
 
+def _parsed(spice: str) -> Spice:
+    """`spice`, an extracted netlist on gf180mcuD, as the grammar parses it."""
+    pdk = pdk_lib.load("gf180mcuD")
+    return external_spice.parse(
+        "extracted", spice, external_spice.vocabulary(pdk.descriptor)
+    )
+
+
 def _netlist(pair: Block, drain_ohms: tuple[float, float]) -> str:
     """An extracted netlist of `_pair` as Magic writes it: M1's and M2's drains
     reach their pins through `drain_ohms`, and their sources meet M0's drain
@@ -299,7 +308,9 @@ class CompareTest(unittest.TestCase):
         self.pair = _pair(pdk_lib.load("gf180mcuD"))
 
     def test_mirror_images_match(self) -> None:
-        comparison = mirror.compare(_netlist(self.pair, (50, 50)), self.pair.package)
+        comparison = mirror.compare(
+            _parsed(_netlist(self.pair, (50, 50))), self.pair.package
+        )
         self.assertEqual(comparison.mismatches, [])
         # o1's capacitance with o2's, and resistances: from the drains and
         # the gates to their pins, and from the tail to the sources.
@@ -323,19 +334,19 @@ class CompareTest(unittest.TestCase):
             ParasiticSymmetry(exclude_capacitances=(("o2", "vss"),)),
         )
         spice = _netlist(block, (50, 50)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
-        selected = mirror.compare(spice, block.package)
+        selected = mirror.compare(_parsed(spice), block.package)
         self.assertEqual(selected.mismatches, [])
         self.assertEqual(selected.compared, 3)
         # Excluding one rail coupling does not exempt the output net, or
         # require an inventory of all other schematic/extracted nets.
-        for other in ("bias", "i1", "0", "future"):
+        for other in ("bias", "i1", "vsub", "future"):
             with self.subTest(other=other):
                 changed = spice.replace(".ends", f"C2 o1 {other} 1f\n.ends")
-                result = mirror.compare(changed, block.package)
+                result = mirror.compare(_parsed(changed), block.package)
                 self.assertEqual(len(result.mismatches), 1)
                 self.assertEqual(result.mismatches[0].unit, "fF")
         resistive = spice.replace("R0 o1 o1.t0 50", "R0 o1 o1.t0 1000")
-        result = mirror.compare(resistive, block.package)
+        result = mirror.compare(_parsed(resistive), block.package)
         self.assertEqual(len(result.mismatches), 1)
         self.assertEqual(result.mismatches[0].unit, "ohm")
 
@@ -348,9 +359,13 @@ class CompareTest(unittest.TestCase):
         block.module.netlist.intents.extend(
             ParasiticSymmetry(nets=("o2",), resistance=False).expand()
         )
-        self.assertEqual(len(mirror.compare(spice, block.package).mismatches), 1)
+        self.assertEqual(
+            len(mirror.compare(_parsed(spice), block.package).mismatches), 1
+        )
         block.module.netlist.intents.reverse()
-        self.assertEqual(len(mirror.compare(spice, block.package).mismatches), 1)
+        self.assertEqual(
+            len(mirror.compare(_parsed(spice), block.package).mismatches), 1
+        )
 
     def test_exclusion_uses_symmetric_fallback_for_a_partially_mirrored_net(
         self,
@@ -362,7 +377,7 @@ class CompareTest(unittest.TestCase):
         validate.validate(block.package)
         package = canonical.canonicalize(block.package)
         spice = _biased_netlist(block).replace(".ends", "C9 o1 t 1f\n.ends")
-        self.assertEqual(mirror.compare(spice, package).mismatches, [])
+        self.assertEqual(mirror.compare(_parsed(spice), package).mismatches, [])
         # With no symmetric fallback, the OTA's unmatched drain cannot name
         # an electrical equality to remove.
         ota = _ota(pdk_lib.load("gf180mcuD"))
@@ -391,16 +406,20 @@ class CompareTest(unittest.TestCase):
                     value.capacitance, value.resistance = capacitance, resistance
                     del value.nets[:]
                     value.nets.append(net)
-                    result = mirror.compare(spice, self.pair.package)
+                    result = mirror.compare(_parsed(spice), self.pair.package)
                     self.assertEqual(
                         {m.unit for m in result.mismatches}, expected_units
                     )
         del value.nets[:]
         value.nets.append("i1")
-        self.assertEqual(mirror.compare(spice, self.pair.package).mismatches, [])
+        self.assertEqual(
+            mirror.compare(_parsed(spice), self.pair.package).mismatches, []
+        )
 
     def test_a_resistance_that_differs(self) -> None:
-        comparison = mirror.compare(_netlist(self.pair, (50, 60)), self.pair.package)
+        comparison = mirror.compare(
+            _parsed(_netlist(self.pair, (50, 60))), self.pair.package
+        )
         (mismatch,) = comparison.mismatches
         self.assertEqual(mismatch.quantity, "resistance on o1 between M1.d and the pin")
         self.assertAlmostEqual(mismatch.value, 50)
@@ -445,10 +464,11 @@ R6 vdd vdd.t0 3
 R7 vdd vdd.t1 3
 .ends
 """
-        comparison = mirror.compare(spice, block.package)
+        comparison = mirror.compare(_parsed(spice), block.package)
         self.assertEqual(comparison.mismatches, [])
         unbalanced = mirror.compare(
-            spice.replace("R5 o2.t0 o2.t2 7", "R5 o2.t0 o2.t2 9"), block.package
+            _parsed(spice.replace("R5 o2.t0 o2.t2 7", "R5 o2.t0 o2.t2 9")),
+            block.package,
         )
         self.assertIn(
             "resistance on o1 between M3.d and R1.b",
@@ -460,11 +480,13 @@ R7 vdd vdd.t1 3
         the inputs to vss, and the resistances from the input pair's
         sources to the tail's and from the gates to the inputs' pins."""
         ota = _ota(pdk_lib.load("gf180mcuD"))
-        comparison = mirror.compare(_ota_netlist(ota), ota.package)
+        comparison = mirror.compare(_parsed(_ota_netlist(ota)), ota.package)
         self.assertEqual(comparison.mismatches, [])
         self.assertEqual(comparison.compared, 3)
         self.assertEqual(comparison.unmirrored, ["out", "x"])
-        unbalanced = mirror.compare(_ota_netlist(ota, tail_ohms=20), ota.package)
+        unbalanced = mirror.compare(
+            _parsed(_ota_netlist(ota, tail_ohms=20)), ota.package
+        )
         (mismatch,) = unbalanced.mismatches
         self.assertEqual(mismatch.quantity, "resistance on tail between M1.s and M5.d")
 
@@ -475,11 +497,13 @@ R7 vdd vdd.t1 3
         through which the tail's resistances from the pair's sources are
         compared, and the bias's capacitances to the drains."""
         block = _biased(pdk_lib.load("gf180mcuD"))
-        comparison = mirror.compare(_biased_netlist(block), block.package)
+        comparison = mirror.compare(_parsed(_biased_netlist(block)), block.package)
         self.assertEqual(comparison.mismatches, [])
         self.assertEqual(comparison.unmirrored, ["bias", "t"])
         self.assertEqual(comparison.compared, 5)
-        unbalanced = mirror.compare(_biased_netlist(block, tail_ohms=20), block.package)
+        unbalanced = mirror.compare(
+            _parsed(_biased_netlist(block, tail_ohms=20)), block.package
+        )
         (mismatch,) = unbalanced.mismatches
         self.assertEqual(mismatch.quantity, "resistance on t between M1.s and M6.d")
 
@@ -488,7 +512,7 @@ R7 vdd vdd.t1 3
         with self.assertRaisesRegex(
             mirror.MirrorError, "t.t2 and t.t0 aren't connected"
         ):
-            mirror.compare(spice, self.pair.package)
+            mirror.compare(_parsed(spice), self.pair.package)
 
 
 class ResistancesTest(unittest.TestCase):
@@ -816,7 +840,7 @@ def _groups(
     return {
         group.group: group
         for group in mirror.compare_groups(
-            spice, block.package, None, operating, without=mirror.NO_SPEC
+            _parsed(spice), block.package, None, operating, without=mirror.NO_SPEC
         )
     }
 
@@ -833,7 +857,7 @@ class GroupDropsTest(unittest.TestCase):
         self, block: Block, spice: str, currents: dict[str, float], sigma: float = 5e-3
     ) -> mirror.RuleComparison:
         (group,) = mirror.compare_groups(
-            spice,
+            _parsed(spice),
             block.package,
             operating=_operating(currents, sigma),
             without=mirror.NO_SPEC,
@@ -890,7 +914,7 @@ class GroupDropsTest(unittest.TestCase):
         )
         spice = _mirror_netlist(block, [10] * 2, [10] * 6)
         mirror.compare_groups(
-            spice, block.package, operating=operating, without=mirror.NO_SPEC
+            _parsed(spice), block.package, operating=operating, without=mirror.NO_SPEC
         )
         ((unit, amperes),) = asked
         self.assertEqual((unit.fingers, unit.multiplier), (1, 1))
@@ -968,7 +992,7 @@ class GroupDropsTest(unittest.TestCase):
         is 2.97 mV below M3's."""
         ota = _ota(self.pdk, load="moderate")
         far = self._ota_netlist(ota, m4_source_ohms=300)
-        self.assertEqual(mirror.compare(far, ota.package).mismatches, [])
+        self.assertEqual(mirror.compare(_parsed(far), ota.package).mismatches, [])
         drops = self._drops(ota, far, self._OTA_CURRENTS)
         (shortfall,) = drops.shortfalls
         self.assertEqual(
@@ -1012,7 +1036,10 @@ class GroupDropsTest(unittest.TestCase):
         self.assertEqual(coupling.covered, 0)
         self.assertTrue(coupling.shortfalls)
         self.assertFalse(
-            any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
+            any(
+                m.unit == "fF"
+                for m in mirror.compare(_parsed(spice), block.package).mismatches
+            )
         )
 
     def test_excluded_mirror_coupling_is_still_a_group_intent(self) -> None:
@@ -1026,7 +1053,10 @@ class GroupDropsTest(unittest.TestCase):
         self.assertEqual(len(coupling.comparisons), 1)
         self.assertTrue(coupling.shortfalls)
         self.assertFalse(
-            any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
+            any(
+                m.unit == "fF"
+                for m in mirror.compare(_parsed(spice), block.package).mismatches
+            )
         )
         block.module.netlist.intents.extend(
             ParasiticSymmetry(nets=("ibias",), resistance=False).expand()
@@ -1034,7 +1064,7 @@ class GroupDropsTest(unittest.TestCase):
         restored = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
         self.assertEqual(restored.covered, 2)
         self.assertEqual(restored.shortfalls, [])
-        self.assertTrue(mirror.compare(spice, block.package).mismatches)
+        self.assertTrue(mirror.compare(_parsed(spice), block.package).mismatches)
 
     def test_scoped_equality_does_not_cover_unselected_group_coupling(self) -> None:
         block = _bank(self.pdk, symmetric=True)
@@ -1192,15 +1222,17 @@ class GroupsTest(unittest.TestCase):
         spice = _mirror_netlist(block, [10], [10, 10])
         self.assertFalse(mirror.needs_operating_point(block.package))
         self.assertEqual(
-            mirror.compare_groups(spice, block.package, without=mirror.NO_SPEC)[
-                0
-            ].rules,
+            mirror.compare_groups(
+                _parsed(spice), block.package, without=mirror.NO_SPEC
+            )[0].rules,
             [],
         )
         del group.geometry[:]
         group.electrical.append(circuit_pb2.MatchGroup.WIRING_DROP_MATCH)
         self.assertTrue(mirror.needs_operating_point(block.package))
-        result = mirror.compare_groups(spice, block.package, without=mirror.NO_SPEC)[0]
+        result = mirror.compare_groups(
+            _parsed(spice), block.package, without=mirror.NO_SPEC
+        )[0]
         self.assertEqual(result.level, "custom")
         self.assertEqual([r.rule for r in result.rules], [mirror.DROPS])
         self.assertEqual(result.rules[0].not_checked, mirror.NO_SPEC)
@@ -1219,7 +1251,7 @@ class GroupsTest(unittest.TestCase):
         refused = {
             group.group: group
             for group in mirror.compare_groups(
-                spice, block.package, without=mirror.refused("it is clocked")
+                _parsed(spice), block.package, without=mirror.refused("it is clocked")
             )
         }
         self.assertEqual(
@@ -1230,7 +1262,7 @@ class GroupsTest(unittest.TestCase):
     def test_members_that_are_off(self) -> None:
         block = _mirror(self.pdk)
         (group,) = mirror.compare_groups(
-            _mirror_netlist(block, [10], [10, 10]),
+            _parsed(_mirror_netlist(block, [10], [10, 10])),
             block.package,
             operating=_operating({"M1": 1e-12, "M2": 2e-12}),
             without=mirror.NO_SPEC,
@@ -1247,7 +1279,7 @@ class GroupsTest(unittest.TestCase):
             block = _mirror(self.pdk, level=level)
             spice = _mirror_netlist(block, [10], [10, 10])
             (group,) = mirror.compare_groups(
-                spice, block.package, None, operating, without=mirror.NO_SPEC
+                _parsed(spice), block.package, None, operating, without=mirror.NO_SPEC
             )
             found[level] = [rule.rule for rule in group.rules]
         self.assertEqual(
@@ -1391,7 +1423,7 @@ class PassiveGroupsTest(unittest.TestCase):
         units: mirror.PassiveUnit | None = _spread(),
     ) -> mirror.RuleComparison:
         (group,) = mirror.compare_groups(
-            spice,
+            _parsed(spice),
             block.package,
             operating=operating if operating is not None else _divided(),
             without=mirror.NO_SPEC,
@@ -1461,7 +1493,9 @@ class PassiveGroupsTest(unittest.TestCase):
         member's ends less than 1 mV apart."""
         block = _divider(self.pdk)
         spice = _divider_netlist(block, 5, 5, (1, 1))
-        (group,) = mirror.compare_groups(spice, block.package, without=mirror.NO_SPEC)
+        (group,) = mirror.compare_groups(
+            _parsed(spice), block.package, without=mirror.NO_SPEC
+        )
         self.assertEqual(_rule(group, mirror.DROPS).not_checked, mirror.NO_SPEC)
         self.assertEqual(
             self._drops(block, spice, units=None).not_checked,
@@ -1477,7 +1511,7 @@ class PassiveGroupsTest(unittest.TestCase):
     ) -> mirror.RuleComparison:
         block = _array(self.pdk)
         (group,) = mirror.compare_groups(
-            _array_netlist(block, coupling),
+            _parsed(_array_netlist(block, coupling)),
             block.package,
             without=mirror.NO_SPEC,
             units=lambda unit: _spread(spread, 50e-15),
@@ -1593,7 +1627,7 @@ class PassiveGroupsTest(unittest.TestCase):
         )
         with mock.patch.object(mirror, "flat_mirror", return_value=images):
             (group,) = mirror.compare_groups(
-                spice.text(),
+                _parsed(spice.text()),
                 block.package,
                 without=mirror.NO_SPEC,
                 units=lambda unit: _spread(0.012, 20e-15),
@@ -1652,14 +1686,14 @@ class PassiveGroupsTest(unittest.TestCase):
             return _spread(0.01, 50e-15)
 
         (group,) = mirror.compare_groups(
-            spice.text(), block.package, without=mirror.NO_SPEC, units=units_of
+            _parsed(spice.text()), block.package, without=mirror.NO_SPEC, units=units_of
         )
         coupling = _rule(group, mirror.COUPLING)
         self.assertEqual((coupling.comparisons, coupling.not_checked), ([], ""))
         self.assertEqual(asked, [])
         array = _array(self.pdk)
         mirror.compare_groups(
-            _array_netlist(array, (0.1, 0.2)),
+            _parsed(_array_netlist(array, (0.1, 0.2))),
             array.package,
             without=mirror.NO_SPEC,
             units=units_of,
@@ -1683,7 +1717,7 @@ class PassiveGroupsTest(unittest.TestCase):
         spice.capacitor("o1", "vdd", 1.0)
         spice.capacitor("o2", "vdd", 1.5)
         (group,) = mirror.compare_groups(
-            spice.text(), block.package, without=mirror.NO_SPEC
+            _parsed(spice.text()), block.package, without=mirror.NO_SPEC
         )
         coupling = _rule(group, mirror.COUPLING)
         (shortfall,) = coupling.shortfalls

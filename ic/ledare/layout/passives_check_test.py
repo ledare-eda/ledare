@@ -706,14 +706,21 @@ class PassivesCheckTest(unittest.TestCase):
         """Heads are left out for the resistor devices named as having them
         in their models, as Magic extracted them, not for every device of
         the body's layer: here the name of another device on SKY130's
-        xhrpoly, which a 0.35 um resistor is not."""
+        xhrpoly, which a 0.35 um resistor is not, a class of its own, the
+        one that has its heads in its model; the 0.35 um resistor's class,
+        which the extraction's grammar takes its cell from
+        (ic/ledare/circuit/external_spice.py), has none."""
         other = _OTHER_DEVICES_OF_THE_BODY.get(self.pdk.name)
         if other is None:
             self.skipTest(f"{self.pdk.name}'s resistor body has one device")
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
-        for c in descriptor.resistor_classes:
-            c.cell = other
+        for index in range(len(descriptor.resistor_classes)):
+            c = descriptor.resistor_classes[index]
+            added = descriptor.resistor_classes.add()
+            added.CopyFrom(c)
+            added.name, added.cell = f"{c.name}_other", other
+            c.heads_in_model = False
         spice = self._extract_resistor(pdk_lib.Pdk(descriptor), "other_device", False)
         for end, ohms in self._end_networks(spice).items():
             self.assertGreater(ohms, self._head_bound(), end)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from ic.ledare import units
@@ -34,7 +35,7 @@ class ExtractedTest(unittest.TestCase):
 * extracted
 .subckt {self.schematic.name} a y
 + vss vdd
-R0 a y 1k
+R0 a y 1000
 C0 y vss 1f
 .ends
 """
@@ -55,14 +56,16 @@ C0 y vss 1f
             digest = hashlib.sha256(gds.read_bytes()).hexdigest()
             self.lvs.gds_sha256 = digest
             spice.write_text(self.spice.replace("5c1e", digest))
-            verified = extracted.from_files(self.schematic, spice, gds, self.lvs)
+            verified = extracted.from_files(
+                self.schematic, spice, gds, self.lvs, self.pdk
+            )
             self.assertEqual(verified.name, self.schematic.name + "_extracted")
             gds.write_bytes(b"another layout")
             with self.assertRaisesRegex(UnverifiedError, "GDS sha256"):
-                extracted.from_files(self.schematic, spice, gds, self.lvs)
+                extracted.from_files(self.schematic, spice, gds, self.lvs, self.pdk)
 
     def test_ports_follow_the_schematic_order(self) -> None:
-        block = extracted.block(self.schematic, self.spice, self.lvs)
+        block = extracted.block(self.schematic, self.spice, self.lvs, self.pdk)
         self.assertEqual(block.pins, ("y", "a", "vdd", "vss"))
         self.assertEqual(block.module.ports, self.schematic.module.ports)
         self.assertIs(block.schematic, self.schematic)
@@ -76,7 +79,7 @@ C0 y vss 1f
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         bench.add(
             "DUT",
-            extracted.block(self.schematic, self.spice, self.lvs),
+            extracted.block(self.schematic, self.spice, self.lvs, self.pdk),
             a="in",
             y="out",
             vdd="vdd",
@@ -87,71 +90,69 @@ C0 y vss 1f
         text = netlister.circuit(bench.build("bench", [ground("gnd")]).package, None)
         name = f"{self.schematic.name}_extracted"
         self.assertIn(f"XDUT out in vdd 0 {name}\n", text)
-        self.assertIn(f".subckt {name} y a\n+ vdd vss\n", text)
+        # The netlister writes the .subckt card on one line.
+        self.assertIn(f".subckt {name} y a vdd vss\n", text)
         # Resolve the actual positional call against the emitted interface:
         # checking module.ports alone misses a header left in Magic's order.
         lines = text.splitlines()
         instance = next(line.split() for line in lines if line.startswith("XDUT "))
-        start = lines.index(f".subckt {name} y a")
-        pins = lines[start].split()[2:] + lines[start + 1].split()[1:]
+        pins = lines[lines.index(f".subckt {name} y a vdd vss")].split()[2:]
         nets = dict(zip(pins, instance[1:-1], strict=True))
         resistor = next(line.split() for line in lines if line.startswith("R0 "))
         capacitor = next(line.split() for line in lines if line.startswith("C0 "))
         self.assertEqual([nets[pin] for pin in resistor[1:3]], ["in", "out"])
         self.assertEqual([nets[pin] for pin in capacitor[1:3]], ["out", "0"])
 
-    def test_header_parameters_and_continuations_are_preserved(self) -> None:
-        for original, reordered in (
-            (
-                ".SUBCKT {name} a\n  + y vss vdd PARAMS: gain=2\n"
-                "  + offset = {{gain + 1}}\n",
-                ".SUBCKT {name} y\n  + a vdd vss PARAMS: gain=2\n"
-                "  + offset = {{gain + 1}}\n",
-            ),
-            (
-                ".subckt {name} a y vss vdd gain = 2\n+ offset=3\n",
-                ".subckt {name} y a vdd vss gain = 2\n+ offset=3\n",
-            ),
+    def test_a_header_outside_the_grammar_is_refused(self) -> None:
+        """The .subckt card of the grammar of what the netlister writes
+        (ic/ledare/circuit/external_spice.py): `.subckt` in lower case, its
+        pins, continued by `+` lines right after it, and no parameters."""
+        for header in (
+            ".SUBCKT {name} a y vss vdd\n",
+            ".subckt {name} a\n  + y vss vdd\n",
+            ".subckt {name} a y vss vdd PARAMS: gain=2\n",
+            ".subckt {name} a y vss vdd gain=2\n",
         ):
-            with self.subTest(header=original):
+            with self.subTest(header=header):
                 spice = self.spice.replace(
                     f".subckt {self.schematic.name} a y\n+ vss vdd\n",
-                    original.format(name=self.schematic.name),
+                    header.format(name=self.schematic.name),
                 )
-                block = extracted.block(self.schematic, spice, self.lvs)
-                self.assertEqual(
-                    block.module.external_spice.spice,
-                    spice.replace(
-                        original.format(name=self.schematic.name),
-                        reordered.format(name=block.name),
-                    ),
-                )
-                diagnostic = extracted.diagnostic(block, "unchanged", lambda text: text)
-                self.assertEqual(diagnostic.pins, self.schematic.pins)
-                self.assertIn(
-                    reordered.format(name=diagnostic.name),
-                    diagnostic.module.external_spice.spice,
-                )
-                self.assertIsNone(
-                    extracted_marks.extracted_from(
-                        diagnostic.module.external_spice.spice
-                    )
-                )
+                with self.assertRaises(extracted.ExtractedError):
+                    extracted.block(self.schematic, spice, self.lvs, self.pdk)
+
+    def test_a_continued_header_is_reordered(self) -> None:
+        """The pins in the schematic's order, the continuation and the rest
+        of the text as they were, which the netlister writes on one line."""
+        block = extracted.block(self.schematic, self.spice, self.lvs, self.pdk)
+        self.assertIn(
+            f".subckt {block.name} y a\n+ vdd vss\n", block.module.external_spice.spice
+        )
+        diagnostic = extracted.diagnostic(
+            block, "unchanged", lambda spice: spice, self.pdk
+        )
+        self.assertEqual(diagnostic.pins, self.schematic.pins)
+        self.assertIsNone(
+            extracted_marks.extracted_from(diagnostic.module.external_spice.spice)
+        )
 
     def test_diagnostic_rejects_a_changed_pin_order(self) -> None:
-        block = extracted.block(self.schematic, self.spice, self.lvs)
+        block = extracted.block(self.schematic, self.spice, self.lvs, self.pdk)
         with self.assertRaisesRegex(
             ExtractedError, "preserve the original subcircuit pins"
         ):
             extracted.diagnostic(
-                block, "swapped", lambda text: text.replace(" y a\n", " a y\n")
+                block,
+                "swapped",
+                lambda spice: replace(spice, pins=("a", "y", *spice.pins[2:])),
+                self.pdk,
             )
 
     def test_schematic_and_extracted_in_one_netlist(self) -> None:
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         for name, dut in (
             ("S", self.schematic),
-            ("L", extracted.block(self.schematic, self.spice, self.lvs)),
+            ("L", extracted.block(self.schematic, self.spice, self.lvs, self.pdk)),
         ):
             bench.add(name, dut, a=f"a{name}", y=f"y{name}", vdd="vdd", vss="gnd")
         package = bench.build("bench", [ground("gnd")]).package
@@ -167,22 +168,22 @@ C0 y vss 1f
 
     def test_ends_is_renamed(self) -> None:
         spice = self.spice.replace(".ends\n", f".ends {self.schematic.name}\n")
-        block = extracted.block(self.schematic, spice, self.lvs)
+        block = extracted.block(self.schematic, spice, self.lvs, self.pdk)
         self.assertIn(f".ends {block.name}\n", block.module.external_spice.spice)
 
     def test_pins_must_be_the_schematic_ports(self) -> None:
         spice = self.spice.replace("+ vss vdd", "+ vss vdd VSUBS")
         with self.assertRaisesRegex(ExtractedError, "has pins a y vss vdd VSUBS"):
-            extracted.block(self.schematic, spice, self.lvs)
+            extracted.block(self.schematic, spice, self.lvs, self.pdk)
 
     def test_subcircuit_must_be_the_schematic_module(self) -> None:
         spice = self.spice.replace(self.schematic.name, "other")
         with self.assertRaisesRegex(ExtractedError, "is other, not"):
-            extracted.block(self.schematic, spice, self.lvs)
+            extracted.block(self.schematic, spice, self.lvs, self.pdk)
 
     def test_one_subcircuit(self) -> None:
-        with self.assertRaisesRegex(ExtractedError, "found 2"):
-            extracted.block(self.schematic, self.spice + self.spice, self.lvs)
+        with self.assertRaisesRegex(ExtractedError, "follows the subcircuit's .ends"):
+            extracted.block(self.schematic, self.spice + self.spice, self.lvs, self.pdk)
 
     def test_layout_must_pass_lvs(self) -> None:
         for field in ("netlists_match", "properties_match"):
@@ -193,7 +194,7 @@ C0 y vss 1f
             with self.assertRaisesRegex(
                 UnverifiedError, "doesn't pass LVS \\(Netlists do not match.\\)"
             ) as raised:
-                extracted.block(self.schematic, self.spice, lvs)
+                extracted.block(self.schematic, self.spice, lvs, self.pdk)
             self.assertIs(raised.exception.lvs, lvs)
 
     def test_nets_must_have_the_schematic_names(self) -> None:
@@ -209,25 +210,25 @@ C0 y vss 1f
             ExtractedError,
             "doesn't name its nets .*: two nets are labelled y\nand more",
         ):
-            extracted.block(self.schematic, spice, self.lvs)
+            extracted.block(self.schematic, spice, self.lvs, self.pdk)
         self.lvs.netlists_match = False
         with self.assertRaisesRegex(UnverifiedError, "doesn't pass LVS"):
-            extracted.block(self.schematic, spice, self.lvs)
+            extracted.block(self.schematic, spice, self.lvs, self.pdk)
 
     def test_lvs_must_be_of_the_schematic(self) -> None:
         self.lvs.cell = "other"
         with self.assertRaisesRegex(UnverifiedError, "LVS report is of other"):
-            extracted.block(self.schematic, self.spice, self.lvs)
+            extracted.block(self.schematic, self.spice, self.lvs, self.pdk)
 
     def test_lvs_must_be_of_the_same_gds(self) -> None:
         self.lvs.gds_sha256 = "9a0b"
         with self.assertRaisesRegex(UnverifiedError, "another GDS"):
-            extracted.block(self.schematic, self.spice, self.lvs)
+            extracted.block(self.schematic, self.spice, self.lvs, self.pdk)
 
     def test_netlist_must_say_which_gds(self) -> None:
         spice = self.spice.split("\n", 1)[1]
         with self.assertRaisesRegex(UnverifiedError, "doesn't say which GDS"):
-            extracted.block(self.schematic, spice, self.lvs)
+            extracted.block(self.schematic, spice, self.lvs, self.pdk)
 
 
 if __name__ == "__main__":

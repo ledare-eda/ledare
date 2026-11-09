@@ -162,6 +162,21 @@ class TransformTest(unittest.TestCase):
         with self.assertRaisesRegex(MismatchModelsError, "two agauss"):
             transform(text, {"cell": ["mis_k", "mis_vth"]})
 
+    def test_a_definition_that_includes_a_file_is_refused(self) -> None:
+        """ngspice inserts an included file's cards, or a library's
+        section's, into the definition before it joins continuations, so
+        they could draw what the copy doesn't see: of a cell that varies and
+        of one that must draw nothing, however the line spells it, also
+        where two backslashes fold it into a card that ngspice drops."""
+        for line in ('.include "draws.spice"', "  .INC draws.spice", ".lib x.spice tt"):
+            for before in ("", ";c \\\\\n"):
+                text = _MIM.replace("c_cap 1 2", f"{before}{line}\nc_cap 1 2")
+                with self.subTest(line=line, before=before):
+                    with self.assertRaisesRegex(MismatchModelsError, "includes a file"):
+                        transform(text, {"mim": []}, added={"mim": _ADDED})
+                    with self.assertRaisesRegex(MismatchModelsError, "includes a file"):
+                        transform(text, {}, others=["mim"])
+
     def test_a_class_cell_that_draws_must_be_listed(self) -> None:
         with self.assertRaisesRegex(MismatchModelsError, "doesn't list it"):
             transform(_GF180, {}, others=["cell"])
@@ -182,6 +197,16 @@ class TransformTest(unittest.TestCase):
         )
         # The comment is as it was.
         self.assertIn("* .param c_c0='c_cox*c_area'", text)
+        # The copy reads what ngspice reads of each line (spice_cards.py):
+        # an end-of-line comment stays after the value, and the definition's
+        # declarations go before the .subckt line's; a comment line of any
+        # form assigns nothing.
+        commented = _MIM.replace("mc_die)'", "mc_die)' $ die").replace(
+            " par=1", " par=1 ; units\n// .param c_c0='0'\n;.param c_c0='0'\n+ x=1"
+        )
+        text, _ = transform(commented, {"mim": []}, added={"mim": _ADDED})
+        self.assertIn("c_length=l c_width=w dtemp=0 par=1 mm_c_c0=0 ; units\n", text)
+        self.assertIn("*(1+5.27e-08/sqrt(c_area*par)*mm_c_c0)' $ die\n", text)
 
     def test_an_added_mismatch_needs_its_parameters(self) -> None:
         """Its value assigned once, its area, and its count of units, which
@@ -195,8 +220,8 @@ class TransformTest(unittest.TestCase):
             # A count of units that the definition uses would count them
             # again beside m.
             (_MIM.replace("c=c_c0", "c=c_c0 m=par"), "uses par"),
-            # Its value as one expression, which an inline comment isn't.
-            (_MIM.replace("mc_die)'", "mc_die)' $ die"), "more than one expression"),
+            # Its value as one expression, before any end-of-line comment.
+            (_MIM.replace("mc_die)'", "mc_die)' die"), "more than one expression"),
             # Should the models draw one too, the two would add up.
             (
                 _MIM.replace("c_cap 1 2", ".param c_x='agauss(0,1,1)'\nc_cap 1 2"),

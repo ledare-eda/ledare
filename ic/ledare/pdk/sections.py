@@ -23,10 +23,14 @@ library, a line that begins with "@", where ngspice stops reading the
 file; a section defined within another, a `.endl` outside one, a section
 without its `.endl` and two sections of one name; a `.lib` line that is
 neither a definition nor a reference to a file by a relative path, as
-ngspice spells them, that is indented or that a continuation line extends
-(across comment lines, which begin with "*", "$" or "#", as ngspice joins
-it); and a `.lib...` or `.endl...` command that isn't `.lib` or `.endl`
-(`.libsave`).
+ngspice spells them, that is indented, that a continuation line extends or
+that continues another card, as ngspice reads its cards
+(ic/ledare/sim/spice_cards.py), across comment lines of any form; and a
+`.lib...` or `.endl...` command that isn't `.lib` or `.endl` (`.libsave`).
+And of every model file, a library or not, what the reader refuses of
+text whose includes it follows: among it, an include that isn't
+`.include`, `.inc` or `.lib`, or isn't a card of its own, where ngspice
+would include what the copy and the model bins' extraction don't follow.
 """
 
 from __future__ import annotations
@@ -34,14 +38,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ic.ledare.sim import spice_cards
+
 # What a section may hold: the commands of the pinned PDKs' sections. An
 # element (a device or a subcircuit's instance), a continuation or a
 # comment line means the same in any file.
 _COMMANDS = {".param", ".include", ".inc", ".lib", ".model", ".subckt", ".ends"}
 # A section's name, as a file's name takes it.
 _NAME = re.compile(r"[A-Za-z0-9_.+-]+")
-# What begins a comment line, after blanks and control characters (`_lead`).
-_COMMENTS = "*$#"
 
 
 class SectionError(ValueError):
@@ -113,33 +117,38 @@ def _lead(line: str) -> str:
     return line.lstrip("".join(map(chr, range(33))))
 
 
+def _read(text: str, name: str) -> list[spice_cards.Card]:
+    """The cards of `text`, the model file `name`, which the reader follows
+    the includes of, or a SectionError where it refuses them."""
+    try:
+        return spice_cards.read(text)
+    except spice_cards.CardError as error:
+        raise SectionError(f"{name}: {error}") from None
+
+
 def split(text: str, name: str) -> Library | None:
     """`text`, the model file `name`, split (see `Library`), or None if it
-    has no `.lib` line."""
+    has no `.lib` line. Either way, its cards must be what the reader
+    reads (`_read`)."""
     if not re.search(r"^\s*\.lib", text, re.IGNORECASE | re.MULTILINE):
+        _read(text, name)
         return None
     out: list[str] = []
     sections: dict[str, list[str]] = {}
     references: list[tuple[str, str]] = []
     current: list[str] | None = None
-    # Whether the last line of SPICE was a .lib or a .endl, which a
-    # continuation line would extend.
-    directive = False
-    for line in text.split("\n"):
-        command, lead = _command(line), _lead(line)
-        if lead.startswith("@"):
+    # The lines that the split takes as .lib and .endl lines.
+    directives: set[int] = set()
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        command = _command(line)
+        if _lead(line).startswith("@"):
             raise SectionError(
                 f"{name}: a line that begins with @, where ngspice stops reading "
                 f"the library: {line}"
             )
-        if lead.startswith("+") and directive:
-            raise SectionError(
-                f"{name}: a continuation of a .lib or .endl line: {line}"
-            )
-        # ngspice joins a continuation line to the last line before it that
-        # is neither blank nor a comment.
-        if lead and lead[0] not in _COMMENTS:
-            directive = command in (".lib", ".endl")
+        if command in (".lib", ".endl"):
+            directives.add(index)
         if command.startswith((".lib", ".endl")) and (
             command not in (".lib", ".endl") or line[0].isspace()
         ):
@@ -172,6 +181,7 @@ def split(text: str, name: str) -> Library | None:
             if current is not None:
                 current.append(line)
         out.append(line)
+    _check_directives(text, name, lines, directives)
     if current is not None:
         raise SectionError(f"{name}: a section without its .endl")
     return Library(
@@ -181,46 +191,27 @@ def split(text: str, name: str) -> Library | None:
     )
 
 
-def _uncommented(line: str) -> str:
-    """`line` without the end-of-line comment that ngspice cuts off
-    (`inp_stripcomments_line` in its inpcom.c): from a ";", a "//", or a
-    "$" after a blank, a tab or a comma, outside quotes."""
-    quote = ""
-    for i, c in enumerate(line):
-        if quote:
-            if c == quote and line[i - 1] != "\\":
-                quote = ""
-        elif c in "'\"":
-            quote = c
-        elif c == ";" or line.startswith("//", i):
-            return line[:i]
-        elif c == "$" and i and line[i - 1] in " \t,":
-            return line[:i]
-    return line
-
-
-def cards(text: str) -> list[str]:
-    """`text`'s cards as ngspice reads them, outside its PSpice
-    compatibility, in which a "$" is no comment: each line from its first
-    character after blanks and control characters (`_lead`) that is
-    neither blank nor a comment, which begins with "*", "$" or "#", without
-    its end-of-line comment, with each continuation line, which begins with
-    "+", joined to the card before it across comment lines, as `split`
-    joins them."""
-    found: list[str] = []
-    for line in text.splitlines():
-        lead = _lead(line)
-        if not lead or lead[0] in _COMMENTS:
+def _check_directives(
+    text: str, name: str, lines: list[str], directives: set[int]
+) -> None:
+    """That each of `directives`, the lines of `text`, the library `name`,
+    that the split takes as .lib and .endl lines, is a card of its own as
+    ngspice reads them, which no continuation line extends."""
+    for card in _read(text, name):
+        if card.lines[0] not in directives:
             continue
-        card = _uncommented(lead).rstrip()
-        if not card:
-            continue
-        if card.startswith("+"):
-            if found:
-                found[-1] += " " + card[1:].strip()
-            continue
-        found.append(card)
-    return found
+        directives.discard(card.lines[0])
+        if card.continued:
+            raise SectionError(
+                f"{name}: a continuation of a .lib or .endl line: "
+                f"{lines[card.lines[1]]}"
+            )
+    if directives:
+        line = lines[min(directives)]
+        raise SectionError(
+            f"{name}: a .lib or .endl line that ngspice reads as part of another "
+            f"card: {line}"
+        )
 
 
 def included(card: str, name: str) -> str:

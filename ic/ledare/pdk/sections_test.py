@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare.pdk.sections import SectionError, cards, included, section_file, split
+from ic.ledare.pdk.sections import SectionError, included, section_file, split
 
 # As SKY130's library holds its corners: parameters, and the files of each
 # corner's models, by paths relative to the library.
@@ -105,15 +105,21 @@ class SplitTest(unittest.TestCase):
                     split(text, "lib.spice")
 
     def test_comment_lines_dont_end_a_lib_line(self) -> None:
-        """ngspice joins a continuation line across comment lines, which
-        begin with "*", "$" or "#", to the card before them."""
-        for comment in ("* c", "$ c", "# c", "  $ c", ""):
+        """ngspice joins a continuation line across comment lines, of each
+        form, and blank lines to the card before them (spice_cards.py)."""
+        for comment in ("* c", "$ c", "# c", "  $ c", "// c", "  // c", "", "  "):
             with self.subTest(comment=comment):
                 with self.assertRaisesRegex(SectionError, "continuation"):
                     split(f".lib tt\n{comment}\n+ x\n.endl\n", "lib.spice")
         library = split(".lib tt\n.param x=1\n$ c\n+ y=2\n.endl\n", "lib.spice")
         assert library is not None
         self.assertEqual(library.sections["tt"], ".param x=1\n$ c\n+ y=2\n")
+        # A line that ends with two backslashes is continued by the next,
+        # even a comment line.
+        with self.assertRaisesRegex(SectionError, "continuation"):
+            split(".lib tt\n.endl \\\\\n* c\n", "lib.spice")
+        with self.assertRaisesRegex(SectionError, "part of another card"):
+            split(".lib tt\n.param x=1 \\\\\n.endl\n", "lib.spice")
 
     def test_an_at_line_in_a_library_is_an_error(self) -> None:
         """ngspice stops reading a file at a line that begins with "@", so
@@ -138,31 +144,7 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(library.sections, {"tt": "\n"})
 
 
-class CardsTest(unittest.TestCase):
-    def test_cards_as_ngspice_reads_them(self) -> None:
-        """Comment lines, which begin with "*", "$" or "#" after blanks and
-        control characters, and blank lines are none; a continuation joins
-        the card before it across them; an end-of-line comment is cut off
-        from a ";", a "//", or a "$" after a blank, a tab or a comma, as
-        each part of a card loses its own, but not within quotes."""
-        self.assertEqual(
-            cards(
-                "* a comment\n.model m nmos\n\n* between\n+ lmin=1 $ why\n"
-                "\t +lmax=2;why\n$ another\n# and another\n"
-                "m1 d g s b m w='a$b' // the transistor\n"
-                'x1 a b c,$ why\n.param p="x;y"\n'
-            ),
-            [
-                ".model m nmos lmin=1 lmax=2",
-                "m1 d g s b m w='a$b'",
-                "x1 a b c,",
-                '.param p="x;y"',
-            ],
-        )
-
-    def test_a_card_that_its_comment_empties_is_none(self) -> None:
-        self.assertEqual(cards("  $ only a comment\n+ ; and another\n"), [])
-
+class IncludedTest(unittest.TestCase):
     def test_the_file_that_an_include_names(self) -> None:
         for card, name in (
             ('.include "corners/tt.spice"', "corners/tt.spice"),

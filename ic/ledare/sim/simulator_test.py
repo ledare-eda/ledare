@@ -876,8 +876,10 @@ class PdkCircuitTest(unittest.TestCase):
     ) -> None:
         """GF180MCU's diodes' models load where a circuit has a diode, in
         a module that the bench places or in a module of SPICE text that
-        names a diode class's cell, after the sections of every corner;
-        and in no other deck, which is as it was without them."""
+        names a diode class's cell, as Magic extracts one, a D card of the
+        model, after the sections of every corner; and in no other deck,
+        which is as it was without them. The extracted diode simulates as
+        the schematic's, its area and perimeter alike."""
         pdk = pdk_lib.load("gf180mcuD")
         diode = pdk.diode_class("ndiode").diode(w=1000, l=1000)
 
@@ -901,17 +903,36 @@ class PdkCircuitTest(unittest.TestCase):
         mosfets = _bench(buffer(NoParameters(), pdk), 3.3, 0)
         self.assertFalse(pdk_diodes(mosfets.package, pdk.descriptor))
         self.assertNotIn("diode_typical", included(mosfets))
-        extracted = circuit_pb2.Package()
-        extracted.CopyFrom(mosfets.package)
-        extracted.modules.add(
-            name="extracted",
-            kind=circuit_pb2.Module.MANUFACTURABLE,
-            external_spice=circuit_pb2.ExternalSpice(
-                subckt="extracted",
-                spice=".subckt extracted a\nD0 0 a diode_nd2ps_03v3 area=1p\n.ends\n",
-            ),
+        # As Magic writes a GF180MCU diode of 1 by 1 um, anode first
+        # (ic/ledare/layout/eda_test.py).
+        extracted = Block(
+            circuit_pb2.Package(
+                top="extracted_diode",
+                modules=[
+                    circuit_pb2.Module(
+                        name="extracted_diode",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name=p) for p in ("a", "y")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="extracted_diode",
+                            spice=".subckt extracted_diode a y\n"
+                            "D0 y a diode_nd2ps_03v3 pj=4u area=1p\n.ends\n",
+                        ),
+                    )
+                ],
+            )
         )
-        self.assertTrue(pdk_diodes(extracted, pdk.descriptor))
+        currents = []
+        for dut in (block, extracted):
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("VIN", parts.vsource(-0.6), p="in", n=GROUND)
+            netlist.add("X1", dut, a="in", y=GROUND)
+            bench = netlist.build(f"forward_{dut.name}", [ground(GROUND)])
+            self.assertTrue(pdk_diodes(bench.package, pdk.descriptor))
+            self.assertEqual(included(bench)[:2], ["cap_mim", "diode_typical"])
+            currents.append(_Simulator(pdk, "tt").op(bench).scalar_i("VIN"))
+        self.assertGreater(abs(currents[0]), 1e-9)
+        self.assertAlmostEqual(currents[1] / currents[0], 1, delta=1e-9)
 
     def test_source_updates_retain_one_physical_mismatch_sample(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")

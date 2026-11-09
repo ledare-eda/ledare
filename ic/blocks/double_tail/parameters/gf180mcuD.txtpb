@@ -23,9 +23,14 @@ input {
 # decision at low supply. With 3 um switches, 2 um gave 563 ps and an
 # offset of 15.1 mV, 4 um 487 ps and 21.2 mV; at 0.6 of the supply (tt,
 # 27 C), 682 ps and 571 ps. The wider switches below take half of the
-# offset back.
+# offset back. 3.5 um, from 4, since Ledare's estimate of the diffusion's
+# stress moved into GF's subcircuits: the late-clkb test's input is then
+# 1.31 times what the block needs at its worst condition, against 0.94 at
+# 4 um, and the authored construction's offset without mismatch 21.6 %
+# inside its limit, against 1.9 %, for 9 ps more of the worst decision
+# and 0.4 % more energy, 3.096 pJ against 3.083 (README.md, "Late clkb").
 tail1 {
-  w { um: 4 }
+  w { um: 3.5 }
   l { um: 0.28 }
   fingers: 2
 }
