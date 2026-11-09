@@ -2,16 +2,15 @@
 
 Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
 README describing it and its spec, and passes its spec on every PDK it has
-parameters for (currently sky130A and gf180mcuD for all of them but the
-preamp and the folded-cascode OTA, which have gf180mcuD only), but for
-what two list after layout, since each extracted finger has its
-diffusion's stress: the double tail's decision time on sky130A, and the
-folded cascode's gains, offsets without mismatch and settling on
-gf180mcuD. A block with a recorded post-layout failure cannot be used by
-other blocks.
+parameters for (currently sky130A and gf180mcuD for all of them but the preamp
+and the folded-cascode OTA, which have gf180mcuD only), but for what two list
+after layout, since each extracted finger has its diffusion's stress: the double
+tail's decision time on sky130A, and the folded cascode's gains, offsets without
+mismatch and settling on gf180mcuD. A block with a recorded post-layout failure
+cannot be used by other blocks.
 
 | Block | What it shows |
-|---|---|
+| -- | -- |
 | [inverter](inverter) | The basic structure of a block; DC and transient benches; a use's requirements as data |
 | [current_mirror](current_mirror) | Monte Carlo statistics in a spec; an interdigitated layout |
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
@@ -37,97 +36,89 @@ block's files.
 
 ## Area and power
 
-A sweep or a search ranks variants by the spec alone, so every block's
-spec bounds its area and its power (see "What the block costs" in
+A sweep or a search ranks variants by the spec alone, so every block's spec
+bounds its area and its power (see "What the block costs" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#what-the-block-costs)).
 Each limit comes from the first of these that the block has:
 
-* **A budget that its use gives.** The SAR ADC that the comparators, the
-  preamplifier, the capacitor array and the folded-cascode and Miller
-  OTAs are for gives two. The comparator stands on the capacitor array's
-  top edge: the array joins its inputs at its bottom edge, and the SAR
-  logic its outputs at the top ([strongarm](strongarm#pins)); on
-  gf180mcuD the preamplifier stands between them. So each is no wider than
-  the array's column, 37.575 µm on sky130A and 57.58 µm on gf180mcuD. And
-  the array is the load of the switched-capacitor stage in front of the
-  converter, whose amplifiers' specs, the folded cascode's and the Miller
-  OTA's, drive 1 pF on sky130A and 2 pF on gf180mcuD, the array and the
-  wiring between them, so the array's capacitance, with its top plate's to
-  `vss`, is at most that load less 100 fF for the wiring.
-  Both are in
-  [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which
-  the blocks on both sides put into their requirements, and the array's
-  spec holds its side too: its cell is at least as wide as the column, so
-  that a narrower array fails rather than leaving the blocks above it room
-  that it no longer has.
-  The inverter's and the buffer's loads give a third: a cycle of the
-  input may take twice the load's C V² from the supply, the load's and
-  as much again for the block's own capacitance, the current through
-  both transistors at each edge and the wiring. That is a budget, not a
-  rule of fanout: after layout it holds the inverter to a fanout of at
-  least about 1.05 on sky130A and 1.2 on gf180mcuD
-  ([inverter](inverter#what-it-costs)), and a chain such as the buffer
-  has more capacitance of its own than a gate
-  ([buffer](buffer#what-it-costs)). And an alternative for a use gives a
-  fourth: the Miller OTA, the folded cascode's alternative for the same
-  stage, may take no more area or current than the folded cascode took
-  for it on gf180mcuD when its limits were set (3469 µm², its rows
-  engine's layout, and 557 µA), and on sky130A, where the folded cascode
-  has no sizes, the same, for want of its own.
-* **The current that the design is for**, as its README or parameter
-  file gives it, with 10 % more: the OTAs' 30 µA, at which their README
-  compares them, is held to 33 µA, and the preamplifier's 168 µA, the
-  folded-cascode OTA's 560 µA and the mirror bank's and current DAC's
-  45 µA likewise.
-* **Otherwise, what the block took when the limit was set**, the worst
-  over its spec's conditions before and after layout, with a quarter
-  more. No README gives a block the room it has in a floorplan, or the
-  converter a power budget: the converter's READMEs give its clock, its
-  resolution and its rate, but not what it may cost. A quarter more
-  bounds what a variant may add: within the quarter it passes as the
-  block does (twice the inverter's NMOS passed on gf180mcuD in the
-  layout that set the limit), beyond it it fails. It also lets a change of layout code that makes a cell a
-  little larger pass without a new limit: from the golden files (6fd9f52)
-  until !230 deleted the rows engine, no change of it moved a block's cell,
-  and the StrongARM's own changes moved its cell by 16 % (its new layout) and
-  18 % (its pins, !49), both smaller. The limit's comment says that the
-  limit is what the block took, so that a change that needs more raises
-  it, with its reason.
+- **A budget that its use gives.** The SAR ADC that the comparators, the
+  preamplifier, the capacitor array and the folded-cascode and Miller OTAs are
+  for gives two. The comparator stands on the capacitor array's top edge: the
+  array joins its inputs at its bottom edge, and the SAR logic its outputs at
+  the top ([strongarm](strongarm#pins)); on gf180mcuD the preamplifier stands
+  between them. So each is no wider than the array's column, 37.575 µm on
+  sky130A and 57.58 µm on gf180mcuD. And the array is the load of the
+  switched-capacitor stage in front of the converter, whose amplifiers' specs,
+  the folded cascode's and the Miller OTA's, drive 1 pF on sky130A and 2 pF on
+  gf180mcuD, the array and the wiring between them, so the array's capacitance,
+  with its top plate's to `vss`, is at most that load less 100 fF for the
+  wiring. Both are in
+  [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which the
+  blocks on both sides put into their requirements, and the array's spec holds
+  its side too: its cell is at least as wide as the column, so that a narrower
+  array fails rather than leaving the blocks above it room that it no longer
+  has. The inverter's and the buffer's loads give a third: a cycle of the input
+  may take twice the load's C V² from the supply, the load's and as much again
+  for the block's own capacitance, the current through both transistors at each
+  edge and the wiring. That is a budget, not a rule of fanout: after layout it
+  holds the inverter to a fanout of at least about 1.05 on sky130A and 1.2 on
+  gf180mcuD ([inverter](inverter#what-it-costs)), and a chain such as the buffer
+  has more capacitance of its own than a gate ([buffer](buffer#what-it-costs)).
+  And an alternative for a use gives a fourth: the Miller OTA, the folded
+  cascode's alternative for the same stage, may take no more area or current
+  than the folded cascode took for it on gf180mcuD when its limits were set
+  (3469 µm², its rows engine's layout, and 557 µA), and on sky130A, where the
+  folded cascode has no sizes, the same, for want of its own.
+- **The current that the design is for**, as its README or parameter file gives
+  it, with 10 % more: the OTAs' 30 µA, at which their README compares them, is
+  held to 33 µA, and the preamplifier's 168 µA, the folded-cascode OTA's 560 µA
+  and the mirror bank's and current DAC's 45 µA likewise.
+- **Otherwise, what the block took when the limit was set**, the worst over its
+  spec's conditions before and after layout, with a quarter more. No README
+  gives a block the room it has in a floorplan, or the converter a power budget:
+  the converter's READMEs give its clock, its resolution and its rate, but not
+  what it may cost. A quarter more bounds what a variant may add: within the
+  quarter it passes as the block does (twice the inverter's NMOS passed on
+  gf180mcuD in the layout that set the limit), beyond it it fails. It also lets
+  a change of layout code that makes a cell a little larger pass without a new
+  limit: from the golden files (6fd9f52) until !230 deleted the rows engine, no
+  change of it moved a block's cell, and the StrongARM's own changes moved its
+  cell by 16 % (its new layout) and 18 % (its pins, !49), both smaller. The
+  limit's comment says that the limit is what the block took, so that a change
+  that needs more raises it, with its reason.
 
-The limits are the blocks' requirements (`requirements/<pdk>.txtpb`,
-and `requirements/ota_fast/` and `requirements/ota_low_offset/` in the
-OTA's package), with these comments, and so are `inverter_x3`'s, in the
-buffer's package (`requirements/inverter_x3/`). So are the budgets that
-the SAR ADC gives several of the blocks around its capacitor array, such
-as the column width and the stage load (`SAR_ADC` in
+The limits are the blocks' requirements (`requirements/<pdk>.txtpb`, and
+`requirements/ota_fast/` and `requirements/ota_low_offset/` in the OTA's
+package), with these comments, and so are `inverter_x3`'s, in the buffer's
+package (`requirements/inverter_x3/`). So are the budgets that the SAR ADC gives
+several of the blocks around its capacitor array, such as the column width and
+the stage load (`SAR_ADC` in
 [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which their
 BUILD files put into their requirements; see "Requirements" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
 The areas that the limits bound are the cells' bounding boxes, as
-`Spec.layout_size` measures them, and the power is the worst over the
-spec's conditions, before or after layout, whichever is more (a dash where
-a block has no parameters for the PDK). Energies are a cycle's, or a
-decision's, from the supply, and for the comparators from the clocks'
-drivers too. The gates' and
-the comparators' energies and the RC filter's capacitance are bounded
-from below too, by what physics gives (the load's C V², the capacitor's
-plates), so that a measurement with the wrong sign, or a window that
-misses the load's charge, fails rather than passing its budget. The
-specs check the blocks against their limits. The measured areas, the
-bounding boxes in the committed layout goldens, aren't in this table:
-`bazel run //ic/blocks:area_table` prints them, and `bazel run
-//ic/blocks:tables -- --output=<dir>` writes them, with every block's
+`Spec.layout_size` measures them, and the power is the worst over the spec's
+conditions, before or after layout, whichever is more (a dash where a block has
+no parameters for the PDK). Energies are a cycle's, or a decision's, from the
+supply, and for the comparators from the clocks' drivers too. The gates' and the
+comparators' energies and the RC filter's capacitance are bounded from below
+too, by what physics gives (the load's C V², the capacitor's plates), so that a
+measurement with the wrong sign, or a window that misses the load's charge,
+fails rather than passing its budget. The specs check the blocks against their
+limits. The measured areas, the bounding boxes in the committed layout goldens,
+aren't in this table: `bazel run //ic/blocks:area_table` prints them, and
+`bazel run //ic/blocks:tables -- --output=<dir>` writes them, with every block's
 sign-off and
 [qualification tables](../ledare/docs/writing_a_block.md#qualification-tables),
 which hold its current spec results (see "Rendering the tables" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#rendering-the-tables)).
 Power figures, budgets and their reasons remain authored, and a test
-(`area_table_goldens_test`) holds this table's rows to the blocks whose
-areas render, in their order.
+(`area_table_goldens_test`) holds this table's rows to the blocks whose areas
+render, in their order.
 
 | Block | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
-|---|---|---|---|---|
+| -- | -- | -- | -- | -- |
 | inverter | 30.5 / 38.3 µm² | 46.6 / 181 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.05 (sky130A) and 1.2 (gf180mcuD) after layout, 2.6 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's first stage. |
 | current_mirror | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | Fixed area exploration ceilings; no use gives it a floorplan. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
 | rc_lowpass | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
@@ -148,64 +139,57 @@ areas render, in their order.
 | power_switch | 621.5 / 480.5 µm² | 5.62 µA / 28.0 nA while off; 3.03 / 4.45 pJ a cycle of its gate | 10.6 / 8.0 µA; 3.79 / 5.54 pJ | Off current: a hundredth of the domain's current, its blocks' budgets in `SAR_ADC` (provisional on sky130A). Gate energy and area: what it took when the limits were set (497 / 384 µm², before its tap rows beyond its rows' gates). |
 | buck_stage | 3182 / 6262 µm² | 88.2 / 130 pJ lost a period, at 5 mA | 110.2 / 163 pJ | Energy and area: what it took when the limits were set, with a quarter more; no use gives the converter a budget or a floorplan. |
 
-So most limits are what the blocks took, and two things would replace
-them with budgets:
+So most limits are what the blocks took, and two things would replace them with
+budgets:
 
-* **A floorplan of the converter**, the room that it gives each block:
-  only the comparators' and the preamplifier's widths come from where a
-  block stands, and only the array's capacitance from what its neighbour
-  needs.
-* **A power budget for the converter**, divided among its blocks: the
-  comparators' energy per decision, the preamplifier's, the
-  folded-cascode OTA's and the Miller OTA's currents, and the bank's, are
-  what the blocks
-  took or were sized for, not what the converter may spend on them.
+- **A floorplan of the converter**, the room that it gives each block: only the
+  comparators' and the preamplifier's widths come from where a block stands, and
+  only the array's capacitance from what its neighbour needs.
+- **A power budget for the converter**, divided among its blocks: the
+  comparators' energy per decision, the preamplifier's, the folded-cascode OTA's
+  and the Miller OTA's currents, and the bank's, are what the blocks took or
+  were sized for, not what the converter may spend on them.
 
-The divider, the RC filter and the current mirror have no use at all;
-their limits bound what a search may add, and nothing more.
+The divider, the RC filter and the current mirror have no use at all; their
+limits bound what a search may add, and nothing more.
 
 ## Gradients
 
-Common centroids, interdigitation and cross-coupled quads are drawn to
-cancel gradients across the die, of threshold voltage and of current
-factor, which Monte Carlo mismatch doesn't model. So the blocks whose
-pairs or arrays are drawn so, or plain by choice, that
+Common centroids, interdigitation and cross-coupled quads are drawn to cancel
+gradients across the die, of threshold voltage and of current factor, which
+Monte Carlo mismatch doesn't model. So the blocks whose pairs or arrays are
+drawn so, or plain by choice, that
 [proposals/done/gradient.md](../ledare/docs/proposals/done/gradient.md)'s step 5
-lists have a gradient test, `test_gradient` (see "Gradients across the
-die" in
+lists have a gradient test, `test_gradient` (see "Gradients across the die" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#gradients-across-the-die)):
-the offset, or the mirror bank's ratios, per unit of a linear gradient
-of each, each polarity's own, worst over the direction, at the nominal
-condition, before and after layout. The Miller OTA, which came after
-the step, has none yet; nor has the current mirror, whose `M2 M1 M2`
-puts both transistors' centroids in the middle of its row, but which
-the step didn't list: it has no use, so its limits bound only what a
-search may add (see "Area and power"), and a gradient test, as cheap as
-the mirror bank's, waits for a use that gives its ratio a budget.
-Neither PDK publishes a gradient, and the size is an assumption about
-the process, not about a block, so [process.py](process.py) states it
-once, per PDK, and every spec reads it there: 10 mV/mm of threshold and
-1 %/mm of current factor on both. Each spec lets the change that each
-gradient causes be a tenth of its budget for the random change at 3 sigma.
-That change adds to the random one, which the spec's Monte Carlo test
-still bounds by the whole budget, so that at worst, both gradients in
-their worst directions add a fifth to it.
+the offset, or the mirror bank's ratios, per unit of a linear gradient of each,
+each polarity's own, worst over the direction, at the nominal condition, before
+and after layout. The Miller OTA, which came after the step, has none yet; nor
+has the current mirror, whose `M2 M1 M2` puts both transistors' centroids in the
+middle of its row, but which the step didn't list: it has no use, so its limits
+bound only what a search may add (see "Area and power"), and a gradient test, as
+cheap as the mirror bank's, waits for a use that gives its ratio a budget.
+Neither PDK publishes a gradient, and the size is an assumption about the
+process, not about a block, so [process.py](process.py) states it once, per PDK,
+and every spec reads it there: 10 mV/mm of threshold and 1 %/mm of current
+factor on both. Each spec lets the change that each gradient causes be a tenth
+of its budget for the random change at 3 sigma. That change adds to the random
+one, which the spec's Monte Carlo test still bounds by the whole budget, so that
+at worst, both gradients in their worst directions add a fifth to it.
 
-The limits, and the figures after layout of the picture that the
-parameter files draw and of the other one (the plain picture where the
-block draws common centroids, the quad where it draws a plain pair),
-sky130A / gf180mcuD; a µm is a µV of offset per mV/mm, and the mirror
-bank's figures are in ppm of a ratio's weight, and the current DAC's
-in µLSB of its signed DNL/INL entries. Each block's README has
-the figures before layout, each polarity's part and what each picture
-costs. The double tail's quad column is the rows engine's layout's, since
-removed, the preamplifier's plain pair a scratch layout of the rows
-engine's, which drew the block until a picture replaced it, and the
-current DAC's grouped sources its rows engine's layout's alternative,
-removed with it.
+The limits, and the figures after layout of the picture that the parameter files
+draw and of the other one (the plain picture where the block draws common
+centroids, the quad where it draws a plain pair), sky130A / gf180mcuD; a µm is a
+µV of offset per mV/mm, and the mirror bank's figures are in ppm of a ratio's
+weight, and the current DAC's in µLSB of its signed DNL/INL entries. Each
+block's README has the figures before layout, each polarity's part and what each
+picture costs. The double tail's quad column is the rows engine's layout's,
+since removed, the preamplifier's plain pair a scratch layout of the rows
+engine's, which drew the block until a picture replaced it, and the current
+DAC's grouped sources its rows engine's layout's alternative, removed with it.
 
 | Block | Picture drawn | Budget, 3 sigma | Limits: threshold; current factor | Drawn | The other picture | The plain picture fails above |
-|---|---|---|---|---|---|---|
+| -- | -- | -- | -- | -- | -- | -- |
 | ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.060 / 0.026 µm; 0.039 / 0.117 µV per %/mm | Plain, in the quads' places, before layout: 69.6 / 11.7 µm; 41.3 / 14.2 µV per %/mm | 2.5 / 27 mV/mm |
 | preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.397 µm; - / 1.18 µV per %/mm | Plain pair, in the rows engine's layout: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.72 / 6.55 µm; 2.68 / 14.3 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 636 / 458 mV/mm |
@@ -214,24 +198,21 @@ removed with it.
 | mirror_bank | A common-centroid array | 3.5 % of a ratio | 350 ppm per mV/mm; 3500 ppm per %/mm | 0.038 / 0.011 ppm per mV/mm; 0.093 / 0.039 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 22.6 / 31.8 mV/mm |
 | current_dac | A common-centroid source array | 0.25 LSB | 2500 µLSB per mV/mm; 25 000 µLSB per %/mm | 0.093 / 0.0069 µLSB per mV/mm; 0.10 / 0.020 µLSB per %/mm | Grouped sources, in the rows engine's layout: 281 / 223 µLSB per mV/mm; 302 / 345 µLSB per %/mm | 88.9 / 112 mV/mm |
 
-So at the gradients assumed, only the low-offset OTA's spec needs its
-common centroids, on sky130A: its budget, half an LSB of the ADC's
-reference, 1.76 mV there, is the smallest, and its plain pair's
-centroids are the furthest apart, 42.2 µm, against 3.7 to 7 µm of the
-preamplifier's and the comparators'. Every other plain picture passes:
-the comparators' and the preamplifier's by 37 to 75 times, the current
-DAC's grouped sources by 8.9 to 11.2 times, and the folded cascode's and
-the mirror bank's by 1.9 to 3.3 times, the only ones whose
-plain picture's offset at 10 mV/mm (0.51 mV, and 0.15 % of a ratio) is
-near a tenth of their random change. The blocks that draw common
-centroids keep them, as their groups are precise, which the matching
-test holds them to; the comparators keep their plain pairs, as their
-quads would cost decision time, energy and 1.4 to 2.5 times the area,
-and the double tail's kickback, for microvolts (see "Plain pair or quad"
-in their READMEs, and decisions/blocks.md). A gradient test costs sixteen
-simulations of its measurement, the comparators' two transients each:
-with four at once, under 10 s on gf180mcuD before and after layout, and
-22 to 31 s on sky130A for the mirror bank, where the models take
-seconds to load (the low-offset OTA's extracted netlist, of 13,266
-resistors, about 150 s); the comparators', with three at once, 80 to
-95 s.
+So at the gradients assumed, only the low-offset OTA's spec needs its common
+centroids, on sky130A: its budget, half an LSB of the ADC's reference, 1.76 mV
+there, is the smallest, and its plain pair's centroids are the furthest apart,
+42.2 µm, against 3.7 to 7 µm of the preamplifier's and the comparators'. Every
+other plain picture passes: the comparators' and the preamplifier's by 37 to 75
+times, the current DAC's grouped sources by 8.9 to 11.2 times, and the folded
+cascode's and the mirror bank's by 1.9 to 3.3 times, the only ones whose plain
+picture's offset at 10 mV/mm (0.51 mV, and 0.15 % of a ratio) is near a tenth of
+their random change. The blocks that draw common centroids keep them, as their
+groups are precise, which the matching test holds them to; the comparators keep
+their plain pairs, as their quads would cost decision time, energy and 1.4 to
+2.5 times the area, and the double tail's kickback, for microvolts (see "Plain
+pair or quad" in their READMEs, and decisions/blocks.md). A gradient test costs
+sixteen simulations of its measurement, the comparators' two transients each:
+with four at once, under 10 s on gf180mcuD before and after layout, and 22 to 31
+s on sky130A for the mirror bank, where the models take seconds to load (the
+low-offset OTA's extracted netlist, of 13,266 resistors, about 150 s); the
+comparators', with three at once, 80 to 95 s.

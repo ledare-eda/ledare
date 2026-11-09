@@ -1,1606 +1,1460 @@
 # Ledare design decisions: specs
 
-Whether a block has a spec, which of its simulations a target leaves out,
-that it derives from `Spec` directly, where a spec's conditions and limits
-live (a use's requirements), what a spec bounds (area, power, delay,
-offsets under gradients across the die), how it and a test check a
-statistic of Monte Carlo samples, the hooks that checks read (its DC
-states and activities), and sweeps. How measurements run is in
+Whether a block has a spec, which of its simulations a target leaves out, that
+it derives from `Spec` directly, where a spec's conditions and limits live (a
+use's requirements), what a spec bounds (area, power, delay, offsets under
+gradients across the die), how it and a test check a statistic of Monte Carlo
+samples, the hooks that checks read (its DC states and activities), and sweeps.
+How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
-Entries refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply
-across Ledare. See "Recording decisions" in AGENTS.md before adding one.
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
+refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply across
+Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## A block without a spec
 
-**A block may lack a spec; then nothing may use it, as nothing can judge
-it.** A block's spec is optional (`ledare_block`'s `spec`), so that a
-block can be written, drawn and checked before it has one. A block without
-one has the checks that need no spec: its children, layout, DRC, LVS,
-extraction, symmetry, matching and golden tests, and its purity test; it
-has no spec checks, before or after layout, no requirements and no sweep.
-Nothing may use it: its `name` fails to build, saying that it has no spec,
-as for an unfinished block, and so does its `name_<pdk>_gds`; its
-`name_library` is visible only to its package, scratch code and
-ic/framework_tests, and a variant or a parent that names that fails to
-build too. `dac_comparator` is one, without a spec yet of what the DAC and
-the comparator do together, which a comment in its BUILD file says. A
-block with a spec is finished unless what it lists marks it unfinished
-(verification.md, "A block that lists what a foundry or its use rejects is
-unfinished, ..."). The cost is that a demo block without a spec passes
-`bazel test //...`. *Rejected:* an empty spec class for such a block (a
-spec that claims nothing, and that a runner would have to accept for every
-block); `work_in_progress = "<why>"`, as it was (a status where the fact
-decides, and its case with a spec, which no block used, is what a listed
-shortfall of `postlayout` covers); `has_spec = False` (the same fact twice
-in one call); a required `spec` argument, written `spec = None` where
-there is none (the restriction already surfaces an accidental omission, at
-the first use).
+**A block may lack a spec; then nothing may use it, as nothing can judge it.** A
+block's spec is optional (`ledare_block`'s `spec`), so that a block can be
+written, drawn and checked before it has one. A block without one has the checks
+that need no spec: its children, layout, DRC, LVS, extraction, symmetry,
+matching and golden tests, and its purity test; it has no spec checks, before or
+after layout, no requirements and no sweep. Nothing may use it: its `name` fails
+to build, saying that it has no spec, as for an unfinished block, and so does
+its `name_<pdk>_gds`; its `name_library` is visible only to its package, scratch
+code and ic/framework_tests, and a variant or a parent that names that fails to
+build too. `dac_comparator` is one, without a spec yet of what the DAC and the
+comparator do together, which a comment in its BUILD file says. A block with a
+spec is finished unless what it lists marks it unfinished (verification.md, "A
+block that lists what a foundry or its use rejects is unfinished, ..."). The
+cost is that a demo block without a spec passes `bazel test //...`. *Rejected:*
+an empty spec class for such a block (a spec that claims nothing, and that a
+runner would have to accept for every block); `work_in_progress = "<why>"`, as
+it was (a status where the fact decides, and its case with a spec, which no
+block used, is what a listed shortfall of `postlayout` covers);
+`has_spec = False` (the same fact twice in one call); a required `spec`
+argument, written `spec = None` where there is none (the restriction already
+surfaces an accidental omission, at the first use).
 
 ## Simulations that a target leaves out
 
 **A target may leave its spec's tests of Monte Carlo samples and under the
-gradients unsimulated, each kind with why, which its spec checks then
-neither plan nor run, and its tables rate Unchecked; it is then
-unfinished.** `unsimulated = {"monte_carlo": "why", "gradients": "why"}`,
-on `ledare_block` and `ledare_variant`, the target's own, the same on
-every process, names the kinds that the runner leaves out: every test
-whose benches declare a `MonteCarlo` population or the `Gradients` cases,
-before layout and after it. The BUILD file fails to load on a key that
-isn't one of the two (`UNSIMULATED` in ic/ledare/listing.bzl), a blank
-reason, a reason with a line break, and a target without a spec; the
-checks' planning fails, naming the kind, where the spec has no test of it,
-or where leaving it out leaves no test, so a kind can't outlive its tests
-(a reason can go stale, as one that a change of the target's sizes makes
-false). The kinds reach the actions, which they change: `LedareBlockInfo`
-carries the dict, and `block_arguments` (ic/ledare/spec/simulation.bzl)
-gives the planning and the reports `--unsimulated=<kind>`, the key alone,
-only where the target names one, so no other target's command line
-changes. The reasons reach the sign-off and qualification tables alone, as
-`unchecked`'s reach its tests, so an edit of one reruns no action. The
-sign-off table's Spec line is Unchecked, as the target leaves part of its
-spec unchecked and could change that ("A line of the sign-off table is
-rated OK, Not OK, Unchecked or Unsupported, ...", verification.md), but
-Not OK where the target lists a shortfall after layout too, and says which
-tests aren't simulated, why, and that this marks the target unfinished;
-the qualification table says so below its rows, as the tests left out
-have none. The reports don't name the tests left out: a field of
-`SpecReport` would change spec_report.proto, which every spec check's
-program imports, and so rerun every planning and report action; the tables
-name the kinds. Such a target is unfinished, as a block without a spec is
-("A block may lack a spec; then nothing may use it, as nothing can judge
-it"): nothing has judged the statistics that its use requires, and a
-parent sees nothing of that, in its own sign-off table, its children test
-or its BUILD file, so a parent would rely on statistics that nobody
-simulated, which a parent's own Monte Carlo covers only where its spec
-has such tests. So its `name` and its `name_<pdk>_gds` fail to build,
-saying so, and it is `name_library`, which its package, scratch code and
-ic/framework_tests can use (verification.md, "A block that lists what a
-foundry or its use rejects is unfinished, ..."). The StrongARM's four
-tracks and the double tail's authored construction leave both out
-(blocks.md, "A block is its schematic, bench and spec, ..."): their Monte
-Carlo and gradients' tests take about a third of the solver actions of
-each of their blocks' spec checks, as their BUILD files count. A sweep
-chooses its tests itself (`tests` in its file), as before. *Rejected:*
-- such a target usable by other blocks (its nominal requirements are
-  checked before and after layout, and a parent's own Monte Carlo and
-  gradients simulate the child's devices, but only where the parent's spec
-  has such tests, and its use's limits on its statistics would stand in
-  its requirements unchecked, with nothing in the parent's files to say
-  so; the user, 2026-10-31: "This could mark the block as incomplete as
-  some of the other attributes do");
-- keys of `unchecked` (`"monte_carlo": "why"`): `unchecked` says that a
-  check has nothing to read, a fact of the use that its test requires and
-  refuses, and reaches tests alone ("A check's accepted shortfalls are
-  entries of `known_violations`, and its opt-out a key of `unchecked`;
-  ...", verification.md), where this is a choice, which changes what the
-  actions run;
-- running the tests and ignoring their results (the simulations would cost
-  what the opt-out saves);
-- the reasons in the actions' arguments (an edit of one would rerun the
-  target's planning and reports for nothing that they compute);
+gradients unsimulated, each kind with why, which its spec checks then neither
+plan nor run, and its tables rate Unchecked; it is then unfinished.**
+`unsimulated = {"monte_carlo": "why", "gradients": "why"}`, on `ledare_block`
+and `ledare_variant`, the target's own, the same on every process, names the
+kinds that the runner leaves out: every test whose benches declare a
+`MonteCarlo` population or the `Gradients` cases, before layout and after it.
+The BUILD file fails to load on a key that isn't one of the two (`UNSIMULATED`
+in ic/ledare/listing.bzl), a blank reason, a reason with a line break, and a
+target without a spec; the checks' planning fails, naming the kind, where the
+spec has no test of it, or where leaving it out leaves no test, so a kind can't
+outlive its tests (a reason can go stale, as one that a change of the target's
+sizes makes false). The kinds reach the actions, which they change:
+`LedareBlockInfo` carries the dict, and `block_arguments`
+(ic/ledare/spec/simulation.bzl) gives the planning and the reports
+`--unsimulated=<kind>`, the key alone, only where the target names one, so no
+other target's command line changes. The reasons reach the sign-off and
+qualification tables alone, as `unchecked`'s reach its tests, so an edit of one
+reruns no action. The sign-off table's Spec line is Unchecked, as the target
+leaves part of its spec unchecked and could change that ("A line of the sign-off
+table is rated OK, Not OK, Unchecked or Unsupported, ...", verification.md), but
+Not OK where the target lists a shortfall after layout too, and says which tests
+aren't simulated, why, and that this marks the target unfinished; the
+qualification table says so below its rows, as the tests left out have none. The
+reports don't name the tests left out: a field of `SpecReport` would change
+spec_report.proto, which every spec check's program imports, and so rerun every
+planning and report action; the tables name the kinds. Such a target is
+unfinished, as a block without a spec is ("A block may lack a spec; then nothing
+may use it, as nothing can judge it"): nothing has judged the statistics that
+its use requires, and a parent sees nothing of that, in its own sign-off table,
+its children test or its BUILD file, so a parent would rely on statistics that
+nobody simulated, which a parent's own Monte Carlo covers only where its spec
+has such tests. So its `name` and its `name_<pdk>_gds` fail to build, saying so,
+and it is `name_library`, which its package, scratch code and ic/framework_tests
+can use (verification.md, "A block that lists what a foundry or its use rejects
+is unfinished, ..."). The StrongARM's four tracks and the double tail's authored
+construction leave both out (blocks.md, "A block is its schematic, bench and
+spec, ..."): their Monte Carlo and gradients' tests take about a third of the
+solver actions of each of their blocks' spec checks, as their BUILD files count.
+A sweep chooses its tests itself (`tests` in its file), as before. *Rejected:*
+
+- such a target usable by other blocks (its nominal requirements are checked
+  before and after layout, and a parent's own Monte Carlo and gradients simulate
+  the child's devices, but only where the parent's spec has such tests, and its
+  use's limits on its statistics would stand in its requirements unchecked, with
+  nothing in the parent's files to say so; the user, 2026-10-31: "This could
+  mark the block as incomplete as some of the other attributes do");
+- keys of `unchecked` (`"monte_carlo": "why"`): `unchecked` says that a check
+  has nothing to read, a fact of the use that its test requires and refuses, and
+  reaches tests alone ("A check's accepted shortfalls are entries of
+  `known_violations`, and its opt-out a key of `unchecked`; ...",
+  verification.md), where this is a choice, which changes what the actions run;
+- running the tests and ignoring their results (the simulations would cost what
+  the opt-out saves);
+- the reasons in the actions' arguments (an edit of one would rerun the target's
+  planning and reports for nothing that they compute);
 - a field of the report that names the tests left out (above);
-- naming the tests to leave out, rather than the kinds (a renamed test
-  would leave its opt-out stale, and the kinds are what costs).
+- naming the tests to leave out, rather than the kinds (a renamed test would
+  leave its opt-out stale, and the kinds are what costs).
 
 ## Expectations
 
 **Specs record expectations at declared conditions.** A check uses
-Arrange-Act-Assert code; expectations record values, limits and margins
-without aborting at the first failure. Its `SpecReport` supports
-qualification, sweeps and optimization.
-*Rejected:* plain assertions (pass/fail alone loses margins); specs as
-lists of data-only checks (too weak for conditions, statistics and
+Arrange-Act-Assert code; expectations record values, limits and margins without
+aborting at the first failure. Its `SpecReport` supports qualification, sweeps
+and optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
+specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
-**A test names the passive corners at which it measures, as it names its
-MOSFET corners; one that names none measures with typical resistors and
-capacitors.** The resistors' and capacitors' corners are a dimension of
-conditions (pdks_and_tools.md, "Corners vary MOSFETs only; ..."), which a
-test takes as it takes any other, `passive_corners("hh", "ll")` or all
-five, `passive_corners()`, multiplied with the rest of its conditions, so
-that each test chooses where its measurement can vary, as it chooses its
-corners, temperatures and supplies; a test that names none measures at
-"tt", as one that names no corner measures at the typical one. `pvt`
-names none. The electromigration test takes every combination
-(verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ..."). A condition's description and its report
-say its passive corner where it isn't the typical one. When the
-dimension came (proposals/done/electromigration.md, step 8), no spec named
-it, so that no spec's results moved: the Miller OTA's checks at SKY130's
-passive corners stay a tool of its own (`sky130_passive_sweep`), which
-puts a passive corner in place of the typical one.
-*Rejected:* every test at every passive corner, or `pvt` with them (five
-times every spec's simulations, most for blocks whose figures no resistor
-or capacitor moves, and a test's conditions chosen for it); a default
-chosen by the framework per block (a parameter this important decided
-quietly); the passive corners tied to the MOSFET corners (pdks_and_tools.md).
+**A test names the passive corners at which it measures, as it names its MOSFET
+corners; one that names none measures with typical resistors and capacitors.**
+The resistors' and capacitors' corners are a dimension of conditions
+(pdks_and_tools.md, "Corners vary MOSFETs only; ..."), which a test takes as it
+takes any other, `passive_corners("hh", "ll")` or all five, `passive_corners()`,
+multiplied with the rest of its conditions, so that each test chooses where its
+measurement can vary, as it chooses its corners, temperatures and supplies; a
+test that names none measures at "tt", as one that names no corner measures at
+the typical one. `pvt` names none. The electromigration test takes every
+combination (verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."). A condition's description and its report say its
+passive corner where it isn't the typical one. When the dimension came
+(proposals/done/electromigration.md, step 8), no spec named it, so that no
+spec's results moved: the Miller OTA's checks at SKY130's passive corners stay a
+tool of its own (`sky130_passive_sweep`), which puts a passive corner in place
+of the typical one. *Rejected:* every test at every passive corner, or `pvt`
+with them (five times every spec's simulations, most for blocks whose figures no
+resistor or capacitor moves, and a test's conditions chosen for it); a default
+chosen by the framework per block (a parameter this important decided quietly);
+the passive corners tied to the MOSFET corners (pdks_and_tools.md).
 
-**A supply that a test states is capped at the highest that the PDK's
-voltage figures allow, which the report states.** A test's supplies,
-`supplies(…)` and `pvt`'s 0.9 to 1.1, are scales of the nominal supply of
-a condition's class of devices, `core`. One above the least of that
-class's figures that a supply bounds, of either polarity, which the
-descriptor gives (`SUPPLY_BOUNDED`), the figure to which the voltage
-check holds a use's highest supply (verification.md, "A block's devices
-are held to the PDK's voltage figures at its use's supplies, ..."), is
-simulated at that figure, on any PDK
-(`Conditions.resolve` and `supply_cap` in ic/ledare/spec/conditions.py;
-decided by the user: proposals/done/signoff.md, decision 3):
-- on sky130A at 1.95 V, 1.083 of 1.8 V, beyond which SKY130's models of
-  its core devices aren't valid;
-- on gf180mcuD at 3.63 V, the gate's figure for its life, which 1.1 of
-  3.3 V meets exactly, so that `pvt` keeps its 1.1.
+**A supply that a test states is capped at the highest that the PDK's voltage
+figures allow, which the report states.** A test's supplies, `supplies(…)` and
+`pvt`'s 0.9 to 1.1, are scales of the nominal supply of a condition's class of
+devices, `core`. One above the least of that class's figures that a supply
+bounds, of either polarity, which the descriptor gives (`SUPPLY_BOUNDED`), the
+figure to which the voltage check holds a use's highest supply (verification.md,
+"A block's devices are held to the PDK's voltage figures at its use's supplies,
+..."), is simulated at that figure, on any PDK (`Conditions.resolve` and
+`supply_cap` in ic/ledare/spec/conditions.py; decided by the user:
+proposals/done/signoff.md, decision 3):
 
-A stated supply is compared with the figure in volts, the figure's unit.
-Two stated supplies that the cap brings to one, both above it or one at
-it, are one condition. Each spec check's report states the cap, with the
-figures' kind and source, and each test whose stated supplies it lowers
-(`SpecReport.supply_cap`), and where it lowers any, the spec test's
-summary, the qualification table and a sweep's table say so in a sentence.
-A use's supplies (`ledare.Lifetime`, "A use states where its chip runs for
-its lifetime, ...") are never capped: the electromigration and voltage
-checks simulate them as stated, as the voltage check holds them to the
-figures, where a use states at most the figure or lists its shortfall.
-They are a dimension of their own, `use_supplies(…)`, which `resolve`
-never caps, where a test's are `supplies(…)`.
-*Rejected:* leaving sky130A's voltages unchecked (SkyWater gives no limit
-for a device's life, but a result outside its models' ranges means
-nothing); capping `pvt` alone (the specs that state their own supplies
-would simulate their core devices at 1.98 V); refusing a stated scale
-beyond the figure (each spec would state another PDK's tolerance, or its
-own cap); a cap of the framework's, a constant in conditions.py or 1.083
-in `pvt` (a figure that the PDK publishes, decided quietly, and wrong on
-the next PDK); the figure read by pdk.py's `DeviceClass` (DRC's, LVS's
-and extraction's programs load pdk.py and no spec, so every layout's
-checks would rerun for code that they don't run); the use's supplies
-capped too (the voltage check would never see a supply beyond the
-figure, which a use could then neither fail on nor list); a use's
-supplies kept uncapped by a keyword of `resolve` at the call that
-resolves them (a caller that left it out would cap them without a
-word); the cap in each measurement's condition (repeated in every one,
-where the report's cap and its tests say which conditions it moved:
-those at its supply).
+- on sky130A at 1.95 V, 1.083 of 1.8 V, beyond which SKY130's models of its core
+  devices aren't valid;
+- on gf180mcuD at 3.63 V, the gate's figure for its life, which 1.1 of 3.3 V
+  meets exactly, so that `pvt` keeps its 1.1.
 
-**A spec check's report names the mismatches of Ledare's choosing that its
-Monte Carlo tests rest on, and those that the block declines or gives its
-own figure for, each with its tests, in the words of how far to trust it;
-and the spec test, the qualification table, which marks each such test's
-rows, a sweep's table and record, and the sign-off table's spec line say
-so (decided by the user, 2026-10-31: every result that rests on an
-estimate names it, and how far to trust it, and what the block declines or
-overrides, proposals/done/estimates.md, "Summary"; a qualification table's
-mark, its decision 3).** A statistic of Monte Carlo samples rests on what
-their netlists deal, and no report said what that was, though some of it
-is Ledare's: an estimate of a mismatch that the PDK's models don't draw
-(pdks_and_tools.md, "Estimates"), as of gf180mcuD's `poly_high`, and a
-mismatch that Ledare reads from the PDK's documented matching, as the MIM
-capacitor's there (netlists_and_simulation.md, "A cell whose models draw
-no mismatch gets one from the PDK's documented matching, or, ..."). The
-netlist's dealer keeps which it dealt units of, and the planning records
-them of each session (`PreparedSession.estimates` and `added`), so that
-each shard's report reads them from the whole plan, alike, as the cap's
-(`record_chosen` in ic/ledare/spec/runner.py). `SpecReport.chosen` gives
-each, an estimate with its phrase, its firmness and its basis's kind in
-the results' words, its source and what the PDK publishes of it, and each
-with its class, its cell, its coefficient and the tests whose samples
-dealt a unit of it. The spec test's summary, the qualification table and a
-sweep's table say each in a sentence (`describe_chosen` in
-ic/ledare/spec/reading.py): "On gf180mcuD, the Monte Carlo tests' samples
-vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 % µm
-(another PDK's figure: SKY130's res_high_po and res_xhigh_po), as <what
-the PDK publishes of it>: offset." The qualification table marks each row
-of such a test, "offset†", the sentence its note after the table; the
-sign-off table's spec line says it after its rating, "Spec: OK, with
-Ledare's estimated resistor mismatch", and in its result; and a sweep's
-record carries each variant's reports. A result that rests on one is held
-as any other (proposals/done/estimates.md, decision 4). An estimate that
-the block declines, or gives its own figure for (blocks.md, "A block
-declines one of Ledare's estimates ..."), is in `chosen` too, `declined`
-or with its figure, `own_percent_um`, and the tests whose samples left its
-cell's units at their nominal values, or dealt them by the block's figure,
-which the netlist's dealer keeps, so that a row that would rest on it but
-for the decline is marked too; one that nothing rests on is there with no
-test, so that the spec test refuses it (`reading.estimate_problems`), as
-it refuses an override that is the estimate's own figure, which the BUILD
-file can't refuse when it loads, as `ESTIMATES` holds no figures. The
-sentences say so, "... leave `poly_high` at nominal, declining Ledare's
-estimated resistor mismatch, ...: offset. Its BUILD.bazel declines it:
-<why>.", "... vary `poly_high` by the block's own resistor mismatch, 2.5 %
-µm, in place of Ledare's estimate, ...", with the reason from the
-BUILD.bazel, which the spec test and the tables get as lines of their
-arguments and the reports don't carry; of a sweep's file's decline or
+A stated supply is compared with the figure in volts, the figure's unit. Two
+stated supplies that the cap brings to one, both above it or one at it, are one
+condition. Each spec check's report states the cap, with the figures' kind and
+source, and each test whose stated supplies it lowers (`SpecReport.supply_cap`),
+and where it lowers any, the spec test's summary, the qualification table and a
+sweep's table say so in a sentence. A use's supplies (`ledare.Lifetime`, "A use
+states where its chip runs for its lifetime, ...") are never capped: the
+electromigration and voltage checks simulate them as stated, as the voltage
+check holds them to the figures, where a use states at most the figure or lists
+its shortfall. They are a dimension of their own, `use_supplies(…)`, which
+`resolve` never caps, where a test's are `supplies(…)`. *Rejected:* leaving
+sky130A's voltages unchecked (SkyWater gives no limit for a device's life, but a
+result outside its models' ranges means nothing); capping `pvt` alone (the specs
+that state their own supplies would simulate their core devices at 1.98 V);
+refusing a stated scale beyond the figure (each spec would state another PDK's
+tolerance, or its own cap); a cap of the framework's, a constant in
+conditions.py or 1.083 in `pvt` (a figure that the PDK publishes, decided
+quietly, and wrong on the next PDK); the figure read by pdk.py's `DeviceClass`
+(DRC's, LVS's and extraction's programs load pdk.py and no spec, so every
+layout's checks would rerun for code that they don't run); the use's supplies
+capped too (the voltage check would never see a supply beyond the figure, which
+a use could then neither fail on nor list); a use's supplies kept uncapped by a
+keyword of `resolve` at the call that resolves them (a caller that left it out
+would cap them without a word); the cap in each measurement's condition
+(repeated in every one, where the report's cap and its tests say which
+conditions it moved: those at its supply).
+
+**A spec check's report names the mismatches of Ledare's choosing that its Monte
+Carlo tests rest on, and those that the block declines or gives its own figure
+for, each with its tests, in the words of how far to trust it; and the spec
+test, the qualification table, which marks each such test's rows, a sweep's
+table and record, and the sign-off table's spec line say so (decided by the
+user, 2026-10-31: every result that rests on an estimate names it, and how far
+to trust it, and what the block declines or overrides,
+proposals/done/estimates.md, "Summary"; a qualification table's mark, its
+decision 3).** A statistic of Monte Carlo samples rests on what their netlists
+deal, and no report said what that was, though some of it is Ledare's: an
+estimate of a mismatch that the PDK's models don't draw (pdks_and_tools.md,
+"Estimates"), as of gf180mcuD's `poly_high`, and a mismatch that Ledare reads
+from the PDK's documented matching, as the MIM capacitor's there
+(netlists_and_simulation.md, "A cell whose models draw no mismatch gets one from
+the PDK's documented matching, or, ..."). The netlist's dealer keeps which it
+dealt units of, and the planning records them of each session
+(`PreparedSession.estimates` and `added`), so that each shard's report reads
+them from the whole plan, alike, as the cap's (`record_chosen` in
+ic/ledare/spec/runner.py). `SpecReport.chosen` gives each, an estimate with its
+phrase, its firmness and its basis's kind in the results' words, its source and
+what the PDK publishes of it, and each with its class, its cell, its coefficient
+and the tests whose samples dealt a unit of it. The spec test's summary, the
+qualification table and a sweep's table say each in a sentence
+(`describe_chosen` in ic/ledare/spec/reading.py): "On gf180mcuD, the Monte Carlo
+tests' samples vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 %
+µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as <what
+the PDK publishes of it>: offset." The qualification table marks each row of
+such a test, "offset†", the sentence its note after the table; the sign-off
+table's spec line says it after its rating, "Spec: OK, with Ledare's estimated
+resistor mismatch", and in its result; and a sweep's record carries each
+variant's reports. A result that rests on one is held as any other
+(proposals/done/estimates.md, decision 4). An estimate that the block declines,
+or gives its own figure for (blocks.md, "A block declines one of Ledare's
+estimates ..."), is in `chosen` too, `declined` or with its figure,
+`own_percent_um`, and the tests whose samples left its cell's units at their
+nominal values, or dealt them by the block's figure, which the netlist's dealer
+keeps, so that a row that would rest on it but for the decline is marked too;
+one that nothing rests on is there with no test, so that the spec test refuses
+it (`reading.estimate_problems`), as it refuses an override that is the
+estimate's own figure, which the BUILD file can't refuse when it loads, as
+`ESTIMATES` holds no figures. The sentences say so, "... leave `poly_high` at
+nominal, declining Ledare's estimated resistor mismatch, ...: offset. Its
+BUILD.bazel declines it: <why>.", "... vary `poly_high` by the block's own
+resistor mismatch, 2.5 % µm, in place of Ledare's estimate, ...", with the
+reason from the BUILD.bazel, which the spec test and the tables get as lines of
+their arguments and the reports don't carry; of a sweep's file's decline or
 override, which has none, "The sweep's file declines it.". An extracted
 netlist's report records each of Ledare's estimates of a finger's stress
 likewise (`SpecReport.stressed`, `record_stressed`), with how many of its
-fingers it shifts, or would, and what the block declines or scales of it,
-its scale in place of `own_percent_um`, so that the spec test refuses a
-decline or a scale that no finger rests on and a scale of 1, the
-estimate's own, and the spec test, a sweep's table and the sign-off
-table's spec line say each with its reason (`describe_stressed`); a
-schematic's records none, as its fingers have no SA and SB. *Rejected*
-(decision 3): a sentence after the table alone (a reader of one row
-wouldn't see it); a column of each figure without the estimate (twice the
-Monte Carlo work, and the table a comparison); the estimate's name in the
-row's test (it changes what a row names, which `known_violations`' items
-copy); which tests rest on one found from the circuit when the report is
-written (a bench's own devices, and which samples deal a unit, only the
-netlists know); estimates.proto's enums in the report (every spec check's
-program imports spec_report.proto, so that an edit of estimates.proto
-would rerun every planning action; the report holds the words that its
-readers print).
+fingers it shifts, or would, and what the block declines or scales of it, its
+scale in place of `own_percent_um`, so that the spec test refuses a decline or a
+scale that no finger rests on and a scale of 1, the estimate's own, and the spec
+test, a sweep's table and the sign-off table's spec line say each with its
+reason (`describe_stressed`); a schematic's records none, as its fingers have no
+SA and SB. *Rejected* (decision 3): a sentence after the table alone (a reader
+of one row wouldn't see it); a column of each figure without the estimate (twice
+the Monte Carlo work, and the table a comparison); the estimate's name in the
+row's test (it changes what a row names, which `known_violations`' items copy);
+which tests rest on one found from the circuit when the report is written (a
+bench's own devices, and which samples deal a unit, only the netlists know);
+estimates.proto's enums in the report (every spec check's program imports
+spec_report.proto, so that an edit of estimates.proto would rerun every planning
+action; the report holds the words that its readers print).
 
 ## A spec's class
 
 **A spec derives from `Spec` directly, never from another spec.**
-`Spec.__init_subclass__` refuses a base that is a spec, saying to state
-another limit in the block's requirements (a variant's, or a sweep's
-requirements file) or to write a spec of its own; a helper base that
-isn't a spec is allowed, and declares no hook. A derived spec's
-overrides hide what its block's spec checks, and the hooks would need
-rules for what a subclass inherits.
-*Rejected:* derived specs with inherited hooks (rules for an inherited
-refusal, a state and a refusal across a base and its subclass, and an
-override of a declared state without its decorator); a derived spec that
-adds a check or loosens a limit (the check belongs in the block's spec,
-where every use gets it, and the limit in the requirements, as data).
+`Spec.__init_subclass__` refuses a base that is a spec, saying to state another
+limit in the block's requirements (a variant's, or a sweep's requirements file)
+or to write a spec of its own; a helper base that isn't a spec is allowed, and
+declares no hook. A derived spec's overrides hide what its block's spec checks,
+and the hooks would need rules for what a subclass inherits. *Rejected:* derived
+specs with inherited hooks (rules for an inherited refusal, a state and a
+refusal across a base and its subclass, and an override of a declared state
+without its decorator); a derived spec that adds a check or loosens a limit (the
+check belongs in the block's spec, where every use gets it, and the limit in the
+requirements, as data).
 
 ## Requirements
 
-**What a use requires of a block is data, which its spec reads.** A
-block's requirements are the conditions under which its spec measures (a
-load) and the limits that the spec holds the measurements to (a delay,
-an energy factor, an area), as its parameters are its sizes. A block
-declares a message for them beside its parameters message
-(`InverterRequirements` in `inverter.proto`), and
-`requirements/<pdk>.txtpb` holds the values, with comments that say
-where each comes from, as the parameter files' comments do. Its fields
-are required, as a limit of 0 would pass or fail without a word.
-What a use sets is a requirement: its conditions, such as a load, and
-the bounds that the spec checks the block's figures against. What
-defines how a test measures, and the physical checks of the circuit,
-stay in the spec's code: the conditions over which it measures (corners,
-temperatures, supplies), the output levels at 0.95 of the supply, the
-switching threshold's window.
-`ledare_block` builds `:<name>_<pdk>_requirements` for each process,
-from the file of `requirements_files` with the dict of `requirements`
-merged over it (keyed by process as `parameters_files` and `parameters`
-are, naming the same processes), or from none for a block without
-either, and checks it against the message that the spec declares: a
-misspelled or ill-typed field, a missing one, or a unit without its value
-(`min_phase_margin {}`, which reads as 0) fails the build, naming the
-block and the process, and so does a spec whose message has required
-fields and no file. The spec tests before and after layout, the
-symmetry test, their simulation pools and the sweep read the built file
-from the block's LedareBlockInfo (netlists_and_simulation.md, "A spec
-check's simulations and arguments are rules that read the block's
-LedareBlockInfo, ...", and verification.md, "The symmetry and matching
-tests' simulations and arguments are rules ...").
-The spec declares both types, `Spec[InverterParameters,
-InverterRequirements]`, and reads `self.requirements`, which ty checks
-field by field. A bench declaration in `@spec(benches=...)` runs when
-the class is defined, before there is a `self`, so a measurement that
-takes a value of the requirements is declared by a bench factory, a
-method that has `self` and returns `use(bench, *calls)`. A limit that
-depends on what the spec varies stays derived: the file holds the
-energy per load C V², and the spec multiplies it by the load and the
-supply's square at each condition. A limit that is a constant per
-process is one value, with its provenance in its comment: the
-inverter's area on sky130A is `max_area { square_meters: 30.5e-12 }`,
-"1.25 times the 24.4 µm² that its cell took when the limit was set".
-A budget that one use gives several blocks is a constant of a `.bzl`
-file, which each block's BUILD file loads into its `requirements`, so
-that each number is written once and a spec gets it only through its
-requirements: `SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`,
-what the SAR ADC states about the blocks around its capacitor array. It
-holds the budgets that one block gives another: the column width, the
-comparators' and the preamplifiers' `max_width` and the array's
-`min_width`; the stage load, the array's `stage_load` and the stage's
-amplifiers' `load`; and the supply current that the analog domain's
+**What a use requires of a block is data, which its spec reads.** A block's
+requirements are the conditions under which its spec measures (a load) and the
+limits that the spec holds the measurements to (a delay, an energy factor, an
+area), as its parameters are its sizes. A block declares a message for them
+beside its parameters message (`InverterRequirements` in `inverter.proto`), and
+`requirements/<pdk>.txtpb` holds the values, with comments that say where each
+comes from, as the parameter files' comments do. Its fields are required, as a
+limit of 0 would pass or fail without a word. What a use sets is a requirement:
+its conditions, such as a load, and the bounds that the spec checks the block's
+figures against. What defines how a test measures, and the physical checks of
+the circuit, stay in the spec's code: the conditions over which it measures
+(corners, temperatures, supplies), the output levels at 0.95 of the supply, the
+switching threshold's window. `ledare_block` builds `:<name>_<pdk>_requirements`
+for each process, from the file of `requirements_files` with the dict of
+`requirements` merged over it (keyed by process as `parameters_files` and
+`parameters` are, naming the same processes), or from none for a block without
+either, and checks it against the message that the spec declares: a misspelled
+or ill-typed field, a missing one, or a unit without its value
+(`min_phase_margin {}`, which reads as 0) fails the build, naming the block and
+the process, and so does a spec whose message has required fields and no file.
+The spec tests before and after layout, the symmetry test, their simulation
+pools and the sweep read the built file from the block's LedareBlockInfo
+(netlists_and_simulation.md, "A spec check's simulations and arguments are rules
+that read the block's LedareBlockInfo, ...", and verification.md, "The symmetry
+and matching tests' simulations and arguments are rules ..."). The spec declares
+both types, `Spec[InverterParameters, InverterRequirements]`, and reads
+`self.requirements`, which ty checks field by field. A bench declaration in
+`@spec(benches=...)` runs when the class is defined, before there is a `self`,
+so a measurement that takes a value of the requirements is declared by a bench
+factory, a method that has `self` and returns `use(bench, *calls)`. A limit that
+depends on what the spec varies stays derived: the file holds the energy per
+load C V², and the spec multiplies it by the load and the supply's square at
+each condition. A limit that is a constant per process is one value, with its
+provenance in its comment: the inverter's area on sky130A is
+`max_area { square_meters: 30.5e-12 }`, "1.25 times the 24.4 µm² that its cell
+took when the limit was set". A budget that one use gives several blocks is a
+constant of a `.bzl` file, which each block's BUILD file loads into its
+`requirements`, so that each number is written once and a spec gets it only
+through its requirements: `SAR_ADC` in
+`ic/blocks/cdac/requirements/sar_adc.bzl`, what the SAR ADC states about the
+blocks around its capacitor array. It holds the budgets that one block gives
+another: the column width, the comparators' and the preamplifiers' `max_width`
+and the array's `min_width`; the stage load, the array's `stage_load` and the
+stage's amplifiers' `load`; and the supply current that the analog domain's
 blocks may draw, the stage's amplifier's and the preamplifier's
-(`max_supply_current`), whose sum is the power switch's `load_current`. And it holds what the converter states about each
-role that two or more blocks fill, on every process, also where one block
-alone fills it there: the comparator (the StrongARM, the double tail),
-the preamplifier (one block per PDK) and the stage's amplifier (the
-folded cascode, the Miller OTA), such as the comparator's clock and
-smallest input, which the preamplifiers read too, and the stage's
-settling time and full scale. So the blocks of a role read one number and
-can't drift apart. What a block chooses itself, its costs and its
-regression guards, is in its own files. Such a file holds data and
-simple composition, never sizing logic (blocks.md, "A .bzl file of blocks'
-values holds data and simple composition, never sizing logic").
-The requirements are part of what a spec's prepared measurements are for
-(the catalog's identity), as its parameters are. A sweep varies
-parameters only, and checks every variant with the block's requirements
-on the sweep's process.
+(`max_supply_current`), whose sum is the power switch's `load_current`. And it
+holds what the converter states about each role that two or more blocks fill, on
+every process, also where one block alone fills it there: the comparator (the
+StrongARM, the double tail), the preamplifier (one block per PDK) and the
+stage's amplifier (the folded cascode, the Miller OTA), such as the comparator's
+clock and smallest input, which the preamplifiers read too, and the stage's
+settling time and full scale. So the blocks of a role read one number and can't
+drift apart. What a block chooses itself, its costs and its regression guards,
+is in its own files. Such a file holds data and simple composition, never sizing
+logic (blocks.md, "A .bzl file of blocks' values holds data and simple
+composition, never sizing logic"). The requirements are part of what a spec's
+prepared measurements are for (the catalog's identity), as its parameters are. A
+sweep varies parameters only, and checks every variant with the block's
+requirements on the sweep's process.
 
-Every block with a spec declares a message of its own, possibly empty
-(a block may have none: "A block without a spec", above), and keeps its
-use's conditions and limits there, not in constants of its spec: the
-seven around the SAR ADC's capacitor array, which first moved only the
-budget that it gives them, were the last to move the rest
-(proposals/done/block_instances.md, "A use's requirements are data").
-`NoRequirements` stays as the message of a spec that requires nothing,
-as `NoParameters` stays for a generator without parameters: Ledare's
+Every block with a spec declares a message of its own, possibly empty (a block
+may have none: "A block without a spec", above), and keeps its use's conditions
+and limits there, not in constants of its spec: the seven around the SAR ADC's
+capacitor array, which first moved only the budget that it gives them, were the
+last to move the rest (proposals/done/block_instances.md, "A use's requirements
+are data"). `NoRequirements` stays as the message of a spec that requires
+nothing, as `NoParameters` stays for a generator without parameters: Ledare's
 fixtures declare it, `Spec[NoParameters, NoRequirements]`, and need no
-requirement files, but a block declares its own, where a use's
-requirements go once it has some. A spec given no requirements gets its
-message with nothing set, which fails, naming the fields, if the message
-has required ones.
-A number that a test compares with stays the spec's where it isn't
-what a use sets, or can't be read from the requirements: a condition
-that a test declares with itself, when its class is defined, before
-there are requirements, such as the current mirror's sweep of its input
-currents, which stays beside its corners and temperatures; a check that
-the circuit is what its parameters set, beside the budget on what it
-costs, such as the OTA's supply current within 20 % of its bias's and
-the current DAC's codes within 10 % of nine reference currents; a check
-of the circuit's physics, such as the RC filter's passband at 0 dB;
-the share of a budget that each gradient may take, the same in every
-spec ("Every spec assumes the gradients ...", below); a block's own split
-of a use's budget, its designer's choice, which the spec also measures
-whole, such as the Miller OTA's share of its settling time for slewing
-and the preamplifiers' bandwidth, to settle in half the comparator's clock
-period; and a bound on a measurement's quality, such as the StrongARM's on
-the half-width of the bracket in which it finds its threshold. What a use holds
-the block to, or needs it to swing over, is a requirement, though a bench
-factory reads it as a stimulus: the voltages at which the mirror bank's
-loads and the current DAC's receiver hold their outputs, and the OTAs'
-output ranges. How a bench drives the block to measure it stays the
-spec's or the bench's, though a use would drive it alike: the
-low-offset OTA's reference at half the supply, the follower's input,
-the stage's amplifiers' inputs at its virtual ground, low where their
-PMOS pairs work, and the current DAC's 1 ns control edges through 100 Ω
-drivers.
-*Rejected:* requirements as fields of the parameters message (a sweep
-varies parameters, and a variant would carry its own limits; a use's
-requirements and a block's sizes are chosen by different people, the
-parent's designer and the block's); the limits as constants of the spec
-(another use of the block, such as the buffer's second inverter, would
-need another spec, the subclass that proposals/done/block_instances.md
-rejects); a limit that is constant per process stored as its inputs,
-`area_taken` and `area_room: 1.25` (two fields for one number, which
-the comment gives as well); the area in µm² (every measurement is in SI
-units, which the report's limits are compared in); a default for the
+requirement files, but a block declares its own, where a use's requirements go
+once it has some. A spec given no requirements gets its message with nothing
+set, which fails, naming the fields, if the message has required ones. A number
+that a test compares with stays the spec's where it isn't what a use sets, or
+can't be read from the requirements: a condition that a test declares with
+itself, when its class is defined, before there are requirements, such as the
+current mirror's sweep of its input currents, which stays beside its corners and
+temperatures; a check that the circuit is what its parameters set, beside the
+budget on what it costs, such as the OTA's supply current within 20 % of its
+bias's and the current DAC's codes within 10 % of nine reference currents; a
+check of the circuit's physics, such as the RC filter's passband at 0 dB; the
+share of a budget that each gradient may take, the same in every spec ("Every
+spec assumes the gradients ...", below); a block's own split of a use's budget,
+its designer's choice, which the spec also measures whole, such as the Miller
+OTA's share of its settling time for slewing and the preamplifiers' bandwidth,
+to settle in half the comparator's clock period; and a bound on a measurement's
+quality, such as the StrongARM's on the half-width of the bracket in which it
+finds its threshold. What a use holds the block to, or needs it to swing over,
+is a requirement, though a bench factory reads it as a stimulus: the voltages at
+which the mirror bank's loads and the current DAC's receiver hold their outputs,
+and the OTAs' output ranges. How a bench drives the block to measure it stays
+the spec's or the bench's, though a use would drive it alike: the low-offset
+OTA's reference at half the supply, the follower's input, the stage's
+amplifiers' inputs at its virtual ground, low where their PMOS pairs work, and
+the current DAC's 1 ns control edges through 100 Ω drivers. *Rejected:*
+requirements as fields of the parameters message (a sweep varies parameters, and
+a variant would carry its own limits; a use's requirements and a block's sizes
+are chosen by different people, the parent's designer and the block's); the
+limits as constants of the spec (another use of the block, such as the buffer's
+second inverter, would need another spec, the subclass that
+proposals/done/block_instances.md rejects); a limit that is constant per process
+stored as its inputs, `area_taken` and `area_room: 1.25` (two fields for one
+number, which the comment gives as well); the area in µm² (every measurement is
+in SI units, which the report's limits are compared in); a default for the
 requirements type, so that a spec not yet moved could write
-`Spec[CurrentMirrorParameters]` (Python 3.12's `TypeVar` has no default:
-it needs typing_extensions' or Python 3.13's, and it would have served
-only while the blocks moved, as every block was to have requirements); the type
-as an annotation of the attribute in the spec's body,
-`requirements: InverterRequirements` (ty doesn't check it against the
-base's, and the framework would find it otherwise than the parameters'
-type); for a budget that several blocks share, a Python module that
-their specs import, as `ic/blocks/cdac/sar_adc.py` was (a limit that
-their requirements don't show, and that a variant can't change), a
-target that fills it into their requirements (more machinery for the
-same result), or a copy in each block's requirement files, kept alike by
-a test (each number written seven times); a rule by readers, a value in
-`SAR_ADC` where two or more blocks read it on a process (it breaks where
-one block alone fills a role on a process, as the Miller OTA does on
-sky130A, and a role's statements would move between files as its blocks
-gain or lose processes); removing `NoRequirements` once
-no block declared it (each of Ledare's fixtures would need a message of
-its own that says nothing); for the current mirror's input currents, a sweep of
-indices into the requirements, as the current DAC's sweeps its
-receiver's cases (the conditions that its reports name, currents now,
-would become indices).
+`Spec[CurrentMirrorParameters]` (Python 3.12's `TypeVar` has no default: it
+needs typing_extensions' or Python 3.13's, and it would have served only while
+the blocks moved, as every block was to have requirements); the type as an
+annotation of the attribute in the spec's body,
+`requirements: InverterRequirements` (ty doesn't check it against the base's,
+and the framework would find it otherwise than the parameters' type); for a
+budget that several blocks share, a Python module that their specs import, as
+`ic/blocks/cdac/sar_adc.py` was (a limit that their requirements don't show, and
+that a variant can't change), a target that fills it into their requirements
+(more machinery for the same result), or a copy in each block's requirement
+files, kept alike by a test (each number written seven times); a rule by
+readers, a value in `SAR_ADC` where two or more blocks read it on a process (it
+breaks where one block alone fills a role on a process, as the Miller OTA does
+on sky130A, and a role's statements would move between files as its blocks gain
+or lose processes); removing `NoRequirements` once no block declared it (each of
+Ledare's fixtures would need a message of its own that says nothing); for the
+current mirror's input currents, a sweep of indices into the requirements, as
+the current DAC's sweeps its receiver's cases (the conditions that its reports
+name, currents now, would become indices).
 
-**A use states where its chip runs for its lifetime, which a check finds
-by its type.** The junction temperature at which a use's chip runs for
-its lifetime, and the supplies that it runs at, as fractions of the
-nominal supply as `supplies()` takes them, are a `ledare.Lifetime`
-(ic/ledare/parameters.proto), a field of the block's requirements message,
-which every block names `lifetime`, but which the electromigration test
-(verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ..."), the voltage test (verification.md, "A
-block's devices are held to the PDK's voltage figures at its use's
-supplies, ...") and the children test (below) find among
-the message's top-level fields by its type (`message_type.full_name`;
-`requirements.lifetime`), as the layout finds `ledare.EdgePin` fields,
-never by a field's name; a field inside another message isn't found. Two
-such fields, none on a target whose `unchecked` doesn't name
-`electromigration`, one that the use's file doesn't set
-(`HasField`, so that a stated 0 °C stays apart from none), and one
-without a temperature or supplies fail the tests, naming the target, the
-PDK and the field. The test takes its limits at that temperature and
-simulates its currents there, at each supply that the use states and
-every MOSFET corner with every passive corner (`corners() *
-passive_corners()`); the corners are all that it chooses, as a use can't
-choose its die's.
-Two equal supplies, or one not above 0, fail the test too. Each use
-states both, each value's source in its comment; a family of blocks
-shares them through a `.bzl` constant, as `SAR_ADC` states its blocks'.
-No product here states its lifetime or its supply, so today's uses on
-gf180mcuD state 125 °C, the hottest temperature at which any block's spec
-checks that it works, at which the folded cascode's parameter file reckons
-its widths, and those on sky130A 90 °C, the temperature of SKY130's own
-limits (verification.md, "SKY130's limits are its standard cells' tech
-LEF's, ..."), a cooler life than 125 °C, but for the inverter's, which
-states 125 °C, against Ledare's rough estimate of SKY130's limits there:
-the blocks are demos of the framework, so one sky130A block exercises the
-estimate, and the buffer, which places the inverter, passes at 90 °C
-(decided by the user: proposals/done/estimates.md, decision 9); and
-supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of 0.9,
-1.0 and 1.083 on sky130A, 1.95 / 1.8 at most, beyond which SKY130's models
-of its 1.8 V devices aren't valid, which the voltage test holds them to
-(decided by the user: proposals/done/signoff.md, decision 3), each with
-comments that say so; a use hotter than every column of limits, the PDK's
-and Ledare's estimates', fails ("no source covers ..."), and a higher
-supply on sky130A fails the voltage test, unless the target lists it. The
-checks that read the pool hold the use at its temperature, and no spec's
-test reads it, so that a use's temperature moves the pool's results alone.
-The test, not the message, requires the field, of every use that it
-measures on any PDK, naming the target, the PDK and the field, so that one
-rule holds for every block; a target whose `unchecked` names
-`electromigration`, and `voltages` with it, states none. *Rejected:* a
-fixed field name (a misspelt one would turn the check off without a word);
-an attribute of `ledare_block` and `ledare_variant` (a use's requirements
-in two places, away from the files that comment each value's source); a
-fixed 125 °C in the check (every use held as if its chip ran there for
-life); `pvt`'s 0.9 to 1.1 applied by the check (a framework constant that
-no one names); the union of the supplies at which the spec tests (chosen
-per test for what each measures, and no operating range); the temperature
-in `@operating_point` or in the PDK's descriptor (it is the use's); the
-message, or a block's field of it, named for the electromigration check
-(the voltage check reads the same supplies, which would come from a
-requirement named for another check: proposals/done/signoff.md,
-decision 2); every sky130A use at 125 °C, where its spec checks that it
-works (five targets in three packages fell short of the estimated column,
-the buffer's, the double tail's and the resistor-load preamplifier's, as
-step 5 of proposals/done/estimates.md measured), and none (the estimate
-exercised by Ledare's fixtures alone).
+**A use states where its chip runs for its lifetime, which a check finds by its
+type.** The junction temperature at which a use's chip runs for its lifetime,
+and the supplies that it runs at, as fractions of the nominal supply as
+`supplies()` takes them, are a `ledare.Lifetime` (ic/ledare/parameters.proto), a
+field of the block's requirements message, which every block names `lifetime`,
+but which the electromigration test (verification.md, "A layout's wires and cuts
+are held to the PDK's electromigration limits ..."), the voltage test
+(verification.md, "A block's devices are held to the PDK's voltage figures at
+its use's supplies, ...") and the children test (below) find among the message's
+top-level fields by its type (`message_type.full_name`;
+`requirements.lifetime`), as the layout finds `ledare.EdgePin` fields, never by
+a field's name; a field inside another message isn't found. Two such fields,
+none on a target whose `unchecked` doesn't name `electromigration`, one that the
+use's file doesn't set (`HasField`, so that a stated 0 °C stays apart from
+none), and one without a temperature or supplies fail the tests, naming the
+target, the PDK and the field. The test takes its limits at that temperature and
+simulates its currents there, at each supply that the use states and every
+MOSFET corner with every passive corner (`corners() * passive_corners()`); the
+corners are all that it chooses, as a use can't choose its die's. Two equal
+supplies, or one not above 0, fail the test too. Each use states both, each
+value's source in its comment; a family of blocks shares them through a `.bzl`
+constant, as `SAR_ADC` states its blocks'. No product here states its lifetime
+or its supply, so today's uses on gf180mcuD state 125 °C, the hottest
+temperature at which any block's spec checks that it works, at which the folded
+cascode's parameter file reckons its widths, and those on sky130A 90 °C, the
+temperature of SKY130's own limits (verification.md, "SKY130's limits are its
+standard cells' tech LEF's, ..."), a cooler life than 125 °C, but for the
+inverter's, which states 125 °C, against Ledare's rough estimate of SKY130's
+limits there: the blocks are demos of the framework, so one sky130A block
+exercises the estimate, and the buffer, which places the inverter, passes at 90
+°C (decided by the user: proposals/done/estimates.md, decision 9); and supplies
+of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of 0.9, 1.0 and 1.083
+on sky130A, 1.95 / 1.8 at most, beyond which SKY130's models of its 1.8 V
+devices aren't valid, which the voltage test holds them to (decided by the user:
+proposals/done/signoff.md, decision 3), each with comments that say so; a use
+hotter than every column of limits, the PDK's and Ledare's estimates', fails
+("no source covers ..."), and a higher supply on sky130A fails the voltage test,
+unless the target lists it. The checks that read the pool hold the use at its
+temperature, and no spec's test reads it, so that a use's temperature moves the
+pool's results alone. The test, not the message, requires the field, of every
+use that it measures on any PDK, naming the target, the PDK and the field, so
+that one rule holds for every block; a target whose `unchecked` names
+`electromigration`, and `voltages` with it, states none. *Rejected:* a fixed
+field name (a misspelt one would turn the check off without a word); an
+attribute of `ledare_block` and `ledare_variant` (a use's requirements in two
+places, away from the files that comment each value's source); a fixed 125 °C in
+the check (every use held as if its chip ran there for life); `pvt`'s 0.9 to 1.1
+applied by the check (a framework constant that no one names); the union of the
+supplies at which the spec tests (chosen per test for what each measures, and no
+operating range); the temperature in `@operating_point` or in the PDK's
+descriptor (it is the use's); the message, or a block's field of it, named for
+the electromigration check (the voltage check reads the same supplies, which
+would come from a requirement named for another check:
+proposals/done/signoff.md, decision 2); every sky130A use at 125 °C, where its
+spec checks that it works (five targets in three packages fell short of the
+estimated column, the buffer's, the double tail's and the resistor-load
+preamplifier's, as step 5 of proposals/done/estimates.md measured), and none
+(the estimate exercised by Ledare's fixtures alone).
 
-**A child's use runs no cooler than its parent's, and on at least its
-parent's supplies where it joins them, which the parent's children test
-checks (decided by the user).** A die has one temperature, so a child
-can't run cooler than the block that places it, and every use of a block
-is a target whose suite qualifies it at that use's requirements
-(blocks.md, "Every use of a block depends on a declared target, ..."): a
-child target that stated a cooler junction would be qualified for a
-longer life than it gets. So the parent's `<name>_<pdk>_children` test
-(`cooler` in ic/ledare/children.py, beside `misplaced`) fails, naming
-both targets and both temperatures, for a child whose
-`ledare.Lifetime` states a cooler temperature than the
-parent's, and, where one of the child's `SUPPLY` ports joins one of the
-parent's `SUPPLY` ports' nets, in the parent's schematic or through
-modules of its own code (an array's unit cell), for a child whose
-`supply_scales` don't reach from the parent's lowest to its highest; a
-child on another domain, as on the power switch's switched `vvdd`, and
-a ground, whose supply no use scales, needn't. The remedy is a variant of
-the child for that use. The test checks and doesn't inherit: each use
+**A child's use runs no cooler than its parent's, and on at least its parent's
+supplies where it joins them, which the parent's children test checks (decided
+by the user).** A die has one temperature, so a child can't run cooler than the
+block that places it, and every use of a block is a target whose suite qualifies
+it at that use's requirements (blocks.md, "Every use of a block depends on a
+declared target, ..."): a child target that stated a cooler junction would be
+qualified for a longer life than it gets. So the parent's
+`<name>_<pdk>_children` test (`cooler` in ic/ledare/children.py, beside
+`misplaced`) fails, naming both targets and both temperatures, for a child whose
+`ledare.Lifetime` states a cooler temperature than the parent's, and, where one
+of the child's `SUPPLY` ports joins one of the parent's `SUPPLY` ports' nets, in
+the parent's schematic or through modules of its own code (an array's unit
+cell), for a child whose `supply_scales` don't reach from the parent's lowest to
+its highest; a child on another domain, as on the power switch's switched
+`vvdd`, and a ground, whose supply no use scales, needn't. The remedy is a
+variant of the child for that use. The test checks and doesn't inherit: each use
 still states its own. A use that has no electromigration check states no
-lifetime and is exempt, and so is every child of a parent that has
-none: one whose target's `unchecked` names `electromigration`, as
-decided, and, decided on step 6 of proposals/done/electromigration.md
-(!256), one without a layout, whose wires nothing holds to the limits and
-which can't list the opt-out. The children test reads each child's use
-from BUILD (`--child-use=<field>|<spec>|<requirements>`, beside its
-`--child`, the requirements empty for a child without a check), its spec
-and its requirements on the process, which the children's structs of the
-parent's LedareBlockInfo carry, and the parent's reason, if it has no
-check (`--unchecked=electromigration|<why>`, a line that names the check,
-as listing.bzl writes every check's opt-out); only the children test gets
-a child's requirements, so that a change to them rebuilds no parent's
-parameters. ic/framework_tests's `buffer_children_arguments_test` checks
-what BUILD writes of a parent whose children state lifetimes, so that
-wiring that left out a use, or exempted a parent with a check, can't
-leave `cooler` checking nothing unseen. The buffer and its second stage
-state one chip's lifetime (`_SHARED` in its BUILD.bazel), and its first
-stage, the inverter's use, the same on gf180mcuD and a hotter 125 °C on
-sky130A (proposals/done/estimates.md, decision 9), so they pass; the
-buffer's electromigration test holds the inverter's cell, flat, at the
-buffer's 90 °C, and the inverter's own test at its 125 °C. *Rejected:* no
-check (a parent at 125 °C could place a child target checked for 85 °C);
-the parent's temperature inherited by its children (a child target's
-requirement would no longer say what its own suite checks); the check in
-the parent's electromigration test (the children test already reads every
-child target, and which targets a parent may use is its question);
-supplies checked between every child and parent (a child on another domain
-needn't share its parent's range); a use without a layout required to
-state a lifetime that nothing reads, or allowed the opt-out (it opts out
-of no check).
+lifetime and is exempt, and so is every child of a parent that has none: one
+whose target's `unchecked` names `electromigration`, as decided, and, decided on
+step 6 of proposals/done/electromigration.md (!256), one without a layout, whose
+wires nothing holds to the limits and which can't list the opt-out. The children
+test reads each child's use from BUILD
+(`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
+requirements empty for a child without a check), its spec and its requirements
+on the process, which the children's structs of the parent's LedareBlockInfo
+carry, and the parent's reason, if it has no check
+(`--unchecked=electromigration|<why>`, a line that names the check, as
+listing.bzl writes every check's opt-out); only the children test gets a child's
+requirements, so that a change to them rebuilds no parent's parameters.
+ic/framework_tests's `buffer_children_arguments_test` checks what BUILD writes
+of a parent whose children state lifetimes, so that wiring that left out a use,
+or exempted a parent with a check, can't leave `cooler` checking nothing unseen.
+The buffer and its second stage state one chip's lifetime (`_SHARED` in its
+BUILD.bazel), and its first stage, the inverter's use, the same on gf180mcuD and
+a hotter 125 °C on sky130A (proposals/done/estimates.md, decision 9), so they
+pass; the buffer's electromigration test holds the inverter's cell, flat, at the
+buffer's 90 °C, and the inverter's own test at its 125 °C. *Rejected:* no check
+(a parent at 125 °C could place a child target checked for 85 °C); the parent's
+temperature inherited by its children (a child target's requirement would no
+longer say what its own suite checks); the check in the parent's
+electromigration test (the children test already reads every child target, and
+which targets a parent may use is its question); supplies checked between every
+child and parent (a child on another domain needn't share its parent's range); a
+use without a layout required to state a lifetime that nothing reads, or allowed
+the opt-out (it opts out of no check).
 
 ## Qualification tables
 
-**A block's qualification table is rendered from its reports, which are
-build outputs, by a binary of every block and variant with a spec; no
-table is in the source tree, nor the overview's measured areas.** READMEs
-keep design reasons and historical experiments, and say how to render
-the current figures, which they don't copy. A spec check is a build
-action that writes its report whether or not the block meets its spec,
-and its test only reads it (netlists_and_simulation.md, "A spec check is a
-build action per shard, ..."). `name_qualification_table` renders the
-datasheet of the block's reports on every process, before layout and
-after it, and its launcher writes it for `//ic/ledare/tables:render`
-(verification.md, "Ledare renders every block's and variant's sign-off
-table, ..."); both depend on the reports' targets, and nothing renders a
-table from a report in `bazel-testlogs` or `bazel-bin`. So no check runs
-twice: its test, the table and whatever else reads a report, such as a
-tool that compares designs by their margins, read the one that the check
-wrote (../decisions.md, "Specs record values, limits and margins at
-declared conditions"). And a stale report can't be read: whatever needs a
-report fails to build when its check or its simulations do, where
-`bazel-testlogs` kept the last report that passed, of the layout before,
-and a table was refreshed from one before its simulations' failure was
-seen (!210). Rendering retains failures, confidence bounds and missing
-verification: a table names a check's failures as its report does,
-a listed post-layout shortfall too, as it fails (verification.md, "A
-post-layout shortfall is listed by expectation, ..."). The overview's
-measured areas, the cells' bounding boxes in the committed layout
+**A block's qualification table is rendered from its reports, which are build
+outputs, by a binary of every block and variant with a spec; no table is in the
+source tree, nor the overview's measured areas.** READMEs keep design reasons
+and historical experiments, and say how to render the current figures, which
+they don't copy. A spec check is a build action that writes its report whether
+or not the block meets its spec, and its test only reads it
+(netlists_and_simulation.md, "A spec check is a build action per shard, ...").
+`name_qualification_table` renders the datasheet of the block's reports on every
+process, before layout and after it, and its launcher writes it for
+`//ic/ledare/tables:render` (verification.md, "Ledare renders every block's and
+variant's sign-off table, ..."); both depend on the reports' targets, and
+nothing renders a table from a report in `bazel-testlogs` or `bazel-bin`. So no
+check runs twice: its test, the table and whatever else reads a report, such as
+a tool that compares designs by their margins, read the one that the check wrote
+(../decisions.md, "Specs record values, limits and margins at declared
+conditions"). And a stale report can't be read: whatever needs a report fails to
+build when its check or its simulations do, where `bazel-testlogs` kept the last
+report that passed, of the layout before, and a table was refreshed from one
+before its simulations' failure was seen (!210). Rendering retains failures,
+confidence bounds and missing verification: a table names a check's failures as
+its report does, a listed post-layout shortfall too, as it fails
+(verification.md, "A post-layout shortfall is listed by expectation, ..."). The
+overview's measured areas, the cells' bounding boxes in the committed layout
 goldens, render without drawing (`//ic/blocks:area_table`, which
-`//ic/blocks:tables` renders with the blocks' other tables); its budgets,
-power figures and their reasons remain authored, and a test holds the
-overview's rows to the blocks whose areas render, in their order
-(`//ic/blocks:area_table_goldens_test`). That no table, nor the measured
-areas, is in the source tree is verification.md's "Ledare renders every
-block's and variant's sign-off table, ...", with its reasons and what it
-rejects; so every block and variant with a spec has a qualification
-table, as one that no one renders costs nothing. *Rejected:* copying
-current measurements into several tables (they drift); a block's opt-in
-to a table (`qualification_table`, which named its file in the source
-tree); a
-writer that recomputes the reports (each check would run twice, the spec
-test's and its own); refusing a report whose LVS report's `gds_sha256`
-isn't the layout's that builds now (it catches only post-layout reports,
-of a changed layout, and needs a reader of reports to know the layout);
-reading reports from `bazel-testlogs`, as the datasheet did (it keeps
-what an earlier build left, and Bazel can't give a test's outputs to
-another target).
-[Usage](../writing_a_block.md#qualification-tables).
+`//ic/blocks:tables` renders with the blocks' other tables); its budgets, power
+figures and their reasons remain authored, and a test holds the overview's rows
+to the blocks whose areas render, in their order
+(`//ic/blocks:area_table_goldens_test`). That no table, nor the measured areas,
+is in the source tree is verification.md's "Ledare renders every block's and
+variant's sign-off table, ...", with its reasons and what it rejects; so every
+block and variant with a spec has a qualification table, as one that no one
+renders costs nothing. *Rejected:* copying current measurements into several
+tables (they drift); a block's opt-in to a table (`qualification_table`, which
+named its file in the source tree); a writer that recomputes the reports (each
+check would run twice, the spec test's and its own); refusing a report whose LVS
+report's `gds_sha256` isn't the layout's that builds now (it catches only
+post-layout reports, of a changed layout, and needs a reader of reports to know
+the layout); reading reports from `bazel-testlogs`, as the datasheet did (it
+keeps what an earlier build left, and Bazel can't give a test's outputs to
+another target). [Usage](../writing_a_block.md#qualification-tables).
 
-**A change that moves some figures of a record or a README that a sweep or
-a probe wrote reruns only the tests whose results it can move, and on
-today's layout a tool's characterization that the text gives as the
-block's, and says which figures are of which run; a figure of the past
-stays as measured, with a clause where a reader could take it for the
-block's and its condition is one that the spec no longer simulates.** The
-records (`qualification/README.md`) and the READMEs quote runs by hand,
-each figure of a run on a date. A test that the change can't move keeps
-its figures and their run's date, and a figure of the block as it is comes
-from its reports, or, for a characterization of its sizes that a tool
-beside the spec runs, from that tool rerun on today's layout. The user
-decided so for the Miller OTA's passive corners on 2026-10-30; this entry
+**A change that moves some figures of a record or a README that a sweep or a
+probe wrote reruns only the tests whose results it can move, and on today's
+layout a tool's characterization that the text gives as the block's, and says
+which figures are of which run; a figure of the past stays as measured, with a
+clause where a reader could take it for the block's and its condition is one
+that the spec no longer simulates.** The records (`qualification/README.md`) and
+the READMEs quote runs by hand, each figure of a run on a date. A test that the
+change can't move keeps its figures and their run's date, and a figure of the
+block as it is comes from its reports, or, for a characterization of its sizes
+that a tool beside the spec runs, from that tool rerun on today's layout. The
+user decided so for the Miller OTA's passive corners on 2026-10-30; this entry
 extends it to every such tool. Where a rerun moves a verdict more than the
-change explains, the test runs again at the commit before the change, and
-the text says what the change moved and what it didn't. A figure of a
-layout or a size that the block no longer has, or of a scratch probe, is
-the reason for a choice: it stays, with a clause where its condition is
-beyond what the spec now simulates, such as a supply above the PDK's
-figure (above, "A supply that a test states is capped ..."), and a reader
-could take it for the block's or compare it with a current one
-(proposals/done/signoff.md, step 6b-2, with the sweep's `--tests`). *Rejected:*
-rerunning every test of the sweep (it repeats what the change can't move,
-such as the 100 samples at five conditions that are most of the mirror
-bank's run, and folds in what other changes moved since the last run,
-which the text would then give to this one); remeasuring past experiments
-(their layouts and sizes are gone); dropping them (a README keeps
-historical experiments, above); giving a characterization of a layout that
-the block no longer has as the block's figures (it would describe a block
-that isn't; kept as the reason for a choice, it stays, as above).
+change explains, the test runs again at the commit before the change, and the
+text says what the change moved and what it didn't. A figure of a layout or a
+size that the block no longer has, or of a scratch probe, is the reason for a
+choice: it stays, with a clause where its condition is beyond what the spec now
+simulates, such as a supply above the PDK's figure (above, "A supply that a test
+states is capped ..."), and a reader could take it for the block's or compare it
+with a current one (proposals/done/signoff.md, step 6b-2, with the sweep's
+`--tests`). *Rejected:* rerunning every test of the sweep (it repeats what the
+change can't move, such as the 100 samples at five conditions that are most of
+the mirror bank's run, and folds in what other changes moved since the last run,
+which the text would then give to this one); remeasuring past experiments (their
+layouts and sizes are gone); dropping them (a README keeps historical
+experiments, above); giving a characterization of a layout that the block no
+longer has as the block's figures (it would describe a block that isn't; kept as
+the reason for a choice, it stays, as above).
 
 ## Sweeps
 
-**Sweeps run the block's own spec, through layout.** A sweep
-(`:<block>_sweep`, [sweeps.md](../sweeps.md)) checks variants of a block's
-parameters with the spec's tests at all their conditions, before and after
-layout, with DRC, LVS and the sign-off checks (next entry); a sweep of a
-block without a layout stops before layout, as the block's checks do.
-Exploring the StrongARM by hand showed why each part matters: five
-hand-picked conditions missed the real worst one, so a change predicted to
-reach 1.28 ns reached 1.34 ns (with the extraction of the time); and
-without LVS, an extraction can look right and be wrong (verification.md,
-"Post-layout results need a layout that passes LVS"). Its variants' Monte
-Carlo samples deal Ledare's estimates, as the block's checks' do, with the
-block's declines and overrides, whose names and values ledare.bzl gives it
-from its LedareBlockInfo, which its table's legend and its record name ("A
-spec check's report names the mismatches of Ledare's choosing ..."). A
-sweep's file may decline or override an estimate too, without a reason,
-for its variants, in the place of the block's of the same estimate
-(`declined_estimates`, `estimate_overrides`), to measure what an estimate
-costs the block or how it fares at another figure, and its legend and
-record say whose each is (decided by the user:
-proposals/done/estimates.md, decision 2): nothing that it finds reaches
-the block without the BUILD file's decline or override and its reason,
-which review reads, and a variant copied from it meets the block's own in
-its tests. *Rejected* (decision 2): a decline or an override in
-BUILD.bazel alone (what an estimate costs takes a run without it to
-measure); a reason in the sweep's file (a scratch file's reason adds
-little that its record doesn't say). Variants are textproto merged over
-the block's parameter file, after the fields that they clear, so a sweep
-states only what changes, and the result is a parameter file to copy;
-every variant keeps the block's requirements (see "What a use requires of
-a block is data"). A variant may change a parent's children's fields; it
-then places a cell that no target declares, which the sweep reports and
-checks all the same (schematics.md, "A parent names its children's
-targets, ..."). Each variant runs in a process of its own, as many at once
-as the CPUs and memory allow, and the report keeps every measurement; each
-process holds BLAS and OpenMP to one thread, as the sweep's program sets
-them before numpy loads (netlists_and_simulation.md, "Every Bazel action
-and test uses one CPU unless it declares more"). A variant's layout is
-held to the electromigration limits as the block's test holds it, at every
-DC state and over every activity's period at every condition
-(verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ..."), and its `em` column counts the nets' layers
-over their limits, as `match` counts the rules that the matched groups
-fall short of: a sweep reads neither the block's `known_violations` nor
-its target's `unchecked`, so it counts the block's listed shortfalls too,
-and a spec that declares no DC state and no activity reads `-`; a variant
-of a comparator simulates its activities' 60 transients, about 12.5
-minutes of CPU on SKY130 before !253, which a variant after it with the
-same schematic reads (next entry). *Rejected:* a sweep with its own
-conditions or figures of merit, which would drift from the spec; a Bazel
-target per variant, which builds one at a time and can't be generated from
-a grid; counting the wires and cuts over their limits (a net's layer that
-falls short would count once for each, where `known_violations` lists it
-once).
+**Sweeps run the block's own spec, through layout.** A sweep (`:<block>_sweep`,
+[sweeps.md](../sweeps.md)) checks variants of a block's parameters with the
+spec's tests at all their conditions, before and after layout, with DRC, LVS and
+the sign-off checks (next entry); a sweep of a block without a layout stops
+before layout, as the block's checks do. Exploring the StrongARM by hand showed
+why each part matters: five hand-picked conditions missed the real worst one, so
+a change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of the
+time); and without LVS, an extraction can look right and be wrong
+(verification.md, "Post-layout results need a layout that passes LVS"). Its
+variants' Monte Carlo samples deal Ledare's estimates, as the block's checks'
+do, with the block's declines and overrides, whose names and values ledare.bzl
+gives it from its LedareBlockInfo, which its table's legend and its record name
+("A spec check's report names the mismatches of Ledare's choosing ..."). A
+sweep's file may decline or override an estimate too, without a reason, for its
+variants, in the place of the block's of the same estimate
+(`declined_estimates`, `estimate_overrides`), to measure what an estimate costs
+the block or how it fares at another figure, and its legend and record say whose
+each is (decided by the user: proposals/done/estimates.md, decision 2): nothing
+that it finds reaches the block without the BUILD file's decline or override and
+its reason, which review reads, and a variant copied from it meets the block's
+own in its tests. *Rejected* (decision 2): a decline or an override in
+BUILD.bazel alone (what an estimate costs takes a run without it to measure); a
+reason in the sweep's file (a scratch file's reason adds little that its record
+doesn't say). Variants are textproto merged over the block's parameter file,
+after the fields that they clear, so a sweep states only what changes, and the
+result is a parameter file to copy; every variant keeps the block's requirements
+(see "What a use requires of a block is data"). A variant may change a parent's
+children's fields; it then places a cell that no target declares, which the
+sweep reports and checks all the same (schematics.md, "A parent names its
+children's targets, ..."). Each variant runs in a process of its own, as many at
+once as the CPUs and memory allow, and the report keeps every measurement; each
+process holds BLAS and OpenMP to one thread, as the sweep's program sets them
+before numpy loads (netlists_and_simulation.md, "Every Bazel action and test
+uses one CPU unless it declares more"). A variant's layout is held to the
+electromigration limits as the block's test holds it, at every DC state and over
+every activity's period at every condition (verification.md, "A layout's wires
+and cuts are held to the PDK's electromigration limits ..."), and its `em`
+column counts the nets' layers over their limits, as `match` counts the rules
+that the matched groups fall short of: a sweep reads neither the block's
+`known_violations` nor its target's `unchecked`, so it counts the block's listed
+shortfalls too, and a spec that declares no DC state and no activity reads `-`;
+a variant of a comparator simulates its activities' 60 transients, about 12.5
+minutes of CPU on SKY130 before !253, which a variant after it with the same
+schematic reads (next entry). *Rejected:* a sweep with its own conditions or
+figures of merit, which would drift from the spec; a Bazel target per variant,
+which builds one at a time and can't be generated from a grid; counting the
+wires and cuts over their limits (a net's layer that falls short would count
+once for each, where `known_violations` lists it once).
 
-**A sweep has two sign-off columns, as there are two tests: `signoff`,
-the checks of a variant's cell and circuit, and `volts`, the checks that
-read the electromigration check's pool beside it, each counting the
-variant's shortfalls as `known_violations` keys them, with those that the
-block lists; a `schematic_only` sweep runs those that need no layout,
-simulating the pool for `volts` (decided by the user:
-proposals/done/signoff.md, decision 8).** `signoff` runs the sign-off checks'
-action's code (signoff/main.py) on the variant's cell and circuit.
-`volts` calls each check's function of what it measures from, its
-program's `measure`, which the program's command line (signoff/pool.py's
-`main`) calls with what it loads from its action's files: the sweep gives
-it the variant's circuit, its cells where the check reads them, its spec
-and its pool (signoff/pool.py's `Given`), so that the sweep builds no
-command line; ledare.bzl alone writes the action's. `Given`'s fields have
-no defaults, which is what makes both the command line and the sweep give
-every field, as ty refuses a call that leaves one out
-(signoff/pool_test.py). The variant simulates its DC states and activities
-once, as a block's pool action does, and the electromigration check and
-each check read that plan and its
+**A sweep has two sign-off columns, as there are two tests: `signoff`, the
+checks of a variant's cell and circuit, and `volts`, the checks that read the
+electromigration check's pool beside it, each counting the variant's shortfalls
+as `known_violations` keys them, with those that the block lists; a
+`schematic_only` sweep runs those that need no layout, simulating the pool for
+`volts` (decided by the user: proposals/done/signoff.md, decision 8).**
+`signoff` runs the sign-off checks' action's code (signoff/main.py) on the
+variant's cell and circuit. `volts` calls each check's function of what it
+measures from, its program's `measure`, which the program's command line
+(signoff/pool.py's `main`) calls with what it loads from its action's files: the
+sweep gives it the variant's circuit, its cells where the check reads them, its
+spec and its pool (signoff/pool.py's `Given`), so that the sweep builds no
+command line; ledare.bzl alone writes the action's. `Given`'s fields have no
+defaults, which is what makes both the command line and the sweep give every
+field, as ty refuses a call that leaves one out (signoff/pool_test.py). The
+variant simulates its DC states and activities once, as a block's pool action
+does, and the electromigration check and each check read that plan and its
 results, so that no check simulates again and each measures as the block's
-test's action does; a pool that fails to simulate is each check's error,
-which none simulates again. ledare.bzl gives the
-sweep each check of `_POOL_CHECKS` but the one that plans the pool
-(`--pool-check`), with the function that gives its report's shortfalls
-(`shortfalls`, signoff/shortfalls.py); the sweep's record has a
-field of each report, named by the check's key, with the report's cell,
-process, error and why it had nothing to measure, which the sweep refuses
-to start without; so a check that joins `_POOL_CHECKS` joins `volts` with
-no change to the sweep's code (verification.md, "The checks that read the
+test's action does; a pool that fails to simulate is each check's error, which
+none simulates again. ledare.bzl gives the sweep each check of `_POOL_CHECKS`
+but the one that plans the pool (`--pool-check`), with the function that gives
+its report's shortfalls (`shortfalls`, signoff/shortfalls.py); the sweep's
+record has a field of each report, named by the check's key, with the report's
+cell, process, error and why it had nothing to measure, which the sweep refuses
+to start without; so a check that joins `_POOL_CHECKS` joins `volts` with no
+change to the sweep's code (verification.md, "The checks that read the
 electromigration check's pool, ..."). Each column counts as `em` does: a
-hazard's item for `signoff`; for `volts` a resistor, a net, and the
-voltages by the node and the cause that put items over their figures, as a
-block lists them (verification.md, "A switching block lists each node that
-its activities kick past a rail, ..."), a small set that covers them, as
-signoff/voltages/voltages_reading.py's `cover` chooses it, and by its item
-an item that no node puts there. `volts` holds the voltages to the block's
-own figure for a class's transients where it gives one, as its voltage
-test does, an
-item within it counting no entry (decided by the user on !380): ledare.bzl
-gives the sweep the block's `transient_figures` (`--transient-figure`),
-and the voltages' function of their shortfalls applies them to a copy of
-the report (`voltages_reading.own_figures`), so that the record keeps what
-the check measured. So the column counts against what the block's
-voltage test holds the voltages to, the block's own figure included, and
-counts what the block lists: a listing accepts a shortfall, which the
-column still counts, where a figure says what falls short. A sweep's
-variants take the figures of the target whose sweep it is, as they take
-its spec: a block's, or a `ledare_variant`'s, which states its own and
-doesn't inherit its block's (blocks.md, "A variant is made from its
-block's target, ..."). What the block takes of Ledare's estimates of a
-check's figures the sweep doesn't get, as before
-(`sweep_estimate_arguments`): `volts` and `signoff` count against the
-estimates whatever the block declines or overrides of them, which the
-user left as it was in choosing that `volts` hold the block's own figure
-for its transients. A column reads `-` where nothing was measured: no
-check of it ran, as the PDK answers each unchecked, or, for `volts`, the
-spec declares no DC state and no activity; as neither reads
+hazard's item for `signoff`; for `volts` a resistor, a net, and the voltages by
+the node and the cause that put items over their figures, as a block lists them
+(verification.md, "A switching block lists each node that its activities kick
+past a rail, ..."), a small set that covers them, as
+signoff/voltages/voltages_reading.py's `cover` chooses it, and by its item an
+item that no node puts there. `volts` holds the voltages to the block's own
+figure for a class's transients where it gives one, as its voltage test does, an
+item within it counting no entry (decided by the user on !380): ledare.bzl gives
+the sweep the block's `transient_figures` (`--transient-figure`), and the
+voltages' function of their shortfalls applies them to a copy of the report
+(`voltages_reading.own_figures`), so that the record keeps what the check
+measured. So the column counts against what the block's voltage test holds the
+voltages to, the block's own figure included, and counts what the block lists: a
+listing accepts a shortfall, which the column still counts, where a figure says
+what falls short. A sweep's variants take the figures of the target whose sweep
+it is, as they take its spec: a block's, or a `ledare_variant`'s, which states
+its own and doesn't inherit its block's (blocks.md, "A variant is made from its
+block's target, ..."). What the block takes of Ledare's estimates of a check's
+figures the sweep doesn't get, as before (`sweep_estimate_arguments`): `volts`
+and `signoff` count against the estimates whatever the block declines or
+overrides of them, which the user left as it was in choosing that `volts` hold
+the block's own figure for its transients. A column reads `-` where nothing was
+measured: no check of it ran, as the PDK answers each unchecked, or, for
+`volts`, the spec declares no DC state and no activity; as neither reads
 `known_violations` or `unchecked`, each counts what the block lists. A
-`schematic_only` sweep, which draws no layout, runs the well bias, which
-reads the circuit, and the checks that read the pool but the high-voltage
-wells, which read the drawn marker, so that a screening sweep of sizes and
-bias meets the voltage figures before any layout. With a layout, the
-columns simulate nothing more than `em`; a `schematic_only` sweep, which
-runs no `em`, simulates the pool for `volts`, which
-proposals/done/signoff.md's step 9 measured, a cost that the user approved
-with !307 (2026-10-31), which could be revisited. *Rejected:* one column
-for both, a verdict a variant (decision 8: it doesn't say whether a
-shortfall is drawn or simulated); leaving the cell's checks out (they cost
-a variant milliseconds); a `schematic_only` sweep that runs `volts` only
-where its file asks (a screening sweep would meet the voltage figures only
-where its author knew to ask, where decision 8 has every one meet them);
-one that runs the DC states alone, or only the use's supply against each
-class, which simulates nothing (it leaves the activities' excursions,
-which the switching blocks list, unmet before layout, and reads as a pass
-where it checked a part); `volts` left out of a `schematic_only` sweep
-(the voltage figures met only after layout, which decision 8 rejects);
-counting the items over their figures, as each test names them with
-nothing listed (8 for the inverter on gf180mcuD, where 2 nodes put them
-there: as counting `em`'s wires, above); the sweep's own code of each
-check (it would drift from what the actions run); each check's program run
-in process, as !307 ran it, of files that the sweep wrote of the variant's
-circuit and cells and a command line that it built as ledare.bzl builds
-the action's, the program building the variant's spec again (two places
-knew the command line, which a build check guarded for the parent's
-children alone; the checks took 0.10 s a variant of the inverter on
-gf180mcuD and 0.16 s on sky130A either way); each check simulating its
-pool in process through the run's shared sessions (it planned and read the
-pool again for each check: 0.85 s a variant of the inverter on gf180mcuD,
-where reading the variant's plan took 0.11 s); each check simulating the
-pool again where it failed (each of them would wait out a hung session's
-timeout, an hour); a list of the checks in the sweep (a check that joins
-`_POOL_CHECKS` would have to join it too).
+`schematic_only` sweep, which draws no layout, runs the well bias, which reads
+the circuit, and the checks that read the pool but the high-voltage wells, which
+read the drawn marker, so that a screening sweep of sizes and bias meets the
+voltage figures before any layout. With a layout, the columns simulate nothing
+more than `em`; a `schematic_only` sweep, which runs no `em`, simulates the pool
+for `volts`, which proposals/done/signoff.md's step 9 measured, a cost that the
+user approved with !307 (2026-10-31), which could be revisited. *Rejected:* one
+column for both, a verdict a variant (decision 8: it doesn't say whether a
+shortfall is drawn or simulated); leaving the cell's checks out (they cost a
+variant milliseconds); a `schematic_only` sweep that runs `volts` only where its
+file asks (a screening sweep would meet the voltage figures only where its
+author knew to ask, where decision 8 has every one meet them); one that runs the
+DC states alone, or only the use's supply against each class, which simulates
+nothing (it leaves the activities' excursions, which the switching blocks list,
+unmet before layout, and reads as a pass where it checked a part); `volts` left
+out of a `schematic_only` sweep (the voltage figures met only after layout,
+which decision 8 rejects); counting the items over their figures, as each test
+names them with nothing listed (8 for the inverter on gf180mcuD, where 2 nodes
+put them there: as counting `em`'s wires, above); the sweep's own code of each
+check (it would drift from what the actions run); each check's program run in
+process, as !307 ran it, of files that the sweep wrote of the variant's circuit
+and cells and a command line that it built as ledare.bzl builds the action's,
+the program building the variant's spec again (two places knew the command line,
+which a build check guarded for the parent's children alone; the checks took
+0.10 s a variant of the inverter on gf180mcuD and 0.16 s on sky130A either way);
+each check simulating its pool in process through the run's shared sessions (it
+planned and read the pool again for each check: 0.85 s a variant of the inverter
+on gf180mcuD, where reading the variant's plan took 0.11 s); each check
+simulating the pool again where it failed (each of them would wait out a hung
+session's timeout, an hour); a list of the checks in the sweep (a check that
+joins `_POOL_CHECKS` would have to join it too).
 
-**A sweep's variants share their sessions' results within a run, and its
-spec after layout simulates alone.** A sweep that varies the layout keeps
-the schematic, so its variants simulate alike the spec before layout, the
+**A sweep's variants share their sessions' results within a run, and its spec
+after layout simulates alone.** A sweep that varies the layout keeps the
+schematic, so its variants simulate alike the spec before layout, the
 electromigration test's DC states and activities and the symmetry column's
-calibration. A run shares a directory of results between its variants'
-processes (ic/ledare/sim/session_cache.py), each result under its request
-and its models (`session_cache.key`), which `preparation.local` and
-`_Simulator` read; the first to ask simulates a request while the others
-wait, and each variant takes its requests from where its rank among those
-checked at once puts it (`spread`), so that they simulate different ones
-first and read each other's. The directory is the run's own
-(`.ledare_sessions-*` in its output), removed as it ends; the run locks its
-output meanwhile, as its worker processes do, so that a second run into it
-is refused and a stopped run's directory, whose results another kernel,
-ngspice or models may have simulated, is removed as the next starts. The
-cache is bounded (`LIMIT_BYTES`, the least recently used first) and
-best-effort: what the disk refuses is simulated, so it never fails a run,
-and as a result read is the kernel's bytes, a variant's report is the same
-with it, which needs no flag to turn it off. A failure of ngspice's is kept
-for the run's other askers, not a timeout, which a busy machine may make. A
-variant is given its directory with its task (`session_cache.share`), which
-nothing in a Bazel action's program calls (a test of the sweep calls it in
-its own sandbox). The spec after layout simulates `alone`, as its call
-says: its sessions are the variant's extraction's, which another variant
-repeats only where it draws the same cell, and the largest, which within
-the bound would push out results that later variants read. Later changes
-keep the rule that makes a read result right: a simulation in process goes
-through `session_cache.execute`, whose key holds whatever besides the
-request decides its result (the models' root does, for the copy that deals
-mismatch). It takes a fifth to two fifths off a sweep of widths, at the
-default `--jobs` and at one (proposals/done/electromigration.md, step 10).
-*Rejected:* the sweep's sessions as Bazel actions, through a nested `bazel
-build` of a rule that maps a directory of requests to solver actions, as a
-pool does (the server runs one command at a time, so it would serialize the
-variants, and the user's builds with them; the requests would have to be
-written into the workspace; and its results still wouldn't reach the
-suite's pools, as a solver action's arguments name its pool's paths, which
-are in its key); results kept across runs (a key that held the kernel's
-closure, ngspice and the models, and an eviction across runs, is where a
-stale result would come from); one directory for every run of an output (a
-second run removed the first's, and a killed run's workers wrote into the
-next's); every variant taking its requests in one order (variants checked
-at once asked for the same request together and waited in lockstep: the
-current DAC's sweep took 5 % less at `--jobs=3`, where it took 38 % less
-one at a time); the spec after layout shared too (its requests rarely
-repeat, and its results are the large ones); turning it on by an
-environment variable (one could reach an action); a flag that turns it off
-(a result read is the same bytes); keeping a timeout (it may be the
-machine's load).
+calibration. A run shares a directory of results between its variants' processes
+(ic/ledare/sim/session_cache.py), each result under its request and its models
+(`session_cache.key`), which `preparation.local` and `_Simulator` read; the
+first to ask simulates a request while the others wait, and each variant takes
+its requests from where its rank among those checked at once puts it (`spread`),
+so that they simulate different ones first and read each other's. The directory
+is the run's own (`.ledare_sessions-*` in its output), removed as it ends; the
+run locks its output meanwhile, as its worker processes do, so that a second run
+into it is refused and a stopped run's directory, whose results another kernel,
+ngspice or models may have simulated, is removed as the next starts. The cache
+is bounded (`LIMIT_BYTES`, the least recently used first) and best-effort: what
+the disk refuses is simulated, so it never fails a run, and as a result read is
+the kernel's bytes, a variant's report is the same with it, which needs no flag
+to turn it off. A failure of ngspice's is kept for the run's other askers, not a
+timeout, which a busy machine may make. A variant is given its directory with
+its task (`session_cache.share`), which nothing in a Bazel action's program
+calls (a test of the sweep calls it in its own sandbox). The spec after layout
+simulates `alone`, as its call says: its sessions are the variant's
+extraction's, which another variant repeats only where it draws the same cell,
+and the largest, which within the bound would push out results that later
+variants read. Later changes keep the rule that makes a read result right: a
+simulation in process goes through `session_cache.execute`, whose key holds
+whatever besides the request decides its result (the models' root does, for the
+copy that deals mismatch). It takes a fifth to two fifths off a sweep of widths,
+at the default `--jobs` and at one (proposals/done/electromigration.md, step
+10). *Rejected:* the sweep's sessions as Bazel actions, through a nested
+`bazel build` of a rule that maps a directory of requests to solver actions, as
+a pool does (the server runs one command at a time, so it would serialize the
+variants, and the user's builds with them; the requests would have to be written
+into the workspace; and its results still wouldn't reach the suite's pools, as a
+solver action's arguments name its pool's paths, which are in its key); results
+kept across runs (a key that held the kernel's closure, ngspice and the models,
+and an eviction across runs, is where a stale result would come from); one
+directory for every run of an output (a second run removed the first's, and a
+killed run's workers wrote into the next's); every variant taking its requests
+in one order (variants checked at once asked for the same request together and
+waited in lockstep: the current DAC's sweep took 5 % less at `--jobs=3`, where
+it took 38 % less one at a time); the spec after layout shared too (its requests
+rarely repeat, and its results are the large ones); turning it on by an
+environment variable (one could reach an action); a flag that turns it off (a
+result read is the same bytes); keeping a timeout (it may be the machine's
+load).
 
 ## Area, power and delay
 
 **A spec bounds the area of the layout that the block's layout generator
-draws.** A sweep or a search ranks the variants that a block's intent
-allows by its spec alone, so the spec states what a variant may cost as
-well as what it must do: without a limit on area, the biggest variants
-tend to win ([sweeps.md](../sweeps.md)). A block without a layout has no
-area to bound until it has one (below). A spec test measures the layout
-with `self.layout_size()`: the width, height and area of the cell that
-the block's layout generator draws from the spec's parameters, its
-bounding box over every shape, pin and placed block, which is what a
-parent places and what a sweep's table gives as its size. It limits them
-with `expect` like any other measurement, in SI units:
-`expect(size.area, "area", "m^2").at_most(400e-12)`. The margin is then
-in the report, the sweep's table and the datasheet, where a search sees
-it as it sees the others. A spec check reads the cell that the block's
-layout action drew (`name_<pdk>_layout`, which writes the layout's cells
-as data beside its GDS) rather than drawing the layout again: the check
-and the planning of its simulations take the cells as an input of their
-actions, and the runner makes the cell from them the first time a test
-asks, once, for its size or its fingers' places (see "A block under test
-carries the places of its fingers, ..."); it parses the cells when it
-starts, to check that they are the block's schematic's module, but
-tests that don't measure the layout don't wait for the cell to be built
-from them. A sweep's variants have no layout actions, so a sweep draws
-each variant's layout in its process, with the layout generator that it
-names, after checking that it lays out the block's schematic. The tests
-before and after layout both measure it, as their layout is the same
-cell, so a block whose layout outgrows its limit fails its spec test
-without waiting for DRC, LVS and extraction, and a sweep with
-`schematic_only` screens area too. The cost is that every spec check of
-a block with a layout depends on its layout action, the check before
-layout and its planning too, whether or not a test measures the layout:
-a layout that can't be drawn (a `LayoutError`) fails its layout action,
-and with it every check that reads it, the golden, matching and spec
-checks and their planning, which fail to build, the action's error
-saying whose layout it is; in a sweep, a picture that doesn't fit a
-variant's sizes fails the tests that measure it. The gain is in the good
-case, which is the usual one: a layout is drawn once, in its action, not
-again in every check and planning action that measures it, each of
-which took half a minute for the folded cascode, whose picture derived
-its gaps in 40 lowerings then (19 since !205).
-`ic/ledare/layout_size_test` checks that `ledare_block` gives the
-layout's cells to both tests. The
-datasheet and the sweep's table raise a prefix to the power of its unit's
-first symbol, which the prefix belongs to, so that 4.3e-10 m^2 reads
-430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
-*Rejected:* the runner drawing the layout in the test's process, with
-the layout generator that `ledare_block` names, as it did, so that a
-layout that can't be drawn fails only the tests that measure it, and a
-spec without a test that measures the layout doesn't wait for it (each
-check and planning action that measured it drew it again, half a minute
-each for the folded cascode, after its layout action had drawn it:
-compute spent in every run in which the layout draws, the usual case,
-to keep the other tests of a layout that doesn't, which its layout
-action reports anyway, running); the checks after layout reading the
-cells, and the check before layout and its planning drawing in process
-(the same draws again, if fewer: the folded cascode's first planning
-round took 27 s, though the 9 of the 17 blocks' specs that have no
-gradient test planned without drawing); measuring area only after
-layout, from the drawn cell (a layout that outgrows its limit would be
-found only after DRC, LVS and extraction, and a `schematic_only` sweep
-couldn't screen area); reading the cell's size from the GDS (the action
-writes the same cells as data, which a check reads without a GDS
-reader, with the fingers that the places need); a limit
-declared as data on the spec, which the framework checks (an area is a
-measurement like any other, and specs are tests that record
-expectations; see "Specs record expectations at declared conditions":
-the limit's value is a requirement, data, but the spec checks it); the
-area of the devices' gates or diffusion (a parent places the cell, and
-the devices' area follows from their sizes, which the schematic has);
-the cell itself for specs (they need only its size, and would depend on
-the layout library's types); area in µm², as layouts are discussed
-(every other measurement is in SI units, and the reports' prefixes would
-apply to µm again: a block 2000 µm wide is not 2 kµm wide).
+draws.** A sweep or a search ranks the variants that a block's intent allows by
+its spec alone, so the spec states what a variant may cost as well as what it
+must do: without a limit on area, the biggest variants tend to win
+([sweeps.md](../sweeps.md)). A block without a layout has no area to bound until
+it has one (below). A spec test measures the layout with `self.layout_size()`:
+the width, height and area of the cell that the block's layout generator draws
+from the spec's parameters, its bounding box over every shape, pin and placed
+block, which is what a parent places and what a sweep's table gives as its size.
+It limits them with `expect` like any other measurement, in SI units:
+`expect(size.area, "area", "m^2").at_most(400e-12)`. The margin is then in the
+report, the sweep's table and the datasheet, where a search sees it as it sees
+the others. A spec check reads the cell that the block's layout action drew
+(`name_<pdk>_layout`, which writes the layout's cells as data beside its GDS)
+rather than drawing the layout again: the check and the planning of its
+simulations take the cells as an input of their actions, and the runner makes
+the cell from them the first time a test asks, once, for its size or its
+fingers' places (see "A block under test carries the places of its fingers,
+..."); it parses the cells when it starts, to check that they are the block's
+schematic's module, but tests that don't measure the layout don't wait for the
+cell to be built from them. A sweep's variants have no layout actions, so a
+sweep draws each variant's layout in its process, with the layout generator that
+it names, after checking that it lays out the block's schematic. The tests
+before and after layout both measure it, as their layout is the same cell, so a
+block whose layout outgrows its limit fails its spec test without waiting for
+DRC, LVS and extraction, and a sweep with `schematic_only` screens area too. The
+cost is that every spec check of a block with a layout depends on its layout
+action, the check before layout and its planning too, whether or not a test
+measures the layout: a layout that can't be drawn (a `LayoutError`) fails its
+layout action, and with it every check that reads it, the golden, matching and
+spec checks and their planning, which fail to build, the action's error saying
+whose layout it is; in a sweep, a picture that doesn't fit a variant's sizes
+fails the tests that measure it. The gain is in the good case, which is the
+usual one: a layout is drawn once, in its action, not again in every check and
+planning action that measures it, each of which took half a minute for the
+folded cascode, whose picture derived its gaps in 40 lowerings then (19 since
+!205). `ic/ledare/layout_size_test` checks that `ledare_block` gives the
+layout's cells to both tests. The datasheet and the sweep's table raise a prefix
+to the power of its unit's first symbol, which the prefix belongs to, so that
+4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2. *Rejected:* the
+runner drawing the layout in the test's process, with the layout generator that
+`ledare_block` names, as it did, so that a layout that can't be drawn fails only
+the tests that measure it, and a spec without a test that measures the layout
+doesn't wait for it (each check and planning action that measured it drew it
+again, half a minute each for the folded cascode, after its layout action had
+drawn it: compute spent in every run in which the layout draws, the usual case,
+to keep the other tests of a layout that doesn't, which its layout action
+reports anyway, running); the checks after layout reading the cells, and the
+check before layout and its planning drawing in process (the same draws again,
+if fewer: the folded cascode's first planning round took 27 s, though the 9 of
+the 17 blocks' specs that have no gradient test planned without drawing);
+measuring area only after layout, from the drawn cell (a layout that outgrows
+its limit would be found only after DRC, LVS and extraction, and a
+`schematic_only` sweep couldn't screen area); reading the cell's size from the
+GDS (the action writes the same cells as data, which a check reads without a GDS
+reader, with the fingers that the places need); a limit declared as data on the
+spec, which the framework checks (an area is a measurement like any other, and
+specs are tests that record expectations; see "Specs record expectations at
+declared conditions": the limit's value is a requirement, data, but the spec
+checks it); the area of the devices' gates or diffusion (a parent places the
+cell, and the devices' area follows from their sizes, which the schematic has);
+the cell itself for specs (they need only its size, and would depend on the
+layout library's types); area in µm², as layouts are discussed (every other
+measurement is in SI units, and the reports' prefixes would apply to µm again: a
+block 2000 µm wide is not 2 kµm wide).
 
-**A spec bounds power with a fixed limit on what its bench measures.** A
-block's power is its supply current where it idles, or for a block that
-switches the energy that a cycle takes, which only its bench knows how
-to set up: the OTA's bench reads the current of its testbench's `VDD`
-source, which also feeds the bias current, and a comparator's depends on
-its clock and on each cycle's inputs. A bench integrates a switching
-block's supply current over a cycle of a transient
-(`analysis.integral`), and a clocked block's clocks' too: the charge that
-a clock's source drives into the block, which a driver takes from its
+**A spec bounds power with a fixed limit on what its bench measures.** A block's
+power is its supply current where it idles, or for a block that switches the
+energy that a cycle takes, which only its bench knows how to set up: the OTA's
+bench reads the current of its testbench's `VDD` source, which also feeds the
+bias current, and a comparator's depends on its clock and on each cycle's
+inputs. A bench integrates a switching block's supply current over a cycle of a
+transient (`analysis.integral`), and a clocked block's clocks' too: the charge
+that a clock's source drives into the block, which a driver takes from its
 supply and returns to ground. The clocks take a sixth to a quarter of the
-comparators' energy per decision, and a larger tail would move more of
-it there. A block without a supply costs what drives it: the current
-that it draws through its ports (the mirrors, the divider), or the
-capacitance that it presents (the capacitor array, the RC filter). So
-the framework adds nothing for power but the integral: a bench measures
-it, and the spec limits it, as `ota_fast`'s `supply_current_budget`
-does. A limit relative to the parameters, such as the OTA's supply
-current within 20 % of its bias current times 1 + `tail_ratio`, checks
-that the bias works, not what it costs: a variant that doubles the bias
-current passes it. A spec keeps such a check for what it checks, and
-bounds the supply current besides. A budget bounds a measurement from
-above only, so a measurement that a bench gets wrong, with the sign of
-a source's current flipped or an integral's window cut short, passes
-it, and silently disables the limit; so where a bench's cost
-measurement has no other check, the spec bounds it from below too, by
-what physics gives: a gate's cycle takes at least its load's C V², as
-the supply charges the load once; a comparator's decision more than its
-output's load's C V², which it charges or recharges; the RC filter's
-input at least its capacitor's plates' capacitance at the PDK's
-density. A floor catches a flipped sign, and a window that loses the
-load's charge, as a gate's cut short does; the comparators' floor is
-less than a tenth of a decision's energy, so a window that misses one
-of their phases can still clear it.
-*Rejected:* the framework measuring the current into the block's supply
-ports in every simulation (it would need a source in series with every
-supply port of every testbench, and a clocked block's power is over
-cycles that only its bench knows); a power limit relative to the
-parameters (it moves with the variant it should bound); a clocked
-block's energy from its supply alone (a variant would move its cost onto
-its clocks' drivers, which nothing bounds); a charge per cycle rather
-than an energy (the supply's and the clocks' charges add only where
-both swing to one voltage, and an energy reads alike for an inverter and
-a comparator); for the floors, a unit test of each bench against an
-ideal device (a gate or a comparator has no ideal stand-in that its
-bench's netlist accepts, and the spec's floor checks the measurement at
-every condition, after layout too), or a two-sided limit on the
-budget's label (a value's margin is to the nearer end, so where a block
-takes little its margin would be to the floor, and a search would read
-less energy as less margin).
+comparators' energy per decision, and a larger tail would move more of it there.
+A block without a supply costs what drives it: the current that it draws through
+its ports (the mirrors, the divider), or the capacitance that it presents (the
+capacitor array, the RC filter). So the framework adds nothing for power but the
+integral: a bench measures it, and the spec limits it, as `ota_fast`'s
+`supply_current_budget` does. A limit relative to the parameters, such as the
+OTA's supply current within 20 % of its bias current times 1 + `tail_ratio`,
+checks that the bias works, not what it costs: a variant that doubles the bias
+current passes it. A spec keeps such a check for what it checks, and bounds the
+supply current besides. A budget bounds a measurement from above only, so a
+measurement that a bench gets wrong, with the sign of a source's current flipped
+or an integral's window cut short, passes it, and silently disables the limit;
+so where a bench's cost measurement has no other check, the spec bounds it from
+below too, by what physics gives: a gate's cycle takes at least its load's C V²,
+as the supply charges the load once; a comparator's decision more than its
+output's load's C V², which it charges or recharges; the RC filter's input at
+least its capacitor's plates' capacitance at the PDK's density. A floor catches
+a flipped sign, and a window that loses the load's charge, as a gate's cut short
+does; the comparators' floor is less than a tenth of a decision's energy, so a
+window that misses one of their phases can still clear it. *Rejected:* the
+framework measuring the current into the block's supply ports in every
+simulation (it would need a source in series with every supply port of every
+testbench, and a clocked block's power is over cycles that only its bench
+knows); a power limit relative to the parameters (it moves with the variant it
+should bound); a clocked block's energy from its supply alone (a variant would
+move its cost onto its clocks' drivers, which nothing bounds); a charge per
+cycle rather than an energy (the supply's and the clocks' charges add only where
+both swing to one voltage, and an energy reads alike for an inverter and a
+comparator); for the floors, a unit test of each bench against an ideal device
+(a gate or a comparator has no ideal stand-in that its bench's netlist accepts,
+and the spec's floor checks the measurement at every condition, after layout
+too), or a two-sided limit on the budget's label (a value's margin is to the
+nearer end, so where a block takes little its margin would be to the floor, and
+a search would read less energy as less margin).
 
-**A block's costs are found by their labels.** A spec labels the limit on
-its layout's area `area`, and on its width `width` where a floorplan gives
-it room; the fixed limit on its supply current `supply_current_budget`,
-and on the energy that a cycle takes `energy_budget`; for a block without
-a supply, the limit on the current that it draws through its ports
-`current_budget`, and on the capacitance that it presents
-`capacitance_budget`; and for a block that passes a supply on, the limit
-on the drop that its use's current makes from port to port `drop_budget`,
-as the power switch's
-([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so
-that reports, sweeps' tables and a scorecard of what blocks cost find
-them alike in every block; labels are already the keys by which reports
-are compared over time. A label names what the limit measures or costs,
-never a role: the sign-off table finds a limit that holds a guideline of
-the PDK's by what the spec states with it, `expect`'s `holds`, as the
-power switch's `drop_budget` states `holds=SUPPLY_WIRING`
-(verification.md, "A guideline of the PDK's that only a limit of the
-block's spec can hold ...").
-A floor that checks a cost's measurement has the
-measurement's plain name, `energy` or `capacitance`, as `supply_current`
-is the OTAs' check that their bias works: it is not a cost, and a
-search shouldn't read its margin as one. The capacitor array's `width`
-is at least the column that it gives the blocks above it, the one width
-limit that is a floor. *Rejected:* a field on the expectation that marks
-it as a cost rather than a performance (nothing reads it yet, and while
-specs keep to the labels it says no more than they do; it can be added
-when a reader, such as a search that weighs costs against performance,
-needs more than the label, as the sign-off table needed `holds`).
+**A block's costs are found by their labels.** A spec labels the limit on its
+layout's area `area`, and on its width `width` where a floorplan gives it room;
+the fixed limit on its supply current `supply_current_budget`, and on the energy
+that a cycle takes `energy_budget`; for a block without a supply, the limit on
+the current that it draws through its ports `current_budget`, and on the
+capacitance that it presents `capacitance_budget`; and for a block that passes a
+supply on, the limit on the drop that its use's current makes from port to port
+`drop_budget`, as the power switch's
+([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so that
+reports, sweeps' tables and a scorecard of what blocks cost find them alike in
+every block; labels are already the keys by which reports are compared over
+time. A label names what the limit measures or costs, never a role: the sign-off
+table finds a limit that holds a guideline of the PDK's by what the spec states
+with it, `expect`'s `holds`, as the power switch's `drop_budget` states
+`holds=SUPPLY_WIRING` (verification.md, "A guideline of the PDK's that only a
+limit of the block's spec can hold ..."). A floor that checks a cost's
+measurement has the measurement's plain name, `energy` or `capacitance`, as
+`supply_current` is the OTAs' check that their bias works: it is not a cost, and
+a search shouldn't read its margin as one. The capacitor array's `width` is at
+least the column that it gives the blocks above it, the one width limit that is
+a floor. *Rejected:* a field on the expectation that marks it as a cost rather
+than a performance (nothing reads it yet, and while specs keep to the labels it
+says no more than they do; it can be added when a reader, such as a search that
+weighs costs against performance, needs more than the label, as the sign-off
+table needed `holds`).
 
-**Every block's spec bounds its power, and its area once it has a
-layout: from its use, its design, or what it took.** A search ranks the
-variants that a block's intent allows by its spec alone, and without
-limits on what a variant costs the biggest tend to win, so every block's
-spec has them, though no README gives a block the room that it has in a
-floorplan, or the converter a power budget. A block without a layout,
-which Ledare accepts as work that isn't silicon-ready (blocks.md, "A
-block is its schematic, bench and spec, ..."), bounds its power; its area
-limit comes with its layout, from its use, its design or what it took, as
-any other. Until then a sweep of it ranks variants without an area cost,
-which is acceptable for such work. A block without a spec has none of
-these ("A block may lack a spec; ...", above). *Rejected:* an area
-measure before there is a layout (a second measure, with another meaning
-than the cell that a parent places); an area test that a block without a
-layout passes (vacuous). A limit comes from the first of these that the
-block has:
+**Every block's spec bounds its power, and its area once it has a layout: from
+its use, its design, or what it took.** A search ranks the variants that a
+block's intent allows by its spec alone, and without limits on what a variant
+costs the biggest tend to win, so every block's spec has them, though no README
+gives a block the room that it has in a floorplan, or the converter a power
+budget. A block without a layout, which Ledare accepts as work that isn't
+silicon-ready (blocks.md, "A block is its schematic, bench and spec, ..."),
+bounds its power; its area limit comes with its layout, from its use, its design
+or what it took, as any other. Until then a sweep of it ranks variants without
+an area cost, which is acceptable for such work. A block without a spec has none
+of these ("A block may lack a spec; ...", above). *Rejected:* an area measure
+before there is a layout (a second measure, with another meaning than the cell
+that a parent places); an area test that a block without a layout passes
+(vacuous). A limit comes from the first of these that the block has:
 
-* A budget that its use gives. The capacitor array's column bounds the
-  widths of the comparators and the preamplifier, which stand in it; the
-  switched-capacitor stage's load bounds the array's capacitance, with
-  its top plate's to `vss`, at the load less 100 fF for the wiring
-  between them. Each is one value of `SAR_ADC`
-  (`ic/blocks/cdac/requirements/sar_adc.bzl`) that the blocks on both sides
-  put into their requirements (see "What a use requires of a block is
-  data"), and the giver's spec holds its side too: the array's cell is at
-  least as wide as the column, so that a narrower array fails rather than
-  leaving the blocks above it a column that it no longer has. Every block on
-  a side takes its value: the folded cascode's spec and its alternative's,
-  the Miller OTA's, both drive the stage's load. And a gate's load
-  bounds the energy of its cycle at twice the load's C V²: the load's,
-  and as much again for the gate's own capacitance, the current through
-  both transistors at each edge and its wiring. That is a budget, not a
-  rule of fanout. Were a gate's drains to have its input's capacitance,
-  one that drives at least that much would have no more of its own than
-  its load; but the current and the wiring come on top, and the PDKs'
-  devices differ. After layout the limit is reached at a fanout of about
-  1.05 on SKY130 and 1.2 on GF180MCU, by the charge that the input's
-  source drives in: 2.6 and 1.6 times the inverter's widths
-  (ic/blocks/inverter, "What it costs"). A chain has more capacitance of
-  its own than a gate: a buffer's is the second inverter's gates and
-  both inverters' drains, within its load's only where each stage has a
-  fanout of at least 1 + √2, about 2.4 (the buffer's first has 3.0, and
-  its second 9.2 on SKY130 and 6.3 on GF180MCU). And an alternative for
-  a use is bounded by what the block it stands in for took when the bound
-  was set: the Miller OTA by the folded cascode's area and current for the
-  same stage on GF180MCU, and on SKY130, where the folded cascode has no
-  sizes, by the same, for want of its own. *Rejected,* for the stage's
-  load: a load of the alternative's own, 2 pF on both PDKs, as the Miller
-  OTA first had, to leave room for a larger array on sky130A, where the
-  load is 1 pF: its spec then checked a load that the array's spec doesn't
-  hold the array to, and a change of the budget would leave it behind.
-* The current that its design is for, as its README or parameter file
-  gives it, with 10 % more: the OTAs' 30 µA, at which their README
-  compares them, is held to 33 µA, and the preamplifier's 168 µA, the
-  folded-cascode OTA's 560 µA and the mirror bank's 45 µA likewise.
-* Otherwise, what it took when the limit was set, the worst over the
-  spec's conditions before and after layout, with a quarter more. That
-  bounds what a variant may add: within the quarter it passes as the
-  block does (twice the inverter's NMOS passed on GF180MCU in the
-  rows-engine layout that set the limit, at 34.2 against 38.3 µm²),
-  beyond it it fails. It also lets a change of layout
-  code that makes a cell a little larger pass without a new limit: since
-  the golden files came (6fd9f52), no change of the rows engine
-  moved a block's cell, and the StrongARM's own changes moved its cell
-  by 16 % (its new layout, 5fb7514) and 18 % (its pins, !49), both
-  smaller. The limit's comment, in the block's requirement files, says
-  that the limit is what the block took, so that a search reads it as a budget,
-  not as what a use requires, and a change that needs more raises it,
-  with its reason.
+- A budget that its use gives. The capacitor array's column bounds the widths of
+  the comparators and the preamplifier, which stand in it; the
+  switched-capacitor stage's load bounds the array's capacitance, with its top
+  plate's to `vss`, at the load less 100 fF for the wiring between them. Each is
+  one value of `SAR_ADC` (`ic/blocks/cdac/requirements/sar_adc.bzl`) that the
+  blocks on both sides put into their requirements (see "What a use requires of
+  a block is data"), and the giver's spec holds its side too: the array's cell
+  is at least as wide as the column, so that a narrower array fails rather than
+  leaving the blocks above it a column that it no longer has. Every block on a
+  side takes its value: the folded cascode's spec and its alternative's, the
+  Miller OTA's, both drive the stage's load. And a gate's load bounds the energy
+  of its cycle at twice the load's C V²: the load's, and as much again for the
+  gate's own capacitance, the current through both transistors at each edge and
+  its wiring. That is a budget, not a rule of fanout. Were a gate's drains to
+  have its input's capacitance, one that drives at least that much would have no
+  more of its own than its load; but the current and the wiring come on top, and
+  the PDKs' devices differ. After layout the limit is reached at a fanout of
+  about 1.05 on SKY130 and 1.2 on GF180MCU, by the charge that the input's
+  source drives in: 2.6 and 1.6 times the inverter's widths (ic/blocks/inverter,
+  "What it costs"). A chain has more capacitance of its own than a gate: a
+  buffer's is the second inverter's gates and both inverters' drains, within its
+  load's only where each stage has a fanout of at least 1 + √2, about 2.4 (the
+  buffer's first has 3.0, and its second 9.2 on SKY130 and 6.3 on GF180MCU). And
+  an alternative for a use is bounded by what the block it stands in for took
+  when the bound was set: the Miller OTA by the folded cascode's area and
+  current for the same stage on GF180MCU, and on SKY130, where the folded
+  cascode has no sizes, by the same, for want of its own. *Rejected,* for the
+  stage's load: a load of the alternative's own, 2 pF on both PDKs, as the
+  Miller OTA first had, to leave room for a larger array on sky130A, where the
+  load is 1 pF: its spec then checked a load that the array's spec doesn't hold
+  the array to, and a change of the budget would leave it behind.
+- The current that its design is for, as its README or parameter file gives it,
+  with 10 % more: the OTAs' 30 µA, at which their README compares them, is held
+  to 33 µA, and the preamplifier's 168 µA, the folded-cascode OTA's 560 µA and
+  the mirror bank's 45 µA likewise.
+- Otherwise, what it took when the limit was set, the worst over the spec's
+  conditions before and after layout, with a quarter more. That bounds what a
+  variant may add: within the quarter it passes as the block does (twice the
+  inverter's NMOS passed on GF180MCU in the rows-engine layout that set the
+  limit, at 34.2 against 38.3 µm²), beyond it it fails. It also lets a change of
+  layout code that makes a cell a little larger pass without a new limit: since
+  the golden files came (6fd9f52), no change of the rows engine moved a block's
+  cell, and the StrongARM's own changes moved its cell by 16 % (its new layout,
+  5fb7514) and 18 % (its pins, !49), both smaller. The limit's comment, in the
+  block's requirement files, says that the limit is what the block took, so that
+  a search reads it as a budget, not as what a use requires, and a change that
+  needs more raises it, with its reason.
 
 [ic/blocks/README.md](../../../blocks/README.md#area-and-power) lists each
-block's limits and where they come from. This replaces the rule that a
-block whose README gives no context has no limit, under which only the
-OTAs' supply currents were bounded.
-*Rejected:* no limit where no use gives one (a search over such a block,
-most of them, lets the biggest variant win, which is what the limits are
-for; the objection to limits near what a block takes, that they fail a
-change of layout code for no reason that its use gives, is met by the
-quarter's room and by the comment that says what the limit is); a copy
-of the array's width in each spec of a block in its column (nothing
-would notice when the array got narrower, and the copies would still
-read as the array's width); a power budget for the converter from a
-figure of merit, divided among its blocks (no README gives one, and
-dividing it is as much a choice as the quarter, and harder to see as
-one: the folded-cascode stage alone draws 1.85 mW, 0.72 pJ per
-conversion step of an 8-bit converter at 10 MS/s); a floorplan made up
-for the converter, such as a quarter of the array's area for the
-comparator (likewise); the comparator's energy
-over a conversion against switching the array once, the array's C V²
-over its five decisions (0.415 pJ on sky130A at its nominal supply: the
-StrongARM takes 0.403 pJ at its worst condition, and the double tail,
-its alternative, half as much again as the limit at the nominal
-condition and 2.4 times as much at its worst, so the limit would rank
-the two by a rule of thumb that no use states); a tenth's room rather
-than a quarter (a single change of a block's own layout has moved its
-cell by 16 and 18 %, and one that grew a cell as much would fail a
-tenth; a quarter is as much a choice, with room for such a change);
-for a gate's energy, what it took with a quarter more, as for blocks
-without a budget (61.6 fJ on SKY130 and 235 fJ on GF180MCU, against
-the 64.8 and 218 fJ of twice the load's C V²: about as much, but it
-would follow the gate's size rather than what its load asks of it); a
-factor that states a fanout, such as what an inverter of fanout 1 takes
-after layout (about 2.1 times its load's C V² on SKY130 and 2.2 times on
-GF180MCU: a number per PDK from one inverter's layout and models, which
-would move with them and still read as a rule; twice the load's C V² is
-one round budget, and the inverter's README gives the fanout that it
-asks on each PDK).
+block's limits and where they come from. This replaces the rule that a block
+whose README gives no context has no limit, under which only the OTAs' supply
+currents were bounded. *Rejected:* no limit where no use gives one (a search
+over such a block, most of them, lets the biggest variant win, which is what the
+limits are for; the objection to limits near what a block takes, that they fail
+a change of layout code for no reason that its use gives, is met by the
+quarter's room and by the comment that says what the limit is); a copy of the
+array's width in each spec of a block in its column (nothing would notice when
+the array got narrower, and the copies would still read as the array's width); a
+power budget for the converter from a figure of merit, divided among its blocks
+(no README gives one, and dividing it is as much a choice as the quarter, and
+harder to see as one: the folded-cascode stage alone draws 1.85 mW, 0.72 pJ per
+conversion step of an 8-bit converter at 10 MS/s); a floorplan made up for the
+converter, such as a quarter of the array's area for the comparator (likewise);
+the comparator's energy over a conversion against switching the array once, the
+array's C V² over its five decisions (0.415 pJ on sky130A at its nominal supply:
+the StrongARM takes 0.403 pJ at its worst condition, and the double tail, its
+alternative, half as much again as the limit at the nominal condition and 2.4
+times as much at its worst, so the limit would rank the two by a rule of thumb
+that no use states); a tenth's room rather than a quarter (a single change of a
+block's own layout has moved its cell by 16 and 18 %, and one that grew a cell
+as much would fail a tenth; a quarter is as much a choice, with room for such a
+change); for a gate's energy, what it took with a quarter more, as for blocks
+without a budget (61.6 fJ on SKY130 and 235 fJ on GF180MCU, against the 64.8 and
+218 fJ of twice the load's C V²: about as much, but it would follow the gate's
+size rather than what its load asks of it); a factor that states a fanout, such
+as what an inverter of fanout 1 takes after layout (about 2.1 times its load's C
+V² on SKY130 and 2.2 times on GF180MCU: a number per PDK from one inverter's
+layout and models, which would move with them and still read as a rule; twice
+the load's C V² is one round budget, and the inverter's README gives the fanout
+that it asks on each PDK).
 
-**A delay limit that no use gives is what the block took at its use, with
-a quarter more, a stage's too.** It is set as an area limit is (above),
-after layout, with the report named in its comment; the worst corner is
-inside it and runs are reproducible, so the quarter needs no more room.
-A stage that is a variant for a chain's use takes the rule at its load
-there, as `inverter_x3` does at the buffer's: a quarter more in each stage
-is about a quarter more in the chain, which the chain's own test checks.
-A stage that is a block's own target keeps that target's limit, whose
-rule the parent applies at the stage's load to judge its use (blocks.md,
-"Every use of a block depends on a declared target, ...").
-*Rejected:* the chain's whole limit for a stage (it bounds nothing that the
-chain's doesn't); a share of the chain's limit in proportion to the
-stages' delays measured alone (they don't add up to the chain's, as a
-stage's input in the chain is the previous stage's slow edge: on sky130A
-the buffer's stages take 210 ps alone and 275 ps in the buffer, whose
-limit leaves 66 ps over the 214 ps that `inverter_x3` takes in it, about
-a third, where such a share let it take 62 % more).
+**A delay limit that no use gives is what the block took at its use, with a
+quarter more, a stage's too.** It is set as an area limit is (above), after
+layout, with the report named in its comment; the worst corner is inside it and
+runs are reproducible, so the quarter needs no more room. A stage that is a
+variant for a chain's use takes the rule at its load there, as `inverter_x3`
+does at the buffer's: a quarter more in each stage is about a quarter more in
+the chain, which the chain's own test checks. A stage that is a block's own
+target keeps that target's limit, whose rule the parent applies at the stage's
+load to judge its use (blocks.md, "Every use of a block depends on a declared
+target, ..."). *Rejected:* the chain's whole limit for a stage (it bounds
+nothing that the chain's doesn't); a share of the chain's limit in proportion to
+the stages' delays measured alone (they don't add up to the chain's, as a
+stage's input in the chain is the previous stage's slow edge: on sky130A the
+buffer's stages take 210 ps alone and 275 ps in the buffer, whose limit leaves
+66 ps over the 214 ps that `inverter_x3` takes in it, about a third, where such
+a share let it take 62 % more).
 
 ## Monte Carlo statistics
 
-**A statistic of Monte Carlo samples is checked by its one-sided 95 %
-confidence bound, not its estimate.** Samples are reproducible, but a
-spec bounds a statistic of few of them as if it were exact: the
-preamplifier's 3-sigma offset, 11.1 mV after layout from 50 samples
-against 15 mV, became 14.07 mV after a 15 nm gap change that redealt
-them, a margin of 6 % inside the 10 % by which a standard deviation of 50
-samples is known; its three runs pooled put it near 12.3 mV. So a check
-reduces samples with `spec.sigma` and `spec.mean`, which return an
-`Estimate`: the estimate, its bounds below and above at the confidence,
-and n, which scale, shift and take an absolute value as the statistic
-does (`3 * sigma(offsets)`, `abs(mean(offsets))`, `3 * sigma(ratios) /
-target`). `expect` checks the bound towards the limit: the upper for
-`at_most`, the lower for `at_least`, and for a range the one nearer its
-end. A standard deviation's bounds are the chi-square's of n - 1 degrees,
-exact for normal samples, as mismatch is to first order: the upper is 1.28,
-1.20 and 1.13 times the estimate at 30, 50 and 100 samples. A mean's are
-plus or minus Student's t s / sqrt(n); |mean| below its limit at 95 % is
-|x̄| + t s / sqrt(n) below it. So a block passes only where its samples
-show the limit met at 95 %, a test of its own at each condition: a block
-that meets a limit by a hair fails until it has the samples or the margin.
-The level is Ledare's, `spec.CONFIDENCE`, the same in every spec, so that
-margins compare across blocks and a spec can't buy a pass with less
-confidence. The report keeps the bound as the measurement's `value`, so
-that its margin is still the limit less the value, and the estimate, n
-and the confidence in `Measurement.sampled`, which the datasheet, the
-runner's messages and a sweep's legend show. A yield, a fraction of
-samples that pass, would take the Clopper-Pearson bound: with none
-failing, 95 % confidence of a 99.73 % yield, within 3 sigma, needs 1108
-samples, which is why the specs bound sigma.
-*Rejected:* more samples everywhere (each check pays for a margin that
-most don't need, and a point estimate still passes by luck at the edge);
-a fixed multiplier of the estimate or of the limit (it ignores n, the same
-allowance for 30 samples as for 400); a level per check or per spec, or in
-the requirements (a check could lower it to pass, and no use states one);
-the estimate as `value`, with the margin from the bound (the margin would
-no longer be the limit less the value, and every reader that shows the
-value would show a passing number beside a failure); a tolerance interval
-on the offset, |mean| + k sigma (it mixes the two limits that the
-requirements state apart); bootstrap bounds (they need many samples to be
-right in a tail, and the chi-square's are exact for normal samples); an
-allowance in the lenient direction, passing unless the samples show a
-failure (the problem: a thin margin passes by luck).
+**A statistic of Monte Carlo samples is checked by its one-sided 95 % confidence
+bound, not its estimate.** Samples are reproducible, but a spec bounds a
+statistic of few of them as if it were exact: the preamplifier's 3-sigma offset,
+11.1 mV after layout from 50 samples against 15 mV, became 14.07 mV after a 15
+nm gap change that redealt them, a margin of 6 % inside the 10 % by which a
+standard deviation of 50 samples is known; its three runs pooled put it near
+12.3 mV. So a check reduces samples with `spec.sigma` and `spec.mean`, which
+return an `Estimate`: the estimate, its bounds below and above at the
+confidence, and n, which scale, shift and take an absolute value as the
+statistic does (`3 * sigma(offsets)`, `abs(mean(offsets))`,
+`3 * sigma(ratios) / target`). `expect` checks the bound towards the limit: the
+upper for `at_most`, the lower for `at_least`, and for a range the one nearer
+its end. A standard deviation's bounds are the chi-square's of n - 1 degrees,
+exact for normal samples, as mismatch is to first order: the upper is 1.28, 1.20
+and 1.13 times the estimate at 30, 50 and 100 samples. A mean's are plus or
+minus Student's t s / sqrt(n); |mean| below its limit at 95 % is |x̄| + t s /
+sqrt(n) below it. So a block passes only where its samples show the limit met at
+95 %, a test of its own at each condition: a block that meets a limit by a hair
+fails until it has the samples or the margin. The level is Ledare's,
+`spec.CONFIDENCE`, the same in every spec, so that margins compare across blocks
+and a spec can't buy a pass with less confidence. The report keeps the bound as
+the measurement's `value`, so that its margin is still the limit less the value,
+and the estimate, n and the confidence in `Measurement.sampled`, which the
+datasheet, the runner's messages and a sweep's legend show. A yield, a fraction
+of samples that pass, would take the Clopper-Pearson bound: with none failing,
+95 % confidence of a 99.73 % yield, within 3 sigma, needs 1108 samples, which is
+why the specs bound sigma. *Rejected:* more samples everywhere (each check pays
+for a margin that most don't need, and a point estimate still passes by luck at
+the edge); a fixed multiplier of the estimate or of the limit (it ignores n, the
+same allowance for 30 samples as for 400); a level per check or per spec, or in
+the requirements (a check could lower it to pass, and no use states one); the
+estimate as `value`, with the margin from the bound (the margin would no longer
+be the limit less the value, and every reader that shows the value would show a
+passing number beside a failure); a tolerance interval on the offset, |mean| + k
+sigma (it mixes the two limits that the requirements state apart); bootstrap
+bounds (they need many samples to be right in a tail, and the chi-square's are
+exact for normal samples); an allowance in the lenient direction, passing unless
+the samples show a failure (the problem: a thin margin passes by luck).
 
-**A statistic of samples that don't spread is refused.** `expect` raises
-for a statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of
-their size or the limit's, and the report keeps why as the test's error,
-with the measurements that the test made before it. Such samples measure
-no mismatch, and a check of them passes measuring nothing: the CDAC's
-3-sigma DNL and INL on gf180mcuD were 0 and passed while GF180's models
-gave its MIM capacitors no mismatch (netlists_and_simulation.md, "A cell
-whose models draw no mismatch gets one from the PDK's documented
-matching"), and so did the current DAC's 3-sigma INL at codes 0 and 7,
-which its endpoint line passes through, on both PDKs. The tolerance is
-far from both sides: rounding leaves about 1e-16 of the values or the
-limit, and of the blocks' checks, the bound nearest its estimate stood
-0.66 % of its limit from it. A block leaves such a statistic out, as the
-current DAC's linearity does its endpoints, or gives the devices that it
-depends on a mismatch. *Rejected:* a failed measurement with a reason (its
-margin, which sweeps and optimizers read, would be made up, as the bound
-is the estimate and passes, and `Measurement` would need a field that only
-this sets); refusing in `sigma` and `mean`, which also reduce statistics
-that no check holds to a limit (the CDAC's spread at each code, of which
-it checks the worst, its ends 0 by the line through them, and the drops'
-unit sigma in `signoff/symmetry/calibration.py`); a tolerance of the
-values' size
-alone, which misses rounding about a value that is 0 by construction; a
-warning, which passes.
+**A statistic of samples that don't spread is refused.** `expect` raises for a
+statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of their size
+or the limit's, and the report keeps why as the test's error, with the
+measurements that the test made before it. Such samples measure no mismatch, and
+a check of them passes measuring nothing: the CDAC's 3-sigma DNL and INL on
+gf180mcuD were 0 and passed while GF180's models gave its MIM capacitors no
+mismatch (netlists_and_simulation.md, "A cell whose models draw no mismatch gets
+one from the PDK's documented matching"), and so did the current DAC's 3-sigma
+INL at codes 0 and 7, which its endpoint line passes through, on both PDKs. The
+tolerance is far from both sides: rounding leaves about 1e-16 of the values or
+the limit, and of the blocks' checks, the bound nearest its estimate stood 0.66
+% of its limit from it. A block leaves such a statistic out, as the current
+DAC's linearity does its endpoints, or gives the devices that it depends on a
+mismatch. *Rejected:* a failed measurement with a reason (its margin, which
+sweeps and optimizers read, would be made up, as the bound is the estimate and
+passes, and `Measurement` would need a field that only this sets); refusing in
+`sigma` and `mean`, which also reduce statistics that no check holds to a limit
+(the CDAC's spread at each code, of which it checks the worst, its ends 0 by the
+line through them, and the drops' unit sigma in
+`signoff/symmetry/calibration.py`); a tolerance of the values' size alone, which
+misses rounding about a value that is 0 by construction; a warning, which
+passes.
 
-**A test holds a statistic of Monte Carlo samples to what it expects
-within the interval that their number gives, at 99.9 %.** Samples are
-reproducible, so a test's statistic is the same in every run, but a
-change that redeals them, a dealing of Ledare's or a device renamed,
-moves it by its sampling error, and a tolerance chosen by hand doesn't
-say whether it allows that: `operating_point_test` held the current
-mirror's unit sigma, of 100 samples, to 5.2 ± 0.2 mV, 4 %, where 100
-samples know a sigma to about 7 %, and !191's dealing moved it to 5.64
-mV. So a test checks a mean or a standard deviation with `assert_mean`
-and `assert_sigma` (`spec/sampling_error.py`), which fail unless what it
-expects lies within the statistic's two-sided interval at 99.9 %:
-Student's t's for a mean, the chi-square's for a standard deviation
-against the population's, and the F distribution's against another
-estimate of it, from independent samples, as the 5.2 mV of 100 of
-ngspice's draws that proposals/done/matching.md measured, or the PDK's
-models' own spreads in the conformance test. A redeal then fails a check
-one time in a thousand, on average where the other estimate is a figure
-that doesn't redeal, as the probe's. A test takes the samples that its
-interval needs to exclude the mistake that it guards against, where
-samples of its own can, and says what its interval excludes: the
-conformance test's parallel devices take 64, as its mistake, each
-varying as one of them, doubles their spread, and the interval of 24
-reached 2.06; the units' sigma, against the probe's 100 samples, may
-pass a factor of the square root of 2, which more samples of its own
-would hardly change. A bound on an effect that has no expected value, as
-the residual between a device and its fingers written apart, says at
-what confidence its samples hold it; a range that states only an order
-of magnitude, a unit sigma of millivolts, is neither. *Rejected:*
-pinning the statistic that the reproducible samples give, as !191 did
-(every redeal fails it, and it checks what these samples give, not that
-they spread as the population does); a tolerance chosen by hand (too
-tight or too loose for n, and silent about which: the parallel devices'
-0.6 to 1.6, of 24 samples, held at 97.7 % and passed their doubling one
-time in seven); the spec's bounds at 95 % (two-sided, an interval at
-90 %, which a redeal leaves one time in ten); a level per test (a test
-could widen its interval until it passes).
+**A test holds a statistic of Monte Carlo samples to what it expects within the
+interval that their number gives, at 99.9 %.** Samples are reproducible, so a
+test's statistic is the same in every run, but a change that redeals them, a
+dealing of Ledare's or a device renamed, moves it by its sampling error, and a
+tolerance chosen by hand doesn't say whether it allows that:
+`operating_point_test` held the current mirror's unit sigma, of 100 samples, to
+5.2 ± 0.2 mV, 4 %, where 100 samples know a sigma to about 7 %, and !191's
+dealing moved it to 5.64 mV. So a test checks a mean or a standard deviation
+with `assert_mean` and `assert_sigma` (`spec/sampling_error.py`), which fail
+unless what it expects lies within the statistic's two-sided interval at 99.9 %:
+Student's t's for a mean, the chi-square's for a standard deviation against the
+population's, and the F distribution's against another estimate of it, from
+independent samples, as the 5.2 mV of 100 of ngspice's draws that
+proposals/done/matching.md measured, or the PDK's models' own spreads in the
+conformance test. A redeal then fails a check one time in a thousand, on average
+where the other estimate is a figure that doesn't redeal, as the probe's. A test
+takes the samples that its interval needs to exclude the mistake that it guards
+against, where samples of its own can, and says what its interval excludes: the
+conformance test's parallel devices take 64, as its mistake, each varying as one
+of them, doubles their spread, and the interval of 24 reached 2.06; the units'
+sigma, against the probe's 100 samples, may pass a factor of the square root of
+2, which more samples of its own would hardly change. A bound on an effect that
+has no expected value, as the residual between a device and its fingers written
+apart, says at what confidence its samples hold it; a range that states only an
+order of magnitude, a unit sigma of millivolts, is neither. *Rejected:* pinning
+the statistic that the reproducible samples give, as !191 did (every redeal
+fails it, and it checks what these samples give, not that they spread as the
+population does); a tolerance chosen by hand (too tight or too loose for n, and
+silent about which: the parallel devices' 0.6 to 1.6, of 24 samples, held at
+97.7 % and passed their doubling one time in seven); the spec's bounds at 95 %
+(two-sided, an interval at 90 %, which a redeal leaves one time in ten); a level
+per test (a test could widen its interval until it passes).
 
 ## Hooks, DC states and activities
 
-**The hooks that a check reads are declared, never found by overriding a
-method or by a name, and a spec that answers neither way is an error; a
-block opts out of a check by naming the check, with a reason, in its
-BUILD.bazel.** A spec answers two questions about its circuit: whether
-its block has DC states, `@operating_point()` on each method that builds
-one, `(self, condition: Condition) -> Block`, exactly one of them
-`typical=True`, or `no_operating_point="why"` in its class statement; and
-whether it switches, `@activity` on each method that builds a period of
-its activity, `(self, condition: Condition) -> Activity`, or
-`no_activity="why"`. The framework finds the methods by their decorator
-(`dc_states`, `typical_state`, `activities`), and `Spec.__init_subclass__`
-fails, saying what to add, for a question answered neither way or both,
-not exactly one typical state, a hook on a base of the spec, or an empty
-reason; a misspelt decorator or keyword fails at import, and ty checks a
-hook's signature and the keywords. A refusal is a fact of the circuit,
-not an excusal: a check that reads the hook fails unless its target
-opts out of the check (`unchecked`: the symmetry test's `drops` where it
-refuses DC states and a group asks for the drops, the electromigration
-test's where it refuses both). Both refusals stay, so that a block that
-is biased and also switches hard, as a charge pump is, can't skip the
-activity question. A
-block with a differential pair at its inputs also says which hooks hold
-each input above the other, or why its use holds neither (below, "A block
-with a differential pair at its inputs declares its steered states,
-..."). *Rejected:* `Spec.operating_point`, a method of the base class
-that returned None unless a spec overrode it (a misnamed override defined
-a method that nothing called, and the drops went unchecked); keeping it
-with a check that some spec overrides it (a misnamed override is still a
-new method); a default refusal (the omission that the rule is for);
-refusals in `ledare_block` (they describe the circuit; opting out of a
-check is the use's); the refusal as a class decorator (Python calls
-`__init_subclass__` before it applies one, so seeing it needs frame
-inspection); a lone state typical without its mark, or states read from a
-helper base (a default that decides where the drops are taken, or a hook
-that no line of the spec declares); inferring that a block switches from
-its `CLOCK` ports (a charge pump's `UP` and `DN`, and an inverter's
-input, are signal ports).
+**The hooks that a check reads are declared, never found by overriding a method
+or by a name, and a spec that answers neither way is an error; a block opts out
+of a check by naming the check, with a reason, in its BUILD.bazel.** A spec
+answers two questions about its circuit: whether its block has DC states,
+`@operating_point()` on each method that builds one,
+`(self, condition: Condition) -> Block`, exactly one of them `typical=True`, or
+`no_operating_point="why"` in its class statement; and whether it switches,
+`@activity` on each method that builds a period of its activity,
+`(self, condition: Condition) -> Activity`, or `no_activity="why"`. The
+framework finds the methods by their decorator (`dc_states`, `typical_state`,
+`activities`), and `Spec.__init_subclass__` fails, saying what to add, for a
+question answered neither way or both, not exactly one typical state, a hook on
+a base of the spec, or an empty reason; a misspelt decorator or keyword fails at
+import, and ty checks a hook's signature and the keywords. A refusal is a fact
+of the circuit, not an excusal: a check that reads the hook fails unless its
+target opts out of the check (`unchecked`: the symmetry test's `drops` where it
+refuses DC states and a group asks for the drops, the electromigration test's
+where it refuses both). Both refusals stay, so that a block that is biased and
+also switches hard, as a charge pump is, can't skip the activity question. A
+block with a differential pair at its inputs also says which hooks hold each
+input above the other, or why its use holds neither (below, "A block with a
+differential pair at its inputs declares its steered states, ..."). *Rejected:*
+`Spec.operating_point`, a method of the base class that returned None unless a
+spec overrode it (a misnamed override defined a method that nothing called, and
+the drops went unchecked); keeping it with a check that some spec overrides it
+(a misnamed override is still a new method); a default refusal (the omission
+that the rule is for); refusals in `ledare_block` (they describe the circuit;
+opting out of a check is the use's); the refusal as a class decorator (Python
+calls `__init_subclass__` before it applies one, so seeing it needs frame
+inspection); a lone state typical without its mark, or states read from a helper
+base (a default that decides where the drops are taken, or a hook that no line
+of the spec declares); inferring that a block switches from its `CLOCK` ports (a
+charge pump's `UP` and `DN`, and an inverter's input, are signal ports).
 
-**A spec's typical DC state is where the symmetry test takes the drops.**
-Each state's testbench places the block under test once, at inputs that
-its tests use (a current mirror's 10 µA in); the current DAC declares
-full scale both ways beside midcode, its typical state, for
-electromigration, whose test simulates every state at the use's
-temperature, at each of its supplies and every MOSFET corner with every
-passive corner, and takes, wire by wire, the worst (verification.md). The symmetry test and a sweep's
-`sym` simulate the typical
-state at the nominal condition with the schematic under test, and the
-children test checks the blocks that every state's testbench places.
-Each device's current is that of a copy of it in a testbench of its own,
-its terminals held at the operating point's voltages, as ngspice gives
-currents only of voltage sources and both PDKs write their MOSFETs as
-subcircuits. A block whose groups ask for the drops fails its symmetry
-test unless its target's `unchecked` names `drops`, where its spec
-refuses (a clocked comparator), or its `known_violations` lists the
-group under `drops`, where its typical state leaves the members off
-(below 1 nA a finger); the report says why they aren't checked, and what
-the spec declares, its typical state or its refusal, by which the test
-holds the opt-out (verification.md, "The symmetry test reads `symmetry`
-and `drops`, ..."): one function, `operating_point.unchecked_drops`,
-chooses the reason from the spec, and `mirror.compare_groups` and
-`check.symmetry_report` require it (`without=`).
-*Rejected:* a default reason (a caller that forgets it reports a wrong
-one); a device's current read inside its subcircuit (each PDK
-names it its own way, and applies a multiplier there); ammeters in series
-with the block's devices (ideal elements in a manufacturable module); a
-bench named beside the spec in `ledare_block` (it is the spec's); the
-drops at every condition or state (they are held against the random
-spread at one bias); passing a block that refuses, its drops reported as
-unchecked (the excusal is the target's `unchecked`, which says why);
-failing it with no way out (a clocked comparator has no DC operating
-point).
+**A spec's typical DC state is where the symmetry test takes the drops.** Each
+state's testbench places the block under test once, at inputs that its tests use
+(a current mirror's 10 µA in); the current DAC declares full scale both ways
+beside midcode, its typical state, for electromigration, whose test simulates
+every state at the use's temperature, at each of its supplies and every MOSFET
+corner with every passive corner, and takes, wire by wire, the worst
+(verification.md). The symmetry test and a sweep's `sym` simulate the typical
+state at the nominal condition with the schematic under test, and the children
+test checks the blocks that every state's testbench places. Each device's
+current is that of a copy of it in a testbench of its own, its terminals held at
+the operating point's voltages, as ngspice gives currents only of voltage
+sources and both PDKs write their MOSFETs as subcircuits. A block whose groups
+ask for the drops fails its symmetry test unless its target's `unchecked` names
+`drops`, where its spec refuses (a clocked comparator), or its
+`known_violations` lists the group under `drops`, where its typical state leaves
+the members off (below 1 nA a finger); the report says why they aren't checked,
+and what the spec declares, its typical state or its refusal, by which the test
+holds the opt-out (verification.md, "The symmetry test reads `symmetry` and
+`drops`, ..."): one function, `operating_point.unchecked_drops`, chooses the
+reason from the spec, and `mirror.compare_groups` and `check.symmetry_report`
+require it (`without=`). *Rejected:* a default reason (a caller that forgets it
+reports a wrong one); a device's current read inside its subcircuit (each PDK
+names it its own way, and applies a multiplier there); ammeters in series with
+the block's devices (ideal elements in a manufacturable module); a bench named
+beside the spec in `ledare_block` (it is the spec's); the drops at every
+condition or state (they are held against the random spread at one bias);
+passing a block that refuses, its drops reported as unchecked (the excusal is
+the target's `unchecked`, which says why); failing it with no way out (a clocked
+comparator has no DC operating point).
 
-**A spec's activities are what its use sustains at most, each a
-testbench, the transient that simulates it and the period that it ends
-with, which the electromigration test measures.** An `@activity` method
-returns an `Activity`: a testbench that places the block once, driven as
-its use drives it without pause, as a bench of the spec's tests drives
-it, the transient that simulates it, and its period, which is the
-transient's last; the spec states how many periods come before it, from
-the initial operating point, by the transient's stop time, enough for the
-last to be periodic. A spec declares the activities that carry the most
-current that its use sustains, each wire's, which may take several: a
-run of one decision of either sign, as each discharges one side, at
-either end of an input range where the end that draws more differs by
-PDK, as the comparators' READMEs measure them ("Electromigration"). How
-often a use drives its block is a requirement, as the comparators'
-`clock_period` and the logic blocks' `rate` are. The electromigration
-and voltage tests simulate every activity at its use's conditions, and
-the children test checks the blocks that every activity's testbench
-places.
-*Rejected:* a period that the framework chooses, its stop or the number
-of periods before it (a parameter that the spec's bench knows, chosen
-quietly); the check's own testbench for a block that switches (the
-spec's bench drives it as its use does); one activity of alternating
-decisions (each side's nodes discharge every other period, half of what a
-run of one decision puts through them).
+**A spec's activities are what its use sustains at most, each a testbench, the
+transient that simulates it and the period that it ends with, which the
+electromigration test measures.** An `@activity` method returns an `Activity`: a
+testbench that places the block once, driven as its use drives it without pause,
+as a bench of the spec's tests drives it, the transient that simulates it, and
+its period, which is the transient's last; the spec states how many periods come
+before it, from the initial operating point, by the transient's stop time,
+enough for the last to be periodic. A spec declares the activities that carry
+the most current that its use sustains, each wire's, which may take several: a
+run of one decision of either sign, as each discharges one side, at either end
+of an input range where the end that draws more differs by PDK, as the
+comparators' READMEs measure them ("Electromigration"). How often a use drives
+its block is a requirement, as the comparators' `clock_period` and the logic
+blocks' `rate` are. The electromigration and voltage tests simulate every
+activity at its use's conditions, and the children test checks the blocks that
+every activity's testbench places. *Rejected:* a period that the framework
+chooses, its stop or the number of periods before it (a parameter that the
+spec's bench knows, chosen quietly); the check's own testbench for a block that
+switches (the spec's bench drives it as its use does); one activity of
+alternating decisions (each side's nodes discharge every other period, half of
+what a run of one decision puts through them).
 
-**A logic block's activity drives its input from gates, copies of the
-gate that the input drives, in place of the driver that no use states; the
-tests' benches keep their ideal edges.** An ideal source holds its node at
-the rails, where a gate's output is kicked past them through the overlap
-of its own transistors' gates, and the gate that it drives kicks it back;
-and its edge is one that the bench picks. A use drives a logic input from a
-gate, but none states which. So the inverter's and the buffer's activities
-place a chain of `COPIES` copies of the inverter that their input drives
-(ic/blocks/drivers.py's `drive`: the inverter itself, the buffer's first
-stage), the first taking the bench's 20 ps edges and the last driving the
-input, so that the block sees the edge of a gate that gates drive
-(proposals/done/signoff.md, step 7). A copy is a fanout of one, the sharpest
-edge that a gate like the input's gives; the chain is the block's own code,
-or its child's, so that it adds no dependency. Four copies, the fewest after
-which one more moves what the block sees by less than the transient's
-tolerance, and an even number, so that the input rises when the source
-does: the inverter's README measures one to six ("Electromigration"), every
-length with as many items over their figures. The tests keep their ideal
-edges, as their limits are stated from them ("the delay from a 20 ps input
-edge"), and the comparators' clocks keep theirs, 2 % of a period: no use
-states what drives them, their use's SAR logic is no block, and the
-buffer, the one block here that cycles at their clock's rate, would make
-each comparator's parameters hold a buffer's, as a child that only its
-activities' testbenches place, and every one of its actions depend on the
-buffer's code. *Rejected:* a rise time for the ideal source (a figure that
-the bench picks by hand, and an ideal ramp holds its node at the rails
-still); fewer copies (the result moves with their number, two the
+**A logic block's activity drives its input from gates, copies of the gate that
+the input drives, in place of the driver that no use states; the tests' benches
+keep their ideal edges.** An ideal source holds its node at the rails, where a
+gate's output is kicked past them through the overlap of its own transistors'
+gates, and the gate that it drives kicks it back; and its edge is one that the
+bench picks. A use drives a logic input from a gate, but none states which. So
+the inverter's and the buffer's activities place a chain of `COPIES` copies of
+the inverter that their input drives (ic/blocks/drivers.py's `drive`: the
+inverter itself, the buffer's first stage), the first taking the bench's 20 ps
+edges and the last driving the input, so that the block sees the edge of a gate
+that gates drive (proposals/done/signoff.md, step 7). A copy is a fanout of one,
+the sharpest edge that a gate like the input's gives; the chain is the block's
+own code, or its child's, so that it adds no dependency. Four copies, the fewest
+after which one more moves what the block sees by less than the transient's
+tolerance, and an even number, so that the input rises when the source does: the
+inverter's README measures one to six ("Electromigration"), every length with as
+many items over their figures. The tests keep their ideal edges, as their limits
+are stated from them ("the delay from a 20 ps input edge"), and the comparators'
+clocks keep theirs, 2 % of a period: no use states what drives them, their use's
+SAR logic is no block, and the buffer, the one block here that cycles at their
+clock's rate, would make each comparator's parameters hold a buffer's, as a
+child that only its activities' testbenches place, and every one of its actions
+depend on the buffer's code. *Rejected:* a rise time for the ideal source (a
+figure that the bench picks by hand, and an ideal ramp holds its node at the
+rails still); fewer copies (the result moves with their number, two the
 furthest); the use's own driver, which only inverter_x3's use names, the
-buffer's first stage, and which its spec, the inverter's, can't place (a
-variant names no children of its own); the tests' benches driven alike
-(their limits and the qualification tables would move with a stimulus that
-their requirements don't state); the comparators' clocks driven by the
-buffer, as a child (above).
+buffer's first stage, and which its spec, the inverter's, can't place (a variant
+names no children of its own); the tests' benches driven alike (their limits and
+the qualification tables would move with a stimulus that their requirements
+don't state); the comparators' clocks driven by the buffer, as a child (above).
 
-**A block with a differential pair at its inputs declares its steered
-states, the hooks that hold each input above the other, or says why its
-use holds neither; the electromigration test checks it against the
-schematic's pairs.** A differential block's balanced state puts half its
-tail through each side, but wear follows the most current that each wire
-sustains, and held apart the whole tail runs through one side: the
-resistor-load preamplifier's landings carried 1.40 of their limit there
-and 0.73 balanced (proposals/done/electromigration.md, step 7). So a spec
-marks the hooks that hold an input above its mirror image, with the
-input: `@operating_point(steered="inp")` on a DC state, which holds one
+**A block with a differential pair at its inputs declares its steered states,
+the hooks that hold each input above the other, or says why its use holds
+neither; the electromigration test checks it against the schematic's pairs.** A
+differential block's balanced state puts half its tail through each side, but
+wear follows the most current that each wire sustains, and held apart the whole
+tail runs through one side: the resistor-load preamplifier's landings carried
+1.40 of their limit there and 0.73 balanced (proposals/done/electromigration.md,
+step 7). So a spec marks the hooks that hold an input above its mirror image,
+with the input: `@operating_point(steered="inp")` on a DC state, which holds one
 and isn't the typical state, and `@activity(steered="inn")` or
-`@activity(steered=("inp", "inn"))` on an activity, which may hold each
-in turn; or it says why its use holds neither, `no_steering="why"` in its
-class statement, as `no_activity` says why a block doesn't switch. The
-pair is the schematic's: two input ports, mirror images of each other
-(`symmetry.partial`), whose nets reach the gates of a source-coupled
-pair, two MOSFETs that its pairs make mirror images, sharing a source
-that isn't a rail, their drains apart, in the block or in a block on its
-axis. The electromigration test, before it measures, as it checks the
-opt-out, fails where a pair's input is held high by no marked hook and
-the spec doesn't refuse, where a mark names no pair's input, and where
-the spec refuses but the schematic has no pair; a target that opts out
-is exempt. What holds the inputs apart, and how far, is the spec's, from
-its requirements or the most that its input range allows, never the
-framework's: a DC state where the use holds them apart for a period or
-more, an activity where the block switches, and where it is steered only
-while it slews in a loop, an activity of its use's slewing, not a state
-held apart, as a loop that its input range keeps from saturating never
-holds its inputs apart, the limits hold a current by its average over a
-period, and its RMS on sky130A, which slewing both ways keeps near each
-side's balanced current, and at DC no current flows into the load. The
-blocks' READMEs give what each declares and what it measures
-("Electromigration"). The report says how the pair splits its current at
-each steered DC state, held to no threshold (verification.md).
-*Rejected:* the refusal in the target's BUILD.bazel, as the opt-out is
-(it answers for the spec's hooks, which a variant shares with its block,
-and a variant whose use holds its inputs apart needs hooks that hold
-them, a spec of its own, or a requirement that states the rate at which
-its spec's activity slews it); the pair from the input ports alone, which
-would count mirrored clocks, biases and capacitor plates (a DAC
-comparator's array inputs), by their names (hooks are never found by a
-name), or from matched groups (a ratioed group isn't a pair); the
-framework holding the typical state's inputs apart itself (it would
-choose the input quietly, and a follower's loop can't be held apart);
-detecting steering from a testbench's sources' values (an inference);
-one direction only (each side's wires have their own worst); a marker
-decorator stacked on a hook (two decorators whose order matters); a
-threshold on the pair's split (a framework constant); a state held apart
-for an amplifier in a loop (above).
+`@activity(steered=("inp", "inn"))` on an activity, which may hold each in turn;
+or it says why its use holds neither, `no_steering="why"` in its class
+statement, as `no_activity` says why a block doesn't switch. The pair is the
+schematic's: two input ports, mirror images of each other (`symmetry.partial`),
+whose nets reach the gates of a source-coupled pair, two MOSFETs that its pairs
+make mirror images, sharing a source that isn't a rail, their drains apart, in
+the block or in a block on its axis. The electromigration test, before it
+measures, as it checks the opt-out, fails where a pair's input is held high by
+no marked hook and the spec doesn't refuse, where a mark names no pair's input,
+and where the spec refuses but the schematic has no pair; a target that opts out
+is exempt. What holds the inputs apart, and how far, is the spec's, from its
+requirements or the most that its input range allows, never the framework's: a
+DC state where the use holds them apart for a period or more, an activity where
+the block switches, and where it is steered only while it slews in a loop, an
+activity of its use's slewing, not a state held apart, as a loop that its input
+range keeps from saturating never holds its inputs apart, the limits hold a
+current by its average over a period, and its RMS on sky130A, which slewing both
+ways keeps near each side's balanced current, and at DC no current flows into
+the load. The blocks' READMEs give what each declares and what it measures
+("Electromigration"). The report says how the pair splits its current at each
+steered DC state, held to no threshold (verification.md). *Rejected:* the
+refusal in the target's BUILD.bazel, as the opt-out is (it answers for the
+spec's hooks, which a variant shares with its block, and a variant whose use
+holds its inputs apart needs hooks that hold them, a spec of its own, or a
+requirement that states the rate at which its spec's activity slews it); the
+pair from the input ports alone, which would count mirrored clocks, biases and
+capacitor plates (a DAC comparator's array inputs), by their names (hooks are
+never found by a name), or from matched groups (a ratioed group isn't a pair);
+the framework holding the typical state's inputs apart itself (it would choose
+the input quietly, and a follower's loop can't be held apart); detecting
+steering from a testbench's sources' values (an inference); one direction only
+(each side's wires have their own worst); a marker decorator stacked on a hook
+(two decorators whose order matters); a threshold on the pair's split (a
+framework constant); a state held apart for an amplifier in a loop (above).
 
 ## Gradients
 
 **Gradients across a block are conditions of its spec, which measures what
 changes per unit of gradient.** Common centroids, interdigitation and
-cross-coupled quads cancel gradients across the die, of threshold voltage
-and of current factor, which no model had, so the low-offset OTA's spec
-and Monte Carlo passed a plain pair as well as its quads (finding 10 of
+cross-coupled quads cancel gradients across the die, of threshold voltage and of
+current factor, which no model had, so the low-offset OTA's spec and Monte Carlo
+passed a plain pair as well as its quads (finding 10 of
 `ic/blocks/ota/README.md`), and a search would drop the quads, which cost
-wiring. Neither PDK publishes a gradient, but a small one moves a
-measurement in proportion to it, so a figure per unit of gradient
-compares layouts whatever its real size (proposals/done/gradient.md). A
-`Condition` may carry a `Gradient` (ic/ledare/sim/gradient.py): a
-parameter, threshold or current factor; a polarity; a direction; and a
-size, in V/m or a fraction per metre, about the centre of the block's
-cell. `Gradients(declaration)` prepares sixteen measurements: each
-parameter and polarity along x and y at ±10 µV/µm or ±1 %/mm.
-`gradient_sensitivity` reduces their parts odd in the gradient, per V/m
-for the threshold (a measurement in volts gives a
-length, 1 µm being 1 µV per mV/mm) and per %/mm for the current factor,
-with each parameter's `worst`: the sum of the two polarities' lengths
-of (x, y), the most that two gradients of size one, one per polarity,
-each in its own direction, move it by. A spec bounds the worst with
-`expect`, from its budget and the gradients that it assumes, and the
-figures are in its report, its datasheet and a sweep's table like any
-other measurement, before and after layout. Of the low-offset OTA at its
-sizes, the base OTA's plain pair gives 23.4 µm (gf180mcuD) and
-139.1 µm (sky130A) after layout, the quads 0.025 and 0.056 µm; per %/mm,
-27.6 and 82.5 µV against 0.11 and 0.04 µV, as the proposal's spike
-measured them. `ic/ledare/spec/gradient_test.py` checks the sixteen
-conditions on made-up measurements: linear, with a common shift and a
-second order, which the odd part leaves out, and with polarities whose
-parts cancel under one gradient, which `worst` adds.
-*Rejected:* a gradient of threshold alone (it counts an OTA load's
-difference by its transconductance over the pair's, 0.12 on gf180mcuD,
-where a gradient of current factor counts it as the pair's; and stress
-from the package acts mostly on the current factor); one gradient for
-NMOS and PMOS (the pair's part and the load's cancel by the sign
-convention's accident: SKY130's plain pair gives 139.1 µm per polarity
-and 28.9 µm with one gradient, and the polarities' dopings, wells and
-responses to stress differ); gradients as random variables in Monte Carlo
-(it mixes an assumed distribution of gradients into the random offset,
-and needs many samples for what sixteen simulations show); a gradient
-size per PDK in its descriptor (the PDKs publish none, and the figure per
-unit of gradient needs none: the size that a spec assumes is the
-design's, which `ic/blocks/process.py` states for every spec since
+wiring. Neither PDK publishes a gradient, but a small one moves a measurement in
+proportion to it, so a figure per unit of gradient compares layouts whatever its
+real size (proposals/done/gradient.md). A `Condition` may carry a `Gradient`
+(ic/ledare/sim/gradient.py): a parameter, threshold or current factor; a
+polarity; a direction; and a size, in V/m or a fraction per metre, about the
+centre of the block's cell. `Gradients(declaration)` prepares sixteen
+measurements: each parameter and polarity along x and y at ±10 µV/µm or ±1 %/mm.
+`gradient_sensitivity` reduces their parts odd in the gradient, per V/m for the
+threshold (a measurement in volts gives a length, 1 µm being 1 µV per mV/mm) and
+per %/mm for the current factor, with each parameter's `worst`: the sum of the
+two polarities' lengths of (x, y), the most that two gradients of size one, one
+per polarity, each in its own direction, move it by. A spec bounds the worst
+with `expect`, from its budget and the gradients that it assumes, and the
+figures are in its report, its datasheet and a sweep's table like any other
+measurement, before and after layout. Of the low-offset OTA at its sizes, the
+base OTA's plain pair gives 23.4 µm (gf180mcuD) and 139.1 µm (sky130A) after
+layout, the quads 0.025 and 0.056 µm; per %/mm, 27.6 and 82.5 µV against 0.11
+and 0.04 µV, as the proposal's spike measured them.
+`ic/ledare/spec/gradient_test.py` checks the sixteen conditions on made-up
+measurements: linear, with a common shift and a second order, which the odd part
+leaves out, and with polarities whose parts cancel under one gradient, which
+`worst` adds. *Rejected:* a gradient of threshold alone (it counts an OTA load's
+difference by its transconductance over the pair's, 0.12 on gf180mcuD, where a
+gradient of current factor counts it as the pair's; and stress from the package
+acts mostly on the current factor); one gradient for NMOS and PMOS (the pair's
+part and the load's cancel by the sign convention's accident: SKY130's plain
+pair gives 139.1 µm per polarity and 28.9 µm with one gradient, and the
+polarities' dopings, wells and responses to stress differ); gradients as random
+variables in Monte Carlo (it mixes an assumed distribution of gradients into the
+random offset, and needs many samples for what sixteen simulations show); a
+gradient size per PDK in its descriptor (the PDKs publish none, and the figure
+per unit of gradient needs none: the size that a spec assumes is the design's,
+which `ic/blocks/process.py` states for every spec since
 proposals/done/gradient.md's step 5, below); gradients after layout only (the
-test before layout would have nothing to measure; and the drawn cell gives
-the low-offset OTA's plain pair the extracted netlist's figures within
-0.1 %, and its quads, a thousand times smaller, figures 2 to 10 % below the
-extracted netlist's, which adds the wiring's mismatch: both rank the
-pictures alike); a gradient over matched groups only (a real gradient
-shifts every device; the OTA's tail and bias add at most 0.0005 µm on the
-axis, but a block's other devices needn't be so small a part); measuring at
-one sign of the gradient (the part even in it is a fifth of what the quads
-leave at 10 µV/µm); a larger reference gradient (at 100 µV/µm SKY130's
-one-row common centroid's figure along a 170 µm row reaches the third
-order, 0.052 rather than 0.021 µm).
+test before layout would have nothing to measure; and the drawn cell gives the
+low-offset OTA's plain pair the extracted netlist's figures within 0.1 %, and
+its quads, a thousand times smaller, figures 2 to 10 % below the extracted
+netlist's, which adds the wiring's mismatch: both rank the pictures alike); a
+gradient over matched groups only (a real gradient shifts every device; the
+OTA's tail and bias add at most 0.0005 µm on the axis, but a block's other
+devices needn't be so small a part); measuring at one sign of the gradient (the
+part even in it is a fifth of what the quads leave at 10 µV/µm); a larger
+reference gradient (at 100 µV/µm SKY130's one-row common centroid's figure along
+a 170 µm row reaches the third order, 0.052 rather than 0.021 µm).
 
-**A finger's threshold is shifted by a source at its gate, and its
-current factor by its instance multiplier.** Under a threshold gradient,
-the netlist gives each finger of its polarity a voltage source in series
-with its gate, of the finger's shift s: an NMOS finger's gate voltage
-lowered by s, a PMOS finger's raised, which acts on its current as a rise
-of |Vth| by s does, in a transient as at DC. Under a current-factor
-gradient, it scales the finger's instance multiplier `m` by 1 - b: at the
-same terminal voltages its current falls by b, with its transconductance
-and output conductance, and so do its charges, as they would with its
-width or its gate oxide's capacitance, though not with a gradient of
-mobility, which stress gives and which leaves the charges as they are;
-but it adds no path between the finger's terminals, which the
-current-controlled source did (below). A positive shift weakens a finger
-of either polarity. Neither names anything inside a PDK's subcircuits:
-GF180MCU's pass `m` to their BSIM4 instance, and ngspice multiplies
-SKY130's, whose subcircuits don't declare it, by the instance's; and
-neither changes the parameter that counts parallel devices for the
-mismatch (`par`, `mult`), so a finger keeps the mismatch that it draws
-in a Monte Carlo sample. That keeps a sample's mismatch as it was in an
-extracted netlist, whose fingers are devices already, and in a schematic
-whose MOSFETs have a finger each. A schematic's MOSFET of several
-fingers or a multiplier, which a gradient has written a finger at a time
-(see "A block under test carries the places of its fingers" below),
-takes each finger's own values, whose sum is the whole device's, so it
-moves alike to first order (netlists_and_simulation.md, "Mismatch is
-dealt by device, ..."). Each
-PDK's conformance test checks, at two fingers 100 µm apart, that one
-current at one drain voltage needs gate voltages 1 mV apart at 10 mV/mm
-(the NMOS's further along higher, the PMOS's lower) and that the other
-polarity's gradient moves neither; that at the same terminal voltages
-their currents differ by 0.05 % either way at 1 %/mm; and that sources of
-0 V leave a Monte Carlo sample's currents of one-finger devices within
-1e-9, and 1 %/mm scales them as it scales the nominal ones.
-*Rejected:* a current-controlled source across the channel, which takes
-b of the current that a source of 0 V in series with the drain senses,
-as proposals/done/gradient.md proposed (at DC it gives the multiplier's figures,
-the OTA's within 0.0001 µV per %/mm, but in a transient the drain's
-current includes its charging current, of which it takes b too, from the
-drain to the source: the
-StrongARM's and the double tail's figures per %/mm on gf180mcuD, before
-layout, were 7.4 and 5.3 µV for their NMOS sensed at the drain, 23.9 and
-27.8 µV at the source, and 6.9 and 3.7 µV with the multiplier); `delvto`
-on the instance line (both PDKs wrap their models in subcircuits, which
-take only the parameters that they declare, and ignore it without a
-warning); `alter` of each BSIM4 instance's `delvto` (it is the models'
-own threshold shift and works, but on GF180MCU it replaces the mismatch
-that the subcircuit draws as the same parameter, so that gradients and
-Monte Carlo can't be combined, and it names the instance inside each
-PDK's subcircuit; on the OTA's figures it differs from the gate source by
-0.8 to 3.6 %, which ranks no layout differently); copies of the PDKs'
-subcircuits with a threshold parameter (copies of PDK code that changes
-with the PDK, and SKY130's subcircuit holds its model cards); `mulu0` by
-`alter` for the current factor (it replaces GF180MCU's mismatch of the
-current factor likewise); a finger's `w` (it moves the narrow-width
-effects too, and SKY130's models are binned by width).
+**A finger's threshold is shifted by a source at its gate, and its current
+factor by its instance multiplier.** Under a threshold gradient, the netlist
+gives each finger of its polarity a voltage source in series with its gate, of
+the finger's shift s: an NMOS finger's gate voltage lowered by s, a PMOS
+finger's raised, which acts on its current as a rise of |Vth| by s does, in a
+transient as at DC. Under a current-factor gradient, it scales the finger's
+instance multiplier `m` by 1 - b: at the same terminal voltages its current
+falls by b, with its transconductance and output conductance, and so do its
+charges, as they would with its width or its gate oxide's capacitance, though
+not with a gradient of mobility, which stress gives and which leaves the charges
+as they are; but it adds no path between the finger's terminals, which the
+current-controlled source did (below). A positive shift weakens a finger of
+either polarity. Neither names anything inside a PDK's subcircuits: GF180MCU's
+pass `m` to their BSIM4 instance, and ngspice multiplies SKY130's, whose
+subcircuits don't declare it, by the instance's; and neither changes the
+parameter that counts parallel devices for the mismatch (`par`, `mult`), so a
+finger keeps the mismatch that it draws in a Monte Carlo sample. That keeps a
+sample's mismatch as it was in an extracted netlist, whose fingers are devices
+already, and in a schematic whose MOSFETs have a finger each. A schematic's
+MOSFET of several fingers or a multiplier, which a gradient has written a finger
+at a time (see "A block under test carries the places of its fingers" below),
+takes each finger's own values, whose sum is the whole device's, so it moves
+alike to first order (netlists_and_simulation.md, "Mismatch is dealt by device,
+..."). Each PDK's conformance test checks, at two fingers 100 µm apart, that one
+current at one drain voltage needs gate voltages 1 mV apart at 10 mV/mm (the
+NMOS's further along higher, the PMOS's lower) and that the other polarity's
+gradient moves neither; that at the same terminal voltages their currents differ
+by 0.05 % either way at 1 %/mm; and that sources of 0 V leave a Monte Carlo
+sample's currents of one-finger devices within 1e-9, and 1 %/mm scales them as
+it scales the nominal ones. *Rejected:* a current-controlled source across the
+channel, which takes b of the current that a source of 0 V in series with the
+drain senses, as proposals/done/gradient.md proposed (at DC it gives the
+multiplier's figures, the OTA's within 0.0001 µV per %/mm, but in a transient
+the drain's current includes its charging current, of which it takes b too, from
+the drain to the source: the StrongARM's and the double tail's figures per %/mm
+on gf180mcuD, before layout, were 7.4 and 5.3 µV for their NMOS sensed at the
+drain, 23.9 and 27.8 µV at the source, and 6.9 and 3.7 µV with the multiplier);
+`delvto` on the instance line (both PDKs wrap their models in subcircuits, which
+take only the parameters that they declare, and ignore it without a warning);
+`alter` of each BSIM4 instance's `delvto` (it is the models' own threshold shift
+and works, but on GF180MCU it replaces the mismatch that the subcircuit draws as
+the same parameter, so that gradients and Monte Carlo can't be combined, and it
+names the instance inside each PDK's subcircuit; on the OTA's figures it differs
+from the gate source by 0.8 to 3.6 %, which ranks no layout differently); copies
+of the PDKs' subcircuits with a threshold parameter (copies of PDK code that
+changes with the PDK, and SKY130's subcircuit holds its model cards); `mulu0` by
+`alter` for the current factor (it replaces GF180MCU's mismatch of the current
+factor likewise); a finger's `w` (it moves the narrow-width effects too, and
+SKY130's models are binned by width).
 
-**Gradient netlists allocate unused internal names, ignoring case.**
-Splitting fingers and adding gate sources must not alias a circuit's
-existing nets or instances: an output named `XMN_f0_gradient_gate` used
-to become MN's gate too, without an error. The netlister reserves the
-module's names before writing fingers and sources, and uses the usual
-name when free, otherwise the first free `_1`, `_2`, ... suffix. Nets
-and instances have separate name sets. For extracted SPICE it reserves
-every token in each set, including ports and continued lines; reserving
-model and parameter tokens too can only skip an extra name. Allocation
-is deterministic and keeps the ordinary names where no collision exists.
-*Rejected:* a fixed reserved prefix (legal circuit names can still use
-it); rejecting collisions (a valid circuit can be simulated with unused
-internal names); parsing all of SPICE just to find its names (reserving
+**Gradient netlists allocate unused internal names, ignoring case.** Splitting
+fingers and adding gate sources must not alias a circuit's existing nets or
+instances: an output named `XMN_f0_gradient_gate` used to become MN's gate too,
+without an error. The netlister reserves the module's names before writing
+fingers and sources, and uses the usual name when free, otherwise the first free
+`_1`, `_2`, ... suffix. Nets and instances have separate name sets. For
+extracted SPICE it reserves every token in each set, including ports and
+continued lines; reserving model and parameter tokens too can only skip an extra
+name. Allocation is deterministic and keeps the ordinary names where no
+collision exists. *Rejected:* a fixed reserved prefix (legal circuit names can
+still use it); rejecting collisions (a valid circuit can be simulated with
+unused internal names); parsing all of SPICE just to find its names (reserving
 tokens safely avoids introducing another parser).
 
-**A block under test carries the places of its fingers, from its drawn
-cell.** A gradient shifts each finger by where it is, which neither
-netlist says. So a block under test that has a layout generator carries
-its fingers' places (`Block.places`): for each, its device, its polarity
-and its channel's centre from the cell's centre, in nm, and in an
-extracted netlist its SPICE instance. They aren't part of the circuit, as
-`Block.origin` isn't, so a module's name, its hash and the golden files
-don't change, and the circuit doesn't depend on its layout. The runner,
-and a sweep through it, gives them to the block under test before layout
-from the fingers that `fingers.py` recognises in the block's cell (in a
-spec check and its planning, the cells that the block's layout action
-drew, which they read; in a sweep, the cell that it draws in process:
-"Area, power and delay"), and after layout from the extracted netlist's
-devices found in the same cell (see "An extracted netlist says where
-each transistor is" in verification.md), both when a simulation first
-needs them, once, so that a spec without a gradient test doesn't make
-the cell for them. Under a gradient, the netlister writes a schematic's
-MOSFETs a finger at a time, each with its share of the junctions and
-shifted (above), and the blocks that a placed block places in a
-subcircuit per instance (`<module>__X1`), as their fingers are at
-different places; in an extracted netlist, which has a device per
-finger, it shifts each finger on its line. A block without places can't
-be simulated under a gradient, which says so. Without a gradient,
-netlists are as they were. Written a finger at a time, a device carries
-its current written whole within 1e-6 on both PDKs (the conformance
-test), and costs no time that shows: the low-offset OTA's operating
-point on sky130A took 11 to 13 s split into its 70 fingers or whole,
-mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the
-low-offset OTA's sizes, the plain pair's figures before layout are within
-0.1 % of those after; the quads', a thousand times smaller, are 2 to 10 %
-below them, as the extraction adds the wiring's mismatch.
-*Rejected:* places as part of the circuit (every layout change would
-rename the modules, and the schematic would depend on its layout);
-drawing the layout whenever a block under test is made (a spec without
-a gradient test would draw it for nothing); the places of matched groups
-only (see above); devices written whole, each with one shift at its
-centroid (a device's fingers are at different places, and a quad's
-members' fingers on both sides would get its centroid's shift, which a
-gradient across it doesn't give them).
+**A block under test carries the places of its fingers, from its drawn cell.** A
+gradient shifts each finger by where it is, which neither netlist says. So a
+block under test that has a layout generator carries its fingers' places
+(`Block.places`): for each, its device, its polarity and its channel's centre
+from the cell's centre, in nm, and in an extracted netlist its SPICE instance.
+They aren't part of the circuit, as `Block.origin` isn't, so a module's name,
+its hash and the golden files don't change, and the circuit doesn't depend on
+its layout. The runner, and a sweep through it, gives them to the block under
+test before layout from the fingers that `fingers.py` recognises in the block's
+cell (in a spec check and its planning, the cells that the block's layout action
+drew, which they read; in a sweep, the cell that it draws in process: "Area,
+power and delay"), and after layout from the extracted netlist's devices found
+in the same cell (see "An extracted netlist says where each transistor is" in
+verification.md), both when a simulation first needs them, once, so that a spec
+without a gradient test doesn't make the cell for them. Under a gradient, the
+netlister writes a schematic's MOSFETs a finger at a time, each with its share
+of the junctions and shifted (above), and the blocks that a placed block places
+in a subcircuit per instance (`<module>__X1`), as their fingers are at different
+places; in an extracted netlist, which has a device per finger, it shifts each
+finger on its line. A block without places can't be simulated under a gradient,
+which says so. Without a gradient, netlists are as they were. Written a finger
+at a time, a device carries its current written whole within 1e-6 on both PDKs
+(the conformance test), and costs no time that shows: the low-offset OTA's
+operating point on sky130A took 11 to 13 s split into its 70 fingers or whole,
+mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the low-offset
+OTA's sizes, the plain pair's figures before layout are within 0.1 % of those
+after; the quads', a thousand times smaller, are 2 to 10 % below them, as the
+extraction adds the wiring's mismatch. *Rejected:* places as part of the circuit
+(every layout change would rename the modules, and the schematic would depend on
+its layout); drawing the layout whenever a block under test is made (a spec
+without a gradient test would draw it for nothing); the places of matched groups
+only (see above); devices written whole, each with one shift at its centroid (a
+device's fingers are at different places, and a quad's members' fingers on both
+sides would get its centroid's shift, which a gradient across it doesn't give
+them).
 
-**The matching presets keep their geometric checks; a spec bounds the
-block's offset per unit of gradient.** For unit fingers, the worst
-difference of threshold or current factor per unit of gradient is the
-distance between members' centroids. Common-centroid and interdigitation
-checks bound that geometry. Its effect on a circuit's offset depends on
-the devices' roles and gains; the schematic's geometric declarations
-name no bench. The behavioral bound therefore belongs to the spec's
-gradient measurement, independently of the matching preset.
-*Rejected:* a geometric preset's bound on circuit offset (would need a
-bench and a circuit-dependent conversion from geometry to behavior).
+**The matching presets keep their geometric checks; a spec bounds the block's
+offset per unit of gradient.** For unit fingers, the worst difference of
+threshold or current factor per unit of gradient is the distance between
+members' centroids. Common-centroid and interdigitation checks bound that
+geometry. Its effect on a circuit's offset depends on the devices' roles and
+gains; the schematic's geometric declarations name no bench. The behavioral
+bound therefore belongs to the spec's gradient measurement, independently of the
+matching preset. *Rejected:* a geometric preset's bound on circuit offset (would
+need a bench and a circuit-dependent conversion from geometry to behavior).
 
-**Every spec assumes the gradients that `ic/blocks/process.py` states,
-and gives each a tenth of its budget.** The blocks whose pairs or arrays
-are drawn to cancel gradients, or plain by choice, have a gradient test:
-the low-offset OTA, the preamplifier, the StrongARM, the double tail,
-the folded cascode and the mirror bank (proposals/done/gradient.md's step 5).
-The size of a gradient is an assumption about the process, not about a
-block: the blocks of one die see one. So `ic/blocks/process.py` states it
-once, per PDK, as `ic/blocks/cdac/requirements/sar_adc.bzl` states what the
-converter gives the blocks around its array, and every spec reads it there:
-10 mV/mm of threshold and 1 %/mm of current factor on both PDKs, each
-polarity a gradient of its own in any direction, the low-offset OTA's
-assumption until now. Each spec lets the change that each gradient causes be
-a tenth of its budget for the random change, at 3 sigma (the offset's, or
-the mirror bank's error of a ratio), as the low-offset OTA's did. It
-adds to the random change, which the spec's Monte Carlo test still
-bounds by the whole budget, so that at worst, both gradients in their
-worst directions add a fifth to it; the share is the same in every spec,
-so that the specs weigh a gradient alike. A limit is that share over the
-assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per
-mV/mm) and 3 mV per %/mm; of the preamplifier's 15 mV, 150 µm and
-1.5 mV; of the folded cascode's 16.5 mV (1 % of its full scale), 165 µm
-and 1.65 mV; of the mirror bank's 3.5 %, 350 µm/V (a ratio's error per V/m,
-0.035 % per mV/mm) and 0.35 % per %/mm; the low-offset OTA's as before.
-`gradient_sensitivities` reduces keyed measurements from the same sixteen
-prepared cases, the mirror bank's four outputs' ratios, by key; each
-condition's measurement must have the same keys, or it raises
-ValueError. A spec's docstring and its README say what its picture and
-the other one give, the plain picture where it draws common centroids
-and the quad where it draws a plain pair
+**Every spec assumes the gradients that `ic/blocks/process.py` states, and gives
+each a tenth of its budget.** The blocks whose pairs or arrays are drawn to
+cancel gradients, or plain by choice, have a gradient test: the low-offset OTA,
+the preamplifier, the StrongARM, the double tail, the folded cascode and the
+mirror bank (proposals/done/gradient.md's step 5). The size of a gradient is an
+assumption about the process, not about a block: the blocks of one die see one.
+So `ic/blocks/process.py` states it once, per PDK, as
+`ic/blocks/cdac/requirements/sar_adc.bzl` states what the converter gives the
+blocks around its array, and every spec reads it there: 10 mV/mm of threshold
+and 1 %/mm of current factor on both PDKs, each polarity a gradient of its own
+in any direction, the low-offset OTA's assumption until now. Each spec lets the
+change that each gradient causes be a tenth of its budget for the random change,
+at 3 sigma (the offset's, or the mirror bank's error of a ratio), as the
+low-offset OTA's did. It adds to the random change, which the spec's Monte Carlo
+test still bounds by the whole budget, so that at worst, both gradients in their
+worst directions add a fifth to it; the share is the same in every spec, so that
+the specs weigh a gradient alike. A limit is that share over the assumed
+gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm) and 3 mV
+per %/mm; of the preamplifier's 15 mV, 150 µm and 1.5 mV; of the folded
+cascode's 16.5 mV (1 % of its full scale), 165 µm and 1.65 mV; of the mirror
+bank's 3.5 %, 350 µm/V (a ratio's error per V/m, 0.035 % per mV/mm) and 0.35 %
+per %/mm; the low-offset OTA's as before. `gradient_sensitivities` reduces keyed
+measurements from the same sixteen prepared cases, the mirror bank's four
+outputs' ratios, by key; each condition's measurement must have the same keys,
+or it raises ValueError. A spec's docstring and its README say what its picture
+and the other one give, the plain picture where it draws common centroids and
+the quad where it draws a plain pair
 ([ic/blocks/README.md](../../../blocks/README.md#gradients) lists them).
-*Rejected:* each spec stating its own size, as the low-offset OTA's did
-(two specs of one die could assume two processes, and a block could
-assume the gradient that its picture passes); the PDK's descriptor, as
-above (it holds what the PDK publishes, which has no gradient, and the
-size is ours); the framework, beside the reducer's reference gradients
-(those are chosen for the simulator's numbers, linear and above its
-tolerances, and happen to be the same sizes; the assumption is the
-design's, which the framework doesn't make); a share per block chosen by
-what its picture gives (it would pass whatever is drawn); the mean
+*Rejected:* each spec stating its own size, as the low-offset OTA's did (two
+specs of one die could assume two processes, and a block could assume the
+gradient that its picture passes); the PDK's descriptor, as above (it holds what
+the PDK publishes, which has no gradient, and the size is ours); the framework,
+beside the reducer's reference gradients (those are chosen for the simulator's
+numbers, linear and above its tolerances, and happen to be the same sizes; the
+assumption is the design's, which the framework doesn't make); a share per block
+chosen by what its picture gives (it would pass whatever is drawn); the mean
 offset's limit as the budget, a gradient being systematic on one die (its
-direction and size vary from die to die, as a random offset does, and
-the comparators' 5 mV mean limit is for the layout's own asymmetry);
-lowering the Monte Carlo limits to four fifths of the budget, so that
-the gradients' shares came out of it (a change of every spec's limit of
-its own, which the double tail's 26.3 mV after layout on sky130A, over
-four fifths of 30 mV, would fail); a separate gradient population per measurement, for
-the mirror bank's four ratios (64 simulations of one operating point,
-where 16 give all four); a measurement that returns a tuple or an array
-(its parts unnamed, where the keys name the outputs that the limits'
-labels name).
+direction and size vary from die to die, as a random offset does, and the
+comparators' 5 mV mean limit is for the layout's own asymmetry); lowering the
+Monte Carlo limits to four fifths of the budget, so that the gradients' shares
+came out of it (a change of every spec's limit of its own, which the double
+tail's 26.3 mV after layout on sky130A, over four fifths of 30 mV, would fail);
+a separate gradient population per measurement, for the mirror bank's four
+ratios (64 simulations of one operating point, where 16 give all four); a
+measurement that returns a tuple or an array (its parts unnamed, where the keys
+name the outputs that the limits' labels name).
 
 **Published spatial mismatch coefficients inform, but do not calibrate, the
 blocks' assumed gradient bounds.** The gradient proposal now records primary
@@ -1611,16 +1465,15 @@ describes the spread of pair differences, whereas `process.py` supplies a
 deterministic gradient bound in any direction. Replacing that bound needs
 applicable process and package data and an explicit coverage and budget choice.
 The physical assumption and the numerical finite-difference reference remain
-separate, even when their values coincide.
-*Rejected:* replacing SKY130 or GF180MCU assumptions with another process's
-distance coefficient (neither process nor coverage transfers automatically);
-interpreting a package-induced percentage excursion as a percentage per mm
-(the spatial profile and derivative matter); treating current-factor scaling
-as a mobility-only stress model (the multiplier also scales charge).
+separate, even when their values coincide. *Rejected:* replacing SKY130 or
+GF180MCU assumptions with another process's distance coefficient (neither
+process nor coverage transfers automatically); interpreting a package-induced
+percentage excursion as a percentage per mm (the spatial profile and derivative
+matter); treating current-factor scaling as a mobility-only stress model (the
+multiplier also scales charge).
 
 ## Deferred
 
-* **Optimizer and gm/Id characterization.** Tools outside the blocks
-  (decisions.md, "Strict scope, enforced by the build"): an optimizer that
-  sizes a block by its spec's margins, and the devices' gm/Id
-  characterization.
+- **Optimizer and gm/Id characterization.** Tools outside the blocks
+  (decisions.md, "Strict scope, enforced by the build"): an optimizer that sizes
+  a block by its spec's margins, and the devices' gm/Id characterization.

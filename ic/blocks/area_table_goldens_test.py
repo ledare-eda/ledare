@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -26,12 +27,21 @@ _README: list[str] = []
 
 
 def _readme_blocks(text: str) -> list[str]:
-    """The first column of the rows of the README's "Area and power" table."""
+    """The first column of the rows of the README's "Area and power" table,
+    below its header and its delimiter row, whatever the cells' padding."""
     section = text.split("\n## Area and power\n", 1)[1].split("\n## ", 1)[0]
-    rows = [line for line in section.splitlines() if line.startswith("| ")]
-    if len(rows) < 2 or not rows[0].startswith("| Block |"):
+    firsts = [
+        line.split("|")[1].strip()
+        for line in section.splitlines()
+        if line.startswith("|")
+    ]
+    if (
+        len(firsts) < 3
+        or firsts[0] != "Block"
+        or not re.fullmatch(r":?-+:?", firsts[1])
+    ):
         raise ValueError('no "| Block | ..." table in "Area and power"')
-    return [row.split("|")[1].strip() for row in rows[1:]]
+    return firsts[2:]
 
 
 def _golden_blocks(arguments: list[str]) -> list[str]:

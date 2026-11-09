@@ -1,9 +1,11 @@
 # SKY130 block-layout guideline findings
 
-The separate guideline deck ran on 28 supplied block GDS files. The mandatory own and PDK decks were also run. Guideline markers are advice; a blank cell means zero.
+The separate guideline deck ran on 28 supplied block GDS files. The mandatory
+own and PDK decks were also run. Guideline markers are advice; a blank cell
+means zero.
 
 | Guideline output | Markers across blocks |
-|---|---:|
+| -- | -: |
 | PRECISION_ROUTING_diff | 0 |
 | PRECISION_ROUTING_m2 | 0 |
 | PRECISION_ROUTING_m3 | 0 |
@@ -19,7 +21,7 @@ The separate guideline deck ran on 28 supplied block GDS files. The mandatory ow
 | x.23f | 0 |
 
 | Layout | Guideline markers by output | PDK markers | Own rule markers |
-|---|---|---:|---:|
+| -- | -- | -: | -: |
 | buffer |  | 0 | 0 |
 | inverter_x3 |  | 0 | 0 |
 | cdac |  | 0 | 0 |

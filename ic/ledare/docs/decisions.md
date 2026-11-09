@@ -1,13 +1,12 @@
 # Ledare design decisions
 
-The decisions that every change to Ledare must respect, each in a few
-lines with a link to its full entry, which gives the reasons and the
-rejected alternatives. AGENTS.md, "Before changing Ledare", says what of
-the area files a change reads, and "Recording decisions" there what goes
-where.
+The decisions that every change to Ledare must respect, each in a few lines with
+a link to its full entry, which gives the reasons and the rejected alternatives.
+AGENTS.md, "Before changing Ledare", says what of the area files a change reads,
+and "Recording decisions" there what goes where.
 
 | File | Covers |
-|---|---|
+| -- | -- |
 | [schematics.md](decisions/schematics.md) | Circuit format, schematics and their parser, hierarchy and variants, and schematic intents |
 | [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator and mismatch, declared simulation work, and CPU budgets of actions |
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, the simulations that a target leaves out, sweeps and qualification tables |
@@ -20,370 +19,342 @@ where.
 
 ## Language and formats
 
-**Ledare's reusable framework logic and tools live in `ic/ledare`;
-`ic/blocks` contains example block implementations and their project
-configuration.** The library must work with blocks in other projects.
-The DRC package lives in `ic/drc/`, beside Ledare, and depends on nothing
-else in `ic/`, nor names any of its users, Ledare included. Ledare's
-visibility is its users' package group, which enforces that direction.
+**Ledare's reusable framework logic and tools live in `ic/ledare`; `ic/blocks`
+contains example block implementations and their project configuration.** The
+library must work with blocks in other projects. The DRC package lives in
+`ic/drc/`, beside Ledare, and depends on nothing else in `ic/`, nor names any of
+its users, Ledare included. Ledare's visibility is its users' package group,
+which enforces that direction. [Details](decisions/blocks.md#all-blocks).
+
+**Python for block code.** Generators, benches, specs and layouts share one
+language; tools that work only on protos may use another.
 [Details](decisions/blocks.md#all-blocks).
 
-**Python for block code.** Generators, benches, specs and layouts share
-one language; tools that work only on protos may use another.
-[Details](decisions/blocks.md#all-blocks).
+**Strict scope, enforced by the build.** Block code has no side effects, and
+generators never simulate: simulation is declared to the framework, and sizing
+searches live outside block code. A purity test (an import allowlist, which
+admits the public routing packages and no other layout module beside
+`layout.layout`, and banned calls), a determinism test and ty enforce it.
+[Details](decisions/blocks.md#all-blocks), "Strict scope, ..." and "Optimizers
+live outside generators".
 
-**Strict scope, enforced by the build.** Block code has no side effects,
-and generators never simulate: simulation is declared to the framework,
-and sizing searches live outside block code. A purity test (an import
-allowlist, which admits the public routing packages and no other layout
-module beside `layout.layout`, and banned calls), a determinism test and
-ty enforce it. [Details](decisions/blocks.md#all-blocks), "Strict scope,
-..." and "Optimizers live outside generators".
-
-**Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where
-people read or write the file, and binary, named `.binpb`, where only
-programs do. Block parameters and requirements use protobuf editions, so
-that a field can be required or have a default, where proto3 reads an
-unset number as 0; the framework's own protos stay proto3. A PDK's files
-reach programs compiled to binary, private to their package, and a
-block's parameters and requirements merged, so that an edit that changes
-no value, as a comment's, reruns that action alone.
-[Details](decisions/blocks.md#all-blocks), "Ledare's own data formats
-are protobuf, ..." and "Block parameters and requirements use protobuf
+**Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
+read or write the file, and binary, named `.binpb`, where only programs do.
+Block parameters and requirements use protobuf editions, so that a field can be
+required or have a default, where proto3 reads an unset number as 0; the
+framework's own protos stay proto3. A PDK's files reach programs compiled to
+binary, private to their package, and a block's parameters and requirements
+merged, so that an edit that changes no value, as a comment's, reruns that
+action alone. [Details](decisions/blocks.md#all-blocks), "Ledare's own data
+formats are protobuf, ..." and "Block parameters and requirements use protobuf
 editions, ..."; [compiled](decisions/pdks_and_tools.md#pdks).
 
-**A data file keeps the form in which people read and write it; a
-program that needs a part of it reads that part, which a build step
-extracts**, rather than the file split by what each reader needs, so
-that an edit of what a program doesn't read reruns the extraction alone,
-whose output stays the same. A PDK's estimates are extracted so.
-[Details](decisions/pdks_and_tools.md#estimates), "A program reads the
-part of a PDK's file that it needs, ...".
+**A data file keeps the form in which people read and write it; a program that
+needs a part of it reads that part, which a build step extracts**, rather than
+the file split by what each reader needs, so that an edit of what a program
+doesn't read reruns the extraction alone, whose output stays the same. A PDK's
+estimates are extracted so. [Details](decisions/pdks_and_tools.md#estimates), "A
+program reads the part of a PDK's file that it needs, ...".
 
-**Tests and tools read built parameters and requirements.** Use the
-block's typed parameters library, so merged target values are respected.
+**Tests and tools read built parameters and requirements.** Use the block's
+typed parameters library, so merged target values are respected.
 [Details](decisions/blocks.md#all-blocks).
 
 ## Schematics and circuits
 
-**Circuits are fully elaborated, with geometry in integer nanometers.**
-No parameters or expressions remain in them: generators compute, and
-sweeps and Monte Carlo belong to simulation requests. MOSFET width is
-stored per finger. Ideal elements belong only in testbench modules,
-including through instances.
+**Circuits are fully elaborated, with geometry in integer nanometers.** No
+parameters or expressions remain in them: generators compute, and sweeps and
+Monte Carlo belong to simulation requests. MOSFET width is stored per finger.
+Ideal elements belong only in testbench modules, including through instances.
 [Details](decisions/schematics.md#circuits-and-drawings);
 [netlisting](decisions/netlists_and_simulation.md#netlists).
 
-**Every use of a block depends on a declared target, whose whole suite
-runs at that use's parameters and requirements.** The parent declares
-children and the build fills their parameter fields from their targets;
-blocks do not compute another block's sizes themselves.
+**Every use of a block depends on a declared target, whose whole suite runs at
+that use's parameters and requirements.** The parent declares children and the
+build fills their parameter fields from their targets; blocks do not compute
+another block's sizes themselves. [Details](decisions/blocks.md#all-blocks).
+
+**A block at other sizes, or for another use, is a variant of it; another block
+only where its measurements or layout differ.** A variant runs its block's suite
+at its own parameters and requirements.
 [Details](decisions/blocks.md#all-blocks).
 
-**A block at other sizes, or for another use, is a variant of it; another
-block only where its measurements or layout differ.** A variant runs its
-block's suite at its own parameters and requirements.
-[Details](decisions/blocks.md#all-blocks).
+**Schematic intents combine additively before hashing.** Structural, geometric
+and electrical declarations are independent; a preset expands into explicit
+properties, which checks read without inferring anything from a level. An
+override narrows only its own contribution. Provenance does not affect the
+circuit hash. [Details](decisions/schematics.md#intents).
 
-**Schematic intents combine additively before hashing.** Structural,
-geometric and electrical declarations are independent; a preset expands
-into explicit properties, which checks read without inferring anything
-from a level. An override narrows only its own contribution. Provenance
-does not affect the circuit hash.
-[Details](decisions/schematics.md#intents).
-
-**Intent is the schematic's; techniques are the layout's.** Passing
-simulation does not waive a declared mirror relationship or matching
-property. Each block declares its groups at the presets that their roles
-and its target ask for, never lowered to what its layout meets.
-Geometric checks read the drawn cell; electrical checks read its
-extraction. Intentional shortfalls are listed with reasons, and checks
-reject both unlisted shortfalls and obsolete exceptions.
+**Intent is the schematic's; techniques are the layout's.** Passing simulation
+does not waive a declared mirror relationship or matching property. Each block
+declares its groups at the presets that their roles and its target ask for,
+never lowered to what its layout meets. Geometric checks read the drawn cell;
+electrical checks read its extraction. Intentional shortfalls are listed with
+reasons, and checks reject both unlisted shortfalls and obsolete exceptions.
 [Intents](decisions/schematics.md#symmetry-and-matching),
-[blocks](decisions/blocks.md#all-blocks) ("Blocks declare their groups at
-the levels their targets ask for, ...") and
-[checks](decisions/verification.md).
+[blocks](decisions/blocks.md#all-blocks) ("Blocks declare their groups at the
+levels their targets ask for, ...") and [checks](decisions/verification.md).
 
 **Code that branches on a device's kind matches every kind, ending in
-`assert_never`, and what is a kind's alone is in `devices.KINDS`,** so
-that ty names each site in layout, simulation and sign-off that a new
-kind must reach, and a new kind states each of its facts.
+`assert_never`, and what is a kind's alone is in `devices.KINDS`,** so that ty
+names each site in layout, simulation and sign-off that a new kind must reach,
+and a new kind states each of its facts.
 [Details](decisions/schematics.md#circuits-and-drawings).
 
 ## Specs and simulation
 
-**Specs record values, limits and margins at declared conditions.**
-Expectations collect results instead of aborting at the first failure,
-so reports also serve qualification, sweeps and optimization.
+**Specs record values, limits and margins at declared conditions.** Expectations
+collect results instead of aborting at the first failure, so reports also serve
+qualification, sweeps and optimization.
 [Details](decisions/specs.md#expectations).
 
-**A check's reports are build outputs, and a table is rendered only
-through targets that depend on them, into a directory, never into the
-source tree.** A spec check, as DRC, LVS and the
-matching, symmetry, electromigration, voltage, resistor current, poly,
-high-voltage wells', hot carrier and diode bias checks of a layout, is a
-build action that writes its report whether or not the block passes; its
-test, the writers of every block's and variant's sign-off and
-qualification tables and any other reader read that report, never one
-that an earlier build left in `bazel-testlogs` or `bazel-bin`. What a
-block lists reaches the test and the table, never the action. No table is
-in the source tree, nor a test that holds one there, as they conflicted
-between merge requests (the user's decision of 2026-11-05):
-`//ic/ledare/tables:render` renders them into a directory when an agent
-judges it useful, as to say what a change moved. What a block takes of
-Ledare's estimates of a model's data, or of a figure that planning reads,
-is no check's listing and reaches the planning, as `unsimulated`'s kinds
-reach the spec checks' actions: the names that it declines and the
-figures that it gives in their place, as what it simulates changes, never
-their reasons, so that an edit of a reason reruns no action.
+**A check's reports are build outputs, and a table is rendered only through
+targets that depend on them, into a directory, never into the source tree.** A
+spec check, as DRC, LVS and the matching, symmetry, electromigration, voltage,
+resistor current, poly, high-voltage wells', hot carrier and diode bias checks
+of a layout, is a build action that writes its report whether or not the block
+passes; its test, the writers of every block's and variant's sign-off and
+qualification tables and any other reader read that report, never one that an
+earlier build left in `bazel-testlogs` or `bazel-bin`. What a block lists
+reaches the test and the table, never the action. No table is in the source
+tree, nor a test that holds one there, as they conflicted between merge requests
+(the user's decision of 2026-11-05): `//ic/ledare/tables:render` renders them
+into a directory when an agent judges it useful, as to say what a change moved.
+What a block takes of Ledare's estimates of a model's data, or of a figure that
+planning reads, is no check's listing and reaches the planning, as
+`unsimulated`'s kinds reach the spec checks' actions: the names that it declines
+and the figures that it gives in their place, as what it simulates changes,
+never their reasons, so that an edit of a reason reruns no action.
 [Details](decisions/specs.md#qualification-tables);
 [the layout's checks](decisions/verification.md#reports-and-their-tests);
 [the sign-off table](decisions/verification.md#the-sign-off-table).
 
-**Bench solver work is declared before checks run.** Checks receive
-prepared measurements and cannot start simulations. Canonical requests
-share solver actions across callers.
+**Bench solver work is declared before checks run.** Checks receive prepared
+measurements and cannot start simulations. Canonical requests share solver
+actions across callers.
 [Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel).
 
-**The hooks that a check reads are declared, never found by overriding a
-method or by a name.** A spec derives from `Spec` directly and says
-whether its block has DC states, its own `@operating_point` methods with
-one typical, or `no_operating_point="why"` in its class statement, and
-whether it switches, its own `@activity` methods, or `no_activity="why"`;
-one that answers either neither way fails when defined. A block opts
-out of a check by naming it, with a reason, in its BUILD.bazel. A check
-finds a requirement that it reads, as a use's lifetime
-(`ledare.Lifetime`), by its type, never by a field's name.
+**The hooks that a check reads are declared, never found by overriding a method
+or by a name.** A spec derives from `Spec` directly and says whether its block
+has DC states, its own `@operating_point` methods with one typical, or
+`no_operating_point="why"` in its class statement, and whether it switches, its
+own `@activity` methods, or `no_activity="why"`; one that answers either neither
+way fails when defined. A block opts out of a check by naming it, with a reason,
+in its BUILD.bazel. A check finds a requirement that it reads, as a use's
+lifetime (`ledare.Lifetime`), by its type, never by a field's name.
 [Details](decisions/specs.md#hooks-dc-states-and-activities);
 [requirements](decisions/specs.md#requirements).
 
-**Every Bazel action and test uses one CPU unless it declares more.**
-Tools that would start threads of their own are capped to one (ty, Ruff,
-rustc, the linker, Rust's test harness, BLAS and OpenMP); a pool that
-runs work in process declares its CPUs with its workers.
+**Every Bazel action and test uses one CPU unless it declares more.** Tools that
+would start threads of their own are capped to one (ty, Ruff, rustc, the linker,
+Rust's test harness, BLAS and OpenMP); a pool that runs work in process declares
+its CPUs with its workers.
 [Details](decisions/netlists_and_simulation.md#in-process-worker-budgets).
 
-**Results are reproducible, including mismatch and extraction.** A
-sample's random values depend on the sample and device identity;
-unchanged devices keep their draws across a layout change. Extraction
-writes the same netlist in every run, tools run in UTC, and no golden
-hash depends on the order of drawing or on `PYTHONHASHSEED`.
+**Results are reproducible, including mismatch and extraction.** A sample's
+random values depend on the sample and device identity; unchanged devices keep
+their draws across a layout change. Extraction writes the same netlist in every
+run, tools run in UTC, and no golden hash depends on the order of drawing or on
+`PYTHONHASHSEED`.
 [Simulation](decisions/netlists_and_simulation.md#the-simulator),
 [extraction](decisions/verification.md#extraction),
 [tools](decisions/pdks_and_tools.md#tools) and
 [golden](decisions/layout_library.md#golden-tests) details.
 
-**Monte Carlo statistics are checked by their confidence bounds.**
-The common confidence level is 95 %. A statistic whose samples do not
-spread is refused because it measures no mismatch. A test holds a
-statistic to what it expects within the interval that its samples'
-number gives at 99.9 % (`spec/sampling_error.py`), never to a tolerance
-chosen by hand. [Details](decisions/specs.md#monte-carlo-statistics).
+**Monte Carlo statistics are checked by their confidence bounds.** The common
+confidence level is 95 %. A statistic whose samples do not spread is refused
+because it measures no mismatch. A test holds a statistic to what it expects
+within the interval that its samples' number gives at 99.9 %
+(`spec/sampling_error.py`), never to a tolerance chosen by hand.
+[Details](decisions/specs.md#monte-carlo-statistics).
 
 **What a use requires of a block is data, which its spec reads.** A sweep varies
-parameters while keeping requirements and the block's tests fixed;
-the same spec checks schematic and extracted circuits. A spec bounds
-power, and area once the block has a layout, with limits independent of
-the sizes being explored. [Requirements](decisions/specs.md#requirements),
+parameters while keeping requirements and the block's tests fixed; the same spec
+checks schematic and extracted circuits. A spec bounds power, and area once the
+block has a layout, with limits independent of the sizes being explored.
+[Requirements](decisions/specs.md#requirements),
 [costs](decisions/specs.md#area-power-and-delay) and
 [sweeps](decisions/specs.md#sweeps).
 
-**A block without a spec, or that lists a shortfall of `drc`, of a hazard
-that a deck answers, of `tap_distance`, of `device_sizes` or of
-`postlayout`, is unfinished: no other block can use it.** Its tests stay
-green and its incomplete or failing checks explicit; its `name` and its
-GDS fail to build, printing why, so that the build refuses a target that
-would hide that state. A shortfall of another check that it lists is a
-trade-off that a finished block accepts.
+**A block without a spec, or that lists a shortfall of `drc`, of a hazard that a
+deck answers, of `tap_distance`, of `device_sizes` or of `postlayout`, is
+unfinished: no other block can use it.** Its tests stay green and its incomplete
+or failing checks explicit; its `name` and its GDS fail to build, printing why,
+so that the build refuses a target that would hide that state. A shortfall of
+another check that it lists is a trade-off that a finished block accepts.
 [Spec](decisions/specs.md#a-block-without-a-spec) and
 [verification](decisions/verification.md#reports-and-their-tests) details.
 
 ## PDKs and tools
 
-**Devices are selected by role, and PDKs by target.** A block asks the
-PDK for a device class; one that names a PDK-specific cell supports only
-that PDK. Each target is for one PDK, not a global flag, so one build
-checks every supported process. Corners vary MOSFETs only, and mixed
-corners are named NMOS first: "fs" is a fast NMOS with a slow PMOS. The
-resistors' and capacitors' corners are a dimension of their own, the
-resistance's letter first ("hl"), as SKY130 pairs them; a condition that
-names none has typical resistors and capacitors, and a circuit without the
-PDK's simulates at the typical ones whichever it names, which holds while
-no MOSFET's model reads their parameters (a conformance case on each PDK).
+**Devices are selected by role, and PDKs by target.** A block asks the PDK for a
+device class; one that names a PDK-specific cell supports only that PDK. Each
+target is for one PDK, not a global flag, so one build checks every supported
+process. Corners vary MOSFETs only, and mixed corners are named NMOS first: "fs"
+is a fast NMOS with a slow PMOS. The resistors' and capacitors' corners are a
+dimension of their own, the resistance's letter first ("hl"), as SKY130 pairs
+them; a condition that names none has typical resistors and capacitors, and a
+circuit without the PDK's simulates at the typical ones whichever it names,
+which holds while no MOSFET's model reads their parameters (a conformance case
+on each PDK). [Details](decisions/pdks_and_tools.md#pdks).
+
+**Ledare's Python names no PDK.** What differs between PDKs is in their files,
+so that a new PDK is added by data alone, and the DRC package's readings in its
+ledger, which its report carries; an aspect fails the build on a PDK's name, or
+its family's, in a string of Ledare's Python but its tests', `testonly` fixtures
+and blocks. A .bzl or BUILD file names a PDK only where loading needs it: the
+PDK's own targets, or a copy of its files that a test holds to them.
 [Details](decisions/pdks_and_tools.md#pdks).
 
-**Ledare's Python names no PDK.** What differs between PDKs is in their
-files, so that a new PDK is added by data alone, and the DRC package's
-readings in its ledger, which its report carries; an aspect fails the
-build on a PDK's name, or its family's, in a string of Ledare's Python
-but its tests', `testonly` fixtures and blocks. A .bzl or BUILD file
-names a PDK only where loading needs it: the PDK's own targets, or a
-copy of its files that a test holds to them.
-[Details](decisions/pdks_and_tools.md#pdks).
+**Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
+figures that Ledare's generic check reads, each with its source, or as unchecked
+with a reason. Ledare never presents a figure that it chose as the PDK's.** A
+descriptor's test finds the hazards by reflection, so a new PDK answers each,
+and a new hazard fails every PDK until each answers it. A PDK answers in its
+descriptor what a program that draws or simulates reads, and every other hazard
+in its sign-off file, `<pdk>_signoff.txtpb`, which only the checks and tests
+that read it load, with its message in signoff.proto, which pdk.proto doesn't
+import. [Details](decisions/pdks_and_tools.md#sign-off).
 
-**Every PDK answers every hazard of `Signoff`: by a deck and its
-rules, by the figures that Ledare's generic check reads, each with its
-source, or as unchecked with a reason. Ledare never presents a figure that
-it chose as the PDK's.** A descriptor's test finds the hazards by
-reflection, so a new PDK answers each, and a new hazard fails every PDK
-until each answers it. A PDK answers in its descriptor what a program that
-draws or simulates reads, and every other hazard in its sign-off file,
-`<pdk>_signoff.txtpb`, which only the checks and tests that read it
-load, with its message in signoff.proto, which pdk.proto doesn't import.
+**A PDK's rules index moves with its checks, drawable features and techniques.**
+Its per-rule answers and Ledare's coverage test use the DRC package's complete
+manual ledger; the index names each case Ledare still needs to hold or except.
 [Details](decisions/pdks_and_tools.md#sign-off).
 
-**A PDK's rules index moves with its checks, drawable features and
-techniques.** Its per-rule answers and Ledare's coverage test use the
-DRC package's complete manual ledger; the index names each case Ledare
-still needs to hold or except.
-[Details](decisions/pdks_and_tools.md#sign-off).
-
-**What a PDK doesn't publish, Ledare estimates where anything gives a
-basis, in a file of its own per PDK, each estimate with its basis and how
-firm it is: on by default, declined or overridden by a block one at a time
-with a reason, and named in every result that rests on one. A PDK's own
-figure always wins; an estimate loosens no figure that Ledare holds or
-changes what a layout draws.** A drawing may use Ledare's stated reading
-of a figure that the PDK itself publishes, as G13 uses GF180MCU's 5.3
-item 2 (decisions/pdks_and_tools.md, "Estimates"). The file is
-`ic/ledare/pdk/<pdk>_estimates.txtpb`, beside the PDK's descriptor and
-sign-off file, which hold the PDK's answers alone; each estimate is a
-binary of its own, which a program names to load, and its messages are
-estimates.proto's, which neither pdk.proto nor signoff.proto imports. A
-result that rests on one says so in its words, "with Ledare's estimated
-resistor mismatch", as one that rests on Ledare's reading of a PDK's
-figure says that.
+**What a PDK doesn't publish, Ledare estimates where anything gives a basis, in
+a file of its own per PDK, each estimate with its basis and how firm it is: on
+by default, declined or overridden by a block one at a time with a reason, and
+named in every result that rests on one. A PDK's own figure always wins; an
+estimate loosens no figure that Ledare holds or changes what a layout draws.** A
+drawing may use Ledare's stated reading of a figure that the PDK itself
+publishes, as G13 uses GF180MCU's 5.3 item 2 (decisions/pdks_and_tools.md,
+"Estimates"). The file is `ic/ledare/pdk/<pdk>_estimates.txtpb`, beside the
+PDK's descriptor and sign-off file, which hold the PDK's answers alone; each
+estimate is a binary of its own, which a program names to load, and its messages
+are estimates.proto's, which neither pdk.proto nor signoff.proto imports. A
+result that rests on one says so in its words, "with Ledare's estimated resistor
+mismatch", as one that rests on Ledare's reading of a PDK's figure says that.
 [Details](decisions/pdks_and_tools.md#estimates).
 
-**Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use
-the same PDK files; host tools and machine-local paths cannot define a
-build's result. [Details](decisions/pdks_and_tools.md).
+**Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use the same
+PDK files; host tools and machine-local paths cannot define a build's result.
+[Details](decisions/pdks_and_tools.md).
 
 ## Layout
 
 **Layouts are cells of net-labelled shapes, made from the schematic's
-parameters.** Each circuit module has its cell, with placements for
-child modules. Drawing needs only the PDK's descriptor, no PDK files.
-Connectivity is checked as shapes are drawn; `finish` reports shorts,
-opens, floating conductors and one net's facing gaps under its layer's
-least space before physical verification.
-[Details](decisions/layout_library.md#the-layout-library).
+parameters.** Each circuit module has its cell, with placements for child
+modules. Drawing needs only the PDK's descriptor, no PDK files. Connectivity is
+checked as shapes are drawn; `finish` reports shorts, opens, floating conductors
+and one net's facing gaps under its layer's least space before physical
+verification. [Details](decisions/layout_library.md#the-layout-library).
 
-**A child's layout never depends on its parent.** The parent places
-and connects the child's fixed pins; a different arrangement is a
-variant. Nothing is solved across that hierarchy.
+**A child's layout never depends on its parent.** The parent places and connects
+the child's fixed pins; a different arrangement is a variant. Nothing is solved
+across that hierarchy. [Details](decisions/layout_library.md#composition).
+
+**A block carries its own fill, and a parent routes over a block only on the
+layers that the block leaves open.** The PDK's own generator fills each block's
+cell; its extraction reads the fill as floating metal, and every check and
+post-layout spec includes it. Marks over the box keep a parent's fill and a
+chip's off it. A parent's shape over a block on a layer that the block fills
+fails `finish`, which names both.
 [Details](decisions/layout_library.md#composition).
 
-**A block carries its own fill, and a parent routes over a block only on
-the layers that the block leaves open.** The PDK's own generator fills
-each block's cell; its extraction reads the fill as floating metal, and
-every check and post-layout spec includes it. Marks over the box keep a
-parent's fill and a chip's off it. A parent's shape over a block on a
-layer that the block fills fails `finish`, which names both.
-[Details](decisions/layout_library.md#composition).
-
-**Routing is authored on placed terminals, and automatic routing is to
-be rebuilt on top of it.** Pictures are the default
-where they can state the construction; Python routing complements them.
-The lowering sizes and places it by the PDK's rules without choosing a
-topology, layer or detour. It preserves stated orders and moves only
-within the placement freedoms that the layout declares. A block adopts
-it once qualified against its unchanged spec.
+**Routing is authored on placed terminals, and automatic routing is to be
+rebuilt on top of it.** Pictures are the default where they can state the
+construction; Python routing complements them. The lowering sizes and places it
+by the PDK's rules without choosing a topology, layer or detour. It preserves
+stated orders and moves only within the placement freedoms that the layout
+declares. A block adopts it once qualified against its unchanged spec.
 [Details](decisions/authored_routing.md#authored-routing).
 
-**A drawer places shapes at Ledare's drawn space and proves them legal
-at the PDK's least.** `Tech.drawn_space` is where shapes are placed: on
-gf180mcuD two nets' metal and the rows' poly to COMP stand at Ledare's
-relaxed figures, derived from the PDK's, where no `least_spaces`
-statement or second cut keeps the least; `Tech.space`, the PDK's least,
-is what a check of legality reads. The descriptor holds the PDK's
-figures unchanged.
+**A drawer places shapes at Ledare's drawn space and proves them legal at the
+PDK's least.** `Tech.drawn_space` is where shapes are placed: on gf180mcuD two
+nets' metal and the rows' poly to COMP stand at Ledare's relaxed figures,
+derived from the PDK's, where no `least_spaces` statement or second cut keeps
+the least; `Tech.space`, the PDK's least, is what a check of legality reads. The
+descriptor holds the PDK's figures unchanged.
 [Details](decisions/layout_library.md#the-layout-library).
 
-**Layout techniques need a statement, drawing rule, independent check
-and reward before a search chooses them.** Intent can supply the
-requirement while a physical model is missing.
-[Details](decisions/layout_library.md#techniques).
+**Layout techniques need a statement, drawing rule, independent check and reward
+before a search chooses them.** Intent can supply the requirement while a
+physical model is missing. [Details](decisions/layout_library.md#techniques).
 
-**Golden hashes pin what layout code draws.** A change intended to draw
-the same must preserve them; an intended drawing change updates them for
-review. A block's checks read what its layout action drew, so that they
-judge the same cells without drawing them again.
+**Golden hashes pin what layout code draws.** A change intended to draw the same
+must preserve them; an intended drawing change updates them for review. A
+block's checks read what its layout action drew, so that they judge the same
+cells without drawing them again.
 [Details](decisions/layout_library.md#golden-tests).
 
 ## Verification
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
 opt-out a key of `unchecked`; no check adds an attribute of its own for
-either.**
-`known_violations = {"<pdk>": {"<check>": {"<item>": {"why": ...}}}}`,
-an item as the check's failure names it, with `at_most` where the check
-holds a PDK's figure, and `unchecked = {"<check>": "why"}`, the same on
-every PDK, on `ledare_block` and `ledare_variant`. A check that they
-serve is strict both ways and keeps running; a check that a block can
-list adds its key to `CHECKS` (ic/ledare/listing.bzl), and the BUILD file
-fails to load on an entry that its check doesn't take. What a block takes
-of Ledare's estimates is no check's:
-`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by
-PDK, each refused where nothing in the block rests on the estimate, where
-`unchecked` is refused where its check has something to read, and checked
-when the BUILD file loads against `ESTIMATES`, `CHECKS`' sibling. Nor is a
-block's own figure for a class's transients, `transient_figures`, by PDK,
-which states the figure that holds the items and accepts no shortfall.
+either.** `known_violations = {"<pdk>": {"<check>": {"<item>": {"why": ...}}}}`,
+an item as the check's failure names it, with `at_most` where the check holds a
+PDK's figure, and `unchecked = {"<check>": "why"}`, the same on every PDK, on
+`ledare_block` and `ledare_variant`. A check that they serve is strict both ways
+and keeps running; a check that a block can list adds its key to `CHECKS`
+(ic/ledare/listing.bzl), and the BUILD file fails to load on an entry that its
+check doesn't take. What a block takes of Ledare's estimates is no check's:
+`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by PDK,
+each refused where nothing in the block rests on the estimate, where `unchecked`
+is refused where its check has something to read, and checked when the BUILD
+file loads against `ESTIMATES`, `CHECKS`' sibling. Nor is a block's own figure
+for a class's transients, `transient_figures`, by PDK, which states the figure
+that holds the items and accepts no shortfall.
 [Details](decisions/verification.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
-**Every layout is checked by signoff DRC and LVS.** Post-layout results
-require passing LVS for the layout from which they were extracted;
-simulation alone cannot establish that the circuit is the intended one.
+**Every layout is checked by signoff DRC and LVS.** Post-layout results require
+passing LVS for the layout from which they were extracted; simulation alone
+cannot establish that the circuit is the intended one.
 [Details](decisions/verification.md#post-layout-specs).
 
-**A layout's wires and cuts are held to the PDK's electromigration
-limits**, and to Ledare's estimates of those that its source leaves out,
-at the DC states and over the periods of the activities that its spec
-declares, at the junction temperature and each supply that its use
-states and every MOSFET corner with every passive corner, the worst taken
-wire by wire, the current split over a mesh of each net's drawn metal, and
-a wire held to its limit at its cross-sections, a current that reverses by
-the figures that the PDK's source gives, a block of blocks flat; a wire
-over its limit fails unless the block lists its net and layer, with the
-worst ratio accepted, in a child's cell too.
+**A layout's wires and cuts are held to the PDK's electromigration limits**, and
+to Ledare's estimates of those that its source leaves out, at the DC states and
+over the periods of the activities that its spec declares, at the junction
+temperature and each supply that its use states and every MOSFET corner with
+every passive corner, the worst taken wire by wire, the current split over a
+mesh of each net's drawn metal, and a wire held to its limit at its
+cross-sections, a current that reverses by the figures that the PDK's source
+gives, a block of blocks flat; a wire over its limit fails unless the block
+lists its net and layer, with the worst ratio accepted, in a child's cell too.
 [Details](decisions/verification.md#the-electromigration-test).
 
 **A block's devices are held to the PDK's voltage figures at its use's
-supplies**: the highest supply that the use states against every class
-of its devices, and each device's terminals at the DC states that its
-spec declares and at every time of its activities' periods, by the same
-figures unless the block gives its own for a class's transients, a peak
-and a time past the DC figure in a period, which the check measures,
-with why, read from the electromigration check's simulations, each a
-magnitude against a figure that the PDK publishes, GF180MCU's for a
-device's life, SKY130's where its models are valid, or, where it
-publishes none, Ledare's estimate, as sky130A's |V_GB|. So a sky130A use
-states supplies of at most 1.083 of nominal, 1.95 V, or lists the
-shortfall, and a supply that a spec's test states above the figure is
-simulated at it, which the spec's report states.
-[Details](decisions/verification.md#the-voltage-check), with "A block may
-hold its devices' transients to a figure of its own, ...";
+supplies**: the highest supply that the use states against every class of its
+devices, and each device's terminals at the DC states that its spec declares and
+at every time of its activities' periods, by the same figures unless the block
+gives its own for a class's transients, a peak and a time past the DC figure in
+a period, which the check measures, with why, read from the electromigration
+check's simulations, each a magnitude against a figure that the PDK publishes,
+GF180MCU's for a device's life, SKY130's where its models are valid, or, where
+it publishes none, Ledare's estimate, as sky130A's |V_GB|. So a sky130A use
+states supplies of at most 1.083 of nominal, 1.95 V, or lists the shortfall, and
+a supply that a spec's test states above the figure is simulated at it, which
+the spec's report states.
+[Details](decisions/verification.md#the-voltage-check), with "A block may hold
+its devices' transients to a figure of its own, ...";
 [figures](decisions/pdks_and_tools.md#sign-off);
 [tests' supplies](decisions/specs.md#expectations).
 
-**Every connection is two cuts at least, unless the block states that
-its nets, or the vias of the routing on them that it names, keep single
-cuts, with a reason.** The lowering makes room for a second cut at each
-via that it draws, keeping one where it finds none, which the check then
-holds, and the rows' gate heads hold two;
-direct drawing draws what its call asks (`cuts=2`); the redundant cuts'
-check holds every single cut, and those on the nets that the block's
-parameters state (`single_cuts`, each variant its own), or of the vias
-that they name (`at`), are shortfalls that it accepts, which the sign-off
-table rates Not OK with the reason.
+**Every connection is two cuts at least, unless the block states that its nets,
+or the vias of the routing on them that it names, keep single cuts, with a
+reason.** The lowering makes room for a second cut at each via that it draws,
+keeping one where it finds none, which the check then holds, and the rows' gate
+heads hold two; direct drawing draws what its call asks (`cuts=2`); the
+redundant cuts' check holds every single cut, and those on the nets that the
+block's parameters state (`single_cuts`, each variant its own), or of the vias
+that they name (`at`), are shortfalls that it accepts, which the sign-off table
+rates Not OK with the reason.
 [Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/authored_routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),
 [the statement](decisions/blocks.md#all-blocks).
 
-**The extracted netlist retains schematic net names and wiring
-parasitics.** Benches probe the circuit alike before and after layout;
-extraction retains coupling capacitance and wire resistance.
+**The extracted netlist retains schematic net names and wiring parasitics.**
+Benches probe the circuit alike before and after layout; extraction retains
+coupling capacitance and wire resistance.
 [Details](decisions/verification.md#net-names).

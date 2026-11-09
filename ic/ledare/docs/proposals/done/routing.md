@@ -6,13 +6,14 @@ groups and local spatial orders. Expansion and metric lowering implement those
 choices; expensive topology exploration belongs above them. Body structures,
 including guard rings, remain device/placement work.
 
-The original experiments and integration plan are preserved at
-`b5873ab` (`t3/routing-research-checkpoint`), under
-`ic/ledare/docs/proposals/layout_structure/integration.md`. Resume supported work
-from this page and [routing.md](../../routing.md), not the archived private adapters.
+The original experiments and integration plan are preserved at `b5873ab`
+(`t3/routing-research-checkpoint`), under
+`ic/ledare/docs/proposals/layout_structure/integration.md`. Resume supported
+work from this page and [routing.md](../../routing.md), not the archived private
+adapters.
 
 | Slice | Status and supported boundary |
-|---|---|
+| -- | -- |
 | 1. Routing core (!105) | Typed constructions, graph expansion, explicit orders/transforms and metric lowering on placed terminals; physical regression fixtures on both PDKs |
 | 2. Native placement (!106) | `Layout.place_rows` shares rows-owned device/body primitives and supplies named bindings with explicit orientation and minimum gaps |
 | 3. First block (!107) | Current mirror uses authored routing, with [discrete qualification points](../../../../blocks/current_mirror/qualification/README.md) |
@@ -25,15 +26,16 @@ from this page and [routing.md](../../routing.md), not the archived private adap
 | Power switch | A new block whose [routing picture](../../../../blocks/power_switch/README.md#widths) states its supplies' wire widths and native placement its rail's, on both PDKs, with its spec after layout, DRC and LVS: the first block that sizes its wires |
 | Preamplifier adoption | The [routing picture](../../../../blocks/preamp/README.md#layout) is the layout on gf180mcuD, its one PDK, after the unchanged spec, DRC, LVS, symmetry and matching; the rows-engine layout was removed |
 
-The [double-tail comparator](../../../../blocks/double_tail/qualification/README.md)
-is drawn from its pictures on public native placement, after full pre/post-layout
-qualification on both PDKs, including Monte Carlo, gradients and delayed
-clocks; SKY130's 7/28 um PMOS sizing resolved the old timing failure without
-changing the spec. Its authored construction stays beside the pictures, with
-DRC, LVS, symmetry and matching checks and a geometry golden.
+The
+[double-tail comparator](../../../../blocks/double_tail/qualification/README.md)
+is drawn from its pictures on public native placement, after full
+pre/post-layout qualification on both PDKs, including Monte Carlo, gradients and
+delayed clocks; SKY130's 7/28 um PMOS sizing resolved the old timing failure
+without changing the spec. Its authored construction stays beside the pictures,
+with DRC, LVS, symmetry and matching checks and a geometry golden.
 
-The archived comparator's selected measurements were not full
-qualification; the block's current qualification documents the new evidence.
+The archived comparator's selected measurements were not full qualification; the
+block's current qualification documents the new evidence.
 
 Baseline generation and a persistent routing schema can follow a concrete
 consumer. Python source remains the author-facing artifact; inspection reports

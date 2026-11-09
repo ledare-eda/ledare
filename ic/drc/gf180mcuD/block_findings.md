@@ -1,9 +1,12 @@
 # GF180MCU block-layout findings
 
-The separate guideline deck was run on 30 supplied GF block GDS files. These markers are advice; they do not decide a user's sign-off. The package's rule-gap deck still reports zero on every layout. The pinned PDK rule deck was run unchanged. A blank guideline cell means zero.
+The separate guideline deck was run on 30 supplied GF block GDS files. These
+markers are advice; they do not decide a user's sign-off. The package's rule-gap
+deck still reports zero on every layout. The pinned PDK rule deck was run
+unchanged. A blank guideline cell means zero.
 
 | Guideline output | Markers across blocks |
-|---|---:|
+| -- | -: |
 | CO.6iii | 6386 |
 | DF.1b | 0 |
 | DFM.11 | 0 |
@@ -69,7 +72,7 @@ The separate guideline deck was run on 30 supplied GF block GDS files. These mar
 | V4.4iii | 2491 |
 
 | Layout | Guideline markers by output | PDK rule markers | Own rule markers |
-|---|---|---:|---:|
+| -- | -- | -: | -: |
 | buck_stage | CO.6iii: 4346, V1.3iii: 301, V1.4iii: 40, V2.3iii: 126, V2.4iii: 86, V3.3iii: 80 | 0 | 0 |
 | buffer | CO.6iii: 74, DMF.5_Via1_Metal1: 5, DMF.5_Via2_Metal3: 3, DMF.5_Via3_Metal4: 6, V1.3iii: 18, V1.4iii: 18, V2.3iii: 18, V2.4iii: 18, V3.3iii: 16, V3.4iii: 16 | 0 | 0 |
 | inverter_x3 | CO.6iii: 52, DMF.5_Via1_Metal1: 3, DMF.5_Via2_Metal3: 2, V1.3iii: 9, V1.4iii: 9, V2.3iii: 9, V2.4iii: 9 | 0 | 0 |

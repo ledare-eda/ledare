@@ -25,11 +25,10 @@ matched group's geometric and parasitic requirements.
 Normal `bazel test //...` checks the nominal block and the five
 [declared variants](../README.md#variants) through the standard block tests on
 both PDKs: DRC, LVS, matching, parasitics, the schematic/post-layout spec and
-geometry goldens. The variants state theirs in `parameters` in
-`BUILD.bazel`. Odd-finger gate bars, invalid output splits, picture
-expansion, editing and renaming
-regressions, and an M3 variant of the picture over this block's schematic and
-placement with its DRC/LVS and golden, are framework tests in
+geometry goldens. The variants state theirs in `parameters` in `BUILD.bazel`.
+Odd-finger gate bars, invalid output splits, picture expansion, editing and
+renaming regressions, and an M3 variant of the picture over this block's
+schematic and placement with its DRC/LVS and golden, are framework tests in
 `ic/framework_tests`.
 
 ## Construction and support boundary
@@ -37,20 +36,21 @@ placement with its DRC/LVS and golden, are framework tests in
 The row is `M2 M1 M2`, with both device centroids in the middle. Native geometry
 supplies the transistor contacts and gate bars. Explicit M1 wires join all
 reference drain/gate contacts and connect sources to the substrate rail. One M2
-collector joins the output drains. Its spatial order is rail, collector, devices,
-bottom to top, in a native-envelope gap that the lowering derives (`auto`):
-670 nm on GF180 and 470 nm on SKY130, where the layout reserved 2 um before.
+collector joins the output drains. Its spatial order is rail, collector,
+devices, bottom to top, in a native-envelope gap that the lowering derives
+(`auto`): 670 nm on GF180 and 470 nm on SKY130, where the layout reserved 2 um
+before.
 
-Finger count is topology-relevant: odd groups can expose multiple gate bars.
-The block joins all of them, merging coincident contact positions. Output
-fingers must split evenly between the two M2 positions, and PDK widths must be
-divisible and large enough for contacts. Native row validation reports invalid
-sizes; `(fingers=1, ratio=1)` is a tested example of an invalid split.
+Finger count is topology-relevant: odd groups can expose multiple gate bars. The
+block joins all of them, merging coincident contact positions. Output fingers
+must split evenly between the two M2 positions, and PDK widths must be divisible
+and large enough for contacts. Native row validation reports invalid sizes;
+`(fingers=1, ratio=1)` is a tested example of an invalid split.
 
-The default has no dummies. `ic/framework_tests/current_mirror_case.py` draws the
-block's layout, and its picture with the output on M3 over the block's
-placement, as specimens of the routing; the M3 variant has physical checks,
-not the electrical qualification of the M2 default.
+The default has no dummies. `ic/framework_tests/current_mirror_case.py` draws
+the block's layout, and its picture with the output on M3 over the block's
+placement, as specimens of the routing; the M3 variant has physical checks, not
+the electrical qualification of the M2 default.
 
 ## Qualified points and boundary probes
 
@@ -62,7 +62,7 @@ passes before and after extraction. The remaining distinctions are area and
 geometric matching:
 
 | Variant | GF180 area (um²) | SKY130 area (um²) | Qualification on both PDKs |
-|---|---:|---:|---|
+| -- | -: | -: | -- |
 | Base | 40.21 | 28.43 | Qualified with existing dummy/diffusion exceptions |
 | W=3.6 um | 39.21 | 26.79 | Qualified with those exceptions |
 | W=4.4 um | 41.20 | 30.06 | Qualified with those exceptions |
@@ -73,35 +73,34 @@ geometric matching:
 | Fingers=3, W=3.6 um | 46.63 | 33.54 | Extra current-direction matching shortfall |
 | Fingers=4 | 54.89 | 39.25 | Passes, with those exceptions |
 
-The GF180 areas of the base and of the five declared variants are their
-own targets', after step 8c's metal around the matched contacts
+The GF180 areas of the base and of the five declared variants are their own
+targets', after step 8c's metal around the matched contacts
 (proposals/done/signoff.md), which made those cells 1.6 to 5.6 % larger; the
-three finger counts' GF180 areas are the sweep's, before it, until the
-sweep runs again. Area limits are 65.5 um² (GF180) and 45.75 um² (SKY130).
-The two matching exceptions concern missing end dummies and unequal
-diffusion lengths. The sweeps, last run on 2026-10-25 with the gap `auto`,
-complete all nine points on both PDKs, and every point passes every
-expectation; the geometric matching shortfalls above remain visible in the
-reports. With the 2 um channel reserved before, the cells were 1.33
-(GF180) and 1.53 um (SKY130) taller, and three and four fingers failed the
-area limits (66.77 and 80.24 um², 52.73 and 63.52 um²). No exception is
-added for the odd-finger probes. Ratios 3 and 4 are beyond the block's
-qualified current budget.
+three finger counts' GF180 areas are the sweep's, before it, until the sweep
+runs again. Area limits are 65.5 um² (GF180) and 45.75 um² (SKY130). The two
+matching exceptions concern missing end dummies and unequal diffusion lengths.
+The sweeps, last run on 2026-10-25 with the gap `auto`, complete all nine points
+on both PDKs, and every point passes every expectation; the geometric matching
+shortfalls above remain visible in the reports. With the 2 um channel reserved
+before, the cells were 1.33 (GF180) and 1.53 um (SKY130) taller, and three and
+four fingers failed the area limits (66.77 and 80.24 um², 52.73 and 63.52 um²).
+No exception is added for the odd-finger probes. Ratios 3 and 4 are beyond the
+block's qualified current budget.
 
 ## Nominal layout
 
 Measured on 2026-10-25 using the repository's pinned PDKs, extractor and
 simulator, with the gap `auto` (with the 2 um channel reserved before, on
-2026-10-21, in parentheses), but GF180's figures outside the parentheses,
-which are the block's own targets' of 2026-10-31, after step 8c's metal
-around the matched contacts: its spread is the spec's estimate, of the
-samples that each finger's identity deals (ic/ledare/sim/mismatch.py). All
-of them are of extractions before each finger had its diffusion's stress,
-which moved SKY130's ratio, current and spread after layout; the block's
+2026-10-21, in parentheses), but GF180's figures outside the parentheses, which
+are the block's own targets' of 2026-10-31, after step 8c's metal around the
+matched contacts: its spread is the spec's estimate, of the samples that each
+finger's identity deals (ic/ledare/sim/mismatch.py). All of them are of
+extractions before each finger had its diffusion's stress, which moved SKY130's
+ratio, current and spread after layout; the block's
 [README](../README.md#post-layout) gives them since.
 
 | Metric | GF180 | SKY130 |
-|---|---:|---:|
+| -- | -: | -: |
 | Width × height (um) | 9.94 × 4.045 (9.94 × 5.21) | 8.18 × 3.475 (8.18 × 5.005) |
 | Area (um²) | 40.207 (51.787) | 28.426 (40.941) |
 | Geometric matching shortfalls | 2 | 2 |
@@ -117,10 +116,10 @@ which moved SKY130's ratio, current and spread after layout; the block's
 The capacitances sum extracted SPICE `C` elements between the indicated logical
 nets, grouping resistive subnodes such as `iin.t2` back into `iin`. They exclude
 intrinsic MOS model capacitance. The matched group's same-drops check, measured
-at 10 uA input and half-supply output, evaluates resistance effects; raw resistor
-sums would not represent the resistance seen by a terminal. Both nominal layouts pass
-all electrical expectations. The standard deviation from 40 Monte Carlo samples
-has about 11% uncertainty.
+at 10 uA input and half-supply output, evaluates resistance effects; raw
+resistor sums would not represent the resistance seen by a terminal. Both
+nominal layouts pass all electrical expectations. The standard deviation from 40
+Monte Carlo samples has about 11% uncertainty.
 
 Render the default through the normal block targets:
 
@@ -130,8 +129,8 @@ timeout 180s bazelisk build \
   //ic/blocks/current_mirror:current_mirror_sky130A_render
 ```
 
-The PNGs are in `bazel-bin/ic/blocks/current_mirror/`. Render a sweep variant's GDS
-with `//ic/ledare/layout:render`, for example:
+The PNGs are in `bazel-bin/ic/blocks/current_mirror/`. Render a sweep variant's
+GDS with `//ic/ledare/layout:render`, for example:
 
 ```sh
 timeout 180s bazelisk run //ic/ledare/layout:render -- \

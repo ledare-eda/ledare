@@ -3,160 +3,150 @@
 A CMOS inverter: the smallest useful block, and the reference block for checking
 that Ledare works on every PDK.
 
-* `inverter.py`: the schematic. A parent joins the input and the output
-  at the cell's top edge (`edge=`).
-* `inverter_bench.py`: measures the DC transfer curve and the propagation
-  delay, and builds the input cycling without pause (`cycling`), the
-  spec's activity.
-* `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
-  `Layout.place_rows` and routed from its [routing
-  picture](../../ledare/docs/pictures.md), `ROUTING`, or, where the
+- `inverter.py`: the schematic. A parent joins the input and the output at the
+  cell's top edge (`edge=`).
+- `inverter_bench.py`: measures the DC transfer curve and the propagation delay,
+  and builds the input cycling without pause (`cycling`), the spec's activity.
+- `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
+  `Layout.place_rows` and routed from its
+  [routing picture](../../ledare/docs/pictures.md), `ROUTING`, or, where the
   parameters ask for a well tap between the rows, `WELL_TAP` (see
   [Layout](#layout)).
-* `inverter_spec.py`: output levels, switching threshold and gain over corners,
-  temperatures and supply; delay driving 10 fF over corners, and the
-  energy that a cycle of the input, a rising and a falling edge, takes
-  from the supply; and the cell's area. Its activity, `cycling`, is what
-  the electromigration test holds the layout to (see
-  [Electromigration](#electromigration)).
-* `requirements/`: what a use requires on each PDK, which the spec reads:
-  the 10 fF load, how often the input cycles (`rate`), where the chip
-  runs for its lifetime (`lifetime`) and the limits on the delay,
-  the energy and the area (`InverterRequirements`), with where each comes
-  from (see [What it costs](#what-it-costs)).
-* `inverter.proto`: the parameters, of which the widths, `wn` and `wp`,
-  and the well tap between the rows, `well_tap_between_rows`, are exposed
-  to variants in other packages (`(ledare.variant)`): a parent that drives
-  another load declares the inverter at its own widths, with the
-  requirements of that load (see "Variants" in
-  [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)),
-  and with the well tap where its PDK's tap distance needs it. They are
-  the inverter's public API, which the buffer's second stage,
-  `inverter_x3`, sets ([buffer](../buffer#its-stages)). The length, `l`,
-  isn't exposed, as no variant in another package sets it: only this
-  package may decide that the inverter supports another channel length.
+- `inverter_spec.py`: output levels, switching threshold and gain over corners,
+  temperatures and supply; delay driving 10 fF over corners, and the energy that
+  a cycle of the input, a rising and a falling edge, takes from the supply; and
+  the cell's area. Its activity, `cycling`, is what the electromigration test
+  holds the layout to (see [Electromigration](#electromigration)).
+- `requirements/`: what a use requires on each PDK, which the spec reads: the 10
+  fF load, how often the input cycles (`rate`), where the chip runs for its
+  lifetime (`lifetime`) and the limits on the delay, the energy and the area
+  (`InverterRequirements`), with where each comes from (see
+  [What it costs](#what-it-costs)).
+- `inverter.proto`: the parameters, of which the widths, `wn` and `wp`, and the
+  well tap between the rows, `well_tap_between_rows`, are exposed to variants in
+  other packages (`(ledare.variant)`): a parent that drives another load
+  declares the inverter at its own widths, with the requirements of that load
+  (see "Variants" in
+  [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)), and with
+  the well tap where its PDK's tap distance needs it. They are the inverter's
+  public API, which the buffer's second stage, `inverter_x3`, sets
+  ([buffer](../buffer#its-stages)). The length, `l`, isn't exposed, as no
+  variant in another package sets it: only this package may decide that the
+  inverter supports another channel length.
 
 ## Layout
 
-The gates strap on m1 to one via between the rows, from which the input
-steps left on m2 to an m3 column up to the top edge, its pin. The drains
-join on an m3 column that goes on up to the top edge as the output's
-pin. Each pin reaches only the edge where the schematic says a parent
-joins it. Both are at the top so that a parent joins one inverter's
-output to the next one's input where their pins overlap, as the buffer
-does with `Layout.connect`: for any second stage that the inverter
-draws, up to 5.5 times as wide as the first on gf180mcuD and, with the
-well tap below, 4.3 times on sky130A ([buffer](../buffer)). `vdd`'s strap
-stands between the two pins, which keeps the input's column from running
-beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on
-gf180mcuD (decisions/blocks.md, "Inverter").
+The gates strap on m1 to one via between the rows, from which the input steps
+left on m2 to an m3 column up to the top edge, its pin. The drains join on an m3
+column that goes on up to the top edge as the output's pin. Each pin reaches
+only the edge where the schematic says a parent joins it. Both are at the top so
+that a parent joins one inverter's output to the next one's input where their
+pins overlap, as the buffer does with `Layout.connect`: for any second stage
+that the inverter draws, up to 5.5 times as wide as the first on gf180mcuD and,
+with the well tap below, 4.3 times on sky130A ([buffer](../buffer)). `vdd`'s
+strap stands between the two pins, which keeps the input's column from running
+beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on gf180mcuD
+(decisions/blocks.md, "Inverter").
 
-It leaves m3 and m4 open (`Layout.leave_open`), where the buffer runs
-its supplies and its stages' joins over it: its own fill draws no
-squares and no mark there, the buffer's fills them around its wires, and
-its sign-off says that its results leave out what a parent draws there.
+It leaves m3 and m4 open (`Layout.leave_open`), where the buffer runs its
+supplies and its stages' joins over it: its own fill draws no squares and no
+mark there, the buffer's fills them around its wires, and its sign-off says that
+its results leave out what a parent draws there.
 
 The supplies compose by rails and straps
 ([decisions/layout_library.md](../../ledare/docs/decisions/layout_library.md),
-"Supplies compose by rails and straps"). Each tap's rail goes on to the
-cell's left and right edges, to meet the rail of a neighbour that abuts it
-there at the same height, and the cell's other shapes keep their margins
-from those edges (`Layout.abut("left", "right")`), so that a parent may
-abut it there; none does yet. The margins take 0.26 µm of the cell's width
-on sky130A and 1.26 µm on gf180mcuD, whose n-well keeps 0.7 µm from each
-edge, half its spacing. Each supply has a strap, an m3 column from the
-bottom edge to the top, which lands on its tap's rail: `vdd`'s on the
-left, beyond the end of `vdd`'s rail, and `vss`'s on the right, beyond the
-end of `vss`'s, each on the rail's m1 taken on to it
-([pictures.md](../../ledare/docs/pictures.md#landings-on-a-rail)). The
-rails span only the rows, and the straps stand a column's pitch from the
-output's column, on the drains: beyond the rails' ends, but for `vdd`'s on
-gf180mcuD. That one stands 0.185 µm within the end of its rail, as far
-within as a landing drawn beyond the bracket may (half the rail's height,
-less a grid step), and 0.075 µm beyond it on sky130A; `vss`'s stands 0.38
-µm (gf180mcuD) and 0.505 µm (sky130A) beyond the end of its rail. The
-straps are the supplies' pins, not the rails: `connect` joins every pin of
-a net at one height, and the rails of two inverters of different sizes, as
-the buffer's are, stand at different heights.
+"Supplies compose by rails and straps"). Each tap's rail goes on to the cell's
+left and right edges, to meet the rail of a neighbour that abuts it there at the
+same height, and the cell's other shapes keep their margins from those edges
+(`Layout.abut("left", "right")`), so that a parent may abut it there; none does
+yet. The margins take 0.26 µm of the cell's width on sky130A and 1.26 µm on
+gf180mcuD, whose n-well keeps 0.7 µm from each edge, half its spacing. Each
+supply has a strap, an m3 column from the bottom edge to the top, which lands on
+its tap's rail: `vdd`'s on the left, beyond the end of `vdd`'s rail, and `vss`'s
+on the right, beyond the end of `vss`'s, each on the rail's m1 taken on to it
+([pictures.md](../../ledare/docs/pictures.md#landings-on-a-rail)). The rails
+span only the rows, and the straps stand a column's pitch from the output's
+column, on the drains: beyond the rails' ends, but for `vdd`'s on gf180mcuD.
+That one stands 0.185 µm within the end of its rail, as far within as a landing
+drawn beyond the bracket may (half the rail's height, less a grid step), and
+0.075 µm beyond it on sky130A; `vss`'s stands 0.38 µm (gf180mcuD) and 0.505 µm
+(sky130A) beyond the end of its rail. The straps are the supplies' pins, not the
+rails: `connect` joins every pin of a net at one height, and the rails of two
+inverters of different sizes, as the buffer's are, stand at different heights.
 
-Until pictures could land a strap there (proposals/routing_pictures.md,
-gap 2), each strap was fed on m2 from its transistor's source, and on
-sky130A the NMOS stood 200 nm above its tap, to give its drain's via room
-below its source's: the cell was 0.135 µm taller there. The rows' gaps
-are `auto`, which the routing fits as near as the rules let the rows be.
-Until the gates' heads held two contacts, the PMOS stood 20 nm further
-below its tap on gf180mcuD than the rules ask, which kept the buffer's
-stages joining up to a second stage 4.95 times as wide as the first,
-rather than 4.9: in a wide NMOS, the drain's via, which y's column pulls
-up, pushed the gates' via up. With two contacts the stages join up to 5.5
-times without it ([buffer](../buffer)).
+Until pictures could land a strap there (proposals/routing_pictures.md, gap 2),
+each strap was fed on m2 from its transistor's source, and on sky130A the NMOS
+stood 200 nm above its tap, to give its drain's via room below its source's: the
+cell was 0.135 µm taller there. The rows' gaps are `auto`, which the routing
+fits as near as the rules let the rows be. Until the gates' heads held two
+contacts, the PMOS stood 20 nm further below its tap on gf180mcuD than the rules
+ask, which kept the buffer's stages joining up to a second stage 4.95 times as
+wide as the first, rather than 4.9: in a wide NMOS, the drain's via, which y's
+column pulls up, pushed the gates' via up. With two contacts the stages join up
+to 5.5 times without it ([buffer](../buffer)).
 
-Each point of each row's diffusion is within the PDK's latch-up distance
-of a tap, which sky130A holds blocks to at 6 µm (proposals/done/signoff.md,
-decision 4): at its own widths the PMOS is 2.38 µm from its tap at its furthest on
-sky130A and 2.99 µm on gf180mcuD. A PMOS too wide for its one tap row to
-hold within it needs a tap on each side: at 6 µm the rows hold one up to
-5.67 µm wide on sky130A, 2.7 times the parameters' widths, and refuse one
-of 5.78 µm, 6.055 µm from its tap at its furthest. With
-`well_tap_between_rows` set, the layout draws its second picture,
-`WELL_TAP`, `ROUTING` with a well tap between the rows (`well`), its rail
-landing on `vdd`'s strap. The PMOS's gates strap to a via above it, an m2
-column crosses its rail to the via below, to which the NMOS's gates
-strap, and the input's column, crossing the rail on m3, reaches down to
-there, so that its pin starts by the NMOS's gates, as in `ROUTING`. The
-buffer's second stage, `inverter_x3`, sets it on sky130A, where its
-6.3 µm PMOS was 6.575 µm from its tap, and is 3.715 µm with it, in a
-cell 0.525 µm taller ([buffer](../buffer#its-stages)). It is a parameter, set
-by the parent that needs it on the PDK that needs it, rather than a
-picture chosen by the descriptor's tap distance, which the layout would
-have to ask the rows before placing them (decisions/blocks.md, "The
-inverter draws a well tap between its rows where its parameters ask,
-..."). At the inverter's own widths it would cost 9.7 % of the cell on
-sky130A and 20 % on gf180mcuD, for a row that neither needs.
-`inverter_layout_test` draws it on both PDKs, at three times the widths,
-as no target draws it on gf180mcuD, and checks that sky130A's rows refuse
-the plain picture there. `//ic/framework_tests:inverter_picture_test`
-checks that the edit tools keep both pictures' routing.
+Each point of each row's diffusion is within the PDK's latch-up distance of a
+tap, which sky130A holds blocks to at 6 µm (proposals/done/signoff.md, decision
+4): at its own widths the PMOS is 2.38 µm from its tap at its furthest on
+sky130A and 2.99 µm on gf180mcuD. A PMOS too wide for its one tap row to hold
+within it needs a tap on each side: at 6 µm the rows hold one up to 5.67 µm wide
+on sky130A, 2.7 times the parameters' widths, and refuse one of 5.78 µm, 6.055
+µm from its tap at its furthest. With `well_tap_between_rows` set, the layout
+draws its second picture, `WELL_TAP`, `ROUTING` with a well tap between the rows
+(`well`), its rail landing on `vdd`'s strap. The PMOS's gates strap to a via
+above it, an m2 column crosses its rail to the via below, to which the NMOS's
+gates strap, and the input's column, crossing the rail on m3, reaches down to
+there, so that its pin starts by the NMOS's gates, as in `ROUTING`. The buffer's
+second stage, `inverter_x3`, sets it on sky130A, where its 6.3 µm PMOS was 6.575
+µm from its tap, and is 3.715 µm with it, in a cell 0.525 µm taller
+([buffer](../buffer#its-stages)). It is a parameter, set by the parent that
+needs it on the PDK that needs it, rather than a picture chosen by the
+descriptor's tap distance, which the layout would have to ask the rows before
+placing them (decisions/blocks.md, "The inverter draws a well tap between its
+rows where its parameters ask, ..."). At the inverter's own widths it would cost
+9.7 % of the cell on sky130A and 20 % on gf180mcuD, for a row that neither
+needs. `inverter_layout_test` draws it on both PDKs, at three times the widths,
+as no target draws it on gf180mcuD, and checks that sky130A's rows refuse the
+plain picture there. `//ic/framework_tests:inverter_picture_test` checks that
+the edit tools keep both pictures' routing.
 
-The layout passes DRC and LVS on both PDKs. Its current spec results,
-before and after layout, are in its qualification table, which this
-renders from the spec checks' reports, building them first
+The layout passes DRC and LVS on both PDKs. Its current spec results, before and
+after layout, are in its qualification table, which this renders from the spec
+checks' reports, building them first
 ([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)):
 
 ```sh
 bazel run //ic/blocks/inverter:inverter_qualification_table
 ```
 
-The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than
-in the schematic, which has the transistors' junction capacitance but no
-wiring. No use gives the inverter a delay, so its limit is what the cell
-took after layout at the worst corner, ss, when the limit was set, with a
-quarter more, as its area's is: 72.125 ps on sky130A and 85.375 ps on
-gf180mcuD (`requirements/`), which leaves 20 % of each limit after
-layout; on sky130A, its NMOS 1.3 µm wide since (see [Switching
-threshold](#switching-threshold)), 43.6 ps, 40 %. As the buffer's first
-stage it drives more than 10 fF, and the buffer judges its delay there by
-this limit scaled to that load ([buffer](../buffer#its-stages)).
+The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than in the
+schematic, which has the transistors' junction capacitance but no wiring. No use
+gives the inverter a delay, so its limit is what the cell took after layout at
+the worst corner, ss, when the limit was set, with a quarter more, as its area's
+is: 72.125 ps on sky130A and 85.375 ps on gf180mcuD (`requirements/`), which
+leaves 20 % of each limit after layout; on sky130A, its NMOS 1.3 µm wide since
+(see [Switching threshold](#switching-threshold)), 43.6 ps, 40 %. As the
+buffer's first stage it drives more than 10 fF, and the buffer judges its delay
+there by this limit scaled to that load ([buffer](../buffer#its-stages)).
 
 ## Switching threshold
 
-The spec holds the switching threshold between 0.35 and 0.65 of the
-supply at every corner, at −40 and 125 °C and at 0.9 and 1.1 of the
-supply, before and after layout. Since each extracted finger's mobility
-takes its diffusion's stress (tools/ngspice/README.md, "Patches"), the
-threshold after layout on sky130A rose by about 0.045 of the supply, to
-0.653 at sf, 125 °C and 0.9 of the supply, past the window, with the
-NMOS 0.84 µm and the PMOS 2.1 µm wide. The NMOS is now 1.3 µm wide on
-sky130A, the narrowest of the sweep that, with the PMOS kept, leaves the
-threshold more than 15 % of the window's half inside both its ends, before
-layout and after: the window's lower end, at fs, −40 °C and 0.9 of the
-supply, where the inverter switches near its threshold voltages, hardly
+The spec holds the switching threshold between 0.35 and 0.65 of the supply at
+every corner, at −40 and 125 °C and at 0.9 and 1.1 of the supply, before and
+after layout. Since each extracted finger's mobility takes its diffusion's
+stress (tools/ngspice/README.md, "Patches"), the threshold after layout on
+sky130A rose by about 0.045 of the supply, to 0.653 at sf, 125 °C and 0.9 of the
+supply, past the window, with the NMOS 0.84 µm and the PMOS 2.1 µm wide. The
+NMOS is now 1.3 µm wide on sky130A, the narrowest of the sweep that, with the
+PMOS kept, leaves the threshold more than 15 % of the window's half inside both
+its ends, before layout and after: the window's lower end, at fs, −40 °C and 0.9
+of the supply, where the inverter switches near its threshold voltages, hardly
 moves with the widths, so the upper end is what they buy. Swept
 (`inverter_sweep`), the threshold as a share of the supply, before / after
 layout, and the delay after layout:
 
 | NMOS | PMOS | Threshold, before layout | after layout | Margin to the window, after | Delay | Area |
-|---|---|---|---|---|---|---|
+| -- | -- | -- | -- | -- | -- | -- |
 | 0.84 µm | 2.1 µm | 0.397 to 0.608 | 0.443 to 0.653 | −2.2 % | 51.9 ps | 21.0 µm² |
 | 1.0 µm | 2.1 µm | 0.397 to 0.598 | 0.440 to 0.642 | 5.5 % | 46.9 ps | 21.3 µm² |
 | 1.2 µm | 2.1 µm | 0.394 to 0.586 | 0.435 to 0.630 | 13.4 % | 44.6 ps | 21.9 µm² |
@@ -164,136 +154,127 @@ layout, and the delay after layout:
 | 1.4 µm | 2.1 µm | 0.391 to 0.576 | 0.429 to 0.618 | 21.1 % | 42.5 ps | 22.6 µm² |
 | 1.2 µm | 1.9 µm | 0.393 to 0.582 | 0.431 to 0.625 | 16.9 % | 46.4 ps | 21.3 µm² |
 
-The margin is to the nearer end, as a share of the window's half, 0.15
-of the supply; at 1.3 µm the threshold is 28.6 % of it inside the lower
-end before layout. Narrowing the PMOS alone moved it less: 2.0 and 1.9
-µm, with the NMOS 0.84 µm, gave 0.646 and 0.648 after layout. The wider
-NMOS shortens the delay and costs 1.3 µm² of area; a cycle takes 47.7 fJ
-after layout at the worst corner, 1.47 times the load's C V². gf180mcuD's
-threshold after layout is as it was, its models' stress coefficients 0,
-so its widths stay. The buffer's first stage is the inverter, and its
-threshold moves with it, 0.393 to 0.580 before layout and 0.431 to 0.623
-after; its second stage, `inverter_x3`, keeps its own widths, three times
-the earlier ones, which hold it at 0.402 to 0.579 before layout and 0.447
-to 0.628 after, 14.9 % inside the window's upper end
+The margin is to the nearer end, as a share of the window's half, 0.15 of the
+supply; at 1.3 µm the threshold is 28.6 % of it inside the lower end before
+layout. Narrowing the PMOS alone moved it less: 2.0 and 1.9 µm, with the NMOS
+0.84 µm, gave 0.646 and 0.648 after layout. The wider NMOS shortens the delay
+and costs 1.3 µm² of area; a cycle takes 47.7 fJ after layout at the worst
+corner, 1.47 times the load's C V². gf180mcuD's threshold after layout is as it
+was, its models' stress coefficients 0, so its widths stay. The buffer's first
+stage is the inverter, and its threshold moves with it, 0.393 to 0.580 before
+layout and 0.431 to 0.623 after; its second stage, `inverter_x3`, keeps its own
+widths, three times the earlier ones, which hold it at 0.402 to 0.579 before
+layout and 0.447 to 0.628 after, 14.9 % inside the window's upper end
 ([buffer](../buffer)).
 
 ## What it costs
 
-The figures of this section are of SKY130's earlier widths, its NMOS
-0.84 µm wide, before each extracted finger's mobility took its
-diffusion's stress (see [Switching threshold](#switching-threshold)).
+The figures of this section are of SKY130's earlier widths, its NMOS 0.84 µm
+wide, before each extracted finger's mobility took its diffusion's stress (see
+[Switching threshold](#switching-threshold)).
 
-A cycle of the input may take twice the load's C V² from the supply,
-64.8 fJ on SKY130 and 218 fJ on GF180MCU: the load's, and as much again
-for the inverter's own, its drains' capacitance, the current through
-both transistors at each edge and its wiring. At the worst corner a
-cycle takes 42.2 fJ before layout and 46.6 fJ after on SKY130 (1.30 and
-1.44 times the load's C V²), 170 and 181 fJ on GF180MCU (1.56 and 1.66
-times). It takes at least the load's C V², with which the supply charges
-the load when the input falls; the spec checks that too, so that a
-measurement with the wrong sign or window fails.
+A cycle of the input may take twice the load's C V² from the supply, 64.8 fJ on
+SKY130 and 218 fJ on GF180MCU: the load's, and as much again for the inverter's
+own, its drains' capacitance, the current through both transistors at each edge
+and its wiring. At the worst corner a cycle takes 42.2 fJ before layout and 46.6
+fJ after on SKY130 (1.30 and 1.44 times the load's C V²), 170 and 181 fJ on
+GF180MCU (1.56 and 1.66 times). It takes at least the load's C V², with which
+the supply charges the load when the input falls; the spec checks that too, so
+that a measurement with the wrong sign or window fails.
 
-The factor of 2 is a budget, not a rule of fanout. Were an inverter's
-drains to have its input's capacitance, one that drives at least that
-much would have no more of its own than its load; but the current
-through both transistors and the wiring come on top, and the PDKs'
-devices differ. By the charge that the input's source drives in over an
-edge, at tt and 27 °C before layout (in scratch code), the input is
-3.67 fF on SKY130 and 5.26 fF on GF180MCU, so the inverter drives 2.7
-and 1.9 times its input's capacitance; with no load, a cycle takes 0.61
-and 0.95 times the input's C V². Swept wider, both widths alike
-(`inverter_sweep` with `test_delay` and `test_area`), a cycle at the
-worst corner takes, before and after layout:
+The factor of 2 is a budget, not a rule of fanout. Were an inverter's drains to
+have its input's capacitance, one that drives at least that much would have no
+more of its own than its load; but the current through both transistors and the
+wiring come on top, and the PDKs' devices differ. By the charge that the input's
+source drives in over an edge, at tt and 27 °C before layout (in scratch code),
+the input is 3.67 fF on SKY130 and 5.26 fF on GF180MCU, so the inverter drives
+2.7 and 1.9 times its input's capacitance; with no load, a cycle takes 0.61 and
+0.95 times the input's C V². Swept wider, both widths alike (`inverter_sweep`
+with `test_delay` and `test_area`), a cycle at the worst corner takes, before
+and after layout:
 
 | Width, of the parameters' | SKY130 fanout | SKY130 energy | GF180MCU fanout | GF180MCU energy |
-|---|---|---|---|---|
+| -- | -- | -- | -- | -- |
 | 1 | 2.72 | 42.2 / 46.6 fJ | 1.90 | 170 / 181 fJ |
-| 1.25 | | | 1.52 | 185 / 196 fJ |
+| 1.25 |  |  | 1.52 | 185 / 196 fJ |
 | 1.5 | 1.84 | 46.7 / 52.4 fJ | 1.27 | 198 / 211 fJ |
 | 2 | 1.38 | 51.1 / 58.2 fJ | 0.95 | 226 / 241 fJ, fails |
-| 2.5 | 1.11 | 55.4 / 63.6 fJ | | |
-| 3 | 0.92 | 59.6 / 69.3 fJ, fails after layout | | |
+| 2.5 | 1.11 | 55.4 / 63.6 fJ |  |  |
+| 3 | 0.92 | 59.6 / 69.3 fJ, fails after layout |  |  |
 
-So after layout the limit is reached at about 2.6 times the parameters'
-widths on SKY130 and 1.6 times on GF180MCU, at a fanout of about 1.05 and
-1.2; an inverter of fanout 1 takes about 2.0 and 2.2 times its load's
-C V². The buffer's second stage, three times as wide, drives 100 fF: it
-is `inverter_x3`, a variant with the buffer's load and limits of its own
-there, at which a cycle takes 1.12 and 1.19 times the load's C V² after
-layout ([buffer](../buffer#its-stages)). The cell stays within the area's
-limit over the table (28.4 µm² of 30.5 at three times the widths on SKY130,
-34.2 µm² of 38.3 at twice on GF180MCU). Doubling only the NMOS on
-GF180MCU passes (187 / 198 fJ, 25.7 µm²): within the area's limit, a
-variant pays nothing for its area.
-The limit is what the rows engine's layout took with a quarter more, so
-that this layout leaves 55 % of it unused on SKY130 and 42 % on
-GF180MCU.
+So after layout the limit is reached at about 2.6 times the parameters' widths
+on SKY130 and 1.6 times on GF180MCU, at a fanout of about 1.05 and 1.2; an
+inverter of fanout 1 takes about 2.0 and 2.2 times its load's C V². The buffer's
+second stage, three times as wide, drives 100 fF: it is `inverter_x3`, a variant
+with the buffer's load and limits of its own there, at which a cycle takes 1.12
+and 1.19 times the load's C V² after layout ([buffer](../buffer#its-stages)).
+The cell stays within the area's limit over the table (28.4 µm² of 30.5 at three
+times the widths on SKY130, 34.2 µm² of 38.3 at twice on GF180MCU). Doubling
+only the NMOS on GF180MCU passes (187 / 198 fJ, 25.7 µm²): within the area's
+limit, a variant pays nothing for its area. The limit is what the rows engine's
+layout took with a quarter more, so that this layout leaves 55 % of it unused on
+SKY130 and 42 % on GF180MCU.
 
-No use gives the inverter room, so its area may be at most a quarter
-more than the cell's when the limit was set: 3.64 × 6.71 µm (24.4 µm²)
-on SKY130 and 3.62 × 8.44 µm (30.6 µm²) on GF180MCU. See "Area and
-power" in [the blocks' README](../README.md#area-and-power).
+No use gives the inverter room, so its area may be at most a quarter more than
+the cell's when the limit was set: 3.64 × 6.71 µm (24.4 µm²) on SKY130 and 3.62
+× 8.44 µm (30.6 µm²) on GF180MCU. See "Area and power" in
+[the blocks' README](../README.md#area-and-power).
 
 ## Electromigration
 
 The electromigration test (`:inverter_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the inverter's activity
 (`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply (1.083 on
-sky130A): its input cycling without pause at its use's rate, a rising and
-a falling edge a period, into its 10 fF, from a gate, in place of the
-driver that no use states: four copies of itself, the first taking the
-bench's 20 ps edges (`COPIES` of ic/blocks/drivers.py). No use gives the
-inverter a rate, so its requirements state the fastest clock of any block
-here, the SAR ADC's comparator's, at which a buffer of that clock would
-cycle: 200 MHz on gf180mcuD and 500 MHz on sky130A; and no product states
-its lifetime, so 125 °C on both PDKs, the hottest at which any block's
-spec checks that it works (`requirements/`). SKY130's source gives its
-limits at 90 °C alone, so on sky130A the inverter is held to Ledare's
-rough estimate of them at 125 °C, 0.374 of the 90 °C ones: as the user
-decided, it is the one sky130A block whose use states 125 °C, so that one
-block exercises that estimate, and the others, the buffer that places it
-among them, stay at 90 °C
+sky130A): its input cycling without pause at its use's rate, a rising and a
+falling edge a period, into its 10 fF, from a gate, in place of the driver that
+no use states: four copies of itself, the first taking the bench's 20 ps edges
+(`COPIES` of ic/blocks/drivers.py). No use gives the inverter a rate, so its
+requirements state the fastest clock of any block here, the SAR ADC's
+comparator's, at which a buffer of that clock would cycle: 200 MHz on gf180mcuD
+and 500 MHz on sky130A; and no product states its lifetime, so 125 °C on both
+PDKs, the hottest at which any block's spec checks that it works
+(`requirements/`). SKY130's source gives its limits at 90 °C alone, so on
+sky130A the inverter is held to Ledare's rough estimate of them at 125 °C, 0.374
+of the 90 °C ones: as the user decided, it is the one sky130A block whose use
+states 125 °C, so that one block exercises that estimate, and the others, the
+buffer that places it among them, stay at 90 °C
 ([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
 decision 9). Its transient runs two periods, the first from the initial
-operating point, the input low, as at each period's end, and measures
-the second.
+operating point, the input low, as at each period's end, and measures the
+second.
 
-It carries little: at worst 0.075 of its limit on gf180mcuD, the sources'
-`m1` straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1
-of the supply; and 0.23 on sky130A at 125 °C, the same wires' RMS, 0.52
-mA/µm at ff (0.086 of the 90 °C limits), its contacts 0.04 of `licon`'s
-figure there, 0.18 mA, GF180MCU's COMP contact's at 125 °C. Driven by the
-20 ps edges themselves, as until !285, they carried as much at ss, where
-the slow corner's edges pass current through both transistors the longest
-(0.075 on gf180mcuD, and on sky130A 0.089 of the 90 °C limits, at which
-its use stood then), and its input's `m2` 0.058 of its RMS limit at 90 °C
-on sky130A, 0.046 from the copies. The
-output's metal between its pin and the drains carries the load's charge
-both ways, and on gf180mcuD is held to the bidirectional limit by its
-average in the direction with the higher peak; each drain's strap and
-contacts carry one half of the period, one way, which the steady limit
-holds tighter.
-Three times as wide, on sky130A as the inverter was before its NMOS went
-to 1.3 µm, into the buffer's 100 fF, `inverter_x3` carries six to seven
-times as much, at 0.55 and 0.45 of its limits
-([buffer](../buffer#electromigration)).
+It carries little: at worst 0.075 of its limit on gf180mcuD, the sources' `m1`
+straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1 of the
+supply; and 0.23 on sky130A at 125 °C, the same wires' RMS, 0.52 mA/µm at ff
+(0.086 of the 90 °C limits), its contacts 0.04 of `licon`'s figure there, 0.18
+mA, GF180MCU's COMP contact's at 125 °C. Driven by the 20 ps edges themselves,
+as until !285, they carried as much at ss, where the slow corner's edges pass
+current through both transistors the longest (0.075 on gf180mcuD, and on sky130A
+0.089 of the 90 °C limits, at which its use stood then), and its input's `m2`
+0.058 of its RMS limit at 90 °C on sky130A, 0.046 from the copies. The output's
+metal between its pin and the drains carries the load's charge both ways, and on
+gf180mcuD is held to the bidirectional limit by its average in the direction
+with the higher peak; each drain's strap and contacts carry one half of the
+period, one way, which the steady limit holds tighter. Three times as wide, on
+sky130A as the inverter was before its NMOS went to 1.3 µm, into the buffer's
+100 fF, `inverter_x3` carries six to seven times as much, at 0.55 and 0.45 of
+its limits ([buffer](../buffer#electromigration)).
 
-Its activity's driver is a gate because an ideal source holds the input
-at the rails, where a gate's output is kicked past them through the
-overlap of its own transistors' gates, and the gate that it drives kicks
-it back; the voltage test reads that transient too (proposals/done/signoff.md,
-step 7). Four copies, each a fanout of one, give the sharpest edge that an
-inverter like it gives, the fewest after which one more moves its gates'
-worst by less than the 3.8 mV and 2.1 mV to which the transient converges
-them, and the even lengths settle there (a probe of the activity, outside
-git; decisions/specs.md, "A logic block's activity drives its input from
-gates, ..."). These measurements, and the voltage test's below but where
-it says otherwise, are of the NMOS 0.84 µm wide on sky130A, as it was
-before the [switching threshold](#switching-threshold) took it to 1.3 µm:
+Its activity's driver is a gate because an ideal source holds the input at the
+rails, where a gate's output is kicked past them through the overlap of its own
+transistors' gates, and the gate that it drives kicks it back; the voltage test
+reads that transient too (proposals/done/signoff.md, step 7). Four copies, each
+a fanout of one, give the sharpest edge that an inverter like it gives, the
+fewest after which one more moves its gates' worst by less than the 3.8 mV and
+2.1 mV to which the transient converges them, and the even lengths settle there
+(a probe of the activity, outside git; decisions/specs.md, "A logic block's
+activity drives its input from gates, ..."). These measurements, and the voltage
+test's below but where it says otherwise, are of the NMOS 0.84 µm wide on
+sky130A, as it was before the [switching threshold](#switching-threshold) took
+it to 1.3 µm:
 
 | Copies | gf180mcuD, at 3.63 V | sky130A, at 1.949 V |
-|---|---|---|
+| -- | -- | -- |
 | None, the 20 ps edges | 3.63 V | 1.949 V |
 | 1 | 3.775 V | 2.119 V |
 | 2 | 3.831 V | 2.134 V |
@@ -302,47 +283,44 @@ before the [switching threshold](#switching-threshold) took it to 1.3 µm:
 | 5 | 3.771 V | 2.115 V |
 | 6 | 3.770 V | 2.116 V |
 
-Its output's worst falls as its input's edge slows, its drain to source
-from 3.90 V to 3.74 V on gf180mcuD and from 2.08 V to 2.06 V on sky130A
-with four copies. So with a gate's edge its gates exceed their figures
-too, where the ideal edges held them at the supply: the voltage test
-reports 8 items over their figures on gf180mcuD, at 1.1 of the supply
-alone, and 9 on sky130A, 3 of them at 1.8 V too, where the 20 ps edges
-gave 2 and 5, and one to six copies give as many. Two nodes put them
-there on each PDK: its input `a`, kicked to 3.77 V and to −0.11 V on
-gf180mcuD, 2.12 V and −0.09 V on sky130A, which puts 6 and 4 of the items
-over their figures; and its output `y`, the other 2 and 5. Each item is
-past its figure for at most 135 ps of the 5 ns period on gf180mcuD, 2.7 %
-of it, the gates to their drains, which both nodes put there in turn, and
-69 ps on sky130A, 3.5 % of its 2 ns. The block gives its own figure for
-its core devices' transients in place of the DC figures, the logic
-blocks' (`transient_figures` in BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in
-ic/blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period
-on gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with
-a margin, with its reason, which every overshoot meets
+Its output's worst falls as its input's edge slows, its drain to source from
+3.90 V to 3.74 V on gf180mcuD and from 2.08 V to 2.06 V on sky130A with four
+copies. So with a gate's edge its gates exceed their figures too, where the
+ideal edges held them at the supply: the voltage test reports 8 items over their
+figures on gf180mcuD, at 1.1 of the supply alone, and 9 on sky130A, 3 of them at
+1.8 V too, where the 20 ps edges gave 2 and 5, and one to six copies give as
+many. Two nodes put them there on each PDK: its input `a`, kicked to 3.77 V and
+to −0.11 V on gf180mcuD, 2.12 V and −0.09 V on sky130A, which puts 6 and 4 of
+the items over their figures; and its output `y`, the other 2 and 5. Each item
+is past its figure for at most 135 ps of the 5 ns period on gf180mcuD, 2.7 % of
+it, the gates to their drains, which both nodes put there in turn, and 69 ps on
+sky130A, 3.5 % of its 2 ns. The block gives its own figure for its core devices'
+transients in place of the DC figures, the logic blocks' (`transient_figures` in
+BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in ic/blocks/voltages.bzl): 1.05 of the
+DC figure for at most 5 % of a period on gf180mcuD, 1.10 for 5 % on sky130A, the
+measured worst rounded up with a margin, with its reason, which every overshoot
+meets
 ([decisions/verification.md](../../ledare/docs/decisions/verification.md#the-voltage-check),
-"A block may hold its devices' transients to a figure of its own, ...").
-With the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V
-on sky130A, the worst 1.08 of it, MN's V_GB and V_GS, each past it for at
-most 3.3 % of a period, within the block's own figure for its transients.
-The figure doesn't hold a junction's forward bias, which
-`known_violations` lists where a node takes it past its figure
-(`_EXCURSIONS` in BUILD.bazel, which lists none). On sky130A, with the
-NMOS 0.84 µm wide, `y` forward-biased the PMOS's drain junction to 1.15 of
-0.1 V, and was listed; with it 1.3 µm wide, `y`, kicked to 2.051 V at ss,
-125 °C and 1.083 of the supply, forward-biases it by 0.102 V, 1.02 of 0.1
-V, within the transient's tolerance, so it meets the figure and nothing is
-listed for it. On gf180mcuD, `y` kicked to 3.74 V forward-biases it by
-0.107 V, 1.07 of 0.1 V, Ledare's rough estimate of a core PMOS's forward
-bias, which GF180MCU gives no figure of (SKY130's range). Less the
-transient's tolerance at those nodes, 7.4 mV, it is 0.0994 V, within the
-figure, so it meets it and nothing is listed for it. The test's pool
-simulates 15 transients a PDK, 8.4 s of CPU each on sky130A before !253
-and 0.27 s on gf180mcuD.
+"A block may hold its devices' transients to a figure of its own, ..."). With
+the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V on sky130A,
+the worst 1.08 of it, MN's V_GB and V_GS, each past it for at most 3.3 % of a
+period, within the block's own figure for its transients. The figure doesn't
+hold a junction's forward bias, which `known_violations` lists where a node
+takes it past its figure (`_EXCURSIONS` in BUILD.bazel, which lists none). On
+sky130A, with the NMOS 0.84 µm wide, `y` forward-biased the PMOS's drain
+junction to 1.15 of 0.1 V, and was listed; with it 1.3 µm wide, `y`, kicked to
+2.051 V at ss, 125 °C and 1.083 of the supply, forward-biases it by 0.102 V,
+1.02 of 0.1 V, within the transient's tolerance, so it meets the figure and
+nothing is listed for it. On gf180mcuD, `y` kicked to 3.74 V forward-biases it
+by 0.107 V, 1.07 of 0.1 V, Ledare's rough estimate of a core PMOS's forward
+bias, which GF180MCU gives no figure of (SKY130's range). Less the transient's
+tolerance at those nodes, 7.4 mV, it is 0.0994 V, within the figure, so it meets
+it and nothing is listed for it. The test's pool simulates 15 transients a PDK,
+8.4 s of CPU each on sky130A before !253 and 0.27 s on gf180mcuD.
 
 ## Sign-off
 
-What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its sign-off table, which
-`bazel run //ic/blocks/inverter:inverter_signoff_table` prints ([Rendering
-the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+What a foundry's sign-off asks of the block, a line per check on each PDK, with
+what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/inverter:inverter_signoff_table` prints
+([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

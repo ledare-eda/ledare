@@ -1,22 +1,22 @@
 # Sweeps
 
-A sweep checks many variants of a block's parameters against its spec at
-once: for each variant, the schematic's spec tests and, if the block has a
-layout generator, its layout, the sign-off checks, DRC, LVS, extraction and
-the spec tests on the extracted netlist. Use it to explore sizing, to see
-what a change costs post-layout, and to find what limits a block, before
-committing a change to its parameter files.
+A sweep checks many variants of a block's parameters against its spec at once:
+for each variant, the schematic's spec tests and, if the block has a layout
+generator, its layout, the sign-off checks, DRC, LVS, extraction and the spec
+tests on the extracted netlist. Use it to explore sizing, to see what a change
+costs post-layout, and to find what limits a block, before committing a change
+to its parameter files.
 
-Every block gets a sweep binary from `ledare_block`, `:<block>_sweep`, and
-every variant of one from `ledare_variant`, which sweeps from the variant's
-parameters. A sweep's variant is a point to compare; a size that a parent
-uses is a declared variant, `ledare_variant`, whose whole suite `bazel test`
-runs (see "Variants" in [writing_a_block.md](writing_a_block.md#variants)).
+Every block gets a sweep binary from `ledare_block`, `:<block>_sweep`, and every
+variant of one from `ledare_variant`, which sweeps from the variant's
+parameters. A sweep's variant is a point to compare; a size that a parent uses
+is a declared variant, `ledare_variant`, whose whole suite `bazel test` runs
+(see "Variants" in [writing_a_block.md](writing_a_block.md#variants)).
 
 ## Quick start
 
-Write a sweep file, e.g. `scratch/tail.txtpb` (`scratch/` is git-ignored;
-see [AGENTS.md](../../../AGENTS.md)):
+Write a sweep file, e.g. `scratch/tail.txtpb` (`scratch/` is git-ignored; see
+[AGENTS.md](../../../AGENTS.md)):
 
 ```textproto
 # proto-file: ic/ledare/sweep/sweep.proto
@@ -33,9 +33,9 @@ and run it:
 bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.txtpb
 ```
 
-It prints progress, then a table with one row per variant (this one took
-about three minutes, before the sign-off checks' columns, `signoff` and
-`volts`, which a sweep now prints after `em`; see below):
+It prints progress, then a table with one row per variant (this one took about
+three minutes, before the sign-off checks' columns, `signoff` and `volts`, which
+a sweep now prints after `em`; see below):
 
 ```
 variant  size µm    DRC  LVS  sym          match  em  area               width            correct_decisions  decision_time  energy          energy_budget    reset_level  offset_3sigma    offset_mean
@@ -46,110 +46,97 @@ tail6    13.5x20.1  0    ok   3 unchecked  10     -   271µm^2 / 271µm^2  13.5�
 
 Each cell is the expectation's worst value over all the spec's conditions,
 before and after layout (schematic / post-layout). `!2` means it fails at two
-conditions, also where the block lists the expectation under `postlayout`,
-as a sweep doesn't read `known_violations`. DRC is the number of
-violations, of every deck that DRC's action runs, an antenna's among them,
-listed or not; LVS must say `ok` for a post-layout result to appear. `sym` says whether the mirror images of nets
-have the same parasitics and the members of matched groups what their
-levels' parasitic rules ask for (`ok`, or how many parasitics differ,
-`2 off`, how many rules the groups fall short of, `1 short`, and how many
-the block leaves unchecked, `1 unchecked`, such as the drops when its
-spec declares no DC state; `-` if nothing was compared or left
-unchecked: the schematic has no symmetric or mirrored pairs, and its
-groups' rules compared no members, as for groups of instances, which
-aren't compared yet). A sweep doesn't read the block's
-`known_violations` or `unchecked`, so `short` counts the shortfalls that
-the block lists too, which its symmetry test accepts. Here the 3 are the
-drops of the StrongARM's input pair and latches, which a clocked
-comparator, with no DC state to declare, leaves unchecked, and which its
-target's `unchecked` names; every parasitic of a mirror image is alike. `report.txtpb`
-lists what differs, and for each group's rule the worst comparison and
-those over their limits, with their values and limits.
-`match` says whether the layout does what the levels of the schematic's
-matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how
-many rules the groups fall short of, counted over all groups, with those
-that `known_violations` lists (a sweep doesn't read them), and those of
-the blocks that the variant places, which their own tests' cells may
-fall short of too (a sweep doesn't know those cells); `-` if no group of
-transistors is checked; `error` if the layout's fingers aren't the
-schematic's, which `report.txtpb` explains (a variant's sizes can
-draw what no test has). Here the 10 are the rules that the StrongARM's
-`known_violations` lists on gf180mcuD, four of its input pair's and three
-of each latch's, whatever the tail. `report.txtpb` has each rule's
-value, so a sweep over pictures, chosen by a parameter, shows what each
-one buys: how far apart a pair's centroids are, how much of its gate area
-is under other nets' metal. Here a 6 µm tail decides 13 ps sooner than
-the 4 µm one after layout, and a 3 µm one 18 ps later, still well within
-the 1.5 ns limit. Their 3-sigma offsets differ by less than the spec's
-30 samples can tell apart (a standard deviation from 30 samples is
-within 0.80 to 1.34 times the estimate), and not in the same order
-before and after layout. The 6 µm tail pays for its 13 ps with 5 % more
-area and 6 % more energy a decision (1.6 against 1.51 pJ), within the
-limits of 321 µm² and 1.89 pJ, a quarter more than the 4 µm tail took.
-A floor's cell, such as `energy`'s, is its least value, nearest its
-limit: a decision takes more than its output's load's C V² (54 fJ).
+conditions, also where the block lists the expectation under `postlayout`, as a
+sweep doesn't read `known_violations`. DRC is the number of violations, of every
+deck that DRC's action runs, an antenna's among them, listed or not; LVS must
+say `ok` for a post-layout result to appear. `sym` says whether the mirror
+images of nets have the same parasitics and the members of matched groups what
+their levels' parasitic rules ask for (`ok`, or how many parasitics differ,
+`2 off`, how many rules the groups fall short of, `1 short`, and how many the
+block leaves unchecked, `1 unchecked`, such as the drops when its spec declares
+no DC state; `-` if nothing was compared or left unchecked: the schematic has no
+symmetric or mirrored pairs, and its groups' rules compared no members, as for
+groups of instances, which aren't compared yet). A sweep doesn't read the
+block's `known_violations` or `unchecked`, so `short` counts the shortfalls that
+the block lists too, which its symmetry test accepts. Here the 3 are the drops
+of the StrongARM's input pair and latches, which a clocked comparator, with no
+DC state to declare, leaves unchecked, and which its target's `unchecked` names;
+every parasitic of a mirror image is alike. `report.txtpb` lists what differs,
+and for each group's rule the worst comparison and those over their limits, with
+their values and limits. `match` says whether the layout does what the levels of
+the schematic's matched groups ask of it (see [Checks](layout.md#checks)): `ok`,
+or how many rules the groups fall short of, counted over all groups, with those
+that `known_violations` lists (a sweep doesn't read them), and those of the
+blocks that the variant places, which their own tests' cells may fall short of
+too (a sweep doesn't know those cells); `-` if no group of transistors is
+checked; `error` if the layout's fingers aren't the schematic's, which
+`report.txtpb` explains (a variant's sizes can draw what no test has). Here the
+10 are the rules that the StrongARM's `known_violations` lists on gf180mcuD,
+four of its input pair's and three of each latch's, whatever the tail.
+`report.txtpb` has each rule's value, so a sweep over pictures, chosen by a
+parameter, shows what each one buys: how far apart a pair's centroids are, how
+much of its gate area is under other nets' metal. Here a 6 µm tail decides 13 ps
+sooner than the 4 µm one after layout, and a 3 µm one 18 ps later, still well
+within the 1.5 ns limit. Their 3-sigma offsets differ by less than the spec's 30
+samples can tell apart (a standard deviation from 30 samples is within 0.80 to
+1.34 times the estimate), and not in the same order before and after layout. The
+6 µm tail pays for its 13 ps with 5 % more area and 6 % more energy a decision
+(1.6 against 1.51 pJ), within the limits of 321 µm² and 1.89 pJ, a quarter more
+than the 4 µm tail took. A floor's cell, such as `energy`'s, is its least value,
+nearest its limit: a decision takes more than its output's load's C V² (54 fJ).
 
-`em` says whether the layout's wires and cuts carry no more current than
-the PDK's electromigration limits allow, as the block's electromigration
-test holds them (see [Checks](layout.md#checks)): at every DC state and
-over every activity's period that the spec declares, at the junction
-temperature and each supply that its use states and every MOSFET corner
-with every passive corner. It is `ok`, or how many of the nets' layers
-have a wire or a cut over its limit, with those that the block's
-`known_violations` lists (a sweep doesn't read them); `-` if nothing
-was measured: a spec that declares no DC state and no activity, as the
-CDAC's; `error` if the check couldn't measure,
-which `report.txtpb` explains (a use that states no lifetime, say).
-`report.txtpb` has each net's worst wire and cut on each layer, with
-their values against their limits and the state or activity, the
-condition and the figure at which each is worst, so a sweep of a supply's
-width shows what each width buys.
+`em` says whether the layout's wires and cuts carry no more current than the
+PDK's electromigration limits allow, as the block's electromigration test holds
+them (see [Checks](layout.md#checks)): at every DC state and over every
+activity's period that the spec declares, at the junction temperature and each
+supply that its use states and every MOSFET corner with every passive corner. It
+is `ok`, or how many of the nets' layers have a wire or a cut over its limit,
+with those that the block's `known_violations` lists (a sweep doesn't read
+them); `-` if nothing was measured: a spec that declares no DC state and no
+activity, as the CDAC's; `error` if the check couldn't measure, which
+`report.txtpb` explains (a use that states no lifetime, say). `report.txtpb` has
+each net's worst wire and cut on each layer, with their values against their
+limits and the state or activity, the condition and the figure at which each is
+worst, so a sweep of a supply's width shows what each width buys.
 
 `signoff` and `volts` count what the block's sign-off tests would find
-([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns,
-as there are two kinds of test. `signoff` is the checks of the variant's
-cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
-distance, the well bias, the device sizes, the tap contacts, the contact
-coverage, the redundant cuts, the matched cuts, the MOS capacitors' gate
-area, the speed-critical fanout and the routing over resistors. `volts`
-is the checks that read the electromigration check's simulations beside
-it, as
-`:<block>_<pdk>_voltages`, `_resistor_currents`,
-`_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly`,
-`_hot_carriers`, `_diode_bias` and `_high_voltage_wells` hold them, at
-every condition that `em` simulates: each device's terminals against the
-PDK's voltage figures, and each well on a net above the PDK's voltage
-under its marker, at every DC state and over every activity's period,
-each resistor's current per µm of its width at the DC states, against
-the PDK's figure and against the current that it prefers, a guideline
-(its peak over an activity's period is reported, unchecked, and not
-counted), each run of
-poly's current per µm of its width at the DC states, against the PDK's
-figure, and its width where its DC drop is critical, against a
-guideline's, and each MOSFET at its class's least length, against hot
-carriers' figures, a guideline's, whose channels' currents over the
-activities the sweep simulates beside `em`'s, a transient more for each
-activity and condition, and each diode's forward bias, against its
-junction's figure, a rule's. Each is `ok`, or how many shortfalls
-its checks find, as the block's `known_violations` and
-`guideline_declines` key them, with those that it lists (a sweep doesn't
-read them), as `em` counts its own: a hazard's item,
-`tap_distance: M3`; a node and the cause that put the voltages of
-devices on it over their figures, `y: overshoot`, as a block lists them,
-or an item that no node puts there, `core: supply`; a resistor; a net; a
-device and a finding, `M3: V_DS`; a diode, `D1`, which no block lists.
-`volts` holds the voltages to the block's own figure for a class's
-transients where its BUILD.bazel gives one (`transient_figures`), as its
-voltage test does, so
-that an item within it counts nothing, and to Ledare's estimates whatever
-the block declines or overrides of them. It is `-` if nothing was
-measured: no check ran, as the PDK answers each unchecked (which the
-sign-off table doesn't list), or, for `volts`, a spec that declares no DC
-state and no activity, which the sign-off table rates Unchecked; and
-`error` if a check couldn't measure, which `report.txtpb` explains (a use
-that states no lifetime, say). The inverter on gf180mcuD, at its
-parameters and at 1.5 times its widths, with `tests: "test_delay"` and
-`tests: "test_area"` (about 12 s at `--jobs=1`):
+([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns, as
+there are two kinds of test. `signoff` is the checks of the variant's cell and
+circuit, as `:<block>_<pdk>_signoff` holds them: the tap distance, the well
+bias, the device sizes, the tap contacts, the contact coverage, the redundant
+cuts, the matched cuts, the MOS capacitors' gate area, the speed-critical fanout
+and the routing over resistors. `volts` is the checks that read the
+electromigration check's simulations beside it, as `:<block>_<pdk>_voltages`,
+`_resistor_currents`, `_preferred_resistor_currents`, `_poly_currents`,
+`_narrow_poly`, `_hot_carriers`, `_diode_bias` and `_high_voltage_wells` hold
+them, at every condition that `em` simulates: each device's terminals against
+the PDK's voltage figures, and each well on a net above the PDK's voltage under
+its marker, at every DC state and over every activity's period, each resistor's
+current per µm of its width at the DC states, against the PDK's figure and
+against the current that it prefers, a guideline (its peak over an activity's
+period is reported, unchecked, and not counted), each run of poly's current per
+µm of its width at the DC states, against the PDK's figure, and its width where
+its DC drop is critical, against a guideline's, and each MOSFET at its class's
+least length, against hot carriers' figures, a guideline's, whose channels'
+currents over the activities the sweep simulates beside `em`'s, a transient more
+for each activity and condition, and each diode's forward bias, against its
+junction's figure, a rule's. Each is `ok`, or how many shortfalls its checks
+find, as the block's `known_violations` and `guideline_declines` key them, with
+those that it lists (a sweep doesn't read them), as `em` counts its own: a
+hazard's item, `tap_distance: M3`; a node and the cause that put the voltages of
+devices on it over their figures, `y: overshoot`, as a block lists them, or an
+item that no node puts there, `core: supply`; a resistor; a net; a device and a
+finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts` holds the
+voltages to the block's own figure for a class's transients where its
+BUILD.bazel gives one (`transient_figures`), as its voltage test does, so that
+an item within it counts nothing, and to Ledare's estimates whatever the block
+declines or overrides of them. It is `-` if nothing was measured: no check ran,
+as the PDK answers each unchecked (which the sign-off table doesn't list), or,
+for `volts`, a spec that declares no DC state and no activity, which the
+sign-off table rates Unchecked; and `error` if a check couldn't measure, which
+`report.txtpb` explains (a use that states no lifetime, say). The inverter on
+gf180mcuD, at its parameters and at 1.5 times its widths, with
+`tests: "test_delay"` and `tests: "test_area"` (about 12 s at `--jobs=1`):
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget
@@ -157,121 +144,113 @@ base     3.5x7.4  0    ok   -    -      ok  ok       2      26.1µm^2 / 26.1µm^
 w1.5     3.5x9.2  0    ok   -    -      ok  ok       3      32.3µm^2 / 32.3µm^2  52ps / 56.3ps    196fJ / 213fJ  198fJ / 216fJ
 ```
 
-Its activity kicks its input `a` and its output `y` past a rail, which put
-8 of its devices' quantities over 3.63 V, each within the inverter's own
-figure for its core devices' transients: so the voltages count nothing at
-the base, as its voltage test lists nothing on gf180mcuD. The base's 2 are
-the hot carrier check's, `MN: V_DS` and `MP: V_DS`: each device, at its
-class's least length, conducts above half of its class's most |V_DS|,
-Ledare's rough estimate, as the block lists them. At 1.5 times its widths,
-`y` forward-biases the PMOS's drain junction past Ledare's rough estimate
-of 0.1 V too, which no such figure holds, `y: PMOS forward bias`; on
-sky130A the base counts that 1 as well. With a layout, `volts` simulates
-nothing more than `em` but the hot carrier check's channels: the variant
-simulates its DC states and activities once, which `em` and each of
-`volts`' checks read, as their actions read the pool, and the hot carrier
-check simulates each activity again, saving each device's channel current;
-the other checks took 0.1 to 0.2 s a variant of the inverter, of about 6 s
-on gf180mcuD and 12.5 s on sky130A, before the hot carrier check, and
+Its activity kicks its input `a` and its output `y` past a rail, which put 8 of
+its devices' quantities over 3.63 V, each within the inverter's own figure for
+its core devices' transients: so the voltages count nothing at the base, as its
+voltage test lists nothing on gf180mcuD. The base's 2 are the hot carrier
+check's, `MN: V_DS` and `MP: V_DS`: each device, at its class's least length,
+conducts above half of its class's most |V_DS|, Ledare's rough estimate, as the
+block lists them. At 1.5 times its widths, `y` forward-biases the PMOS's drain
+junction past Ledare's rough estimate of 0.1 V too, which no such figure holds,
+`y: PMOS forward bias`; on sky130A the base counts that 1 as well. With a
+layout, `volts` simulates nothing more than `em` but the hot carrier check's
+channels: the variant simulates its DC states and activities once, which `em`
+and each of `volts`' checks read, as their actions read the pool, and the hot
+carrier check simulates each activity again, saving each device's channel
+current; the other checks took 0.1 to 0.2 s a variant of the inverter, of about
+6 s on gf180mcuD and 12.5 s on sky130A, before the hot carrier check, and
 `signoff` a few milliseconds. `report.txtpb` has each check's report: the
-sign-off checks' findings, each device's quantities at their worst with
-the nodes that put them there, each resistor's current and each well's
-net.
+sign-off checks' findings, each device's quantities at their worst with the
+nodes that put them there, each resistor's current and each well's net.
 
-A spec that measures its offset under gradients across the die
-(`Gradients`, as the StrongARM's and the other specs of the blocks
-that proposals/done/gradient.md's step 5 lists do) gives what a picture buys in the
-spec's own terms, the offset per unit of gradient, as columns of the
-table like any other expectation, before and after layout:
-`offset_per_threshold_gradient` in µm (µV of offset per mV/mm) and
-`offset_per_current_factor_gradient` in µV per %/mm.
+A spec that measures its offset under gradients across the die (`Gradients`, as
+the StrongARM's and the other specs of the blocks that
+proposals/done/gradient.md's step 5 lists do) gives what a picture buys in the
+spec's own terms, the offset per unit of gradient, as columns of the table like
+any other expectation, before and after layout: `offset_per_threshold_gradient`
+in µm (µV of offset per mV/mm) and `offset_per_current_factor_gradient` in µV
+per %/mm.
 
 ## Sweep files
 
 A sweep file is a textproto of `ledare.Sweep`
 ([sweep.proto](../sweep/sweep.proto)):
 
-* `pdk`: the PDK. The block's parameter file for it is the base that
-  variants change, and its requirement file gives every variant the
-  conditions and limits of the block's use (see
-  [Requirements](writing_a_block.md#requirements)): a sweep varies the
-  parameters only.
-* `variants`: each has a `name` (for the table and its output directory) and
-  `parameters`, a textproto of the block's parameters message that is
-  merged over the base: the fields it sets replace the base's, recursively
-  into nested messages (a repeated field that it sets takes its values in
-  place of the base's), and everything else keeps the base's values. So
-  `"tail { w { um: 4 } }"` changes only the tail's width, and `parameters`
-  may be empty for the base itself. `pins: []` sets no values, so it
-  leaves the base's, where `"pins": []` in a BUILD file's `parameters`
-  empties them ([writing_a_block.md](writing_a_block.md#build)).
-* `clear`, in a variant: fields of the parameters to clear before its
-  `parameters` merge, each a path of field names joined by `.`
-  (`"wire_width"`, `"tail.w"`): unset, or for a repeated field or a map,
-  emptied, which a textproto can't say. So `clear: "pins"` empties the
-  pins, and the power switch's wires and rail at their least widths are
+- `pdk`: the PDK. The block's parameter file for it is the base that variants
+  change, and its requirement file gives every variant the conditions and limits
+  of the block's use (see [Requirements](writing_a_block.md#requirements)): a
+  sweep varies the parameters only.
+- `variants`: each has a `name` (for the table and its output directory) and
+  `parameters`, a textproto of the block's parameters message that is merged
+  over the base: the fields it sets replace the base's, recursively into nested
+  messages (a repeated field that it sets takes its values in place of the
+  base's), and everything else keeps the base's values. So
+  `"tail { w { um: 4 } }"` changes only the tail's width, and `parameters` may
+  be empty for the base itself. `pins: []` sets no values, so it leaves the
+  base's, where `"pins": []` in a BUILD file's `parameters` empties them
+  ([writing_a_block.md](writing_a_block.md#build)).
+- `clear`, in a variant: fields of the parameters to clear before its
+  `parameters` merge, each a path of field names joined by `.` (`"wire_width"`,
+  `"tail.w"`): unset, or for a repeated field or a map, emptied, which a
+  textproto can't say. So `clear: "pins"` empties the pins, and the power
+  switch's wires and rail at their least widths are
   `variants { name: "least" clear: "wire_width" clear: "rail_width" }`.
-* `axes`: a grid. Every combination of one value from each axis is a
-  variant, applied to each of `variants` (or to the base if there are none),
-  named by joining the names with `_`. Later axes override earlier ones
-  where they set the same field, a repeated field too, as a variant's
-  `parameters` override the base's, and a value's `clear` clears what the
-  parts before it set, and the base's fields.
-* `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of
-  them if empty, each at every one of its conditions, before and after
-  layout. Name the tests in question: sweeps of six of the power switch's
-  variants took 15 to 80 minutes with all of them. `--tests` names them on the
-  command line instead (see [Running](#running)).
-* `schematic_only: true`: check only the schematics, for quick screening:
-  no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
-  measures the layout (`Spec.layout_size`) still draws it, so its area
-  limit is checked. Of the sign-off checks, it runs those that need no
-  layout: in `signoff` the well bias, the device sizes, the MOS
-  capacitors' gate area and the speed-critical fanout, which read the
-  circuit (on sky130A, which answers the well bias unchecked, `signoff`
-  counts its shortfalls against Ledare's rough estimate of it, which the
-  legend names; the MOS capacitors' gate area against Ledare's rough
-  estimate on both PDKs, without the dummies that only a layout draws;
-  the speed-critical fanout against Ledare's rough estimate on sky130A),
-  and in `volts` all but
-  the high-voltage wells and the poly checks, which read the drawn cell.
-  So a screening sweep of sizes and bias meets the voltage figures before
-  any layout, but it simulates for them what `em` would, the DC states and
-  activities at every MOSFET corner with every passive corner and each
+- `axes`: a grid. Every combination of one value from each axis is a variant,
+  applied to each of `variants` (or to the base if there are none), named by
+  joining the names with `_`. Later axes override earlier ones where they set
+  the same field, a repeated field too, as a variant's `parameters` override the
+  base's, and a value's `clear` clears what the parts before it set, and the
+  base's fields.
+- `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of them
+  if empty, each at every one of its conditions, before and after layout. Name
+  the tests in question: sweeps of six of the power switch's variants took 15 to
+  80 minutes with all of them. `--tests` names them on the command line instead
+  (see [Running](#running)).
+- `schematic_only: true`: check only the schematics, for quick screening: no
+  GDS, DRC, LVS, extraction or post-layout spec tests. A spec that measures the
+  layout (`Spec.layout_size`) still draws it, so its area limit is checked. Of
+  the sign-off checks, it runs those that need no layout: in `signoff` the well
+  bias, the device sizes, the MOS capacitors' gate area and the speed-critical
+  fanout, which read the circuit (on sky130A, which answers the well bias
+  unchecked, `signoff` counts its shortfalls against Ledare's rough estimate of
+  it, which the legend names; the MOS capacitors' gate area against Ledare's
+  rough estimate on both PDKs, without the dummies that only a layout draws; the
+  speed-critical fanout against Ledare's rough estimate on sky130A), and in
+  `volts` all but the high-voltage wells and the poly checks, which read the
+  drawn cell. So a screening sweep of sizes and bias meets the voltage figures
+  before any layout, but it simulates for them what `em` would, the DC states
+  and activities at every MOSFET corner with every passive corner and each
   supply of the use, as it runs no `em`: 15 more sessions a variant of the
   inverter, 20 where there were 5, which took it from 0.3 to about 1.3 s a
-  variant on gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A,
-  by the machine's load; a block with more DC states or activities pays
-  what they cost `em` (see [Running](#running)).
-* `declined_estimates` and `estimate_overrides`: Ledare's estimates of
-  what the PDK doesn't publish that every variant declines, by name, and
-  the sweep's own figures in place of others', by name, in each one's unit
-  (`ESTIMATES` in `ic/ledare/listing.bzl`), without a reason. A sweep runs
-  with the block's own declines and overrides, from its BUILD.bazel, as
-  its tests do; the file's take the place of the block's for the same
-  estimate. So a sweep measures what an estimate costs the block, or how
-  it fares at another figure:
+  variant on gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A, by the
+  machine's load; a block with more DC states or activities pays what they cost
+  `em` (see [Running](#running)).
+- `declined_estimates` and `estimate_overrides`: Ledare's estimates of what the
+  PDK doesn't publish that every variant declines, by name, and the sweep's own
+  figures in place of others', by name, in each one's unit (`ESTIMATES` in
+  `ic/ledare/listing.bzl`), without a reason. A sweep runs with the block's own
+  declines and overrides, from its BUILD.bazel, as its tests do; the file's take
+  the place of the block's for the same estimate. So a sweep measures what an
+  estimate costs the block, or how it fares at another figure:
   `declined_estimates: "estimated_resistor_mismatch"` leaves gf180mcuD's
   `poly_high` units at their nominal values, and
-  `estimate_overrides { key: "estimated_resistor_mismatch" value: 2.5 }`
-  deals them by 2.5 % µm. The table's legend and the record say so of
-  every result, and whose call it is; a variant that you adopt meets the
-  block's own in its tests. An estimate that the PDK doesn't have, one
-  both declined and overridden, and a figure that isn't above 0 or is the
-  estimate's own are the sweep's errors. These are the estimates of a
-  model's data. One of a check's figure, as sky130A's well bias, a
-  sweep's checks hold as the block's actions do, against the estimate,
-  whatever the block or the file declines or overrides of it, and the
-  legend names each that a column counts against: "The `signoff` column
-  counts shortfalls against Ledare's rough estimate of the well bias
+  `estimate_overrides { key: "estimated_resistor_mismatch" value: 2.5 }` deals
+  them by 2.5 % µm. The table's legend and the record say so of every result,
+  and whose call it is; a variant that you adopt meets the block's own in its
+  tests. An estimate that the PDK doesn't have, one both declined and
+  overridden, and a figure that isn't above 0 or is the estimate's own are the
+  sweep's errors. These are the estimates of a model's data. One of a check's
+  figure, as sky130A's well bias, a sweep's checks hold as the block's actions
+  do, against the estimate, whatever the block or the file declines or overrides
+  of it, and the legend names each that a column counts against: "The `signoff`
+  column counts shortfalls against Ledare's rough estimate of the well bias
   (...)", and so `em` against sky130A's limits at 125 °C and its licon's.
-  sky130A's column at 125 °C, which the pool's planning reads, a sweep
-  takes as the block's BUILD.bazel takes it, its decline or its own
-  derating, as the block's pool's actions do. A sweep file can't decline
-  or override one of a check's figures yet.
+  sky130A's column at 125 °C, which the pool's planning reads, a sweep takes as
+  the block's BUILD.bazel takes it, its decline or its own derating, as the
+  block's pool's actions do. A sweep file can't decline or override one of a
+  check's figures yet.
 
-A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
-axes:
+A grid of 3 × 3 tail and input sizes, each with two reset widths, is three axes:
 
 ```textproto
 pdk: "sky130A"
@@ -297,133 +276,122 @@ axes {
 bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] [--jobs N] [--workers N]
 ```
 
-* Paths are relative to where you run `bazel run`.
-* `--tests=test_drop,test_area` runs those of the spec's tests in place of
-  the file's `tests`, so that one file serves a broad sweep and a narrow
-  one; a name that the spec has no test of is an error. Both write to the
-  same directory unless `--out` says otherwise, the later over the
-  earlier.
-* Worker processes check `--jobs` variants at a time, reusing each worker
-  for several variants; with `--jobs=1`, each variant gets its own process.
-  Each variant simulates `--workers` conditions at a time (default 4).
-  Layout consistency is checked within each variant's hierarchy, so a
-  worker may check different layouts of the same circuit in separate
-  variants. By default `--jobs` is as many as the CPUs and the available
-  memory allow: an ngspice session with
-  SKY130's models takes about 0.8 GB. If a worker process dies (usually for
-  lack of memory), its variant reports it; lower `--jobs` or `--workers`.
-  Nested condition and sample evaluations share the worker limit, including
-  concurrent LVS and extraction when at least two workers are available.
-  A sweep runs outside Bazel's action scheduler: Bazel's `--jobs` and
-  `--local_resources` do not limit the binary after `bazel run` launches it.
-  On a busy machine, pass the sweep `--jobs=1 --workers=1` explicitly.
-  The sweep holds BLAS and OpenMP to one thread in each of its processes
-  (ic/ledare/threads.py), as Bazel holds a test, so that numpy and scipy
-  start no threads beyond its jobs and workers.
-* Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file
-  name>/` in the workspace. The report there is rewritten as each variant
-  finishes, so a long sweep's results can be read before it ends.
-* Time: a variant takes about as long as the block's spec tests before and
-  after layout. On a 32-core machine with 61 GB, a GF180MCU inverter variant
-  takes seconds and a StrongARM variant about three minutes; nine StrongARM
-  variants on SKY130, with the Monte Carlo offset test, took 14 minutes,
-  eight at a time, before the extraction kept every net's capacitance
-  (which made simulating them about twice as slow). Leaving out slow tests
-  (e.g. `--tests=test_decisions`, without the offset test) makes a first,
-  broad sweep faster. A block with matched groups of MOSFETs also
-  simulates, for `sym`, the typical DC state that its spec declares and a
-  Monte Carlo of two units for each unit and current per finger of its
-  groups: seconds on GF180MCU, and up to about 80 s for the mirrors on
-  SKY130. And a block whose spec declares DC states or activities
-  simulates each, for `em`, at every MOSFET corner with every passive
-  corner and each supply of its use, which a circuit without the PDK's
-  resistors and capacitors simulates once for its five passive corners:
-  seconds on GF180MCU, and on SKY130, before !253 when its sessions were
-  almost all loading the models, about a minute a DC state at four
-  workers, 3.3 minutes of CPU, or five times as much for a block with the
-  PDK's resistors or capacitors. An activity's transients cost more: a
-  comparator's four activities are 60 sessions a variant, about 12.5
-  minutes of CPU on SKY130 before !253 and about 26 s on GF180MCU; the
-  inverter's one, 15 sessions, about 2 minutes on SKY130 before !253.
-  `volts` reads what `em` simulated, and simulates nothing more but in a
-  `schematic_only` sweep, which simulates it for `volts` alone.
-  A corner's supplies simulate in one session, and a test's DC inputs at
-  them, so that a DC state's sessions are a third of its conditions'
+- Paths are relative to where you run `bazel run`.
+- `--tests=test_drop,test_area` runs those of the spec's tests in place of the
+  file's `tests`, so that one file serves a broad sweep and a narrow one; a name
+  that the spec has no test of is an error. Both write to the same directory
+  unless `--out` says otherwise, the later over the earlier.
+- Worker processes check `--jobs` variants at a time, reusing each worker for
+  several variants; with `--jobs=1`, each variant gets its own process. Each
+  variant simulates `--workers` conditions at a time (default 4). Layout
+  consistency is checked within each variant's hierarchy, so a worker may check
+  different layouts of the same circuit in separate variants. By default
+  `--jobs` is as many as the CPUs and the available memory allow: an ngspice
+  session with SKY130's models takes about 0.8 GB. If a worker process dies
+  (usually for lack of memory), its variant reports it; lower `--jobs` or
+  `--workers`. Nested condition and sample evaluations share the worker limit,
+  including concurrent LVS and extraction when at least two workers are
+  available. A sweep runs outside Bazel's action scheduler: Bazel's `--jobs` and
+  `--local_resources` do not limit the binary after `bazel run` launches it. On
+  a busy machine, pass the sweep `--jobs=1 --workers=1` explicitly. The sweep
+  holds BLAS and OpenMP to one thread in each of its processes
+  (ic/ledare/threads.py), as Bazel holds a test, so that numpy and scipy start
+  no threads beyond its jobs and workers.
+- Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file name>/`
+  in the workspace. The report there is rewritten as each variant finishes, so a
+  long sweep's results can be read before it ends.
+- Time: a variant takes about as long as the block's spec tests before and after
+  layout. On a 32-core machine with 61 GB, a GF180MCU inverter variant takes
+  seconds and a StrongARM variant about three minutes; nine StrongARM variants
+  on SKY130, with the Monte Carlo offset test, took 14 minutes, eight at a time,
+  before the extraction kept every net's capacitance (which made simulating them
+  about twice as slow). Leaving out slow tests (e.g. `--tests=test_decisions`,
+  without the offset test) makes a first, broad sweep faster. A block with
+  matched groups of MOSFETs also simulates, for `sym`, the typical DC state that
+  its spec declares and a Monte Carlo of two units for each unit and current per
+  finger of its groups: seconds on GF180MCU, and up to about 80 s for the
+  mirrors on SKY130. And a block whose spec declares DC states or activities
+  simulates each, for `em`, at every MOSFET corner with every passive corner and
+  each supply of its use, which a circuit without the PDK's resistors and
+  capacitors simulates once for its five passive corners: seconds on GF180MCU,
+  and on SKY130, before !253 when its sessions were almost all loading the
+  models, about a minute a DC state at four workers, 3.3 minutes of CPU, or five
+  times as much for a block with the PDK's resistors or capacitors. An
+  activity's transients cost more: a comparator's four activities are 60
+  sessions a variant, about 12.5 minutes of CPU on SKY130 before !253 and about
+  26 s on GF180MCU; the inverter's one, 15 sessions, about 2 minutes on SKY130
+  before !253. `volts` reads what `em` simulated, and simulates nothing more but
+  in a `schematic_only` sweep, which simulates it for `volts` alone. A corner's
+  supplies simulate in one session, and a test's DC inputs at them, so that a DC
+  state's sessions are a third of its conditions'
   ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
-  "Requests that differ only in their testbenches' own sources' DC values
-  ..."); an activity's transients still simulate one a condition, as their
-  pulses scale with the supply.
-* Variants share their sessions: a variant after the first reads, rather
-  than simulates, what an earlier one simulated, its spec before layout,
-  `em`'s DC states and activities, which `volts` reads, and `sym`'s
-  calibration, which a variant that changes its layout alone, as a sweep
-  of widths or of pins' places, leaves as they were; variants checked at
-  once each start from a different part of them and read each other's. Its
-  spec after layout simulates alone, as its sessions are its extraction's,
-  which another variant repeats only where it draws the same cell, and the
-  largest. On SKY130, at four workers, a sweep of the power switch's three
-  wire widths takes 34 s rather than 43 at the default `--jobs` (3), 90 s
-  rather than 117 at `--jobs=1`; a sweep of the current DAC's three `vss`
-  widths with `--tests=test_area` 23 s rather than 37, and 56 s rather
-  than 98. Where variants checked at once need the same session at the
-  same moment, they save CPU rather than time: the one waits for the
-  other's result. The variants share them through a directory of the run's
-  own in the output directory, `.ledare_sessions-*`, which it removes as
-  it ends, at most 4 GiB (`LIMIT_BYTES` in
-  ic/ledare/sim/session_cache.py), beyond which the least recently used go
-  first: a sweep that changes the schematic reads none back. What the disk
-  refuses is simulated, so it fails no variant. A run locks its output
-  directory: a second sweep into it while one runs, or while its worker
-  processes do, is refused (before, both wrote `report.txtpb` in turn,
-  each with its own variants, and into variants' directories of the same
-  names), and a stopped run's directory is removed as the next starts. A
-  result read is the bytes that a variant would simulate, so the report is
-  the same (see "A sweep's variants share their sessions' results within a
-  run, ..." in [decisions/specs.md](decisions/specs.md#sweeps)).
+  "Requests that differ only in their testbenches' own sources' DC values ...");
+  an activity's transients still simulate one a condition, as their pulses scale
+  with the supply.
+- Variants share their sessions: a variant after the first reads, rather than
+  simulates, what an earlier one simulated, its spec before layout, `em`'s DC
+  states and activities, which `volts` reads, and `sym`'s calibration, which a
+  variant that changes its layout alone, as a sweep of widths or of pins'
+  places, leaves as they were; variants checked at once each start from a
+  different part of them and read each other's. Its spec after layout simulates
+  alone, as its sessions are its extraction's, which another variant repeats
+  only where it draws the same cell, and the largest. On SKY130, at four
+  workers, a sweep of the power switch's three wire widths takes 34 s rather
+  than 43 at the default `--jobs` (3), 90 s rather than 117 at `--jobs=1`; a
+  sweep of the current DAC's three `vss` widths with `--tests=test_area` 23 s
+  rather than 37, and 56 s rather than 98. Where variants checked at once need
+  the same session at the same moment, they save CPU rather than time: the one
+  waits for the other's result. The variants share them through a directory of
+  the run's own in the output directory, `.ledare_sessions-*`, which it removes
+  as it ends, at most 4 GiB (`LIMIT_BYTES` in ic/ledare/sim/session_cache.py),
+  beyond which the least recently used go first: a sweep that changes the
+  schematic reads none back. What the disk refuses is simulated, so it fails no
+  variant. A run locks its output directory: a second sweep into it while one
+  runs, or while its worker processes do, is refused (before, both wrote
+  `report.txtpb` in turn, each with its own variants, and into variants'
+  directories of the same names), and a stopped run's directory is removed as
+  the next starts. A result read is the bytes that a variant would simulate, so
+  the report is the same (see "A sweep's variants share their sessions' results
+  within a run, ..." in [decisions/specs.md](decisions/specs.md#sweeps)).
 
 ## Results
 
 In the output directory:
 
-* `report.txtpb`: a `ledare.SweepReport`. For each variant, its complete
+- `report.txtpb`: a `ledare.SweepReport`. For each variant, its complete
   parameters, layout size, matching, electromigration, sign-off, voltages,
-  resistor currents, poly currents, high-voltage wells, DRC, LVS and
-  symmetry reports
-  (each check that `volts` counts in its field named by its key) and two
-  `SpecReport`s (schematic and extracted) with
-  **every measurement at every condition**, not only the worst, and the
-  mismatches of Ledare's choosing that its Monte Carlo tests rest on
-  (`chosen`): Ledare's estimates of what the PDK doesn't publish, as
-  gf180mcuD's poly resistor's, which the variants' samples deal as the
-  block's checks' do, and Ledare's readings of the PDK's documented
-  matching, each with how far to trust it, and what the block or the
-  sweep's file declines or overrides (`declined`, `own_percent_um`), which
-  the table's legend says in a sentence each; the record's
-  `declined_estimates` and `estimate_overrides` are the sweep file's. To
-  see why a variant fails, look for its
-  measurements with `passed: false`, or render a point with
-  `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`.
-  Use `--output` to write a generated table, and `--check` to check it
-  against those reports (see
-  [Qualification tables](writing_a_block.md#qualification-tables), which
-  says how a block renders its own spec checks' table).
-  `error` says why a variant couldn't be checked (e.g. invalid parameters,
-  or an exception in the layout generator). `undeclared` lists the cells
-  that the variant places that no target declares (see
-  [Children](#children)).
-* `<variant>/parameters.txtpb`: the variant's complete parameters,
-  ready to copy into the block's parameter file.
-* `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.
-* `<variant>/extracted.spice`, `<variant>/schematic.spice`: the extracted
+  resistor currents, poly currents, high-voltage wells, DRC, LVS and symmetry
+  reports (each check that `volts` counts in its field named by its key) and two
+  `SpecReport`s (schematic and extracted) with **every measurement at every
+  condition**, not only the worst, and the mismatches of Ledare's choosing that
+  its Monte Carlo tests rest on (`chosen`): Ledare's estimates of what the PDK
+  doesn't publish, as gf180mcuD's poly resistor's, which the variants' samples
+  deal as the block's checks' do, and Ledare's readings of the PDK's documented
+  matching, each with how far to trust it, and what the block or the sweep's
+  file declines or overrides (`declined`, `own_percent_um`), which the table's
+  legend says in a sentence each; the record's `declined_estimates` and
+  `estimate_overrides` are the sweep file's. To see why a variant fails, look
+  for its measurements with `passed: false`, or render a point with
+  `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`. Use
+  `--output` to write a generated table, and `--check` to check it against those
+  reports (see [Qualification tables](writing_a_block.md#qualification-tables),
+  which says how a block renders its own spec checks' table). `error` says why a
+  variant couldn't be checked (e.g. invalid parameters, or an exception in the
+  layout generator). `undeclared` lists the cells that the variant places that
+  no target declares (see [Children](#children)).
+- `<variant>/parameters.txtpb`: the variant's complete parameters, ready to copy
+  into the block's parameter file.
+- `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.
+- `<variant>/extracted.spice`, `<variant>/schematic.spice`: the extracted
   netlist and the netlist LVS compared it with.
-* `<variant>/drc/`, `lvs/`, `pex/`: Magic's and netgen's files and logs.
-* `<variant>/log.txt`: everything the variant's checks printed.
+- `<variant>/drc/`, `lvs/`, `pex/`: Magic's and netgen's files and logs.
+- `<variant>/log.txt`: everything the variant's checks printed.
 
 ## Children
 
-A parent's sweep may vary its children's fields like any other, such as
-the sizes of the buffer's stages, the inverter and its variant
-`inverter_x3` (see "Blocks of blocks" in
+A parent's sweep may vary its children's fields like any other, such as the
+sizes of the buffer's stages, the inverter and its variant `inverter_x3` (see
+"Blocks of blocks" in
 [writing_a_block.md](writing_a_block.md#blocks-of-blocks)):
 
 ```textproto
@@ -436,16 +404,15 @@ variants {
 }
 ```
 
-A variant that changes a child's field, unless to another child's
-parameters, places a cell that no target declares, which the block's
-children test would fail for, as no test of the child checks it. The
-sweep checks the variant all the same, and reports each such instance as
-the children test would name it: it builds the variant's schematic and
-the benches of every test of its spec, as that test does, and classifies
-their modules with the block's children on the process and the blocks
-that it depends on, which its arguments carry. The table then has a
-column, `undeclared`, of how many such modules each variant places, and
-lists them after it (this sweep took a minute and a half, with
+A variant that changes a child's field, unless to another child's parameters,
+places a cell that no target declares, which the block's children test would
+fail for, as no test of the child checks it. The sweep checks the variant all
+the same, and reports each such instance as the children test would name it: it
+builds the variant's schematic and the benches of every test of its spec, as
+that test does, and classifies their modules with the block's children on the
+process and the blocks that it depends on, which its arguments carry. The table
+then has a column, `undeclared`, of how many such modules each variant places,
+and lists them after it (this sweep took a minute and a half, with
 `--jobs=2 --workers=2`, before the sign-off checks' columns):
 
 ```
@@ -462,73 +429,67 @@ Undeclared: cells that no target declares, which the block's children test would
   second_wide: X2: made by ic.blocks.inverter.inverter:inverter at parameters that are no child's: they differ from second (//ic/blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; wp.um: 7.5, not 6.3
 ```
 
-`second_wide`'s second stage is at sizes that no target declares; it is
-compared with `second`, the child whose field the variant changed, and
-otherwise with the child whose parameters differ from it in the fewest
-fields. `first_x3` places none: its first stage is at `inverter_x3`'s
-parameters, a declared target's, which the buffer names as its second
-child, but only with the well tap between its rows that `inverter_x3`
-sets on sky130A. Without it, the first stage is `inverter_x3`'s circuit
-drawn without the tap, and the layout fails to draw: the well tap
-changes the layout but not the circuit, whose hash names the cell, so a
-cell can't place one circuit drawn both ways ("two different cells are
-named inverter_d46d8e1fde92"; decisions/blocks.md, "The inverter draws a
-well tap between its rows where its parameters ask, ..."). So does any
-stage at another stage's widths that differs from it in the tap alone.
-`report.txtpb` has each instance in the variant's `undeclared`: its
-path, by which the children test names it (in a bench, after what
-declares the bench), how many more instances its module has, the
-generator that made it, the nearest child, by its field and target, and
-how their parameters differ. If the benches can't be built at a
-variant's parameters, as when a bench of a test, run or not, raises
-there, `undeclared_error` says why, the column says `error`, and the
-variant's checks run all the same.
+`second_wide`'s second stage is at sizes that no target declares; it is compared
+with `second`, the child whose field the variant changed, and otherwise with the
+child whose parameters differ from it in the fewest fields. `first_x3` places
+none: its first stage is at `inverter_x3`'s parameters, a declared target's,
+which the buffer names as its second child, but only with the well tap between
+its rows that `inverter_x3` sets on sky130A. Without it, the first stage is
+`inverter_x3`'s circuit drawn without the tap, and the layout fails to draw: the
+well tap changes the layout but not the circuit, whose hash names the cell, so a
+cell can't place one circuit drawn both ways ("two different cells are named
+inverter_d46d8e1fde92"; decisions/blocks.md, "The inverter draws a well tap
+between its rows where its parameters ask, ..."). So does any stage at another
+stage's widths that differs from it in the tap alone. `report.txtpb` has each
+instance in the variant's `undeclared`: its path, by which the children test
+names it (in a bench, after what declares the bench), how many more instances
+its module has, the generator that made it, the nearest child, by its field and
+target, and how their parameters differ. If the benches can't be built at a
+variant's parameters, as when a bench of a test, run or not, raises there,
+`undeclared_error` says why, the column says `error`, and the variant's checks
+run all the same.
 
-A sweep of a block that names no children and depends on no other block
-reports nothing of this, as it builds no benches to find such cells: no
-column, no `undeclared` and no `undeclared_error`. One of a parent whose
-variants keep their children's fields reports no instances either, as
-long as none of the parent's own fields sizes another block's module (a
-variant that changes one that does, as a child's size that the generator
-derives from it, or a bench's load of another block, is reported too);
-it has the column only if a variant's benches can't be built, which says
-`error` there, as above.
+A sweep of a block that names no children and depends on no other block reports
+nothing of this, as it builds no benches to find such cells: no column, no
+`undeclared` and no `undeclared_error`. One of a parent whose variants keep
+their children's fields reports no instances either, as long as none of the
+parent's own fields sizes another block's module (a variant that changes one
+that does, as a child's size that the generator derives from it, or a bench's
+load of another block, is reported too); it has the column only if a variant's
+benches can't be built, which says `error` there, as above.
 
-A winner that needs such a cell is made a target before it is adopted, as
-every use of a block is a target whose whole suite runs at its parameters
-(see "Variants" in [writing_a_block.md](writing_a_block.md#variants)). A
-child's module at other parameters becomes a `ledare_variant` of the
-child at those parameters, with the requirements of the parent's use,
-which the parent names in `children`, or, if the child is already a
-variant for that use, as `inverter_x3` is, new values of it. Another
-block's module that is no child, which the list says is "the code of"
-that block, becomes a child: name its target in `children`, with a field
-of the parent's parameters for it.
+A winner that needs such a cell is made a target before it is adopted, as every
+use of a block is a target whose whole suite runs at its parameters (see
+"Variants" in [writing_a_block.md](writing_a_block.md#variants)). A child's
+module at other parameters becomes a `ledare_variant` of the child at those
+parameters, with the requirements of the parent's use, which the parent names in
+`children`, or, if the child is already a variant for that use, as `inverter_x3`
+is, new values of it. Another block's module that is no child, which the list
+says is "the code of" that block, becomes a child: name its target in
+`children`, with a field of the parent's parameters for it.
 
 ## Adopting a variant
 
-Copy the changed fields from the variant's `parameters.txtpb` into
-the block's `parameters/<pdk>.txtpb`, with a comment saying why (what
-the sweep showed, and what the alternatives cost), then run the block's
-tests. A parent's children's fields are filled in from their targets,
-and the build refuses them in its files: change the child's target
-instead, as [Children](#children) says.
+Copy the changed fields from the variant's `parameters.txtpb` into the block's
+`parameters/<pdk>.txtpb`, with a comment saying why (what the sweep showed, and
+what the alternatives cost), then run the block's tests. A parent's children's
+fields are filled in from their targets, and the build refuses them in its
+files: change the child's target instead, as [Children](#children) says.
 
 ```sh
 bazel test //ic/blocks/strongarm:all
 ```
 
-The tests check the variant again from scratch, and are what counts: a sweep
-is for exploring. Its DRC column counts mandatory rule violations. A
-sweep does not gate guideline findings: it varies parameters before a
-block has decided which output counts and reasons to accept, and it does
-not carry the block's sign-off table or its acceptance list.
-Adopting a variant requires the block's tests, which judge and publish
-the guideline findings and fail on undeclined ones. One of those tests,
-`:strongarm_layout_golden`, pins the layout
-that the parameter files draw, so it fails if the variant draws another
-layout. Then update the block's golden file and commit
-it with the parameters, so that the diff shows which layouts changed (see
+The tests check the variant again from scratch, and are what counts: a sweep is
+for exploring. Its DRC column counts mandatory rule violations. A sweep does not
+gate guideline findings: it varies parameters before a block has decided which
+output counts and reasons to accept, and it does not carry the block's sign-off
+table or its acceptance list. Adopting a variant requires the block's tests,
+which judge and publish the guideline findings and fail on undeclined ones. One
+of those tests, `:strongarm_layout_golden`, pins the layout that the parameter
+files draw, so it fails if the variant draws another layout. Then update the
+block's golden file and commit it with the parameters, so that the diff shows
+which layouts changed (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)):
 
 ```sh
@@ -537,64 +498,60 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
 
 ## Things to know
 
-* A sweep explores parameters, using the block's current generators and
-  requirements. A layout's techniques that its parameters choose, such as
-  the StrongARM's `output_crossing` or the double tail's `routing`, are
-  parameters like any other, which a variant sets (`output_crossing:
-  FOUR_TRACKS`). To sweep another layout generator than the block's, name
-  it after the sweep file, as `module:function` (`--layout=`): it must lay
-  out the block's schematic, and be in the block's library, which the
-  sweep imports it from. To try a layout that none of them draws, change
-  a layout generator, or add one to the block's library, and sweep
-  again.
-* A variant draws every connection two cuts but on the nets that its
-  parameters state keep single cuts, or at the vias that they name
-  (`single_cuts`, the base's unless it sets its own; see
-  [routing.md](routing.md#single-cuts)). A size that leaves a connection
-  by one cut on another net, or at another via, fails the redundant cuts'
-  check, which names the via: that is the default working, as the user
-  decided it, not a gap of the sweep. Where the trade-off is the
-  variant's to make, state it in the variant, `single_cuts { nets: "x"
-  why: "..." }`, which replaces the base's statements, so repeat those
-  that it keeps; `clear: "single_cuts"` states none.
-* A sweep reads some of the block's sources as it goes, through runfiles
-  that link into the source tree: each variant reads its parameter file
-  when it starts, and each worker imports the layout generator at its
-  first variant. Edit them while it runs and some later variants run the
-  edited code, others not; explore an edit in another worktree.
-* Post-layout results need a layout that passes LVS. An exploration that
-  skips LVS can be badly misleading: an n-well that wasn't connected to the
-  supply once made a StrongARM look 10 % faster than it was. So a variant
-  that fails LVS isn't simulated after layout, and scratch code gets
-  post-layout blocks from `verified.extract_verified`, which runs LVS and
-  extraction within the shared worker budget; `extracted.block` refuses a
-  netlist without a passing LVS report of the same GDS.
-* A netlist intervention is an **unverified diagnostic copy**, even when
-  it starts from a verified extraction. First bind the untouched baseline
-  to its actual GDS and passing LVS report. Give the copy a new module and
-  subcircuit name, and remove all `* ledare:` extraction provenance,
-  including its GDS fingerprint and finger positions; those claims no
-  longer describe the changed circuit. Record exactly which elements
-  changed, their count and original total, and check that other elements
-  stayed unchanged. The DAC's
+- A sweep explores parameters, using the block's current generators and
+  requirements. A layout's techniques that its parameters choose, such as the
+  StrongARM's `output_crossing` or the double tail's `routing`, are parameters
+  like any other, which a variant sets (`output_crossing: FOUR_TRACKS`). To
+  sweep another layout generator than the block's, name it after the sweep file,
+  as `module:function` (`--layout=`): it must lay out the block's schematic, and
+  be in the block's library, which the sweep imports it from. To try a layout
+  that none of them draws, change a layout generator, or add one to the block's
+  library, and sweep again.
+- A variant draws every connection two cuts but on the nets that its parameters
+  state keep single cuts, or at the vias that they name (`single_cuts`, the
+  base's unless it sets its own; see [routing.md](routing.md#single-cuts)). A
+  size that leaves a connection by one cut on another net, or at another via,
+  fails the redundant cuts' check, which names the via: that is the default
+  working, as the user decided it, not a gap of the sweep. Where the trade-off
+  is the variant's to make, state it in the variant,
+  `single_cuts { nets: "x" why: "..." }`, which replaces the base's statements,
+  so repeat those that it keeps; `clear: "single_cuts"` states none.
+- A sweep reads some of the block's sources as it goes, through runfiles that
+  link into the source tree: each variant reads its parameter file when it
+  starts, and each worker imports the layout generator at its first variant.
+  Edit them while it runs and some later variants run the edited code, others
+  not; explore an edit in another worktree.
+- Post-layout results need a layout that passes LVS. An exploration that skips
+  LVS can be badly misleading: an n-well that wasn't connected to the supply
+  once made a StrongARM look 10 % faster than it was. So a variant that fails
+  LVS isn't simulated after layout, and scratch code gets post-layout blocks
+  from `verified.extract_verified`, which runs LVS and extraction within the
+  shared worker budget; `extracted.block` refuses a netlist without a passing
+  LVS report of the same GDS.
+- A netlist intervention is an **unverified diagnostic copy**, even when it
+  starts from a verified extraction. First bind the untouched baseline to its
+  actual GDS and passing LVS report. Give the copy a new module and subcircuit
+  name, and remove all `* ledare:` extraction provenance, including its GDS
+  fingerprint and finger positions; those claims no longer describe the changed
+  circuit. Record exactly which elements changed, their count and original
+  total, and check that other elements stayed unchanged. The DAC's
   [characterization tool](../../blocks/current_dac/characterize.py) and
   [tests](../../blocks/current_dac/characterize_test.py) show this for six
-  removed control-to-bias capacitors and a reduced return resistance.
-  Such results diagnose a cause; physical acceptance uses the untouched
-  extraction or a newly drawn, verified layout alternative.
-* The worst condition is often not the one you'd guess (for the StrongARM on
-  GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep
-  always runs the spec's own conditions; select tests, not conditions, to
-  make it faster.
-* A sweep optimizes what the spec measures, and only that. Without a limit
-  on power or area, the best variants tend to be the biggest, so every
-  block's spec bounds its power, and its area once it has a layout (see
-  "What the block costs" in
-  [writing_a_block.md](writing_a_block.md#what-the-block-costs)). Most are
-  what the block took when they were set, with a quarter more, rather
-  than a budget that its use gives
-  ([ic/blocks/README.md](../../blocks/README.md#area-and-power)): a
-  variant that uses that quarter takes room or power that no use has
-  granted, so weigh that before adopting it. A limit on area is a
-  column of the table like any other, and a `schematic_only` sweep
-  checks it too, as the spec draws the layout to measure it.
+  removed control-to-bias capacitors and a reduced return resistance. Such
+  results diagnose a cause; physical acceptance uses the untouched extraction or
+  a newly drawn, verified layout alternative.
+- The worst condition is often not the one you'd guess (for the StrongARM on
+  GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep always
+  runs the spec's own conditions; select tests, not conditions, to make it
+  faster.
+- A sweep optimizes what the spec measures, and only that. Without a limit on
+  power or area, the best variants tend to be the biggest, so every block's spec
+  bounds its power, and its area once it has a layout (see "What the block
+  costs" in [writing_a_block.md](writing_a_block.md#what-the-block-costs)). Most
+  are what the block took when they were set, with a quarter more, rather than a
+  budget that its use gives
+  ([ic/blocks/README.md](../../blocks/README.md#area-and-power)): a variant that
+  uses that quarter takes room or power that no use has granted, so weigh that
+  before adopting it. A limit on area is a column of the table like any other,
+  and a `schematic_only` sweep checks it too, as the spec draws the layout to
+  measure it.

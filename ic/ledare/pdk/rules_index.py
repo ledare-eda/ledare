@@ -323,7 +323,7 @@ def _parts(
             (
                 line
                 for line in layout.read_text().splitlines()
-                if line.startswith(f"| {title} |")
+                if line.startswith("|") and line.split("|", 2)[1].strip() == title
             ),
             "",
         )

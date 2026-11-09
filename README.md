@@ -8,7 +8,7 @@ GF180MCU) and an open source toolchain.
 ## Layout
 
 | Directory | Contents |
-|---|---|
+| -- | -- |
 | `ic/ledare/` | The Ledare library; start with [docs/concepts.md](ic/ledare/docs/concepts.md) |
 | `ic/blocks/` | Circuit blocks |
 | `tools/ngspice/` | ngspice, built from source |
@@ -31,9 +31,9 @@ bazel run //:format               # format in place
 bazel run //:requirements.update  # re-lock Python dependencies after editing requirements.in
 ```
 
-Formatting covers Python (including routing pictures), Starlark, Rust and
-textprotos (`.txtpb`). Textprotos use the pinned LLVM toolchain's
+Formatting covers Python (including routing pictures), Starlark, Rust, Markdown
+and textprotos (`.txtpb`). Textprotos use the pinned LLVM toolchain's
 clang-format in TextProto mode, with two-space indentation and an 80-column
-limit. Append `-- path/to/file ...` to either formatting command to limit
-it to those files or directories. Generated golden snapshots keep their
-entry-per-line form and are excluded through `.gitattributes`.
+limit. Append `-- path/to/file ...` to either formatting command to limit it to
+those files or directories. Generated golden snapshots keep their entry-per-line
+form and are excluded through `.gitattributes`.

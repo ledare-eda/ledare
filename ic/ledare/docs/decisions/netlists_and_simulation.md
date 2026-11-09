@@ -1,15 +1,14 @@
 # Ledare design decisions: netlists and simulation
 
-Netlisting, the simulator, how Monte Carlo samples deal each device's
-mismatch, and how bench measurements, Monte Carlo populations and gradient
-cases run in Bazel. How a spec uses gradients is in
-[specs.md](specs.md).
+Netlisting, the simulator, how Monte Carlo samples deal each device's mismatch,
+and how bench measurements, Monte Carlo populations and gradient cases run in
+Bazel. How a spec uses gradients is in [specs.md](specs.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
-Entries refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply
-across Ledare. See "Recording decisions" in AGENTS.md before adding one.
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
+refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply across
+Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## Netlists
 
@@ -29,127 +28,121 @@ and keeps it. LVS is unaffected, since netgen merges parallel devices.
 
 **Parallel MOSFETs tell the mismatch model their number.** The instance
 multiplier `m` multiplies one device, random draw and all, so `m=4` gets the
-mismatch of a single device: on SKY130, four parallel 2 µm devices had 2.4
-times the current spread of one 8 µm device. The netlister also writes the
-PDK's parallel-count parameter (`mult` on SKY130, `par` on GF180MCU), after
-which the two agree. Found in review.
+mismatch of a single device: on SKY130, four parallel 2 µm devices had 2.4 times
+the current spread of one 8 µm device. The netlister also writes the PDK's
+parallel-count parameter (`mult` on SKY130, `par` on GF180MCU), after which the
+two agree. Found in review.
 
-**Resistors and capacitors are netlisted as the PDKs' schematic symbols
-write them.** Ledare wrote them with every geometry parameter and the PDKs'
-multiplier parameters, which broke simulation and LVS: `par`, `mult` and
-`mf` put nothing in parallel (two `ppolyf_u_1k` with `par=2` had the
-resistance of one, in ngspice and in netgen), Magic extracts SKY130's
-`res_high_po_0p35` without a `w` (netgen reported a property error), and
-GF180MCU's netgen setup knows its MIM capacitor only as `cap_mim_2f0fF`,
-with a case-sensitive Tcl search (Ledare's `cap_mim_2f0ff` was a device
-mismatch). The PDKs' xschem symbols write what LVS expects: parallel devices
-as `m`, alongside the parameter the mismatch model counts them with (`mult`
-and `mf` on SKY130), and no `w` for SKY130's fixed-width resistor. The
-descriptor's `SpiceGeometry` says which, and spells the MIM capacitor as
-the setup does; ngspice ignores case. A conformance test checks that a
-multiplier of 2 halves a resistance and doubles a capacitance. *Rejected:* a
-Ledare netgen setup that sources the PDK's and adds the missing `equate` and
-property deletions (it works, but changes the PDK's signoff LVS to match a
-spelling, and multipliers would still need `m`). A diode is written so
-too, anode first, a D device of GF180MCU's model or an X device of
-SKY130's subcircuit, its area and perimeter by the names that the
-symbols give (`DiodeSpice`), in the units that its models take
-(pdks_and_tools.md, "A PDK's junction diodes are device classes ...").
-GF180MCU's diodes simulate at their models' typical corner,
-"diode_typical", at every corner, as GF gives them corners of their own
-that pair with none of its MOSFET or passive corners; its section is in
-a deck whose circuit has a diode alone (`Simulation.diodes`), so that
-every other deck is as it was. SKY130's vary with its MOSFET corners,
-whose sections hold them.
+**Resistors and capacitors are netlisted as the PDKs' schematic symbols write
+them.** Ledare wrote them with every geometry parameter and the PDKs' multiplier
+parameters, which broke simulation and LVS: `par`, `mult` and `mf` put nothing
+in parallel (two `ppolyf_u_1k` with `par=2` had the resistance of one, in
+ngspice and in netgen), Magic extracts SKY130's `res_high_po_0p35` without a `w`
+(netgen reported a property error), and GF180MCU's netgen setup knows its MIM
+capacitor only as `cap_mim_2f0fF`, with a case-sensitive Tcl search (Ledare's
+`cap_mim_2f0ff` was a device mismatch). The PDKs' xschem symbols write what LVS
+expects: parallel devices as `m`, alongside the parameter the mismatch model
+counts them with (`mult` and `mf` on SKY130), and no `w` for SKY130's
+fixed-width resistor. The descriptor's `SpiceGeometry` says which, and spells
+the MIM capacitor as the setup does; ngspice ignores case. A conformance test
+checks that a multiplier of 2 halves a resistance and doubles a capacitance.
+*Rejected:* a Ledare netgen setup that sources the PDK's and adds the missing
+`equate` and property deletions (it works, but changes the PDK's signoff LVS to
+match a spelling, and multipliers would still need `m`). A diode is written so
+too, anode first, a D device of GF180MCU's model or an X device of SKY130's
+subcircuit, its area and perimeter by the names that the symbols give
+(`DiodeSpice`), in the units that its models take (pdks_and_tools.md, "A PDK's
+junction diodes are device classes ..."). GF180MCU's diodes simulate at their
+models' typical corner, "diode_typical", at every corner, as GF gives them
+corners of their own that pair with none of its MOSFET or passive corners; its
+section is in a deck whose circuit has a diode alone (`Simulation.diodes`), so
+that every other deck is as it was. SKY130's vary with its MOSFET corners, whose
+sections hold them.
 
-**Every instance parameter that the netlister writes is one that its
-subcircuit declares.** ngspice ignores an unknown parameter on a
-subcircuit's instance without a word (`delvto`, proposals/done/gradient.md), so
-a descriptor that named one wrongly would simulate the device without it.
+**Every instance parameter that the netlister writes is one that its subcircuit
+declares.** ngspice ignores an unknown parameter on a subcircuit's instance
+without a word (`delvto`, proposals/done/gradient.md), so a descriptor that
+named one wrongly would simulate the device without it.
 `instance_parameters_test` netlists a device of each of a PDK's classes and
-checks each parameter of its line against those that the cell's
-`.subckt` line, or the `.param` lines straight after it, declare; `m`,
-ngspice's multiplier of any instance, excepted, and the mismatch
-parameters, declared only in the copy of the models that deals them,
-checked by `mismatch_models`. *Rejected:* checking while netlisting (it
-would read the models on every netlist, and the parameters come from the
-descriptor and the netlister alone, which the test covers whole).
+checks each parameter of its line against those that the cell's `.subckt` line,
+or the `.param` lines straight after it, declare; `m`, ngspice's multiplier of
+any instance, excepted, and the mismatch parameters, declared only in the copy
+of the models that deals them, checked by `mismatch_models`. *Rejected:*
+checking while netlisting (it would read the models on every netlist, and the
+parameters come from the descriptor and the netlister alone, which the test
+covers whole).
 
 **Netlists give MOSFETs their layout's source and drain geometry.** Without
-`ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which
-made schematics optimistic: for the StrongARM on SKY130, about 25 % of the
-gap between schematic and post-layout decision times (measured when the
-extraction overstated the outputs' capacitance, which widened the gap). The
-netlister computes them from the diffusion lengths that Ledare's rows draw
-(`mos.dimensions`), which the PDK descriptor records (`SourceDrain`): all of
-a device's gates, of its fingers and multipliers alike, share one row of
-diffusion regions, alternately source and drain, with the source at both
-ends when there is an even number of gates. A
-test checks the descriptors' lengths against the rows', and a layout test
-extracts transistors of several sizes and checks that every net gets the
-same area and perimeter as in the netlist. A device that shares diffusion
-with its neighbours in a row, or that a picture splits, gets the junctions
-of a device alone in a row. *Rejected:* the formulas of xschem's symbols,
-which assume one diffusion length; multipliers as separate rows, each with
-two ends, as glayout drew them (a transistor of one finger and two
-multipliers then had more than twice the drain area in its netlist that it
-has in its layout: 2.40 against 1.04 um^2 on GF180MCU).
+`ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which made
+schematics optimistic: for the StrongARM on SKY130, about 25 % of the gap
+between schematic and post-layout decision times (measured when the extraction
+overstated the outputs' capacitance, which widened the gap). The netlister
+computes them from the diffusion lengths that Ledare's rows draw
+(`mos.dimensions`), which the PDK descriptor records (`SourceDrain`): all of a
+device's gates, of its fingers and multipliers alike, share one row of diffusion
+regions, alternately source and drain, with the source at both ends when there
+is an even number of gates. A test checks the descriptors' lengths against the
+rows', and a layout test extracts transistors of several sizes and checks that
+every net gets the same area and perimeter as in the netlist. A device that
+shares diffusion with its neighbours in a row, or that a picture splits, gets
+the junctions of a device alone in a row. *Rejected:* the formulas of xschem's
+symbols, which assume one diffusion length; multipliers as separate rows, each
+with two ends, as glayout drew them (a transistor of one finger and two
+multipliers then had more than twice the drain area in its netlist that it has
+in its layout: 2.40 against 1.04 um^2 on GF180MCU).
 
-**A schematic's netlist gives its MOSFETs no sa or sb: their models'
-reference lengths, as the PDKs' subcircuits default to them.** The stress
-from the diffusion's length that SKY130's models read is of where a
-device's fingers stand in the diffusion that a layout shares between
-devices: the current mirror's ratio moves after layout because its
-output's fingers are at the row's ends and its input's in the middle,
-which no schematic states. The PDKs' subcircuits default sa and sb to 0,
-which leaves BSIM4's stress model off, the device as characterised at
-`saref` and `sbref`. Each finger's lengths come with its extraction
-(verification.md, "Each finger's sa and sb are ..."), so the same
+**A schematic's netlist gives its MOSFETs no sa or sb: their models' reference
+lengths, as the PDKs' subcircuits default to them.** The stress from the
+diffusion's length that SKY130's models read is of where a device's fingers
+stand in the diffusion that a layout shares between devices: the current
+mirror's ratio moves after layout because its output's fingers are at the row's
+ends and its input's in the middle, which no schematic states. The PDKs'
+subcircuits default sa and sb to 0, which leaves BSIM4's stress model off, the
+device as characterised at `saref` and `sbref`. Each finger's lengths come with
+its extraction (verification.md, "Each finger's sa and sb are ..."), so the same
 requirements judge them after layout, as they judge the wiring. The spec's
-sign-off line says so before layout on a PDK whose models have the stress,
-or where Ledare estimates it (verification.md, "The spec's line names what
-its results rest on ..."). *Rejected:* the lengths of a device alone in a
-row, as its junctions are estimated above (alone, each of the mirror's
-devices has fingers at both ends, so its ratio would move otherwise than
-its layout moves it, and SKY130's netlists write a device's fingers as
-parallel devices of one finger, "SKY130 fingers are simulated as parallel
-devices", alike); the drawn cell's fingers' lengths before layout, as a
-gradient's places are (each device would be written a finger at a time,
-and the schematic's results would be the layout's without its wiring, a
-third circuit that no requirement judges).
+sign-off line says so before layout on a PDK whose models have the stress, or
+where Ledare estimates it (verification.md, "The spec's line names what its
+results rest on ..."). *Rejected:* the lengths of a device alone in a row, as
+its junctions are estimated above (alone, each of the mirror's devices has
+fingers at both ends, so its ratio would move otherwise than its layout moves
+it, and SKY130's netlists write a device's fingers as parallel devices of one
+finger, "SKY130 fingers are simulated as parallel devices", alike); the drawn
+cell's fingers' lengths before layout, as a gradient's places are (each device
+would be written a finger at a time, and the schematic's results would be the
+layout's without its wiring, a third circuit that no requirement judges).
 
-**Ledare's estimate of a PDK's diffusion's stress shifts each extracted
-finger of a cell that it names by a source in series with its gate and by
-its instance multiplier, after layout alone, as a gradient shifts a
-finger.** GF's cards ignore `delvto` (ic/ledare/pdk/conformance_test.py),
-so `stressed` (ic/ledare/sim/stress.py) rewrites the extracted module's
-text, naming nothing inside the PDK's subcircuits: each finger of a cell
-of the estimate's classes whose `sa` and `sb` are above 0 and whose `nf`
-is 1, as BSIM4 takes the stress, gets a source in series with its gate,
-which lowers an NMOS finger's gate or raises a PMOS finger's by the rise
-of its |Vth|, and its multiplier times its mobility's factor, in BSIM4's
-form (pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough
-estimate, ..."), as gradient.py shifts a finger under a gradient. It
-leaves out KVSAT's own factor on the saturation velocity, which neither a
-source nor a multiplier gives, and the multiplier scales the finger's
-charges with its current, as a gradient's current factor does. The spec
-checks and the sweeps apply it to the extracted netlist after they read
-its fingers' places (`with_places`, then `with_stress`,
-ic/ledare/spec/runner.py), as each source's node is a net that no drawn
-finger has. A schematic's netlist gets none, as it gets no sa or sb
-(above). The symmetry check simulates the schematic's operating point on
-both PDKs (ic/ledare/signoff/symmetry/operating_point.py), so it takes
-neither PDK's
+**Ledare's estimate of a PDK's diffusion's stress shifts each extracted finger
+of a cell that it names by a source in series with its gate and by its instance
+multiplier, after layout alone, as a gradient shifts a finger.** GF's cards
+ignore `delvto` (ic/ledare/pdk/conformance_test.py), so `stressed`
+(ic/ledare/sim/stress.py) rewrites the extracted module's text, naming nothing
+inside the PDK's subcircuits: each finger of a cell of the estimate's classes
+whose `sa` and `sb` are above 0 and whose `nf` is 1, as BSIM4 takes the stress,
+gets a source in series with its gate, which lowers an NMOS finger's gate or
+raises a PMOS finger's by the rise of its |Vth|, and its multiplier times its
+mobility's factor, in BSIM4's form (pdks_and_tools.md, "gf180mcuD's diffusion's
+stress is Ledare's rough estimate, ..."), as gradient.py shifts a finger under a
+gradient. It leaves out KVSAT's own factor on the saturation velocity, which
+neither a source nor a multiplier gives, and the multiplier scales the finger's
+charges with its current, as a gradient's current factor does. The spec checks
+and the sweeps apply it to the extracted netlist after they read its fingers'
+places (`with_places`, then `with_stress`, ic/ledare/spec/runner.py), as each
+source's node is a net that no drawn finger has. A schematic's netlist gets
+none, as it gets no sa or sb (above). The symmetry check simulates the
+schematic's operating point on both PDKs
+(ic/ledare/signoff/symmetry/operating_point.py), so it takes neither PDK's
 stress. *Rejected:* `delvto` (GF's cards ignore it); the coefficients in
-Ledare's copy of the models (pdks_and_tools.md, the same entry); the
-stress before layout from the drawn cell's fingers, where a gradient's
-places are found (each device would be written a finger at a time, a third
-circuit that no requirement judges, as above).
+Ledare's copy of the models (pdks_and_tools.md, the same entry); the stress
+before layout from the drawn cell's fingers, where a gradient's places are found
+(each device would be written a finger at a time, a third circuit that no
+requirement judges, as above).
 
 ## The simulator
 
-**A deck includes each library section that its corners name from a file of
-its own, in Ledare's copy of the PDK's models.** With `.lib "<file>"
+**A deck includes each library section that its corners name from a file of its
+own, in Ledare's copy of the PDK's models.** With \`.lib "<file>"
+
 <section>`, ngspice reads the whole library, and every file that any of its
 sections includes, before it keeps the one section, and each of SKY130's 51
 sections includes one corner's models. So Ledare's copies of the models
@@ -175,801 +168,744 @@ that came to include them would load slowly without a word); patching
 ngspice to read a library's includes for the section that it keeps alone
 (ngspice's reading of libraries, forked, across its upgrades).
 
-**A circuit without the PDK's resistors and capacitors simulates at the
-typical passive corner, whichever its condition names.** Its deck takes the
-typical passive corner's sections where its package, the bench's modules
-and every module that they place, has no PDK resistor, no PDK capacitor and
-no module of SPICE text, as an extracted netlist, whose devices nothing
-here reads (`pdk_passives` in ic/ledare/sim/simulator.py); ideal elements
-don't count. So its five passive corners' requests are one, which a pool
-simulates once, as it simulates each distinct request once, for every
-caller alike: specs, sweeps, the symmetry test and the electromigration
-check, whose sessions at its 25 corner pairs fell from 5,550 to 1,950
-(proposals/done/electromigration.md, step 8). It holds as no MOSFET's model
-reads a passive corner's parameters: of SKY130's, the 23 that its r+c/
-files set apart and that the files of its MOSFET corners read are read by
-its resistors' and capacitors' models alone (the MIM and VPP capacitors,
-the varactors, the high and xhigh poly resistors and `res_iso_pw`), and
-GF180MCU's passive sections set `rsh_*`, `mim_corner_*` and `mc_c_cox_*`,
-which only its resistors' and MIM capacitors' sections read (its MOSFETs
-read `rsh_*_m`). A conformance case on each PDK guards it, simulating a
-circuit of its MOSFETs with an ideal resistor and capacitor with each
-passive corner's sections in place of the typical one's, the same to the
-bit, so that a PDK whose MOSFETs read them fails there; a device kind that
-the circuit format gains whose model reads them, as a varactor's, joins
-`pdk_passives`. *Rejected:* a circuit without a cell that a passive corner's
-sections define (SKY130's sections of a MOSFET corner with a passive
-corner define every cell); the electromigration check's planner simulating
-only the typical passive corner for such a block (the specs, the sweeps and
-the symmetry test would simulate five alike, and the check would decide
-for the simulator); simulating every passive corner and solving the
-repeated currents once, as the check also does (it saves the solve, not
-the 3,600 sessions); a statement of the block's or its spec's that it has
-no passives (one that could go stale, where the netlist says it).
+**A circuit without the PDK's resistors and capacitors simulates at the typical
+passive corner, whichever its condition names.** Its deck takes the typical
+passive corner's sections where its package, the bench's modules and every
+module that they place, has no PDK resistor, no PDK capacitor and no module of
+SPICE text, as an extracted netlist, whose devices nothing here reads
+(`pdk_passives` in ic/ledare/sim/simulator.py); ideal elements don't count. So
+its five passive corners' requests are one, which a pool simulates once, as it
+simulates each distinct request once, for every caller alike: specs, sweeps, the
+symmetry test and the electromigration check, whose sessions at its 25 corner
+pairs fell from 5,550 to 1,950 (proposals/done/electromigration.md, step 8). It
+holds as no MOSFET's model reads a passive corner's parameters: of SKY130's, the
+23 that its r+c/ files set apart and that the files of its MOSFET corners read
+are read by its resistors' and capacitors' models alone (the MIM and VPP
+capacitors, the varactors, the high and xhigh poly resistors and `res_iso_pw`),
+and GF180MCU's passive sections set `rsh_*`, `mim_corner_*` and `mc_c_cox_*`,
+which only its resistors' and MIM capacitors' sections read (its MOSFETs read
+`rsh_*_m`). A conformance case on each PDK guards it, simulating a circuit of
+its MOSFETs with an ideal resistor and capacitor with each passive corner's
+sections in place of the typical one's, the same to the bit, so that a PDK whose
+MOSFETs read them fails there; a device kind that the circuit format gains whose
+model reads them, as a varactor's, joins `pdk_passives`. *Rejected:* a circuit
+without a cell that a passive corner's sections define (SKY130's sections of a
+MOSFET corner with a passive corner define every cell); the electromigration
+check's planner simulating only the typical passive corner for such a block (the
+specs, the sweeps and the symmetry test would simulate five alike, and the check
+would decide for the simulator); simulating every passive corner and solving the
+repeated currents once, as the check also does (it saves the solve, not the
+3,600 sessions); a statement of the block's or its spec's that it has no
+passives (one that could go stale, where the netlist says it).
 
-**Simulations save only the testbench's nets and sources.** ngspice saves
-every node by default, and an extracted netlist has a node per piece of
-wire: one StrongARM variant on SKY130, with 30 Monte Carlo samples of 60
-clock cycles, took 10.9 GB, in ngspice and in the results Python kept. The
-deck saves the testbench's nets and its voltage sources' currents, and nets
-inside instances only when named (`probes`); that variant then took 1.8 GB.
-The save list is repeated after each `mc_source`, which re-reads the circuit
-and resets it (a test checks this). Results are cached by deck, keeping the
-64 most recent, so a long-running process doesn't keep them all.
+**Simulations save only the testbench's nets and sources.** ngspice saves every
+node by default, and an extracted netlist has a node per piece of wire: one
+StrongARM variant on SKY130, with 30 Monte Carlo samples of 60 clock cycles,
+took 10.9 GB, in ngspice and in the results Python kept. The deck saves the
+testbench's nets and its voltage sources' currents, and nets inside instances
+only when named (`probes`); that variant then took 1.8 GB. The save list is
+repeated after each `mc_source`, which re-reads the circuit and resets it (a
+test checks this). Results are cached by deck, keeping the 64 most recent, so a
+long-running process doesn't keep them all.
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
-ngspice seeds its random numbers from its process ID at startup (in the
-Wallace generator's initialization, after its own fixed seed), so `set
-rndseed` has no effect on `agauss` in the netlist, and results differ from run
-to run. `.option seed` works but is re-applied by every `mc_source`, so all
-samples of a session would be identical. Running `setseed k` and `mc_source`
-for every sample gives reproducible values that do not depend on which
-session a sample runs in; sessions of several samples (`monte_carlo_session`
-in the PDK descriptor, eight on both PDKs) then only save time, loading the
-models and starting a solver action, which on gf180mcuD is most of a
-sample's. The seed still
-draws process variation, which is the die's; mismatch Ledare deals itself
-(next entry).
+ngspice seeds its random numbers from its process ID at startup (in the Wallace
+generator's initialization, after its own fixed seed), so `set rndseed` has no
+effect on `agauss` in the netlist, and results differ from run to run.
+`.option seed` works but is re-applied by every `mc_source`, so all samples of a
+session would be identical. Running `setseed k` and `mc_source` for every sample
+gives reproducible values that do not depend on which session a sample runs in;
+sessions of several samples (`monte_carlo_session` in the PDK descriptor, eight
+on both PDKs) then only save time, loading the models and starting a solver
+action, which on gf180mcuD is most of a sample's. The seed still draws process
+variation, which is the die's; mismatch Ledare deals itself (next entry).
 
-**Mismatch is dealt by device: a device's random values in sample k depend
-on k and its identity alone.** ngspice draws the models' `agauss` from one
-sequence in the order in which it expands the netlist, and an extracted
-netlist lists its fingers in Magic's order, so a layout change that kept
-every device redealt the whole sample, and its statistics moved by their
-sampling error. So each descriptor lists the cells that vary and their
-random parameters (`Simulation.mismatch_cells`), and a copy of the pinned
-models (`<pdk>_mismatch_models`, ic/ledare/pdk/mismatch_models.py) takes
-each as an instance parameter, `mm_<parameter>`: `agauss(mu, alpha, n)`
-becomes `mu + alpha / n` times it. The copy fails to build if a listed cell
-draws otherwise (another parameter, another random function, two draws in
-one assignment), if a listed cell is defined nowhere or a listed parameter
-drawn nowhere, or if a cell that a class names, `extracted_cell` included,
-draws but isn't listed,
-so that a new PDK can't fall back to the netlist's order unnoticed. A
-sample's netlist gives each unit, a MOSFET's finger or one of a resistor's
-or capacitor's multiplier, a standard normal value from a hash of k and its
-identity: its device's path of instances from the testbench, its index and
-the parameter (`DUT/X1/M1#3:vth0`, ic/ledare/sim/mismatch.py), set by each
-seed of a session with `alterparam` before `mc_source`. After layout a
-finger's index is its rank among its device's fingers by where it is, y
-then x, as a gradient's netlist writes them, and a resistor's or a
-capacitor's its rank in the netlist, as the netlist gives no place of them
-(`Block.units`, places.py); a unit carries its schematic device's cell. A
-device's units are alike and in parallel, so their order matters to their
-own values only, not to the device's to first order. A schematic device is
-one instance, whose value is its units' sum over the square root of their
-number, which moves it as its units move its fingers, to first order, so
-that the same sample before and after layout differs by what the layout
-does. A module placed at several paths is written once per path; a dummy,
-no unit, takes the models' nominal values. Monte Carlo samples simulate
-in solver actions of their own, which depend on the copy, so that the
+**Mismatch is dealt by device: a device's random values in sample k depend on k
+and its identity alone.** ngspice draws the models' `agauss` from one sequence
+in the order in which it expands the netlist, and an extracted netlist lists its
+fingers in Magic's order, so a layout change that kept every device redealt the
+whole sample, and its statistics moved by their sampling error. So each
+descriptor lists the cells that vary and their random parameters
+(`Simulation.mismatch_cells`), and a copy of the pinned models
+(`<pdk>_mismatch_models`, ic/ledare/pdk/mismatch_models.py) takes each as an
+instance parameter, `mm_<parameter>`: `agauss(mu, alpha, n)` becomes
+`mu + alpha / n` times it. The copy fails to build if a listed cell draws
+otherwise (another parameter, another random function, two draws in one
+assignment), if a listed cell is defined nowhere or a listed parameter drawn
+nowhere, or if a cell that a class names, `extracted_cell` included, draws but
+isn't listed, so that a new PDK can't fall back to the netlist's order
+unnoticed. A sample's netlist gives each unit, a MOSFET's finger or one of a
+resistor's or capacitor's multiplier, a standard normal value from a hash of k
+and its identity: its device's path of instances from the testbench, its index
+and the parameter (`DUT/X1/M1#3:vth0`, ic/ledare/sim/mismatch.py), set by each
+seed of a session with `alterparam` before `mc_source`. After layout a finger's
+index is its rank among its device's fingers by where it is, y then x, as a
+gradient's netlist writes them, and a resistor's or a capacitor's its rank in
+the netlist, as the netlist gives no place of them (`Block.units`, places.py); a
+unit carries its schematic device's cell. A device's units are alike and in
+parallel, so their order matters to their own values only, not to the device's
+to first order. A schematic device is one instance, whose value is its units'
+sum over the square root of their number, which moves it as its units move its
+fingers, to first order, so that the same sample before and after layout differs
+by what the layout does. A module placed at several paths is written once per
+path; a dummy, no unit, takes the models' nominal values. Monte Carlo samples
+simulate in solver actions of their own, which depend on the copy, so that the
 others don't. Their sessions' plans name the models
 (`PreparedSession.mismatch_models`), not their requests: the kernel reads
-requests, and only planning, merging and readers need the models. So a
-result is named by its request's digest and its models, and a request that
-sessions simulate with both is simulated with each.
-Values are written to 12 significant digits, so that
-a machine's last bit of libm doesn't change a request. Each PDK's
-conformance test checks that a sample doesn't depend on ngspice's seed for
-any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor of
-each class and a capacitor as the PDK's models do (a capacitor whose
-mismatch it adds by its coefficient, a resistor whose mismatch Ledare
-estimates by the estimate's, and one whose mismatch it puts back by the
-PDK's own; the next two entries), and that a device of several fingers
-moves with its fingers written one at a time.
-*Rejected:* sorting the extracted netlist into a canonical order (a finger
-gained or lost moves every later device's draws); `alter` of each
-instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is
-in its model cards' vth0, toxe and voff, which no instance parameter
-reaches, and it names the PDKs' inner instances); a mismatch model of
-Ledare's from Pelgrom coefficients, at the gate and in `m`, for cells that
-the models vary (it would replace the PDKs' models, which sign off the
-spread; for one that they don't, see the next entry); copies of the models
-by hand (they drift from the pinned PDK, which the generated copy follows
-or fails on); one value for all of a device's fingers (each finger would
-vary as the whole device, not as its own area); the schematic's devices
-written a finger at a time in every sample, to share each finger's values
-exactly (the netlist would no longer be the schematic's, for a residual of
-4 to 6 % of the spread, rms: the second order of SKY130's voff in each
-finger's own mismatch, and GF180MCU's models, which widen each instance by
-0.1 µm, giving a device of several fingers a few percent more mismatch
-than its fingers apart); ranking a resistor's or capacitor's units by place (the
-extraction would need their points, and every extracted netlist would
-change); the copy for every request (every simulation would run again); a
-line of a Monte Carlo sample's deck that marks its models (what only
-planning reads, in what the solver reads, in a format that one function
-knows); a field of `SessionRequest` for them (a change to session.proto
-reruns every simulation: "A solver action runs the kernel alone, ...").
+requests, and only planning, merging and readers need the models. So a result is
+named by its request's digest and its models, and a request that sessions
+simulate with both is simulated with each. Values are written to 12 significant
+digits, so that a machine's last bit of libm doesn't change a request. Each
+PDK's conformance test checks that a sample doesn't depend on ngspice's seed for
+any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor of each
+class and a capacitor as the PDK's models do (a capacitor whose mismatch it adds
+by its coefficient, a resistor whose mismatch Ledare estimates by the
+estimate's, and one whose mismatch it puts back by the PDK's own; the next two
+entries), and that a device of several fingers moves with its fingers written
+one at a time. *Rejected:* sorting the extracted netlist into a canonical order
+(a finger gained or lost moves every later device's draws); `alter` of each
+instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is in its
+model cards' vth0, toxe and voff, which no instance parameter reaches, and it
+names the PDKs' inner instances); a mismatch model of Ledare's from Pelgrom
+coefficients, at the gate and in `m`, for cells that the models vary (it would
+replace the PDKs' models, which sign off the spread; for one that they don't,
+see the next entry); copies of the models by hand (they drift from the pinned
+PDK, which the generated copy follows or fails on); one value for all of a
+device's fingers (each finger would vary as the whole device, not as its own
+area); the schematic's devices written a finger at a time in every sample, to
+share each finger's values exactly (the netlist would no longer be the
+schematic's, for a residual of 4 to 6 % of the spread, rms: the second order of
+SKY130's voff in each finger's own mismatch, and GF180MCU's models, which widen
+each instance by 0.1 µm, giving a device of several fingers a few percent more
+mismatch than its fingers apart); ranking a resistor's or capacitor's units by
+place (the extraction would need their points, and every extracted netlist would
+change); the copy for every request (every simulation would run again); a line
+of a Monte Carlo sample's deck that marks its models (what only planning reads,
+in what the solver reads, in a format that one function knows); a field of
+`SessionRequest` for them (a change to session.proto reruns every simulation: "A
+solver action runs the kernel alone, ...").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
-matching, or, where it documents none, from Ledare's estimate, whose
-coefficient a sample's netlist writes.** Where the PDK's other models draw
-it, the copy puts theirs back (next entry). GF180MCU's models vary its MIM
-capacitor with the die alone (`mc_c_cox_2p0ff`), which moves a DAC's gain
-and not its steps, so the CDAC's 3-sigma DNL and INL on gf180mcuD were 0
-and passed, measuring nothing. The descriptor states a Pelgrom
-coefficient A with its source (`MismatchCell.added`), and the copy of the
-models multiplies the cell's value by 1 + A / sqrt(area n) times
-`mm_<parameter>`, in its definitions and in those of the cell that Magic
-extracts it as; n, the units that an instance is, is the definition's
-unused `par`, which only a Monte Carlo sample's netlist writes, as LVS
-reports it as a property error. The copy fails to build if a definition
-assigns the value otherwise than once, as one expression, or uses `par`,
-and if the models come to draw a mismatch of the cell that the
-descriptor doesn't list, so that the two don't add up unnoticed. GF's
-electrical specification gives only that adjacent 1 pF capacitors match
-to at most 1 %; Ledare reads that as 3 sigma of their difference, A =
-5.27 % µm, a 5 µm unit's 1.05 %. That reading stays the PDK's answer, in
-the descriptor, as the user decided on 2026-10-31 ("the most conservative
-reading results in a matching figure that's much worse than other
-examples we found, so it makes sense to keep the actual number"), and
-the results that rest on it name it, "the mismatch that Ledare reads
-from the PDK's documented matching" (specs.md, "A spec check's report
-names the mismatches of Ledare's choosing ..."). GF's models draw no
-mismatch of its 1 kOhm a square poly resistor, ppolyf_u_1k, either, and
-GF documents none (its model document marks its local statistical model
-N, table 1.4.4), so a statistic of resistors alone was refused and one
-of MOSFETs and resistors under-reported its spread (!191): Ledare
-estimates it (pdks_and_tools.md, "Estimates"), 3.47 % µm a device, of the
-body alone, SKY130's res_high_po's and res_xhigh_po's, as the user
-decided (proposals/done/estimates.md, decision 9). The estimate's form,
-which parameter varies over which area, is the estimate's, as it is
-Ledare's choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k,
-`r_rsh0`, its body's sheet resistance, over `r_l` times `r_w`, the
-effective area that GF's Xyce models vary their other poly resistors'
-bodies over; its heads are elements of a model card of their own, which
-the copy can't multiply. The copy multiplies the value by 1 +
-`mm_<parameter>` / sqrt(area n), and a sample's netlist writes
-`mm_<parameter>` as A, in the netlists' unit of length, times the unit's
-value ("{3.47e-08*ledare_mm_7}"), so that the coefficient reaches only the
-requests of circuits that have the cell, where `added`'s is in the copy,
-on which every Monte Carlo solver action of the PDK depends. Where the
-block gives its own figure in the estimate's place, the netlist writes
-that figure, and where it declines the estimate, nothing, the cell's units
-at their nominal values, as a dummy's, so that the netlist is the one
-without the estimate (blocks.md, "A block declines one of Ledare's
-estimates ..."). The netlist's dealer keeps which of the two kinds the
-circuit has units of, dealt or, declined, not (`note_declined`), which
-the plan records of each session (`PreparedSession.estimates` and
-`added`). A unit's index after layout
-is its rank among its device's, as for the cells that the descriptor
-lists (`places.units`, given the estimates' cells). The conformance test
-holds an estimated resistor's spread to the estimate's coefficient, its
-body's share of the resistance alone, as it holds the MIM's to the
-descriptor's. *Rejected:* reading GF's MIM figure as one sigma (A = 16 %
-µm, for a figure in a column of maxima; the CDAC's units would need about
-nine times the area for the same DNL); for the MIM, a coefficient from
-other processes' MIM capacitors (not this PDK's, which publishes a
-figure; for a cell of which the PDK publishes none, it is an estimate's
-basis); the instance's width scaled by its value (it would scale the
-sidewall's capacitance and the leakage too, and an extracted netlist's
-widths are Magic's); a capacitor beside each instance (a device that
-neither the schematic nor the extracted netlist has); the estimate's form
-in the descriptor's `mismatch_cells` (the descriptor would say how to
-vary a cell that its PDK doesn't vary, decision 7); the estimate's
-coefficient in the copy, as `added`'s (an edit of it would rerun every
-Monte Carlo solver action of the PDK).
+matching, or, where it documents none, from Ledare's estimate, whose coefficient
+a sample's netlist writes.** Where the PDK's other models draw it, the copy puts
+theirs back (next entry). GF180MCU's models vary its MIM capacitor with the die
+alone (`mc_c_cox_2p0ff`), which moves a DAC's gain and not its steps, so the
+CDAC's 3-sigma DNL and INL on gf180mcuD were 0 and passed, measuring nothing.
+The descriptor states a Pelgrom coefficient A with its source
+(`MismatchCell.added`), and the copy of the models multiplies the cell's value
+by 1 + A / sqrt(area n) times `mm_<parameter>`, in its definitions and in those
+of the cell that Magic extracts it as; n, the units that an instance is, is the
+definition's unused `par`, which only a Monte Carlo sample's netlist writes, as
+LVS reports it as a property error. The copy fails to build if a definition
+assigns the value otherwise than once, as one expression, or uses `par`, and if
+the models come to draw a mismatch of the cell that the descriptor doesn't list,
+so that the two don't add up unnoticed. GF's electrical specification gives only
+that adjacent 1 pF capacitors match to at most 1 %; Ledare reads that as 3 sigma
+of their difference, A = 5.27 % µm, a 5 µm unit's 1.05 %. That reading stays the
+PDK's answer, in the descriptor, as the user decided on 2026-10-31 ("the most
+conservative reading results in a matching figure that's much worse than other
+examples we found, so it makes sense to keep the actual number"), and the
+results that rest on it name it, "the mismatch that Ledare reads from the PDK's
+documented matching" (specs.md, "A spec check's report names the mismatches of
+Ledare's choosing ..."). GF's models draw no mismatch of its 1 kOhm a square
+poly resistor, ppolyf_u_1k, either, and GF documents none (its model document
+marks its local statistical model N, table 1.4.4), so a statistic of resistors
+alone was refused and one of MOSFETs and resistors under-reported its spread
+(!191): Ledare estimates it (pdks_and_tools.md, "Estimates"), 3.47 % µm a
+device, of the body alone, SKY130's res_high_po's and res_xhigh_po's, as the
+user decided (proposals/done/estimates.md, decision 9). The estimate's form,
+which parameter varies over which area, is the estimate's, as it is Ledare's
+choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k, `r_rsh0`, its body's
+sheet resistance, over `r_l` times `r_w`, the effective area that GF's Xyce
+models vary their other poly resistors' bodies over; its heads are elements of a
+model card of their own, which the copy can't multiply. The copy multiplies the
+value by 1 + `mm_<parameter>` / sqrt(area n), and a sample's netlist writes
+`mm_<parameter>` as A, in the netlists' unit of length, times the unit's value
+("{3.47e-08\*ledare_mm_7}"), so that the coefficient reaches only the requests
+of circuits that have the cell, where `added`'s is in the copy, on which every
+Monte Carlo solver action of the PDK depends. Where the block gives its own
+figure in the estimate's place, the netlist writes that figure, and where it
+declines the estimate, nothing, the cell's units at their nominal values, as a
+dummy's, so that the netlist is the one without the estimate (blocks.md, "A
+block declines one of Ledare's estimates ..."). The netlist's dealer keeps which
+of the two kinds the circuit has units of, dealt or, declined, not
+(`note_declined`), which the plan records of each session
+(`PreparedSession.estimates` and `added`). A unit's index after layout is its
+rank among its device's, as for the cells that the descriptor lists
+(`places.units`, given the estimates' cells). The conformance test holds an
+estimated resistor's spread to the estimate's coefficient, its body's share of
+the resistance alone, as it holds the MIM's to the descriptor's. *Rejected:*
+reading GF's MIM figure as one sigma (A = 16 % µm, for a figure in a column of
+maxima; the CDAC's units would need about nine times the area for the same DNL);
+for the MIM, a coefficient from other processes' MIM capacitors (not this PDK's,
+which publishes a figure; for a cell of which the PDK publishes none, it is an
+estimate's basis); the instance's width scaled by its value (it would scale the
+sidewall's capacitance and the leakage too, and an extracted netlist's widths
+are Magic's); a capacitor beside each instance (a device that neither the
+schematic nor the extracted netlist has); the estimate's form in the
+descriptor's `mismatch_cells` (the descriptor would say how to vary a cell that
+its PDK doesn't vary, decision 7); the estimate's coefficient in the copy, as
+`added`'s (an edit of it would rerun every Monte Carlo solver action of the
+PDK).
 
-**A cell whose models set to 0 a mismatch that the PDK's other models draw
-gets theirs back, by their own expression and the PDK's figure, which the
-copy deals as it deals an `agauss` (decided by the user, 2026-10-31:
+**A cell whose models set to 0 a mismatch that the PDK's other models draw gets
+theirs back, by their own expression and the PDK's figure, which the copy deals
+as it deals an `agauss` (decided by the user, 2026-10-31:
 proposals/done/estimates.md, decision 1).** Such a figure is the PDK's
 (pdks_and_tools.md, "A figure that a PDK's own other models and its model
-document give is the PDK's, ...", which gives GF180MCU's facts): its Xyce
-models draw ppolyf_u's body as `mis_r = agauss(0,
-0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1)`, the body's resistance times
-1 + `mis_r`, where its ngspice models declare `mis_r=0`. The descriptor
-states the form and GF's figure (`MismatchCell.restored`: the parameter,
-its area's parameters, the count of units and the pair's coefficient as GF
-gives it), and the copy replaces the definition's `mis_r=0` with the Xyce
+document give is the PDK's, ...", which gives GF180MCU's facts): its Xyce models
+draw ppolyf_u's body as
+`mis_r = agauss(0, 0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1)`, the body's
+resistance times 1 + `mis_r`, where its ngspice models declare `mis_r=0`. The
+descriptor states the form and GF's figure (`MismatchCell.restored`: the
+parameter, its area's parameters, the count of units and the pair's coefficient
+as GF gives it), and the copy replaces the definition's `mis_r=0` with the Xyce
 models' expression times `mm_mis_r`,
-`0.7071*0.021*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r` for ppolyf_u,
-gf180mcuD's `poly_p`: what the copy makes of an `agauss(0, var_r, 1)`. A
-sample's netlist deals `mm_mis_r` as a MOSFET's, a standard normal value
-per unit, and writes `par`, as for `added`. The copy fails to build if a
-definition sets the parameter other than once, or to other than 0, uses it
-nowhere, doesn't assign its area or declare its count of units, uses that
-count, or comes to draw the parameter, so that the PDK's two forms never
-add up unnoticed. The figure is the PDK's, so the results that rest on it
-don't name it, as they name no model's own mismatch, and it stays in the
-copy, as an `agauss`'s coefficient does: it changes only with the PDK. The
-descriptor's test holds the figure and the form to the Xyce models' line
-(`pdk_test`), so that a release that changes either shows; the conformance
-test holds how far each sample moves `poly_p`, alone and four in parallel,
-against the value that it dealt the resistor's units, to its body's share
-times a unit's coefficient over the square root of its area, and half that
-for the four. Only a cell that a class names is listed: nplus_u, pplus_u
-and npolyf_u keep their 0 until a class names one. *Rejected:* GF's figure
-as an `added` mismatch, 0.7071 `par_r` on `r_rsh0` (ppolyf_u assigns its
+`0.7071*0.021*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r` for ppolyf_u, gf180mcuD's
+`poly_p`: what the copy makes of an `agauss(0, var_r, 1)`. A sample's netlist
+deals `mm_mis_r` as a MOSFET's, a standard normal value per unit, and writes
+`par`, as for `added`. The copy fails to build if a definition sets the
+parameter other than once, or to other than 0, uses it nowhere, doesn't assign
+its area or declare its count of units, uses that count, or comes to draw the
+parameter, so that the PDK's two forms never add up unnoticed. The figure is the
+PDK's, so the results that rest on it don't name it, as they name no model's own
+mismatch, and it stays in the copy, as an `agauss`'s coefficient does: it
+changes only with the PDK. The descriptor's test holds the figure and the form
+to the Xyce models' line (`pdk_test`), so that a release that changes either
+shows; the conformance test holds how far each sample moves `poly_p`, alone and
+four in parallel, against the value that it dealt the resistor's units, to its
+body's share times a unit's coefficient over the square root of its area, and
+half that for the four. Only a cell that a class names is listed: nplus_u,
+pplus_u and npolyf_u keep their 0 until a class names one. *Rejected:* GF's
+figure as an `added` mismatch, 0.7071 `par_r` on `r_rsh0` (ppolyf_u assigns its
 parameters on its .subckt line, which `added` doesn't multiply, and the
-definition's own `mis_r` would stay beside a second form of the same
-mismatch, which a later release of the models could set); its coefficient
-in a sample's netlist, as an estimate's (the figure changes only with the
-PDK, as the copy does, and a block declines or overrides an estimate, not
-a PDK's figure); an estimate that rests on the Xyce figure, the same PDK's
-figure (decision 1's (b), which the user didn't take).
+definition's own `mis_r` would stay beside a second form of the same mismatch,
+which a later release of the models could set); its coefficient in a sample's
+netlist, as an estimate's (the figure changes only with the PDK, as the copy
+does, and a block declines or overrides an estimate, not a PDK's figure); an
+estimate that rests on the Xyce figure, the same PDK's figure (decision 1's (b),
+which the user didn't take).
 
 **Every deck selects the KLU solver, and each analysis its tolerance.** ngspice
 is built with KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is
 still its default, and on SKY130's extracted netlists KLU takes a third of
 SPARSE's time or less (!231). At ngspice's default relative tolerance,
-`reltol=1e-3`, KLU gives SPARSE's transients and AC responses, but its
-operating points stop short of SPARSE's accuracy where a figure is a difference
-of microvolts: `ota_gradient_test`'s plain pair's offset per current-factor
-gradient doubled on sky130A, and the quads', the low-offset OTA's own, rose
-from 0.04 to 73 µV per %/mm. So `Op` analyses and DC sweeps run at
-`reltol=1e-6`, where KLU gives SPARSE's figures in about the time that it takes
-at the default, the plain pair's to three digits, and AC and transient analyses
-at the default, their own operating points included. The quads' figures, a
-thousandth of the plain pair's and less, are at the solvers' numerical noise,
-and differ between them at any tolerance. The deck says `.options klu` after
-its title, which `mc_source` reads again with the circuit; each analysis's
-command says `option reltol=...` first, as ngspice keeps it across analyses, as
-a transient says its method (next entry). A test checks that ngspice reports
-KLU as its solver, as it ignores an option that it doesn't know.
-*Rejected:* KLU at the default tolerance throughout (above); `reltol=1e-6`
-throughout (it bounds a transient's error per step too, and moved transients'
-figures well beyond the solvers' difference, the same with SPARSE: the mirror
-bank's settling after layout to 1 % from 53 to 71 ns on gf180mcuD, failing its
-test that a finer step changes it by under 0.5 %); selecting KLU in the PDKs'
-`.spiceinit` (the matrix solver is no PDK's choice, and every deck, with a PDK
-or without, is simulated alike).
+`reltol=1e-3`, KLU gives SPARSE's transients and AC responses, but its operating
+points stop short of SPARSE's accuracy where a figure is a difference of
+microvolts: `ota_gradient_test`'s plain pair's offset per current-factor
+gradient doubled on sky130A, and the quads', the low-offset OTA's own, rose from
+0.04 to 73 µV per %/mm. So `Op` analyses and DC sweeps run at `reltol=1e-6`,
+where KLU gives SPARSE's figures in about the time that it takes at the default,
+the plain pair's to three digits, and AC and transient analyses at the default,
+their own operating points included. The quads' figures, a thousandth of the
+plain pair's and less, are at the solvers' numerical noise, and differ between
+them at any tolerance. The deck says `.options klu` after its title, which
+`mc_source` reads again with the circuit; each analysis's command says
+`option reltol=...` first, as ngspice keeps it across analyses, as a transient
+says its method (next entry). A test checks that ngspice reports KLU as its
+solver, as it ignores an option that it doesn't know. *Rejected:* KLU at the
+default tolerance throughout (above); `reltol=1e-6` throughout (it bounds a
+transient's error per step too, and moved transients' figures well beyond the
+solvers' difference, the same with SPARSE: the mirror bank's settling after
+layout to 1 % from 53 to 71 ns on gf180mcuD, failing its test that a finer step
+changes it by under 0.5 %); selecting KLU in the PDKs' `.spiceinit` (the matrix
+solver is no PDK's choice, and every deck, with a PDK or without, is simulated
+alike).
 
-**Transient integration is selected per analysis.** `Tran(...,
-method="trapezoidal")` is the default, and `method="gear"` chooses Gear;
-`Simulator.tran` exposes the same keyword-only option. Existing positional
-arguments keep their meaning. The DAC uses Gear through this option, with
-its refined comparison explicitly choosing trapezoidal integration, instead
-of a private analysis subclass. Every transient writes its method, including
-the default: ngspice keeps this option across analyses, and a preceding Gear
-analysis must not change a later default analysis or the next Monte Carlo
-seed's sequence. Runtime validation rejects unknown methods before starting
-the simulator. A real RC regression compares both methods with the analytic
-response and checks mixed analyses and two seed reloads against standalone
-baselines.
-*Rejected:* changing the global default to Gear (changes other benches);
-putting the choice on `Simulator` (mixed analyses need independent choices);
-writing only nondefault options (lets Gear leak into later defaults);
-keeping the DAC's private subclass or accepting arbitrary SPICE option
-strings (hides a reusable choice and bypasses typed validation).
+**Transient integration is selected per analysis.**
+`Tran(..., method="trapezoidal")` is the default, and `method="gear"` chooses
+Gear; `Simulator.tran` exposes the same keyword-only option. Existing positional
+arguments keep their meaning. The DAC uses Gear through this option, with its
+refined comparison explicitly choosing trapezoidal integration, instead of a
+private analysis subclass. Every transient writes its method, including the
+default: ngspice keeps this option across analyses, and a preceding Gear
+analysis must not change a later default analysis or the next Monte Carlo seed's
+sequence. Runtime validation rejects unknown methods before starting the
+simulator. A real RC regression compares both methods with the analytic response
+and checks mixed analyses and two seed reloads against standalone baselines.
+*Rejected:* changing the global default to Gear (changes other benches); putting
+the choice on `Simulator` (mixed analyses need independent choices); writing
+only nondefault options (lets Gear leak into later defaults); keeping the DAC's
+private subclass or accepting arbitrary SPICE option strings (hides a reusable
+choice and bypasses typed validation).
 
 **Operating points may update independent DC sources.** `Op(sources={...})`
-updates top-level testbench voltage and current sources immediately before
-its operating point. `Simulator.op` accepts the same keyword-only mapping;
-existing positional probes keep their meaning. Keys are exact schematic
-device names, resolved through the circuit's typed devices and the
-netlister, rather than SPICE element names. Values are finite SI DC values.
-The analysis copies and normalizes the mapping, exposes an immutable view
-and renders it in name order, so caller mutation and insertion order cannot
-change an analysis or its cache identity. Unknown sources and devices of
-another kind are rejected before simulation. AC and transient source
-descriptions remain unchanged.
+updates top-level testbench voltage and current sources immediately before its
+operating point. `Simulator.op` accepts the same keyword-only mapping; existing
+positional probes keep their meaning. Keys are exact schematic device names,
+resolved through the circuit's typed devices and the netlister, rather than
+SPICE element names. Values are finite SI DC values. The analysis copies and
+normalizes the mapping, exposes an immutable view and renders it in name order,
+so caller mutation and insertion order cannot change an analysis or its cache
+identity. Unknown sources and devices of another kind are rejected before
+simulation. AC and transient source descriptions remain unchanged.
 
-Updates persist through later analyses in the same seed until overwritten.
-Each Monte Carlo reload restores the schematic source values, then replays
-the analysis sequence; separate runs start from the schematic too. The DAC
-writes all six controls at every code, including zero, in one replayed
-sequence per seed in a shared simulator session. This retains one physical
-array realization and the measured benefit
-of sharing model loading across all eight operating points.
-*Rejected:* a private `Op.command` subclass (the bench must know backend
+Updates persist through later analyses in the same seed until overwritten. Each
+Monte Carlo reload restores the schematic source values, then replays the
+analysis sequence; separate runs start from the schematic too. The DAC writes
+all six controls at every code, including zero, in one replayed sequence per
+seed in a shared simulator session. This retains one physical array realization
+and the measured benefit of sharing model loading across all eight operating
+points. *Rejected:* a private `Op.command` subclass (the bench must know backend
 syntax); arbitrary public commands (untyped changes beyond source values);
 mutating the source proto (changes circuit identity); resetting every source
-before every point (loses useful partial-update semantics); separate model
-loads per code (repeats startup work), or independent mismatch samples per
-code (changes the transfer statistic).
+before every point (loses useful partial-update semantics); separate model loads
+per code (repeats startup work), or independent mismatch samples per code
+(changes the transfer statistic).
 
-**Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It
-used to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
-instance M1's net `d`. `simulator.probe_vector` takes the rest of the path as
-a net if the module has a net of that name, and otherwise follows the next
-instance; in a module of SPICE text, such as an extracted layout, the rest
-names a node of its flat netlist. A probe of a net that doesn't exist is an
-error, not a missing vector later, and so is a probe of a port inside an
-instance (`DUT.y`): ngspice has no node of that name, as the port's node is
-the parent's net. *Rejected:* forbidding dots in net names
-(the drawing parser names unlabelled nets after a terminal, `M1.d`).
+**Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
+to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
+instance M1's net `d`. `simulator.probe_vector` takes the rest of the path as a
+net if the module has a net of that name, and otherwise follows the next
+instance; in a module of SPICE text, such as an extracted layout, the rest names
+a node of its flat netlist. A probe of a net that doesn't exist is an error, not
+a missing vector later, and so is a probe of a port inside an instance
+(`DUT.y`): ngspice has no node of that name, as the port's node is the parent's
+net. *Rejected:* forbidding dots in net names (the drawing parser names
+unlabelled nets after a terminal, `M1.d`).
 
 ## Running bench measurements in Bazel
 
 **Bench measurements declare solver work before checks run.** Specs name bench
-factories and typed measurement calls in `@spec(benches=...)`. Factories configure
-benches; preparation functions produce simulation requests, and readers consume
-completed, read-only waveform data. Population declarations own Monte Carlo and
-gradient cases. Undeclared calls fail instead of executing a solver. Adaptive
-measurements use explicit protobuf state and bounded Step/Done transitions, each
-invoked once after its preceding results. The public immediate simulator and
-condition sampling APIs are removed. Sweeps execute the same declared protocol.
+factories and typed measurement calls in `@spec(benches=...)`. Factories
+configure benches; preparation functions produce simulation requests, and
+readers consume completed, read-only waveform data. Population declarations own
+Monte Carlo and gradient cases. Undeclared calls fail instead of executing a
+solver. Adaptive measurements use explicit protobuf state and bounded Step/Done
+transitions, each invoked once after its preceding results. The public immediate
+simulator and condition sampling APIs are removed. Sweeps execute the same
+declared protocol.
 
 Bazel plans requests before sharding checks and gives each distinct complete
-solver session one action in a block/PDK/netlist pool. Canonical protobuf requests
-and a small circuit-independent kernel isolate solver cache keys from framework,
-bench and spec Python. Ordered analyses and seeded session grouping retain their
-existing numerical semantics. Raw numeric payloads are persisted with volatile
-headers removed. Model files and initialization remain explicit solver inputs;
-post-layout planning still requires verified extraction. A fixed BUILD stage
-capacity bounds adaptive action expansion; request counts use map_directory.
-The shared pool means a cold method-specific test builds the pool's simulations.
-*Rejected:* replaying specs to discover requests (can repeat expensive arbitrary
-computation); method names as orchestration strings (poor navigation and typing);
-serializing arbitrary domain objects (unnecessary restrictions on bench results);
-independent request pools per shard (duplicates solver work); including full
-framework runfiles in solver actions (defeats caching); splitting seeded sessions
-or merging approximately similar analyses (can change numerical semantics;
-requests that differ only in their sources' values share a session exactly,
-"Requests that differ only in their testbenches' own sources' DC values ...").
+solver session one action in a block/PDK/netlist pool. Canonical protobuf
+requests and a small circuit-independent kernel isolate solver cache keys from
+framework, bench and spec Python. Ordered analyses and seeded session grouping
+retain their existing numerical semantics. Raw numeric payloads are persisted
+with volatile headers removed. Model files and initialization remain explicit
+solver inputs; post-layout planning still requires verified extraction. A fixed
+BUILD stage capacity bounds adaptive action expansion; request counts use
+map_directory. The shared pool means a cold method-specific test builds the
+pool's simulations. *Rejected:* replaying specs to discover requests (can repeat
+expensive arbitrary computation); method names as orchestration strings (poor
+navigation and typing); serializing arbitrary domain objects (unnecessary
+restrictions on bench results); independent request pools per shard (duplicates
+solver work); including full framework runfiles in solver actions (defeats
+caching); splitting seeded sessions or merging approximately similar analyses
+(can change numerical semantics; requests that differ only in their sources'
+values share a session exactly, "Requests that differ only in their testbenches'
+own sources' DC values ...").
 
-**A solver action runs the kernel alone, a Rust program, which
-`kernel.execute` runs too.** Every solver action's key holds the kernel's
-closure, so a change to any of it reruns every simulation of every block
-(about 28 CPU-hours at !191): the kernel's binary
-(ic/ledare/sim/solver, `kernel`), which links the code that prost
-generates from session.proto, prost, sha2 and rules_rust's runfiles
-library, so that an edit of its Rust or of session.proto (even of a
-comment, which prost writes into its code), or an upgrade of rustc,
-rules_rust, rules_rust_prost's prost or sha2, changes its bytes;
-and ngspice, its launcher and its init file.
-`//ic/ledare/sim:kernel_closure_test` pins the kernel's files and its
-runfiles' repositories (what the binary links is in its bytes, not its
-runfiles, so no test can list it). No Python is in it, so that an upgrade of Python, rules_python,
-the protobuf wheel or Python's runfiles library reruns no simulation, and
-a solver action neither links an interpreter's runfiles nor starts one.
-It writes the bytes that the Python kernel
-wrote, and fails where it failed, with its messages: a result's encoding
-is prost's, protobuf's deterministic one for these messages, as the merge
-tool's is ("Merging is a Rust program, ..."), and it reads a plot's header
-with Python's semantics (`int`, `repr`, `splitlines`). solver/kernel_test.py
-pins what the Python wrote for 25 sessions that take every branch. The
-merge request that made the change measured what a solver action's
-sandbox links (11 runfiles, where the Python's were 1,928) and the
-kernel's time a request (3 ms with a stand-in for ngspice, where the
-Python took 160 ms), and found that both kernels wrote the bytes that the
-pools' cached results held, for 594 requests of eight pools on both PDKs
-and the 50 of the inverter's two, and failed alike on six broken ones.
-`kernel.execute`, for in-process callers (`preparation.local`,
-`Simulator`, the PDKs' conformance and the tests), runs the same binary,
-found in its runfiles, as drawing.py runs the parser, and gives it its
-ngspice and environment and its deadline (`--ngspice`, `--env`,
-`--timeout-s`), which a solver action's command line has none of; past
-the deadline the kernel kills ngspice, which it doesn't exec, as it
-validates and normalizes its plots after it, and returns at the
-deadline, as Python's `subprocess.run` did, waiting for no process that
-ngspice started (a deck's `shell` command) and that holds its pipes; and
-it exits with a status of its own, which `execute` raises as
-`SimulationTimeout`, which session_cache doesn't keep. Where the kernel's
-own I/O fails rather than the session (a full disk, too many open files,
-no temporary directory), it exits with another status of its own, which
-`execute` raises as `OSError`, as the Python kernel raised it, which
-session_cache doesn't keep either, so that it isn't raised to the run's
+**A solver action runs the kernel alone, a Rust program, which `kernel.execute`
+runs too.** Every solver action's key holds the kernel's closure, so a change to
+any of it reruns every simulation of every block (about 28 CPU-hours at !191):
+the kernel's binary (ic/ledare/sim/solver, `kernel`), which links the code that
+prost generates from session.proto, prost, sha2 and rules_rust's runfiles
+library, so that an edit of its Rust or of session.proto (even of a comment,
+which prost writes into its code), or an upgrade of rustc, rules_rust,
+rules_rust_prost's prost or sha2, changes its bytes; and ngspice, its launcher
+and its init file. `//ic/ledare/sim:kernel_closure_test` pins the kernel's files
+and its runfiles' repositories (what the binary links is in its bytes, not its
+runfiles, so no test can list it). No Python is in it, so that an upgrade of
+Python, rules_python, the protobuf wheel or Python's runfiles library reruns no
+simulation, and a solver action neither links an interpreter's runfiles nor
+starts one. It writes the bytes that the Python kernel wrote, and fails where it
+failed, with its messages: a result's encoding is prost's, protobuf's
+deterministic one for these messages, as the merge tool's is ("Merging is a Rust
+program, ..."), and it reads a plot's header with Python's semantics (`int`,
+`repr`, `splitlines`). solver/kernel_test.py pins what the Python wrote for 25
+sessions that take every branch. The merge request that made the change measured
+what a solver action's sandbox links (11 runfiles, where the Python's were
+1,928) and the kernel's time a request (3 ms with a stand-in for ngspice, where
+the Python took 160 ms), and found that both kernels wrote the bytes that the
+pools' cached results held, for 594 requests of eight pools on both PDKs and the
+50 of the inverter's two, and failed alike on six broken ones. `kernel.execute`,
+for in-process callers (`preparation.local`, `Simulator`, the PDKs' conformance
+and the tests), runs the same binary, found in its runfiles, as drawing.py runs
+the parser, and gives it its ngspice and environment and its deadline
+(`--ngspice`, `--env`, `--timeout-s`), which a solver action's command line has
+none of; past the deadline the kernel kills ngspice, which it doesn't exec, as
+it validates and normalizes its plots after it, and returns at the deadline, as
+Python's `subprocess.run` did, waiting for no process that ngspice started (a
+deck's `shell` command) and that holds its pipes; and it exits with a status of
+its own, which `execute` raises as `SimulationTimeout`, which session_cache
+doesn't keep. Where the kernel's own I/O fails rather than the session (a full
+disk, too many open files, no temporary directory), it exits with another status
+of its own, which `execute` raises as `OSError`, as the Python kernel raised it,
+which session_cache doesn't keep either, so that it isn't raised to the run's
 other askers of the session as a failure of ngspice's is. Its build is
-reproducible, so that every machine's solver actions have one key: its
-bytes name no path of the build's. What the rest of Ledare needs to
-know about a session and the solver doesn't, such as its models, travels
-in its plan (`PreparedSession`, preparation.proto), which merging and
-readers read and no solver action does, so it changes no solver action's
-key; session.proto holds what the kernel reads and writes, and says how.
-*Rejected:* the Python kernel (Python's closure, 1,928 files, in every
-key, so that an upgrade of Python or of the protobuf wheel reran every
-simulation, and its start in every action); a launcher around the kernel
-(a second program in every key: f484c67b changed the one that planning
-had to report other actions' phases, and so reran every simulation); a
-protobuf codec of the kernel's own, decoding and encoding session.proto's
-messages by hand so that neither prost nor the generated code is in the
-closure (a second reader of one schema to keep in step; prost's code is
-generated from session.proto, as the Python's was, so it is the schema's
-own codec, and rules_rust_prost pins prost, so that its upgrade is as
-rare as the protobuf wheel's was, and would rerun the merging too); the
-Python kernel kept for in-process callers (two implementations of one
-byte format, whose drift would make a sweep's results differ from the
-pool's); the kernel exec'ing ngspice, so that a deadline kills the
-process that the caller started (the kernel works after ngspice ends);
-a `genquery` of the kernel's `deps()` as the pin (it doesn't follow
-toolchains, and it holds rules that never reach the key).
+reproducible, so that every machine's solver actions have one key: its bytes
+name no path of the build's. What the rest of Ledare needs to know about a
+session and the solver doesn't, such as its models, travels in its plan
+(`PreparedSession`, preparation.proto), which merging and readers read and no
+solver action does, so it changes no solver action's key; session.proto holds
+what the kernel reads and writes, and says how. *Rejected:* the Python kernel
+(Python's closure, 1,928 files, in every key, so that an upgrade of Python or of
+the protobuf wheel reran every simulation, and its start in every action); a
+launcher around the kernel (a second program in every key: f484c67b changed the
+one that planning had to report other actions' phases, and so reran every
+simulation); a protobuf codec of the kernel's own, decoding and encoding
+session.proto's messages by hand so that neither prost nor the generated code is
+in the closure (a second reader of one schema to keep in step; prost's code is
+generated from session.proto, as the Python's was, so it is the schema's own
+codec, and rules_rust_prost pins prost, so that its upgrade is as rare as the
+protobuf wheel's was, and would rerun the merging too); the Python kernel kept
+for in-process callers (two implementations of one byte format, whose drift
+would make a sweep's results differ from the pool's); the kernel exec'ing
+ngspice, so that a deadline kills the process that the caller started (the
+kernel works after ngspice ends); a `genquery` of the kernel's `deps()` as the
+pin (it doesn't follow toolchains, and it holds rules that never reach the key).
 
 **Requests that differ only in their testbenches' own sources' DC values
-simulate in one solver session, and every deck that may share one sets
-those values by `alter`, alone or not.** A sky130A session is almost all
-loading the models, about 1 s of CPU and 0.33 s more of Bazel's an action,
-where an operating point takes milliseconds; a corner's supplies, and a
-test's DC inputs at them, are testbenches alike but for those values. So a
-deck of operating points and AC analyses alone, without Monte Carlo seeds
-(`_Simulator.shares`, which takes their classes exactly), writes its
-testbench's own independent sources at 0, its top module named by that
-structure (`_structure`), and sets each source's value by `alter` after
-what it saves: the decks of one structure share every line up to there,
-whose length its plan records (`PreparedSession.shared`), written so by the
-simulator rather than found in the text. Merging simulates a stage's
-requests that share their lines in one session, those lines and then each
-request's own, which writes its outputs under names of its own
-(`combined_request` in ic/ledare/spec/merge/lib.rs, whose `key` and
-`sessions` say which requests share one); the plans name the session with
-its requests, each stage's with the earlier stages' (`Preparation.combined`),
-by which planning and readers read a request's result from its session's,
-and `preparation.local`, a sweep's, merges with the same tool ("Merging is
-a Rust program, ..."). A request's results
-are those of its request simulated alone, to the bit, as ngspice carries
-nothing from one request's analyses to the next's that moves them
-(combined_test.py, on both PDKs). Transients and DC sweeps simulate alone:
-their pulses scale with the supply, and a long sweep (the low-offset OTA's
-extracted DC sweeps, 51 s each on sky130A) would hold up the others. The
-trade: a session is cached for its group, so that a change to one request
-simulates its group's others again, and a group's membership is the
-stage's, not the request's (proposals/done/electromigration.md, step 9,
-gives the gain). A group has no bound: each request adds 0.1 to 0.35 s to
-its session (the current DAC's after layout on sky130A), so a group of
-hundreds, as a DAC of 256 codes at three supplies would make, would be a
-session of minutes that holds up its pool and simulates whole again on any
-change; no pool has one, the largest the current DAC's 15, and a cap,
-chunking a group's requests in their order or bucketing them by their
-digests, is how to lift it. Later changes keep the rule that makes a
-request's results its own: an operating point's or AC analysis's deck's own
-lines set every piece of the solver's state that they touch, its sources
-and each analysis's options, and only its testbench's own independent
-sources' DC values leave its netlist; a value or an option that they leave
-set, or a netlist that differs in anything else, would make a request's
-figures depend on what shares its session.
-*Rejected:* a corner's supplies alone (the conditions would have to reach
-merging, and the current DAC's codes at a corner, most of the gain, would
-simulate apart); operating points alone (the folded cascode's operating
-points and AC analyses, 135 sessions in 15, would simulate apart); a cap on
-a group's size now (no pool needs one, and it would be a number to tune);
-`alter` in a session of several alone (ngspice reads an `alter`'s number
-otherwise than the netlist's, in the last bit of some values, so a
-request's figures would depend on what shares its session, by as much as
+simulate in one solver session, and every deck that may share one sets those
+values by `alter`, alone or not.** A sky130A session is almost all loading the
+models, about 1 s of CPU and 0.33 s more of Bazel's an action, where an
+operating point takes milliseconds; a corner's supplies, and a test's DC inputs
+at them, are testbenches alike but for those values. So a deck of operating
+points and AC analyses alone, without Monte Carlo seeds (`_Simulator.shares`,
+which takes their classes exactly), writes its testbench's own independent
+sources at 0, its top module named by that structure (`_structure`), and sets
+each source's value by `alter` after what it saves: the decks of one structure
+share every line up to there, whose length its plan records
+(`PreparedSession.shared`), written so by the simulator rather than found in the
+text. Merging simulates a stage's requests that share their lines in one
+session, those lines and then each request's own, which writes its outputs under
+names of its own (`combined_request` in ic/ledare/spec/merge/lib.rs, whose `key`
+and `sessions` say which requests share one); the plans name the session with
+its requests, each stage's with the earlier stages' (`Preparation.combined`), by
+which planning and readers read a request's result from its session's, and
+`preparation.local`, a sweep's, merges with the same tool ("Merging is a Rust
+program, ..."). A request's results are those of its request simulated alone, to
+the bit, as ngspice carries nothing from one request's analyses to the next's
+that moves them (combined_test.py, on both PDKs). Transients and DC sweeps
+simulate alone: their pulses scale with the supply, and a long sweep (the
+low-offset OTA's extracted DC sweeps, 51 s each on sky130A) would hold up the
+others. The trade: a session is cached for its group, so that a change to one
+request simulates its group's others again, and a group's membership is the
+stage's, not the request's (proposals/done/electromigration.md, step 9, gives
+the gain). A group has no bound: each request adds 0.1 to 0.35 s to its session
+(the current DAC's after layout on sky130A), so a group of hundreds, as a DAC of
+256 codes at three supplies would make, would be a session of minutes that holds
+up its pool and simulates whole again on any change; no pool has one, the
+largest the current DAC's 15, and a cap, chunking a group's requests in their
+order or bucketing them by their digests, is how to lift it. Later changes keep
+the rule that makes a request's results its own: an operating point's or AC
+analysis's deck's own lines set every piece of the solver's state that they
+touch, its sources and each analysis's options, and only its testbench's own
+independent sources' DC values leave its netlist; a value or an option that they
+leave set, or a netlist that differs in anything else, would make a request's
+figures depend on what shares its session. *Rejected:* a corner's supplies alone
+(the conditions would have to reach merging, and the current DAC's codes at a
+corner, most of the gain, would simulate apart); operating points alone (the
+folded cascode's operating points and AC analyses, 135 sessions in 15, would
+simulate apart); a cap on a group's size now (no pool needs one, and it would be
+a number to tune); `alter` in a session of several alone (ngspice reads an
+`alter`'s number otherwise than the netlist's, in the last bit of some values,
+so a request's figures would depend on what shares its session, by as much as
 its analyses' tolerance, which moving to `alter` moved the OTA's DC gain on
-gf180mcuD by 0.01 dB, its AC analysis's operating point at reltol 1e-3: a
-sweep with `--tests` and the pool could disagree, and flip a pass at a
-limit); grouping by the netlist's text, recognising its sources' lines (a
-second reader of the netlister's output, where the simulator knows the
-structure); the values as parameters, set by `alterparam` and `mc_source`,
-which reads the circuit again (it moved the held devices' currents by up to
-2e-5 of their values); an action a stage that splits each session's result
-into its requests', under their own digests (363 actions more for the
-blocks' pools, about 1 s each, which the plans' sessions spare); a session
-a request (the cost above).
+gf180mcuD by 0.01 dB, its AC analysis's operating point at reltol 1e-3: a sweep
+with `--tests` and the pool could disagree, and flip a pass at a limit);
+grouping by the netlist's text, recognising its sources' lines (a second reader
+of the netlister's output, where the simulator knows the structure); the values
+as parameters, set by `alterparam` and `mc_source`, which reads the circuit
+again (it moved the held devices' currents by up to 2e-5 of their values); an
+action a stage that splits each session's result into its requests', under their
+own digests (363 actions more for the blocks' pools, about 1 s each, which the
+plans' sessions spare); a session a request (the cost above).
 
-**A stage of a pool plans in one action: a planning action's time is
-almost all its start.** `simulation_schedule` takes a pool's number of
-stages alone; each planning round is one `LedarePlan` action, which plans
-every entry of the catalog (`plan_stage` in ic/ledare/spec/preparation.py),
-and the stage's `LedareMerge` action merges its plan ("Merging is a Rust
-program, ..."), as `preparation.local` plans and merges a sweep's stages.
-The StrongARM and the double tail planned in 16 batches a stage, and each
-batch took about as long as a round that only copied finished work, as
-long as their variant's one action a round that planned all of it: the
-batches bought no time, and cost 75 actions a pool (the merge request that
-made the change measured them). A stage's merged plan doesn't depend on
-how it is dealt, as the merge sorts the invocations by id and keys
-requests and sessions by digest, so the change reran no simulation.
-*Rejected:* the batches kept, as a knob set to 1 (a number that nothing
-needs, and that nothing measures before someone tunes it); batches for a
-large catalog (no pool's planning takes long; one whose preparation did
-would split that, not the start that every action repeats).
+**A stage of a pool plans in one action: a planning action's time is almost all
+its start.** `simulation_schedule` takes a pool's number of stages alone; each
+planning round is one `LedarePlan` action, which plans every entry of the
+catalog (`plan_stage` in ic/ledare/spec/preparation.py), and the stage's
+`LedareMerge` action merges its plan ("Merging is a Rust program, ..."), as
+`preparation.local` plans and merges a sweep's stages. The StrongARM and the
+double tail planned in 16 batches a stage, and each batch took about as long as
+a round that only copied finished work, as long as their variant's one action a
+round that planned all of it: the batches bought no time, and cost 75 actions a
+pool (the merge request that made the change measured them). A stage's merged
+plan doesn't depend on how it is dealt, as the merge sorts the invocations by id
+and keys requests and sessions by digest, so the change reran no simulation.
+*Rejected:* the batches kept, as a knob set to 1 (a number that nothing needs,
+and that nothing measures before someone tunes it); batches for a large catalog
+(no pool's planning takes long; one whose preparation did would split that, not
+the start that every action repeats).
 
-**A planning round whose previous plan has every invocation complete is
-copied by a Rust program, which writes the bytes that the planner would
-write, and runs the planner in every other round.** A pool's `LedarePlan`
-action runs `preparation_plan` (ic/ledare/spec/merge, plan.rs and
-copy.rs), with the round's planner, the check's own Python program, and
-its arguments: where `--simulation-previous` names a plan whose every
-invocation is complete, the round would plan nothing, and the tool writes
-the plan that `plan_stage` writes then (`copy::copied`: the plan's
-identity, its seen digests sorted, each once, its sessions of several and
-its invocations by their ids, which `plan_stage` writes them by, as
-merging does, so that the copy needn't know the catalog's order) and an
-empty directory of requests; otherwise it replaces itself with the
-planner (`exec`), with the same arguments and environment, so that the
-planner is the process that Bazel started. The planner is a tool of the
-action, whose runfiles the sandbox stages. Such a round started Python
-and imported the block's code to copy, and such rounds are about a third
-of a full run's planning actions; the copy takes milliseconds (the merge
-request that made the change measured both). It skips the planner's
-checks that the previous plan is its catalog's (`Catalog.validate`), which
-Bazel's graph makes redundant, as a round's previous plan is the merge of
-the round before, which the same planner planned with the same arguments
-in the same build, and that the catalog's measurements fit the stages,
-which the first round checked. In the last round (`--simulation-final`)
-its plan passes the planner's check, as every invocation is complete and
-it writes no request. It is in the merge's crate, which decodes and
-encodes these messages with prost and is held to the bytes that Python
-writes ("Merging is a Rust program, ..."), so that one crate keeps them in
-step with preparation.proto; copy_test.py holds it to the bytes that
-`plan_stage` writes after a pool's merged plans, in the last round too,
-and to running the planner otherwise. A change to what `plan_stage` copies
-of a complete plan changes `copied` with it.
-*Rejected:* a thin Python entry that copies before it imports the block
-(the interpreter still starts, and the sandbox still links its runfiles);
-the previous plan's bytes copied as they are (they are the planner's only
-while merging sorts and dedups as the planner does, where decoding them
-holds the copy to what the planner writes); fewer rounds in Starlark (how
-many stages a measurement takes is known only as it plans); the planner
-as a tool found in the copy's runfiles (each pool has its own planner,
-which the rule knows, not the tool).
+**A planning round whose previous plan has every invocation complete is copied
+by a Rust program, which writes the bytes that the planner would write, and runs
+the planner in every other round.** A pool's `LedarePlan` action runs
+`preparation_plan` (ic/ledare/spec/merge, plan.rs and copy.rs), with the round's
+planner, the check's own Python program, and its arguments: where
+`--simulation-previous` names a plan whose every invocation is complete, the
+round would plan nothing, and the tool writes the plan that `plan_stage` writes
+then (`copy::copied`: the plan's identity, its seen digests sorted, each once,
+its sessions of several and its invocations by their ids, which `plan_stage`
+writes them by, as merging does, so that the copy needn't know the catalog's
+order) and an empty directory of requests; otherwise it replaces itself with the
+planner (`exec`), with the same arguments and environment, so that the planner
+is the process that Bazel started. The planner is a tool of the action, whose
+runfiles the sandbox stages. Such a round started Python and imported the
+block's code to copy, and such rounds are about a third of a full run's planning
+actions; the copy takes milliseconds (the merge request that made the change
+measured both). It skips the planner's checks that the previous plan is its
+catalog's (`Catalog.validate`), which Bazel's graph makes redundant, as a
+round's previous plan is the merge of the round before, which the same planner
+planned with the same arguments in the same build, and that the catalog's
+measurements fit the stages, which the first round checked. In the last round
+(`--simulation-final`) its plan passes the planner's check, as every invocation
+is complete and it writes no request. It is in the merge's crate, which decodes
+and encodes these messages with prost and is held to the bytes that Python
+writes ("Merging is a Rust program, ..."), so that one crate keeps them in step
+with preparation.proto; copy_test.py holds it to the bytes that `plan_stage`
+writes after a pool's merged plans, in the last round too, and to running the
+planner otherwise. A change to what `plan_stage` copies of a complete plan
+changes `copied` with it. *Rejected:* a thin Python entry that copies before it
+imports the block (the interpreter still starts, and the sandbox still links its
+runfiles); the previous plan's bytes copied as they are (they are the planner's
+only while merging sorts and dedups as the planner does, where decoding them
+holds the copy to what the planner writes); fewer rounds in Starlark (how many
+stages a measurement takes is known only as it plans); the planner as a tool
+found in the copy's runfiles (each pool has its own planner, which the rule
+knows, not the tool).
 
-**Merging is a Rust program, the one implementation, which writes the
-bytes that the Python merging that it replaced wrote.** A stage's
-`LedareMerge` action (ic/ledare/spec/merge, `preparation_merge`) reads its
-plan and requests and writes the merged plan and the stage's sessions. It is bookkeeping over protobufs, which the Python spent most
-of each action on, besides the sandbox's linking of its runfiles, most of
-them the hermetic interpreter's standard library, at some 600 actions of
-a sign-off rebuild; compiled, it takes milliseconds on most stages (the
-merge request that made the change measured both). `preparation.local`
-and the tests merge by running the same binary (`preparation.merge`,
-found in the runfiles, as
-ic/ledare/schematic/drawing.py runs the parser), so a sweep's sessions are
-the pool's. What it writes is in every solver action's key, so a change
-of a byte reruns every simulation of every block: its encoding is prost's,
-which is protobuf's deterministic one for these messages (no maps, no
-packed fields, fields declared in the order of their numbers), a deck's
-shared length counts characters, as Python's `str` did, and merge_test.py
-pins the digests of what it writes for a stage that takes every branch,
-which the Python wrote (and the pools of the voltage divider, the current
-DAC, the folded cascode and the OTA, before and after layout, merged again
-to the same bytes, when it replaced the Python). A change that means to
-write other bytes updates those digests, and reruns the simulations.
-*Rejected:* the Python, made faster (imports trimmed or a zipapp still
-start the interpreter and link its standard library in every action's
-sandbox); a persistent worker (a protocol and a process to keep for a tool
-that, compiled, takes milliseconds); the Rust tool for the pool and the
-Python for `local` (two implementations of one byte format to keep in
-step, whose drift would make a sweep's sessions and results differ from
-the pool's); merging in the planner's last batch, when stages planned
-in several (merging read every batch, which planned in parallel).
+**Merging is a Rust program, the one implementation, which writes the bytes that
+the Python merging that it replaced wrote.** A stage's `LedareMerge` action
+(ic/ledare/spec/merge, `preparation_merge`) reads its plan and requests and
+writes the merged plan and the stage's sessions. It is bookkeeping over
+protobufs, which the Python spent most of each action on, besides the sandbox's
+linking of its runfiles, most of them the hermetic interpreter's standard
+library, at some 600 actions of a sign-off rebuild; compiled, it takes
+milliseconds on most stages (the merge request that made the change measured
+both). `preparation.local` and the tests merge by running the same binary
+(`preparation.merge`, found in the runfiles, as ic/ledare/schematic/drawing.py
+runs the parser), so a sweep's sessions are the pool's. What it writes is in
+every solver action's key, so a change of a byte reruns every simulation of
+every block: its encoding is prost's, which is protobuf's deterministic one for
+these messages (no maps, no packed fields, fields declared in the order of their
+numbers), a deck's shared length counts characters, as Python's `str` did, and
+merge_test.py pins the digests of what it writes for a stage that takes every
+branch, which the Python wrote (and the pools of the voltage divider, the
+current DAC, the folded cascode and the OTA, before and after layout, merged
+again to the same bytes, when it replaced the Python). A change that means to
+write other bytes updates those digests, and reruns the simulations. *Rejected:*
+the Python, made faster (imports trimmed or a zipapp still start the interpreter
+and link its standard library in every action's sandbox); a persistent worker (a
+protocol and a process to keep for a tool that, compiled, takes milliseconds);
+the Rust tool for the pool and the Python for `local` (two implementations of
+one byte format to keep in step, whose drift would make a sweep's sessions and
+results differ from the pool's); merging in the planner's last batch, when
+stages planned in several (merging read every batch, which planned in parallel).
 
-**A simulation pool's actions and a spec check's report actions have no
-deadline of their own.** Planning, merging, solver and report actions run
-until they finish, and a command's outer
-timeout (AGENTS.md, "Bazel") stops one that hangs, which Bazel's progress
-lines list among the longest-running actions; what finished stays cached. Bazel bounds no build
-action (it drops `timeout` from Starlark's `execution_requirements`, and
-`--modify_execution_info` sets no value), so the deadline was the
-kernel's and a launcher's; on a loaded machine a session that took about
-200 s on a quiet one exceeded its 300 s, and its spec's test failed to
-build with the cause only in the build's output. In-process simulation
-keeps its deadline: `kernel.execute` takes one from each caller,
-`preparation.local` (sweeps' and standalone tools' specs) and `Simulator`
-(a sweep's operating points and other direct simulations), and gives it
-to the kernel (`--timeout-s`), which a solver action's command line, and
-so its key, has none of ("A solver action runs the kernel alone, ..."). The report
-actions of a layout's checks have none either (verification.md, "A report
-action has no deadline of its own, ...").
-*Rejected:* deadlines measured per block (the deadline is in every
-action's key, so changing it reruns the block's simulations, and a heavier
-load still exceeds it); one generous fixed deadline (in every action's key
-too, and the outer timeout already stops a hang); reporting a timed-out
-simulation as a timeout (a build action that fails fails its test to
-build, whatever ends it); writing a result that says so, for the test to
-report (it would cache the failure).
+**A simulation pool's actions and a spec check's report actions have no deadline
+of their own.** Planning, merging, solver and report actions run until they
+finish, and a command's outer timeout (AGENTS.md, "Bazel") stops one that hangs,
+which Bazel's progress lines list among the longest-running actions; what
+finished stays cached. Bazel bounds no build action (it drops `timeout` from
+Starlark's `execution_requirements`, and `--modify_execution_info` sets no
+value), so the deadline was the kernel's and a launcher's; on a loaded machine a
+session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
+test failed to build with the cause only in the build's output. In-process
+simulation keeps its deadline: `kernel.execute` takes one from each caller,
+`preparation.local` (sweeps' and standalone tools' specs) and `Simulator` (a
+sweep's operating points and other direct simulations), and gives it to the
+kernel (`--timeout-s`), which a solver action's command line, and so its key,
+has none of ("A solver action runs the kernel alone, ..."). The report actions
+of a layout's checks have none either (verification.md, "A report action has no
+deadline of its own, ..."). *Rejected:* deadlines measured per block (the
+deadline is in every action's key, so changing it reruns the block's
+simulations, and a heavier load still exceeds it); one generous fixed deadline
+(in every action's key too, and the outer timeout already stops a hang);
+reporting a timed-out simulation as a timeout (a build action that fails fails
+its test to build, whatever ends it); writing a result that says so, for the
+test to report (it would cache the failure).
 
-**A spec check is a build action per shard, which writes its report, and
-its test only reads the reports.** Each schematic or post-layout circuit
-has one check, `<check>_report` (ic/ledare/spec/report.bzl), whose methods
-at their conditions are dealt to `shard_count` actions (default one), each
-on one CPU, round-robin in name order; solver sessions run in actions of
-their own, so the shards concern result processing alone. Each action
-writes a SpecReport textproto, whether or not the block meets its spec,
-with what fails the same in every run: an expectation that fails, a test
-that raises at a condition (its traceback) or makes no expectation there,
-a generator that gives another circuit when it builds the block again in
-the action's process, and a layout whose fingers a gradient can't place.
-What keeps the check from running at all fails the action, and so the test
-fails to build: arguments or files that it can't read, simulations that
-aren't the spec's (so does a generator that builds another circuit in
-another process, whose simulations' identity differs, at `SpecRun`'s
-construction), a layout that fails LVS (verification.md, "A generated
-layout that fails LVS fails the build"), a block that can't be built, a
-spec without tests. So does an `OSError` or a `MemoryError` that a test
-raises, or raises another error from (`runner.TRANSIENT`): too many open
-files or a full memory says something of the machine, which a rerun may
-not repeat, and Bazel caches no failed action. The test, `<check>`, small,
-reads the shards' reports (ic/ledare/spec/reading.py) and fails on any
-failure, printing the worst of each expectation, then each failed
-measurement with its condition, value and limit, and each error; its
-`--test` selects the methods that it judges, from reports that hold all of
-them, and judges the check's own errors (`reports.CHECKS`) whichever it
-selects. A report has no timestamps, its tracebacks name files by paths
-that don't say where the action ran and no object by its address
-(`runner.portable`), and its action runs with a fixed `PYTHONHASHSEED`, so
-that a message that prints a set of names prints it in one order: it is
-the same wherever it is made, and what reads it is cached. So the check
-runs once for its test, the block's qualification table and anything else
-that reads its report (specs.md, "Qualification tables"). The cost is that
-a check has a test's timeout and retries no more: one that hangs is stopped
-by the command's outer timeout ("A simulation pool's actions and a spec
-check's report actions have no deadline of their own"), and `bazel build`
-of a test runs its check. Simulation stages belong to
-`simulation_schedule`.
-*Rejected:* the check in the test, which wrote its report to the test's
-undeclared outputs (another target can't read a test's outputs, so a table
-could be checked only by hand, from `bazel-testlogs`, which keeps the last
-report that passed after a check fails to build); a check that raises
-failing its action, whatever it raised (one broken measurement would fail
-the build of the block's reports and table, and lose its other results),
-and one that records whatever it raised (a failure of the machine's, such
-as too many open files, would be cached as the block's in the action and
-disk caches, failing its test until an input changed, as a timed-out
-simulation's result would, "... have no deadline of their own"); per-method
-targets without a measured processing need (repeat startup and catalog
-construction); removing sharding (prevents parallel reductions).
+**A spec check is a build action per shard, which writes its report, and its
+test only reads the reports.** Each schematic or post-layout circuit has one
+check, `<check>_report` (ic/ledare/spec/report.bzl), whose methods at their
+conditions are dealt to `shard_count` actions (default one), each on one CPU,
+round-robin in name order; solver sessions run in actions of their own, so the
+shards concern result processing alone. Each action writes a SpecReport
+textproto, whether or not the block meets its spec, with what fails the same in
+every run: an expectation that fails, a test that raises at a condition (its
+traceback) or makes no expectation there, a generator that gives another circuit
+when it builds the block again in the action's process, and a layout whose
+fingers a gradient can't place. What keeps the check from running at all fails
+the action, and so the test fails to build: arguments or files that it can't
+read, simulations that aren't the spec's (so does a generator that builds
+another circuit in another process, whose simulations' identity differs, at
+`SpecRun`'s construction), a layout that fails LVS (verification.md, "A
+generated layout that fails LVS fails the build"), a block that can't be built,
+a spec without tests. So does an `OSError` or a `MemoryError` that a test
+raises, or raises another error from (`runner.TRANSIENT`): too many open files
+or a full memory says something of the machine, which a rerun may not repeat,
+and Bazel caches no failed action. The test, `<check>`, small, reads the shards'
+reports (ic/ledare/spec/reading.py) and fails on any failure, printing the worst
+of each expectation, then each failed measurement with its condition, value and
+limit, and each error; its `--test` selects the methods that it judges, from
+reports that hold all of them, and judges the check's own errors
+(`reports.CHECKS`) whichever it selects. A report has no timestamps, its
+tracebacks name files by paths that don't say where the action ran and no object
+by its address (`runner.portable`), and its action runs with a fixed
+`PYTHONHASHSEED`, so that a message that prints a set of names prints it in one
+order: it is the same wherever it is made, and what reads it is cached. So the
+check runs once for its test, the block's qualification table and anything else
+that reads its report (specs.md, "Qualification tables"). The cost is that a
+check has a test's timeout and retries no more: one that hangs is stopped by the
+command's outer timeout ("A simulation pool's actions and a spec check's report
+actions have no deadline of their own"), and `bazel build` of a test runs its
+check. Simulation stages belong to `simulation_schedule`. *Rejected:* the check
+in the test, which wrote its report to the test's undeclared outputs (another
+target can't read a test's outputs, so a table could be checked only by hand,
+from `bazel-testlogs`, which keeps the last report that passed after a check
+fails to build); a check that raises failing its action, whatever it raised (one
+broken measurement would fail the build of the block's reports and table, and
+lose its other results), and one that records whatever it raised (a failure of
+the machine's, such as too many open files, would be cached as the block's in
+the action and disk caches, failing its test until an input changed, as a
+timed-out simulation's result would, "... have no deadline of their own");
+per-method targets without a measured processing need (repeat startup and
+catalog construction); removing sharding (prevents parallel reductions).
 
 **A spec check's simulations and reports are rules that read the block's
-LedareBlockInfo, and its planner is the check's own program.** A spec check
-of a block on a process, before layout or after it, is four targets, which
-`_spec_check` in ledare.bzl makes. `<check>_simulations` (`spec_simulations`
-in ic/ledare/spec/simulation.bzl) plans and simulates from the block's
-`name`: its generator, spec, label, parameter and requirement files on the
-process, and `simulations` schedule, all from the provider; and for a block
-with a layout, before layout too, from the cells that its layout action
-drew, `name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md,
-"Area, power and delay"). `<check>_report` (`spec_report` in
-ic/ledare/spec/report.bzl) checks the spec from the same providers and the
-pool, which says how many stages it has, in its shards' actions, each
-given the files by their paths (`--input-paths`). The test, a py_test of
-ic/ledare/spec/reading.py, gets the reports' paths in the runfiles,
-`$(rlocationpaths)` of `<check>_report`, as their number, the shards', is
-chosen when BUILD files load. The planner, `<check>_simulations_plan`, and
-the reports' program, `<check>_report_tool`, are the runner
-(ic/ledare/spec/runner.py) as binaries that depend on the block's code
-without its layout's (`name_schematic`; blocks.md, "A block's layout code
-is apart from its other code, ..."), its PDK's descriptor and the runner,
-which the macro makes beside the check: the pool takes the planner as its
-`runner`, and the reports the reports' program, which adds scipy's
-quantiles (ic/ledare/spec/quantiles.py), as only a spec's tests evaluate
-a Monte Carlo statistic, and planning runs none of them, so that no
-planning action loads scipy or holds it; spec.py imports the quantiles
-by name when `sigma` or `mean` is called, typed by what it asks of them,
-and doesn't depend on them; a block's own target carries them, so that
-a program that depends on the block, a sweep, a probe or a test, can run
-its spec's tests, and another program that runs them depends on them,
-and is told so if it doesn't (`quantiles_missing_test`)
-(`//ic/ledare/spec:spec_scipy_imports_test` holds that the spec library
-and the runner carry neither, and each block's
-`name_planner_imports_test` that its planners carry no quantiles, nor
-scipy where its layout's code is apart from the rest). Neither carries
-the PDK's files nor Ledare's copies of its models, each over 850 files on
-sky130A: a
-request names the copy that it simulates with by the kernel's
-placeholder, which the simulator writes in its deck
-(`_Simulator.lowered`), and which the kernel, or `session_cache` in a
-process that simulates, puts the copy in the place of. So what is
-chosen when BUILD files load stays there (each check's name, its shards
-and tags, the PDK's models), the number of stages is known only at
-analysis time, and a check made in another package depends on the block's
-targets, never its sources, as a variant's do (blocks.md, "A variant is
-made from its block's target, ..."). The symmetry test's pool,
-`symmetry_simulations`, plans its calibration alike, with a planner and a
-schedule of its own (verification.md, "The symmetry and matching tests'
-simulations and arguments are rules ...").
-*Rejected:* the planners in the provider (a cycle, testonly, and their
-PDKs in the closure of everything that depends on a block: blocks.md, "A
-block's name is a rule that forwards its code and returns
-LedareBlockInfo"); one planner per block there, as a planner needs only
-the PDK's descriptor (a cycle and testonly still, to save a binary beside
-a check that the macro makes per process anyway); the planner with the
-PDK and Ledare's copies of its models, as it was (both were in every
-planning and report action's runfiles, where planning looked the copy up
-only to replace its path by the placeholder); one program that plans and
-writes the reports, as it was (scipy, with which only the reports bound
-their statistics, was in every planning action's sandbox, and its import
-took about 0.5 s of each); the quantiles as a dependency for type checking
-alone (`pyi_deps`), and imported in `sigma` (rules_python's binaries carry
-the sources of every dependency's PyInfo, into which a library merges its
-`pyi_deps`, so that each planner carried scipy's Python files, as the
-blocks' `name_planner_imports_test` found); the reports written by the pool,
-three targets per check rather than four (the pools' rules share `_pool`
-with the symmetry test's, which has no report).
+LedareBlockInfo, and its planner is the check's own program.** A spec check of a
+block on a process, before layout or after it, is four targets, which
+`_spec_check` in ledare.bzl makes. `<check>_simulations` (`spec_simulations` in
+ic/ledare/spec/simulation.bzl) plans and simulates from the block's `name`: its
+generator, spec, label, parameter and requirement files on the process, and
+`simulations` schedule, all from the provider; and for a block with a layout,
+before layout too, from the cells that its layout action drew,
+`name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and
+delay"). `<check>_report` (`spec_report` in ic/ledare/spec/report.bzl) checks
+the spec from the same providers and the pool, which says how many stages it
+has, in its shards' actions, each given the files by their paths
+(`--input-paths`). The test, a py_test of ic/ledare/spec/reading.py, gets the
+reports' paths in the runfiles, `$(rlocationpaths)` of `<check>_report`, as
+their number, the shards', is chosen when BUILD files load. The planner,
+`<check>_simulations_plan`, and the reports' program, `<check>_report_tool`, are
+the runner (ic/ledare/spec/runner.py) as binaries that depend on the block's
+code without its layout's (`name_schematic`; blocks.md, "A block's layout code
+is apart from its other code, ..."), its PDK's descriptor and the runner, which
+the macro makes beside the check: the pool takes the planner as its `runner`,
+and the reports the reports' program, which adds scipy's quantiles
+(ic/ledare/spec/quantiles.py), as only a spec's tests evaluate a Monte Carlo
+statistic, and planning runs none of them, so that no planning action loads
+scipy or holds it; spec.py imports the quantiles by name when `sigma` or `mean`
+is called, typed by what it asks of them, and doesn't depend on them; a block's
+own target carries them, so that a program that depends on the block, a sweep, a
+probe or a test, can run its spec's tests, and another program that runs them
+depends on them, and is told so if it doesn't (`quantiles_missing_test`)
+(`//ic/ledare/spec:spec_scipy_imports_test` holds that the spec library and the
+runner carry neither, and each block's `name_planner_imports_test` that its
+planners carry no quantiles, nor scipy where its layout's code is apart from the
+rest). Neither carries the PDK's files nor Ledare's copies of its models, each
+over 850 files on sky130A: a request names the copy that it simulates with by
+the kernel's placeholder, which the simulator writes in its deck
+(`_Simulator.lowered`), and which the kernel, or `session_cache` in a process
+that simulates, puts the copy in the place of. So what is chosen when BUILD
+files load stays there (each check's name, its shards and tags, the PDK's
+models), the number of stages is known only at analysis time, and a check made
+in another package depends on the block's targets, never its sources, as a
+variant's do (blocks.md, "A variant is made from its block's target, ..."). The
+symmetry test's pool, `symmetry_simulations`, plans its calibration alike, with
+a planner and a schedule of its own (verification.md, "The symmetry and matching
+tests' simulations and arguments are rules ..."). *Rejected:* the planners in
+the provider (a cycle, testonly, and their PDKs in the closure of everything
+that depends on a block: blocks.md, "A block's name is a rule that forwards its
+code and returns LedareBlockInfo"); one planner per block there, as a planner
+needs only the PDK's descriptor (a cycle and testonly still, to save a binary
+beside a check that the macro makes per process anyway); the planner with the
+PDK and Ledare's copies of its models, as it was (both were in every planning
+and report action's runfiles, where planning looked the copy up only to replace
+its path by the placeholder); one program that plans and writes the reports, as
+it was (scipy, with which only the reports bound their statistics, was in every
+planning action's sandbox, and its import took about 0.5 s of each); the
+quantiles as a dependency for type checking alone (`pyi_deps`), and imported in
+`sigma` (rules_python's binaries carry the sources of every dependency's PyInfo,
+into which a library merges its `pyi_deps`, so that each planner carried scipy's
+Python files, as the blocks' `name_planner_imports_test` found); the reports
+written by the pool, three targets per check rather than four (the pools' rules
+share `_pool` with the symmetry test's, which has no report).
 
 ## In-process worker budgets
 
-**Every Bazel action and test uses one CPU unless it declares more.**
-Bazel counts an action or test as one CPU, so a tool that spreads over
-the machine in each of its concurrent actions oversubscribes it. Tests
-get `LEDARE_WORKERS=1` and one BLAS/OpenMP thread (`OMP_NUM_THREADS`,
-`OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`) from .bazelrc; simulation,
-planning and report actions reserve `cpu: 1` with the same environment
-(single_cpu.bzl, simulation.bzl, report.bzl, and the layout checks'
-reports in layout.bzl and ledare.bzl); ty runs with `TY_MAX_PARALLELISM=1`,
-the Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets
-`codegen_units=1`, LLD `--threads=1` in the target and exec
-configurations, and the Rust tests, the schematic parser's, the merge
-tool's and the solver kernel's, `--test-threads=1`.
-A new action, test or tool is capped alike, and a test that needs more
-declares it with `parallel_py_test` (next entry). The sweep's program,
-which runs outside Bazel's scheduler with the environment that `bazel run`
-gives it, holds BLAS and OpenMP to one thread itself: its main module,
-ic/ledare/sweep/main.py, sets their variables and only then imports the
-sweep (`threads.run`), as the libraries read them when they load, and its
-worker processes, which it forks, inherit them; without, a folded cascode
-sweep's workers took 47 to 78 threads each in numpy's and scipy's
-libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
-*Rejected:* tools' default thread counts (each would claim the whole
-machine); larger test sizes or timeouts to absorb oversubscription
-(they don't fix the accounting); the sweep's variables in its binary's
-`env` (they hold `bazel run` alone, not the binary run from `bazel-bin`);
-set in sweep.py's `main` (numpy has loaded by then, with its threads).
+**Every Bazel action and test uses one CPU unless it declares more.** Bazel
+counts an action or test as one CPU, so a tool that spreads over the machine in
+each of its concurrent actions oversubscribes it. Tests get `LEDARE_WORKERS=1`
+and one BLAS/OpenMP thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
+`MKL_NUM_THREADS`) from .bazelrc; simulation, planning and report actions
+reserve `cpu: 1` with the same environment (single_cpu.bzl, simulation.bzl,
+report.bzl, and the layout checks' reports in layout.bzl and ledare.bzl); ty
+runs with `TY_MAX_PARALLELISM=1`, the Ruff launchers set `RAYON_NUM_THREADS=1`,
+rustc gets `codegen_units=1`, LLD `--threads=1` in the target and exec
+configurations, and the Rust tests, the schematic parser's, the merge tool's and
+the solver kernel's, `--test-threads=1`. A new action, test or tool is capped
+alike, and a test that needs more declares it with `parallel_py_test` (next
+entry). The sweep's program, which runs outside Bazel's scheduler with the
+environment that `bazel run` gives it, holds BLAS and OpenMP to one thread
+itself: its main module, ic/ledare/sweep/main.py, sets their variables and only
+then imports the sweep (`threads.run`), as the libraries read them when they
+load, and its worker processes, which it forks, inherit them; without, a folded
+cascode sweep's workers took 47 to 78 threads each in numpy's and scipy's
+libraries, at a load of 62 to 68 on a shared machine (2026-10-31). *Rejected:*
+tools' default thread counts (each would claim the whole machine); larger test
+sizes or timeouts to absorb oversubscription (they don't fix the accounting);
+the sweep's variables in its binary's `env` (they hold `bazel run` alone, not
+the binary run from `bazel-bin`); set in sweep.py's `main` (numpy has loaded by
+then, with its threads).
 
 **In-process worker pools share a bounded CPU budget.**
-`parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's
-CPU reservation. Nested `map_conditions` calls reuse the caller's worker;
-a single-item outer call leaves its inner work able to use the pool.
-Each call isolates its recording context, including serial calls. CPU
-tags describe the actual bound; they do not impose an OS quota or
-compensate for scheduler heuristics. Standalone sweeps choose their own
-job and worker limits outside Bazel's scheduler. *Rejected:* unbounded
-nested pools (multiply concurrency); inflated CPU tags (misstate the work
-and couple it to one scheduler).
+`parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU
+reservation. Nested `map_conditions` calls reuse the caller's worker; a
+single-item outer call leaves its inner work able to use the pool. Each call
+isolates its recording context, including serial calls. CPU tags describe the
+actual bound; they do not impose an OS quota or compensate for scheduler
+heuristics. Standalone sweeps choose their own job and worker limits outside
+Bazel's scheduler. *Rejected:* unbounded nested pools (multiply concurrency);
+inflated CPU tags (misstate the work and couple it to one scheduler).
 
 ## Test sizes
 
-**A test's size is the least whose timeout holds four times its time at
-a low load: the longest that it, or its longest shard, took at its
-current code in runs of many tests at once, as a full `bazel test //...`
-is, that started at a 1-minute load below 12 on 32 cores; the tests that
-one loop makes, one per PDK, share the size that the slowest needs.**
-Other Bazel servers on the machine load it beyond what one server
-counts: in a full `bazel test //...` that started at a load average of
-30, about 39 over its run, beside other builds, the 110 tests of 5 s or
-more that low-load runs had timed took a median 1.24 times their time
-at a low load, at the 90th percentile 3.2 times and at most 4.8 times,
-and those of 20 s or more at most 4.3 times; ten timed out, whose
-timeouts held 1.3 to 3.3 times that time (2026-11-01, !334). Four times
-holds the slowdown of all but two of the 110 (4.3 times,
-`rows_check_test_sky130A` at 22 s, and 4.8 times, the electromigration
-`check_test` at 5.5 s), and Bazel's sizes, 1, 5, 15 and 60 minutes,
-leave most tests more room than that. A run of the test alone, or beside
-a few, doesn't stand for its time: it takes a half to two thirds of it
-(the current DAC's test 86 s beside nine others and 142 s in a full
-run). A comment beside each size gives the test's own figures. This
-doesn't take up the larger sizes that "Every Bazel action and test uses
-one CPU unless it declares more" rejects: those would absorb a server's
-oversubscription of its own accounting, which its caps fix; these absorb
-the load of other servers, which no server's accounting sees.
-*Rejected:* three times (the current DAC's size variants, at most 92 s
-at a low load, would stay medium, though they timed out at 300 s in that
-run, as would the resistor preamplifier's layout test and the mirror
-bank's picture test, at most 89 s and 99 s, which took 296 s and 292 s
-there); 3.5 times (six of the 110 slowed more, and on the full runs'
-times alone, at most 85 s, it keeps the current DAC's size variants
-medium, as 3.5 × 85 s is 298 s); five times (beside the 27 tests that
-four times moves a size up, it would move 11 more a size up and three of
-the 27 two sizes, three tests to enormous, for the two slowdowns that
-four times doesn't hold); a test's time alone or beside a few (as much
-less room as it is less than its time in a full run); the load over a
-run rather than at its start (Bazel's summary records none, and a
-start's is what one can wait for).
+**A test's size is the least whose timeout holds four times its time at a low
+load: the longest that it, or its longest shard, took at its current code in
+runs of many tests at once, as a full `bazel test //...` is, that started at a
+1-minute load below 12 on 32 cores; the tests that one loop makes, one per PDK,
+share the size that the slowest needs.** Other Bazel servers on the machine load
+it beyond what one server counts: in a full `bazel test //...` that started at a
+load average of 30, about 39 over its run, beside other builds, the 110 tests of
+5 s or more that low-load runs had timed took a median 1.24 times their time at
+a low load, at the 90th percentile 3.2 times and at most 4.8 times, and those of
+20 s or more at most 4.3 times; ten timed out, whose timeouts held 1.3 to 3.3
+times that time (2026-11-01, !334). Four times holds the slowdown of all but two
+of the 110 (4.3 times, `rows_check_test_sky130A` at 22 s, and 4.8 times, the
+electromigration `check_test` at 5.5 s), and Bazel's sizes, 1, 5, 15 and 60
+minutes, leave most tests more room than that. A run of the test alone, or
+beside a few, doesn't stand for its time: it takes a half to two thirds of it
+(the current DAC's test 86 s beside nine others and 142 s in a full run). A
+comment beside each size gives the test's own figures. This doesn't take up the
+larger sizes that "Every Bazel action and test uses one CPU unless it declares
+more" rejects: those would absorb a server's oversubscription of its own
+accounting, which its caps fix; these absorb the load of other servers, which no
+server's accounting sees. *Rejected:* three times (the current DAC's size
+variants, at most 92 s at a low load, would stay medium, though they timed out
+at 300 s in that run, as would the resistor preamplifier's layout test and the
+mirror bank's picture test, at most 89 s and 99 s, which took 296 s and 292 s
+there); 3.5 times (six of the 110 slowed more, and on the full runs' times
+alone, at most 85 s, it keeps the current DAC's size variants medium, as 3.5 ×
+85 s is 298 s); five times (beside the 27 tests that four times moves a size up,
+it would move 11 more a size up and three of the 27 two sizes, three tests to
+enormous, for the two slowdowns that four times doesn't hold); a test's time
+alone or beside a few (as much less room as it is less than its time in a full
+run); the load over a run rather than at its start (Bazel's summary records
+none, and a start's is what one can wait for).
 
 **Gradient case order is shared by planning and reduction.**
-`gradient_cases.bzl` defines the cases and writes them, in their stable
-order, as the Python constant from which `Gradients` plans a population
-and `gradient_sensitivities` reduces it (no Starlark reads them since
-BUILD files stopped batching gradient cases). Declared gradient
-populations and their reducers use the complete set; scheduling cannot
-change a population, seed or statistical reduction.
-*Rejected:* a case count or order of planning's or reduction's own (can
-drift from the other).
+`gradient_cases.bzl` defines the cases and writes them, in their stable order,
+as the Python constant from which `Gradients` plans a population and
+`gradient_sensitivities` reduces it (no Starlark reads them since BUILD files
+stopped batching gradient cases). Declared gradient populations and their
+reducers use the complete set; scheduling cannot change a population, seed or
+statistical reduction. *Rejected:* a case count or order of planning's or
+reduction's own (can drift from the other).
 
 ## Deferred
 
-* **Simulating a parent with some blocks' extracted netlists** in place
-  of their schematics, which `Block.instance` and `ExternalSpice` modules
-  allow.
+- **Simulating a parent with some blocks' extracted netlists** in place of their
+  schematics, which `Block.instance` and `ExternalSpice` modules allow.
