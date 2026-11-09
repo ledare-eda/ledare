@@ -39,8 +39,9 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Entry:
     """A listed shortfall's reason and optional pin. For a PDK figure,
-    `at_most` bounds its ratio; for redundant cuts it is their exact
-    count. Rules and guidelines arrive through separate BUILD attributes."""
+    `at_most` bounds its ratio; for redundant cuts and Us of diffusion it
+    is their exact count. Rules and guidelines arrive through separate
+    BUILD attributes."""
 
     why: str
     at_most: float | None = None

@@ -97,6 +97,43 @@ class GuardRingStatement:
 
 
 @dataclass(frozen=True)
+class TapRowRecord:
+    """A tap row of the rows as a cell records it (cell.proto's `TapRow`):
+    its tap as placed, the rows of contacts across it and its rail's
+    height."""
+
+    tap: Rect
+    contact_rows: int
+    rail_height: int
+
+
+@dataclass(frozen=True)
+class RowGroupRecord:
+    """A group of a transistor row's plan as a cell records it (cell.proto's
+    `RowGroup`)."""
+
+    device: str
+    fingers: int
+    flipped: bool
+    matched: bool
+
+
+@dataclass(frozen=True)
+class TransistorRowRecord:
+    """A transistor row of the rows as a cell records it (cell.proto's
+    `TransistorRow`): its diffusion as placed and its plan."""
+
+    active: Rect
+    groups: tuple[RowGroupRecord, ...]
+    symmetric: bool
+    images: tuple[RowGroupRecord, ...]
+    up: bool
+    dummies: int
+    butted: bool
+    marks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class RelaxationStatement:
     """A block's scoped reason for keeping a G13 minimum."""
 
@@ -272,6 +309,9 @@ class Cell:
         # The guard rings that the block states around its rows (see
         # cell.proto).
         self.guard_rings: list[GuardRingStatement] = []
+        # The rows' tap rows and transistor rows (see cell.proto).
+        self.tap_rows: list[TapRowRecord] = []
+        self.transistor_rows: list[TransistorRowRecord] = []
         self.end_pad_outcomes: list[EndPadOutcome] = []
         self.named_cuts: list[NamedCut] = []
         # For external cells: their GDS and the name of the cell in it.
@@ -460,6 +500,23 @@ class Cell:
                 contact_rows=ring.contact_rows,
                 around=ring.around,
             )
+        for record in self.tap_rows:
+            geometry.tap_rows.add(
+                tap=record.tap.proto(),
+                contact_rows=record.contact_rows,
+                rail_height_nm=record.rail_height,
+            )
+        for placed in self.transistor_rows:
+            geometry.transistor_rows.add(
+                active=placed.active.proto(),
+                groups=[_group_proto(g) for g in placed.groups],
+                symmetric=placed.symmetric,
+                images=[_group_proto(g) for g in placed.images],
+                up=placed.up,
+                dummies=placed.dummies,
+                butted=placed.butted,
+                marks=placed.marks,
+            )
         for outcome in self.g13_outcomes:
             geometry.g13_outcomes.add(
                 line=cell_pb2.Shape(
@@ -623,6 +680,19 @@ class Nets:
         return outer.get(net, prefix + net) if net else ""
 
 
+def _group_proto(group: RowGroupRecord) -> cell_pb2.RowGroup:
+    return cell_pb2.RowGroup(
+        device=group.device,
+        fingers=group.fingers,
+        flipped=group.flipped,
+        matched=group.matched,
+    )
+
+
+def _group_record(group: cell_pb2.RowGroup) -> RowGroupRecord:
+    return RowGroupRecord(group.device, group.fingers, group.flipped, group.matched)
+
+
 def from_library(library: cell_pb2.Library) -> Cell:
     """The top cell of `library`, with the cells it places, as Python
     objects."""
@@ -715,6 +785,23 @@ def from_library(library: cell_pb2.Library) -> Cell:
                     r.around,
                 )
                 for r in proto.geometry.guard_rings
+            ]
+            cell.tap_rows = [
+                TapRowRecord(Rect.of(r.tap), r.contact_rows, r.rail_height_nm)
+                for r in proto.geometry.tap_rows
+            ]
+            cell.transistor_rows = [
+                TransistorRowRecord(
+                    Rect.of(r.active),
+                    tuple(_group_record(g) for g in r.groups),
+                    r.symmetric,
+                    tuple(_group_record(g) for g in r.images),
+                    r.up,
+                    r.dummies,
+                    r.butted,
+                    tuple(r.marks),
+                )
+                for r in proto.geometry.transistor_rows
             ]
             cell.g13_outcomes = [
                 G13Outcome(

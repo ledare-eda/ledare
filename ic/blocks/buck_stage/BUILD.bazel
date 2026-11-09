@@ -46,9 +46,14 @@ _EXCURSIONS = {
 }
 
 # The room that the guard rings' check finds beside MN's rings on
-# gf180mcuD (GF180MCU's 14.3.4 item 5, a guideline without a figure), and
-# why the rings don't fill it (README.md, "Guard rings").
-_RING_ROOM_WHY = "the room is the channels that the routing takes within the ring, lx's 8 um track between MN's row and the ring's top tap and ng's below the row, and the n-well annulus's space beyond it; four rows of contacts on the top tap, where two left the room, left it too, with the cell's size unchanged, so more rows would fill a channel, not a lack of contacts"
+# gf180mcuD (GF180MCU's 14.3.4 items 4 and 5, guidelines without a
+# figure), for another row of contacts and beside the rings' metal, and why
+# the rings don't fill it (README.md, "Guard rings").
+_RING_CHANNELS = "the room is the channels that the routing takes within the ring, lx's 8 um track between MN's row and the ring's top tap and ng's below the row, and the n-well annulus's space beyond it"
+
+_RING_ROOM_WHY = _RING_CHANNELS + "; four rows of contacts on the top tap, where two left the room, left it too, with the cell's size unchanged, so more rows would fill a channel, not a lack of contacts"
+
+_RING_WIDTH_WHY = _RING_CHANNELS + ", beside the rings' rails and columns at their least height, which wider rails (`rail_width`) would take from the routing"
 
 _RING_ROOM = {
     item: {"why": _RING_ROOM_WHY}
@@ -59,6 +64,10 @@ _RING_ROOM = {
         "guard: top room",
         "second: top room",
     )
+} | {
+    "%s: %s width" % (ring, side): {"why": _RING_WIDTH_WHY}
+    for ring in ("guard", "second")
+    for side in ("top", "bottom", "left", "right")
 }
 
 ledare_block(

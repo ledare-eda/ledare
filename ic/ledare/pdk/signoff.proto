@@ -139,6 +139,17 @@ message Signoff {
   // placement of devices over or under Precision resistors (xhrpoly_X_X)
   // should be avoided").
   RoutingOverResistors routing_over_resistors = 32;
+  // A U of a block's diffusion and taps: a run narrower than its
+  // neighbours on both sides of one piece, whose outline steps in and out
+  // again (GF180MCU's SH.6: "No U-shaped COMP, especially when X <1.0um
+  // and/or Y<0.5um").
+  UShapedDiffusion u_shaped_diffusion = 33;
+  // A source off its body, which no tap can butt, further from the nearest
+  // tap of its region than the rows stack a tap row beside its row
+  // (GF180MCU's 14.3.4 item 3: "If because of required body bias reason
+  // they cannot be butted then keep minimum distance between source active
+  // region and the substrate-tap active regions").
+  SourceTapDistance source_tap_distance = 34;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -661,11 +672,60 @@ message GuardRings {
 // The source's rules of guard rings, which state no figure, by their names
 // in the source, which a finding cites.
 message GuardRingRules {
-  // That a ring holds as many contacts as fit and its metal is closed:
-  // "14.3.4 item 4".
+  // That a ring holds as many contacts as fit, its metal is closed and as
+  // wide as the cell leaves room for: "14.3.4 item 4".
   string contacts = 1;
   // That a ring is widened where the cell leaves room: "14.3.4 item 5".
   string room = 2;
+}
+
+// Which Us of diffusion a block draws, which Ledare's check reads from the
+// drawn cell (ic/ledare/layout/signoff/u_shaped_diffusion.py). Only that
+// check and the tests read it, in the PDK's sign-off file.
+message UShapedDiffusion {
+  oneof answer {
+    UShapedDiffusionRule limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's SH.6 is a guideline.
+  bool guideline = 4;
+  // Where the rule comes from ("GF180MCU design manual, 5.1 (SH.6)");
+  // required with it.
+  string source = 5;
+}
+
+// The source's rule of U-shaped diffusion, which states no figure that
+// bounds a U, by its name in the source, which a finding cites.
+message UShapedDiffusionRule {
+  // That no diffusion is U-shaped: "SH.6".
+  string rule = 1;
+}
+
+// How near a source off its body stands to a tap of its region, which
+// Ledare's check reads from the drawn cell and the circuit
+// (ic/ledare/layout/signoff/source_taps.py). Only that check and the tests
+// read it, in the PDK's sign-off file.
+message SourceTapDistance {
+  oneof answer {
+    SourceTapRule limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's 14.3.4 item 3 is a guideline, which its
+  // deck doesn't code.
+  bool guideline = 4;
+  // Where the rule comes from ("GF180MCU design manual, 14.3.4 item 3");
+  // required with it.
+  string source = 5;
+}
+
+// The source's rule of a source's distance to its tap, which states no
+// figure, by its name in the source, which a finding cites.
+message SourceTapRule {
+  // That a source that can't be butted keeps the least distance to its
+  // taps: "14.3.4 item 3".
+  string rule = 1;
 }
 
 // The most devices whose gates a speed-critical net drives.

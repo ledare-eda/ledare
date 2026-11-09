@@ -1350,15 +1350,16 @@ def ledare_block(
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
       circuit that `name_<pdk>_layout` drew, the tap distance, the well
-      bias, the tap contacts, the butted taps, the guard rings, the contact
+      bias, the tap contacts, the butted taps, the source's distance to
+      its taps, the guard rings, the U-shaped diffusion, the contact
       coverage, the redundant cuts, the matched cuts, the MOS capacitors'
       gate area, the speed-critical fanout and the routing over resistors
       (see ic/ledare/layout/signoff), but for the items that
       `known_violations` and `guideline_declines` list for `tap_distance`,
-      `well_bias`, `tap_contacts`, `butted_taps`, `guard_rings`,
-      `contact_coverage`, `redundant_cuts`, `matched_cuts`,
-      `mos_capacitor_area`, `speed_critical_fanout` and
-      `routing_over_resistors`. It reads
+      `well_bias`, `tap_contacts`, `butted_taps`, `source_tap_distance`,
+      `guard_rings`, `u_shaped_diffusion`, `contact_coverage`,
+      `redundant_cuts`, `matched_cuts`, `mos_capacitor_area`,
+      `speed_critical_fanout` and `routing_over_resistors`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ic/ledare/layout/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
@@ -1618,17 +1619,24 @@ def ledare_block(
         that drives the gates of more devices than the figure, with the
         worst ratio to it; `butted_taps`'s a device of the block's own
         cell, "M3", at a row's outer end, its source on its body, which no
-        tap butts there; `guard_rings`'s a guard ring that the block
-        states and what of it falls short, its metal, "pair_ring: metal",
-        or a side's contacts or room, "pair_ring: left contacts"; and
-        `routing_over_resistors`' a resistor, "R1", over or under whose
-        body another net's conductor lies. The
+        tap butts there; `source_tap_distance`'s a device of the block's
+        own cell, "M3", whose source, off its body, stands further from
+        the nearest tap of its region than the rows stack a tap row beside
+        its row; `guard_rings`'s a guard ring that the block states and
+        what of it falls short, its metal, "pair_ring: metal", or a side's
+        contacts, metal's width or room, "pair_ring: left contacts";
+        `u_shaped_diffusion`'s the devices on the floor of a U of the
+        block's own diffusion, "M7/MD7", with the exact count of its Us;
+        and `routing_over_resistors`' a
+        resistor, "R1", over or under whose body another net's conductor
+        lies. The
         `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
         `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
         `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
         `tap_contacts`, `contact_coverage`, `redundant_cuts`,
         `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout`,
-        `butted_taps`, `guard_rings` and `routing_over_resistors`,
+        `butted_taps`, `source_tap_distance`, `guard_rings`,
+        `u_shaped_diffusion` and `routing_over_resistors`,
         and `name_<pdk>_postlayout`
         `postlayout`. A listed shortfall of
         `drc`, of a hazard that a deck answers, of `tap_distance` or of
@@ -1644,7 +1652,8 @@ def ledare_block(
         doesn't have, on a process that lists no check or a check no item, on an
         item that isn't in its check's form, on an entry without why, on
         `at_most` where the check holds no figure, except the exact count
-        of `redundant_cuts`' stated single cuts, or its absence where it does,
+        of `redundant_cuts`' stated single cuts and of `u_shaped_diffusion`'s
+        Us, or its absence where it does,
         on a check of a layout in a block without one or of the spec's reports
         in one without a spec, and on a check that `unchecked` names too. Each
         entry reaches its test as a line of the test's arguments, which names
@@ -3202,7 +3211,9 @@ _SIGNOFF_CHECKS = [
     "mos_capacitor_area",
     "speed_critical_fanout",
     "butted_taps",
+    "source_tap_distance",
     "guard_rings",
+    "u_shaped_diffusion",
     "routing_over_resistors",
 ]
 

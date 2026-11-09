@@ -7,8 +7,9 @@
 It runs the checks of the hazards of the PDK's catalogue that read the drawn
 cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
-butted taps (butted_taps.py), the guard rings (guard_rings.py), the
-contact coverage (contact_coverage.py),
+butted taps (butted_taps.py), the source's distance to its taps
+(source_taps.py), the guard rings (guard_rings.py), the U-shaped diffusion
+(u_shaped_diffusion.py), the contact coverage (contact_coverage.py),
 the redundant cuts (redundant_cuts.py), the matched cuts
 (matched_cuts.py) and the routing over resistors (resistor_routing.py),
 of the cell, and
@@ -53,10 +54,12 @@ from ic.ledare.layout.signoff import (
     report,
     report_pb2,
     resistor_routing,
+    source_taps,
     speed_critical_fanout,
     tap_contacts,
     tap_distance,
     taps,
+    u_shaped_diffusion,
     well_bias,
 )
 from ic.ledare.layout.tech import Tech
@@ -273,11 +276,38 @@ def measure(
         )
         held[butted_taps.HAZARD] = butted_taps.held(cell, package, fingers)
         _checked(found, butted_taps.HAZARD, signoff.butted_taps)
+    if finger_error is not None and _runs(signoff.source_tap_distance):
+        found.errors.add(hazard=source_taps.HAZARD, reason=str(finger_error))
+    elif finger_error is None:
+        try:
+            measured = (
+                source_taps.sources(cell, package, tech, fingers)
+                if _runs(signoff.source_tap_distance)
+                else []
+            )
+        except source_taps.RebuildError as error:
+            found.errors.add(hazard=source_taps.HAZARD, reason=str(error))
+        else:
+            found.findings.extend(
+                source_taps.findings(signoff.source_tap_distance, measured)
+            )
+            held[source_taps.HAZARD] = source_taps.held(measured)
+            _checked(found, source_taps.HAZARD, signoff.source_tap_distance)
     found.findings.extend(
         guard_rings.findings(cell, package, Tech(pdk), signoff.guard_rings)
     )
     held[guard_rings.HAZARD] = guard_rings.held(cell)
     _checked(found, guard_rings.HAZARD, signoff.guard_rings)
+    if finger_error is not None and _runs(signoff.u_shaped_diffusion):
+        found.errors.add(hazard=u_shaped_diffusion.HAZARD, reason=str(finger_error))
+    elif finger_error is None:
+        found.findings.extend(
+            u_shaped_diffusion.findings(
+                cell, signoff.u_shaped_diffusion, fingers=fingers
+            )
+        )
+        held[u_shaped_diffusion.HAZARD] = u_shaped_diffusion.held(cell)
+        _checked(found, u_shaped_diffusion.HAZARD, signoff.u_shaped_diffusion)
     found.findings.extend(
         contact_coverage.findings(
             cell,
@@ -577,7 +607,9 @@ _Answer = (
     | signoff_pb2.MosCapacitorArea
     | signoff_pb2.SpeedCriticalFanout
     | signoff_pb2.ButtedTaps
+    | signoff_pb2.SourceTapDistance
     | signoff_pb2.GuardRings
+    | signoff_pb2.UShapedDiffusion
     | signoff_pb2.RoutingOverResistors
 )
 

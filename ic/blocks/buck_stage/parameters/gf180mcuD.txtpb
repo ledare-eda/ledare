@@ -15,10 +15,8 @@ high_side {
 
 # MN, 304 um in 76 fingers 4 um wide, at the least length: it turns on
 # and off across its own body diode's drop, conducting at most at 0.68 V,
-# 0.38 of the hot carrier check's figure. Its fingers are 4 um wide, so
-# that its row is wide enough for its rings, which span MP's wider rows,
-# to stand within 15 um of its marked diffusion (IO.1), and an even number
-# of them puts a source at each end, which butts a tap (LU.8).
+# 0.38 of the hot carrier check's figure. An even number of fingers puts
+# a source at each end, which butts a tap (LU.8).
 low_side {
   w { um: 304 }
   l { um: 0.28 }

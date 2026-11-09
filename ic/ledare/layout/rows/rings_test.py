@@ -4,12 +4,15 @@ to its bottom tap, on one net, the rows between them the ring's net's, in
 no other ring, or one ring of the other region's taps alone, which it
 surrounds (`Taps.around`); and where it places its columns
 (`rings.Columns`), beside the rows that it surrounds, or beside that
-ring's, its tap rows spanning to their outer edges."""
+ring's, its tap rows stopping at them, flush in diffusion and in metal,
+however far a row outside it reaches, so that its outline has no step."""
 
 from __future__ import annotations
 
+import itertools
 import unittest
 
+from ic.ledare.layout import mos
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import (
@@ -22,6 +25,7 @@ from ic.ledare.layout.rows.declarations import (
     tap,
 )
 from ic.ledare.layout.rows.native import NativeRows, place
+from ic.ledare.layout.signoff import u_shaped_diffusion
 from ic.ledare.schematic.schematic import Netlist
 
 
@@ -231,6 +235,127 @@ class ColumnsTest(unittest.TestCase):
                 before = {r.declaration.name: r for r in unringed.rows}
                 self.assertEqual(by_name["p"].active, before["p"].active)
                 self.assertEqual(placed.rings[0].rows, ("n",))
+
+
+def _beside_a_wider_row(
+    name: str,
+    second: bool,
+    contact_rows: int = 1,
+    width: int | None = None,
+    wide_rail: bool = False,
+) -> NativeRows:
+    """A ring of the well's taps around MP, a PMOS of one finger 1 um wide,
+    in a ring of the substrate's taps where `second`, below MW, an NMOS of
+    24 fingers 1 um wide between its own tap rows, which reaches further
+    than the rings; the rings' taps `width` wide, as many rows of
+    contacts as fit, or else of `contact_rows` rows, and their rails 0.4 um
+    taller than the least where `wide_rail`."""
+    tech = testing.tech(name)
+
+    def taps(net: str, names: tuple[str, str], outer: bool) -> tuple[Taps, Taps]:
+        least = width or 0
+        if outer and tech.rules.HasField("second_ring"):
+            least = max(least, tech.rules.second_ring.width_nm)
+        rows = contact_rows
+        if least:
+            rows = max(rows, mos.contact_rows_within(tech, least))
+        kind = "ptap" if outer else "ntap"
+        rail = mos.tap_row(tech, kind, net, 0, 4000, 0, rows, False, least).rail
+        assert rail is not None
+        step = 2 * tech.grid
+        stated = -(-(rail.height + 400) // step) * step if wide_rail else None
+        first, second = (
+            tap(net, name=n, width=width, rail_width=stated)
+            if width
+            else tap(net, name=n, contact_rows=contact_rows, rail_width=stated)
+            for n in names
+        )
+        return first, second
+
+    core = tech.pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "MW",
+        core.nmos(w=24000, l=core.min_length_nm, fingers=24),
+        d="w",
+        g="g",
+        s="vss",
+        b="vss",
+    )
+    netlist.add(
+        "MP", core.pmos(w=1000, l=core.min_length_nm), d="y", g="a", s="vdd", b="vdd"
+    )
+    top, bottom = taps("vdd", ("top", "bottom"), False)
+    guard = ring(top, row("MP", name="p", sd="up"), bottom, name="guard")
+    otop, obot = taps("vss", ("otop", "obot"), True)
+    rings = ring(otop, *guard, obot, name="second") if second else guard
+    rows = (
+        tap("vss", name="upper"),
+        row("MW", name="wide", sd="up"),
+        tap("vss", name="lower"),
+        *rings,
+    )
+    return place(tech, rows, testing.devices(netlist))
+
+
+class OutlineTest(unittest.TestCase):
+    def test_a_ring_s_outline_has_no_step(self) -> None:
+        """A ring beside a row that reaches further than it, alone and in a
+        second ring, on both PDKs, its taps of one, two and four rows of
+        contacts (an array's on gf180mcuD, CO.2b), or 1.5 and 3 um wide, as
+        many rows as fit, their rails of the least height and taller (the
+        descriptors' choices of a tap's declaration): each ring's
+        tap rows stop at its columns, so that its tap, and its metal, cover
+        every edge of their bound, no step in its outline, where the
+        U-shaped diffusion's check finds no U."""
+        declared = ((1, None), (2, None), (4, None), (1, 1500), (1, 3000))
+        for name, second, (rows, width), wide_rail in itertools.product(
+            testing.PDKS, (False, True), declared, (False, True)
+        ):
+            with self.subTest(
+                name, second=second, rows=rows, width=width, wide_rail=wide_rail
+            ):
+                placed = _beside_a_wider_row(name, second, rows, width, wide_rail)
+                by_name = {r.declaration.name: r for r in placed.rows}
+                wide = by_name["wide"]
+                self.assertEqual(len(placed.rings), 2 if second else 1)
+                for ringed in placed.rings:
+                    # The ring's own tap: within its tap rows and its
+                    # columns, not the row outside's taps on its net.
+                    within = Rect.bounding(
+                        [by_name[n].active for n in ringed.taps] + list(ringed.columns)
+                    )
+                    taps = [
+                        s
+                        for s in placed.shapes
+                        if s.layer == "tap"
+                        and s.net == ringed.net
+                        and within.contains(s.rect)
+                    ]
+                    if ringed.name == "guard":
+                        left, right = ringed.columns
+                        self.assertLess(wide.active.x0, left.x0)
+                        self.assertGreater(wide.active.x1, right.x1)
+                    for layer in ("tap", "m1"):
+                        own = [
+                            s.rect
+                            for s in placed.shapes
+                            if s.layer == layer
+                            and s.net == ringed.net
+                            and any(s.rect.touches(t.rect) for t in taps)
+                        ]
+                        bound = Rect.bounding(own)
+                        for edge in (
+                            Rect(bound.x0, bound.y0, bound.x0 + 1, bound.y1),
+                            Rect(bound.x1 - 1, bound.y0, bound.x1, bound.y1),
+                            Rect(bound.x0, bound.y0, bound.x1, bound.y0 + 1),
+                            Rect(bound.x0, bound.y1 - 1, bound.x1, bound.y1),
+                        ):
+                            self.assertTrue(
+                                _covered(edge, own),
+                                f"{ringed.name}'s {layer} steps in at {edge}",
+                            )
+                    self.assertEqual(u_shaped_diffusion.us(taps), [])
 
 
 def _covered(target: Rect, rects: list[Rect]) -> bool:

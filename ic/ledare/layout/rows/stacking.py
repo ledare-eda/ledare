@@ -86,22 +86,9 @@ def native_offsets(
         a, b = built[i - 1], built[i]
         gap = gaps[i - 1]
         if isinstance(a, mos.Row) and isinstance(b, mos.Row):
-            # Rules between the two rows' shapes: the space between shapes
-            # of one layer, and the rules between layers.
-            gap = max(
-                gap,
-                _rules_gap(tech, a.shapes, a.top, b.shapes, b.bottom, space_between),
-            )
-            # Between diffusion of different implants or wells.
-            gap = max(
-                gap,
-                _active_gap(tech, a, b)
-                - (b.active.y0 - b.bottom)
-                - (a.top - a.active.y1),
-            )
+            gap = max(gap, least_gap(tech, a, b))
         else:
-            gap = max(gap, _passive_gap(tech, a, b))
-        gap = max(gap, _tap_array_gap(tech, a, b))
+            gap = max(gap, _passive_gap(tech, a, b), _tap_array_gap(tech, a, b))
         offset = offsets[-1] + _top(a) + gap - _bottom(b)
         # A new well, apart from the last one below. (Wells on the same net
         # may be nearer on some PDKs; the layer's space is for any two.)
@@ -114,6 +101,21 @@ def native_offsets(
             offset = max(offset, bottom - b.active.y0)
         offsets.append(tech.snap_up(offset))
     return offsets
+
+
+def least_gap(tech: Tech, a: mos.Row, b: mos.Row) -> int:
+    """The least gap from row `a`'s `top` to the `bottom` of row `b` above
+    it, rows of transistors or taps, with no gap asked for: the rules
+    between their shapes, the space between shapes of one layer and the
+    rules between layers; between diffusion of different implants or wells;
+    and a tap's array of contacts (`_tap_array_gap`). The sign-off check of
+    a source's distance to its taps reads it of the rows that it rebuilds
+    as the rows build them (ic/ledare/layout/signoff/source_taps.py)."""
+    return max(
+        _rules_gap(tech, a.shapes, a.top, b.shapes, b.bottom, space_between),
+        _active_gap(tech, a, b) - (b.active.y0 - b.bottom) - (a.top - a.active.y1),
+        _tap_array_gap(tech, a, b),
+    )
 
 
 def _top(row: Stacked) -> int:

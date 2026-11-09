@@ -165,11 +165,15 @@ narrower than both its neighbours, a `~` on each side, as a dummy
 switch between two switches on its node (`M1 ~ MD1 ~ M2`), draws a U of
 diffusion, which GF180MCU's SH.6 guideline advises against: the rows
 draw it where the marks state it, and gf180mcuD's rules index answers
-SH.6 and SH.7 so. The package's guideline deck reads the U as SH.6, and
-as SH.7 where a gate stands on each arm and on its floor; a block's DRC
-test fails on those findings unless the block declines them, as any
-guideline's (verification.md, "Each process has separate Rules and
-Guidelines parts ..."). A block avoids the U by its sizes: a switch of
+SH.6 and SH.7 so. The package's guideline deck reads the U as SH.6 where
+its walls are as deep as its mouth is wide, and as SH.7 where a gate
+stands on each arm and on its floor; a block's DRC test fails on those
+findings unless the block declines them, as any guideline's
+(verification.md, "Each process has separate Rules and Guidelines parts
+..."); and the U-shaped diffusion's check reports every U, the shallow
+ones too, which a block's sign-off test fails on unless the block
+declines it (verification.md, "Every U of a block's own diffusion and
+taps ..."). A block avoids the U by its sizes: a switch of
 two fingers has a dummy switch half as wide of one finger as wide as
 the switch's (`dummy_switch_size`), with no step between them.
 *Rejected:* a flag on the row (`stepped=True`: it steps every pair of
@@ -481,8 +485,24 @@ gives with the columns as placed, for a check or a later step to read
   and the column's tap, each reaching past its own diffusion, as stacking
   meets two rows' (`stacking._boundary`), with the column's p+ the PDK's
   clearance from the rows' gate contacts where it has one (SKY130's
-  licon.9). The ring's net's tap rows from its top to its bottom span to
-  the columns' outer edges.
+  licon.9). The ring's net's tap rows from its top to its bottom stop at
+  the columns, flush, so that the ring's outline has no step in its
+  diffusion or its metal, however far the block's other rows reach:
+  their diffusion at the columns' taps' outer edges, their rails on to
+  the columns' conductors' (`native._closing`), and a column's
+  conductors out to its outermost shape where they stop short of it, as
+  a wide tap's rail is narrower than its tap (`Columns.drawn`). Within
+  the ring the columns shield what the tap rows don't reach; a row
+  outside it that reaches further keeps the DRC deck's latch-up
+  distances to its taps, as any row does. *Rejected:* the tap rows
+  spanning every row's extent, as tap rows outside a ring do ("Taps are
+  rows."), which ran them 4.145 um past the buck stage's ring on
+  gf180mcuD, two U's of COMP that SH.6 advises against; their diffusion
+  on to the columns' outermost shape, past their taps where a column's
+  m1 overhangs its tap (10 nm on gf180mcuD, 75 nm on sky130A), a notch
+  in every ring's sides; a wide ring's rails ending at its columns'
+  narrower m1, where every tap row's rail runs its tap's length
+  (`mos.tap_row`), for a column or a wire to join it anywhere.
 - **What placement draws.** Once the rows are stacked, each column runs
   from the bottom tap's diffusion to the top tap's, its conductors on into
   the tap rows' at the corners, its contacts as many as fit in each span

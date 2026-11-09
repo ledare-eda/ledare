@@ -63,6 +63,7 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/signoff",
         "//ic/ledare/schematic",
     ],
 )

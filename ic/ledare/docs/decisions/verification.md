@@ -6,9 +6,9 @@ guideline), poly (with its guideline) and high-voltage wells' checks, the
 hot carrier and diode bias checks, floating conductors, the report of the
 checks of what sign-off checks, the sign-off table, the tap distance, the
 well bias, the device sizes, the tap contacts, the contact coverage, the
-redundant cuts, the matched cuts, the butted taps, the guard rings, the
-MOS capacitors' gate area, the speed-critical fanout and the routing over
-resistors.
+redundant cuts, the matched cuts, the butted taps, the source's distance
+to its taps, the guard rings, the U-shaped diffusion, the MOS capacitors'
+gate area, the speed-critical fanout and the routing over resistors.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -6304,6 +6304,173 @@ results of a spec say nothing of latch-up, which no simulation models);
 sky130A held to GF180MCU's rule as an estimate (no figure to estimate, and
 SkyWater's practice is unknown).
 
+## The source's distance to its taps
+
+**A source off its body stands no further from the nearest tap of its
+region than the rows stack a tap row beside its row: the check reads the
+block's own fingers whose source and drain are off their body, and holds
+each finger's source to the least gap that the rows' stacking gives its
+row's devices and that tap as the rows build them, reading no metal of
+the cell, a guideline of gf180mcuD's (14.3.4 item 3) that a block
+declines with its reason, unchecked on sky130A.**
+GF180MCU's 14.3.4 item 3 asks to "Use butted source and substrate
+contacts as much as possible. If because of required body bias reason
+they cannot be butted then keep minimum distance between source active
+region and the substrate-tap active regions", a guideline without a
+figure, which its deck doesn't code (drm_16). Its first half is LU.8's,
+which the butted taps hold ("A device at a row's outer end ...", above).
+ic/ledare/layout/signoff/source_taps.py, in the sign-off checks' action,
+reads the second as:
+- a source that can't be butted: of a MOSFET of the block's own cell whose
+  source and drain are two nets, neither its body's, as a tap butted to
+  either would join it to the body; a source or a drain on the body is
+  the butted taps';
+- its active region: each finger's source's region of diffusion, across
+  the channel's width, from its gate to the next gate of its row in its
+  run, or to the run's end;
+- the substrate-tap active regions: the taps of its region, as the tap
+  distance reads a region (`tap` under p+ outside every n-well for a
+  finger outside them, under n+ in the n-wells that touch for one in
+  them), flat, a placed block's taps too, the nearest by the distance
+  between the rectangles;
+- the minimum distance: what the rows' stacking puts between the row's
+  diffusion and a tap row beside it with no gap asked for
+  (`stacking.least_gap`, the function that `native_offsets` stacks rows
+  by), of the rows as the rows draw them (`_Rows`), at the poly and
+  diffusion figures that the block states keep the PDK's least, which the
+  cell records (`least_rows`, `scoped`): the finger's row, the one of the
+  rows' transistor rows that the cell records as they finally stand
+  (cell.proto's `TransistorRow`) whose diffusion holds its channel, each
+  recorded row's fingers its own, as the rows draw it from its plan
+  (`building.build_mos`), its groups, flips, marks, dummies and butted
+  taps, turned as it stands, its heads on the nets that keep single cuts
+  one cut; and the tap, as the rows draw it where it stands in its cell:
+  a tap row that the cell records of the rows' tap rows (`TapRow`), of
+  its length (`mos.tap_row`), of its rows of contacts and its rail's
+  height, as a block may state a rail taller or a matched group's net ask
+  one; a guard ring's column, as the rows draw a ring's columns between
+  its net's tap rows that the cell records (`rings.Columns.drawn`); or a
+  butted tap, as its transistor row draws it from the plan that the cell
+  records; a placed block's tap drawn again in the block's own cell, held
+  to its drawing there, and placed in the top's by the block's
+  placement. A butted tap of the source's own row stands where the rows
+  butt it, against the row's diffusion, its least none; one of another
+  row, a placed block's or across a passive row, stands as the rows stack
+  its row, and on from that row's diffusion edge as far as the row draws
+  it. Turned so that the tap stands above the row: across it where the
+  tap stands beside the source's region, beyond its end along it where it
+  stands beside its end, across it where it stands at a corner. Each row
+  and tap so drawn again is held to what the cell drew there: the row's
+  diffusion, with every rectangle of diffusion that the cell draws joined
+  to it, along an edge alone too, so that no diffusion drawn against the
+  row escapes, its contacts within their bound, and the tap's diffusion,
+  exactly; and every other shape of either, on every layer that the
+  stacking reads, its poly, heads' pads, straps, rails and the tap's
+  contacts among them, within what the cell drew on its layer, as a shape
+  larger than the cell's could only raise the limit, and a smaller one
+  errs towards a finding, the safe side. Routing adds metal to the rows'
+  and takes none away, so the rows' metal lies within the cell's, as it
+  does on every block. The containment is of the cell's drawing on a
+  layer as a whole, whoever drew it, and so can't tell a rebuilt shape's
+  metal from routing's: a rail recorded taller than the rows drew it
+  would pass where routing on its net covers the extra, which only a
+  corrupted record or a recording bug could make, as the rows record what
+  they draw and no builder records otherwise. Where a row or a tap isn't
+  so held, the check reports that it can't measure the cell, naming the
+  row or the tap (`RebuildError`), never a limit of another geometry's;
+  so too a held finger whose channel no recorded row holds, and a nearest
+  tap that the rows didn't draw, a block's own `Layout.add` of a tap,
+  which the check can't draw again: an error that no decline lifts, so a
+  block whose held source stands nearest such a tap can't pass this
+  guideline. On from the row's diffusion edge to the source as far as the
+  source stands within the row as drawn again, so that a narrower
+  finger's limit is as much further as its source is. The distance alone
+  is measured of the cell, diffusion to diffusion, which routing doesn't
+  draw. Every block's held sources on both PDKs stand at their least or
+  beyond it, those that the rows stack beside a tap row at exactly it,
+  and every row and tap that the check draws again is held to the cell's.
+A source further than that falls short: a stated gap between the row and
+its taps, a routing channel, another row or a passive row between them, or
+its nearest tap beyond its row's end, whatever routing joins the row to
+the tap or widens the metal of either. The finding is the device's, by its
+worst finger, with the distance as its value, that source's least as its
+limit and their ratio, declined in `guideline_declines` with the block's
+reason. So the check holds what the rows can draw and the block chose, as
+the tap distance shares the rows' module of taps (signoff/taps.py):
+source_taps_test's NMOS and PMOS, their sources off their bodies, beside
+their tap rows at the stacking's gap, turned up and down, a row of fingers
+of two widths, a mirrored row of two gate nets, `MA MB | MB MA`, whose
+devices' rows alone stand the tap 0.455 um nearer on gf180mcuD, and two
+frames' rows turned opposite ways whose diffusion shares a band, a butted
+row, `MS / MH`, whose butted tap is MH's source's nearest, and a placed
+block's tap row or butted tap that is, pass on both PDKs, each source at
+exactly the least that the rows stack it; and fall short with 2 um asked
+for between each row and its taps, with a wire on the tap's net from a
+gate's head to the tap, as narrow as the head or as wide as the tap is
+long, an unmatched device's gates' head 20 nm further from its tap than
+the rows stack it with a wire on its gate's net leaving the head towards
+the tap, a tap of four rows of contacts taller than its row is long 20 nm
+further, a frame's row 20 nm further than its own row stacks beside the
+other frame's, and, through the sign-off action, a finger 2 um wide 5 nm
+further than the rows stack it with poly to diffusion at the PDK's least
+as its block states, and the placed block's tap row or butted tap 20 nm
+further; and a row whose contact the cell lost, whose recorded plan is
+turned over, or whose head's pad or strap the cell drew 10 nm short, a tap
+row whose rail the cell records 2 um taller than it drew it, a drain whose
+diffusion the block draws on 300 nm towards the tap, joined along an edge,
+a butted tap drawn 20 nm off its row, and rows without their records, are
+the check's error, naming the row or the tap.
+sky130A answers it unchecked: SkyWater's latch-up rules beyond the tap
+distance are under NDA.
+*Rejected:* each device's row alone where the cell records the row's plan
+(a mirrored row's heads, or neighbours' on other gate nets, reach further:
+the folded cascode's cascodes were held to 1.03 um where the rows stack
+1.385 um); the rows' figures, the descriptor's, whatever the block states
+(a block that keeps poly to diffusion at the PDK's least stacks a heads'
+side 10 nm nearer on gf180mcuD, which a source 5 nm further then hid in);
+a tap's way along by its longer side (a tap row of four rows of contacts
+over one finger is taller than long, and drawn the other way its array of
+contacts asked 0.235 um more); the rows by the bands that their fingers'
+channels share, before the rows that the cell records (two frames' rows
+that share a band were held to each other's plans, and neither to its own,
+the miller OTA's pair to 1.315 um where its row stacks 0.635 um); a row
+that the cell records no plan of held to its devices' rows (an estimate,
+short of the row's own where its heads reach further, and past it where
+separate rows share a band, so another row's limit); a source's place
+within its row by the diffusion that the cell draws joined to it (a drain
+that a block's `Layout.add` drew on towards the tap gave the source as
+much more allowance); the row's diffusion held exactly within its bound
+alone (diffusion drawn against the row, joined along an edge, escaped it);
+a butted tap as a tap that the rows didn't draw (a butted row's source
+nearest its own butted tap was an error that no decline lifts, though the
+rows drew it); a row or a tap drawn again unchecked, or checked on its
+diffusion and contacts alone (an unchecked reconstruction can silently
+supply another geometry's limit: a rail recorded taller than drawn, or a
+pad larger, raised it past a gap unseen); the PDK's least space between
+diffusion and a tap of the other implant (every row's gate poly, heads and
+straps stand between a source and a tap row beside it, so every source
+would fall short); the least over both sides of the row (a tap on its
+heads' side would fall short where only turning the row, a choice of its
+routing, puts one nearer); the furthest point of the source, as the tap
+distance measures (LU.3's and LU.4's bound, which `tap_distance` holds;
+item 3 asks for the least distance between two active regions); every
+source, on its body or off it (LU.8's butted taps hold the former); a
+figure of Ledare's for the distance (the guideline states none, and Ledare
+chooses no figure that a PDK doesn't publish); the rows' own record of the
+gap that they stacked (a tap row beyond another row, or a row that
+`Layout.add` or a child's taps stand beside, would go unheld); the drawn
+shapes of the row and the tap, each conductor over their contacts whole
+(routing that runs on from a strap or a pad, or joins the row to its tap,
+would grow the least by as far as it runs and pass any gap, and did: the
+current DAC's bit-b switches read 1.905 um where they read 0.975 um), or
+with the routing clipped out by windows of what the rows draw (each window
+left a shape in: a feed as wide as the tap is long entered its rail whole,
+3.645 um where the rows stack 1.255 um on gf180mcuD, and a wire leaving an
+unmatched head filled the matched pad's enclosure that the window allowed
+every device, 1.255 um for 1.14 um); the row's diffusion edge as every
+finger's (a narrower finger's source stands further from it by the widths'
+difference, which no tap row beside the row could close).
+
 ## The guard rings
 
 **A guard ring's tap and its metal are each closed around the rows that
@@ -6342,11 +6509,12 @@ point, which is no ring of diffusion); holding every device to a ring
 (DFM.9 asks for none, and a ring costs area that no spec rewards, as the
 blocks' measurements in proposals/pdk_rules.md, G6, show).
 
-**A stated guard ring holds as many contacts as fit in each of its sides
-and its metal closed, not its metal's width, and leaves no room beside it
-in the finished cell for another row of contacts: the guard rings' check
-reads the rings that the cell records, a guideline of gf180mcuD's (14.3.4
-items 4 and 5), unchecked on sky130A, and holds no row without a ring.**
+**A stated guard ring holds as many contacts as fit in each of its sides,
+its metal closed and as wide as the finished cell leaves room for, and
+leaves no room beside it in the finished cell for another row of
+contacts: the guard rings' check reads the rings that the cell records, a
+guideline of gf180mcuD's (14.3.4 items 4 and 5), unchecked on sky130A,
+and holds no row without a ring.**
 GF180MCU's 14.3.4 item 4, "Maximize the number of contacts and metal width
 in all guard rings", and item 5, "Widen the widths of guard rings if found
 emptier space after the complete block layout", are guidelines without a
@@ -6366,13 +6534,28 @@ redundant cuts' check reads the single cuts that a block states:
   which its own may form one array as the deck reads one
   (`primitives.ring_space`); and the ring's `m1` on its net is closed
   around its rows, which `finish` holds too ("A guard ring's tap and its
-  metal are each closed ...", above). It doesn't hold the metal's width,
-  item 4's other half: a ring's metal is its tap rows' rails and its
-  columns', whose heights the routing sets and a block states
-  (`rail_width`), so that a ring drawn as the rows draw it could widen its
-  metal into the room beside its rails wherever that is, and a check of
-  that room would find every ring; the index answers the width as not
-  checked (14.3.4 item 4's row, "Has in part");
+  metal are each closed ...", above); and each side's metal, item 4's
+  other half, as wide as the finished cell leaves room for: no strip of
+  m1's least width beside it, outwards or inwards, as long as each stretch
+  of it, stands within the cell's extent and keeps m1's space from every
+  other net's m1, a side's metal being its stretches (`metal`): the ring's
+  net's m1, clipped to its tap's span, so that a feed of the ring's net
+  that runs on past the ring is no rail of it, sliced at its edges along
+  the side into the most stretches over each of which one band across, the
+  widest that overlaps the tap, covers it, each held with a strip as long
+  as it, a rail of sections at different heights or wider along part of it
+  so held stretch by stretch, every stretch, a widening, a jog and a feed
+  across the rail among them, a feed's band the feed's, held as any other,
+  which errs towards a finding; but where the ring's own other sides cross
+  the side, its columns over a tap row's span and its net's tap rows'
+  rails, as the cell records them, over a column's (`footprints`), whose
+  metal runs on across it; and a side with no m1 over its tap along part
+  of its span is a finding of its width that says so, never skipped. A
+  side's metal is its tap row's rail or its column's, whose heights the
+  routing sets and a block states (`rail_width`), so a ring drawn as the
+  rows draw it falls short wherever the stacking leaves the rails room, as
+  item 5's room is found only where the cell leaves it; the block widens
+  the rails or declines the side;
 - item 5: no side has room beside it, outwards or inwards, for another row
   of contacts: a strip a contact and its space wide along it, within the
   cell's extent, whose tap would keep the PDK's spaces from the cell's
@@ -6382,29 +6565,52 @@ redundant cuts' check reads the single cuts that a block states:
   a cell's edge doesn't bound, falls short; the block widens it
   (`contact_rows`) or declines it.
 An item is the ring and what falls short, "pair_ring: left contacts",
-"pair_ring: metal", "pair_ring: top room", declined in
-`guideline_declines` with the block's reason. A side's contacts' finding
-has its contacts as its value and those that fit as its least
-(`at_least`); the metal's and a room's, whose rules state no figure,
-value, limit and ratio 0, their context saying what. That a block rings
-its rows is its choice, so the check holds only the rings that it states:
-DFM.9 ranks a ring best of a device's taps and avoids only a single tap,
-which the rows' tap rows, spanning the rows, never draw, and a row without
-a ring is no finding, G6's reading of it, which the user kept
-(2026-11-06).
+"pair_ring: metal", "pair_ring: top width", "pair_ring: top room",
+declined in `guideline_declines` with the block's reason. A side's
+contacts' finding has its contacts as its value and those that fit as its
+least (`at_least`); the metal's, a width's and a room's, whose rules
+state no figure, value, limit and ratio 0, their context saying what.
+That a block rings its rows is its choice, so the check holds only the
+rings that it states: DFM.9 ranks a ring best of a device's taps and
+avoids only a single tap, which the rows' tap rows, spanning the rows,
+never draw, and a row without a ring is no finding, G6's reading of it,
+which the user kept (2026-11-06).
 sky130A answers it unchecked: SkyWater's rules name guard rings only for
 its BJTs, which the descriptor doesn't have, and its latch-up rules are
 under NDA. guard_rings_test's rings, as the rows draw them on both PDKs,
-fall short of nothing, and fall short with a column's contact taken out,
-a piece of its metal taken out, and a gap within a ring 2 um wide.
+fall short of their metal's width alone, and of nothing where another
+net's metal takes that room, even with a feed of the ring's net over a
+rail past the ring, other nets' metal beside its ends; and fall short
+with a column's contact taken out, a piece of its metal taken out, a gap
+within a ring 2 um wide, a closed rail of two sections at different
+heights joined by a jog, with room beside them, a closed rail of a low
+section, a high one and between them one along half the tap across both
+heights, the room beside it alone, a rail of m1's least width either side
+of a square widening three times as wide, the room beside the widening
+alone, and a rail off its tap along half its span, closed above it.
 *Rejected:* holding every device to a ring (every block would decline it,
 as G3's butted taps, for a ring that no spec rewards); widening a ring
-where the check finds room, by the lowering (a ring's rows of contacts
-are the block's statement, which a search explores, and the room is known
-only once the routing is drawn); the metal at the tap's width (the
-rails' heights are the routing's, as a block states them, and a wider
-rail moves the picture's landings); reading the rings from the rows in
-the sign-off action (it reads the cell and the circuit alone).
+where the check finds room, by the lowering (a ring's rows of contacts are
+the block's statement, which a search explores, and the room is known only
+once the routing is drawn); the metal at the tap's width (the rails'
+heights are the routing's, as a block states them, and a wider rail moves
+the picture's landings); the metal's width unchecked, as a check of the
+room beside the rails would find every ring (item 5's check of the room
+beside a side finds only the sides that have it, and so does the width's);
+room of any width beside the metal (a strip narrower than m1's least width
+is no metal that a rail could add, and it would find every ring whose
+neighbours stand a grid step past their space); the longest m1 over a
+side's tap as its rail (a feed of the ring's net longer than the ring took
+its place, and other nets beside the feed's ends hid the rail's room);
+skipping a side that no one band spans (a closed rail jogged between two
+heights went unheld, whatever room it left); the band that spans the whole
+side alone, where one does (a stretch of the rail wider than it went
+unheld beside its wider edge); skipping a stretch whose band holds its
+neighbours' as a jog, whatever its length, or where it runs no further
+along than across (a closed rail's long section across both heights, and a
+square widening, went unheld, and the room beside each with it); reading
+the rings from the rows in the sign-off action (it reads the cell and the
+circuit alone).
 
 **A stated junction's second ring and the tap distance near it are held
 on the finished cell where the PDK gives their figures: `Layout.finish`
@@ -6480,6 +6686,54 @@ and LU.4, above); a sign-off check of its own (its findings could be
 listed and accepted, where the rules ask the rings and a block meets them
 by its statements); the width from the rows' statement (a ring drawn over
 or broken by hand would pass).
+
+## The U-shaped diffusion
+
+**Every U of a block's own diffusion and taps is a finding of GF180MCU's
+SH.6, the shallow ones too, which the package's guideline deck leaves
+out: the check reads the outline of the block's own COMP, and a block
+declines each U by the devices on its floor, with its reason; sky130A
+answers it unchecked.** SH.6 asks for "No U-shaped COMP, especially when
+X <1.0um and/or Y<0.5um", a guideline. The DRC package's guideline deck
+reports a U whose two walls are at least as deep as its mouth is wide, so
+as not to read a short jog of an outline as a U, which leaves out a U
+whose widths differ by less than its mouth: about 0.48 um at the rows'
+narrowest mouth, a 0.28 um gate and poly's space to diffusion either
+side, which "Y<0.5um" names as especially bad. The rows draw a U wherever
+a group of fingers narrower than both its neighbours has a "~" on each
+side (rows.md, "A mark between two neighbours in a row's string states
+their diffusion: ..."), shallow where the widths differ little, as the
+StrongARM's dummy switches on gf180mcuD do; rectangles of `Layout.add`
+may draw one too. ic/ledare/layout/signoff/u_shaped_diffusion.py, in the
+sign-off checks' action, merges the block's own `diff` and `tap` into
+pieces, as a deck merges COMP, and finds each edge of a piece's outline
+between two concave corners, the U's floor, its walls of any depth; a
+hole's outline is no U's, as a ring is SH.7's, which the deck checks,
+and the outline of a piece around a hole is held as any other's. An item
+is the devices whose gates stand on the floor, joined by "/" in order of
+their names, "MD1", "M7/MD7", or, where none does, the nets of the
+diffusion there; the rule states no figure, so a finding has limit and
+ratio 0, its value how many Us its item names, which a decline pins as
+their exact count (`at_most`), as the redundant cuts' decline pins its
+single cuts', so that a U more under a declined item fails it, and its
+context the Us' mouths and walls. It holds the block's own shapes, as a
+placed block's are its own layout's. A deep U is the deck's finding too,
+which a block declines by its output's count; the check names its devices,
+which the count doesn't. u_shaped_diffusion_test's dummy switch between
+two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both PDKs, turned
+up and down, a step between two widths, a ring and an L draw none, a ring
+with a notch in its outline one, and a second U under a declined item
+fails the decline. sky130A answers it unchecked: no rule or guideline of
+SkyWater's names it.
+*Rejected:* the shallow Us alone (a deep U would be declined by the
+deck's count alone, without the devices on it); a depth or a mouth of
+Ledare's below which a U passes (SH.6's X and Y say where a U is worst,
+and bound none); reading the Us from the rows' marks (a U of `Layout.add`
+would go unheld, and the sign-off action reads the cell and the circuit
+alone); refusing the marks that draw a U (a dummy switch between two
+switches on its node needs them, rows.md); skipping a piece with a hole
+(the Us of a ring's outline would go unheld); an item's finding without
+its count (a decline of one U would accept any more under its item).
 
 ## The MOS capacitors' gate area
 

@@ -5,13 +5,13 @@ rows between them.
 Native placement (`native.place`) asks `Columns.of` where a ring's columns
 stand across, before it stacks the rows: as near to the rows that the
 ring surrounds as the rules between their shapes, implants and gate
-contacts and the columns' let them, the ring's tap rows spanning to the
-columns' outer edges. Once the rows are stacked, `Columns.drawn` draws
-them from the ring's bottom tap to its top, their contacts in each span
-between the ring's net's tap rows, as many as fit, and their conductors
-running on into the tap rows' at the corners. A column is a tap row
-turned upright (`mos.tap_column`), of the ring's tap rows' contact rows
-and rail width.
+contacts and the columns' let them, the ring's tap rows stopping at the
+columns, flush (`native._ringed`). Once the rows are stacked,
+`Columns.drawn` draws them from the ring's bottom tap to its top, their
+contacts in each span between the ring's net's tap rows, as many as fit,
+and their conductors running on into the tap rows' at the corners and
+out to the columns' outer edges. A column is a tap row turned upright
+(`mos.tap_column`), of the ring's tap rows' contact rows and rail width.
 """
 
 from __future__ import annotations
@@ -63,17 +63,7 @@ class Columns:
         transistors `inner`, or, around a ring, that ring's rows and its tap
         rows, which span its columns, as near to them as the rules let them
         stand."""
-        template = mos.tap_column(
-            tech,
-            kind,
-            net,
-            0,
-            _whole(tech),
-            [(0, 4 * _least(tech))],
-            rail_width,
-            contact_rows,
-            tap_width,
-        )
+        template = _template(tech, kind, net, contact_rows, rail_width, tap_width)
         (tap,) = [s.rect for s in template if s.layer == "tap"]
         low = min(s.rect.x0 for s in template)
         high = max(s.rect.x1 for s in template)
@@ -104,6 +94,38 @@ class Columns:
             tap_width=tap_width,
         )
 
+    @staticmethod
+    def standing(
+        tech: Tech,
+        left: int,
+        right: int,
+        kind: str,
+        net: str,
+        contact_rows: int,
+        rail_width: int,
+        tap_width: int = 0,
+    ) -> Columns:
+        """The columns of a ring of `kind` on `net` whose left column's tap
+        stands from `left` and the right one's from `right`, of
+        `contact_rows`, `rail_width` and `tap_width` as `of` takes them, as
+        a cell's record of a ring gives them; the rows that it surrounds
+        taken to reach the columns' taps, which `drawn` doesn't read."""
+        template = _template(tech, kind, net, contact_rows, rail_width, tap_width)
+        (tap,) = [s.rect for s in template if s.layer == "tap"]
+        return Columns(
+            left=left,
+            right=right,
+            width=tap.width,
+            outer_left=left + min(s.rect.x0 for s in template),
+            outer_right=right + max(s.rect.x1 for s in template),
+            inner=(left + tap.width, right),
+            kind=kind,
+            net=net,
+            contact_rows=contact_rows,
+            rail_width=rail_width,
+            tap_width=tap_width,
+        )
+
     def meeting(self, tech: Tech) -> tuple[int, int]:
         """Where the columns' implant meets the other, the rows', on the
         left and on the right: halfway between the rows' edges and the
@@ -121,8 +143,9 @@ class Columns:
         contact's space above the lower row's contacts to a contact's space
         below the upper row's, the array's both ways and there where the
         column's rows are as many as an array counts (`contact_span`), as
-        the guard rings' check counts them; and of the strap cuts above
-        them, those that keep their layer's space from the tap rows' own."""
+        the guard rings' check counts them; of the strap cuts above them,
+        those that keep their layer's space from the tap rows' own; and
+        their conductors out to the columns' outer edges (`_outward`)."""
         bottom, top = taps[0], taps[-1]
         ends = tech.enclosure("tap", "contact").ends
         spans = []
@@ -143,7 +166,7 @@ class Columns:
                 )
         theirs = [s for row in taps for s in row.shapes if tech.is_cut(s.layer)]
         return [
-            shape
+            self._outward(tech, shape, x0 == self.left)
             for x0 in (self.left, self.right)
             for shape in mos.tap_column(
                 tech,
@@ -165,6 +188,25 @@ class Columns:
             )
         ]
 
+    def _outward(self, tech: Tech, shape: Shape, left: bool) -> Shape:
+        """A column's `shape`, the `left` one's or the right one's, a
+        conductor run on to the column's outer edge where it stops short of
+        it, as a wide tap's rail is narrower than its tap, so that it meets
+        the ring's tap rows' rails, which run on to it (`native._closing`),
+        flush, and the ring's metal has no step at its corners."""
+        if shape.layer not in tech.conductors or tech.is_cut(shape.layer):
+            return shape
+        r = shape.rect
+        if left:
+            return Shape(
+                shape.layer,
+                Rect(min(r.x0, self.outer_left), r.y0, r.x1, r.y1),
+                shape.net,
+            )
+        return Shape(
+            shape.layer, Rect(r.x0, r.y0, max(r.x1, self.outer_right), r.y1), shape.net
+        )
+
 
 def contact_span(
     tech: Tech, lower: Sequence[Rect], upper: Sequence[Rect], contact_rows: int
@@ -180,6 +222,29 @@ def contact_span(
     return (
         max(r.y1 for r in lower) + space,
         min(r.y0 for r in upper) - space,
+    )
+
+
+def _template(
+    tech: Tech,
+    kind: str,
+    net: str,
+    contact_rows: int,
+    rail_width: int,
+    tap_width: int,
+) -> list[Shape]:
+    """A column of a ring of `kind` on `net` from x = 0, of one span, whose
+    shapes across give where its columns' shapes stand."""
+    return mos.tap_column(
+        tech,
+        kind,
+        net,
+        0,
+        _whole(tech),
+        [(0, 4 * _least(tech))],
+        rail_width,
+        contact_rows,
+        tap_width,
     )
 
 

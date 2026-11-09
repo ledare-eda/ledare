@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:butted_taps.bzl", "unbutted")
+load("//ic/blocks:source_taps.bzl", "far_sources")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -154,6 +155,22 @@ _UNBUTTED = {
     "M3": {"why": "its sources' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The switches whose sources, off their body, stand further from their
+# tap rows than the rows would stack one, which the source's distance to
+# its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
+# between (ic/blocks/source_taps.bzl).
+_SWITCH_TRACKS = "its switches' row turns its gates down to its own tap row below it, and the gate tracks of %s, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row above stands beyond the outputs' tracks and the bit's"
+
+_FAR_SOURCES = {
+    "MAn": _SWITCH_TRACKS % "a, an and vdd, MD's gate",
+    "MAp": _SWITCH_TRACKS % "a, an and vdd, MD's gate",
+    "MBn": _SWITCH_TRACKS % "b and bn",
+    "MBp": _SWITCH_TRACKS % "b and bn",
+    "MCn": _SWITCH_TRACKS % "c and cn",
+    "MCp": _SWITCH_TRACKS % "c and cn",
+    "MD": _SWITCH_TRACKS % "a, an and vdd, its own gate",
+}
+
 # The sources' wiring to the nets that fall short of the same wiring on
 # each PDK, by their place in the array (README.md, "Layout findings").
 _GATES = "ibias reaches the sources' gates from its column on the axis (I), which lands on every row's gates there and on M0's drains, so a gate's wiring to the pin grows with its distance from the axis along its row's gate bar: %s; no current crosses the gates"
@@ -171,11 +188,14 @@ ledare_block(
         "current_dac_spec.py",
     ],
     generator = "current_dac:current_dac",
-    guideline_declines = unbutted(
-        {
-            "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
-        },
-        _UNBUTTED,
+    guideline_declines = far_sources(
+        unbutted(
+            {
+                "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
+            },
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
     ),
     known_violations = {
         pdk: {

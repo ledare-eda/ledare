@@ -111,6 +111,52 @@ message Geometry {
   // picture declares as a whole (mirror_y without `within` or `frame`):
   // its fill is too (ic/ledare/layout/fill.py).
   bool top_to_bottom = 16;
+  // The rows' tap rows, each as the rows finally stand: the source's
+  // distance to its taps' check rebuilds a tap of the rows as they draw it,
+  // its rail as tall as it records, rather than read the metal over it,
+  // which routing may widen (ic/ledare/layout/signoff/source_taps.py).
+  repeated TapRow tap_rows = 17;
+  // The rows' transistor rows, each as planned and as it finally stands,
+  // which that check draws again as the rows draw it
+  // (`building.build_mos`), rather than read the metal over it.
+  repeated TransistorRow transistor_rows = 18;
+}
+
+// A transistor row of the rows as a cell records it: its diffusion as
+// placed, and its plan (`planning.MosRow`): its groups, left to right, of
+// its left half where it is symmetric, with its right half's before
+// mirroring, its sources and drains up or down, its dummy fingers at each
+// outer end, whether taps butt its outer ends, and the marks between its
+// groups.
+message TransistorRow {
+  Rect active = 1;
+  repeated RowGroup groups = 2;
+  bool symmetric = 3;
+  repeated RowGroup images = 4;
+  bool up = 5;
+  int32 dummies = 6;
+  bool butted = 7;
+  repeated string marks = 8;
+}
+
+// A group of a transistor row's plan (`mos.Group`): fingers of a device,
+// by its name, side by side, the drain at the left end where flipped,
+// its cuts enclosed as a matched device's where matched.
+message RowGroup {
+  string device = 1;
+  int32 fingers = 2;
+  bool flipped = 3;
+  bool matched = 4;
+}
+
+// A tap row of the rows as a cell records it: its tap as placed, the rows
+// of contacts across it and its rail's height, the least that holds its
+// contacts and a via's pad, or taller, as the block states
+// (`tap(..., rail_width=...)`) or a matched group's net asks.
+message TapRow {
+  Rect tap = 1;
+  int32 contact_rows = 2;
+  int64 rail_height_nm = 3;
 }
 
 message OpenLayers {

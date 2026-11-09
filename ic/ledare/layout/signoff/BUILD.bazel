@@ -71,9 +71,11 @@ py_library(
         "redundant_cuts.py",
         "report.py",
         "resistor_routing.py",
+        "source_taps.py",
         "speed_critical_fanout.py",
         "tap_contacts.py",
         "tap_distance.py",
+        "u_shaped_diffusion.py",
         "well_bias.py",
     ],
     deps = [
@@ -87,6 +89,7 @@ py_library(
         "//ic/ledare/layout:cut_room",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout:passive_units",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:model_bins",
         "//ic/ledare/pdk:model_bins_py_pb2",
@@ -1005,9 +1008,6 @@ py_test(
     ],
 )
 
-# The butted taps' check of rows drawn butted and not on both PDKs, each
-# source on its body at a diffusion's end against a tap butted there, and
-# its run by each PDK's answer in the sign-off checks' report.
 # The guard rings' check of cells with rings that the rows draw, and its
 # run by each PDK's answer in the sign-off checks' report.
 py_test(
@@ -1030,6 +1030,59 @@ py_test(
     ],
 )
 
+# The source's distance to its taps' check of rows that the rows stack
+# beside their taps and apart from them, on both PDKs, and its run by each
+# PDK's answer in the sign-off checks' report.
+py_test(
+    name = "source_taps_test",
+    size = "small",
+    srcs = ["source_taps_test.py"],
+    deps = [
+        ":estimated",
+        ":main",
+        ":signoff",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The U-shaped diffusion's check of a dummy switch narrower than the
+# switches on both sides of it, of a step between two widths and of
+# rectangles drawn by hand, and its run by each PDK's answer in the
+# sign-off checks' report.
+py_test(
+    name = "u_shaped_diffusion_test",
+    size = "small",
+    srcs = ["u_shaped_diffusion_test.py"],
+    deps = [
+        ":estimated",
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare:listing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:answers_reading",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The butted taps' check of rows drawn butted and not on both PDKs, each
+# source on its body at a diffusion's end against a tap butted there, and
+# its run by each PDK's answer in the sign-off checks' report.
 py_test(
     name = "butted_taps_test",
     size = "small",

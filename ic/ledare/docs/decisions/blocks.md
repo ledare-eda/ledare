@@ -1390,8 +1390,9 @@ as wide, are one finger as wide as theirs, and no group of the PMOS row is
 narrower than both its neighbours, a U of diffusion that GF180MCU's SH.6
 advises against (the user's choice, 2026-11-04); M7's first finger and
 MD7, one width, still make a run narrower than M9 and M5 either side, a
-shallow notch 0.2 µm deep on M9's side, which the deck's SH.6 leaves to
-visual review: `MD9 ~ M9 ~ M7 ~ MD7 ~ M5 ~ M7 | ...`, MD7 between M7's
+shallow U 0.2 µm deep on M9's side, which the deck's SH.6 leaves out and
+the U-shaped diffusion's check finds, and which the block declines:
+`MD9 ~ M9 ~ M7 ~ MD7 ~ M5 ~ M7 | ...`, MD7 between M7's
 first finger and the PMOS latch, M7's second finger beside the latch's
 source and at the axis, where each output's drain faces the other's.
 Two-finger switches can't stand as one-finger ones do, the switch beside
@@ -1418,7 +1419,11 @@ region of its own, and on sky130A the same memory), and M5's drain at the
 axis (a 2 µm region of each output where the others put 0.5 µm); the
 internal dummies at 3/2 on gf180mcuD, one finger (the winning output at
 0.0905 rather than 0.0886 V, and needed only while the internal nodes'
-columns stood beside the row); `MD9 ~ M9 / M7 ~ MD7 ~ M5 ~ M7`, which ends
+columns stood beside the row); M9 and M10 at 0.5 µm on gf180mcuD, one
+width with the run, which leaves no U (after layout the threshold scan is
+nonmonotonic, a negative decision at a larger input than a positive one,
+in both layouts, and every test after layout fails with it); `MD9 ~ M9 /
+M7 ~ MD7 ~ M5 ~ M7`, which ends
 the narrower run at a gap (with the internal dummies at twice M9's width,
 the row reaches past where the internal node's column steps in); lighter
 internal dummies on sky130A, 3/2 of their switches (no faster, and the

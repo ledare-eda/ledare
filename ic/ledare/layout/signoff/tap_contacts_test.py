@@ -257,7 +257,14 @@ class ReportTest(unittest.TestCase):
         found = main.measure(cell.library(GF180.name), package, GF180)
         self.assertEqual(
             [e.hazard for e in found.errors],
-            ["tap_distance", "tap_contacts", "butted_taps", "matched_cuts"],
+            [
+                "tap_distance",
+                "tap_contacts",
+                "butted_taps",
+                "source_tap_distance",
+                "u_shaped_diffusion",
+                "matched_cuts",
+            ],
         )
         # The contact coverage, which reads no fingers, ran, against Ledare's
         # estimate, and the MOS capacitors', whose check reads the circuit,
@@ -267,7 +274,13 @@ class ReportTest(unittest.TestCase):
             ["contact_coverage", "mos_capacitor_area"],
         )
         self.assertEqual(len({e.reason for e in found.errors}), 1)
-        for hazard in ("tap_distance", "tap_contacts", "matched_cuts"):
+        for hazard in (
+            "tap_distance",
+            "tap_contacts",
+            "source_tap_distance",
+            "u_shaped_diffusion",
+            "matched_cuts",
+        ):
             self.assertNotIn(hazard, found.checked)
 
 

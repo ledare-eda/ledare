@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:butted_taps.bzl", "unbutted")
+load("//ic/blocks:source_taps.bzl", "far_sources")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
@@ -223,6 +224,19 @@ _UNBUTTED = {
     "M5": {"why": "its bias row stands beside the pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The input pair, whose sources, off its body, stand further from their
+# tap row than the rows would stack one, which the source's distance to
+# its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
+# between (ic/blocks/source_taps.bzl): the OTA stacks its load, its pair
+# and its tail between one tap row of vdd and one of vss, as its picture
+# draws them, ota_fast at its sizes too.
+_TAIL_BETWEEN = "the tail's row, M5 and M6, and the inputs' tracks, which the picture draws between it and the pair, stand between the pair's row and the vss tap row below; the OTA's rows, its load's, its pair's and its tail's, stand between one tap row of vdd above and one of vss below, and a vss tap row between the pair and the tail would make the cell a row taller"
+
+_FAR_SOURCES = {
+    "M1": _TAIL_BETWEEN,
+    "M2": _TAIL_BETWEEN,
+}
+
 ledare_block(
     name = "ota",
     srcs = [
@@ -231,9 +245,12 @@ ledare_block(
         "ota_spec.py",
     ],
     generator = "ota:ota",
-    guideline_declines = unbutted(
-        _SINGLE_CUT_DECLINES["ota"],
-        _UNBUTTED,
+    guideline_declines = far_sources(
+        unbutted(
+            _SINGLE_CUT_DECLINES["ota"],
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
     ),
     # See README.md, "Matching".
     known_violations = {
@@ -268,16 +285,19 @@ _ORIGINAL_GUIDELINES_OTA_FAST = {"gf180mcuD": _OTA_FAST_GF180_GUIDELINES}
 ledare_variant(
     name = "ota_fast",
     block = ":ota",
-    guideline_declines = unbutted(
-        {
-            pdk: _ORIGINAL_GUIDELINES_OTA_FAST.get(pdk, {}) | _SINGLE_CUT_DECLINES["ota_fast"].get(pdk, {})
-            for pdk in [
-                "gf180mcuD",
-                "sky130A",
-            ]
-            if pdk in _ORIGINAL_GUIDELINES_OTA_FAST or pdk in _SINGLE_CUT_DECLINES["ota_fast"]
-        },
-        _UNBUTTED,
+    guideline_declines = far_sources(
+        unbutted(
+            {
+                pdk: _ORIGINAL_GUIDELINES_OTA_FAST.get(pdk, {}) | _SINGLE_CUT_DECLINES["ota_fast"].get(pdk, {})
+                for pdk in [
+                    "gf180mcuD",
+                    "sky130A",
+                ]
+                if pdk in _ORIGINAL_GUIDELINES_OTA_FAST or pdk in _SINGLE_CUT_DECLINES["ota_fast"]
+            },
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
     ),
     # See README.md, "Matching".
     known_violations = {
@@ -316,6 +336,17 @@ _UNBUTTED_LOW_OFFSET = {
     "M5": {"why": "its bias row stands beside the lower pair's, pair2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The input quad, whose sources, off its body, stand further from their
+# tap row than the rows would stack one, which the source's
+# distance to its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and
+# what stands between (ic/blocks/source_taps.bzl).
+_QUAD_TRACKS = "the tracks of the quad's upper row's drains, x and out, and of its sources, tail, which the picture draws between that row, pair1, and the vss_pair tap row below it, stand in the gap, and between vss_pair and the quad's lower row, pair2, the inputs' gate feeds, which the lowering widens the gaps for; the tap row above pair1, vss2, stands beyond the inputs' four crossing tracks, and below pair2 stands the tail's row"
+
+_FAR_SOURCES_LOW_OFFSET = {
+    "M1": _QUAD_TRACKS,
+    "M2": _QUAD_TRACKS,
+}
+
 # Why the low-offset OTA's load falls short of the same wiring on its
 # gates on gf180mcuD: x has no pin, so its node is its other terminals,
 # among them the diode's own drains. On sky130A they are within it, 9.84 %
@@ -329,9 +360,12 @@ ledare_block(
     name = "ota_low_offset",
     srcs = ["ota_low_offset_spec.py"],
     generator = "ota:ota",
-    guideline_declines = unbutted(
-        _SINGLE_CUT_DECLINES["ota_low_offset"],
-        _UNBUTTED_LOW_OFFSET,
+    guideline_declines = far_sources(
+        unbutted(
+            _SINGLE_CUT_DECLINES["ota_low_offset"],
+            _UNBUTTED_LOW_OFFSET,
+        ),
+        _FAR_SOURCES_LOW_OFFSET,
     ),
     # See README.md, "Matching".
     known_violations = {
