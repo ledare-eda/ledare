@@ -12,7 +12,7 @@ own fill, ..." and "A block states where the foundry's fill is kept out,
 ..." in layout_library.md, "A block's fill is extracted as floating
 metal, ..." in verification.md, and "Ledare patches a PDK's fill
 generator and Magic's reading of its marks, ..." in pdks_and_tools.md.
-It is [pdk_rules.md](../pdk_rules.md)'s G30.
+It is [pdk_rules.md](pdk_rules.md)'s G30.
 
 ## As built
 
@@ -262,7 +262,7 @@ but DRC: without the statement its units' NDMYs, nearer each other than
 and on sky130A it buys nothing that the specs measure; the cdac keeps it
 on both, as a statement is the layout's, the same on each PDK. This
 answers 7.7's note 2, section 13's exclusion of fill and DE.1's coupling
-([pdk_rules.md](../pdk_rules.md)).
+([pdk_rules.md](pdk_rules.md)).
 
 ## Rejected
 

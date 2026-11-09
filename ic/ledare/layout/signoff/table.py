@@ -2939,7 +2939,7 @@ def spec_held_lines(
     block has no spec or leaves out its tests that would, as the block
     could state one, its result saying what it could state, not Not OK, as
     the user decided ("unchecked should not result in a 'Not OK' rating";
-    proposals/pdk_rules.md, G28). It rates what the spec states, and
+    proposals/done/pdk_rules.md, G28). It rates what the spec states, and
     checks nothing of the layout."""
     checked = []
     for when, reports in ((_BEFORE, before), (_AFTER, after)):

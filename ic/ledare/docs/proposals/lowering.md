@@ -1,7 +1,7 @@
 # Proposal: the lowering as one pure solve, with open choices
 
 Status: a proposal, not started. It begins once the steps of
-[pdk_rules.md](pdk_rules.md) are built; until then the lowering keeps
+[pdk_rules.md](done/pdk_rules.md) are built; until then the lowering keeps
 its present form and file. Nothing here is decided until a step records
 it in [decisions/authored_routing.md](../decisions/authored_routing.md).
 

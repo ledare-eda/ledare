@@ -52,7 +52,7 @@ def _inputs() -> tuple[
         descriptor,
         steps,
         _runfile(listing_path).read_text(),
-        proposal_file.parents[4],
+        proposal_file.parents[5],
     )
 
 
@@ -263,7 +263,7 @@ class IndexTest(unittest.TestCase):
 
     def test_inventory_is_the_index_files_heading(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
-        proposal = (root / "ic/ledare/docs/proposals/pdk_rules.md").read_text()
+        proposal = (root / "ic/ledare/docs/proposals/done/pdk_rules.md").read_text()
         self.assertTrue(
             rules_index.inventory_ids(proposal, index.inventory, index.groups)
         )

@@ -118,7 +118,7 @@ layouts use, of 247 for which KLayout's deck is full or partial. Now
 deck bugs. The index's completeness of rule IDs belongs to the package
 ledger; Ledare's test answers the remaining cases.
 
-This proposal takes up [pdk_rules.md](pdk_rules.md)'s decision 3
+This proposal takes up [pdk_rules.md](done/pdk_rules.md)'s decision 3
 alternative, "a comparison of every rule of both manuals with the open
 decks' code", and amends its index as decision 4 describes.
 
@@ -1408,13 +1408,14 @@ answered unchecked; D11 follows D3 and D4.
    their fixtures passing; then Magic's `drc(full)` no longer run for
    sign-off, and the entries on its mask hints and their patch retired
    ([Decisions](#decisions), 8).
-7. **D7, pdk_rules.md's geometric later steps**, as the user chooses them:
-   the checks of G1, G14, G24 and G26; G23's drawing is D0's and its
-   check D1's, and G25's check D1's. G16's of NDMY over a MIM's bottom
-   plate, first named here, is no rule of the package's, as no published
-   requirement asks for one; G16 holds it with the stated areas. G3's
-   check and G16's read a block's statement, and are pdk_rules.md's,
-   Ledare's ([Decisions](#decisions), 4, as revised on 2026-11-04).
+7. **D7, pdk_rules.md's geometric later steps**, built: the checks of G1,
+   G14, G24 and G26 in the package's decks (!359, !360, !366, !385, !397);
+   G23's drawing is D0's and its check D1's, and G25's check D1's. G16's
+   of NDMY over a MIM's bottom plate, first named here, is no rule of the
+   package's, as no published requirement asks for one; G16 holds it with
+   the stated areas. G3's check and G16's read a block's statement, and
+   are pdk_rules.md's, Ledare's ([Decisions](#decisions), 4, as revised on
+   2026-11-04).
 8. **D8, the decks' bugs reported upstream**, deferred by the user on
    2026-11-04: "Also, let's defer D8 for now." ([Decisions](#decisions),
    9).

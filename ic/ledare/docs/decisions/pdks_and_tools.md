@@ -948,7 +948,7 @@ for a contact's Metal1 and Vn.3iii and Vn.4iii for a Via1's Metal1 and
 Metal2, guidelines; SKY130's 0.12 um, TCONOVLP for an mcon's li, a
 guideline too; in the descriptor, as the rows and the lowering draw by it
 (decided by the user, 2026-10-30; the Via1's since !317; SKY130's by
-proposals/pdk_rules.md's decision 10, G22, a guideline as the user
+proposals/done/pdk_rules.md's decision 10, G22, a guideline as the user
 decided on 2026-11-06).**
 `MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a
 `CutEnclosure`: a cut of the descriptor's layout, a conductor that it
@@ -1040,7 +1040,7 @@ verification.md, "A block's MOSFETs wired as capacitors, ..."); the
 source of its answer is GF180MCU's 5.3 item 5 on both, as sky130A's tap
 contacts' is LU.7. It is in the PDK's sign-off file. *Rejected:* the
 answer "not possible", for want of the PDK's figure
-(proposals/pdk_rules.md, "Where a PDK gives no figure").
+(proposals/done/pdk_rules.md, "Where a PDK gives no figure").
 
 **A PDK's hot carriers' figures are a fraction of each class's most |V_DS|
 and a current through a channel for each square of it, a guideline's; both
@@ -1061,9 +1061,9 @@ and 100 nA a square (`estimated_hot_carriers_current`): verification.md,
 of each class is the descriptor's voltage figure, which the check reads
 beside them. It is in the PDK's sign-off file, as only that check reads
 it. *Rejected:* the answer "not possible", for want of the PDK's figure
-(proposals/pdk_rules.md, "Where a PDK gives no figure"); a least length of
-its own, as a multiple of the class's (14.1.4.1 a asks for longer than the
-least, not for a length).
+(proposals/done/pdk_rules.md, "Where a PDK gives no figure"); a least
+length of its own, as a multiple of the class's (14.1.4.1 a asks for
+longer than the least, not for a length).
 
 **A PDK's speed-critical fanout figure is the most devices whose gates
 a net that a block states speed-critical may drive, a guideline;
@@ -1694,17 +1694,17 @@ figure of GF's process or of a like device within its range).
 **gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form,
 the most that a centred column of contacts at CO.2a's space leaves past
 its end, 0.305 µm, of the sources and drains alone
-(proposals/pdk_rules.md, decision 7; the figure, measured first against
-the rows, the author's call on G20).**
-DMF.4 ranks a transistor's contacts, a corner contact the worst and a
-column across the region the best, and DFM.10 says that a corner contact
-raises a matched device's drain resistance, guidelines without a figure.
-The check's own form is DMF.4's, each source or drain's widest stretch
-along its gate that no contact reaches (verification.md, "The contact
-coverage reads each net's runs without a cut, ..."), so the estimate gives
-its figure alone (`estimated_contact_coverage`, a rough estimate, from the
-same PDK's figures, CO.4, CO.1 and CO.2a): a column at CO.2a's space, 0.25
-µm, centred, as layout-c and the rows (mos.py) draw one, leaves that space
+(proposals/done/pdk_rules.md, decision 7; the figure, measured first
+against the rows, the author's call on G20).** DMF.4 ranks a transistor's
+contacts, a corner contact the worst and a column across the region the
+best, and DFM.10 says that a corner contact raises a matched device's
+drain resistance, guidelines without a figure. The check's own form is
+DMF.4's, each source or drain's widest stretch along its gate that no
+contact reaches (verification.md, "The contact coverage reads each net's
+runs without a cut, ..."), so the estimate gives its figure alone
+(`estimated_contact_coverage`, a rough estimate, from the same PDK's
+figures, CO.4, CO.1 and CO.2a): a column at CO.2a's space, 0.25 µm,
+centred, as layout-c and the rows (mos.py) draw one, leaves that space
 between its contacts and, past each end, CO.4's 0.07 µm and less than half
 of a contact and a space, CO.1's 0.22 µm and CO.2a's, or another contact
 would fit, so 0.305 µm at most, which the estimates' test derives from the

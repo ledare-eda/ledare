@@ -319,7 +319,7 @@ access, since G22 widened its matched rows. Its framework test pins
 the current gaps (`:resistor_preamp_picture_test` in ic/framework_tests).
 
 The cell is 18.73 × 51.175 µm (958.51 µm²), with li 0.12 µm past its
-matched devices' mcons (TCONOVLP; proposals/pdk_rules.md, G22), which
+matched devices' mcons (TCONOVLP; proposals/done/pdk_rules.md, G22), which
 lengthens the regions between its quad's gates, 0.15 µm long, from 0.28
 to 0.43 µm; the tail's columns stand within the replica's row, which
 grew past them. Before, it was 16.22 × 52.235 µm (847.25 µm²), with

@@ -178,7 +178,7 @@ DRAWS = {
 # via was one cut);
 # on sky130A, with y's and the inputs' stated, six of its gaps 200 to
 # 680 nm wider than while every via was one cut, and since G22
-# (proposals/pdk_rules.md) four of them 70 nm narrower, as its matched
+# (proposals/done/pdk_rules.md) four of them 70 nm narrower, as its matched
 # straps stand their mcons and m1 inside their ends.
 GAPS = {
     "gf180mcuD": (

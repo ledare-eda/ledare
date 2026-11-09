@@ -542,7 +542,8 @@ py_binary(
 )
 
 # A block's fill by each PDK's own generator, on small fixtures: its ring,
-# marks, open layers, mirrored fill and a parent's.
+# marks, open layers, mirrored fill, the boundaries that a mirrored fill's
+# images would hide, and a parent's.
 [
     py_test(
         name = "fill_test_" + pdk,
@@ -563,6 +564,7 @@ py_binary(
             ":gds",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_fill",
+            "//ic/ledare/pdk:pdk_py_pb2",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
@@ -572,9 +574,10 @@ py_binary(
 
 # A block's fill by each PDK's own generator, on fixtures of the test's
 # own, against the pattern of the PDK's fill rules that the rules index
-# answers as held by the generator's construction: a block's fill, mirrored
-# and not, and a parent's. Medium: six runs of the generator, the parent's
-# the largest, each up to half a minute on sky130A.
+# answers as held by the generator's construction, and on gf180mcuD their
+# spaces from what a block draws: a block's fill, mirrored and not, and a
+# parent's. Medium: six runs of the generator, the parent's the largest,
+# each up to half a minute on sky130A; ten on gf180mcuD, under 20 s in all.
 [
     py_test(
         name = "fill_pattern_test_" + pdk,

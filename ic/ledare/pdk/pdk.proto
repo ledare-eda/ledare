@@ -505,6 +505,24 @@ message FillLayer {
   // it keeps from `block`: a mirrored fill's squares keep half of it from
   // the axis and the middle row, so that a square and its image keep it.
   int64 space_nm = 6;
+  // The layers whose boundary the generator keeps this fill from on
+  // either side, as a rule of the PDK's measures to it (GF180MCU's DCF.6a
+  // to DCF.6d, dummy COMP to the wells' boundaries). A mirrored fill's
+  // images of a block's shapes, which stand beside the part that the
+  // generator fills, can hide a real boundary inside their union with the
+  // shapes, around which the generator then keeps nothing: the fill
+  // blocks those rings, on `block`.
+  repeated FillBoundary boundaries = 7;
+}
+
+// A layer whose boundary a fill keeps `outside_nm` from outside it and
+// `inside_nm` from inside it.
+message FillBoundary {
+  GdsLayer gds = 1;
+  // As the PDK names it, e.g. "Nwell", for errors and reports.
+  string name = 2;
+  int64 outside_nm = 3;
+  int64 inside_nm = 4;
 }
 
 message FillMark {

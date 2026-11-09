@@ -117,8 +117,9 @@ COVERED = (
 # apart, where one row's stood them 160 nm apart, which the routing
 # widened to 505 nm in a step of its own, and the rows beside them reach
 # the room that the routing needs in one step, where one row's took two.
-# Since G22 (proposals/pdk_rules.md), whose matched straps on sky130A stand
-# their mcons and m1 inside their ends, five lowerings there, where seven.
+# Since G22 (proposals/done/pdk_rules.md), whose matched straps on sky130A
+# stand their mcons and m1 inside their ends, five lowerings there, where
+# seven.
 DRAWS = {
     "gf180mcuD": (5, 2, "62152662e8c47086"),
     "sky130A": (5, 2, "62152662e8c47086"),

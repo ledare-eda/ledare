@@ -308,7 +308,7 @@ has).
 intents, `ForwardBiased(device, terminal, why)`, a MOSFET's junction with
 its body at its drain or its source, with why, where its sources say that
 a node goes beyond its supplies: the layout marks and rings it by the
-statement, never by a simulation (G7 of proposals/pdk_rules.md).**
+statement, never by a simulation (G7 of proposals/done/pdk_rules.md).**
 GF180MCU's 14.3 asks that a diffusion "expected ... to be forward biased"
 be marked by Latchup_MK and follow the I/O latch-up rules. Which
 junctions a circuit forward-biases is the circuit's, as a speed-critical
@@ -446,9 +446,9 @@ cuts at both its ends); a statement of devices (the use says which
 signal's resistance matters, a net, as for a speed-critical one); a key
 of the block's BUILD.bazel (the reasons of `SpeedCritical`'s); Via2 to
 Via4 on every matched device's net at the figure, decision 4's other
-reading in proposals/pdk_rules.md (verification.md, "A matched device's
-vias above its first via1s keep ...": its cost, measured); every cut at
-the figure (proposals/done/signoff.md's decision 15).
+reading in proposals/done/pdk_rules.md (verification.md, "A matched
+device's vias above its first via1s keep ...": its cost, measured); every
+cut at the figure (proposals/done/signoff.md's decision 15).
 
 ## Symmetry and matching
 

@@ -36,24 +36,56 @@ along x between squares that face each other so, and the commonest offset
 along y at it. A square of the generator's part, left of the axis and
 below the middle row where they are mirrored, sets its origin.
 
+And on gf180mcuD, the spaces of GF180MCU's dummy fill rules from what a
+block draws, on a fixture of their own that draws a shape of each layer
+that they name (`PROBES`): each square at least the rule's space from each
+such shape, measured as DRC measures a space, edge or corner to edge or
+corner, and none inside one; from a well, from its boundary, on either
+side of it. In a block's fill alone the fill reaches up to each shape, so
+that each space has squares that would break it, were it not kept:
+
+- DCF.4, "Space from dummy COMP to COMP (circuit COMP)", 3.5 um, DCF.5,
+  to poly2, 1.5 um, DCF.6a to DCF.6d, to the Nwell, DNWELL, LVPWELL and
+  Dualgate boundaries, 1.3, 4, 1.3 and 1.3 um, DCF.8a, to RES_MK, 3.5 um,
+  DCF.11a, to NDMY, 3.5 um, and DCF.12, to IND_MK, 3 um;
+- DPF.4, to COMP, 3.2 um, DPF.5, to poly2, 5 um, DPF.6a to DPF.6d, to the
+  wells' boundaries, 1, 2, 1 and 1 um, DPF.8, to RES_MK, 19.7 um, DPF.11,
+  "Space to dummy COMP exclude layer", NDMY, 29.7 um, DPF.12 and DPF.13,
+  to circuit metal1 and metal2, 2 um, DPF.14 and DPF.15, 3 um from IND_MK
+  and none under it, DPF.16 and DPF.17, the same of MTPMARK, and DPF.18
+  and DPF.19, none under PMNDMY and 8 um from it;
+- DM.3, "Minimum space between dummy metal and circuit Metal line", 2 um,
+  DM.4 and DM.6, 1 um from the circuit metal of the layer above and none
+  over it, DM.5 and DM.7, the same of the layer below, Metal1's poly2, as
+  the PDK's own deck pairs them (dummy_metal.rb, DUMMY_SUB_PREV), and DM.8,
+  6 um from FuseTop, POLYFUSE, FuseWindow_D, PMNDMY, MTPMARK and OTP_MK.
+
+Each figure is the rule's (51_Dummy_COMP_136.csv, 52_Dummy_Poly2_141.csv
+and 53_Dummy_Metal_145.csv), and each layer the design manual's
+(06_Drawn_layer10.csv), not the generator's. NDMY and PMNDMY are drawn as
+`Layout.finish` draws the areas that a block states.
+
 On sky130A, SkyWater publishes no rule of its fill's pattern, and its rules
 index answers none as held by the fill's construction: each square is of a
 size of one of its layer's passes of the Magic style that the descriptor
 names, or narrower by less than the style's own filter keeps
 (`STYLE_TOLERANCE`), those that face each other keep at least the least
-space of those passes, and a mirrored fill is its own image.
+space of those passes, and a mirrored fill is its own image. SkyWater
+states no space of its fill's from other layers, so the spaces aren't
+tested there.
 
 Usage: fill_pattern_test.py <pdk> <klayout rlocation> <magic rlocation>
 """
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 import tempfile
 import unittest
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -473,6 +505,282 @@ class FillPatternTest(unittest.TestCase):
                     f for f in _facing([*found, *moved]) if f[2] < _least_space(layer)
                 ]
                 self.assertEqual(close, [], "the parent's squares near a block's")
+
+
+# The layers that GF180MCU's dummy fill rules keep the fill from, by the
+# design manual's names, and their GDS layers (06_Drawn_layer10.csv).
+GF180MCU_LAYERS = {
+    "COMP": (22, 0),
+    "DNWELL": (12, 0),
+    "Nwell": (21, 0),
+    "LVPWELL": (204, 0),
+    "Dualgate": (55, 0),
+    "Poly2": (30, 0),
+    "Metal1": (34, 0),
+    "Metal2": (36, 0),
+    "Metal3": (42, 0),
+    "Metal4": (46, 0),
+    "Metal5": (81, 0),
+    "FuseTop": (75, 0),
+    "FuseWindow_D": (96, 1),
+    "POLYFUSE": (220, 0),
+    "RES_MK": (110, 5),
+    "NDMY": (111, 5),
+    "PMNDMY": (152, 5),
+    "IND_MK": (151, 5),
+    "OTP_MK": (173, 5),
+    "MTPMARK": (122, 5),
+}
+
+
+@dataclass(frozen=True)
+class Space:
+    """A space of GF180MCU's dummy fill rules, in nm: of a fill layer's
+    squares from the shapes of a layer, which no square stands inside, or,
+    of a well, from its boundary, which squares may stand either side of;
+    with the IDs that state it."""
+
+    rules: tuple[str, ...]
+    fill: str
+    layer: str
+    space: int
+    boundary: bool = False
+
+
+_CIRCUIT_METALS = ("Metal1", "Metal2", "Metal3", "Metal4", "Metal5")
+# DM.8's areas, which dummy metal keeps 6 um from.
+_DM8 = ("FuseTop", "POLYFUSE", "FuseWindow_D", "PMNDMY", "MTPMARK", "OTP_MK")
+
+
+def _metal_spaces(k: int) -> list[Space]:
+    """The spaces of METALS[k]'s dummy metal: DM.3's from its own layer's
+    circuit metal, DM.4 and DM.6's from the layer above, DM.5 and DM.7's
+    from the layer below, Metal1's poly2, and DM.8's."""
+    metal = METALS[k]
+    found = [Space(("DM.3",), metal, _CIRCUIT_METALS[k], 2000)]
+    if k + 1 < len(METALS):
+        found.append(Space(("DM.4", "DM.6"), metal, _CIRCUIT_METALS[k + 1], 1000))
+    below = _CIRCUIT_METALS[k - 1] if k else "Poly2"
+    found.append(Space(("DM.5", "DM.7"), metal, below, 1000))
+    found += [Space(("DM.8",), metal, area, 6000) for area in _DM8]
+    return found
+
+
+GF180MCU_SPACES = (
+    Space(("DCF.4",), "diff", "COMP", 3500),
+    Space(("DCF.5",), "diff", "Poly2", 1500),
+    Space(("DCF.6a",), "diff", "Nwell", 1300, boundary=True),
+    Space(("DCF.6b",), "diff", "DNWELL", 4000, boundary=True),
+    Space(("DCF.6c",), "diff", "LVPWELL", 1300, boundary=True),
+    Space(("DCF.6d",), "diff", "Dualgate", 1300, boundary=True),
+    Space(("DCF.8a",), "diff", "RES_MK", 3500),
+    Space(("DCF.11a",), "diff", "NDMY", 3500),
+    Space(("DCF.12",), "diff", "IND_MK", 3000),
+    Space(("DPF.4",), "poly", "COMP", 3200),
+    Space(("DPF.5",), "poly", "Poly2", 5000),
+    Space(("DPF.6a",), "poly", "Nwell", 1000, boundary=True),
+    Space(("DPF.6b",), "poly", "DNWELL", 2000, boundary=True),
+    Space(("DPF.6c",), "poly", "LVPWELL", 1000, boundary=True),
+    Space(("DPF.6d",), "poly", "Dualgate", 1000, boundary=True),
+    Space(("DPF.8",), "poly", "RES_MK", 19700),
+    Space(("DPF.11",), "poly", "NDMY", 29700),
+    Space(("DPF.12",), "poly", "Metal1", 2000),
+    Space(("DPF.13",), "poly", "Metal2", 2000),
+    Space(("DPF.14", "DPF.15"), "poly", "IND_MK", 3000),
+    Space(("DPF.16", "DPF.17"), "poly", "MTPMARK", 3000),
+    Space(("DPF.18", "DPF.19"), "poly", "PMNDMY", 8000),
+    *(space for k in range(len(METALS)) for space in _metal_spaces(k)),
+)
+# The spaces' fixture, in um: its box, and where it draws a shape of each
+# layer that a space is of, each so far from the others and from the box's
+# edges, past the fill's rings (`FillLayer.edge_nm`), that the fill reaches
+# up to it from some side. The wells cross the box's middle row, and none
+# is its own image across it; AXIS_WELL, an Nwell of its own, crosses the
+# axis, and isn't its own image there.
+SPACES_BOX = (-250.0, 0.0, 250.0, 400.0)
+_SMALL = (
+    "COMP",
+    "Poly2",
+    "IND_MK",
+    "MTPMARK",
+    *_CIRCUIT_METALS,
+    "FuseTop",
+    "POLYFUSE",
+    "FuseWindow_D",
+    "OTP_MK",
+)
+_SITES = [(x, y) for y in (70.0, 130.0) for x in range(-180, 181, 45)]
+PROBES: dict[str, tuple[float, float, float, float]] = {
+    **{
+        name: (x - 3, y - 3, x + 3, y + 3)
+        for name, (x, y) in zip(_SMALL, _SITES, strict=False)
+    },
+    "Nwell": (-185.0, 190.0, -145.0, 230.0),
+    "DNWELL": (-75.0, 190.0, -35.0, 230.0),
+    "LVPWELL": (35.0, 190.0, 75.0, 230.0),
+    "Dualgate": (145.0, 190.0, 185.0, 230.0),
+    "NDMY": (-160.0, 310.0, -140.0, 330.0),
+    "PMNDMY": (-10.0, 310.0, 10.0, 330.0),
+    "RES_MK": (145.0, 305.0, 155.0, 335.0),
+}
+AXIS_WELL = (-20.0, 255.0, 30.0, 285.0)
+
+
+def _draw(cell: gdstk.Cell, layer: str, box: tuple[float, float, float, float]) -> None:
+    """A rectangle of the manual's `layer` over `box`, in um."""
+    gds_layer, datatype = GF180MCU_LAYERS[layer]
+    a, b, c, d = (round(v, 3) for v in box)
+    cell.add(gdstk.rectangle((a, b), (c, d), gds_layer, datatype))
+
+
+def _spaces_block(name: str) -> gdstk.Cell:
+    """The spaces' fixture: Metal1 at the corners of its box, SPACES_BOX,
+    a shape of each layer at its place in PROBES, and AXIS_WELL."""
+    cell = gdstk.Cell(name)
+    x0, y0, x1, y1 = SPACES_BOX
+    for x, y in ((x0, y0), (x0, y1 - 1), (x1 - 1, y0), (x1 - 1, y1 - 1)):
+        _draw(cell, "Metal1", (x, y, x + 1, y + 1))
+    for layer, box in PROBES.items():
+        _draw(cell, layer, box)
+    _draw(cell, "Nwell", AXIS_WELL)
+    return cell
+
+
+def _rects(library: gdstk.Library, name: str) -> dict[tuple[int, int], list[Square]]:
+    """Every rectangle of cell `name` and of the cells that it places, its
+    fill's among them, where it stands in `name`, in nm, by its GDS layer
+    and datatype."""
+    (cell,) = [c for c in library.cells if c.name == name]
+    assert isinstance(cell, gdstk.Cell)
+    found: dict[tuple[int, int], list[Square]] = {}
+    for polygon in cell.copy(name + "_flat").flatten().polygons:
+        points = {(round(x * 1000), round(y * 1000)) for x, y in polygon.points}
+        xs, ys = sorted({x for x, _ in points}), sorted({y for _, y in points})
+        assert len(points) == 4 and len(xs) == 2 and len(ys) == 2, polygon.points
+        key = (polygon.layer, polygon.datatype)
+        found.setdefault(key, []).append((xs[0], ys[0], xs[1], ys[1]))
+    return found
+
+
+def _gap(a: Square, b: Square) -> float:
+    """How far apart `a` and `b` are, edge or corner to edge or corner, as
+    DRC measures a space: 0 where they touch or overlap."""
+    dx = max(b[0] - a[2], a[0] - b[2], 0)
+    dy = max(b[1] - a[3], a[1] - b[3], 0)
+    return math.hypot(dx, dy)
+
+
+def _to_boundary(square: Square, well: Square) -> float:
+    """How far `square` is from the boundary of `well`: from inside it, to
+    its nearest side; from outside, the gap between them; 0 where it
+    crosses the boundary or touches it."""
+    x0, y0, x1, y1 = square
+    a, b, c, d = well
+    if a <= x0 and x1 <= c and b <= y0 and y1 <= d:
+        return min(x0 - a, c - x1, y0 - b, d - y1)
+    if x0 < c and a < x1 and y0 < d and b < y1:
+        return 0.0
+    return _gap(square, well)
+
+
+def _nm(box: tuple[float, float, float, float]) -> Square:
+    """`box`, in um, as a Square in nm."""
+    x0, y0, x1, y1 = (round(v * 1000) for v in box)
+    return (x0, y0, x1, y1)
+
+
+@unittest.skipUnless(
+    PDK.name == "gf180mcuD",
+    "SkyWater states no space of its fill's from other layers, and sky130A's "
+    "rules index answers none as held by the fill's construction",
+)
+class FillSpacesTest(unittest.TestCase):
+    def check(
+        self,
+        rects: dict[tuple[int, int], list[Square]],
+        reached: Mapping[str, Square] | None = None,
+    ) -> None:
+        """Each square of `rects`, a cell's shapes and fill, against each
+        space of GF180MCU_SPACES from the shapes of its layer; and, given
+        `reached`, a shape of each layer by its name, that the fill reaches
+        up to it, within three of the fill's steps beyond the space, from
+        outside it and, of a well, from inside it too."""
+        fills = {
+            f.layer: rects.get((f.gds.layer, f.gds.datatype), []) for f in SPEC.layers
+        }
+        for space in GF180MCU_SPACES:
+            with self.subTest(rules=space.rules, fill=space.fill, layer=space.layer):
+                shapes = rects.get(GF180MCU_LAYERS[space.layer], [])
+                self.assertTrue(shapes, "no shape of the layer")
+                squares = fills[space.fill]
+                self.assertTrue(squares, "no fill")
+                measure = _to_boundary if space.boundary else _gap
+                near = [
+                    (square, shape, distance)
+                    for shape in shapes
+                    for square in squares
+                    if (distance := measure(square, shape)) < space.space
+                ]
+                self.assertEqual(near, [], "squares nearer than the rule's space")
+                if reached is None:
+                    continue
+                rule = GF180MCU[space.fill]
+                reach = space.space + 3 * (rule.size + rule.space)
+                shape = reached[space.layer]
+                sides = [
+                    s for s in squares if not (space.boundary and _gap(s, shape) == 0)
+                ]
+                self.assertTrue(
+                    any(measure(s, shape) < reach for s in sides),
+                    "no square reaches up to the shape from outside it",
+                )
+                if space.boundary:
+                    inside = [
+                        s
+                        for s in squares
+                        if _to_boundary(s, shape) > 0 and _gap(s, shape) == 0
+                    ]
+                    self.assertTrue(
+                        any(_to_boundary(s, shape) < reach for s in inside),
+                        "no square reaches up to the well's boundary from inside it",
+                    )
+
+    def test_a_block_s_fill(self) -> None:
+        library = _filled(_spaces_block("blk"), {"blk": fill.Plan()})
+        self.check(
+            _rects(library, "blk"),
+            {layer: _nm(box) for layer, box in PROBES.items()},
+        )
+
+    def test_mirrored(self) -> None:
+        """The fill mirrored across the axis, and across the middle row
+        too: AXIS_WELL, and the wells across the middle row, none its own
+        image there, keep their boundaries' spaces, which their images'
+        union with them takes inside it (fill.py's blocks)."""
+        for across_middle in (False, True):
+            with self.subTest(across_middle=across_middle):
+                plan = fill.Plan(mirrored=True, across_middle=across_middle)
+                library = _filled(_spaces_block("blk"), {"blk": plan})
+                self.check(_rects(library, "blk"))
+
+    def test_a_parent_s_fill(self) -> None:
+        """Two mirrored blocks that a parent places, and the parent's shapes
+        beside them, each a micrometre from a block's box: the blocks' fill
+        keeps its spaces from the parent's shapes, and the parent's own fill
+        from the blocks' and its own."""
+        blk = _spaces_block("blk")
+        top = gdstk.Cell("top")
+        apart = SPACES_BOX[2] + 60
+        top.add(gdstk.Reference(blk, (-apart, 0)), gdstk.Reference(blk, (apart, 0)))
+        edge = apart - SPACES_BOX[2] - 1
+        _draw(top, "NDMY", (-edge, 150, -edge + 10, 160))
+        _draw(top, "RES_MK", (edge - 10, 150, edge, 170))
+        _draw(top, "Metal1", (-edge, 300, edge, 302))
+        _draw(top, "PMNDMY", (-5, 220, 5, 240))
+        _draw(top, "Poly2", (-5, 100, 5, 106))
+        _draw(top, "COMP", (-5, 50, 5, 56))
+        planned = {"blk": fill.Plan(mirrored=True), "top": fill.Plan()}
+        self.check(_rects(_filled(top, planned), "top"))
 
 
 if __name__ == "__main__":

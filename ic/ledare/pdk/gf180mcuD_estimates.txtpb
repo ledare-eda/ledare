@@ -362,7 +362,7 @@ estimates {
 # region the best and a contact at its corner the worst, and its DFM.10
 # warns of, a corner contact raising a drain's resistance, guidelines
 # without a figure: the most that a centred column at CO.2a's contact
-# space leaves, in DMF.4's own form (proposals/pdk_rules.md, decision 7,
+# space leaves, in DMF.4's own form (proposals/done/pdk_rules.md, decision 7,
 # its step G20). Of the sources and drains alone, as GF180MCU has no local
 # interconnect, whose squares SKY130's li.2 bounds. Measured first against
 # the rows, which draw such a column, centred, in every source and drain
@@ -513,7 +513,7 @@ estimates {
 # The gate area of a block's MOSFETs wired as capacitors, together, which
 # GF180MCU's 5.3 item 5 asks a design to keep from being large, with no
 # figure of large: Ledare's, from a gate oxide's defect density and a yield
-# that Ledare chooses to spend on them (proposals/pdk_rules.md, G19). The
+# that Ledare chooses to spend on them (proposals/done/pdk_rules.md, G19). The
 # check holds the total, as a random defect costs yield wherever it lands
 # (ic/ledare/layout/signoff/mos_capacitors.py).
 estimates {

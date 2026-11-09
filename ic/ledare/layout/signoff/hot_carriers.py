@@ -1,4 +1,4 @@
-"""The hot carrier check (proposals/pdk_rules.md, G21): each MOSFET at its
+"""The hot carrier check (proposals/done/pdk_rules.md, G21): each MOSFET at its
 class's least channel length, against the figures of the PDK's answer to
 the hazard (`Signoff.hot_carriers`, `HotCarrierFigures` in
 ic/ledare/pdk/signoff.proto), a guideline, which its sign-off file gives

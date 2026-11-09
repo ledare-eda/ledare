@@ -54,7 +54,7 @@ py_proto_library(
 # hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
 # `guideline_declines`, Not OK: with the reason that the block's own
 # sources give for its least length, where they give one, or as the least
-# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+# length as drawn, not yet weighed (proposals/done/pdk_rules.md, G21).
 _HOT_CARRIERS = {
     "sky130A": {
         "M1: V_DS": 1.36,

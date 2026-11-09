@@ -15,8 +15,8 @@ history.
   R1's strip on m2 and m3, 1.66 % of its area, and R0's and R2's none,
   so the units' group fell short of the matching test's same metal,
   which the block listed, until G22 widened its matched heads' li
-  (proposals/pdk_rules.md); the group meets it since. *Proposal:* let the
-  lowering hold a matched strip's body as it holds a matched group's
+  (proposals/done/pdk_rules.md); the group meets it since. *Proposal:* let
+  the lowering hold a matched strip's body as it holds a matched group's
   gates, keeping a via that lands on its head beyond the body, or covering
   every member alike.
 - **A row's one contact makes its whole net single, every via of it

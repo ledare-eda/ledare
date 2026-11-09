@@ -14,7 +14,7 @@ quoted with its file. Every other item says what it is: the least length
 as the block draws it, not yet weighed against hot-carrier aging
 (`NOT_WEIGHED`). Either way the item stays listed, Not OK, until the block
 lengthens the device, or declines or overrides Ledare's estimate with a
-reason (proposals/pdk_rules.md, G21). It holds data and simple
+reason (proposals/done/pdk_rules.md, G21). It holds data and simple
 composition, as a .bzl file of blocks' values does (decisions/blocks.md,
 "A .bzl file of blocks' values holds data and simple composition, never
 sizing logic").

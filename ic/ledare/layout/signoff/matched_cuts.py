@@ -17,9 +17,9 @@ descriptor's answer holds CO.6iii and Vn.3iii and Vn.4iii at Via1
 "for reproducible contact resistance" (TCONOVLP), which no deck codes; on
 sky130A a matched device's straps are li and m1, so its answer holds the
 mcons between them, and the licons and via1s have no figure
-(sky130A.txtpb; proposals/pdk_rules.md, G22). The check reads the cell flat,
-its children's shapes with its own, as the matching test reads a placed
-block's groups in its parent:
+(sky130A.txtpb; proposals/done/pdk_rules.md, G22). The check reads the
+cell flat, its children's shapes with its own, as the matching test reads
+a placed block's groups in its parent:
 
 - a matched device is a MOSFET or a PDK resistor in a matched group of its
   module, of any level, or one that carries a net that its module states

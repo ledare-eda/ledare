@@ -18,7 +18,7 @@ exports_files([
     "single_cpu.bzl",
     "ledare.bzl",
     "listing.bzl",
-    "docs/proposals/pdk_rules.md",
+    "docs/proposals/done/pdk_rules.md",
     "docs/layout_coverage.md",
     "parallel.bzl",
 ])

@@ -113,13 +113,13 @@ parameter that the sweep varied, `routing_gaps_nm`, went with it (see
 
 The cell is 31.46 × 10.92 µm (344 µm²) on gf180mcuD and 27.97 × 9.915 µm
 (277 µm²) on sky130A, 9.885 µm tall before its matched devices' li
-reached 0.12 µm past their mcons (TCONOVLP; proposals/pdk_rules.md, G22).
-It passes DRC and LVS, the matching test with the
-shortfalls that [Matching](#matching) lists, and the symmetry test, whose
-70 parasitics all match their mirror images'. `x` has 8.64 fF of wiring
-on gf180mcuD and 11.3 fF on sky130A, `out` 2.65 and 3.80 fF, and each
-input 5.72 and 6.70 fF. The rows nearer each other add more beside the
-columns than the shorter columns take, up to 5 % (7.71, 10.7, 2.29, 3.76,
+reached 0.12 µm past their mcons (TCONOVLP; proposals/done/pdk_rules.md,
+G22). It passes DRC and LVS, the matching test with the shortfalls that
+[Matching](#matching) lists, and the symmetry test, whose 70 parasitics
+all match their mirror images'. `x` has 8.64 fF of wiring on gf180mcuD and
+11.3 fF on sky130A, `out` 2.65 and 3.80 fF, and each input 5.72 and 6.70
+fF. The rows nearer each other add more beside the columns than the
+shorter columns take, up to 5 % (7.71, 10.7, 2.29, 3.76,
 4.88 and 6.66 fF at the gaps before, against 7.86, 11.3, 2.32, 3.80, 5.07
 and 6.70 fF at those that `auto` derived before step 8c's metal around
 the matched contacts), and that metal adds 10 to 14 % on gf180mcuD. Ledare's size variants of the OTA and of

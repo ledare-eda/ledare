@@ -155,7 +155,7 @@ single_cuts {
 }
 
 # The double tail declines TCONOVLP, SkyWater's 0.12 um of li around a
-# matched device's mcons (proposals/pdk_rules.md, G22), and keeps its
+# matched device's mcons (proposals/done/pdk_rules.md, G22), and keeps its
 # cuts at li's own enclosure, as main drew them. Drawn by the figure, its
 # matched gates, 0.15 um long, stand regions 0.43 um long where they stand
 # 0.28 um, the cell 193.29 um^2 rather than 171.70 um^2, and after layout

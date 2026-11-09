@@ -7,7 +7,7 @@ the butted taps' check holds (ic/ledare/layout/signoff/butted_taps.py): each
 of a block's own devices at a row's outer end whose source is on its body's
 net, where the rows can butt a tap (`row(..., butted=True)`). A block butts
 the rows where that costs its cell nothing, and declines the others, each
-with what G3 found in that block (proposals/pdk_rules.md, G3): the area
+with what G3 found in that block (proposals/done/pdk_rules.md, G3): the area
 that butting cost, measured, or what in its rows stands in the way, as a
 butted row stands beside no row of its implant nor another butted row
 (decisions/rows.md, "A row states its butted taps, ..."). It holds data

@@ -567,52 +567,51 @@ hazard that a deck answers (`antenna`), of `tap_distance`, of
 `unfinished` is set (proposals/done/signoff.md, decisions 10 and 12, the
 tap distance's decided by the user on !283: a foundry's rule, which
 GF180MCU's deck doesn't code and the foundry rejects all the same; the
-device sizes' since G27 of proposals/pdk_rules.md, "A device's sizes are
-held to what its class allows, ...", where only a generator states the
-size too, as the user decided on !398), keeps the block's
-tests green and its other checks running, so that it can be worked on in
-main. Otherwise a parent would build on a block that isn't finished, and
-the only record of that would be a line in the child's BUILD file, which
-nobody reading the parent would look at. So `name` is then a target that
-fails when anything depends on it, printing the entries by PDK ("... is
-unfinished: its BUILD.bazel lists what a foundry or its use rejects, on
-gf180mcuD drc's M1.1 (why), ..."), and the library is `name_library`,
-visible only to the block's package, to scratch code and to
-ic/framework_tests, Ledare's tests on real blocks, which take a block as a
-specimen and rely on none of its results (a block's alternative layout, a
-variant that leaves its statistics unsimulated, among them); and
-`name_<pdk>_gds`, the only way to use the layout outside its package,
-fails on a PDK where the block lists one, printing its entries there, and
-builds on the others: a GDS is one PDK's, and there it passes every check
-and carries no listing to hide. The block's source files are private to
-its package, so they can't be used without the library either. `name`
-fails on every PDK, even those where the block lists nothing: a parent can
-only use it once the shortfall is fixed, or once the block drops the
-parameters of the PDK where it falls short. Changing a block that has
-parents so that it lists one means fixing or removing the parents first;
-`bazel test //...` fails until then. A listed shortfall of another check
-(`matching`, `symmetry`, `drops`, `electromigration`, `voltages`,
-`well_bias`) is a trade-off that a finished block accepts, with why. The
-unfinished block of `ic/ledare/known_failure_test`, which lists four of
-them on gf180mcuD, all but `device_sizes` (the tap distance by an n-well
-that it draws between its transistor and its tap), and nothing on
-sky130A, checks that a parent can't be built, and that its GDS fails on
-gf180mcuD and builds on sky130A; listing.bzl's test holds that a listed
-`device_sizes` entry marks a block unfinished. A
-target that leaves its spec's Monte Carlo or gradients unsimulated is
-unfinished too, on every PDK, as nothing has judged its statistics
-(specs.md, "A target may leave its spec's tests of Monte Carlo samples
-..."). *Rejected:* relying on the parent's own post-layout spec (it can
-list a shortfall too, silencing the child's); private visibility (the
-error wouldn't say why, and invites widening the visibility); the library
-visible to scratch code alone, as it was (ic/framework_tests, which test
-Ledare on real blocks and take no block's results, couldn't take an
-unfinished target as a specimen); a visibility of their own for the
-targets that leave their statistics unsimulated alone (two rules for one
-state, where every unfinished target serves those tests alike); blocking
-only the PDKs where the block falls short (a provider passing the entries
-to parents, and parents accepting them in their BUILD files, which hides
-them again); every listing marking a block unfinished (a block that
+device sizes' since G27 of proposals/done/pdk_rules.md, "A device's sizes
+are held to what its class allows, ...", where only a generator states the
+size too, as the user decided on !398), keeps the block's tests green and
+its other checks running, so that it can be worked on in main. Otherwise a
+parent would build on a block that isn't finished, and the only record of
+that would be a line in the child's BUILD file, which nobody reading the
+parent would look at. So `name` is then a target that fails when anything
+depends on it, printing the entries by PDK ("... is unfinished: its
+BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD drc's
+M1.1 (why), ..."), and the library is `name_library`, visible only to the
+block's package, to scratch code and to ic/framework_tests, Ledare's tests
+on real blocks, which take a block as a specimen and rely on none of its
+results (a block's alternative layout, a variant that leaves its
+statistics unsimulated, among them); and `name_<pdk>_gds`, the only way to
+use the layout outside its package, fails on a PDK where the block lists
+one, printing its entries there, and builds on the others: a GDS is one
+PDK's, and there it passes every check and carries no listing to hide. The
+block's source files are private to its package, so they can't be used
+without the library either. `name` fails on every PDK, even those where
+the block lists nothing: a parent can only use it once the shortfall is
+fixed, or once the block drops the parameters of the PDK where it falls
+short. Changing a block that has parents so that it lists one means fixing
+or removing the parents first; `bazel test //...` fails until then. A
+listed shortfall of another check (`matching`, `symmetry`, `drops`,
+`electromigration`, `voltages`, `well_bias`) is a trade-off that a
+finished block accepts, with why. The unfinished block of
+`ic/ledare/known_failure_test`, which lists four of them on gf180mcuD, all
+but `device_sizes` (the tap distance by an n-well that it draws between
+its transistor and its tap), and nothing on sky130A, checks that a parent
+can't be built, and that its GDS fails on gf180mcuD and builds on sky130A;
+listing.bzl's test holds that a listed `device_sizes` entry marks a block
+unfinished. A target that leaves its spec's Monte Carlo or gradients
+unsimulated is unfinished too, on every PDK, as nothing has judged its
+statistics (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."). *Rejected:* relying on the parent's own post-layout spec
+(it can list a shortfall too, silencing the child's); private visibility
+(the error wouldn't say why, and invites widening the visibility); the
+library visible to scratch code alone, as it was (ic/framework_tests,
+which test Ledare on real blocks and take no block's results, couldn't
+take an unfinished target as a specimen); a visibility of their own for
+the targets that leave their statistics unsimulated alone (two rules for
+one state, where every unfinished target serves those tests alike);
+blocking only the PDKs where the block falls short (a provider passing the
+entries to parents, and parents accepting them in their BUILD files, which
+hides them again); every listing marking a block unfinished (a block that
 accepts a matching trade-off, with why, is finished, and blocking its
 parents would push an author to lower the intent instead, which
 blocks.md's "Blocks declare their groups at the levels their targets ask
@@ -751,7 +750,7 @@ the circuit's, which Ledare's LVS compares.** The rules are GF180MCU's
 truth table (4.4), its Resistor layer (10.3) and RES_MK (PRES.9a,
 HRES.12a), SH.9's separate heads, and SKY130's via2.X.1 and antenna.rst's
 convention, which the PDKs' DRC decks leave to LVS
-(proposals/pdk_rules.md, G27).
+(proposals/done/pdk_rules.md, G27).
 `//ic/ledare/layout:foundry_lvs_test_<pdk>` draws each fixture of
 `<pdk>_foundry_lvs.txtpb` (foundry_lvs.proto), an inverter, resistors or
 a capacitor, with Ledare's generators: both LVS match it, and the deck
@@ -1504,7 +1503,7 @@ fixture of Ledare's own for each thing that a rule asks, held to the
 rule's figure from the PDK's sources within a tolerance of Ledare's, or
 recorded as not held; the rules index answers each rule by them.** The
 rules for parasitic extraction that a PDK's rules index names, SKY130's
-rcx rules (proposals/pdk_rules.md, G27), and the figures that a PDK
+rcx rules (proposals/done/pdk_rules.md, G27), and the figures that a PDK
 publishes beside its rules, which no row answers (`published`: GF180MCU's
 electrical specification), are each a list of measures in
 `ic/ledare/layout/extraction_rules/<pdk>.txtpb`: a small layout drawn
@@ -2129,28 +2128,28 @@ Carlo of two units gives, dealing Ledare's estimates of a mismatch.** It
 answers GF180MCU's MP.6, "Metal connection width and lengths to each
 identical node of the matched pair shall be similar", and MP.12,
 "Identical DC bias at all identical device nodes", for passives (G29 of
-proposals/pdk_rules.md), by the group's intents, as a transistor group's
-(`WIRING_DROP_MATCH`, `EQUAL_COUPLING_PER_UNIT`). The same drops: of
-each member, (p_a - p_b) / (V_a - V_b) at the typical DC state, V its
-ends' nets' voltages and p its ends' mean potentials over its units in
-the extracted netlist, with every device's current flowing as for a
-transistor group; on a net with a pin, from the pin; on one without,
-from the mean of what else connects to it, as a pin stands in for what a
-parent connects, so that a gate that a divider's junction biases is
-where its bias is measured; and only on a net of nothing but the group's
-ends, from the mean of those, so that the wire between two units in
-series is half each's. Two consumers on a net without a pin, on opposite
-sides of the wire between the units, can still hide each one's bias
-error in their mean, as two connections to a pin can. Members of n_a and
-n_b units may differ by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10,
-sigma the lower 95 % bound of two units' relative difference over 100
-samples: a divider's legs are then off by a tenth of their random error,
-which widens it by half a percent, as a transistor group's offset. A
-member whose ends are less than 1 mV apart is off, as a transistor group
-below 1 nA a finger. The same coupling: per unit, each member's end that
-the members don't share, to the net that they share; capacitors within a
-tenth of two units' spread in farads, as that capacitance is in parallel
-with them and adds to a bit's weight; resistors within the capacitances'
+proposals/done/pdk_rules.md), by the group's intents, as a transistor
+group's (`WIRING_DROP_MATCH`, `EQUAL_COUPLING_PER_UNIT`). The same drops:
+of each member, (p_a - p_b) / (V_a - V_b) at the typical DC state, V its
+ends' nets' voltages and p its ends' mean potentials over its units in the
+extracted netlist, with every device's current flowing as for a transistor
+group; on a net with a pin, from the pin; on one without, from the mean of
+what else connects to it, as a pin stands in for what a parent connects,
+so that a gate that a divider's junction biases is where its bias is
+measured; and only on a net of nothing but the group's ends, from the mean
+of those, so that the wire between two units in series is half each's. Two
+consumers on a net without a pin, on opposite sides of the wire between
+the units, can still hide each one's bias error in their mean, as two
+connections to a pin can. Members of n_a and n_b units may differ by
+sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, sigma the lower 95 % bound of
+two units' relative difference over 100 samples: a divider's legs are then
+off by a tenth of their random error, which widens it by half a percent,
+as a transistor group's offset. A member whose ends are less than 1 mV
+apart is off, as a transistor group below 1 nA a finger. The same
+coupling: per unit, each member's end that the members don't share, to the
+net that they share; capacitors within a tenth of two units' spread in
+farads, as that capacitance is in parallel with them and adds to a bit's
+weight; resistors within the capacitances'
 0.01 fF plus 1 %, as a transistor's drain's, since their mismatch is of
 resistance. The units: of the members' cell and size, of multiplier 1, a
 resistor's value by its current at 1 V, a capacitor's by a 1 V AC
@@ -2396,7 +2395,7 @@ conductors are every one that can lie over or under a unit: SKY130's
 local interconnect, `li`, its wiring layer below `m1`, then `m1` to
 `m5`, MIM capacitors' top plates, a sheet of metal that a capacitor array
 can put over transistors, and poly, diffusion and taps of a net (G4 of
-proposals/pdk_rules.md; "A precise group asks for no unrelated
+proposals/done/pdk_rules.md; "A precise group asks for no unrelated
 conductors, ..." below); a dummy,
 which compactness lets into a group's array, is a MOSFET whose source
 and drain are one net and whose gate is on its bulk, as the mirror bank's
@@ -2703,7 +2702,7 @@ intent of its own, `EQUAL_WIRING` (`EqualWiring`): GF180MCU's MP.6, each
 member's wiring to each net that the members share, its drawn metal's,
 cuts' and poly's resistance per unit to the net's node, within 10 % of
 the largest member's, a tolerance of Ledare's own, on every PDK (G10 of
-proposals/pdk_rules.md).** GF180MCU's 10.6.2 MP.6 reads "Metal
+proposals/done/pdk_rules.md).** GF180MCU's 10.6.2 MP.6 reads "Metal
 connection width and lengths to each identical node of the matched pair
 shall be similar", a guideline that its deck doesn't code, with no
 figure of similar. The moderate and precise presets include the intent,
@@ -2858,15 +2857,15 @@ group's units can't be).
 other net's metal, poly or diffusion over or under its gates, strips and
 plates, but 1 % of their area, `NO_UNRELATED_CONDUCTORS`
 (`NoUnrelatedConductors`), which `NO_UNRELATED_METAL` became (G4 of
-proposals/pdk_rules.md).** GF180MCU's MP.10 reads "There shall not be any
-unrelated (not as a direct part of the device or its direct connection)
-conductors (metal, poly or salicided diffusion), over or under the
-matched pair devices", and its 5.4 item 3 the same of "the precision
+proposals/done/pdk_rules.md).** GF180MCU's MP.10 reads "There shall not be
+any unrelated (not as a direct part of the device or its direct
+connection) conductors (metal, poly or salicided diffusion), over or under
+the matched pair devices", and its 5.4 item 3 the same of "the precision
 matching components (resistors, capacitors and transistors)". The rule,
 "no unrelated conductors", reads every conductor of another net than the
 member's terminals' over or under each unit: the metals, a MIM's top
-plate, poly, and diffusion and taps of a net, as a channel's diffusion
-and a resistor's body have none; a plate's on every one, those under its
+plate, poly, and diffusion and taps of a net, as a channel's diffusion and
+a resistor's body have none; a plate's on every one, those under its
 bottom plate too, where the same metal reads those above it alone. Its
 value and tolerance are as before. Over a channel, another net's poly or
 diffusion is no finger that fingers.py recognises, so the report fails
@@ -2879,8 +2878,7 @@ intent of its own for poly, diffusion and what lies under (MP.10 is one
 condition, which no group would ask for in part, and a metal over a gate
 would fall short of two rules); the old name for the wider rule (a rule
 named for metal that a poly or a diffusion fails); every preset (MP.10's
-"precision matching components" are precise groups, as 5.4 item 3's
-are).
+"precision matching components" are precise groups, as 5.4 item 3's are).
 
 **Every matched group asks for the same contact positions, GF180MCU's
 DFM.10, in every preset: each member's contacts stand in its sources, and
@@ -2959,7 +2957,8 @@ DFM.10 asks it of any identical devices).
 from its units, a resistor's strips and a capacitor's top plates, which
 the check recognises in the drawn cell by the PDK's layouts of them; a
 rule that guards against what its kind doesn't have passes, saying why,
-and the block can't list it (G5 of proposals/pdk_rules.md).** GF180MCU's
+and the block can't list it (G5 of proposals/done/pdk_rules.md).**
+GF180MCU's
 10.6.1 names capacitors and resistors among matched pairs, and its 10.6.2,
 MP.1 to MP.13, and G.MIMTM hold them as transistors. The blocks' groups of
 passives ask for the intents' properties already, which name what a layout
@@ -3726,16 +3725,16 @@ voltage check's simulations, on a PDK that marks such a diffusion: a
 stated junction past its forward-bias figure is the block's, a stated
 one that no condition puts past it is a shortfall unless known_violations
 says what evidence the bench lacks, and an unstated one past it fails,
-which no entry waives (G7 of proposals/pdk_rules.md).** GF180MCU's 14.3
-asks that a diffusion that a circuit forward-biases "must be marked" and
-ringed, which a block states (`ForwardBiased`; rows.md, "A stated
+which no entry waives (G7 of proposals/done/pdk_rules.md).** GF180MCU's
+14.3 asks that a diffusion that a circuit forward-biases "must be marked"
+and ringed, which a block states (`ForwardBiased`; rows.md, "A stated
 forward-biased junction's diffusion is marked ..."). The measurement
 (ic/ledare/layout/signoff/voltages.py) records the statements of the
 block's modules, a placed block's by its instance's path, where the
 descriptor names the marker (`VoltagesReport.forward_biased`,
 `latchup_marked`). The reader holds them after the target's own figures
-and its overrides of estimates (voltages_reading.py, `held_statements`,
-at the end of `own_figures`), so that one figure decides both whether a
+and its overrides of estimates (voltages_reading.py, `held_statements`, at
+the end of `own_figures`), so that one figure decides both whether a
 junction needs its statement and whether a statement is stale:
 - a finding of a stated junction over its figure is the block's, `over`
   unset and its statement's reason on it (`stated`), as the layout marks
@@ -4366,7 +4365,7 @@ bi-directional mode", and b asks it "For applications where stability of
 linear region drive current or Tran conductance of an NMOSFET is
 critical and the very same NMOSFET is subjected to high drain-to-source
 voltage", with no figure of any; SkyWater states no such guideline
-(proposals/pdk_rules.md, G21 and its decision 8). A block lists a
+(proposals/done/pdk_rules.md, G21 and its decision 8). A block lists a
 shortfall, declines an estimate or overrides it, with why. The check is a
 screen, not a prediction of aging: it reads the static drain current, not
 the substrate current that measures hot carriers. Its action,
@@ -4515,11 +4514,11 @@ ANT.16 asks that an antenna diode be "connected in a reverse bias mode",
 and 5.4 item 2, a guideline, repeats it, "so that diode does not get
 forward biased in normal operation"; SkyWater's EGAR condition credits an
 AntennaDiode, "a reverse biased diode whose leakage current will
-discharge the interconnect area" (proposals/pdk_rules.md, G15). The bias
-is the condition of the credit that the antenna decks give a diode's
-area, so a forward-biased diode credited against a ratio is a shortfall
-of the antenna rule, not a trade-off (the independent review of G15's
-check, 2026-11-06). Its action, `:<block>_<pdk>_diode_bias_report`
+discharge the interconnect area" (proposals/done/pdk_rules.md, G15). The
+bias is the condition of the credit that the antenna decks give a diode's
+area, so a forward-biased diode credited against a ratio is a shortfall of
+the antenna rule, not a trade-off (the independent review of G15's check,
+2026-11-06). Its action, `:<block>_<pdk>_diode_bias_report`
 (ic/ledare/layout/signoff/diode_bias.py; its program diode_bias_main.py),
 with its test, `:<block>_<pdk>_diode_bias` (diode_bias_reading.py):
 - It reads each diode's anode and cathode, flat, as the voltage check
@@ -5325,7 +5324,7 @@ some of its evaluations; and Unchecked where the spec states none, its
 result saying what it could state, where a stage doesn't evaluate it,
 or where the block has no spec, leaves the tests that would state one
 unsimulated, or declines the estimate of Ledare's that the limit rests
-on (proposals/pdk_rules.md, G28).** Unchecked, not Not OK, as the
+on (proposals/done/pdk_rules.md, G28).** Unchecked, not Not OK, as the
 block could state one, as "A line of the sign-off table is rated ..."
 rates what the block leaves unchecked, and as the user decided that
 "unchecked should not result in a 'Not OK' rating". The line rates what
@@ -5449,7 +5448,7 @@ states it), and a least width and length of Ledare's (a check of
 geometry, on a figure that the use's accuracy sets, not a source); - the
 guidelines in the table's code (a PDK's data in Ledare's Python,
 pdks_and_tools.md, "Ledare's Python names no PDK"), in the rules index
-(read by its test alone, proposals/pdk_rules.md, "Where the answers
+(read by its test alone, proposals/done/pdk_rules.md, "Where the answers
 live") or as a hazard of `Signoff` (a hazard is a check's, answered by
 its figures, a deck or as unchecked on every PDK, where these are no
 check's, and a PDK without them would answer unchecked a hazard that its
@@ -5571,7 +5570,7 @@ keep single cuts, which it lists apart ("The redundant cuts hold every
 connection to two cuts ..."), and, since 8c, of the matched cuts, each
 matched device's cut layer that the metal over it encloses by less than
 the PDK's figure ("The matched cuts hold each matched device's contacts
-..."), and, since G27 of proposals/pdk_rules.md, of the device sizes,
+..."), and, since G27 of proposals/done/pdk_rules.md, of the device sizes,
 which read the circuit alone, each device whose sizes its class doesn't
 allow ("A device's sizes are held to what its class allows, ...").
 Its program is Ledare's, the same for every block, with every PDK's
@@ -5760,7 +5759,7 @@ length and area within the sizes that the PDK publishes for its class,
 or, for a size of which it publishes no figure, its generator's limit; a
 device that its class doesn't allow breaks the rule, named by its path,
 and a listed one marks the block unfinished.** The first part of G27 of
-proposals/pdk_rules.md, which drc_package.md's decision 3 makes
+proposals/done/pdk_rules.md, which drc_package.md's decision 3 makes
 Ledare's. ic/ledare/layout/signoff/device_sizes.py, in the sign-off
 checks' action ("The sign-off checks that read the cell or the circuit
 are one action a layout, ..."):
@@ -6038,11 +6037,11 @@ heads; not a group's capacitors or instances, nor the vias above the first
 and its step 8c; the first vias asked for on 2026-10-31, "do the first via
 rule because I think it's valuable to have all of GF180's guidelines
 encoded", every via1 on the joined "m1" decided by the user on 2026-10-31,
-built in !317; SKY130's mcons since proposals/pdk_rules.md's G22); a block
-declines them with a statement and why (`no_matched_enclosures`), which
-its sign-off accepts, Not OK.**
-GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact on all sides for
-minimum contact resistance variation (guideline)", and the third items of
+built in !317; SKY130's mcons since proposals/done/pdk_rules.md's G22); a
+block declines them with a statement and why (`no_matched_enclosures`),
+which its sign-off accepts, Not OK.** GF180MCU's CO.6iii, "Minimum Metal1
+overlap of contact on all sides for minimum contact resistance variation
+(guideline)", and the third items of
 7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian on all sides for
 minimum Vian resistance variation (guideline)" and the same of Metal[n+1],
 0.12 um each, are now geometric outputs of the package's guideline deck.
@@ -6107,9 +6106,9 @@ the mirror bank 6.5 %), none of its first via1s short
 (proposals/done/signoff.md, step 8c, gives each layout's cost and how many
 it holds). SKY130's criteria page asks the same of li over an mcon,
 TCONOVLP, 0.12 um "for reproducible contact resistance", a criterion that
-no deck codes, which proposals/pdk_rules.md's decision 10 had G22 answer
-with the answer's reason. A matched device's straps are li and m1 on
-sky130A, so its held cuts are its licons, the mcons between its straps
+no deck codes, which proposals/done/pdk_rules.md's decision 10 had G22
+answer with the answer's reason. A matched device's straps are li and m1
+on sky130A, so its held cuts are its licons, the mcons between its straps
 and its first via1s, and sky130A's answer gives the mcons' li alone a
 figure, as no criterion or rule of SkyWater's asks more of the licons or
 the vias; a guideline, as the user decided on 2026-11-06, though the DRC
@@ -6121,7 +6120,7 @@ inside their heads' li. Held so, every sky130A layout draws, none of its
 mcons short; the double tail's cell 12.6 % larger and the resistor
 preamplifier's 13.1 % after a picture edit, every other at most 2.6 %
 larger, and some smaller, as a strap's mcons stand inside its ends and its
-m1 with them (proposals/pdk_rules.md, G22). The check's findings are
+m1 with them (proposals/done/pdk_rules.md, G22). The check's findings are
 compared with no deck's there, as the sign-off file names no guideline of
 the package's deck for a figure that none codes
 (`PackageGuidelines.matched_cuts`), where gf180mcuD's name the deck's IDs.
@@ -6209,7 +6208,7 @@ pass unseen).
 
 **A matched device's vias above its first via1s keep their layers' own
 enclosures: GF180MCU's Vn.3iii and Vn.4iii are held at Via1 alone, Via2 to
-Via4 declined for their cost, measured.** proposals/pdk_rules.md's
+Via4 declined for their cost, measured.** proposals/done/pdk_rules.md's
 decision 4 named the reading, Via2 to Via4 on a matched device's nets,
 which carry its current as its first via1s do, and had G9 measure it
 before choosing: the descriptor's 0.12 um at Via2 to Via4 by both their
@@ -6507,7 +6506,7 @@ routing or a shape drawn by hand broke would pass); paths between cells
 side by side only (they pass a ring whose pieces meet at a corner's
 point, which is no ring of diffusion); holding every device to a ring
 (DFM.9 asks for none, and a ring costs area that no spec rewards, as the
-blocks' measurements in proposals/pdk_rules.md, G6, show).
+blocks' measurements in proposals/done/pdk_rules.md, G6, show).
 
 **A stated guard ring holds as many contacts as fit in each of its sides,
 its metal closed and as wide as the finished cell leaves room for, and
@@ -6621,7 +6620,7 @@ a row's marked diffusion further from its own second ring than the space;
 and, on the assembled cell, flat, whoever states the junction, diffusion
 of the other polarity near a marked run whose furthest point is further
 than the near figure from its region's taps' contacts (G7 of
-proposals/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased
+proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased
 diffusion to "follow the I/O latchup rules", which its deck doesn't code
 (the DRC package's coverage, "gf180-no-io-latchup-checks"), so Ledare
 holds them, from the descriptor's figures (`LayoutRules.second_ring`)
@@ -6745,7 +6744,7 @@ lists, or whose estimate it declines or replaces, with why.** GF180MCU's
 5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by random
 process defects, avoid using large gate oxide areas as decoupling
 capacitors", with no figure of large, and SkyWater gives no such
-guideline (proposals/pdk_rules.md, G19).
+guideline (proposals/done/pdk_rules.md, G19).
 ic/ledare/layout/signoff/mos_capacitors.py, in the sign-off checks'
 action:
 - The total, not each device: a random defect fails the oxide wherever
@@ -6792,13 +6791,13 @@ action:
 *Rejected:* a figure per device (devices in parallel pass, at the same
 cost); "not possible", for want of the PDK's figure (a search would take
 a MOS capacitor of any area at no cost in yield, and a rule of thumb
-gives a basis: proposals/pdk_rules.md, "Where a PDK gives no figure");
-MIMTM.8b's 100 x 100 µm² as the figure (another dielectric, and a bound
-of one device); drain, source and body on one net (under the well
-bias's rules, a rail's decoupling capacitor alone: a capacitor between
-two other nets would pass); the schematic's devices alone (a row's
-dummies on a signal net are capacitors that no netlist has); thin oxide
-alone (no source gives a thick gate a lower defect density).
+gives a basis: proposals/done/pdk_rules.md, "Where a PDK gives no
+figure"); MIMTM.8b's 100 x 100 µm² as the figure (another dielectric, and
+a bound of one device); drain, source and body on one net (under the well
+bias's rules, a rail's decoupling capacitor alone: a capacitor between two
+other nets would pass); the schematic's devices alone (a row's dummies on
+a signal net are capacitors that no netlist has); thin oxide alone (no
+source gives a thick gate a lower defect density).
 
 ## The speed-critical fanout
 
@@ -6811,7 +6810,7 @@ with why, and where it states no net, a line rated OK.** GF180MCU's
 14.1.4.1 c reads: "In the event of high fanout (>10), speed-critical
 circuits should preferably be partitioned so that each driver has
 smaller number of fanouts", among its guidelines on hot carriers
-(proposals/pdk_rules.md, G12). ic/ledare/layout/signoff/
+(proposals/done/pdk_rules.md, G12). ic/ledare/layout/signoff/
 speed_critical_fanout.py, in the sign-off checks' action:
 - The nets are the block's statement (schematics.md, "A block states
   its speed-critical nets, ..."): which edges its use needs fast is the
@@ -6864,12 +6863,12 @@ a block what only its use knows); each finger, or each copy, a fanout
 one however wide); a parent's net counting its child's statement (a
 child's intents stay its own, and the child's own check holds it);
 "not possible", as the guideline asks for a judgement (the block's
-statement is that judgement: proposals/pdk_rules.md, "Where a PDK gives
-no figure"); sky130A unchecked, Unlisted, with no estimate (a block that
-states a net would go unheld on one PDK, where GF180MCU's figure gives a
-basis, as estimates.md's "Every gap with any basis gets an estimate"
-has it); a block without a statement Unchecked (it would rate every
-block that states no net as missing coverage, which changes the
+statement is that judgement: proposals/done/pdk_rules.md, "Where a PDK
+gives no figure"); sky130A unchecked, Unlisted, with no estimate (a block
+that states a net would go unheld on one PDK, where GF180MCU's figure
+gives a basis, as estimates.md's "Every gap with any basis gets an
+estimate" has it); a block without a statement Unchecked (it would rate
+every block that states no net as missing coverage, which changes the
 contract that the matching test and the other checks of a block's
 statements follow, each holding what is stated and rating a block that
 states nothing OK); Not OK (the user ruled it out for what isn't checked:
@@ -6883,7 +6882,7 @@ check's, where the statement names the net whose driver is loaded).
 every resistor of the classes that the PDK's answer names, matched or
 not, from the drawn cell, a rule with no figure (SKY130's rcx.rst, of
 every res_high_po, a guideline; GF180MCU, which asks it of matched
-resistors alone, answers it unchecked; G4 of proposals/pdk_rules.md),
+resistors alone, answers it unchecked; G4 of proposals/done/pdk_rules.md),
 and the coupling beside a body, which neither extraction models, is
 left unmodelled.**
 SKY130's rcx.rst reads "Routing and placement of devices over or under

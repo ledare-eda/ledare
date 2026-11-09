@@ -329,7 +329,7 @@ estimates {
 # The gate area of a block's MOSFETs wired as capacitors, together, as on
 # gf180mcuD: GF180MCU's 5.3 item 5, a guideline of Ledare's on sky130A, at
 # the same figure, from a gate oxide's defect density and a yield that
-# Ledare chooses to spend on them (proposals/pdk_rules.md, G19;
+# Ledare chooses to spend on them (proposals/done/pdk_rules.md, G19;
 # ic/ledare/layout/signoff/mos_capacitors.py).
 estimates {
   name: "estimated_mos_capacitor_area"
@@ -446,7 +446,7 @@ estimates {
 
 # The devices whose gates a net that a block states speed-critical drives,
 # as on gf180mcuD, by GF180MCU's figure, a guideline of its hot-carrier
-# rules that SkyWater's documents have none of (proposals/pdk_rules.md,
+# rules that SkyWater's documents have none of (proposals/done/pdk_rules.md,
 # G12; ic/ledare/layout/signoff/speed_critical_fanout.py).
 estimates {
   name: "estimated_speed_critical_fanout"

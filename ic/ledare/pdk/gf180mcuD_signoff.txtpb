@@ -544,7 +544,7 @@ package_guidelines {
 # The design manual's guidelines that no check of a layout holds, as what
 # they are for is a figure of the block's use, which only its spec states:
 # a line each in a block's sign-off table, OK where its spec states a limit
-# that holds it, Unchecked where it states none (proposals/pdk_rules.md,
+# that holds it, Unchecked where it states none (proposals/done/pdk_rules.md,
 # G28). 5.3 item 7, "Use top-metal as power supply, ground, and bus signal
 # and global interconnect since it has the lowest resistivity", is for the
 # drop that a supply's or ground's wiring makes, which only a limit on it
