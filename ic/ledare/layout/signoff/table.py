@@ -575,11 +575,16 @@ def _fails(problems: Sequence[str]) -> str:
     return "Fails: " + "; ".join(problems)
 
 
-def _bound(at_most: float, least: bool) -> str:
+def _bound(at_most: float, least: bool, counted: str = "") -> str:
     """The bound that an entry accepts, `at_most`, the worst ratio to the
     check's figure: of a figure that is a least (`least`), whose ratio is the
     figure's to the value, as the value's least ratio to the figure, as the
-    table gives a least's ratios ("at least 0.89 of the figure")."""
+    table gives a least's ratios ("at least 0.89 of the figure"); of a check
+    whose entries pin a count of what it counts, `counted`, that count ("2
+    Us")."""
+    if counted:
+        count = round(at_most)
+        return f"{count} {counted}{'' if count == 1 else 's'}"
     if least:
         return f"at least {ratio(1 / at_most)} of the figure"
     return f"at most {at_most:g}"
@@ -589,6 +594,7 @@ def _accepts(
     entries: Mapping[str, listing.Entry],
     detail: Mapping[str, str] | None = None,
     least: bool = False,
+    counted: str = "",
 ) -> list[str]:
     """What the block accepts of a check, `entries` by item, a sentence a
     reason, its items by the bound that they accept (`_bound`), each with
@@ -605,7 +611,7 @@ def _accepts(
             + (
                 ""
                 if at_most is None
-                else f" ({'each ' if len(items) > 1 else ''}{_bound(at_most, least)})"
+                else f" ({'each ' if len(items) > 1 else ''}{_bound(at_most, least, counted)})"
             )
             for at_most, items in sorted(
                 bounds.items(), key=lambda bound: bound[0] or 0.0
@@ -625,7 +631,10 @@ def _listing(
     figure that is a least where `least`), and that listing it marks the
     block unfinished, where it does (`_unfinished`)."""
     entries = listed.entries(check)
-    return _accepts(entries, detail, least) + _unfinished(check, entries, listed)
+    counted = answers_reading.COUNTED.get(check, "")
+    return _accepts(entries, detail, least, counted) + _unfinished(
+        check, entries, listed
+    )
 
 
 def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
@@ -709,7 +718,9 @@ _TITLES = {
     "mos_capacitor_area": "MOS capacitors' gate area",
     "routing_over_resistors": "Routing over resistors",
     "self_heating": "Self-heating",
+    "source_tap_distance": "Source's distance to its taps",
     "speed_critical_fanout": "Speed-critical fanout",
+    "u_shaped_diffusion": "U-shaped diffusion",
 }
 
 
@@ -3058,7 +3069,9 @@ def lines(
         "mos_capacitor_area": "manufacturing yield",
         "speed_critical_fanout": "reliability",
         "butted_taps": "reliability",
+        "source_tap_distance": "reliability",
         "guard_rings": "reliability",
+        "u_shaped_diffusion": "manufacturing yield",
         "routing_over_resistors": "electrical performance",
     }
     for hazard, answer in catalogue.hazards(answers):

@@ -79,7 +79,7 @@ def ends(
     }
     taps = [s for s in cell.shapes if s.layer == "tap"]
     out: list[End] = []
-    for along, row in _rows([f for f in found if not f.path]):
+    for along, row in rows([f for f in found if not f.path]):
         sides = ("left", "right") if along == "y" else ("bottom", "top")
         for side, order in zip(sides, (row, row[::-1]), strict=True):
             end = next((f for f in order if f.device in devices), None)
@@ -95,11 +95,12 @@ def ends(
     return sorted(out, key=lambda e: (e.device, e.diffusion, e.side))
 
 
-def _rows(
+def rows(
     found: Sequence[fingers_lib.Finger],
 ) -> list[tuple[fingers_lib.Direction, list[fingers_lib.Finger]]]:
     """`found`'s rows, each of fingers of one direction whose channels
-    overlap across the row, ordered along it."""
+    overlap across the row, ordered along it, with their direction; the
+    source's distance to its taps reads them too (source_taps.py)."""
     rows: list[tuple[fingers_lib.Direction, list[fingers_lib.Finger]]] = []
     for along in ("y", "x"):
         across: Callable[[Rect], tuple[int, int]] = (

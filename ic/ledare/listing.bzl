@@ -298,17 +298,18 @@ def _undeclinable(_item):
 # What the guard rings' check finds short of a ring's side, as its items
 # name them after the ring and the side: GF180MCU's 14.3.4 items 4 and 5.
 _RING_SIDES = ("top", "bottom", "left", "right")
-_RING_FINDINGS = ("contacts", "room")
+_RING_FINDINGS = ("contacts", "room", "width")
 
 def _ring_item(item):
     """What is wrong with `item` as the guard rings' check's shortfall, or None.
 
     An item is a ring, by its name, and what of it falls short: its metal,
-    "pair_ring: metal", or a side's contacts or room, "pair_ring: left
-    contacts", "pair_ring: top room".
+    "pair_ring: metal", or a side's contacts, metal's width or room,
+    "pair_ring: left contacts", "pair_ring: top width", "pair_ring: top
+    room".
     """
     ring, separator, what = item.partition(": ")
-    wrong = "isn't a ring and what falls short, as the check names them, \"pair_ring: metal\", \"pair_ring: left contacts\" or \"pair_ring: top room\""
+    wrong = "isn't a ring and what falls short, as the check names them, \"pair_ring: metal\", \"pair_ring: left contacts\", \"pair_ring: top width\" or \"pair_ring: top room\""
     if not separator or not ring or " " in ring or ":" in ring:
         return wrong
     if what == "metal":
@@ -316,6 +317,22 @@ def _ring_item(item):
     side, space, finding = what.partition(" ")
     if not space or side not in _RING_SIDES or finding not in _RING_FINDINGS:
         return wrong
+    return None
+
+def _u_item(item):
+    """What is wrong with `item` as a U of the U-shaped diffusion's, or None.
+
+    An item is the devices whose gates stand on the U's floor, each as
+    `_device_problem` names a device of the block's own cell, joined by "/"
+    in order of their names, "MD1", "M7/MD7"; or, where no gate stands
+    there, the nets of the diffusion on the floor, "vss".
+    """
+    names = item.split("/")
+    if not item or "" in names or sorted(names) != names or len(set(names)) != len(names):
+        return "isn't a U as the check names it: the devices on its floor, joined by \"/\" in order of their names, \"M7/MD7\", or its diffusion's nets, \"vss\""
+    for name in names:
+        if ":" in name or _device_problem(name):
+            return "names %s, which isn't a device of the block's own cell, \"M3\", nor a net" % name
     return None
 
 # The hot carrier check's findings of a device, as its items name them
@@ -740,6 +757,23 @@ CHECKS = {
     # has no stated net to check, which no opt-out needs to say. A
     # guideline, which no foundry rejects, so a listed shortfall is a
     # trade-off.
+    # A source off its body, which no tap can butt, further from the
+    # nearest tap of its region than the rows stack a tap row beside its
+    # row, a hazard of the catalogue that Ledare's check answers by the
+    # PDK's rule, which states no figure (ic/ledare/layout/signoff/
+    # source_taps.py, GF180MCU's 14.3.4 item 3): an item is a device of the
+    # block's own cell, "M3". A cell without such a device has nothing to
+    # hold, which no opt-out needs to say. A guideline, so a listed
+    # shortfall is a trade-off.
+    "source_tap_distance": struct(
+        figure = False,
+        item = _device_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     "speed_critical_fanout": struct(
         figure = True,
         item = _net,
@@ -794,6 +828,22 @@ CHECKS = {
         spec = False,
         unfinished = True,
     ),
+    # A U of the block's own diffusion and taps, a hazard of the catalogue
+    # that Ledare's check answers by the PDK's rule, which states no figure
+    # (ic/ledare/layout/signoff/u_shaped_diffusion.py, GF180MCU's SH.6): an
+    # item is the devices on the U's floor, "M7/MD7" (`_u_item`), its entry
+    # with the exact count of its Us as `at_most`. A cell without a U has
+    # nothing to hold, which no opt-out needs to say. A guideline, so a
+    # listed shortfall is a trade-off.
+    "u_shaped_diffusion": struct(
+        figure = False,
+        item = _u_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # The voltages across each device's terminals against the PDK's
     # figures, at the use's supplies (ic/ledare/layout/signoff/voltages.py):
     # a hazard of the catalogue that Ledare's check answers, which a target
@@ -833,7 +883,7 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps", "guard_rings"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps", "guard_rings", "source_tap_distance", "u_shaped_diffusion"],
     "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "routing_over_resistors"],
 }
 
@@ -1674,6 +1724,14 @@ def _reason_problem(why):
         return "has %s, which would end its line of its test's arguments" % line_break
     return None
 
+# The checks of a rule whose entries pin as `at_most` the exact count of
+# what their item names, by what that is: the redundant cuts' stated single
+# cuts, and the U-shaped diffusion's Us, so that one more fails the entry.
+_COUNTED = {
+    "redundant_cuts": "stated single cuts",
+    "u_shaped_diffusion": "Us",
+}
+
 def _entry_problem(check, rules, entry):
     """What is wrong with `entry`, an item's entry of `check`, or None."""
     if type(entry) != "dict":
@@ -1692,9 +1750,9 @@ def _entry_problem(check, rules, entry):
         at_most = entry["at_most"]
         if type(at_most) not in ("int", "float") or at_most <= 1:
             return "has at_most %r, not a number above 1, the worst ratio to the PDK's figure that it accepts" % (at_most,)
-    elif check == "redundant_cuts":
+    elif check in _COUNTED:
         if type(entry.get("at_most")) != "int" or entry["at_most"] < 1:
-            return "needs at_most as the positive exact count of its stated single cuts"
+            return "needs at_most as the positive exact count of its %s" % _COUNTED[check]
     elif "at_most" in entry:
         return "has at_most, but %s holds no PDK's figure, only rules" % check
     return None

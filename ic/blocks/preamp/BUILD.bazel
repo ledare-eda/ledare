@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:butted_taps.bzl", "unbutted")
+load("//ic/blocks:source_taps.bzl", "far_sources")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -97,6 +98,17 @@ _UNBUTTED = {
     "M5": {"why": "its tail row stands beside the lower quad's, quad2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The input quad, whose sources, off its body, stand further from their tap
+# row than the rows would stack one, which the source's distance to its
+# taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
+# between (ic/blocks/source_taps.bzl).
+_QUAD_BETWEEN = "the quad's lower row, quad2, the tail's row and the tracks between them, the lower row's gates and the tail's, the tail's own and the bias diode's, stand between the quad's upper row, quad1, and the ground's tap row below, 12.2 um from its sources; the preamplifier's rows, its loads', its quad's and its tail's, stand between one tap row of each supply, as its picture draws them, and a vss tap row between the quad and the tail, or between the quad's rows, would make the cell a row taller"
+
+_FAR_SOURCES = {
+    "M1": _QUAD_BETWEEN,
+    "M2": _QUAD_BETWEEN,
+}
+
 ledare_block(
     name = "preamp",
     srcs = [
@@ -105,15 +117,18 @@ ledare_block(
         "preamp_spec.py",
     ],
     generator = "preamp:preamp",
-    guideline_declines = unbutted(
-        {"gf180mcuD": {
-            "matching": {
-                "M1/M2: non-minimum size": {"why": _MP9},
-                "M3/M4: non-minimum size": {"why": _MP9},
-            },
-            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-        }},
-        _UNBUTTED,
+    guideline_declines = far_sources(
+        unbutted(
+            {"gf180mcuD": {
+                "matching": {
+                    "M1/M2: non-minimum size": {"why": _MP9},
+                    "M3/M4: non-minimum size": {"why": _MP9},
+                },
+                "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+            }},
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
     ),
     # See README.md, "Matching".
     known_violations = {"gf180mcuD": {

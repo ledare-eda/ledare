@@ -2,10 +2,14 @@
 rows draw with rings (`ring`) on both PDKs: a ring of the substrate's taps
 around an NMOS row and one of a well's around a PMOS row, turned up and
 down, which hold as many contacts as fit, their metal closed, with no room
-beside them; a column's contact taken out, a piece of a column's metal
-taken out, and a gap within a ring wide enough for another row of
-contacts, each a finding; a cell without a ring, none; and the check's
-run by the PDK's answer."""
+beside them for another row of contacts, and whose metal the rows draw at
+its least, beside which the cell leaves room, a finding of each side but
+where another net's metal takes the room; a column's contact taken out, a
+piece of a column's metal taken out, a gap within a ring wide enough for
+another row of contacts, a rail jogged between two heights, one whose long
+middle section spans both heights, the room beside it alone, and one off
+its tap along part of its span, each a finding; a cell without a ring,
+none; and the check's run by the PDK's answer."""
 
 from __future__ import annotations
 
@@ -34,14 +38,14 @@ GF180 = pdk_lib.load("gf180mcuD")
 RULES = signoff_lib.load(GF180).guard_rings
 
 
-def _block(pdk: pdk_lib.Pdk) -> Block:
+def _block(pdk: pdk_lib.Pdk, fingers: int = 2) -> Block:
     """An NMOS, MN, from y to vss, and a PMOS, MP, from y to vdd, each of
-    two fingers 1 um wide, gated by a."""
+    `fingers` fingers 1 um wide, gated by a."""
     core = pdk.device_class("core")
     netlist = Netlist()
     netlist.add(
         "MN",
-        core.nmos(w=2000, l=core.min_length_nm, fingers=2),
+        core.nmos(w=1000 * fingers, l=core.min_length_nm, fingers=fingers),
         d="y",
         g="a",
         s="vss",
@@ -49,14 +53,14 @@ def _block(pdk: pdk_lib.Pdk) -> Block:
     )
     netlist.add(
         "MP",
-        core.pmos(w=2000, l=core.min_length_nm, fingers=2),
+        core.pmos(w=1000 * fingers, l=core.min_length_nm, fingers=fingers),
         d="y",
         g="a",
         s="vdd",
         b="vdd",
     )
     return netlist.build(
-        "guarded", [inout("y"), inout("a"), supply("vdd"), ground("vss")]
+        f"guarded_{fingers}", [inout("y"), inout("a"), supply("vdd"), ground("vss")]
     )
 
 
@@ -116,7 +120,7 @@ def _drawn(
     substrate's, turned `up` or the other way, MN's ring's top tap `gap`
     above MN's row, or as near as the rules let it, the rings' taps of
     `contact_rows` rows of contacts, in `block`, or `_block`'s; unrouted,
-    its rings recorded as `finish` records them."""
+    its rings and tap rows recorded as `finish` records them."""
     block = block or _block(pdk)
     layout = Layout(block, pdk)
     rows = (
@@ -136,6 +140,7 @@ def _drawn(
     gaps = [0, 0, 0, gap, 0] if gap else []
     native = layout.place_rows(*rows, gaps=gaps)
     layout.cell.guard_rings = layout_module._guard_rings(native)
+    layout.cell.tap_rows = layout_module._tap_rows(layout.tech, native)
     layout.cell.freeze()
     return block, layout.cell
 
@@ -164,8 +169,44 @@ def _without(cell: Cell, layer: str, side: str) -> Cell:
     return cut
 
 
+def _taken(cell: Cell, tech: Tech, package_net: str = "y") -> Cell:
+    """`cell`, with m1 of another net, `package_net`, over the strip beside
+    each side's metal where the check finds room to widen it, so that no
+    room is left."""
+    taken = Cell(cell.name)
+    taken.shapes = list(cell.shapes)
+    width = tech.width("m1")
+    for placed in cell.guard_rings:
+        own = [s.rect for s in cell.shapes if s.layer == "m1" and s.net == placed.net]
+        for side, side_tap in placed.sides().items():
+            bands = guard_rings.metal(side_tap, side in ("top", "bottom"), own)
+            assert bands is not None
+            for band in bands:
+                if side in ("top", "bottom"):
+                    strips = (
+                        Rect(band.x0, band.y1, band.x1, band.y1 + width),
+                        Rect(band.x0, band.y0 - width, band.x1, band.y0),
+                    )
+                else:
+                    strips = (
+                        Rect(band.x1, band.y0, band.x1 + width, band.y1),
+                        Rect(band.x0 - width, band.y0, band.x0, band.y1),
+                    )
+                taken.shapes += [Shape("m1", strip, package_net) for strip in strips]
+    taken.guard_rings = list(cell.guard_rings)
+    taken.freeze()
+    return taken
+
+
+def _widths(found: list) -> list[str]:
+    return [f.item for f in found if f.item.endswith(" width")]
+
+
 class FindingsTest(unittest.TestCase):
-    def test_rings_as_the_rows_draw_them_fall_short_of_nothing(self) -> None:
+    def test_rings_as_the_rows_draw_them_fall_short_of_their_widths(self) -> None:
+        """Of nothing but their metal's width, which the rows draw at its
+        least beside the room that the stacking leaves; with another net's
+        metal in that room, of nothing."""
         for name in PDKS:
             for up in (True, False):
                 with self.subTest(name, up=up):
@@ -173,8 +214,17 @@ class FindingsTest(unittest.TestCase):
                     block, cell = _drawn(pdk, up)
                     tech = Tech(pdk)
                     self.assertEqual(guard_rings.held(cell), 2)
+                    found = guard_rings.findings(cell, block.package, tech, RULES)
+                    self.assertTrue(found)
+                    self.assertEqual(_widths(found), [f.item for f in found])
+                    for finding in found:
+                        self.assertIn("m1's least width", finding.context)
+                        self.assertIn("14.3.4 item 4", finding.context)
                     self.assertEqual(
-                        guard_rings.findings(cell, block.package, tech, RULES), []
+                        guard_rings.findings(
+                            _taken(cell, tech), block.package, tech, RULES
+                        ),
+                        [],
                     )
                     shapes = guard_rings.flat(cell, block.package)
                     for placed in cell.guard_rings:
@@ -187,6 +237,245 @@ class FindingsTest(unittest.TestCase):
                             self.assertEqual(drawn, fit, (placed.name, side))
                             self.assertGreater(fit, 0, (placed.name, side))
                         self.assertTrue(guard_rings.closed(placed, shapes))
+
+    def test_a_feed_past_the_ring_hides_no_room_beside_its_rail(self) -> None:
+        """MN's ring's top tap 2 um above MN's row, beside whose rail the
+        cell leaves room within the ring, and an m1 feed on vss over the
+        rail, three times as long as the ring is wide, with another net's
+        metal beside its ends beyond the ring: the room beside the rail over
+        the ring's top is still found."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                block, drawn = _drawn(pdk, gap=2000)
+                self.assertIn(
+                    "nring: top width",
+                    [
+                        f.item
+                        for f in guard_rings.findings(drawn, block.package, tech, RULES)
+                    ],
+                )
+                (nring,) = [r for r in drawn.guard_rings if r.name == "nring"]
+                top = nring.top
+                rail = max(
+                    (
+                        s.rect
+                        for s in drawn.shapes
+                        if s.layer == "m1" and s.net == "vss" and s.rect.overlaps(top)
+                    ),
+                    key=lambda r: r.width,
+                )
+                reach = top.width
+                feed = Rect(top.x0 - reach, rail.y0, top.x1 + reach, rail.y1)
+                width, space = tech.width("m1"), tech.layer("m1").min_space_nm
+                beyond = [
+                    Rect(x0, y0, x1, y0 + width)
+                    for x0, x1 in (
+                        (feed.x0, top.x0 - 3 * space),
+                        (top.x1 + 3 * space, feed.x1),
+                    )
+                    for y0 in (feed.y1, feed.y0 - width)
+                ]
+                cell = Cell(drawn.name)
+                cell.shapes = [
+                    *drawn.shapes,
+                    Shape("m1", feed, "vss"),
+                    *(Shape("m1", r, "y") for r in beyond),
+                ]
+                cell.guard_rings = list(drawn.guard_rings)
+                cell.freeze()
+                found = guard_rings.findings(cell, block.package, tech, RULES)
+                self.assertIn("nring: top width", [f.item for f in found])
+
+    def test_a_jogged_rail_s_sections_are_held(self) -> None:
+        """MN's ring's top rail, of taps of four rows of contacts, as two
+        sections at different heights, each m1's least width, the left one
+        low and the right one high, joined by a jog in the middle and by
+        the columns at their ends, closed, with room beside them within
+        the tap: its sections and the jog are held, but the columns'
+        footprints, a finding of the top's width; and a side with no m1 over its tap along part of its span, a
+        finding that says so."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                block, drawn = _drawn(pdk, contact_rows=4)
+                (nring,) = [r for r in drawn.guard_rings if r.name == "nring"]
+                top = nring.top
+                over = [
+                    s
+                    for s in drawn.shapes
+                    if s.layer == "m1"
+                    and s.net == "vss"
+                    and s.rect.overlaps(top)
+                    and s.rect.x0 < top.cx < s.rect.x1
+                ]
+                rail = Rect.bounding(s.rect for s in over)
+                w = tech.width("m1")
+                mid = tech.snap_down(top.cx)
+                jogged = [
+                    Rect(rail.x0, rail.y0, mid + w, rail.y0 + w),
+                    Rect(mid - w, rail.y1 - w, rail.x1, rail.y1),
+                    Rect(mid - w, rail.y0, mid + w, rail.y1),
+                ]
+                cell = Cell(drawn.name)
+                cell.shapes = [s for s in drawn.shapes if s not in over] + [
+                    Shape("m1", r, "vss") for r in jogged
+                ]
+                cell.guard_rings = list(drawn.guard_rings)
+                cell.freeze()
+                shapes = guard_rings.flat(cell, block.package)
+                self.assertTrue(guard_rings.closed(nring, shapes))
+                own = [s.rect for s in shapes if s.layer == "m1" and s.net == "vss"]
+                bands = guard_rings.metal(
+                    top, True, own, guard_rings.footprints(nring, "top", [])
+                )
+                assert bands is not None
+                self.assertEqual(
+                    [(b.y0, b.y1) for b in bands if b.width >= w],
+                    [
+                        (rail.y0, rail.y0 + w),
+                        (rail.y0, rail.y1),
+                        (rail.y1 - w, rail.y1),
+                    ],
+                )
+                found = guard_rings.findings(cell, block.package, tech, RULES)
+                (width,) = [f for f in found if f.item == "nring: top width"]
+                self.assertIn("within its top side's m1", width.context)
+                # Its right half's metal off its tap, closed above it.
+                gone = Cell(drawn.name)
+                above = Rect(mid - w, top.y1 + w, rail.x1, top.y1 + 2 * w)
+                gone.shapes = [s for s in drawn.shapes if s not in over] + [
+                    Shape("m1", r, "vss")
+                    for r in (
+                        Rect(rail.x0, rail.y0, mid + w, rail.y1),
+                        Rect(mid - w, rail.y0, mid + w, above.y1),
+                        above,
+                    )
+                ]
+                gone.guard_rings = list(drawn.guard_rings)
+                gone.freeze()
+                shapes = guard_rings.flat(gone, block.package)
+                own = [s.rect for s in shapes if s.layer == "m1" and s.net == "vss"]
+                self.assertIsNone(guard_rings.metal(top, True, own))
+                found = guard_rings.findings(gone, block.package, tech, RULES)
+                (width,) = [f for f in found if f.item == "nring: top width"]
+                self.assertIn("doesn't run over its tap", width.context)
+
+    def test_a_long_section_across_both_heights_is_held(self) -> None:
+        """MN's ring, around 16 fingers, its top rail, of taps of four rows
+        of contacts, as three sections, closed: a low one at its left, a
+        high one at its right, each m1's least width, and between them one
+        along half the tap, longer than it is wide, that spans both
+        heights; other nets' metal beside the low and high sections' far
+        ends, which takes the room beside them: the middle section is no
+        transition but a stretch of the rail, held, a finding of the top's
+        width beside it."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                block, drawn = _drawn(pdk, contact_rows=4, block=_block(pdk, 16))
+                (nring,) = [r for r in drawn.guard_rings if r.name == "nring"]
+                top = nring.top
+                over = [
+                    s
+                    for s in drawn.shapes
+                    if s.layer == "m1"
+                    and s.net == "vss"
+                    and s.rect.overlaps(top)
+                    and s.rect.x0 < top.cx < s.rect.x1
+                ]
+                rail = Rect.bounding(s.rect for s in over)
+                w = tech.width("m1")
+                a = tech.snap_down(top.x0 + top.width // 4)
+                b = tech.snap_up(top.x1 - top.width // 4)
+                self.assertGreater(b - a, rail.height)
+                low, high = rail.y0 + w, rail.y1 - w
+                self.assertLess(low, high)
+                sections = [
+                    Rect(rail.x0, rail.y0, a, low),
+                    Rect(a, rail.y0, b, rail.y1),
+                    Rect(b, high, rail.x1, rail.y1),
+                ]
+                # Beside the low and high sections' far ends, by the
+                # columns, both ways.
+                ends = (nring.left.x1, nring.right.x0 - w)
+                blockers = [
+                    Rect(ends[0], rail.y0 - w, ends[0] + w, rail.y0),
+                    Rect(ends[0], low, ends[0] + w, low + w),
+                    Rect(ends[1], high - w, ends[1] + w, high),
+                    Rect(ends[1], rail.y1, ends[1] + w, rail.y1 + w),
+                ]
+                cell = Cell(drawn.name)
+                cell.shapes = [
+                    *(s for s in drawn.shapes if s not in over),
+                    *(Shape("m1", r, "vss") for r in sections),
+                    *(Shape("m1", r, "y") for r in blockers),
+                ]
+                cell.guard_rings = list(drawn.guard_rings)
+                cell.freeze()
+                shapes = guard_rings.flat(cell, block.package)
+                self.assertTrue(guard_rings.closed(nring, shapes))
+                found = guard_rings.findings(cell, block.package, tech, RULES)
+                self.assertIn("nring: top width", [f.item for f in found])
+                own = [s.rect for s in shapes if s.layer == "m1" and s.net == "vss"]
+                bands = guard_rings.metal(top, True, own)
+                assert bands is not None
+                self.assertIn(Rect(a, rail.y0, b, rail.y1), bands)
+
+    def test_a_widening_of_the_rail_is_held(self) -> None:
+        """MN's ring, around 16 fingers, its top rail, of taps of four rows
+        of contacts, one continuous rail: m1's least width either side of a
+        square widening in its middle three times as wide, as long as it is
+        wide, closed; other nets' metal beside the narrow stretches' far
+        ends, which takes the room beside them: the widening is a stretch of
+        the rail, held for the room beside it, a finding of the top's
+        width."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                block, drawn = _drawn(pdk, contact_rows=4, block=_block(pdk, 16))
+                (nring,) = [r for r in drawn.guard_rings if r.name == "nring"]
+                top = nring.top
+                over = [
+                    s
+                    for s in drawn.shapes
+                    if s.layer == "m1"
+                    and s.net == "vss"
+                    and s.rect.overlaps(top)
+                    and s.rect.x0 < top.cx < s.rect.x1
+                ]
+                rail = Rect.bounding(s.rect for s in over)
+                w = tech.width("m1")
+                wide = 3 * w
+                self.assertLessEqual(wide, rail.height)
+                c = tech.snap_down(top.cx - wide // 2)
+                y0 = rail.y0
+                pieces = [
+                    Rect(rail.x0, y0, c, y0 + w),
+                    Rect(c, y0, c + wide, y0 + wide),
+                    Rect(c + wide, y0, rail.x1, y0 + w),
+                ]
+                ends = (nring.left.x1, nring.right.x0 - w)
+                blockers = [
+                    Rect(x, y, x + w, y + w) for x in ends for y in (y0 - w, y0 + w)
+                ]
+                cell = Cell(drawn.name)
+                cell.shapes = [
+                    *(s for s in drawn.shapes if s not in over),
+                    *(Shape("m1", r, "vss") for r in pieces),
+                    *(Shape("m1", r, "y") for r in blockers),
+                ]
+                cell.guard_rings = list(drawn.guard_rings)
+                cell.tap_rows = list(drawn.tap_rows)
+                cell.freeze()
+                shapes = guard_rings.flat(cell, block.package)
+                self.assertTrue(guard_rings.closed(nring, shapes))
+                found = guard_rings.findings(cell, block.package, tech, RULES)
+                self.assertIn("nring: top width", [f.item for f in found])
 
     def test_rings_of_several_rows_of_contacts_fall_short_of_nothing(
         self,
@@ -207,7 +496,10 @@ class FindingsTest(unittest.TestCase):
                         ):
                             self.assertEqual(drawn, fit, (placed.name, side))
                     self.assertEqual(
-                        guard_rings.findings(cell, block.package, tech, RULES), []
+                        guard_rings.findings(
+                            _taken(cell, tech), block.package, tech, RULES
+                        ),
+                        [],
                     )
 
     def test_a_placed_block_s_nets_are_the_parent_s(self) -> None:
@@ -264,6 +556,7 @@ class FindingsTest(unittest.TestCase):
                 found = guard_rings.findings(
                     _without(cell, "contact", "left"), block.package, Tech(pdk), RULES
                 )
+                found = [f for f in found if not f.item.endswith(" width")]
                 self.assertEqual([f.item for f in found], ["nring: left contacts"])
                 (short,) = found
                 self.assertTrue(short.at_least)
@@ -292,7 +585,9 @@ class FindingsTest(unittest.TestCase):
                 (top,) = [f for f in found if f.item == "nring: top room"]
                 self.assertIn("within its top side", top.context)
                 self.assertIn("14.3.4 item 5", top.context)
-                self.assertNotIn("pring", " ".join(f.item for f in found))
+                self.assertNotIn(
+                    "pring", " ".join(f.item for f in found if f.item.endswith("room"))
+                )
 
     def test_a_cell_without_a_ring_holds_none(self) -> None:
         pdk = GF180
@@ -343,13 +638,17 @@ class SignoffTestTest(unittest.TestCase):
         block, cell = _drawn(GF180, gap=2000)
         found = main.measure(cell.library(GF180.name), block.package, GF180)
         self.report.write_bytes(found.SerializeToString())
-        # The fixture's other shortfalls, its rows' unbutted sources, which
+        # The fixture's other shortfalls, its rows' unbutted sources, its
+        # rings' metal at its least and the Us of their outlines, which
         # aren't the subject here.
         self.others = sorted(
             {
-                f"--known={f.hazard}|{f.item}||not the subject"
+                f"--known={f.hazard}|{f.item}|"
+                f"{round(f.value) if f.hazard in answers_reading.COUNTED else ''}"
+                "|not the subject"
                 for f in found.findings
-                if answers_reading.falls_short(f) and f.hazard != "guard_rings"
+                if answers_reading.falls_short(f)
+                and (f.hazard != "guard_rings" or f.item.endswith(" width"))
             }
         )
 

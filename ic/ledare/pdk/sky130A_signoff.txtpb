@@ -346,6 +346,22 @@ routing_over_resistors {
   guideline: true
   source: "SkyWater's rules on parasitic extraction, rcx.rst"
 }
+# U-shaped diffusion: no rule or guideline of SkyWater's names it, and its
+# decks don't check it.
+u_shaped_diffusion {
+  unchecked {
+    reason: "SkyWater publishes no rule or guideline on U-shaped diffusion"
+  }
+}
+# A source off its body: SkyWater's latch-up rules beyond the tap distance
+# are under NDA.
+source_tap_distance {
+  unchecked {
+    reason: "SkyWater publishes no guideline on a source's distance to its "
+            "taps: its latch-up rules beyond the tap distance are under NDA "
+            "(known_issues, \"Latchup and soft design rules\")"
+  }
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "

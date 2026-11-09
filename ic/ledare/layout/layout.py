@@ -120,8 +120,11 @@ from ic.ledare.layout.cell import (
     OpenLayersStatement,
     Pin,
     RelaxationStatement,
+    RowGroupRecord,
     Shape,
     SingleCutsStatement,
+    TapRowRecord,
+    TransistorRowRecord,
 )
 from ic.ledare.layout.connectivity import PlacedPin
 from ic.ledare.layout.geometry import Rect, Transform
@@ -289,6 +292,48 @@ def _guard_rings(native: NativeRows) -> list[GuardRingStatement]:
             )
         )
     return out
+
+
+def _tap_rows(tech: Tech, native: NativeRows) -> list[TapRowRecord]:
+    """`native`'s tap rows as a cell records them: each one's tap, the rows
+    of contacts across it, as many as it states or as fit in its width
+    (`native_rows.tap_width`), and its rail's height, as placed."""
+    out: list[TapRowRecord] = []
+    for placed in native.rows:
+        declaration = placed.declaration
+        if not isinstance(declaration, Taps) or placed.rail is None:
+            continue
+        rows = declaration.contact_rows
+        width = native_rows.tap_width(tech, declaration)
+        if width:
+            rows = max(rows, mos.contact_rows_within(tech, width))
+        out.append(TapRowRecord(placed.active, rows, placed.rail.shape.rect.height))
+    return out
+
+
+def _transistor_rows(native: NativeRows) -> list[TransistorRowRecord]:
+    """`native`'s transistor rows as a cell records them: each one's
+    diffusion as placed and its plan."""
+
+    def groups(planned: Sequence[mos.Group]) -> tuple[RowGroupRecord, ...]:
+        return tuple(
+            RowGroupRecord(g.device, g.fingers, g.flipped, g.matched) for g in planned
+        )
+
+    return [
+        TransistorRowRecord(
+            placed.active,
+            groups(placed.plan.groups),
+            placed.plan.symmetric,
+            groups(placed.plan.images),
+            placed.plan.up,
+            placed.plan.dummies,
+            placed.plan.butted,
+            placed.plan.marks,
+        )
+        for placed in native.rows
+        if placed.plan is not None
+    ]
 
 
 class LayoutError(ValueError):
@@ -3486,6 +3531,16 @@ class Layout:
         # check reads in the cell.
         self.cell.guard_rings = (
             _guard_rings(self._native_rows) if self._native_rows is not None else []
+        )
+        # The tap rows and the transistor rows, as the rows finally stand,
+        # which the source's distance to its taps' check draws again.
+        self.cell.tap_rows = (
+            _tap_rows(self.tech, self._native_rows)
+            if self._native_rows is not None
+            else []
+        )
+        self.cell.transistor_rows = (
+            _transistor_rows(self._native_rows) if self._native_rows is not None else []
         )
         self.cell.least_widths = [
             RelaxationStatement(s.nets, s.layers, s.why)

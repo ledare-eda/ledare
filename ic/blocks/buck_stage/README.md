@@ -116,7 +116,7 @@ after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and
 45.9 mV of 59.4 on gf180mcuD, and the cells 2546 and 5009 µm², which
 set the area's and the energy's limits. Without the workarounds of
 Ledare's limitations (see [Layout](#layout)), gf180mcuD's drops and
-energy are as they were, and its cell 80.94 × 61.62 µm, 4987 µm².
+energy are as they were, and its cell 80.16 × 61.80 µm, 4953 µm².
 
 ## Forward bias
 
@@ -247,11 +247,11 @@ published second ring's figures for sky130A, as SkyWater's latch-up rules
 are under NDA, so it asks none there. IO.1 (b) holds every point of PMOS
 diffusion within 15 µm of MN's marked diffusion to 2 µm of an n-well tap's
 contact, which MP's 5 µm fingers, beside their tracks, can't meet: MN's
-drains' track, between its row and MP's, keeps MP beyond the 15 µm. MN's
-76 fingers make its row wide enough that the rings, which span MP's wider
-rows, stand within 15 µm of its marked diffusion. What the I/O rules
-cost: the draft's single ring, with 4 µm wires, drew 3000 µm², where the
-cell is 4987 µm² with the second ring and `lx`'s wider tracks.
+drains' track, between its row and MP's, keeps MP beyond the 15 µm. The
+rings stand beside MN's row, within 15 µm of its marked diffusion. What
+the I/O rules cost: the draft's single ring, with 4 µm wires, drew 3000
+µm², where the cell is 4953 µm² with the second ring and `lx`'s wider
+tracks.
 
 ### What worked around Ledare's limitations
 
@@ -289,7 +289,11 @@ within the ring it is the channels of `lx`'s 8 µm track and of `ng`'s,
 and beyond it the space by the n-well annulus. Four rows of contacts on
 the ring's top tap, where two left the room as it was, left it too, the
 cell's size unchanged, so more rows would fill a channel rather than
-answer a lack of contacts.
+answer a lack of contacts. It finds room beside every side's metal of
+both rings too, for a strip of m1's least width (14.3.4 item 4), which
+the block declines for the same reason: the rails and columns stand at
+their least height beside those channels and the annulus, which wider
+rails (`rail_width`) would take from the routing.
 
 ## Sign-off
 

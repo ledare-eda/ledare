@@ -14,9 +14,17 @@ reads as:
   row's contacts on the ring's net to a contact's space short of the
   next's, the array's space, both ways and there, where the column's rows
   are as many as an array counts (`primitives.ring_space`, GF180MCU's
-  CO.2b), as the rows draw them (`rings.contact_span`); and the ring's
+  CO.2b), as the rows draw them (`rings.contact_span`); the ring's
   metal, its taps' top strap, `m1`, on its net, is closed around the
-  rows within it, no gap even at a corner's point;
+  rows within it, no gap even at a corner's point; and each side's metal,
+  each stretch's band of its m1 along the side (`metal`), every stretch
+  but where the ring's own other sides cross it (`footprints`), a
+  widening, a jog and a feed of its net across it among them, is as wide
+  as the finished cell leaves room for: no strip of m1's least width
+  beside it, outwards or inwards, as long as the stretch, within the
+  cell's extent, keeps m1's space from other nets' (`widths`); a side
+  with no m1 over its tap along part of its span is a finding of its
+  width too, as the check can't hold it;
 - item 5: no side has room beside it in the finished cell, outwards or
   inwards, for another row of contacts: a strip a contact and its space
   wide, within the cell's extent, whose tap would keep the PDK's spaces
@@ -31,10 +39,11 @@ ring around rows, ..."): GF180MCU's DFM.9 ranks a ring best of a device's
 taps and avoids only a single tap, which the rows' tap rows never draw, so
 a row without a ring is no finding. An item is the ring and what falls
 short: "pair_ring: left contacts", "pair_ring: metal", "pair_ring: top
-room". A side's contacts' finding has the contacts as its value and those
-that fit as its least (`at_least`), the ratio of the latter to the
-former; the metal's and a room's, whose rules state no figure, value,
-limit and ratio 0, their `context` saying what. The descriptor's answer
+width", "pair_ring: top room". A side's contacts' finding has the
+contacts as its value and those that fit as its least (`at_least`), the
+ratio of the latter to the former; the metal's, a width's and a room's,
+whose rules state no figure, value, limit and ratio 0, their `context`
+saying what. The descriptor's answer
 says whether it runs: by its rules (`limits`); one that is unchecked the
 report lists without a finding."""
 
@@ -42,17 +51,21 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import primitives
-from ic.ledare.layout.cell import Cell, GuardRingStatement, Nets, Shape
+from ic.ledare.layout.cell import Cell, GuardRingStatement, Nets, Shape, TapRowRecord
 from ic.ledare.layout.geometry import Rect, encloses
 from ic.ledare.layout.signoff import report_pb2
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import signoff_pb2
 
 HAZARD = "guard_rings"
+
+# What `widths` says of a side with no m1 over its tap along part of its
+# span, in place of where the room is.
+MISSING = "missing"
 
 # The layers of diffusion, and of the conductors that a widened tap or its
 # metal keeps a space from.
@@ -95,6 +108,22 @@ def findings(
                     f"{ring.name}: metal",
                     f"its m1 on {ring.net} isn't closed around its rows; "
                     f"{hazard.limits.contacts} asks for its metal at its widest",
+                )
+            )
+        for side, where in widths(tech, ring, shapes, bound, cell.tap_rows):
+            said = (
+                f"its {side} side's m1 doesn't run over its tap along its whole "
+                "span, so its width can't be held"
+                if where == MISSING
+                else f"the cell leaves room {where} its {side} side's m1 for a "
+                f"strip of m1's least width, {tech.width('m1') / 1000:g} um"
+            )
+            out.append(
+                _finding(
+                    hazard,
+                    f"{ring.name}: {side} width",
+                    f"{said}; {hazard.limits.contacts} asks for its metal at its "
+                    "widest",
                 )
             )
         for side, where in rooms(tech, ring, shapes, bound):
@@ -204,6 +233,194 @@ def closed(ring: GuardRingStatement, shapes: Sequence[Shape]) -> bool:
     return encloses(metal, inside)
 
 
+def widths(
+    tech: Tech,
+    ring: GuardRingStatement,
+    shapes: Sequence[Shape],
+    bound: Rect,
+    tap_rows: Sequence[TapRowRecord] = (),
+) -> list[tuple[str, str]]:
+    """Each of `ring`'s sides beside whose metal the cell, of `shapes` within
+    `bound`, leaves room for a strip of m1 of its least width, by side, with
+    where: "beyond", "within", or "beyond and within"; or `MISSING`, where
+    the side has no m1 over its tap along part of its span. A side's metal
+    is its bands of the ring's net's m1 over the side's span, one or each
+    section's (`metal`), but where the ring's own other sides cross it, its
+    columns over a tap row's span and the rails of its net's tap rows that
+    the cell records over a column's (`footprints`); a strip runs beside a
+    band as long as it, at least m1's least width, and has room where it
+    stands within the cell's extent and keeps m1's space from every other
+    net's."""
+    width = tech.width("m1")
+    space = tech.layer("m1").min_space_nm
+    own = [s.rect for s in shapes if s.layer == "m1" and s.net == ring.net]
+    others = [s.rect for s in shapes if s.layer == "m1" and s.net != ring.net]
+    out: list[tuple[str, str]] = []
+    for side, tap in ring.sides().items():
+        horizontal = side in ("top", "bottom")
+        bands = metal(tap, horizontal, own, footprints(ring, side, tap_rows))
+        if bands is None:
+            out.append((side, MISSING))
+            continue
+        outward = {"top": 1, "bottom": -1, "left": -1, "right": 1}[side]
+        found = [
+            where
+            for sign, where in ((outward, "beyond"), (-outward, "within"))
+            if any(
+                (band.width if horizontal else band.height) >= width
+                and _room_for_metal(
+                    _strip(band, horizontal, sign, width), bound, others, space
+                )
+                for band in bands
+            )
+        ]
+        if found:
+            out.append((side, " and ".join(found)))
+    return out
+
+
+def footprints(
+    ring: GuardRingStatement, side: str, tap_rows: Sequence[TapRowRecord]
+) -> list[tuple[int, int]]:
+    """Where along `ring`'s `side` the ring's own other sides cross it,
+    whose metal runs on across it and is no stretch of the side's: of a
+    top or a bottom, its columns' taps; of a left or a right, the rails of
+    its net's tap rows that span it, of the tap rows that the cell records,
+    `tap_rows`, each centred on its tap as the rows draw it, and at least
+    its tap."""
+    if side in ("top", "bottom"):
+        return [(ring.left.x0, ring.left.x1), (ring.right.x0, ring.right.x1)]
+    column = ring.sides()[side]
+    out: list[tuple[int, int]] = []
+    for row in tap_rows:
+        tap = row.tap
+        if tap.x0 <= column.x0 and column.x1 <= tap.x1:
+            half = -(-row.rail_height // 2)
+            middle = (tap.y0 + tap.y1) // 2
+            out.append((min(tap.y0, middle - half), max(tap.y1, middle + half)))
+    return out
+
+
+def metal(
+    tap: Rect,
+    horizontal: bool,
+    own: Sequence[Rect],
+    outside: Sequence[tuple[int, int]] = (),
+) -> list[Rect] | None:
+    """A ring side's metal, its bands along it: the span of its tap `tap`
+    sliced into stretches of the ring's net's m1, `own`, clipped to the
+    span, each with its band, the widest across that overlaps the tap
+    (`_sections`), but along it `outside`, the ring's own other sides'
+    footprints (`footprints`), so that a rail whose sections stand at
+    different heights, or whose metal is wider along part of it, is held
+    stretch by stretch; None where a stretch has no m1 over the tap. A
+    feed of the ring's net that runs on past the span is no wider a rail
+    there; one that crosses it is a stretch of its own, whose band is the
+    feed's, held as any other."""
+    if horizontal:
+        clipped = [
+            Rect(max(r.x0, tap.x0), r.y0, min(r.x1, tap.x1), r.y1)
+            for r in own
+            if r.x0 < tap.x1 and tap.x0 < r.x1
+        ]
+    else:
+        clipped = [
+            Rect(r.x0, max(r.y0, tap.y0), r.x1, min(r.y1, tap.y1))
+            for r in own
+            if r.y0 < tap.y1 and tap.y0 < r.y1
+        ]
+    return _sections(tap, horizontal, clipped, outside)
+
+
+def _widest(
+    edges: Sequence[int],
+    holds: Callable[[int, int], bool],
+    low: int,
+    high: int,
+) -> tuple[int, int] | None:
+    """The widest band across, between two of `edges`, that `holds` says
+    the metal covers and that overlaps the tap from `low` to `high` across;
+    None where none does."""
+    bands: list[tuple[int, int]] = []
+    for lo, hi in zip(edges, edges[1:]):
+        if not holds(lo, hi):
+            continue
+        if bands and bands[-1][1] == lo:
+            bands[-1] = (bands[-1][0], hi)
+        else:
+            bands.append((lo, hi))
+    over = [(lo, hi) for lo, hi in bands if lo < high and low < hi]
+    if not over:
+        return None
+    return max(over, key=lambda band: band[1] - band[0])
+
+
+def _sections(
+    tap: Rect,
+    horizontal: bool,
+    clipped: Sequence[Rect],
+    outside: Sequence[tuple[int, int]] = (),
+) -> list[Rect] | None:
+    """The stretches of a ring side's metal, `clipped` to its tap's span:
+    the side sliced at the metal's edges along it, and at `outside`'s, into
+    the most stretches over each of which one band across, the widest that
+    overlaps the tap, covers it, each the band over its stretch, every one
+    but those within `outside`; a widening, a jog or a feed across the rail
+    as much a stretch as any other. None where a stretch has no metal over
+    the tap."""
+
+    def along(r: Rect) -> tuple[int, int]:
+        return (r.x0, r.x1) if horizontal else (r.y0, r.y1)
+
+    def across(r: Rect) -> tuple[int, int]:
+        return (r.y0, r.y1) if horizontal else (r.x0, r.x1)
+
+    start, end = along(tap)
+    low, high = across(tap)
+    edges_along = {e for r in clipped for e in along(r)} | {
+        e for span in outside for e in span
+    }
+    stops = sorted({start, end} | {max(start, min(end, e)) for e in edges_along})
+    runs: list[tuple[int, int, tuple[int, int]]] = []
+    for a, b in zip(stops, stops[1:]):
+        if a == b or any(lo <= a and b <= hi for lo, hi in outside):
+            continue
+        over = [r for r in clipped if along(r)[0] <= a and b <= along(r)[1]]
+        edges = sorted({e for r in over for e in across(r)})
+
+        def holds(lo: int, hi: int, over: Sequence[Rect] = over) -> bool:
+            return any(across(r)[0] <= lo and hi <= across(r)[1] for r in over)
+
+        band = _widest(edges, holds, low, high)
+        if band is None:
+            return None
+        if runs and runs[-1][2] == band and runs[-1][1] == a:
+            runs[-1] = (runs[-1][0], b, band)
+        else:
+            runs.append((a, b, band))
+    return [
+        Rect(a, lo, b, hi) if horizontal else Rect(lo, a, hi, b)
+        for a, b, (lo, hi) in runs
+    ]
+
+
+def _room_for_metal(
+    strip: Rect, bound: Rect, others: Sequence[Rect], space: int
+) -> bool:
+    """Whether m1 at `strip` stands within the cell's extent `bound` and
+    keeps `space` from every other net's m1, `others`."""
+    return _inside(strip, bound) and all(r.distance(strip) >= space for r in others)
+
+
+def _inside(rect: Rect, bound: Rect) -> bool:
+    return (
+        bound.x0 <= rect.x0
+        and rect.x1 <= bound.x1
+        and bound.y0 <= rect.y0
+        and rect.y1 <= bound.y1
+    )
+
+
 def rooms(
     tech: Tech, ring: GuardRingStatement, shapes: Sequence[Shape], bound: Rect
 ) -> list[tuple[str, str]]:
@@ -249,12 +466,7 @@ def _room(
     """Whether `strip`, as more of `ring`'s tap and its metal, stands
     within the cell's extent `bound` and keeps the PDK's spaces from the
     cell's other `shapes` (see the module's docstring)."""
-    if not (
-        bound.x0 <= strip.x0
-        and strip.x1 <= bound.x1
-        and bound.y0 <= strip.y0
-        and strip.y1 <= bound.y1
-    ):
+    if not _inside(strip, bound):
         return False
     implants = (
         tech.enclosure("nplus", "diff").sides + tech.enclosure("pplus", "tap").sides

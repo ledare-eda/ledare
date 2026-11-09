@@ -395,6 +395,30 @@ routing_over_resistors {
             "5.4 item 3, which the matching test holds by intent"
   }
 }
+# SH.6, a guideline: "No U-shaped COMP, especially when X <1.0um and/or
+# Y<0.5um". The DRC package's guideline deck reports a U whose walls are as
+# deep as its mouth is wide; Ledare's check reports every U of a block's
+# diffusion and taps, shallow ones too, which the rows draw where a "~"
+# stands on each side of a narrower group
+# (ic/ledare/layout/signoff/u_shaped_diffusion.py).
+u_shaped_diffusion {
+  source: "GF180MCU design manual, 5.1 (SH.6)"
+  guideline: true
+  limits { rule: "SH.6" }
+}
+# 14.3.4 item 3, a guideline that the deck doesn't code (drm_16): "Use
+# butted source and substrate contacts as much as possible. If because of
+# required body bias reason they cannot be butted then keep minimum
+# distance between source active region and the substrate-tap active
+# regions." Ledare's check holds each source off its body to stand no
+# further from the nearest tap of its region than the rows stack a tap row
+# beside its row (ic/ledare/layout/signoff/source_taps.py); its butted
+# half is LU.8's (`butted_taps`).
+source_tap_distance {
+  source: "GF180MCU design manual, 14.3.4 item 3"
+  guideline: true
+  limits { rule: "14.3.4 item 3" }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "

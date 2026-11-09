@@ -333,12 +333,27 @@ deck finds. So on gf180mcuD M7 and M8 are two fingers of 0.5 µm, whose
 dummies, half as wide, are one finger as wide, and no group of the row is
 narrower than both its neighbours: the deck finds no SH.3, SH.6 or SH.7
 shape in either gf180mcuD layout (their sign-off tables). A
-shallow notch remains: M7's first finger and MD7, one width, make a run
-of 0.5 µm diffusion 1.28 µm long, narrower than M9's 0.7 µm on one side
-and M5's 2 µm on the other, 0.2 µm deep on M9's side, which the deck's
+shallow U remains: M7's first finger and MD7, one width, make a run
+of 0.5 µm diffusion 1.3 µm long, narrower than M9's 0.7 µm on one side
+and M5's 2 µm on the other, its walls 0.2 µm deep on M9's side and
+1.5 µm on M5's, and M8's and MD8's its mirror image, which the deck's
 SH.6 leaves out, as it reads a U only where both walls are at least as
-long as its mouth; the DRC package leaves such shallow forms to visual
-review (proposals/pdk_rules.md, SH.6). Both
+long as its mouth. The U-shaped diffusion's sign-off check reads every
+U (decisions/verification.md, "Every U of a block's own diffusion and
+taps ..."), finds these two, `M7/MD7` and `M8/MD8`, and the block
+declines them: the two fingers removed the deep U, and taking out the
+shallow one, as below, leaves the spec unable to run after layout. M9 and
+M10 at 0.5 µm, one width with the run, leave no U: measured through each
+layout's sweep on gf180mcuD, the
+cell keeps its size (303 µm², the four tracks' 312 µm²), DRC, LVS, the
+matching and the symmetry are as at 0.7 µm, the sign-off checks find two
+shortfalls fewer, and before layout the decisions take 585 rather than
+586 ps and 925 rather than 960 fJ, but after layout the threshold scan
+is nonmonotonic, a negative decision at a larger input than a positive
+one, which the bench refuses, so that the spec's preparation after layout
+fails, and every test after layout with it, in both layouts; the sweep
+doesn't show why. So M9 and M10 stay 0.7 µm; sky130A's are a size of
+their own, its parameters' `internal_reset`. Both
 ends of two fingers are on one net, so M7 can't stand between M9 on `vdd`
 and its dummy on the output, as one finger does: its second finger shares
 M5's source at the axis, its drain facing the other output's, and each
@@ -359,7 +374,8 @@ gf180mcuD:
 | `MD9 ~ M9 / M7 ~ MD7 ~ M5 ~ M7` | | it would end the 0.5 µm run at a gap rather than beside M9, which leaves no notch, but with the internal dummies twice M9's width the row reaches past where the internal node's column steps in, and doesn't draw |
 
 sky130A's M7 and M8 stay in one finger, so its MD7 and MD8 draw two Us,
-which no sky130A deck checks. In two fingers, after layout, a decision
+which no sky130A deck checks, nor the sign-off check, as sky130A answers
+the U-shaped diffusion unchecked. In two fingers, after layout, a decision
 followed the one before at fs, 125 °C and a common mode of 0.8 of the
 supply: after a positive decision every input from -1.0 to +0.5 mV
 decided positive, and after a negative one every input from -2.25 to

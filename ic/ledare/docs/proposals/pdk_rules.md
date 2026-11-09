@@ -1003,7 +1003,7 @@ is always better to follow certain good practices of layout".
 | SH.3 | No COMP wider on one side of a gate than the other | All | Has: no gate of the rows crosses a step: they share diffusion between groups of two finger widths only where a row's `~` marks them, stepped between their gates, a diffusion end's length from the wider and poly's space to diffusion from the narrower (`mos_row`), which `Layout.finish` checks (`techniques.unmarked_sharing`); a block's own `Layout.add` could draw otherwise | Has: package guideline deck reports a COMP width step under a Poly2 gate or on its edge, the figure's step; none past the gate, where the manual states no distance | No: lithography, as the legend's; the models take W as drawn |
 | SH.4 | No tapered COMP or poly where they intersect | All | Has: the rows' rectangles; a step at a gate only by `Layout.add` | Has: package guideline deck checks angled edges in the intersection | No: as SH.3 |
 | SH.5 | No poly bends in active "if accuracy of transistor width is important and also in analog blocks" | All | Has: the rows' gates are straight rectangles across their diffusion | Has: the package guideline deck reports bends inside COMP; PL.6 holds 90° bends as mandatory | No: lithography, as SH.3's: the transistor's width as printed at a bend, which the models take as drawn |
-| SH.6 | No U-shaped COMP, "especially when X <1.0um and/or Y<0.5um" | All | Has in part: the rows draw each tap as a rectangle, and each run of diffusion as rectangles, stepped between two gates only where a row's `~` marks them (as SH.3). No, where a `~` marks each side of a group narrower than both its neighbours, as a dummy switch between two switches on its node (`M1 ~ MD1 ~ M2`): it merges into a U, the narrower width under the wider between the steps, a notch as wide as the narrower gate and poly's space to diffusion either side (0.48 µm at a 0.28 µm gate), which the designer states; rectangles of `Layout.add` could merge into a U too | Has in part: the package guideline deck checks pictured U notches at any mouth width; shallow U forms remain in the ledger | No: yield |
+| SH.6 | No U-shaped COMP, "especially when X <1.0um and/or Y<0.5um" | All | Has in part: the rows draw each tap as a rectangle, and each run of diffusion as rectangles, stepped between two gates only where a row's `~` marks them (as SH.3). No, where a `~` marks each side of a group narrower than both its neighbours, as a dummy switch between two switches on its node (`M1 ~ MD1 ~ M2`): it merges into a U, the narrower width under the wider between the steps, a notch as wide as the narrower gate and poly's space to diffusion either side (0.48 µm at a 0.28 µm gate), which the designer states; rectangles of `Layout.add` could merge into a U too | Has: `u_shaped_diffusion`, every U of a block's own diffusion and taps, the shallow ones too, which a block declines with its reason; the package guideline deck checks pictured U notches whose walls reach their mouth | No: yield |
 | SH.7 | Avoid the pictured closed COMP ring forming transistors, more importantly when X or Y is less than 5 um | All | Has in part: the manual's figure is a ring of COMP crossed by gates, which the rows don't draw: each row's diffusion is a run of rectangles, stepped between two gates only where a row's `~` marks them (as SH.3). No, where SH.6's U is marked: a gate on each of its arms and on its floor is the open ring that the package's check reads, which the designer states; a block's own `Layout.add` could draw a ring | Has: package guideline deck checks the pictured closed ring and an analogous open U with a gate on each arm and the floor | No: as SH.3 |
 | SH.8 | No contact on a narrow COMP tab beside a transistor's COMP | All | Has: the rows' contacts stand in their source and drain regions, and taps are rows of their own | Has in part: the package guideline deck checks orthogonal contact appendices with a 0.36 to 0.50 µm neck; diagonal appendices remain in the ledger | No: yield |
 | SH.9 | No resistor heads shared between strips of different widths, or contacted by one contact: "Fill whole width of resistor by contacts" (in images/sh9.png alone) | All | Has: each strip has heads of its own, contacted across its width, "one slot, or as many squares as fit" (passives.py) | Has: package deck flags width steps and incomplete contact columns; LVS each strip's device and its heads' nets, Ledare's and the PDK's KLayout deck each extracting a strip as a device of its own on its resistor's nets (G27, `foundry_lvs_test`) | Has: the models' heads (`heads_in_model`) |
@@ -1109,8 +1109,8 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | LU.3 | Psub tap to NCOMP outside n-wells: 15, 30 or 50 µm by the space y to an n-well | All | Has: tap rows, which the rows keep within it (`Tech.tap_distance`) | Has: `tap_distance` | No: latch-up, as the legend's |
 | LU.4 | N-well tap to PCOMP in the n-well, by y as LU.3 | All | Has: as LU.3 | Has: `tap_distance` | No: as LU.3 |
 | 14.3.3 | "Diode under dc forward bias should be avoided as a circuit component"; if used, marked by Latchup_MK and "surrounded by N+/Nwell guard rings and optionally by P+ guard rings. Such rules need to be followed if significant over voltage and under voltage conditions exist in any diffusion in the core" | Has: as 14.3, of a MOSFET's junction. A diode under DC forward bias: `diode_bias` holds every diode of a block reverse-biased (G15), so that none is a circuit component under forward bias | Has: as 14.3, of a MOSFET's junction: the N+/Nwell ring around an NMOS junction its second ring, and its P+ ring the first. Around a diode: No, as `diode_bias` refuses a forward-biased one (G15) | Has: as 14.3; a diode, `diode_bias` (G15) | Has: as 14.3 |
-| 14.3.4 item 3 | "Use butted source and substrate contacts as much as possible", else the least distance between source and tap | Has: as LU.8 | Has: as LU.8 | Has in part: as LU.8. The rest, a source off its body as near its tap as it can be: No, as the guideline states no figure, and `tap_distance` holds how far it is at most | No: latch-up, as the legend's |
-| 14.3.4 item 4 | "Maximize the number of contacts and metal width in all guard rings" | All | Has: a guard ring's sides hold as many contacts as fit, its metal closed around its rows (`ring(...)`, G6); tap rows' contacts, as LU.7 | Has in part: `guard_rings`, each side's contacts against as many as fit in it, and the ring's metal closed around its rows. Its metal's width: No: a ring's metal is its tap rows' rails and its columns', whose heights the routing sets and a block states (`rail_width`), so that a check of the room beside them would find every ring | No: as item 3 |
+| 14.3.4 item 3 | "Use butted source and substrate contacts as much as possible", else the least distance between source and tap | Has: as LU.8 | Has: as LU.8 | Has: as LU.8; and `source_tap_distance`, each of a block's own sources off its body, which no tap can butt, no further from the nearest tap of its region than the rows stack a tap row beside its row, which a block declines with its reason | No: latch-up, as the legend's |
+| 14.3.4 item 4 | "Maximize the number of contacts and metal width in all guard rings" | All | Has: a guard ring's sides hold as many contacts as fit, its metal closed around its rows (`ring(...)`, G6); tap rows' contacts, as LU.7 | Has: `guard_rings`, each side's contacts against as many as fit in it, the ring's metal closed around its rows, and each side's metal against the room that the finished cell leaves beside it for a strip of m1's least width, which a block widens (`rail_width`) or declines | No: as item 3 |
 | 14.3.4 item 5 | "Widen the widths of guard rings if found emptier space after the complete block layout" | All | Has: a guard ring's rows of contacts, which a block states on its taps (`tap(..., contact_rows=n)`), widening it | Has: `guard_rings`, a side beside which the finished cell leaves room for another row of contacts, which the block widens or declines | No: as item 3 |
 
 #### Sections that don't apply, and the chip's
@@ -1298,7 +1298,8 @@ SKY130's m1.pd.2a to m4.pd.2b) counts each, and a section of the chip's,
 as 12, counts once. Held by the block's fill are the rules of the dummy
 fill's pattern that each block's own fill, the PDK's scripts', holds by
 construction (DCF.2a, DCF.3, DCF.10, DPF.2a, DPF.3, DPF.10, DM.2a, DM.9
-and DM.10; G30), which were the chip's.
+and DM.10; G30), which were the chip's, and which fill_pattern_test holds
+of the scripts' fill on fixtures of Ledare's own.
 
 | | Rows | Four parts | Sections, by their rows | Don't apply | The chip's | Held by the block's fill |
 |---|---|---|---|---|---|---|
@@ -1444,16 +1445,18 @@ what can't be checked. The rest are this proposal's: those that need what
 a GDS doesn't carry, which now name a step here, and those that a check of
 Ledare's holds already, which now name it.
 
-Of the index's rows answered `unchecked`, six sky130A rows and 23
+Of the index's rows answered `unchecked`, six sky130A rows and 22
 gf180mcuD rows give the reason why no check holds them, gf180mcuD's 5.3
 item 6 among them, by decision. gf180mcuD's other 65 say what holds them
 instead: 63 the PDK's fill scripts, which draw a block's fill ("Held by
-construction"), and two a block's statement or Ledare's drawing
-("Held:"). Neither index has a `not_yet` answer left: sky130A's went as
-G27's extraction follow-up was built, and gf180mcuD's four as G13 was. Two
-of the rows below, DMF.4's and DFM.10's under the ledger's prose keys,
-answered "Not yet" without a step as the inventory's rows of the same
-rules did, until diffusion_stress.md built their reader.
+construction"), 31 of them the fill's pattern, which fill_pattern_test
+holds on fixtures of Ledare's own, and two a block's statement or
+Ledare's drawing ("Held:"). Neither index has a `not_yet` answer left:
+sky130A's went as G27's extraction follow-up was built, and gf180mcuD's
+four as G13 was. Two of the rows below, DMF.4's and DFM.10's under the
+ledger's prose keys, answered "Not yet" without a step as the
+inventory's rows of the same rules did, until diffusion_stress.md built
+their reader.
 
 **A step here**, 28 sky130A rows and 35 gf180mcuD rows, the sky130A rows
 as the sort first read them on 481b901e, of which G27 has since answered

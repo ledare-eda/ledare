@@ -570,6 +570,38 @@ py_binary(
     for pdk in ("gf180mcuD", "sky130A")
 ]
 
+# A block's fill by each PDK's own generator, on fixtures of the test's
+# own, against the pattern of the PDK's fill rules that the rules index
+# answers as held by the generator's construction: a block's fill, mirrored
+# and not, and a parent's. Medium: six runs of the generator, the parent's
+# the largest, each up to half a minute on sky130A.
+[
+    py_test(
+        name = "fill_pattern_test_" + pdk,
+        size = "medium",
+        srcs = ["fill_pattern_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/klayout:strmrun)",
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+        ],
+        main = "fill_pattern_test.py",
+        deps = [
+            ":fill",
+            ":gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_fill",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
 # Floating conductors taken out of an extracted netlist exactly
 # (floating.py).
 py_library(
@@ -1118,8 +1150,8 @@ no_dependency_test(
 # extraction's neither the netlister nor the cells' code. And what carries
 # them, so that the tests can tell.
 _NOT_DRC = [
-    "ic/drc/gf180mcuD/rules.txtpb",
-    "ic/drc/sky130A/rules.txtpb",
+    "ic/drc/gf180mcuD/rules.binpb",
+    "ic/drc/sky130A/rules.binpb",
 ]
 
 _NOT_EXTRACT = [

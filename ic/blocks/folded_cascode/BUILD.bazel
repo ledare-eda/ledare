@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:butted_taps.bzl", "unbutted")
+load("//ic/blocks:source_taps.bzl", "far_sources")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -147,6 +148,23 @@ _UNBUTTED = {
     "MB9": {"why": "its PMOS cascodes' row, pcas, stands beside the mirror's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The cascodes whose sources, off their body, stand further from their tap
+# rows than the rows would stack one, which the source's distance to
+# its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
+# between (ic/blocks/source_taps.bzl).
+_CASCODE_GATES = "its PMOS cascodes' row, pcas, turns its gates down to the vdd_mid tap row below it, and bpc's gate track, which collects the cascodes' gates, stands between them, which the lowering widens the gap for; the tap row above, vdd_top, stands beyond the mirror's row"
+
+_FOLD_TRACKS = "its NMOS cascodes' row, ncas, turns its sources and drains up to the vss_mid tap row above it, and the tracks of the fold's nodes, f1 and f2, of x and out, and of the bias nodes, bnc, bp, bpc and nb, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row below, vss_sink, stands beyond the sinks' row"
+
+_FAR_SOURCES = {
+    "M5": _FOLD_TRACKS,
+    "M6": _FOLD_TRACKS,
+    "M7": _CASCODE_GATES,
+    "M8": _CASCODE_GATES,
+    "MB5": _FOLD_TRACKS,
+    "MB7": _CASCODE_GATES,
+}
+
 ledare_block(
     name = "folded_cascode",
     srcs = [
@@ -155,25 +173,28 @@ ledare_block(
         "folded_cascode_spec.py",
     ],
     generator = "folded_cascode:folded_cascode",
-    guideline_declines = unbutted(
-        {"gf180mcuD": {
-            # ibias's two m3 columns either side of the axis, one net's, at
-            # the least space: G13 widened one by a step on main, which the
-            # relaxed spaces to their other nets' neighbours now leave no
-            # room for, and the lowering draws one net's pieces at the least.
-            "DFM.2": {
-                "outputs": {"DFM.2_Metal3": 2},
-                "why": "ibias's two m3 columns either side of the axis, one net's, " +
-                       "stand at the least space, their neighbours at the relaxed " +
-                       "space leaving no room to widen either",
-            },
-            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-            "well_bias": {
-                "M1": {"why": _SOURCE_TIED},
-                "M2": {"why": _SOURCE_TIED},
-            },
-        }},
-        _UNBUTTED,
+    guideline_declines = far_sources(
+        unbutted(
+            {"gf180mcuD": {
+                # ibias's two m3 columns either side of the axis, one net's, at
+                # the least space: G13 widened one by a step on main, which the
+                # relaxed spaces to their other nets' neighbours now leave no
+                # room for, and the lowering draws one net's pieces at the least.
+                "DFM.2": {
+                    "outputs": {"DFM.2_Metal3": 2},
+                    "why": "ibias's two m3 columns either side of the axis, one net's, " +
+                           "stand at the least space, their neighbours at the relaxed " +
+                           "space leaving no room to widen either",
+                },
+                "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+                "well_bias": {
+                    "M1": {"why": _SOURCE_TIED},
+                    "M2": {"why": _SOURCE_TIED},
+                },
+            }},
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
     ),
     # See README.md, "Matching" and "Design".
     known_violations = {"gf180mcuD": {

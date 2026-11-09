@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:butted_taps.bzl", "unbutted")
+load("//ic/blocks:source_taps.bzl", "far_sources")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -144,6 +145,17 @@ _UNBUTTED = {
     "M7": {"why": "its second stage's source rows, source_0 and source_1, butted, made the cell 1.5 % larger on gf180mcuD, 2234 against 2202 um^2, for a guideline that states no figure; their well tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
 }
 
+# The input pair, whose sources, off its body, stand further from their tap
+# row than the rows would stack one, which the source's distance to its
+# taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
+# between (ic/blocks/source_taps.bzl).
+_PAIR_TRACKS = "its input pair's row turns its sources and drains down to the well tap row below it, and the tracks of its drains, x's and y's, and of its sources, tail's, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row above, top, stands beyond the tail's row"
+
+_FAR_SOURCES = {
+    "M1": _PAIR_TRACKS,
+    "M2": _PAIR_TRACKS,
+}
+
 ledare_block(
     name = "miller_ota",
     srcs = [
@@ -152,14 +164,17 @@ ledare_block(
         "miller_ota_spec.py",
     ],
     generator = "miller_ota:miller_ota",
-    guideline_declines = unbutted(
-        {
-            "gf180mcuD": {
-                "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+    guideline_declines = far_sources(
+        unbutted(
+            {
+                "gf180mcuD": {
+                    "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+                },
+                "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
             },
-            "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
-        },
-        _UNBUTTED,
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
     ),
     # See README.md, "Matching".
     known_violations = {

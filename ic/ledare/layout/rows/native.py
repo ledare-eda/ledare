@@ -298,7 +298,10 @@ class NativeRow:
     where several stand side by side (`place_frames`), else "".
     ``clearance`` is a passive row's drawing's clearance
     (`passives.Drawing.clearance`), which other rows' shapes keep from its
-    envelope; 0 for other rows.
+    envelope; 0 for other rows. ``plan`` is a transistor row's as planned,
+    which `building.build_mos` draws, and which a cell records for the
+    source's distance to its taps' check to draw again; None for other
+    rows.
     """
 
     declaration: Native
@@ -311,6 +314,8 @@ class NativeRow:
     frame: str = ""
     clearance: int = 0
     tap_distance: TapDistance | None = None
+    # Not compared: a plan is mutable, and the row is its placement.
+    plan: planning.MosRow | None = field(default=None, compare=False)
 
     @property
     def obstacle(self) -> str:
@@ -1359,6 +1364,7 @@ def _place(
     stated = tuple(stated) if stated is not None else given
     planned: list[PlannedRow] = []
     built_cells: list[mos.Row] = []
+    plans: dict[str, planning.MosRow] = {}
     if cells:
         device_image, net_image = mirroring.mirror_map(cells, devices)
         planned = planning.plan(
@@ -1366,6 +1372,11 @@ def _place(
         )
         _holes(tech, planned)
         built_cells = building.facing(planned, building.upright(tech, planned, single))
+        plans = {
+            declaration.name: plan
+            for plan, declaration in zip(planned, reversed(cells), strict=True)
+            if isinstance(plan, planning.MosRow)
+        }
         # The taps span the transistor rows and their butted taps, not the
         # 1 um placeholders that building.upright makes for them from x = 0,
         # which would reach further right than left of a mirrored row
@@ -1395,7 +1406,7 @@ def _place(
             for r, declaration in zip(built_cells, reversed(cells), strict=True)
         ]
         built_cells, columns = _ringed(
-            tech, cells, built_cells, (left, right), rail_widths, matched_nets
+            tech, cells, built_cells, rail_widths, matched_nets
         )
     else:
         columns = {}
@@ -1518,6 +1529,7 @@ def _place(
                 offset,
                 frame,
                 tap_distance=measured.get(name),
+                plan=plans.get(name),
             )
         )
     placed_rings = _rings(tech, cells, placed_cells, columns, owners)
@@ -1609,14 +1621,17 @@ def _ringed(
     tech: Tech,
     cells: Sequence[CellRow],
     built: Sequence[mos.Row],
-    across: tuple[int, int],
     rail_widths: Mapping[str, int],
     matched: Collection[str],
 ) -> tuple[list[mos.Row], dict[str, rings.Columns]]:
     """`built` (bottom up, `cells` top down), with each guard ring's tap
-    rows on its net, from its top to its bottom, spanning from the rows'
-    edges `across`, or its columns' outer edges beyond them, and where its
-    columns stand, by its name."""
+    rows on its net, from its top to its bottom, spanning its columns, and
+    where its columns stand, by its name: each tap row's diffusion from the
+    left column's tap's outer edge to the right one's, and its conductors on
+    to the columns' conductors' outer edges (`_closing`), so that the ring
+    closes at its corners with no step in its diffusion or its metal,
+    however far the block's other rows reach, which a ring's tap rows don't
+    follow."""
     out = list(built)
     n = len(cells)
     columns: dict[str, rings.Columns] = {}
@@ -1643,16 +1658,49 @@ def _ringed(
             tap_width(tech, declaration),
         )
         columns[name] = found
-        x0 = min(tech.snap_down(across[0]), found.outer_left)
-        x1 = max(tech.snap_up(across[1]), found.outer_right)
+        x0, x1 = found.left, found.right + found.width
         for k in range(top, bottom + 1):
             tap = cells[k]
             if isinstance(tap, Taps) and tap.net == declaration.net:
                 i = n - 1 - k
-                out[i] = _tap_row(
-                    tech, out[i], tap, x0, x1, rail_widths, out[i].net in matched
+                out[i] = _closing(
+                    tech,
+                    _tap_row(
+                        tech, out[i], tap, x0, x1, rail_widths, out[i].net in matched
+                    ),
+                    found,
                 )
     return out, columns
+
+
+def _closing(tech: Tech, row: mos.Row, found: rings.Columns) -> mos.Row:
+    """A ring's tap row `row`, which spans its columns' taps, with its
+    conductors that run its length, its rails, on to the columns'
+    conductors' outer edges, past their taps where a column's rail is wider
+    than its tap (GF180MCU's holds a via's pad, 0.38 um on a tap 0.36 um
+    wide), so that the ring's metal closes at its corners flush, as its
+    diffusion does at the columns' taps' edges."""
+    tap = row.active
+
+    def reaching(rect: Rect) -> Rect:
+        return Rect(
+            min(rect.x0, found.outer_left),
+            rect.y0,
+            max(rect.x1, found.outer_right),
+            rect.y1,
+        )
+
+    shapes = [
+        Shape(s.layer, reaching(s.rect), s.net)
+        if s.layer in tech.conductors
+        and not tech.is_cut(s.layer)
+        and s.rect.x0 <= tap.x0
+        and tap.x1 <= s.rect.x1
+        else s
+        for s in row.shapes
+    ]
+    rail = None if row.rail is None else reaching(row.rail)
+    return replace(row, shapes=shapes, rail=rail)
 
 
 def _rings(

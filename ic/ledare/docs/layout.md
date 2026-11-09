@@ -334,8 +334,10 @@ native = layout.place_rows(
   contacts (`contact_rows`) and its rail's height, as many contacts as
   fit between the ring's tap rows, and stands as near the rows as the
   rules between their shapes let it, the two implants meeting halfway
-  between the rows' edge and the column's tap. The ring's tap rows span
-  to the columns' outer edges. Rows outside the ring stand as before.
+  between the rows' edge and the column's tap. The ring's tap rows stop
+  at its columns, flush with them in diffusion and in metal, so that its
+  outline has no step, however far the rows outside it reach. Rows
+  outside the ring stand as before.
 * A butted row in a ring faces its columns with its taps.
 * A ring is never broken: a picture's columns cross its tap rows as they
   cross any rail, on a layer above `m1`, and a route out at its side
@@ -391,6 +393,14 @@ native = layout.place_rows(
 * `Layout.finish` checks the drawn cell (`techniques.unringed`): each
   ring's tap on its net is closed around its rows' diffusion, and of
   their region's type.
+* On gf180mcuD the guard rings' sign-off check holds each stated ring to
+  14.3.4 items 4 and 5, guidelines: each side holds as many contacts as
+  fit, its metal is closed and as wide as the finished cell leaves room
+  for, no strip of m1's least width fitting beside a side's metal, and no
+  side has room beside it for another row of contacts. A ring as the rows
+  draw it falls short of its metal's width wherever the stacking leaves
+  its rails room; the block widens them (`tap(..., rail_width=nm)`) or
+  declines the side in `guideline_declines`, `"pair_ring: top width"`.
 * Each column widened the low-offset OTA by 0.89 um on gf180mcuD and
   0.78 um on sky130A, where it states its rings around its quads.
 
@@ -1153,6 +1163,42 @@ decline in `guideline_declines` with why:
 
 A placed block's sources are its own layout's, which its own sign-off
 holds.
+
+The source's distance to its taps holds each of a block's own fingers
+whose source and drain are off its body, which no tap can butt, on
+gf180mcuD against 14.3.4 item 3, "If because of required body bias reason
+they cannot be butted then keep minimum distance between source active
+region and the substrate-tap active regions", a guideline without a
+figure; sky130A answers it unchecked. A finger's source falls short where
+the nearest tap of its region stands further from it than a tap row that
+the rows stack beside its row with no gap asked for would, the least
+distance that the rows' stacking gives its row's devices and that tap as
+the rows build them, reading none of the cell's metal, and on to the
+source within its row: a tap row beside the row passes, and one beyond a
+gap asked for, a routing channel or another row falls short, whatever
+routing joins them. An item is a device, by its
+worst finger, which the block may decline in `guideline_declines` with
+why:
+
+```text
+  source_tap_distance: M1: 3.945 um, 4.05 of 0.975 um, at (-15.08, 5.30) um; its source on tail, off its body's vss, stands 3.945 um from its nearest tap, at its row's bottom, where a tap row that the rows stack beside its row would stand 0.975 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can't be butted
+    (GF180MCU design manual, 14.3.4 item 3, a guideline)
+```
+
+The U-shaped diffusion reports every U of a block's own diffusion and
+taps, merged as a deck merges COMP, on gf180mcuD against SH.6, "No
+U-shaped COMP, especially when X <1.0um and/or Y<0.5um", the shallow Us
+too, which the DRC package's guideline deck leaves out: the rows draw one
+where a `~` stands on each side of a group narrower than both its
+neighbours (see [Rows](#rows)); a hole's outline is no U's. An item is
+the devices on the U's floor, which the block may decline with why and
+the count of its Us, `{"M7/MD7": {"at_most": 1, "why": ...}}`, so that a
+U more under it fails the decline; sky130A answers it unchecked:
+
+```text
+  u_shaped_diffusion: M7/MD7: breaks the rule; a U of COMP with a mouth 1.3 um wide between walls 1.5 and 0.2 um deep, M7/MD7's diffusion narrower than its neighbours' on both sides; SH.6 advises against U-shaped COMP
+    (GF180MCU design manual, 5.1 (SH.6), a guideline)
+```
 
 The contact coverage holds each source or drain's widest stretch along its
 gate that no contact reaches, and each stretch of li that no licon or mcon

@@ -97,6 +97,12 @@ def describe_antenna(violation: verification_pb2.AntennaViolation) -> str:
 # which has the key of its field of the catalogue (`antenna`).
 DRC = "drc"
 
+# The sign-off checks of a rule whose finding's value is how many of what
+# it counts its item names, by what that is, which a decline pins as their
+# exact count (`at_most`), as the redundant cuts' pins its stated single
+# cuts': the U-shaped diffusion's Us.
+COUNTED = {"u_shaped_diffusion": "U"}
+
 
 def drc_item(rule: verification_pb2.DrcRule) -> str:
     """A rule of DRC's decks as `known_violations` lists it, and this test
@@ -449,6 +455,15 @@ def signoff_problems(
                 f"{hazard}: {describe_finding(f)}, which {attribute} doesn't "
                 f"list on {report.pdk}"
             )
+        elif hazard in COUNTED:
+            if entry.at_most != f.value:
+                count = round(f.value)
+                problems.append(
+                    f"{hazard}: {f.item} has {count} {COUNTED[hazard]}"
+                    f"{'' if count == 1 else 's'}, not the "
+                    f"{'none' if entry.at_most is None else round(entry.at_most)} "
+                    "pinned by guideline_declines"
+                )
         elif entry.at_most is not None and f.ratio > entry.at_most:
             problems.append(
                 f"{hazard}: {describe_finding(f)}, beyond the {entry.at_most:g} "
