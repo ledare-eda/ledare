@@ -302,7 +302,7 @@ rules {
       answer: "Has: the package\'s own deck\'s MIMTM.12, a top plate without a whole edge on MIM_L_MK (`drc`); LVS, which compares each capacitor\'s size as Magic extracts it from its plates, Magic reading no MIM_L_MK; and a test that the PDK\'s KLayout LVS deck extracts a capacitor that Ledare draws at its drawn area and perimeter, and none without the marker"
       refs { ledger_key: "35_MIM2_88.csv:14:MIMTM.12" }
       refs { check: "drc" }
-      refs { file: "ic/ledare/layout/foundry_lvs_test.py" }
+      refs { file: "ic/ledare/signoff/lvs/foundry_lvs_test.py" }
     }
     outcome { answer: "Has: the MIM\'s model at its drawn size" }
   }
@@ -410,7 +410,7 @@ rules {
       answer: "Has: NDMY over every MIM\'s bottom plate, a unit\'s too, for DCF.1a (passives.py), and NDMY and PMNDMY over each stated area, its members\' bounding box as drawn (layout.py)"
     }
     check {
-      answer: "Has: `Layout.finish` (fill_exclusion.py): NDMY covers every MIM\'s bottom plate and each stated area, PMNDMY each stated area, and neither anything else"
+      answer: "Has: `Layout.finish` (ic/ledare/layout/fill/fill_exclusion.py): NDMY covers every MIM\'s bottom plate and each stated area, PMNDMY each stated area, and neither anything else"
       refs { ledger_key: "39_Dummy_layers_104.csv:2:DE.1" }
     }
     outcome {
@@ -691,7 +691,7 @@ rules {
   source: "51_Dummy_COMP_136.csv:8:DCF.2a"
   words: "Dummy COMP fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Min/Max Adjacent placement Space between dummy COMP cells"
 }
@@ -700,7 +700,7 @@ rules {
   source: "51_Dummy_COMP_136.csv:10:DCF.3"
   words: "Dummy COMP fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Stagger both X and Y direction"
 }
@@ -753,7 +753,7 @@ rules {
   source: "51_Dummy_COMP_136.csv:24:DCF.10"
   words: "Dummy COMP fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Remove truncated dummy squares (Truncated Dummy COMP shall not exist)"
 }
@@ -762,7 +762,7 @@ rules {
   source: "52_Dummy_Poly2_141.csv:5:DPF.2a"
   words: "Dummy poly fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Space between dummy poly2 (for drawing algorithm)."
 }
@@ -771,7 +771,7 @@ rules {
   source: "52_Dummy_Poly2_141.csv:7:DPF.3"
   words: "Dummy poly fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Stagger both X and Y direction"
 }
@@ -789,7 +789,7 @@ rules {
   source: "52_Dummy_Poly2_141.csv:17:DPF.10"
   words: "Dummy poly fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Remove truncated dummy squares"
 }
@@ -798,7 +798,7 @@ rules {
   source: "53_Dummy_Metal_145.csv:5:DM.2a"
   words: "Dummy metal fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Min Dummy metal line space (for Layout)"
 }
@@ -807,7 +807,7 @@ rules {
   source: "53_Dummy_Metal_145.csv:14:DM.9"
   words: "Dummy metal fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Do not use exact replicates of dummy metal fill patterns for consecutive metal layers to avoid dielectric and metal stress problems? E.g. the Metal4 dummy metal fill patterns should not be an exact copy of the Metal3 dummy fill pattern. (Offsets value:)"
 }
@@ -816,7 +816,7 @@ rules {
   source: "53_Dummy_Metal_145.csv:15:DM.10"
   words: "Dummy metal fill"
   whole {
-    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+    unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
   }
   source_quote: "Offset between the Dummy metal of the same layers"
 }
@@ -969,10 +969,10 @@ rules {
       answer: "Has: each strip has heads of its own, contacted across its width, \"one slot, or as many squares as fit\" (passives.py)"
     }
     check {
-      answer: "Has: the package guideline deck checks width steps and incomplete contact columns; and LVS each strip's device and its heads' nets, both Ledare's and the PDK's KLayout deck extracting each strip of a resistor as a device of its own on its resistor's nets, which a test holds (`lvs`, foundry_lvs_test.py)"
+      answer: "Has: the package guideline deck checks width steps and incomplete contact columns; and LVS each strip's device and its heads' nets, both Ledare's and the PDK's KLayout deck extracting each strip of a resistor as a device of its own on its resistor's nets, which a test holds (`lvs`, ic/ledare/signoff/lvs/foundry_lvs_test.py)"
       refs { ledger_key: "drm_05_1.rst:62:prose" }
       refs { check: "lvs" }
-      refs { file: "ic/ledare/layout/foundry_lvs_test.py" }
+      refs { file: "ic/ledare/signoff/lvs/foundry_lvs_test.py" }
     }
     outcome { answer: "Has: the models\' heads (`heads_in_model`)" }
   }
@@ -5510,7 +5510,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:6:DCF.1c"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5532,7 +5532,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:8:DCF.2a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5543,7 +5543,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:10:DCF.3"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5554,7 +5554,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:11:DCF.4"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5565,7 +5565,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:12:DCF.5"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5576,7 +5576,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:13:DCF.6a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5587,7 +5587,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:14:DCF.6b"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5598,7 +5598,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:15:DCF.6c"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5609,7 +5609,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:16:DCF.6d"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5664,7 +5664,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:21:DCF.8a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5675,7 +5675,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:24:DCF.10"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5686,7 +5686,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:25:DCF.11a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take the exclusion, grown by this rule\'s space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors\' bottom plates; a parent\'s merged area enters its blocks only within their fill\'s ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn\'t, and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the exclusion as `Layout.finish` draws a stated area, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take the exclusion, grown by this rule\'s space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors\' bottom plates; a parent\'s merged area enters its blocks only within their fill\'s ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn\'t, and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the exclusion as `Layout.finish` draws a stated area, at the rule\'s own figure."
     }
   }
 }
@@ -5697,7 +5697,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:27:DCF.12"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5708,7 +5708,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:4:DPF.1"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5719,7 +5719,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:5:DPF.2a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5730,7 +5730,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:7:DPF.3"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5741,7 +5741,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:8:DPF.4"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5752,7 +5752,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:9:DPF.5"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5763,7 +5763,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:10:DPF.6a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5774,7 +5774,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:11:DPF.6b"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5785,7 +5785,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:12:DPF.6c"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5796,7 +5796,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:13:DPF.6d"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5818,7 +5818,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:15:DPF.8"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5838,7 +5838,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:17:DPF.10"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5849,7 +5849,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:18:DPF.11"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5860,7 +5860,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:19:DPF.12"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5871,7 +5871,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:20:DPF.13"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5882,7 +5882,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:21:DPF.14"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5893,7 +5893,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:22:DPF.15"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5904,7 +5904,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:23:DPF.16"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5915,7 +5915,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:24:DPF.17"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5926,7 +5926,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:25:DPF.18"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take the exclusion, grown by this rule\'s space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors\' bottom plates; a parent\'s merged area enters its blocks only within their fill\'s ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn\'t, and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the exclusion as `Layout.finish` draws a stated area, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take the exclusion, grown by this rule\'s space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors\' bottom plates; a parent\'s merged area enters its blocks only within their fill\'s ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn\'t, and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the exclusion as `Layout.finish` draws a stated area, at the rule\'s own figure."
     }
   }
 }
@@ -5937,7 +5937,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:26:DPF.19"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5948,7 +5948,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:4:DM.1"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5959,7 +5959,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:5:DM.2a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -5970,7 +5970,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:8:DM.3"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5981,7 +5981,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:9:DM.4"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5992,7 +5992,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:10:DM.5"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6003,7 +6003,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:11:DM.6"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6014,7 +6014,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:12:DM.7"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6025,7 +6025,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:13:DM.8"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6036,7 +6036,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:14:DM.9"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -6047,7 +6047,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:15:DM.10"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -7620,7 +7620,7 @@ rules {
 # circuit's class at its drawn W and L, their bulks on their taps' nets,
 # and so does the PDK's KLayout deck; under Dualgate both extract the 6 V
 # devices, and without the tap's Nplus the PMOS's body floats, and
-# neither matches (ic/ledare/layout/foundry_lvs_test.py, its inverter).
+# neither matches (ic/ledare/signoff/lvs/foundry_lvs_test.py, its inverter).
 rules {
   id: "08_Topological_Truth_Table15.csv:6:prose"
   source: "08_Topological_Truth_Table15.csv:6:prose"
@@ -10516,7 +10516,7 @@ rules {
     key: "70_not_coded_rules_187.csv:40:DCF.2a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10527,7 +10527,7 @@ rules {
     key: "70_not_coded_rules_187.csv:41:DCF.3"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10582,7 +10582,7 @@ rules {
     key: "70_not_coded_rules_187.csv:47:DCF.10"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10593,7 +10593,7 @@ rules {
     key: "70_not_coded_rules_187.csv:48:DPF.2a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10604,7 +10604,7 @@ rules {
     key: "70_not_coded_rules_187.csv:49:DPF.3"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10626,7 +10626,7 @@ rules {
     key: "70_not_coded_rules_187.csv:51:DPF.10"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10637,7 +10637,7 @@ rules {
     key: "70_not_coded_rules_187.csv:52:DM.2a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10648,7 +10648,7 @@ rules {
     key: "70_not_coded_rules_187.csv:53:DM.9"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -10659,7 +10659,7 @@ rules {
     key: "70_not_coded_rules_187.csv:54:DM.10"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
+      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule's shape, size, lattice and stagger; no check of a block's measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts' fill as Ledare's driver runs them, a block's alone, mirrored and a parent's, on fixtures of Ledare's own."
     }
   }
 }
@@ -11587,7 +11587,7 @@ rules {
     key: "drm_13_3.rst:12:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule\'s shape, size, lattice and stagger; no check of a block\'s measures the pattern, which ic/ledare/layout/fill_pattern_test.py holds of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\' (fill_comp.rb, fill_poly2.rb and fill_metal.rb), which draw its squares in this rule\'s shape, size, lattice and stagger; no check of a block\'s measures the pattern, which ic/ledare/layout/fill/fill_pattern_test.py holds of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own."
     }
   }
 }

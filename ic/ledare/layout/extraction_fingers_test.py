@@ -20,7 +20,7 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 

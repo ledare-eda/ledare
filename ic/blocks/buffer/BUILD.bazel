@@ -177,7 +177,8 @@ py_proto_library(
 # puts items over their figures, as the voltage test's failure prints it,
 # with an `at_most` for each cause of its items, the largest over its items
 # of that cause, each two of its tolerances above its worst ratio, rounded
-# up to a hundredth (voltages_reading.py's `at_most`), of which
+# up to a hundredth (signoff/voltages/voltages_reading.py's `at_most`), of
+# which
 # ic/blocks/voltages.bzl makes an entry each with its cause's reason
 # (README.md, "Electromigration"). The overshoot is within that figure on
 # both PDKs, as is all of the second stage's, from copies of itself; the

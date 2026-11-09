@@ -54,7 +54,7 @@ from ic.ledare.layout.layout_test_pb2 import (
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import RowsError
-from ic.ledare.layout.signoff import tap_distance_testing
+from ic.ledare.layout.taps import tap_distance_testing
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ic.ledare.pdk import pdk as pdk_lib

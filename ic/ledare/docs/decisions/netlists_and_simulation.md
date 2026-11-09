@@ -138,7 +138,8 @@ its fingers' places (`with_places`, then `with_stress`,
 ic/ledare/spec/runner.py), as each source's node is a net that no drawn
 finger has. A schematic's netlist gets none, as it gets no sa or sb
 (above). The symmetry check simulates the schematic's operating point on
-both PDKs (ic/ledare/layout/operating_point.py), so it takes neither PDK's
+both PDKs (ic/ledare/signoff/symmetry/operating_point.py), so it takes
+neither PDK's
 stress. *Rejected:* `delvto` (GF's cards ignore it); the coefficients in
 Ledare's copy of the models (pdks_and_tools.md, the same entry); the
 stress before layout from the drawn cell's fingers, where a gradient's

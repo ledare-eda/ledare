@@ -6,8 +6,9 @@ import unittest
 
 from ic.blocks.strongarm.characterize import equal_coupling
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import extracted, parasitics, verification_pb2
+from ic.ledare.layout import extracted, parasitics
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.signoff import verification_pb2
 
 _SPICE = """* ledare: extracted from the GDS with sha256 abc
 * ledare: device X0 at 1 2

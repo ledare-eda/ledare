@@ -13,8 +13,8 @@ import sys
 import unittest
 
 from ic.ledare import listing
-from ic.ledare.layout.report_files import read_report
-from ic.ledare.layout.signoff import voltages_reading, voltages_report_pb2
+from ic.ledare.signoff.report_files import read_report
+from ic.ledare.signoff.voltages import voltages_reading, voltages_report_pb2
 
 TARGET = "//ic/blocks/buck_stage:buck_stage"
 

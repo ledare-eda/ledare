@@ -85,14 +85,14 @@ py_library(
         ] + {
             # The files that the PDK's rows cite (`refs { file: ... }`).
             "gf180mcuD": [
-                "//ic/ledare/layout:foundry_lvs_test.py",
+                "//ic/ledare/signoff/lvs:foundry_lvs_test.py",
                 "//ic/ledare/layout:intervening_rows.py",
                 "//ic/ledare/layout:passives.py",
             ],
             "sky130A": [
                 "sky130A.txtpb",
                 "pdk.py",
-                "//ic/ledare/layout:lvs.py",
+                "//ic/ledare/signoff/lvs:lvs.py",
             ],
         }[pdk],
         main = "rules_index_test.py",
@@ -288,7 +288,7 @@ py_library(
 )
 
 # Each PDK's KLayout LVS deck, which a test runs on what Ledare draws
-# (ic/ledare/layout/foundry_lvs_test.py); Ledare's own LVS is Magic's and
+# (ic/ledare/signoff/lvs/foundry_lvs_test.py); Ledare's own LVS is Magic's and
 # netgen's.
 [
     py_library(
@@ -352,7 +352,8 @@ py_proto_library(
 # doesn't import, so that no program that draws, plans or simulates depends
 # on it, as each block's `name_signoff_imports_test` holds (ledare.bzl),
 # only those that load a sign-off file (`<pdk>_signoff`) and the tests of
-# a layout's checks, which import it through reading.py: a new hazard
+# a layout's checks, which import it through signoff/reading.py: a new
+# hazard
 # reruns no layout and no planning (decisions/pdks_and_tools.md, "A
 # sign-off answer is in a file that only its readers load, ...").
 proto_library(
@@ -398,9 +399,9 @@ no_dependency_test(
     programs = [
         ":descriptor_compiler",
         ":models_tool",
-        "//ic/ledare/layout:drc",
+        "//ic/ledare/signoff/drc:drc",
         "//ic/ledare/layout:extract",
-        "//ic/ledare/layout:lvs",
+        "//ic/ledare/signoff/lvs:lvs",
         "//ic/ledare/sim/solver:kernel",
     ],
     why = "Programs that draw, verify or simulate may not depend on :signoff_py_pb2 (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
@@ -413,7 +414,7 @@ no_dependency_test(
     forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
     programs = [
         ":signoff_compiler",
-        "//ic/ledare/layout/signoff:report",
+        "//ic/ledare/signoff:report",
     ],
 )
 
@@ -855,9 +856,9 @@ no_dependency_test(
         ":descriptor_compiler",
         ":signoff_compiler",
         "//ic/ledare/layout",
-        "//ic/ledare/layout:drc",
+        "//ic/ledare/signoff/drc:drc",
         "//ic/ledare/layout:extract",
-        "//ic/ledare/layout:lvs",
+        "//ic/ledare/signoff/lvs:lvs",
         "//ic/ledare/sim/solver:kernel",
         "//ic/ledare/spec",
     ],
@@ -871,7 +872,7 @@ no_dependency_test(
     forbidden = ["ic/ledare/pdk/estimates_pb2.py"],
     programs = [
         ":estimates_compiler",
-        "//ic/ledare/layout/signoff:report",
+        "//ic/ledare/signoff:report",
     ],
 )
 

@@ -12,9 +12,11 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.framework_tests import current_mirror_case as cases
-from ic.ledare.layout import drc_check, dummies, gds, lvs_check
+from ic.ledare.layout import dummies, gds
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""
 

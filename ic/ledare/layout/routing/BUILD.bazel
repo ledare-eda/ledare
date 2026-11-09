@@ -145,10 +145,10 @@ py_test(
         ":cluster_cases",
         ":routing",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:drc_check",
         "//ic/ledare/layout:gds",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/signoff/drc:drc_check",
     ],
 )
 
@@ -170,9 +170,9 @@ py_test(
         deps = [
             ":notch_case",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/sim:netlister",
             "@rules_python//python/runfiles",
@@ -227,9 +227,9 @@ py_test(
         deps = [
             ":segment_cases",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/sim:netlister",
             "@rules_python//python/runfiles",
@@ -342,10 +342,10 @@ py_library(
         deps = [
             ":assistance_case",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],

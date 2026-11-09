@@ -5,8 +5,6 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
-load("//ic/ledare/pdk:pdks.bzl", "PDKS")
-load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -19,7 +17,6 @@ py_library(
         ":abutment",
         ":cell_py_pb2",
         ":cells",
-        ":fill_exclusion",
         ":fingers",
         ":intervening_rows",
         ":latchup",
@@ -30,6 +27,7 @@ py_library(
         "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/fill:fill_exclusion",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -85,11 +83,11 @@ py_test(
     args = ["gf180mcuD"],
     main = "notch_fill_check_test.py",
     deps = [
-        ":drc_check",
         ":gds",
         ":notch_fill_case",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/signoff/drc:drc_check",
     ],
 )
 
@@ -233,7 +231,6 @@ py_test(
     deps = [
         ":cells",
         "//ic/drc:resources",
-        "//ic/ledare/layout/signoff:catalogue",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_model_bins",
         "//ic/ledare/pdk:gf180mcuD_signoff",
@@ -244,6 +241,7 @@ py_test(
         "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_model_bins",
         "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/signoff:catalogue",
         "//tools/python:protobuf",
     ],
 )
@@ -470,7 +468,6 @@ py_test(
         ":golden_py_pb2",
         ":inverter_case",
         ":layout",
-        ":matching",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -481,6 +478,7 @@ py_test(
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff/matching",
         "//tools/python:protobuf",
     ],
 )
@@ -498,112 +496,6 @@ py_library(
         "@rules_python//python/runfiles",
     ],
 )
-
-# Each block's own fill, from its PDK's generator, and the marks that keep a
-# chip's fill off it (fill.py); `:fill_layout` runs it as the layout's
-# fill action.
-py_library(
-    name = "fill",
-    srcs = ["fill.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":eda",
-        ":fill_cells",
-        ":gds",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "@pypi//gdstk",
-    ],
-)
-
-# What a block's own fill is called in its GDS, which extraction reads
-# without fill.py's tools.
-py_library(
-    name = "fill_cells",
-    srcs = ["fill_cells.py"],
-)
-
-# The layout's fill action (ic/ledare/layout/layout.bzl): the PDK's fill of
-# a drawn layout. It carries every PDK's fill generator, as LVS's program
-# carries every PDK's Magic files.
-py_binary(
-    name = "fill_layout",
-    srcs = ["fill_layout.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":fill",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_fill",
-        "//ic/ledare/pdk:sky130A_fill",
-    ],
-)
-
-# A block's fill by each PDK's own generator, on small fixtures: its ring,
-# marks, open layers, mirrored fill, the boundaries that a mirrored fill's
-# images would hide, and a parent's.
-[
-    py_test(
-        name = "fill_test_" + pdk,
-        size = "small",
-        srcs = ["fill_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/klayout:strmrun)",
-            "$(rlocationpath //tools/magic)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-        ],
-        main = "fill_test.py",
-        deps = [
-            ":fill",
-            ":gds",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk + "_fill",
-            "//ic/ledare/pdk:pdk_py_pb2",
-            "@pypi//gdstk",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in ("gf180mcuD", "sky130A")
-]
-
-# A block's fill by each PDK's own generator, on fixtures of the test's
-# own, against the pattern of the PDK's fill rules that the rules index
-# answers as held by the generator's construction, and on gf180mcuD their
-# spaces from what a block draws: a block's fill, mirrored and not, and a
-# parent's. Medium: six runs of the generator, the parent's the largest,
-# each up to half a minute on sky130A; ten on gf180mcuD, under 20 s in all.
-[
-    py_test(
-        name = "fill_pattern_test_" + pdk,
-        size = "medium",
-        srcs = ["fill_pattern_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/klayout:strmrun)",
-            "$(rlocationpath //tools/magic)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-        ],
-        main = "fill_pattern_test.py",
-        deps = [
-            ":fill",
-            ":gds",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk + "_fill",
-            "@pypi//gdstk",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in ("gf180mcuD", "sky130A")
-]
 
 # Floating conductors taken out of an extracted netlist exactly
 # (floating.py).
@@ -656,11 +548,11 @@ py_library(
     deps = [
         ":eda",
         ":extracted_marks",
-        ":fill_cells",
         ":floating",
         ":names",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/fill:fill_cells",
         "//ic/ledare/pdk",
         "@pypi//gdstk",
     ],
@@ -690,25 +582,11 @@ py_test(
         ":gds",
         ":rows_check_cases",
         "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
-)
-
-# The rules that a KLayout DRC deck checked, read from its report, which
-# DRC's tests read, apart from what runs the tools (klayout_report.py).
-py_library(
-    name = "klayout_report",
-    srcs = ["klayout_report.py"],
-)
-
-py_test(
-    name = "klayout_report_test",
-    size = "small",
-    srcs = ["klayout_report_test.py"],
-    deps = [":klayout_report"],
 )
 
 py_library(
@@ -800,51 +678,6 @@ py_test(
     deps = [":parasitics"],
 )
 
-py_library(
-    name = "mirror",
-    srcs = ["mirror.py"],
-    deps = [
-        ":mirror_rules",
-        ":names",
-        ":parasitics",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "@pypi//numpy",
-        "@pypi//scipy",
-    ],
-)
-
-# The symmetry check's rules and the names of its groups, which its program
-# and its test's verdict (reading.py) share, without numpy and scipy, which
-# mirror.py's measuring loads (decisions/verification.md, "No action's
-# program contains a test's judging code").
-py_library(
-    name = "mirror_rules",
-    srcs = ["mirror_rules.py"],
-    deps = ["//ic/ledare/circuit:circuit_py_pb2"],
-)
-
-py_test(
-    name = "mirror_test",
-    size = "small",
-    srcs = ["mirror_test.py"],
-    deps = [
-        ":check",
-        ":mirror",
-        ":reading",
-        ":verification_py_pb2",
-        "//ic/ledare:parameters_py_pb2",
-        "//ic/ledare:units",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/schematic",
-        "//ic/ledare/schematic:parts",
-        "//ic/ledare/spec",
-        "@pypi//numpy",
-    ],
-)
-
 py_binary(
     name = "extract",
     srcs = ["extract.py"],
@@ -902,10 +735,10 @@ py_library(
     srcs = ["extracted.py"],
     deps = [
         ":extracted_marks",
-        ":lvs_report_py_pb2",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
     ],
 )
 
@@ -916,13 +749,13 @@ py_test(
     deps = [
         ":extracted",
         ":extracted_marks",
-        ":verification_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/signoff:verification_py_pb2",
         "//ic/ledare/sim:netlister",
     ],
 )
@@ -936,159 +769,6 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-# The tests of a block's layout's checks (`ledare_block`'s): each reads its
-# check's report and judges it, in a program that no check's action
-# contains, so that an edit of how a test judges reruns tests alone
-# (decisions/verification.md, "No action's program contains a test's
-# judging code"); but for those whose verdicts read the PDK's sign-off
-# answers, :answers_reading's, which this program doesn't carry
-# (`reading_signoff_imports_test`).
-py_library(
-    name = "reading",
-    srcs = ["reading.py"],
-    deps = [
-        ":matching_reading",
-        ":matching_rules",
-        ":mirror_rules",
-        ":report_files",
-        ":verification_py_pb2",
-        "//ic/ledare:arguments",
-        "//ic/ledare:listing",
-        "//ic/ledare/layout/electromigration:report",
-        "//ic/ledare/layout/signoff:diode_bias_reading",
-        "//ic/ledare/layout/signoff:diode_bias_report_py_pb2",
-        "//ic/ledare/layout/signoff:high_voltage_wells_reading",
-        "//ic/ledare/layout/signoff:high_voltage_wells_report_py_pb2",
-        "//ic/ledare/layout/signoff:hot_carriers_reading",
-        "//ic/ledare/layout/signoff:hot_carriers_report_py_pb2",
-        "//ic/ledare/layout/signoff:poly_currents_reading",
-        "//ic/ledare/layout/signoff:poly_currents_report_py_pb2",
-        "//ic/ledare/layout/signoff:pool_reading",
-        "//ic/ledare/layout/signoff:resistor_currents_reading",
-        "//ic/ledare/layout/signoff:resistor_currents_report_py_pb2",
-        "//ic/ledare/layout/signoff:voltages_reading",
-        "//ic/ledare/layout/signoff:voltages_report_py_pb2",
-    ],
-)
-
-# The tests of a block's layout's checks whose verdicts read the PDK's
-# sign-off answers: DRC's and the sign-off checks'.
-py_library(
-    name = "answers_reading",
-    srcs = ["answers_reading.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":guidelines",
-        ":klayout_report",
-        ":report_files",
-        ":verification_py_pb2",
-        "//ic/ledare:arguments",
-        "//ic/ledare:listing",
-        "//ic/ledare/layout/signoff:catalogue",
-        "//ic/ledare/layout/signoff:report_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimated_figure_py_pb2",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:signoff",
-        "//ic/ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# The files of the tests of a layout's checks, which both of their programs
-# read and write.
-py_library(
-    name = "report_files",
-    srcs = ["report_files.py"],
-    deps = [
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# That the tests whose verdicts don't read the PDK's sign-off answers carry
-# none of signoff.proto's code, so that a new hazard reruns none of them;
-# and that the others' program carries it, so that a rename can't pass the
-# test silently.
-no_dependency_test(
-    name = "reading_signoff_imports_test",
-    size = "small",
-    forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
-    programs = [":reading"],
-    why = "The tests of a layout's checks whose verdicts don't read the PDK's sign-off answers may not depend on //ic/ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/verification.md, \"The tests of a layout's checks whose verdicts read the PDK's sign-off answers have a program of their own, ...\")",
-)
-
-no_dependency_test(
-    name = "reading_signoff_imports_found_test",
-    size = "small",
-    expected = True,
-    forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
-    programs = [":answers_reading"],
-)
-
-# The programs of the tests of a layout's checks and of the spec checks,
-# which read reports alone, carry none of the checks' measuring, which
-# brings numpy, scipy, gdstk and ngspice into a program, nor those
-# libraries, nor any PDK's files or Ledare's copies of the models
-# (heavy.bzl), so that each of those tests, about ten a block on each PDK,
-# starts without them and its runfiles hold thousands of files fewer
-# (decisions/verification.md, "No action's program contains a test's
-# judging code"); and each module's or library's own library, or a program
-# that needs it, carries it, so that a rename, or a library whose files
-# moved, can't pass the test silently. The test holds the programs as the
-# macros make them (`_check_test` in ic/ledare/ledare.bzl), with what they
-# carry beside the library, as a binary's runfiles carry its dependencies'
-# sources, which a library's don't show, and
-# //ic/framework_tests:reading_tests_imports_test holds a real block's
-# tests. Never built: the test reads what they would carry when the build
-# is analysed.
-py_binary(
-    name = "reading_program",
-    testonly = True,
-    main_module = "ic.ledare.layout.reading",
-    tags = ["manual"],
-    deps = [":reading"],
-)
-
-py_binary(
-    name = "answers_reading_program",
-    testonly = True,
-    main_module = "ic.ledare.layout.answers_reading",
-    tags = ["manual"],
-    deps = [":answers_reading"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
-)
-
-no_dependency_test(
-    name = "reading_measuring_imports_test",
-    size = "small",
-    forbidden = MEASURING,
-    forbidden_targets = HEAVY,
-    programs = [
-        ":answers_reading_program",
-        ":reading_program",
-        "//ic/ledare/spec:reading_program",
-    ],
-    why = "The tests of a layout's checks and of the spec checks read reports alone, and may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files: what a check and its test share goes in a library of its own, as mirror_rules.py and klayout_report.py hold theirs (decisions/verification.md, \"No action's program contains a test's judging code\")",
-)
-
-no_dependency_test(
-    name = "reading_measuring_imports_found_test",
-    size = "small",
-    expected = True,
-    forbidden = MEASURING,
-    forbidden_targets = HEAVY,
-    programs = [
-        ":eda",
-        ":extraction",
-        ":mirror",
-        "//ic/ledare/layout/electromigration",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/sim:simulator",
-        "//ic/ledare/spec",
     ],
 )
 
@@ -1123,9 +803,9 @@ no_dependency_test(
     allowed = _VERIFICATION_ALLOWED,
     forbidden_targets = _NOT_VERIFICATION,
     programs = [
-        ":drc",
+        "//ic/ledare/signoff/drc:drc",
         ":extract",
-        ":lvs",
+        "//ic/ledare/signoff/lvs:lvs",
     ],
     why = "DRC, LVS and the extraction depend on the PDK's files that their tools read, Magic's and netgen's setup and DRC's decks, not on the PDK's whole tree, nor on Ledare's copies of its models (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
 )
@@ -1176,7 +856,7 @@ no_dependency_test(
         "@pypi//gdstk",
         "@pypi//numpy",
     ],
-    programs = [":drc"],
+    programs = ["//ic/ledare/signoff/drc:drc"],
     why = "DRC's program finds the top cell through the DRC package, without gdstk, and the DRC package reads its outputs' classifications from a table compiled from the ledger (ic/drc/docs/decisions.md, \"The runner reads each output's classification from a table ...\")",
 )
 
@@ -1188,8 +868,8 @@ no_dependency_test(
         "@pypi//gdstk",
         "@pypi//numpy",
     ],
-    programs = [":lvs"],
-    why = "LVS's program runs Magic and netgen alone (eda.py, lvs_check.py); what extracts with parasitics is extraction.py's, and what runs both, with the schematic and the dummies, verified.py's (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    programs = ["//ic/ledare/signoff/lvs:lvs"],
+    why = "LVS's program runs Magic and netgen alone (eda.py, signoff/lvs/lvs_check.py); what extracts with parasitics is extraction.py's, and what runs both, with the schematic and the dummies, verified.py's (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
@@ -1215,137 +895,6 @@ no_dependency_test(
     ],
 )
 
-# The matching test's verdict on its check's report.
-py_library(
-    name = "matching_reading",
-    srcs = ["matching_reading.py"],
-    deps = [
-        ":matching_rules",
-        ":verification_py_pb2",
-        "//ic/ledare:listing",
-    ],
-)
-
-# What a target takes of Ledare's estimates that held its groups, as the
-# test's verdict reads it, on reports made up for it.
-py_test(
-    name = "matching_reading_test",
-    size = "small",
-    srcs = ["matching_reading_test.py"],
-    deps = [
-        ":matching_reading",
-        ":verification_py_pb2",
-        "//ic/ledare:listing",
-    ],
-)
-
-# The matching check's rules and how it names groups and figures, which
-# its program and its test's verdict share, apart from what measures.
-py_library(
-    name = "matching_rules",
-    srcs = ["matching_rules.py"],
-)
-
-# The symmetry check of a block's layout: its report, which its action
-# writes, its pool's planner, and what a sweep measures with.
-py_library(
-    name = "check",
-    srcs = ["check.py"],
-    deps = [
-        ":calibration",
-        ":eda",
-        ":extracted_marks",
-        ":mirror",
-        ":operating_point",
-        ":symmetry_report_py_pb2",
-        "//ic/ledare:arguments",
-        "//ic/ledare:parameters",
-        "//ic/ledare:requirements",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimate_part_py_pb2",
-        "//ic/ledare/pdk:estimates",
-        "//ic/ledare/pdk:mismatch_estimates",
-        "//ic/ledare/schematic",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:preparation",
-        "//ic/ledare/spec:preparation_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# DRC of a block's layout, DRC's report action's program (`:drc`), and what
-# a sweep and tests run DRC with: without the other checks' code or
-# reports, so that a change to them reruns no DRC.
-py_library(
-    name = "drc_check",
-    srcs = ["drc_check.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":drc_report_py_pb2",
-        "//ic/drc:decks_py_pb2",
-        "//ic/drc:report_py_pb2",
-        "//ic/drc:resources",
-        "//ic/drc:rules_py_pb2",
-        "//ic/drc:runner",
-        "//ic/ledare:arguments",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
-    ],
-)
-
-py_test(
-    name = "drc_check_test",
-    size = "small",
-    srcs = ["drc_check_test.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":drc_check",
-        "//ic/drc:report_py_pb2",
-        "//ic/drc:rules_py_pb2",
-    ],
-)
-
-py_library(
-    name = "guidelines",
-    srcs = ["guidelines.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":drc_report_py_pb2",
-        "//ic/drc:report_py_pb2",
-        "//ic/drc:rules_py_pb2",
-        "//ic/ledare/layout/signoff:report_py_pb2",
-    ],
-)
-
-py_test(
-    name = "guidelines_test",
-    size = "small",
-    srcs = ["guidelines_test.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":drc_report_py_pb2",
-        ":guidelines",
-        "//ic/drc:report_py_pb2",
-        "//ic/drc:rules_py_pb2",
-        "//ic/ledare/layout/signoff:report_py_pb2",
-    ],
-)
-
-# LVS of a block's layout and the extraction of one that passes it, what
-# LVS's report action (`:lvs`), a sweep and tests run: without the other
-# checks' code or reports, so that a change to them reruns no LVS.
-py_library(
-    name = "lvs_check",
-    srcs = ["lvs_check.py"],
-    deps = [
-        ":eda",
-        ":lvs_report_py_pb2",
-        "//ic/ledare/pdk",
-    ],
-)
-
 # LVS and the extraction with parasitics of a layout, for post-layout
 # simulation, which a sweep and tests run, and LVS's program doesn't carry.
 py_library(
@@ -1355,167 +904,12 @@ py_library(
         ":dummies",
         ":extracted",
         ":extraction",
-        ":lvs_check",
-        ":lvs_report_py_pb2",
         "//ic/ledare:parallel",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//ic/ledare/signoff/lvs:lvs_check",
+        "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
     ],
-)
-
-# The operating point at which the symmetry test compares the drops of
-# matched groups; see operating_point.py.
-py_library(
-    name = "operating_point",
-    srcs = ["operating_point.py"],
-    deps = [
-        ":mirror",
-        ":names",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimate_part_py_pb2",
-        "//ic/ledare/pdk:estimates",
-        "//ic/ledare/schematic",
-        "//ic/ledare/schematic:parts",
-        "//ic/ledare/sim:mismatch",
-        "//ic/ledare/sim:session_cache",
-        "//ic/ledare/sim:simulator",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:quantiles",
-        "@pypi//numpy",
-    ],
-)
-
-# Medium: two SKY130 Monte Carlos of 100 samples of passive units, held to
-# their models' spread, make it 33 s on a loaded machine.
-parallel_py_test(
-    name = "operating_point_test",
-    size = "medium",
-    srcs = ["operating_point_test.py"],
-    workers = 8,
-    deps = [
-        ":mirror",
-        ":operating_point",
-        "//ic/ledare:parameters_py_pb2",
-        "//ic/ledare:units",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimates",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
-        "//ic/ledare/pdk:mismatch_estimates",
-        "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/schematic",
-        "//ic/ledare/schematic:parts",
-        "//ic/ledare/sim:simulator",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:sampling_error",
-        "@pypi//numpy",
-    ],
-)
-
-# DRC of a block's layout through ic/drc, `<block>_<pdk>_drc_report`
-# (`drc_check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
-# whose reports the block's DRC and LVS tests read (layout.bzl).
-py_binary(
-    name = "drc",
-    main_module = "ic.ledare.layout.drc_check",
-    deps = [
-        ":drc_check",
-    ],
-)
-
-py_binary(
-    name = "lvs",
-    srcs = ["lvs.py"],
-    deps = [
-        ":eda",
-        ":lvs_check",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_verification",
-        "//ic/ledare/pdk:sky130A_verification",
-    ],
-)
-
-# The checks' reports, each in a file of its own, which its check's action
-# and its readers load, so that a change to one reruns only its check's
-# actions and what reads it (decisions/verification.md, "A report is in a
-# file that only its readers load"); and all of them, publicly imported,
-# for code that reads every check's report, as the tests' program and the
-# sweep do.
-proto_library(
-    name = "verification_proto",
-    srcs = ["verification.proto"],
-    deps = [
-        ":drc_report_proto",
-        ":electromigration_report_proto",
-        ":lvs_report_proto",
-        ":matching_report_proto",
-        ":symmetry_report_proto",
-    ],
-)
-
-py_proto_library(
-    name = "verification_py_pb2",
-    deps = [":verification_proto"],
-)
-
-proto_library(
-    name = "drc_report_proto",
-    srcs = ["drc_report.proto"],
-    deps = [
-        ":cell_proto",
-        "//ic/drc:report_proto",
-        "//ic/ledare/pdk:pdk_proto",
-    ],
-)
-
-py_proto_library(
-    name = "drc_report_py_pb2",
-    deps = [":drc_report_proto"],
-)
-
-proto_library(
-    name = "symmetry_report_proto",
-    srcs = ["symmetry_report.proto"],
-)
-
-py_proto_library(
-    name = "symmetry_report_py_pb2",
-    deps = [":symmetry_report_proto"],
-)
-
-proto_library(
-    name = "matching_report_proto",
-    srcs = ["matching_report.proto"],
-    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
-)
-
-py_proto_library(
-    name = "matching_report_py_pb2",
-    deps = [":matching_report_proto"],
-)
-
-proto_library(
-    name = "electromigration_report_proto",
-    srcs = ["electromigration_report.proto"],
-    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
-)
-
-py_proto_library(
-    name = "electromigration_report_py_pb2",
-    deps = [":electromigration_report_proto"],
-)
-
-proto_library(
-    name = "lvs_report_proto",
-    srcs = ["lvs_report.proto"],
-)
-
-py_proto_library(
-    name = "lvs_report_py_pb2",
-    deps = [":lvs_report_proto"],
 )
 
 # The MOSFET fingers of a cell, recognised from its shapes, for the checks
@@ -1551,7 +945,7 @@ py_library(
         ":fingers",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows:placement",
-        "//ic/ledare/layout/signoff:taps",
+        "//ic/ledare/layout/taps",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
@@ -1574,18 +968,6 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
-    ],
-)
-
-# The foundry's fill kept out of a cell's MIM capacitors' bottom plates and
-# of the areas that its block states, and out of nothing else.
-py_library(
-    name = "fill_exclusion",
-    srcs = ["fill_exclusion.py"],
-    deps = [
-        ":cells",
-        ":passive_shapes",
-        "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
 
@@ -1623,39 +1005,6 @@ py_test(
     ],
 )
 
-py_test(
-    name = "fill_exclusion_test",
-    size = "small",
-    srcs = ["fill_exclusion_test.py"],
-    deps = [
-        ":cells",
-        ":fill_exclusion",
-        ":layout",
-        "//ic/ledare:units",
-        "//ic/ledare:units_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:capacitor_cases",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
-    ],
-)
-
-# The units of a cell's PDK resistors and MIM capacitors, each of a device,
-# for the checks of matching.
-py_library(
-    name = "passive_units",
-    srcs = ["passive_units.py"],
-    deps = [
-        ":cells",
-        ":passive_shapes",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk:pdk_py_pb2",
-    ],
-)
-
 # Where a block's fingers are, before layout from its drawn cell and after
 # it from the extraction, for simulations under a gradient.
 py_library(
@@ -1676,157 +1025,6 @@ py_library(
     ],
 )
 
-# The matching check's same wiring, each member's wiring to the nets that
-# a group's members share, by the electromigration check's network of a
-# net's drawn metal.
-py_library(
-    name = "matching_wiring",
-    srcs = ["matching_wiring.py"],
-    deps = [
-        ":cells",
-        ":matching_report_py_pb2",
-        ":matching_rules",
-        ":names",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/electromigration:network",
-        "@pypi//numpy",
-        "@pypi//scipy",
-    ],
-)
-
-# The matching check's measures: its tolerances, a cell as its rules see
-# it, and the rules of a group of transistors, with those that read a
-# group's places alone.
-py_library(
-    name = "matching_measures",
-    srcs = ["matching_measures.py"],
-    deps = [
-        ":cells",
-        ":fingers",
-        ":matching_report_py_pb2",
-        ":matching_rules",
-        ":matching_wiring",
-        ":passive_units",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# The matching check's rules as they hold groups of resistors and of
-# capacitors, measured from their strips and plates.
-py_library(
-    name = "matching_passives",
-    srcs = ["matching_passives.py"],
-    deps = [
-        ":matching_measures",
-        ":matching_report_py_pb2",
-        ":matching_rules",
-        ":matching_wiring",
-        ":passive_units",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-    ],
-)
-
-# How well a cell's transistors, resistors and capacitors match, by the
-# rules of its matched groups' levels, measured from their fingers, strips
-# and plates; the program of blocks' matching report actions
-# (`<block>_<pdk>_matching_report`).
-py_library(
-    name = "matching",
-    srcs = ["matching.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":fingers",
-        ":layout",
-        ":matching_measures",
-        ":matching_passives",
-        ":matching_report_py_pb2",
-        ":matching_rules",
-        ":matching_wiring",
-        ":passive_units",
-        "//ic/ledare:arguments",
-        "//ic/ledare:child",
-        "//ic/ledare:parameters",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/electromigration:network",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:check_estimates",
-        "//ic/ledare/pdk:estimates_py_pb2",
-        "//ic/ledare/pdk:matching_estimates_listed",
-        "//ic/ledare/pdk:signoff",
-        "//ic/ledare/pdk:signoff_py_pb2",
-        "//ic/ledare/schematic",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Each rule of matching, on a picture that passes it and one that fails it.
-py_test(
-    name = "matching_test",
-    size = "small",
-    srcs = ["matching_test.py"],
-    deps = [
-        ":cells",
-        ":fingers",
-        ":layout",
-        ":matching",
-        ":matching_measures",
-        ":matching_reading",
-        ":matching_rules",
-        ":matching_wiring",
-        ":reading",
-        ":verification_py_pb2",
-        "//ic/ledare:child",
-        "//ic/ledare:parameters_py_pb2",
-        "//ic/ledare:units",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:gf180mcuD_signoff",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:signoff",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/pdk:sky130A_signoff",
-        "//ic/ledare/schematic",
-    ],
-)
-
-# Each rule of matching on groups of resistors and of capacitors, drawn
-# with shapes, meeting it and falling short of it.
-py_test(
-    name = "matching_passives_test",
-    size = "small",
-    srcs = ["matching_passives_test.py"],
-    deps = [
-        ":cells",
-        ":layout",
-        ":matching",
-        ":matching_measures",
-        ":matching_reading",
-        ":matching_wiring",
-        ":verification_py_pb2",
-        "//ic/ledare:units",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:gf180mcuD_signoff",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:signoff",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/pdk:sky130A_estimated_matched_sizes",
-        "//ic/ledare/pdk:sky130A_signoff",
-        "//ic/ledare/schematic",
-        "//ic/ledare/schematic:parts",
-    ],
-)
-
 # The cases of rows_check_test.py as a library, for fingers_test to
 # recognise the fingers of their layouts without running the tools. Each
 # rows_check_test target compiles the file already, so this one doesn't.
@@ -1837,23 +1035,23 @@ py_library(
     precompile = "disabled",
     deps = [
         ":cells",
-        ":drc_check",
         ":dummies",
         ":gds",
         ":inverter_case",
         ":layout",
-        ":lvs_check",
-        ":verification_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/signoff:verification_py_pb2",
+        "//ic/ledare/signoff/drc:drc_check",
+        "//ic/ledare/signoff/lvs:lvs_check",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1868,24 +1066,6 @@ py_test(
         ":passive_shapes",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
-    ],
-)
-
-# Recognises the strips and plates of resistors and capacitors drawn as
-# Layout draws them on each PDK, and drawn with shapes.
-py_test(
-    name = "passive_units_test",
-    size = "small",
-    srcs = ["passive_units_test.py"],
-    deps = [
-        ":cells",
-        ":layout",
-        ":passive_units",
-        "//ic/ledare:units",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
     ],
 )
 
@@ -1905,7 +1085,7 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -1924,7 +1104,7 @@ py_test(
         ":places",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -1963,7 +1143,7 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -2003,78 +1183,12 @@ py_test(
         "//ic/ledare/layout/routing/pictures:dummy_switch_cases",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
     ],
 )
-
-# Checks package DRC and Magic/netgen LVS on known good and bad layouts.
-[
-    parallel_py_test(
-        name = "check_test_" + pdk,
-        # Runs Magic and netgen about 30 times.
-        size = "medium",
-        srcs = ["check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "check_test.py",
-        workers = 2,
-        deps = [
-            ":answers_reading",
-            ":cell_py_pb2",
-            ":cells",
-            ":check",
-            ":eda",
-            ":extracted",
-            ":extracted_marks",
-            ":extraction",
-            ":gds",
-            ":layout",
-            ":mirror",
-            ":names",
-            ":operating_point",
-            ":places",
-            ":reading",
-            ":verification_py_pb2",
-            "//ic/drc:report_py_pb2",
-            "//ic/drc:resources",
-            "//ic/drc:rules_py_pb2",
-            "//ic/ledare:parameters_py_pb2",
-            "//ic/ledare:units",
-            "//ic/ledare:units_py_pb2",
-            "//ic/ledare/circuit:circuit_py_pb2",
-            "//ic/ledare/layout/routing/pictures",
-            "//ic/ledare/layout/signoff:fixtures",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
-            "//ic/ledare/pdk:" + pdk + "_signoff",
-            ":drc_check",
-            ":verified",
-            "//ic/ledare/pdk:pdk_py_pb2",
-            "//ic/ledare/schematic",
-            "//ic/ledare/schematic:parts",
-            "//ic/ledare/sim:netlister",
-            "//ic/ledare/spec",
-            "//tools/python:protobuf",
-            "@pypi//gdstk",
-            "@pypi//numpy",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
 
 # Places rows of transistors of many kinds and sizes, unrouted, and checks
 # each with DRC; and via stacks and wires between blocks with DRC and LVS;
@@ -2101,21 +1215,21 @@ py_test(
         tags = ["cpu:4"],
         deps = [
             ":cells",
-            ":drc_check",
             ":dummies",
             ":gds",
             ":inverter_case",
             ":layout",
-            ":lvs_check",
-            ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/layout/rows:placement",
             "//ic/ledare/layout/rows:testing",
-            "//ic/ledare/layout/signoff:tap_distance_testing",
+            "//ic/ledare/layout/taps:tap_distance_testing",
             "//ic/ledare/pdk",
+            "//ic/ledare/signoff:verification_py_pb2",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
@@ -2138,7 +1252,7 @@ py_test(
         ":layout",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
-        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -2187,78 +1301,21 @@ py_test(
         main = "passives_check_test.py",
         deps = [
             ":cells",
-            ":drc_check",
             ":eda",
             ":extracted_marks",
             ":extraction",
             ":gds",
             ":layout",
-            ":lvs_check",
             ":names",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/pdk",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/signoff/lvs:lvs_check",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/sim:netlister",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
-# The fixtures of device recognition that foundry_lvs_test runs on each
-# PDK (<pdk>_foundry_lvs.txtpb).
-proto_library(
-    name = "foundry_lvs_proto",
-    srcs = ["foundry_lvs.proto"],
-)
-
-py_proto_library(
-    name = "foundry_lvs_py_pb2",
-    deps = [":foundry_lvs_proto"],
-)
-
-# The PDK's own LVS deck, KLayout's, and Ledare's LVS, Magic's and
-# netgen's, on the devices that Ledare draws, each fixture as drawn and
-# changed. Small: gf180mcuD's 15 runs of both took 18 s, sky130A's 5, 5 s.
-[
-    py_test(
-        name = "foundry_lvs_test_" + pdk,
-        size = "small",
-        srcs = ["foundry_lvs_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath :" + pdk + "_foundry_lvs.txtpb)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-        ],
-        data = [
-            pdk + "_foundry_lvs.txtpb",
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "foundry_lvs_test.py",
-        deps = [
-            ":cells",
-            ":foundry_lvs_py_pb2",
-            ":gds",
-            ":inverter_case",
-            ":layout",
-            ":lvs_check",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk + "_klayout_lvs",
-            "//ic/ledare/pdk:" + pdk + "_verification",
-            "//ic/ledare/schematic",
-            "//ic/ledare/sim:netlister",
-            "//tools/python:protobuf",
-            "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
     )
@@ -2372,59 +1429,68 @@ _EXTRACTION_RULE_SOURCES = {
     for pdk, sources in _EXTRACTION_RULE_SOURCES.items()
 ]
 
-proto_library(
-    name = "calibration_proto",
-    srcs = ["calibration.proto"],
-    deps = ["//ic/ledare/circuit:circuit_proto"],
-)
-
-py_proto_library(
-    name = "calibration_py_pb2",
-    deps = [":calibration_proto"],
-)
-
-py_library(
-    name = "calibration",
-    srcs = ["calibration.py"],
-    deps = [
-        ":calibration_py_pb2",
-        ":eda",
-        ":mirror",
-        ":operating_point",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimate_part_py_pb2",
-        "//ic/ledare/pdk:estimates",
-        "//ic/ledare/sim:mismatch",
-        "//ic/ledare/sim:simulator",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:preparation",
-        "//ic/ledare/spec:preparation_py_pb2",
-        "//ic/ledare/spec:quantiles",
-        "@pypi//numpy",
-    ],
-)
-
-py_test(
-    name = "calibration_test",
-    size = "small",
-    srcs = ["calibration_test.py"],
-    deps = [
-        ":calibration",
-        ":calibration_py_pb2",
-        ":mirror",
-        ":names",
-        ":operating_point",
-        "//ic/ledare:parameters_py_pb2",
-        "//ic/ledare:units",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:quantiles",
-        "@pypi//numpy",
-    ],
-)
+# Checks package DRC and Magic/netgen LVS on known good and bad layouts.
+[
+    parallel_py_test(
+        name = "check_test_" + pdk,
+        # Runs Magic and netgen about 30 times.
+        size = "medium",
+        srcs = ["check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "check_test.py",
+        workers = 2,
+        deps = [
+            ":cell_py_pb2",
+            ":cells",
+            ":eda",
+            ":extracted",
+            ":extracted_marks",
+            ":extraction",
+            ":gds",
+            ":names",
+            ":places",
+            "//ic/drc:report_py_pb2",
+            "//ic/drc:resources",
+            "//ic/drc:rules_py_pb2",
+            "//ic/ledare:parameters_py_pb2",
+            "//ic/ledare:units",
+            "//ic/ledare:units_py_pb2",
+            "//ic/ledare/circuit:circuit_py_pb2",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout/routing/pictures",
+            "//ic/ledare/pdk",
+            "//ic/ledare/signoff:answers_reading",
+            "//ic/ledare/signoff:fixtures",
+            "//ic/ledare/signoff:reading",
+            "//ic/ledare/signoff:verification_py_pb2",
+            "//ic/ledare/signoff/symmetry:check",
+            "//ic/ledare/signoff/symmetry:mirror",
+            "//ic/ledare/signoff/symmetry:operating_point",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_signoff",
+            ":verified",
+            "//ic/ledare/pdk:pdk_py_pb2",
+            "//ic/ledare/schematic",
+            "//ic/ledare/schematic:parts",
+            "//ic/ledare/signoff/drc:drc_check",
+            "//ic/ledare/sim:netlister",
+            "//ic/ledare/spec",
+            "//tools/python:protobuf",
+            "@pypi//gdstk",
+            "@pypi//numpy",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

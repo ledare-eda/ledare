@@ -92,7 +92,7 @@ class Condition:
     # `preparation.Catalog` gives the conditions of its benches, as every
     # caller of a catalog gives them (`estimated`, which each must state),
     # and the samples of the symmetry test's units of resistors and
-    # capacitors (ic/ledare/layout/operating_point.py). Empty elsewhere: no
+    # capacitors (ic/ledare/signoff/symmetry/operating_point.py). Empty elsewhere: no
     # other sample deals one, as those of its MOSFET units.
     estimated: tuple[Estimated, ...] = ()
 
@@ -306,7 +306,7 @@ class Conditions:
 # least of a class's is the highest supply that its devices allow, at which a
 # test's stated supplies are capped (`supply_cap`), and to which the voltage
 # check holds a use's highest supply (its part 1,
-# ic/ledare/layout/signoff/voltages.py's `supply_findings`).
+# ic/ledare/signoff/voltages/voltages.py's `supply_findings`).
 SUPPLY_BOUNDED = (
     "gate_source",
     "gate_drain",

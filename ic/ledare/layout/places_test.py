@@ -21,7 +21,7 @@ from ic.ledare.layout import places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.layout import Layout, Native, row, tap
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk

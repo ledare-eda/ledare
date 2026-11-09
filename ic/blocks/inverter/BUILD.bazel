@@ -50,7 +50,8 @@ _PARAMETERS_FILES = {
 # doesn't hold: each node that puts items over their figures, as the voltage
 # test's failure prints it, with an `at_most` for each cause of its items,
 # the largest over its items of that cause, each two of its tolerances above
-# its worst ratio, rounded up to a hundredth (voltages_reading.py's
+# its worst ratio, rounded up to a hundredth
+# (signoff/voltages/voltages_reading.py's
 # `at_most`), of which ic/blocks/voltages.bzl makes an entry each with its
 # cause's reason, its input from copies of the inverter (README.md,
 # "Electromigration"). The overshoot is within that figure on both PDKs,
@@ -161,9 +162,9 @@ py_test(
         ":inverter",
         ":inverter_parameters",
         "//ic/ledare/layout",
-        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/signoff",
     ],
 )

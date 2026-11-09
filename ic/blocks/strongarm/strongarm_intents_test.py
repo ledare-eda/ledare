@@ -7,8 +7,8 @@ import unittest
 from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout import mirror
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.signoff.symmetry import mirror
 
 
 def _params(pdk: str) -> StrongArmParameters:

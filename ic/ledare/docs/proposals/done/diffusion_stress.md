@@ -616,6 +616,7 @@ stress estimate and verification.md's "Each finger's sa and sb are ...".
 
 - The symmetry check's operating point from the extracted netlist. It
   simulates the schematic's on both PDKs
-  (ic/ledare/layout/operating_point.py), holding the drops in the
+  (ic/ledare/signoff/symmetry/operating_point.py), holding the drops in
+  the
   extracted wiring at the schematic's currents, so neither PDK's stress
   reaches it, and the estimate moved none of its results.

@@ -88,7 +88,7 @@ publish enough to check goes on a list of its own. What it proposes:
 
   A descriptor that leaves a hazard unanswered fails its test, so a new
   PDK answers all of them and a new hazard fails every PDK until each
-  answers it. The checks' code, in `ic/ledare/layout/signoff/`, knows no
+  answers it. The checks' code, in `ic/ledare/signoff/`, knows no
   PDK, and Ledare never chooses a figure that a PDK doesn't publish.
   Since step 6c the answers are in two files by their readers: the
   descriptor holds those that a program which draws or simulates reads,
@@ -152,12 +152,12 @@ publish enough to check goes on a list of its own. What it proposes:
 |---|---|---|---|
 | Width, space, enclosure, area, notch, wide metal, cuts, wells, implants, off-grid geometry, MIM and resistor rules | The PDK's decks (`:<block>_<pdk>_drc`) | KLayout's signoff deck, `decks=all,-density` | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol`, `offgrid` |
 | Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | Magic's `antennacheck`, a deck of DRC's action since step 4: neither DRC deck as run has antenna rules |
-| Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/layout/signoff/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows and the test, at SkyWater's 6 µm outside areaid.ld, since step 5c. Magic's `drc(full)` holds LU.2, LU.2.1 and LU.3 at 15 µm, as Magic writes the marker only over the GDS that it outputs. KLayout's deck checks neither |
-| Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/layout/signoff/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
-| Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
-| Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
-| Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/layout/signoff/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two, and since !325 every connection by one cut, but on the nets that a block states keep single cuts | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
-| Metal over a matched device's cuts | The rows, the resistors and the lowering, and the sign-off test since step 8c, from the cell (ic/ledare/layout/signoff/matched_cuts.py): each matched transistor's and resistor's contacts, and since !317 the first via1s on the Metal1 that joins them, against the metal around them on every side | CO.6iii, a guideline that no deck codes: 0.12 µm (decision 15); Vn.3iii and Vn.4iii, the same of a via, on the first via1s since !317 | Unchecked: SkyWater recommends no enclosure beyond what its decks check |
+| Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/signoff/taps/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows and the test, at SkyWater's 6 µm outside areaid.ld, since step 5c. Magic's `drc(full)` holds LU.2, LU.2.1 and LU.3 at 15 µm, as Magic writes the marker only over the GDS that it outputs. KLayout's deck checks neither |
+| Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/signoff/well_bias/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
+| Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/signoff/tap_contacts/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
+| Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/signoff/contact_coverage/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
+| Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/signoff/redundant_cuts/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two, and since !325 every connection by one cut, but on the nets that a block states keep single cuts | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
+| Metal over a matched device's cuts | The rows, the resistors and the lowering, and the sign-off test since step 8c, from the cell (ic/ledare/signoff/matched_cuts/matched_cuts.py): each matched transistor's and resistor's contacts, and since !317 the first via1s on the Metal1 that joins them, against the metal around them on every side | CO.6iii, a guideline that no deck codes: 0.12 µm (decision 15); Vn.3iii and Vn.4iii, the same of a via, on the first via1s since !317 | Unchecked: SkyWater recommends no enclosure beyond what its decks check |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
@@ -213,7 +213,7 @@ ways, in this order of preference:
    figures, with a field, `source`, that names the document they come
    from, which the sign-off table quotes, and a comment beside each
    figure that names its rule, as the layout rules' comments do. A
-   check in `ic/ledare/layout/signoff/` reads it.
+   check in `ic/ledare/signoff/` reads it.
 3. **Unchecked**, with the reason: what the PDK doesn't publish
    ("SkyWater's latch-up rules are under NDA"), or why the hazard
    doesn't apply ("no slotting rule for SKY130's aluminium").
@@ -328,7 +328,7 @@ as shorts and opens are; the check cites its sources
 
 ### The generic checks
 
-`ic/ledare/layout/signoff/`, beside the electromigration check's
+`ic/ledare/signoff/`, beside the electromigration check's
 package, has a module for each hazard. Each is a pure function of what
 Ledare already has:
 
@@ -351,7 +351,7 @@ Each check returns findings. A finding gives:
 - the state and condition, where simulated;
 - the source and whether it is a guideline.
 
-A `SignoffReport` (ic/ledare/layout/signoff/report.proto) collects those
+A `SignoffReport` (ic/ledare/signoff/report.proto) collects those
 of the checks that read the cell and the circuit alone, and lists every
 hazard that is unchecked with the descriptor's reason. A check that reads
 the electromigration check's simulations writes a report of its own, with
@@ -376,7 +376,7 @@ rules (`Tech`), so that one fixture serves every PDK. Examples:
 - an NMOS finger beyond the tap distance, beside an n-well;
 - a well on a net above the high-voltage threshold, without its marker.
 
-`ic/ledare/layout/signoff/conformance_test.py` runs each fixture on
+`ic/ledare/signoff/conformance_test.py` runs each fixture on
 every PDK, with the tools that the layout tests get:
 - a hazard that a deck answers must make the deck report one of the
   rules that the answer names;
@@ -595,7 +595,7 @@ What moves:
 - in Ledare: the macros and providers that carry the five (ledare.bzl,
   block_info.bzl), the protos that hold them (parameters.proto,
   verification.proto, sweep.proto), the code that reads them
-  (layout/check.py, matching.py, mirror.py, the electromigration
+  (signoff/symmetry/check.py, matching.py, mirror.py, the electromigration
   package, spec.py, child.py, children.py, requirements.py, the
   sweep), and the fixtures of Ledare's own tests that use them
   (`known_failure_test`, `variant_test`, `layout_size_test`,
@@ -707,7 +707,7 @@ that leaves the file as it was.
   what the descriptor says they do.
 - **A new hazard**: add a field of `Signoff`, with its message, in
   ic/ledare/pdk/signoff.proto (!313), its check in
-  `ic/ledare/layout/signoff/` and its fixture. Every PDK fails until it
+  `ic/ledare/signoff/` and its fixture. Every PDK fails until it
   answers the hazard, in its sign-off file, possibly as unchecked with a
   reason, which the sign-off table then shows; the check's program
   depends on the file (`//ic/ledare/pdk:<pdk>_signoff`). A hazard that a
@@ -1082,7 +1082,7 @@ ranges.
    held and listed the same way (decision 7).
 
 **The schematic's voltages, not the layout's.** The pool simulates the
-schematic under test (ic/ledare/layout/electromigration/__init__.py):
+schematic under test (ic/ledare/signoff/electromigration/__init__.py):
 its results depend on the schematic and the use alone, which is what
 lets a sweep simulate them once for all its variants
 (electromigration.md, step 10). At DC this loses little: part 1's
@@ -1649,7 +1649,7 @@ order in which they're built, below the list.
      (decision 9). **Built** (!295): `name_signoff_table_check` and
      `name_signoff_table` for every target of `ledare_block` and
      `ledare_variant`, Ledare's fixtures' too, a test and a binary that run
-     ic/ledare/layout/signoff/table.py on every check's report, the PDK's
+     ic/ledare/signoff/table.py on every check's report, the PDK's
      answers and what the target lists, judging each report with its
      test's verdict; no report gained a field, as what the lines say was in
      them, the PDK's answers or the LedareBlockInfo already
@@ -1695,7 +1695,7 @@ order in which they're built, below the list.
    2a is **built** (!275): `Pdk.signoff` with its 15 hazards answered
    on both PDKs, `DescriptorTest`'s completeness, the tap distance and
    the electromigration limits moved into it, `SignoffReport` with its
-   unchecked hazards (`ic/ledare/layout/signoff/report.py`), which the
+   unchecked hazards (`ic/ledare/signoff/report.py`), which the
    checks' findings join as they are built, and the decisions in
    pdks_and_tools.md, rows.md and verification.md, with decisions.md's
    first rule. It decided what the later steps meet:
@@ -1740,7 +1740,7 @@ order in which they're built, below the list.
      hazard's, and `DescriptorTest` requires none of a deck of the hazard
      alone, and refuses an answer by Magic's DRC, whose rules have no
      names;
-   - the conformance suite, `ic/ledare/layout/signoff/conformance_test.py`,
+   - the conformance suite, `ic/ledare/signoff/conformance_test.py`,
      which holds every rule that an answer names to the deck's, and whose
      antenna fixture both PDKs' answers catch, and nothing else: Magic's
      check at 8.6 of m1's limit on sky130A, `ANT.16_i_ANT.2` on gf180mcuD.
@@ -1774,7 +1774,7 @@ order in which they're built, below the list.
    request: the low-offset OTA, the Miller OTA, the StrongARM (and the
    DAC comparator with it), the power switch and the buffer (with
    inverter_x3). 5a is **built** (!283):
-   - the module, ic/ledare/layout/signoff/taps.py, a library of its own:
+   - the module, ic/ledare/signoff/taps/taps.py, a library of its own:
      each point of a diffusion to the nearest contact of a tap of its
      region, Euclidean, around wells, the furthest found by branch and
      bound within 5 nm (a grid step), and y as the least space from an
@@ -1937,7 +1937,7 @@ order in which they're built, below the list.
    with `VoltageFigures` by class and polarity, of kind `RELIABILITY` on
    gf180mcuD and `MODEL_VALIDITY` on sky130A; the pool's DC bench keeping
    each terminal's voltage beside its current, its requests unchanged;
-   parts 1 and 2 in `ic/ledare/layout/signoff/voltages.py`, whose action
+   parts 1 and 2 in `ic/ledare/signoff/voltages/voltages.py`, whose action
    reads the pool through its library alone, with their report,
    voltages_report.proto, their verdict, voltages_reading.py, the test
    `:<block>_<pdk>_voltages` and the `voltages` key of `CHECKS`, which the
@@ -2136,7 +2136,7 @@ order in which they're built, below the list.
      `WellBiasRules`, name the source's rule for the n-well and for the
      substrate: LU.9 and LU.10 on gf180mcuD, a guideline; sky130A
      unchecked (decisions/pdks_and_tools.md);
-   - the check, ic/ledare/layout/signoff/well_bias.py, in the sign-off
+   - the check, ic/ledare/signoff/well_bias/well_bias.py, in the sign-off
      checks' action, of the circuit alone, flat: each PMOS's body on a
      net of a `SUPPLY` port, each NMOS's and, beyond these words, each
      resistor's, the substrate, on a `GROUND` port's
@@ -2192,7 +2192,8 @@ order in which they're built, below the list.
      unchecked) and `ContactCoverage` (`ContactCoverageRules`, sky130A's
      licon.12, 5.7 µm, and li.2, 10 squares of `li`, guidelines;
      gf180mcuD unchecked); their checks in the sign-off checks' action,
-     ic/ledare/layout/signoff/tap_contacts.py and contact_coverage.py,
+     ic/ledare/signoff/tap_contacts/tap_contacts.py and
+     contact_coverage.py,
      each region's contacts against its channels, a least
      (`SignoffFinding.at_least`), and each net's widest stretch of
      diffusion or li that no contact reaches (decisions/verification.md,
@@ -2220,7 +2221,8 @@ order in which they're built, below the list.
      sky130A's mcon, via1 to via4 and capm_via, x.18, a guideline;
      gf180mcuD's every contact and via, by its manual's notes on single
      cuts, a guideline, decision 19); the check in the sign-off checks'
-     action, ic/ledare/layout/signoff/redundant_cuts.py, each connection
+     action, ic/ledare/signoff/redundant_cuts/redundant_cuts.py, each
+     connection
      by one cut where the shapes that it lands on have room for two, the
      single one moved if need be, an item a net and the cut's layer, a
      listed one a trade-off; its conformance fixture, a pad of m1 and m2
@@ -2321,7 +2323,7 @@ order in which they're built, below the list.
    matched transistor's straps and heads' pads around their contacts by
    it, and the resistors a matched resistor's heads' (decisions/rows.md);
    the check in the sign-off checks' action,
-   ic/ledare/layout/signoff/matched_cuts.py,
+   ic/ledare/signoff/matched_cuts/matched_cuts.py,
    each matched device's cut layer against the least metal around its cuts,
    an item a device and a cut's layer, "M1: contact", a least that may equal
    its figure (`SignoffFinding.may_equal`), a listed one a trade-off
@@ -2488,7 +2490,7 @@ order in which they're built, below the list.
    - The sweep names no check that reads the pool: ledare.bzl gives it
      each of `_POOL_CHECKS` but the electromigration check, each entry
      naming the function that gives its report's shortfalls
-     (`shortfalls`, ic/ledare/layout/signoff/shortfalls.py), and the
+     (`shortfalls`, ic/ledare/signoff/shortfalls.py), and the
      sweep's record has a field of each report, by the check's key, which
      a check that joins `_POOL_CHECKS` adds with its entry, as 8b-3's
      guideline did when the two were merged. `signoff` counts 8c's matched

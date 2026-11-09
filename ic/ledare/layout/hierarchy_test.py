@@ -23,7 +23,7 @@ from ic.ledare.layout.layout import (
     Trunk,
     layout,
 )
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (

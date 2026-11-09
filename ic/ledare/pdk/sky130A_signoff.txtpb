@@ -153,7 +153,7 @@ tap_contacts {
 # flagged NC: "Rule not checked by DRC. It should be used as a guideline
 # only." Ledare's check holds each source or drain's widest stretch along
 # its gate that no licon reaches, and each stretch of li that no licon or
-# mcon reaches (ic/ledare/layout/signoff/contact_coverage.py).
+# mcon reaches (ic/ledare/signoff/contact_coverage/contact_coverage.py).
 contact_coverage {
   source: "SkyWater's periphery rules, licon.12 and li.2"
   guideline: true
@@ -179,7 +179,7 @@ contact_coverage {
 # be added to existing single vias/contacts will be identified by this
 # rule". Ledare's check holds each connection by one cut, those on the
 # nets that a block states keep single cuts accepted shortfalls (decided by
-# the user, 2026-10-31; ic/ledare/layout/signoff/redundant_cuts.py).
+# the user, 2026-10-31; ic/ledare/signoff/redundant_cuts/redundant_cuts.py).
 # capm_via is drawn on via3's layer (70/44), so x.18's via3 holds it too.
 redundant_cuts {
   source: "SkyWater's periphery rules, x.18"
@@ -187,7 +187,7 @@ redundant_cuts {
   limits { cuts: [ "mcon", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 # Each device's sizes against what its class allows, from the circuit
-# (ic/ledare/layout/signoff/device_sizes.py). poly.X.1: "All FETs would be
+# (ic/ledare/signoff/device_sizes/device_sizes.py). poly.X.1: "All FETs would be
 # checked for W/Ls as documented in spec 001-02735", which isn't public; the
 # check holds each finger's width and length within a bin of its cell's
 # models, as the simulations load them (sky130A_model_bins.binpb), of every
@@ -266,7 +266,7 @@ device_sizes {
 }
 # Ledare's check holds a block's MOSFETs wired as capacitors, their gate
 # area together, against its estimate of a figure, GF180MCU's guideline's
-# (sky130A_estimates.txtpb; ic/ledare/layout/signoff/mos_capacitors.py).
+# (sky130A_estimates.txtpb; ic/ledare/signoff/mos_capacitors/mos_capacitors.py).
 mos_capacitor_area {
   unchecked {
     reason: "SkyWater gives no guideline on a MOS capacitor's gate area, nor "
@@ -275,7 +275,7 @@ mos_capacitor_area {
 }
 # Ledare's check holds a block's MOSFETs at their least lengths to its
 # estimates of GF180MCU's guidelines on hot carriers, 14.1.4.1 a, b and e
-# (sky130A_estimates.txtpb; ic/ledare/layout/signoff/hot_carriers.py).
+# (sky130A_estimates.txtpb; ic/ledare/signoff/hot_carriers/hot_carriers.py).
 hot_carriers {
   unchecked {
     reason: "SkyWater's published rules state no guideline on a least-length "
@@ -285,7 +285,7 @@ hot_carriers {
 # Ledare's check holds each net that a block states speed-critical, the
 # devices whose gates it drives, against its estimate of a figure,
 # GF180MCU's 14.1.4.1 c's (sky130A_estimates.txtpb;
-# ic/ledare/layout/signoff/speed_critical_fanout.py).
+# ic/ledare/signoff/speed_critical_fanout/speed_critical_fanout.py).
 speed_critical_fanout {
   unchecked {
     reason: "SkyWater gives no guideline on a net's fanout, nor on hot "
@@ -313,7 +313,7 @@ butted_taps {
 # cathode (`DiodeClass.junction_class` in sky130A.txtpb), SkyWater's own:
 # the forward end of nfet_01v8's V_BS range, 0.3 V, of N+ in the
 # substrate, and of pfet_01v8's, 0.1 V, of P+ in an n-well
-# (ic/ledare/layout/signoff/diode_bias.py). A rule: the condition's credit
+# (ic/ledare/signoff/diode_bias/diode_bias.py). A rule: the condition's credit
 # is an AntennaDiode's, reverse-biased by the rules' own definition, so
 # that no block declines it.
 diode_bias {
@@ -338,7 +338,7 @@ guard_rings {
 # "P+ poly precision resistor", whose widths the periphery rules' rpm.1b to
 # rpm.1f give, and Ledare's `poly_high` is res_high_po_0p35, so Ledare holds
 # every resistor of the class, matched or not
-# (ic/ledare/layout/signoff/resistor_routing.py). The DRC package's
+# (ic/ledare/signoff/resistor_routing/resistor_routing.py). The DRC package's
 # guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't
 # draw (PRECISION_ROUTING).
 routing_over_resistors {

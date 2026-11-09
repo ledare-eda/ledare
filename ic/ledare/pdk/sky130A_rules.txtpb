@@ -2246,7 +2246,7 @@ rules {
       answer: "Has: pdk.py rejects other requested widths; `device_sizes` holds each poly_high resistor of the circuit to the 0.35 um that the class allows; LVS compares the extracted resistor class and dimensions with the schematic"
       refs { file: "ic/ledare/pdk/pdk.py" }
       refs { check: "device_sizes" }
-      refs { file: "ic/ledare/layout/lvs.py" }
+      refs { file: "ic/ledare/signoff/lvs/lvs.py" }
     }
     outcome {
       answer: "Has: a resistor of another width is a finding of `device_sizes`, which a block lists only as unfinished"
@@ -2947,7 +2947,7 @@ rules {
 # to columns on met3. The PDK's KLayout deck fails both too, the
 # resistor by the top cell's pins, which the pinned deck compares only as
 # the repository patches it (the DRC package's upstream finding
-# sky130-lvs-top-pins; ic/ledare/layout/foundry_lvs_test.py).
+# sky130-lvs-top-pins; ic/ledare/signoff/lvs/foundry_lvs_test.py).
 rules {
   id: "via2.X.1"
   source: "p041-via2_dotdash.csv:2"

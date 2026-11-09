@@ -1016,7 +1016,8 @@ signoff {
   # user, 2026-10-30, and for TCONOVLP by proposals/done/pdk_rules.md's
   # decision 10, G22): the mcons between the li straps and heads that the rows
   # and the resistors draw over a matched device's contacts and their m1, at
-  # 0.12 um (ic/ledare/layout/signoff/matched_cuts.py). The licons below and
+  # 0.12 um (ic/ledare/signoff/matched_cuts/matched_cuts.py). The licons below
+  # and
   # the vias above have no figure here, as the page and the periphery rules
   # give none for their resistance. A guideline (decided by the user,
   # 2026-11-06): a criterion for reproducible contact resistance, where ct.4
@@ -1126,8 +1127,9 @@ signoff {
     }
   }
   # What the electromigration check holds layouts to, and the resistances
-  # that split a net's current over its metal (ic/ledare/layout/
-  # electromigration).
+  # that split a net's current over its metal
+  # (ic/ledare/signoff/electromigration
+  # ).
   #
   # SkyWater publishes no electromigration rules: its rules' one line on it,
   # periphery rule x.4, "Electrical DR cover layout guidelines for

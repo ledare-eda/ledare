@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout import extracted
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import Aggressor, Sensitive, Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
+from ic.ledare.signoff import verification_pb2
 from ic.ledare.spec.conditions import Condition, nominal
 from ic.ledare.spec.spec import Spec, expect, record, spec
 

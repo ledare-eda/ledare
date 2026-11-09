@@ -1,0 +1,127 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+# The high-voltage wells' check's report, in a file of its own, which only
+# the check's program and the readers of reports load.
+proto_library(
+    name = "high_voltage_wells_report_proto",
+    srcs = ["high_voltage_wells_report.proto"],
+    deps = ["//ic/ledare/pdk:high_voltage_well_rule_proto"],
+)
+
+py_proto_library(
+    name = "high_voltage_wells_report_py_pb2",
+    deps = [":high_voltage_wells_report_proto"],
+)
+
+# Every well on a net above the PDK's voltage under its marker: each well's
+# net's voltage at the DC states at the use's nominal supply, which the
+# electromigration check's pool simulates, and the drawn marker. A library of
+# its own, as the voltage check is.
+py_library(
+    name = "high_voltage_wells",
+    srcs = ["high_voltage_wells.py"],
+    deps = [
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:figures",
+        "//ic/ledare/pdk:high_voltage_well_rule_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/signoff:holding",
+        "//ic/ledare/signoff:pool_measuring",
+        "//ic/ledare/signoff/electromigration:at",
+        "//ic/ledare/signoff/electromigration:simulation",
+        "//ic/ledare/signoff/symmetry:operating_point",
+        "//ic/ledare/sim:tolerances",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The high-voltage wells' check's command line, the main module of blocks'
+# `<block>_<pdk>_high_voltage_wells_report` actions.
+py_library(
+    name = "high_voltage_wells_main",
+    srcs = ["high_voltage_wells_main.py"],
+    deps = [
+        ":high_voltage_wells",
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/signoff:pool",
+        "//ic/ledare/signoff/electromigration:simulation",
+    ],
+)
+
+# The high-voltage wells' test's verdict on its check's report, apart from
+# the action's program.
+py_library(
+    name = "high_voltage_wells_reading",
+    srcs = ["high_voltage_wells_reading.py"],
+    deps = [
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/signoff:pool_reading",
+    ],
+)
+
+# The check's parts on cells and voltages made up for it and on the
+# inverter of Ledare's electromigration tests, its input cycling simulated
+# in process at two conditions, and the action's program on that inverter
+# on sky130A, simulated in process at its nominal supply. Medium:
+# 21 to 27 s at a low load, and 47 s, of small's 60 s, in a `bazel test
+# //...` that started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "high_voltage_wells_test",
+    size = "medium",
+    srcs = ["high_voltage_wells_test.py"],
+    deps = [
+        ":high_voltage_wells",
+        ":high_voltage_wells_main",
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/signoff:estimated",
+        "//ic/ledare/signoff:fixtures",
+        "//ic/ledare/signoff:planned",
+        "//ic/ledare/signoff/electromigration:at",
+        "//ic/ledare/signoff/electromigration:simulation",
+        "//ic/ledare/signoff/electromigration:testing",
+        "//ic/ledare/signoff/symmetry:operating_point",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The test's verdict on reports made up for it.
+py_test(
+    name = "high_voltage_wells_reading_test",
+    size = "small",
+    srcs = ["high_voltage_wells_reading_test.py"],
+    deps = [
+        ":high_voltage_wells_reading",
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/pdk:high_voltage_well_rule_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)

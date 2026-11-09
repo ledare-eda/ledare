@@ -18,7 +18,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.layout.signoff import shortfalls
+from ic.ledare.signoff import shortfalls
 from ic.ledare.sweep import sweep, sweep_pb2
 
 # The sweep's arguments, in the runfiles of `:kicked_sweep`, which BUILD

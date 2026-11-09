@@ -1045,9 +1045,10 @@ history.
   (!283). verification.md's "No action's program contains a test's
   judging code" is held by a cquery that a merge request's author runs by
   hand. !281 split the catalogue into a library of its own, for the DRC
-  test's `claims`, and left the sign-off package's report.py, which every
-  check of a hazard writes its report with, depending on it, so that 5a's
-  action, the first to write a SignoffReport, would have carried the
+  test's `claims`, and left the sign-off package's signoff/report.py,
+  which every check of a hazard writes its report with, depending on it,
+  so that 5a's action, the first to write a SignoffReport, would have
+  carried the
   DRC test's judge; only reading the BUILD file found it. *Proposal:* an
   analysis test over the actions' programs (`:drc`, `:lvs`, `:extract`,
   signoff's `:report`, a block's planners and tools, a layout generator)
@@ -1291,7 +1292,7 @@ history.
 - **A spatial index and disjoint sets are written twice** (!261).
   connectivity.py's `_Index` and `_Sets`, with which `Layout.finish`
   finds shorts and opens, and the electromigration check's `Index` and
-  `Sets` (electromigration/shapes.py) are the same structures,
+  `Sets` (signoff/electromigration/shapes.py) are the same structures,
   rectangles by the squares of a 2 µm grid and union-find over indices,
   apart in small ways: `near` gives a set in one and a sorted list in the
   other, and the sets have a size in one and grow in the other. Splitting
@@ -1378,7 +1379,7 @@ history.
   (Magic's LU rules on sky130A, the rows' figures on gf180mcuD), has no
   form: its listing would be a deck's rule on one PDK and a figure's
   `at_most` on the other, under one key that a BUILD file reads alike.
-  ic/ledare/layout/signoff's `deck_checks_test` holds every `deck` key to
+  ic/ledare/signoff's `deck_checks_test` holds every `deck` key to
   be answered by a deck on every PDK, and every hazard that a deck answers
   to have one, so such a descriptor fails it rather than the DRC test.
   *Proposal:* a check's flags by PDK, written from the descriptors into a
@@ -1434,9 +1435,10 @@ history.
   its terminals' nets, the supply at each condition) edited the test too;
   and the fixture's states and periods are at conditions named by the PDK,
   which give no supply, so the test gives each the fixture's own.
-  *Proposal:* a function of voltages.py that measures a block's devices
-  from readings at given conditions, which `measure_target` calls after it
-  reads the pool and the conformance test with the fixture's readings and
+  *Proposal:* a function of signoff/voltages/voltages.py that measures a
+  block's devices from readings at given conditions, which
+  `measure_target` calls after it reads the pool and the conformance test
+  with the fixture's readings and
   conditions.
 
 - **Every check that reads the pool adds its key to every opt-out**
@@ -1579,18 +1581,20 @@ history.
   served on main (30 % of the folded cascode's nodes there).
 - **An edit of one check's judging code reruns every layout check's
   tests** (!391). Eight checks' tests share one program,
-  ic/ledare/layout/reading.py, which imports each of their readers: the
+  ic/ledare/signoff/reading.py, which imports each of their readers: the
   voltages', the electromigration's, LVS's, the matching's, the
   symmetry's, the high-voltage wells', and the resistor current check's
-  and its guideline's. So an edit of voltages_reading.py alone reran all
-  eight tests of every block on both PDKs (456), the blocks' sign-off
-  table checks (30), 131 of Ledare's tests and framework_tests' two sweep
+  and its guideline's. So an edit of signoff/voltages/voltages_reading.py
+  alone reran all eight tests of every block on both PDKs (456), the
+  blocks' sign-off table checks (30), 131 of Ledare's tests and
+  framework_tests' two sweep
   tests, about 17 minutes of test time at a load near 10, though no action
   reran. decisions/verification.md, "No action's program contains a test's
   judging code", says that such an edit "reruns its tests alone".
-  *Proposal:* reading.py's one source built as a binary per check, each
-  importing its check's reader alone, so that an edit of a judge reruns
-  its check's tests and the tables. That entry rejects "a test program per
+  *Proposal:* signoff/reading.py's one source built as a binary per check,
+  each importing its check's reader alone, so that an edit of a judge
+  reruns its check's tests and the tables. That entry rejects "a test
+  program per
   check (five programs for one way of reading a report)": here the way of
   reading stays one program's text, and only what each binary carries
   differs.
@@ -1611,7 +1615,7 @@ history.
   voltages in a file of their own, which every simulating program loads
   with the models.
 - **The sign-off checks' program carries every PDK's descriptor**
-  (!283, !313). `//ic/ledare/layout/signoff:report`, which every layout's
+  (!283, !313). `//ic/ledare/signoff:report`, which every layout's
   `_signoff_report` action runs, is one program for every block, so it
   depends on both descriptors, as DRC's and LVS's tools carry both PDKs'
   decks, and since 6c (!290) on both PDKs' sign-off files too, whose
@@ -1682,13 +1686,14 @@ history.
   code of the voltage check's action, but its module docstring said that
   the activities weren't judged yet, so correcting it reran all 49 voltage
   reports (145 s), where the listings and the test's verdict rerun tests
-  alone. !321 left one so: drc_check.py's docstring says that the DRC
-  test is reading.py's `drc`, which is answers_reading.py's now, as
-  correcting it reruns every DRC action. *Proposal:* a check's program's
-  docstrings say what the program measures, and what a test makes of it is
+  alone. !321 left one so: signoff/drc/drc_check.py's docstring says that
+  the DRC test is signoff/reading.py's `drc`, which is
+  signoff/answers_reading.py's now, as correcting it reruns every DRC
+  action. *Proposal:* a check's program's docstrings say what the program
+  measures, and what a test makes of it is
   said in the test's library and in decisions/verification.md, which no
-  action loads; drc_check.py's corrected with the next change that reruns
-  DRC.
+  action loads; signoff/drc/drc_check.py's corrected with the next change
+  that reruns DRC.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap
@@ -1813,9 +1818,10 @@ history.
   rounds, before and after layout on both PDKs): 1907 s of action time,
   at a load average of about 30, against 113 s for their 18 report
   actions. !237 keeps how the spec test and the datasheet read and print
-  reports in reading.py, which the runner doesn't import, so a change to
-  the test's output reruns only the tests; what the runner itself records
-  still reruns planning. It is "A comment in a block's Python reruns its
+  reports in signoff/reading.py, which the runner doesn't import, so a
+  change to the test's output reruns only the tests; what the runner
+  itself records still reruns planning. It is "A comment in a block's
+  Python reruns its
   spec's simulations", above, for Ledare's own code; and the program's
   name says only that it plans. *Proposal:* planning in a program of its
   own, which imports what planning runs (the spec, its benches,
@@ -1879,7 +1885,8 @@ history.
   runfiles of each block's layout generator (`name_layout_generator`
   depends on `//ic/ledare/pdk:<pdk>_descriptor`) and of the spec runners,
   and LVS's and the extraction's tools depend on both PDKs
-  (`//ic/ledare/layout:lvs` and `:extract`), so a change to any field, or,
+  (`//ic/ledare/signoff/lvs:lvs` and `:extract`), so a change to any
+  field, or,
   until !313, to a comment, draws every block's layout on the PDK again
   and reruns its spec checks, and every block's LVS and extraction on both
   PDKs, though nothing drawn changes. !238 changed both descriptors, and
@@ -1935,23 +1942,26 @@ history.
   bench. *Proposal:* profile a planning action, and plan a pool's stages
   in fewer processes where its stages are few.
 - **The electromigration check's report program is its pool's planner**
-  (!299). `<block>_<pdk>_electromigration_plan_tool`, main.py, both plans
-  the pool and writes the report, so the planning action's inputs are the
-  whole check's program: an edit of how the report measures reruns every
+  (!299). `<block>_<pdk>_electromigration_plan_tool`,
+  signoff/electromigration/main.py, both plans the pool and writes the
+  report, so the planning action's inputs are the whole check's program:
+  an edit of how the report measures reruns every
   block's planning, 59 pools of three stages, though the requests come out
   the same. 6d folded the checks that read the pool into one program's
-  shape, pool.py, but kept the electromigration check's own 55 lines of
-  it, the spec built from the arguments and the pool's binding, as pool.py
-  in the planner would make any later edit of the readers' shape rerun
-  every planning action too. *Proposal:* first, the cheaper half-step: the
+  shape, signoff/pool.py, but kept the electromigration check's own 55
+  lines of it, the spec built from the arguments and the pool's binding,
+  as signoff/pool.py in the planner would make any later edit of the
+  readers' shape rerun every planning action too. *Proposal:* first, the
+  cheaper half-step: the
   spec built from the arguments (`_import`, `_spec_class`, `_spec`, about
-  35 of the 55 lines) in a module of its own that pool.py imports too,
-  which reruns every planning action once on merge and nothing after, as
-  the binding and the command line stay apart. Then a planner of its own,
+  35 of the 55 lines) in a module of its own that signoff/pool.py imports
+  too, which reruns every planning action once on merge and nothing after,
+  as the binding and the command line stay apart. Then a planner of its
+  own,
   a `plan` command whose program holds the pool's library (`:simulation`)
-  and conditions alone, beside a report program in pool.py's shape; it
-  reruns every planning action once, and then an edit of the check's
-  networks or report reruns its reports alone.
+  and conditions alone, beside a report program in signoff/pool.py's
+  shape; it reruns every planning action once, and then an edit of the
+  check's networks or report reruns its reports alone.
 - **A change to the simulator lays out every block again** (!267). A
   layout action's tool has the block's code, whose benches import
   ic/ledare/sim/simulator.py, so changing the simulator reran the 47
@@ -2288,18 +2298,19 @@ history.
   reports a layout that doesn't draw as the failure of the tests that
   measure it, and runs the others.
 - **`cquery rdeps` over the blocks' packages gives the whole closure,
-  then crashes** (!305). Confirming that a change of table.py reruns only
-  the tables' binaries and checks meant asking which targets depend on
-  it. `rdeps(<the 23 packages' :*>, //ic/ledare/layout/signoff:table)`
+  then crashes** (!305). Confirming that a change of signoff/table.py
+  reruns only the tables' binaries and checks meant asking which targets
+  depend on it. `rdeps(<the 23 packages' :*>, //ic/ledare/signoff:table)`
   needs `--keep_going`, as the DAC comparator's `name` and the fixtures'
   deliberate failures fail analysis (!286's entry), and with it printed
   7,587 targets, abseil's among them: the universe's closure, not what
-  depends on table.py. The same over three block packages that analyse
-  cleanly then failed with Bazel's IllegalStateException, "query-requested
-  node ... //ic/blocks/dac_comparator:dac_comparator ... was unavailable in
+  depends on signoff/table.py. The same over three block packages that
+  analyse cleanly then failed with Bazel's IllegalStateException,
+  "query-requested node ... //ic/blocks/dac_comparator:dac_comparator ...
+  was unavailable in
   the query environment graph", a target outside the query. What answered
   it was `deps(<the packages' :*> - <the tables' targets>) intersect
-  //ic/ledare/layout/signoff:table`, empty, with the tables' targets'
+  //ic/ledare/signoff:table`, empty, with the tables' targets'
   `deps` as the control that finds it. Step 9 (!307) met it again:
   `rdeps` over the current DAC's, the Miller OTA's and the StrongARM's
   packages named every test of theirs, their checks' too, as depending on
@@ -2315,7 +2326,8 @@ history.
   actions that run them (236 report actions and 8 tests), as an action's
   inputs hold a tool's runfiles tree, not its files; with the reports
   byte-identical, nothing that reads them reran. !321 met a third way:
-  `somepath(//ic/ledare/layout/signoff:high_voltage_wells_reading,
+  `somepath(
+  //ic/ledare/signoff/high_voltage_wells:high_voltage_wells_reading,
   //ic/ledare/pdk:signoff_py_pb2)` found no path, though signoff_pb2.py
   was in its runfiles: its report's proto imported signoff.proto, whose
   code py_proto_library's aspect generates on

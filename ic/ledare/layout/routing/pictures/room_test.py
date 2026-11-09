@@ -47,10 +47,10 @@ from ic.ledare.layout.routing.pictures import expansion as expansions
 from ic.ledare.layout.routing.pictures.expansion import _by_line
 from ic.ledare.layout.routing.pictures.landing_cases import CASES
 from ic.ledare.layout.rows.native import Gap, NativeRow
-from ic.ledare.layout.signoff import tap_distance as signoff
-from ic.ledare.layout.signoff import taps as tap_distance
+from ic.ledare.layout.taps import taps as tap_distance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.signoff.tap_distance import tap_distance as signoff
 
 _CASE = CASES["track"]
 

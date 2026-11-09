@@ -2,9 +2,11 @@
 netgen's comparison (`lvs`), batch Magic (`run_magic`), which the
 extraction with parasitics (extraction.py) runs too, Magic with a tech file
 of the PDK's own (`run_magic_with_tech`) and a KLayout script
-(`run_klayout`), which the fill (fill.py) runs. It imports neither gdstk
+(`run_klayout`), which the fill (layout/fill/fill.py) runs. It imports
+neither gdstk
 nor numpy, with which that extraction reads and writes GDS, nor the check
-of the net names, so that LVS's program (lvs.py) carries none of them."""
+of the net names, so that LVS's program (signoff/lvs/lvs.py) carries none
+of them."""
 
 from __future__ import annotations
 

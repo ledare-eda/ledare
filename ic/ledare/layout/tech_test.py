@@ -10,7 +10,6 @@ from collections.abc import Callable
 from google.protobuf import text_format
 
 from ic.drc.resources import configuration
-from ic.ledare.layout.signoff import catalogue
 from ic.ledare.layout.tech import (
     NODE_LAYERS,
     RESISTANCES,
@@ -22,6 +21,7 @@ from ic.ledare.layout.tech import (
 from ic.ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
+from ic.ledare.signoff import catalogue
 
 # Every PDK descriptor in ic/ledare/pdk.
 _PDKS = ("gf180mcuD", "sky130A")

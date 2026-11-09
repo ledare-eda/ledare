@@ -1148,7 +1148,8 @@ including on PDKs without G13's descriptor figure.
   `:<block>_<pdk>_matching`; its report names the nets and the percentage
   over each member's gates. The
   [descriptor files](../pdk/) supply the widths and contact spacings, and
-  [matching.py](../layout/matching.py) measures the union of the covered
+  [matching.py](../signoff/matching/matching.py) measures the union of the
+  covered
   gate area.
 - **`spacing(a, b, times=k)`.** Two disjoint sets of nets, each a net or a
   tuple of nets, and a whole number `k` of at least 2. On each metal from

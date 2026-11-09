@@ -38,7 +38,7 @@ from ic.ledare.layout.routing.pictures import (
     spacing,
 )
 from ic.ledare.layout.routing.pictures.expansion import explaining
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import (
     Block,

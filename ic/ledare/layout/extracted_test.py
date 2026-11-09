@@ -7,11 +7,12 @@ from pathlib import Path
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import extracted, extracted_marks, verification_pb2
+from ic.ledare.layout import extracted, extracted_marks
 from ic.ledare.layout.extracted import ExtractedError, UnverifiedError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
+from ic.ledare.signoff import verification_pb2
 from ic.ledare.sim import netlister
 from ic.ledare.sim.netlister import NetlistError
 

@@ -296,7 +296,7 @@ def _in_descriptor() -> tuple[str, ...]:
 # which cap every supply that a test states (`supply_cap` in
 # ic/ledare/spec/conditions.py), in every program that resolves a condition;
 # and the electromigration limits, which the pool's planner reads
-# (`conditions_of` in ic/ledare/layout/electromigration/simulation.py), as
+# (`conditions_of` in ic/ledare/signoff/electromigration/simulation.py), as
 # every check of the pool plans by it. It answers every other hazard, which
 # only checks and tests read, in its sign-off file,
 # `<name>_signoff.txtpb`, which only they load (signoff.py), with the

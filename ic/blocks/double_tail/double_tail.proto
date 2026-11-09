@@ -117,6 +117,6 @@ message DoubleTailRequirements {
   // Where the use's chip runs for its lifetime: the junction temperature and
   // the supplies, at which the electromigration check holds the layout's
   // wires and cuts to the PDK's limits over its activities
-  // (ic/ledare/layout/electromigration).
+  // (ic/ledare/signoff/electromigration).
   ledare.Lifetime lifetime = 15;
 }

@@ -110,13 +110,7 @@ from python.runfiles import runfiles
 from ic.ledare import arguments, parameters, units
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import canonical, circuit_pb2
-from ic.ledare.layout import (
-    cell_pb2,
-    extracted,
-    extracted_marks,
-    lvs_report_pb2,
-    places,
-)
+from ic.ledare.layout import cell_pb2, extracted, extracted_marks, places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
@@ -125,6 +119,7 @@ from ic.ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimate
 from ic.ledare.pdk import estimates as estimates_lib
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
+from ic.ledare.signoff.lvs import lvs_report_pb2
 from ic.ledare.sim import stress
 from ic.ledare.spec import measurement_pb2, preparation_pb2, spec_report_pb2
 from ic.ledare.spec import preparation as preparation_lib

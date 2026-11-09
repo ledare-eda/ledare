@@ -19,30 +19,6 @@ from google.protobuf.message import Message
 
 from ic.ledare import listing, parameters, parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import verification_pb2
-from ic.ledare.layout.electromigration.simulation import limits_of
-from ic.ledare.layout.electromigration.testing import (
-    BiasedSpec,
-    IdleSpec,
-    inverter_layout,
-    lifetime,
-    without_pins,
-)
-from ic.ledare.layout.electromigration.testing_pb2 import Use
-from ic.ledare.layout.signoff import (
-    fixtures,
-    high_voltage_wells_main,
-    high_voltage_wells_report_pb2,
-    hot_carriers_report_pb2,
-    poly_currents_main,
-    report_pb2,
-    resistor_currents_main,
-    resistor_currents_report_pb2,
-    voltages_main,
-    voltages_report_pb2,
-    well_bias,
-)
-from ic.ledare.layout.signoff.pool import Given
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import estimate_part_pb2, estimated_figure_pb2
@@ -57,6 +33,29 @@ from ic.ledare.schematic.schematic import (
     ground,
     inout,
 )
+from ic.ledare.signoff import fixtures, report_pb2, verification_pb2
+from ic.ledare.signoff.electromigration.simulation import limits_of
+from ic.ledare.signoff.electromigration.testing import (
+    BiasedSpec,
+    IdleSpec,
+    inverter_layout,
+    lifetime,
+    without_pins,
+)
+from ic.ledare.signoff.electromigration.testing_pb2 import Use
+from ic.ledare.signoff.high_voltage_wells import (
+    high_voltage_wells_main,
+    high_voltage_wells_report_pb2,
+)
+from ic.ledare.signoff.hot_carriers import hot_carriers_report_pb2
+from ic.ledare.signoff.poly_currents import poly_currents_main
+from ic.ledare.signoff.pool import Given
+from ic.ledare.signoff.resistor_currents import (
+    resistor_currents_main,
+    resistor_currents_report_pb2,
+)
+from ic.ledare.signoff.voltages import voltages_main, voltages_report_pb2
+from ic.ledare.signoff.well_bias import well_bias
 from ic.ledare.sim import kernel, session_cache, session_pb2
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec import measurement_pb2, preparation, spec_report_pb2
@@ -742,19 +741,19 @@ class SharedSessionsTest(unittest.TestCase):
 _POOL_CHECKS = tuple(
     sweep.PoolCheck.parse(argument)
     for argument in (
-        "high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|"
-        "ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
-        "narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|"
-        "ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
-        "poly_currents|ic.ledare.layout.signoff.poly_currents_main|"
-        "ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
+        "high_voltage_wells|ic.ledare.signoff.high_voltage_wells.high_voltage_wells_main|"
+        "ic.ledare.signoff.shortfalls:high_voltage_wells|cells",
+        "narrow_poly|ic.ledare.signoff.narrow_poly_main|"
+        "ic.ledare.signoff.shortfalls:poly_currents|cells",
+        "poly_currents|ic.ledare.signoff.poly_currents.poly_currents_main|"
+        "ic.ledare.signoff.shortfalls:poly_currents|cells",
         "preferred_resistor_currents|"
-        "ic.ledare.layout.signoff.preferred_resistor_currents_main|"
-        "ic.ledare.layout.signoff.shortfalls:resistor_currents|",
-        "resistor_currents|ic.ledare.layout.signoff.resistor_currents_main|"
-        "ic.ledare.layout.signoff.shortfalls:resistor_currents|",
-        "voltages|ic.ledare.layout.signoff.voltages_main|"
-        "ic.ledare.layout.signoff.shortfalls:voltages|",
+        "ic.ledare.signoff.resistor_currents.preferred_resistor_currents_main|"
+        "ic.ledare.signoff.shortfalls:resistor_currents|",
+        "resistor_currents|ic.ledare.signoff.resistor_currents.resistor_currents_main|"
+        "ic.ledare.signoff.shortfalls:resistor_currents|",
+        "voltages|ic.ledare.signoff.voltages.voltages_main|"
+        "ic.ledare.signoff.shortfalls:voltages|",
     )
 )
 
@@ -795,7 +794,7 @@ class PoolChecksTest(unittest.TestCase):
         requirements = self.directory / "requirements.txtpb"
         self.use = use
         requirements.write_text(text_format.MessageToString(self.use))
-        testing = "ic.ledare.layout.electromigration.testing"
+        testing = "ic.ledare.signoff.electromigration.testing"
         self.block = sweep.Block(
             label="//t:inverter",
             generator=f"{testing}:inverter",
@@ -1042,7 +1041,7 @@ class PoolChecksTest(unittest.TestCase):
 
     def test_a_check_that_fails_is_its_reports_error(self) -> None:
         broken = sweep.PoolCheck.parse(
-            f"voltages|{__name__}|ic.ledare.layout.signoff.shortfalls:voltages|"
+            f"voltages|{__name__}|ic.ledare.signoff.shortfalls:voltages|"
         )
         block = dataclasses.replace(self.block, pool_checks=(broken,))
         report = sweep_pb2.VariantReport(name="v")
@@ -1067,8 +1066,8 @@ class PoolChecksTest(unittest.TestCase):
         measures from that the sweep calls, is refused before any variant
         runs."""
         without = sweep.PoolCheck.parse(
-            "voltages|ic.ledare.layout.signoff.shortfalls|"
-            "ic.ledare.layout.signoff.shortfalls:voltages|"
+            "voltages|ic.ledare.signoff.shortfalls|"
+            "ic.ledare.signoff.shortfalls:voltages|"
         )
         with self.assertRaisesRegex(sweep.SweepError, "has no function `measure`"):
             sweep.run(
@@ -1082,8 +1081,8 @@ class PoolChecksTest(unittest.TestCase):
         """A check that ledare.bzl gives the sweep, whose report its record
         has no field for, is refused before any variant runs."""
         missing = sweep.PoolCheck.parse(
-            "preferred|ic.ledare.layout.signoff.voltages_main|"
-            "ic.ledare.layout.signoff.shortfalls:voltages|"
+            "preferred|ic.ledare.signoff.voltages.voltages_main|"
+            "ic.ledare.signoff.shortfalls:voltages|"
         )
         block = dataclasses.replace(self.block, pool_checks=(missing,))
         with self.assertRaisesRegex(sweep.SweepError, "no field of that name"):
@@ -1094,12 +1093,12 @@ class PoolChecksTest(unittest.TestCase):
                 jobs=1,
             )
         with self.assertRaisesRegex(sweep.SweepError, "<module>:<function>"):
-            sweep.PoolCheck.parse("voltages|ic.ledare.layout.signoff.voltages_main||")
+            sweep.PoolCheck.parse("voltages|ic.ledare.signoff.voltages.voltages_main||")
         # A field of a report that lacks what the sweep reads of every
         # check's: LVS's has no `error` and no `unchecked`.
         lvs = sweep.PoolCheck.parse(
-            "lvs|ic.ledare.layout.signoff.voltages_main|"
-            "ic.ledare.layout.signoff.shortfalls:voltages|"
+            "lvs|ic.ledare.signoff.voltages.voltages_main|"
+            "ic.ledare.signoff.shortfalls:voltages|"
         )
         with self.assertRaisesRegex(
             sweep.SweepError, "ledare.LvsReport, which has no error, unchecked"

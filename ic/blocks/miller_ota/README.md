@@ -1252,7 +1252,7 @@ The sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell
 to 6 µm.
 
 * **The tap distance** of each sky130A row, its furthest point's, by the
-  sign-off module (ic/ledare/layout/signoff/taps.py):
+  shared tap geometry (ic/ledare/layout/taps/taps.py):
 
   | Row | Before | After |
   |---|---:|---:|

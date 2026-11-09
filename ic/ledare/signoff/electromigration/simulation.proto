@@ -1,0 +1,21 @@
+// The electromigration check's measurement of a block's DC states, in the
+// stages of its pool (simulation.py), which the voltage check reads too
+// (ic/ledare/signoff/voltages/voltages.py).
+syntax = "proto3";
+
+package ledare;
+
+// Explicit state for the operating point's and the held devices' stages:
+// at phase 2, each device's current into each of its terminals, and each
+// terminal's voltage, at which the held devices' stage held it.
+message DcTerminalsState {
+  uint32 phase = 1;
+  map<string, TerminalCurrents> currents = 2;
+  message TerminalCurrents {
+    map<string, double> amperes = 1;
+  }
+  map<string, TerminalVolts> voltages = 3;
+  message TerminalVolts {
+    map<string, double> volts = 1;
+  }
+}

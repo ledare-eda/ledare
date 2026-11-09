@@ -18,7 +18,8 @@ import gdstk
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
-from ic.ledare.layout import eda, extracted_marks, fill_cells, floating, names
+from ic.ledare.layout import eda, extracted_marks, floating, names
+from ic.ledare.layout.fill import fill_cells
 from ic.ledare.pdk.pdk import Pdk
 
 # The time written into the GDS files made here, rather than the time they
@@ -176,7 +177,8 @@ def _stated_exclusions(gds: Path, pdk: Pdk) -> tuple[int, list[str]]:
     state fill-sensitive, each where it lands: the shapes of the first of
     the PDK's exclusions that cover only those
     (`LayoutRules.stated_fill_exclusions`), beside what the fill adds
-    (fill.py's cells, which carry its marks); and the fill layers that the
+    (layout/fill/fill.py's cells, which carry its marks); and the fill
+    layers that the
     block leaves open: those of which a mark keeps the fill, and none of
     those marks is over the top cell (`Layout.leave_open`), none where
     the layout isn't filled."""

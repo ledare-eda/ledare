@@ -49,9 +49,9 @@ message NoParameters {}
 message NoRequirements {}
 
 // Where a use's chip runs for its lifetime, at which the electromigration
-// check holds the block's wires and cuts to their limits (ic/ledare/layout/
-// electromigration) and the voltage check its devices to the PDK's figures
-// (ic/ledare/layout/signoff/voltages.py): a field of a block's requirements
+// check holds the block's wires and cuts to their limits (ic/ledare/signoff/electromigration
+// ) and the voltage check its devices to the PDK's figures
+// (ic/ledare/signoff/voltages/voltages.py): a field of a block's requirements
 // message, `ledare.Lifetime lifetime = 7;`, which the checks find by its
 // type among the message's top-level fields, never by its name. Each use
 // states it in its requirements file, or in a `.bzl` constant that a family

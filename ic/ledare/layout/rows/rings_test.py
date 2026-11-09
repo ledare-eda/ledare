@@ -25,8 +25,8 @@ from ic.ledare.layout.rows.declarations import (
     tap,
 )
 from ic.ledare.layout.rows.native import NativeRows, place
-from ic.ledare.layout.signoff import u_shaped_diffusion
 from ic.ledare.schematic.schematic import Netlist
+from ic.ledare.signoff.u_shaped_diffusion import u_shaped_diffusion
 
 
 class DeclarationTest(unittest.TestCase):

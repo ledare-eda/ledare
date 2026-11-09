@@ -5,8 +5,8 @@ distance to its taps on gf180mcuD, each device with its block's own reason
 GF180MCU's 14.3.4 item 3 asks, where a source can't be butted for its body
 bias, to "keep minimum distance between source active region and the
 substrate-tap active regions", a guideline that states no figure, which the
-source's distance to its taps holds (ic/ledare/layout/signoff/
-source_taps.py): each of a block's own sources off its body no further from
+source's distance to its taps holds (ic/ledare/signoff/
+source_taps/source_taps.py): each of a block's own sources off its body no further from
 the nearest tap of its region than the rows stack a tap row beside its row.
 A block declines a device whose source stands further, each with what
 stands between its row and its tap, in its own words, to which
@@ -23,7 +23,7 @@ visibility(USERS)
 
 # What still holds a declined source's distance to its taps: the latch-up
 # rules' furthest point, which the tap distance's check holds, a rule whose
-# shortfall marks a block unfinished (ic/ledare/layout/signoff/taps.py).
+# shortfall marks a block unfinished (ic/ledare/layout/taps/taps.py).
 TAP_DISTANCE = "; GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and DF.14) still holds every point of its diffusion, which tap_distance checks"
 
 def far_sources(declines, entries):

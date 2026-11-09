@@ -24,7 +24,7 @@ import unittest
 from collections.abc import Callable, Sequence
 from unittest import mock
 
-from ic.ledare.layout import answers_reading, reading
+from ic.ledare.signoff import answers_reading, reading
 from ic.ledare.spec import reading as spec_reading
 
 # As in BUILD.bazel: the block's shortfalls, which its tests read, and its

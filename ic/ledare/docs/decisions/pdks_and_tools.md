@@ -460,7 +460,7 @@ every check of the pool. The sign-off file is a `Signoff`, the catalogue
 the same, by name, number and message (pdk_test.py), in a library of its
 own, `//ic/ledare/pdk:<pdk>_signoff`, on which only the programs of the
 checks that read it depend (the sign-off checks' of the cell and the
-circuit, `//ic/ledare/layout/signoff:report`, which reads the well bias
+circuit, `//ic/ledare/signoff:report`, which reads the well bias
 and lists the unchecked hazards, on both PDKs' files, the resistor
 currents', the high-voltage wells' and the poly checks', each block's
 matching check's, which reads its PDK's `matching` and `poly_resistance`,
@@ -480,19 +480,21 @@ pdk.proto imports nothing of it, so that no program that draws, plans or
 simulates imports their generated code, only the programs that load a
 sign-off file and, of the tests of a layout's checks, those whose verdicts
 read the PDK's answers, the DRC and sign-off tests, through their program,
-answers_reading.py (verification.md, "The tests of a layout's checks whose
-verdicts read the PDK's sign-off answers have a program of their own,
-..."). The high-voltage wells' rule, which its check's report holds too,
+signoff/answers_reading.py (verification.md, "The tests of a layout's
+checks whose verdicts read the PDK's sign-off answers have a program of
+their own, ..."). The high-voltage wells' rule, which its check's report
+holds too,
 is a message of a file of its own, high_voltage_well_rule.proto, which
 signoff.proto imports, so that the report's readers load none of
 signoff.proto. A cquery found it so (!313), and each block's
 `name_signoff_imports_test` holds it of its layout generator and of the
 programs of its checks that don't load a sign-off file, as ic/ledare/pdk's
 `signoff_imports_test` does of the programs that every block's checks
-share, and ic/ledare/layout's `reading_signoff_imports_test` of the other
-tests' program, reading.py (ic/ledare/dependency_test.bzl). In a build of
-every sign-off table, a new message and field of `Signoff` in pdk.proto
-reran 2,513 actions, 3.8 h of action time, every planning, layout and
+share, and ic/ledare/signoff's `reading_signoff_imports_test` of the other
+tests' program, signoff/reading.py (ic/ledare/dependency_test.bzl). In a
+build of every sign-off table, a new message and field of `Signoff` in
+pdk.proto reran 2,513 actions, 3.8 h of action time, every planning,
+layout and
 check of both PDKs, where in signoff.proto they rerun 261, 0.29 h, the
 five reports of the programs that load a sign-off file and the compiles,
 and no planning (!313). So an edit of one of the file's answers reruns
@@ -537,7 +539,7 @@ hazard, drawn with Ledare's API from the PDK's rules: every rule that the
 answer names must be one that the deck checks, and the deck must report one
 of them, or any violation of a deck of the hazard alone, and no other
 rule.** A deck's answer is a claim that nothing else checks: that the rules
-it names catch the hazard. `ic/ledare/layout/signoff/conformance_test.py`, a
+it names catch the hazard. `ic/ledare/signoff/conformance_test.py`, a
 target for each PDK of pdks.bzl (`conformance_<pdk>`) with the tools that
 the layout tests get, runs each fixture of `fixtures.FIXTURES` through DRC's
 code (`drc_check.drc_report`) and the sign-off report, and checks it as the
@@ -1134,7 +1136,7 @@ sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
 what and why, of DRC's decks as their options run them and of the
 matching test's rules, which the sign-off table says on the check's
 line.** It is no hazard, as nothing checks it: its message has no
-`answer`, so the hazards' readers pass it by (`hazards.py`), and
+`answer`, so the hazards' readers pass it by (`signoff/hazards.py`), and
 `DescriptorTest` requires a what and a why of each omission, the table
 writing each as a sentence, its what the subject ("Density isn't checked:
 its rules are a die's, ..."). gf180mcuD leaves out its deck's density
@@ -1569,7 +1571,7 @@ in ESTIMATES): the pool's planning finds a use's temperature covered by it
 (`conditions_of`), and so does every check that reads the pool, whose
 programs load it by name through their own listing
 (`pool_estimates_listing`), each from its library on its PDK alone
-(`limits_of` in ic/ledare/layout/electromigration/simulation.py). A
+(`limits_of` in ic/ledare/signoff/electromigration/simulation.py). A
 block's decline or override of it reaches the planning and those actions,
 without its reason (`planned_estimate_arguments`), as a mismatch's reaches
 the spec checks' planning: declined, the use above the PDK's hottest is

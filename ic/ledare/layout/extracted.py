@@ -21,8 +21,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2, validate
-from ic.ledare.layout import extracted_marks, lvs_report_pb2
+from ic.ledare.layout import extracted_marks
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.signoff.lvs import lvs_report_pb2
 
 
 class ExtractedError(ValueError):

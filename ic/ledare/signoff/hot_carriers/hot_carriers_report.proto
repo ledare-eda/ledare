@@ -1,0 +1,181 @@
+// The hot carrier check's report of a block's layout on a PDK
+// (ic/ledare/signoff/hot_carriers/hot_carriers.py): each MOSFET at its class's
+// least channel length, against the figures of the hazard, `hot_carriers`,
+// a guideline: the most |V_DS| at which the DC states and the activities
+// give it a current through its channel, against a fraction of its
+// class's most |V_DS|, of an NMOS, whether that current reverses, and, of
+// a device that the block states aging-critical, the first again. In a
+// file of its own, as each check's readers load only theirs
+// (decisions/verification.md, "A report is in a file that only its readers
+// load").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/pdk/estimated_figure.proto";
+
+// What the check measured, at the use's supplies, from the DC states and
+// the activities' periods that the block's spec declares, as the
+// electromigration check's pool simulates them.
+message HotCarriersReport {
+  // The block's top module, and the process.
+  string cell = 1;
+  string pdk = 2;
+  // What the block's spec declares that the check reads, by the
+  // electromigration check's words, and why it declares none of either, as
+  // the spec says, by which the test holds the target's opt-out
+  // (ResistorCurrentsReport's alike).
+  repeated string declared = 3;
+  string no_operating_point = 4;
+  string no_activity = 5;
+  // Why the check has nothing to read: of a block with a MOSFET, a block
+  // without a spec or a spec that declares no DC state and no activity; a
+  // PDK that answers the hazard unchecked; and, as its test marks it, the
+  // target's opt-out. A block without a MOSFET has nothing at risk, and
+  // measures nothing (`mosfets` 0).
+  string unchecked = 6;
+  // What kept the check from measuring: a use that states no lifetime, a
+  // descriptor or an answer without what the check reads, the
+  // electromigration check's pool simulating nothing. It fails the test.
+  string error = 7;
+  // The hazard's source, and whether it states it as a guideline.
+  string source = 8;
+  bool guideline = 9;
+  // The conditions at which the pool simulates the DC states and the
+  // activities, for people.
+  string conditions = 10;
+  // The DC states and the activities, by their methods' names, in the
+  // spec's order.
+  repeated string states = 11;
+  repeated string activities = 12;
+  // The figures that the action held the findings to: the fraction of its
+  // class's most |V_DS| above which a device that conducts is at a high
+  // V_DS, and the current through a channel, in nA for each square of it
+  // (its width over its length), at or above which it conducts; 0 where
+  // its source gives none, as its finding then says. The test keeps them
+  // where it holds the findings to the target's own figures in their
+  // place (`own_figures`).
+  double fraction = 13;
+  double na_per_square = 14;
+  // How many MOSFETs the block has, flat, whatever else the report holds,
+  // and how many of them are longer than their classes' least, which the
+  // check doesn't hold.
+  int32 mosfets = 15;
+  int32 longer = 16;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 20;
+  // Each MOSFET at its class's least length, in the order of the circuit's
+  // devices, flat, with its findings.
+  repeated HotCarrierDevice devices = 17;
+  // Each figure that is one of Ledare's estimates
+  // (ic/ledare/pdk/check_estimates.py), with how many items it held, so
+  // that a test refuses a decline or an override of it where nothing rests
+  // on it; empty where the figures are the PDK's.
+  repeated EstimatedFigure estimated = 18;
+  // Each figure that the target gives in place of one of those estimates,
+  // as its test marks it, by which it holds every finding.
+  repeated HotCarrierOwnFigure own_figures = 19;
+  // The MOSFETs that the block states aging-critical (`AgingCritical`),
+  // its own and its placed blocks', as an item names a device, in the
+  // order of the circuit's devices, flat, at their least lengths or
+  // longer, which the check doesn't hold; empty where it states none.
+  repeated string aging_critical = 21;
+}
+
+// A figure of the target's own in place of one of Ledare's estimates.
+message HotCarrierOwnFigure {
+  // The estimate, its figure and the target's, in the estimate's unit,
+  // which `unit` names, and why the target gives its own.
+  string estimate = 1;
+  double estimated = 2;
+  double figure = 3;
+  string unit = 4;
+  string why = 5;
+}
+
+// A MOSFET at its class's least length.
+message HotCarrierDevice {
+  // As an item names it, "M3", a placed block's by its instances' path,
+  // "X1:M3".
+  string device = 1;
+  string device_class = 2;
+  // "nmos" or "pmos".
+  string kind = 3;
+  // Its length, its class's least, and its width, every finger's and
+  // multiple's together, in um; and the current at or above which it
+  // conducts, the figure's per square times its squares, in uA.
+  double length_um = 4;
+  double width_um = 5;
+  double floor_ua = 6;
+  // 14.1.4.1 a's: "M3: V_DS".
+  HotCarrierFinding drain = 7;
+  // 14.1.4.1 e's, of an NMOS alone: "M3: bidirectional".
+  HotCarrierFinding bidirectional = 8;
+  // 14.1.4.1 b's, of a device that the block states aging-critical alone,
+  // held as `drain`: "M3: aging-critical".
+  HotCarrierFinding aging_critical = 11;
+  // Each way that its channel conducts, from its drain to its source and
+  // back, as a frontier: the most |V_DS| beyond its tolerance at each
+  // current through it that way, the times where it is the most of all
+  // those at that current or more, the current falling and the |V_DS|
+  // rising from one to the next, so that each way at any floor is the last
+  // of them at it or above, which the test reads where the target gives
+  // its own figures.
+  repeated HotCarrierPoint forward = 9;
+  repeated HotCarrierPoint reverse = 10;
+}
+
+// A finding against the figures, in `SignoffFinding`'s shape.
+message HotCarrierFinding {
+  // As known_violations names it: the device and the finding,
+  // "M3: V_DS", "M3: bidirectional", "M3: aging-critical".
+  string item = 1;
+  // The most |V_DS| at which the device conducts, at its floor or above,
+  // in V: `drain`'s and `aging_critical`'s either way, `bidirectional`'s
+  // its weaker way's; the figure's fraction of its class's most |V_DS|;
+  // and their ratio. 0 where it never conducts, or, of `bidirectional`,
+  // conducts one way alone.
+  double value = 2;
+  double limit = 3;
+  double ratio = 4;
+  // Whether it is over the figure, its |V_DS| beyond its tolerance
+  // (signoff/holding.py's `tolerance`) above the limit: `bidirectional`'s
+  // each
+  // way.
+  bool over = 5;
+  // Where: the current through the device there, in uA; the DC state or
+  // the activity, the condition and, in an activity, how far into its
+  // period, in seconds.
+  double current_ua = 6;
+  string state = 7;
+  string condition = 8;
+  double time_s = 9;
+  // Why the source gives no figure that holds it, where it gives none.
+  string unchecked = 10;
+  // Ledare's estimates that held it, by their names.
+  repeated string estimates = 11;
+  // What the target's known_violations accepts of it, as its test marks
+  // it.
+  string known = 12;
+  double at_most = 13;
+  // Its |V_DS| less its tolerance, in V, by which an entry's `at_most`
+  // stands two tolerances above its ratio.
+  double beyond_v = 14;
+}
+
+// A time at which a device conducts, in the direction of its V_DS.
+message HotCarrierPoint {
+  // The current through its channel, in uA, its |V_DS| and that less its
+  // tolerance, in V.
+  double current_ua = 1;
+  double volts = 2;
+  double beyond_v = 3;
+  // Where: the DC state or the activity, the condition and, in an
+  // activity, how far into its period, in seconds.
+  string state = 4;
+  string condition = 5;
+  double time_s = 6;
+}

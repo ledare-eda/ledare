@@ -27,7 +27,7 @@ that a test may read several:
 A test names the checks that it reads, and refuses a line of another. Each
 check's test parses its items in its own form, as its failures name a
 shortfall: the electromigration test a net and a layer, "vdd: m3"
-(ic/ledare/layout/electromigration/report.py, `known_wires`)."""
+(ic/ledare/signoff/electromigration/report.py, `known_wires`)."""
 
 from __future__ import annotations
 

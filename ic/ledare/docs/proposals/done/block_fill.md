@@ -16,7 +16,7 @@ It is [pdk_rules.md](pdk_rules.md)'s G30.
 
 ## As built
 
-**The generator.** `ic/ledare/layout/fill.py` fills a block's cell in
+**The generator.** `ic/ledare/layout/fill/fill.py` fills a block's cell in
 an action of its own, after the layout's (`LedareFill`): the layout
 action writes the GDS as drawn, `<block>_<pdk>_drawn.gds`, and the fill
 action the block's GDS, which every check reads. The descriptor names

@@ -1,0 +1,487 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+proto_library(
+    name = "electromigration_report_proto",
+    srcs = ["electromigration_report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
+)
+
+py_proto_library(
+    name = "electromigration_report_py_pb2",
+    deps = [":electromigration_report_proto"],
+)
+
+proto_library(
+    name = "simulation_proto",
+    srcs = ["simulation.proto"],
+)
+
+py_proto_library(
+    name = "simulation_py_pb2",
+    deps = [":simulation_proto"],
+)
+
+# A cell read flat, each net's resistor network of its drawn metal and cuts,
+# and where each device's terminals enter its nets (shapes.py, mesh.py,
+# network.py and entering.py), apart from what the check simulates, so that
+# the matching test's same wiring, which reads them
+# (ic/ledare/signoff/matching/matching_wiring.py), holds no simulator.
+py_library(
+    name = "network",
+    srcs = [
+        "__init__.py",
+        "entering.py",
+        "mesh.py",
+        "network.py",
+        "shapes.py",
+    ],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/layout:passive_shapes",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# What the check simulates, its pool's benches, and what it reads of them
+# (simulation.py, with the modules that it imports), apart from the rest of
+# the check, so that the voltage check, which reads the same pool
+# (ic/ledare/signoff), holds none of this check's code beyond it
+# and loads no ElectromigrationReport (decisions/verification.md, "A
+# report is in a file that only its readers load").
+py_library(
+    name = "simulation",
+    srcs = ["simulation.py"],
+    deps = [
+        ":at",
+        ":network",
+        ":simulation_py_pb2",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/layout:passive_shapes",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:estimates",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff/symmetry:operating_point",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "@pypi//numpy",
+    ],
+)
+
+# Where the check takes a block's currents, which its measuring and its
+# test's verdict (report.py) both name, apart from what measures, so that
+# the tests of a layout's checks load none of it (at.py).
+py_library(
+    name = "at",
+    srcs = ["at.py"],
+)
+
+# The current in a layout's wires and cuts at its block's DC states and
+# over its activities' periods, against the PDK's limits: the check's
+# parts, a module each (see __init__.py).
+py_library(
+    name = "electromigration",
+    srcs = [
+        "check.py",
+        "figures.py",
+        "measure.py",
+        "solving.py",
+        "worst.py",
+    ],
+    deps = [
+        ":at",
+        ":electromigration_report_py_pb2",
+        ":network",
+        ":simulation",
+        "//ic/ledare:child",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# The current in a cell's poly, meshed, which the poly checks hold
+# (ic/ledare/signoff/poly_currents/poly_currents.py): a library apart from the
+# check's, whose program, which plans the pool too, doesn't contain it, so
+# that an edit of it reruns the poly checks alone.
+py_library(
+    name = "poly",
+    srcs = ["poly.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":simulation",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# The test's verdict on the check's report, apart from the action's
+# program, so that an edit of how the test judges reruns no action
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"); the test's command line is ic/ledare/signoff/reading.py's.
+py_library(
+    name = "report",
+    srcs = ["report.py"],
+    deps = [
+        ":at",
+        ":electromigration_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/signoff:pool_reading",
+    ],
+)
+
+# The check's command line, the main module of blocks'
+# `<block>_<pdk>_electromigration_report` actions and of their pools'
+# planners (see `_layout_checks` in ic/ledare/ledare.bzl).
+py_library(
+    name = "main",
+    srcs = ["main.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":electromigration_report_py_pb2",
+        "//ic/ledare:arguments",
+        "//ic/ledare:child",
+        "//ic/ledare:parameters",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:electromigration_estimates_listed",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:pool_estimates_listed",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+proto_library(
+    name = "testing_proto",
+    testonly = True,
+    srcs = ["testing.proto"],
+    deps = ["//ic/ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "testing_py_pb2",
+    testonly = True,
+    deps = [":testing_proto"],
+)
+
+# An inverter of Ledare's own for the electromigration check's tests, here
+# and in ic/ledare/sweep: its layout, a spec that declares a DC state and
+# one that declares an activity, one that refuses both, and a use's lifetime;
+# and what the tests here share (see testing.py).
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":electromigration_report_py_pb2",
+        ":report",
+        ":testing_py_pb2",
+        "//ic/ledare:child",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The index and sets that the check's parts share, a cell that places
+# others flat, and a cell's regions and plates.
+py_test(
+    name = "shapes_test",
+    # Small: 1.1 s on a quiet machine.
+    size = "small",
+    srcs = ["shapes_test.py"],
+    deps = [
+        ":electromigration",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+# The mesh of a net's metal on a layer.
+py_test(
+    name = "mesh_test",
+    # Small: 0.8 s on a quiet machine.
+    size = "small",
+    srcs = ["mesh_test.py"],
+    deps = [
+        ":electromigration",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+    ],
+)
+
+# A net's network: its cross-sections, cuts, exits, contacts and holders.
+py_test(
+    name = "network_test",
+    # Small: 1.1 s on a quiet machine.
+    size = "small",
+    srcs = ["network_test.py"],
+    deps = [
+        ":electromigration",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+    ],
+)
+
+# Where the devices' currents enter their nets.
+py_test(
+    name = "entering_test",
+    # Small: 1.3 s on a quiet machine.
+    size = "small",
+    srcs = ["entering_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":testing",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "@pypi//numpy",
+    ],
+)
+
+# The currents in a net's network.
+py_test(
+    name = "solving_test",
+    # Small: 1.1 s on a quiet machine.
+    size = "small",
+    srcs = ["solving_test.py"],
+    deps = [
+        ":electromigration",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# The current in a cell's poly, meshed, which the poly checks hold.
+py_test(
+    name = "poly_test",
+    # Small: about 2 s on a quiet machine.
+    size = "small",
+    srcs = ["poly_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":poly",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The figures of a current over a period, and their limits.
+py_test(
+    name = "figures_test",
+    # Small: 1.1 s on a quiet machine.
+    size = "small",
+    srcs = ["figures_test.py"],
+    deps = [
+        ":electromigration",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "@pypi//numpy",
+    ],
+)
+
+# The worst of each cross-section and cut, by wire.
+py_test(
+    name = "worst_test",
+    # Small: 1.1 s on a quiet machine.
+    size = "small",
+    srcs = ["worst_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+    ],
+)
+
+# A cell's currents measured, with currents given, on gf180mcuD and
+# sky130A.
+py_test(
+    name = "measure_test",
+    # Small: 1.8 s on a quiet machine.
+    size = "small",
+    srcs = ["measure_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":report",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff:verification_py_pb2",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# A DC state's and an activity's currents, simulated at every MOSFET
+# corner with every passive corner and each supply of the use through the
+# pool's benches, in process; and the conditions and the benches.
+py_test(
+    name = "simulation_test",
+    # Small: 4.8 s on a quiet machine, most of it the inverter's
+    # activity's transients. The inverter has no PDK resistor or capacitor,
+    # so its five passive corners simulate as one.
+    size = "small",
+    srcs = ["simulation_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":report",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/signoff/symmetry:operating_point",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# What fails a report, and the report in words.
+py_test(
+    name = "report_test",
+    # Small: 1.1 s on a quiet machine.
+    size = "small",
+    srcs = ["report_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":report",
+        ":testing",
+        "//ic/ledare:child",
+        "//ic/ledare:listing",
+        "//ic/ledare:units",
+        "//ic/ledare/signoff:verification_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The check as a target runs it, with currents given.
+py_test(
+    name = "check_test",
+    # Small: 2 s on a quiet machine, 6 s at a load near 40.
+    size = "small",
+    srcs = ["check_test.py"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":report",
+        ":testing",
+        ":testing_py_pb2",
+        "//ic/ledare:child",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff:verification_py_pb2",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The command line, from files as a target's arguments name them. Its
+# plan writes the inverter's requests, whose decks name gf180mcuD's models;
+# nothing is simulated.
+py_test(
+    name = "main_test",
+    # Small: 1.2 s on a quiet machine.
+    size = "small",
+    srcs = ["main_test.py"],
+    deps = [
+        ":main",
+        ":testing",
+        ":testing_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_estimated_electromigration_at_125c",
+        "//ic/ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//ic/ledare/signoff:reading",
+        "//ic/ledare/signoff:verification_py_pb2",
+        "//ic/ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)

@@ -8,7 +8,7 @@
 // new hazard here, or an edit of one of these messages, reruns no layout
 // and no planning, only the programs that load a sign-off file and the
 // tests of a layout's checks whose verdicts read the PDK's answers, which
-// import it through answers_reading.py
+// import it through signoff/answers_reading.py
 // (ic/ledare/docs/decisions/pdks_and_tools.md, "A sign-off answer is in a
 // file that only its readers load, ..."). The high-voltage wells' rule,
 // which the check's report holds too, is high_voltage_well_rule.proto's.
@@ -71,7 +71,7 @@ message Signoff {
   ResistorCurrents preferred_resistor_currents = 18;
   // Beside them, the current in a layout's poly, which a resistor's body
   // isn't: per um of a run's width (GF180MCU's PL.10), which the poly
-  // current check holds (ic/ledare/layout/signoff/poly_currents.py); and a
+  // current check holds (ic/ledare/signoff/poly_currents/poly_currents.py); and a
   // guideline, a run of poly narrower than a width whose DC drop is at a
   // figure or above (GF180MCU's 5.3 item 4), which the same code holds in
   // a check of its own.
@@ -168,28 +168,28 @@ message Signoff {
 
   // No hazard, but what the checks that sign-off checks leave out of the
   // source's rules, and why, which the sign-off table says on their lines
-  // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
+  // (ic/ledare/signoff/table.py): every field of `Signoff` but this
   // one, `matching`, `package_guidelines`, `poly_resistance` and
   // `spec_held_guidelines` is a hazard, a message with an `answer`, which
   // the hazards' readers find by it
-  // (ic/ledare/layout/signoff/hazards.py).
+  // (ic/ledare/signoff/hazards.py).
   LeftOut left_out = 16;
 
   // No hazard either, but what the matching test, whose rules are Ledare's
   // own on every PDK, holds a PDK's matched devices to by the PDK's own
-  // figures (ic/ledare/layout/matching.py).
+  // figures (ic/ledare/signoff/matching/matching.py).
   MatchingFigures matching = 17;
 
   // No hazard either, but the guideline IDs of the DRC package's guideline
   // deck that a check of Ledare's judges in the deck's place, which the DRC
-  // test and the sign-off table leave to it (ic/ledare/layout/guidelines.py).
+  // test and the sign-off table leave to it (ic/ledare/signoff/guidelines/guidelines.py).
   PackageGuidelines package_guidelines = 21;
 
   // No hazard either, but poly's resistance per square, typical and at the
   // extraction's high and low corners (its `layer` "poly"), at which the
   // poly checks mesh poly in each net's network, as the descriptor's
   // electromigration resistances are its metals' and cuts'
-  // (ic/ledare/layout/electromigration/poly.py). Here, not in the
+  // (ic/ledare/signoff/electromigration/poly.py). Here, not in the
   // descriptor, as no program that draws or simulates reads it.
   LayerResistance poly_resistance = 24;
 
@@ -198,7 +198,7 @@ message Signoff {
   // use requires: each a line of the sign-off table's Guidelines part of
   // every block that has what it is of, OK where the block's spec states a
   // limit that holds it and Unchecked where it states none
-  // (ic/ledare/layout/signoff/table.py, `spec_held_lines`). None on a PDK
+  // (ic/ledare/signoff/table.py, `spec_held_lines`). None on a PDK
   // whose sources give no such guideline.
   repeated SpecHeldGuideline spec_held_guidelines = 28;
 }
@@ -336,7 +336,7 @@ message Hazard {
 // by the roles of a block's ports: a body that is an n-well, a PMOS's, on a
 // net of a `SUPPLY` port, and one that is the substrate, an NMOS's or a
 // resistor's, on a net of a `GROUND` port, with its children's bodies as
-// the block connects them (ic/ledare/layout/signoff/well_bias.py). No layout
+// the block connects them (ic/ledare/signoff/well_bias/well_bias.py). No layout
 // generator reads it.
 message WellBias {
   oneof answer {
@@ -363,7 +363,7 @@ message WellBiasRules {
 
 // The contacts of a well's or the substrate's taps against the channels in
 // it (GF180MCU's LU.7), which Ledare's check reads from the drawn cell
-// (ic/ledare/layout/signoff/tap_contacts.py). Only that check and the tests
+// (ic/ledare/signoff/tap_contacts/tap_contacts.py). Only that check and the tests
 // read it, in the PDK's sign-off file.
 message TapContacts {
   oneof answer {
@@ -392,7 +392,7 @@ message TapContactArea {
 // Source and drain diffusion and a conductor that no contact reaches within
 // a distance (SKY130's licon.12 and li.2; Ledare's estimate of GF180MCU's
 // DMF.4, in gf180mcuD_estimates.txtpb), which Ledare's check reads from
-// the drawn cell (ic/ledare/layout/signoff/contact_coverage.py). Only that
+// the drawn cell (ic/ledare/signoff/contact_coverage/contact_coverage.py). Only that
 // check and the tests read it, in the PDK's sign-off file.
 message ContactCoverage {
   oneof answer {
@@ -436,8 +436,8 @@ message ConductorSquares {
 
 // A connection by one cut where its two conductors have room for two
 // (SKY130's x.18; GF180MCU's 7.12 note 2 and 7.14 note 3), which Ledare's
-// check reads from the drawn cell (ic/ledare/layout/signoff/
-// redundant_cuts.py). Only that check and the tests read it, in the PDK's
+// check reads from the drawn cell (ic/ledare/signoff/
+// redundant_cuts/redundant_cuts.py). Only that check and the tests read it, in the PDK's
 // sign-off file.
 message RedundantCuts {
   oneof answer {
@@ -462,7 +462,7 @@ message RedundantCutRules {
 }
 
 // What the device sizes' check holds each device of a block's circuit to,
-// by its class (ic/ledare/layout/signoff/device_sizes.py): a transistor's
+// by its class (ic/ledare/signoff/device_sizes/device_sizes.py): a transistor's
 // finger width and length to its models' bins, which a build step extracts
 // from the PDK's model files (model_bins.proto), and a resistor's or a
 // capacitor's width, length and area to what its source states. Only that
@@ -527,7 +527,7 @@ message SizeLimits {
 // The gate area of a block's MOSFETs wired as capacitors, each with its
 // drain and source on one net and its gate on another, its own and its
 // children's together, which Ledare's check reads from the circuit
-// (ic/ledare/layout/signoff/mos_capacitors.py). Only that check and the
+// (ic/ledare/signoff/mos_capacitors/mos_capacitors.py). Only that check and the
 // tests read it, in the PDK's sign-off file or an estimate.
 message MosCapacitorArea {
   oneof answer {
@@ -543,7 +543,7 @@ message MosCapacitorArea {
 
 // Another net's conductor over or under the body of a resistor of the
 // classes that the PDK names, which Ledare's check reads from the drawn
-// cell (ic/ledare/layout/signoff/resistor_routing.py). Only that check and
+// cell (ic/ledare/signoff/resistor_routing/resistor_routing.py). Only that check and
 // the tests read it, in the PDK's sign-off file.
 message RoutingOverResistors {
   oneof answer {
@@ -574,7 +574,7 @@ message MosCapacitorAreaLimit {
 // What the hot carrier check holds a block's MOSFETs at their classes'
 // least lengths to, at the DC states and over the activities' periods,
 // from the electromigration check's pool and its own
-// (ic/ledare/layout/signoff/hot_carriers.py). Only that check and the
+// (ic/ledare/signoff/hot_carriers/hot_carriers.py). Only that check and the
 // tests read it, in the PDK's sign-off file or an estimate.
 message HotCarriers {
   oneof answer {
@@ -613,7 +613,7 @@ message HotCarrierFigure {
 // drive, each device once, however many its fingers or its multiplier, as
 // a logic gate's input counts once, its own and its placed blocks', which
 // Ledare's check reads from the circuit
-// (ic/ledare/layout/signoff/speed_critical_fanout.py). Only that check and
+// (ic/ledare/signoff/speed_critical_fanout/speed_critical_fanout.py). Only that check and
 // the tests read it, in the PDK's sign-off file or an estimate.
 message SpeedCriticalFanout {
   oneof answer {
@@ -628,7 +628,7 @@ message SpeedCriticalFanout {
 }
 
 // Which sources a tap butts, which Ledare's check reads from the drawn
-// cell and the circuit (ic/ledare/layout/signoff/butted_taps.py). Only
+// cell and the circuit (ic/ledare/signoff/butted_taps/butted_taps.py). Only
 // that check and the tests read it, in the PDK's sign-off file.
 message ButtedTaps {
   oneof answer {
@@ -653,7 +653,7 @@ message ButtedTapRules {
 
 // What a stated guard ring holds, which Ledare's check reads from the
 // drawn cell and the statement that it records
-// (ic/ledare/layout/signoff/guard_rings.py). Only that check and the tests
+// (ic/ledare/signoff/guard_rings/guard_rings.py). Only that check and the tests
 // read it, in the PDK's sign-off file.
 message GuardRings {
   oneof answer {
@@ -680,7 +680,7 @@ message GuardRingRules {
 }
 
 // Which Us of diffusion a block draws, which Ledare's check reads from the
-// drawn cell (ic/ledare/layout/signoff/u_shaped_diffusion.py). Only that
+// drawn cell (ic/ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py). Only that
 // check and the tests read it, in the PDK's sign-off file.
 message UShapedDiffusion {
   oneof answer {
@@ -704,7 +704,7 @@ message UShapedDiffusionRule {
 
 // How near a source off its body stands to a tap of its region, which
 // Ledare's check reads from the drawn cell and the circuit
-// (ic/ledare/layout/signoff/source_taps.py). Only that check and the tests
+// (ic/ledare/signoff/source_taps/source_taps.py). Only that check and the tests
 // read it, in the PDK's sign-off file.
 message SourceTapDistance {
   oneof answer {
@@ -736,7 +736,7 @@ message FanoutLimit {
 
 // What the resistor current check holds a resistor's current per um of its
 // width to, at the use's supplies, in its DC states
-// (ic/ledare/layout/signoff/resistor_currents.py), which a figure's source
+// (ic/ledare/signoff/resistor_currents/resistor_currents.py), which a figure's source
 // states for DC: neither PDK's says whether its figure is an average, an
 // RMS or a peak, so the check reports a transient's as unchecked. The
 // answer of two hazards, `resistor_currents` and
@@ -776,9 +776,9 @@ message ResistorCurrentFigure {
 }
 
 // What the poly checks hold a layout's poly to, at the DC states that its
-// spec declares (ic/ledare/layout/signoff/poly_currents.py), with poly
+// spec declares (ic/ledare/signoff/poly_currents/poly_currents.py), with poly
 // meshed in the electromigration check's network of each net
-// (ic/ledare/layout/electromigration/poly.py): the answer of two hazards,
+// (ic/ledare/signoff/electromigration/poly.py): the answer of two hazards,
 // `poly_currents`, the most current per um of a run of poly's width, and
 // `narrow_poly`, a guideline, the least width of a run of poly whose DC
 // drop is critical, each of which the check holds in an action of its own.
@@ -820,7 +820,7 @@ message PolyFigure {
 // What the diode bias check holds a block's diodes to: each reverse-biased
 // at the DC states and over the activities' periods, its anode at most the
 // voltage check's forward bias of its junction above its cathode
-// (ic/ledare/layout/signoff/diode_bias.py), the figure of the MOSFET class
+// (ic/ledare/signoff/diode_bias/diode_bias.py), the figure of the MOSFET class
 // and polarity whose junction the diode's is (`DiodeClass.junction_class`
 // and `junction` in pdk.proto), so that the answer states none of its own.
 // Only that check and the tests read it, in the PDK's sign-off file.
@@ -845,8 +845,8 @@ message DiodeBiasRules {
 }
 
 // What the high-voltage wells' check holds a layout's wells to: a well on a
-// net above a voltage inside a marker (ic/ledare/layout/signoff/
-// high_voltage_wells.py), which reads each well's net's voltage at the DC
+// net above a voltage inside a marker (ic/ledare/signoff/
+// high_voltage_wells/high_voltage_wells.py), which reads each well's net's voltage at the DC
 // states and over the activities' periods, at the supply that the rule
 // states, and the drawn marker. Only that check and the tests read it, in
 // the PDK's sign-off file.

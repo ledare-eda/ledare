@@ -7,7 +7,7 @@ its tap, by the diffusion's space to an n-well, which the rows keep to and
 the sign-off check holds a layout to; the metal around a matched device's
 cuts, which the rows and the resistors draw and the sign-off check holds a
 layout to; and the limits on the current in wires and cuts and the resistances
-that the electromigration check reads (ic/ledare/layout/electromigration),
+that the electromigration check reads (ic/ledare/signoff/electromigration),
 which no layout generator does. A rule the descriptor doesn't have is an
 error naming it, not a zero.
 """
@@ -319,7 +319,7 @@ class Tech:
         n-type diffusion outside n-wells within the rule's reach of the
         diffusion (`TapRule.well_space_within_nm`), which `well_space` gives,
         in nm, for a reach in nm (math.inf where there is none;
-        ic/ledare/layout/signoff/taps.py measures it). A rule of one step
+        ic/ledare/layout/taps/taps.py measures it). A rule of one step
         asks no space. Raises TechError where the descriptor gives no figure,
         as the rows draw their taps by it: where it leaves the hazard
         unanswered, answers it by a deck or as unchecked, or gives the class

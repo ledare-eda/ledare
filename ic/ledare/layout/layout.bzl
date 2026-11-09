@@ -39,7 +39,8 @@ layout, a binary Drawing (ic/ledare/layout/golden.proto), with what only a
 layout being drawn knows: what it drew of each device and its rows'
 description.""",
         "gds": """The File of the layout, GDS: as drawn, with the PDK's
-own fill and the marks that keep a chip's fill off it (fill.py).""",
+own fill and the marks that keep a chip's fill off it
+(layout/fill/fill.py).""",
         "pdk": "The process, one of the block's.",
         "spice": """The File of the netlist that LVS compares the layout
 with: the schematic's, with the cells' dummies.""",
@@ -194,7 +195,8 @@ def _block_layout_impl(ctx):
 # all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
 # its golden test's Drawing, LVS's netlist and its circuit. The GDS is the
 # drawn layout filled by a second action with the PDK's own fill, and its
-# box marked so that a chip's fill keeps off it (fill_layout.py), which every
+# box marked so that a chip's fill keeps off it
+# (layout/fill/fill_layout.py), which every
 # check reads. Its outputs are named by the macro that makes it, so that
 # other targets name them as files. A layout that can't be drawn or filled
 # fails its action, and with it every check that reads the layout.
@@ -211,7 +213,7 @@ block_layout = rule(
         "gds": attr.output(mandatory = True),
         "pdk": attr.string(mandatory = True),
         "spice": attr.output(mandatory = True),
-        "_fill": attr.label(default = "//ic/ledare/layout:fill_layout", executable = True, cfg = "exec"),
+        "_fill": attr.label(default = "//ic/ledare/layout/fill:fill_layout", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
     },
@@ -247,7 +249,7 @@ def _layout_drc_impl(ctx):
     ]
 
 # DRC of a layout with the decks that ic/drc configures,
-# `name_<pdk>_drc_report` (`drc-report` of ic/ledare/layout/drc_check.py): a
+# `name_<pdk>_drc_report` (`drc-report` of ic/ledare/signoff/drc/drc_check.py): a
 # build action, which writes its report whether or not the layout passes,
 # and fails, with the decks' logs, where a deck does; the DRC test reads the
 # report, and so can any other target. On one CPU, as Ledare's actions are,
@@ -262,7 +264,7 @@ layout_drc = rule(
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
-        "_drc": attr.label(default = "//ic/ledare/layout:drc", executable = True, cfg = "exec"),
+        "_drc": attr.label(default = "//ic/ledare/signoff/drc:drc", executable = True, cfg = "exec"),
     },
 )
 
@@ -287,7 +289,7 @@ def _layout_signoff_impl(ctx):
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
 # The sign-off report of a layout, `name_<pdk>_signoff_report` (`report` of
-# ic/ledare/layout/signoff/main.py): the checks of the hazards of the PDK's
+# ic/ledare/signoff/main.py): the checks of the hazards of the PDK's
 # catalogue that read the cells and the circuit that the layout action drew,
 # the tap distance and the well bias, as a build action, which writes its
 # SignoffReport whether or not the layout passes, without what the block
@@ -299,7 +301,7 @@ layout_signoff = rule(
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
-        "_signoff": attr.label(default = "//ic/ledare/layout/signoff:report", executable = True, cfg = "exec"),
+        "_signoff": attr.label(default = "//ic/ledare/signoff:report", executable = True, cfg = "exec"),
     },
 )
 
@@ -336,7 +338,7 @@ def _layout_lvs_impl(ctx):
     ]
 
 # LVS of a layout against its schematic, `name_<pdk>_lvs_report`
-# (ic/ledare/layout/lvs.py): a build action rather than a test, so that the
+# (ic/ledare/signoff/lvs/lvs.py): a build action rather than a test, so that the
 # spec check after layout can depend on its report. Its tools carry the files
 # of the PDKs that they read, every PDK's, so it needs none of its process's.
 layout_lvs = rule(
@@ -346,7 +348,7 @@ layout_lvs = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "netgen_report": attr.output(mandatory = True),
         "report": attr.output(mandatory = True),
-        "_lvs": attr.label(default = "//ic/ledare/layout:lvs", executable = True, cfg = "exec"),
+        "_lvs": attr.label(default = "//ic/ledare/signoff/lvs:lvs", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
         "_netgen": attr.label(default = "@eda//:netgen", executable = True, cfg = "exec"),
     },

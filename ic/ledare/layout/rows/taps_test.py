@@ -1,7 +1,7 @@
 """Tests the tap rows that reach a transistor row, and the check, once the
 rows are placed, that each is within the PDK's latch-up distance of its
 taps, as the sign-off check measures it (`taps`, which calls
-ic/ledare/layout/signoff/taps.py)."""
+ic/ledare/layout/taps/taps.py)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.rows import building, native, stacking, taps, testing
 from ic.ledare.layout.rows.declarations import RowsError, row, tap
 from ic.ledare.layout.rows.planning import Row
-from ic.ledare.layout.signoff import taps as distance
+from ic.ledare.layout.taps import taps as distance
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
 

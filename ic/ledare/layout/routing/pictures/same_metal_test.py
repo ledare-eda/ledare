@@ -18,7 +18,7 @@ from dataclasses import replace
 
 from ic.ledare import units
 from ic.ledare.layout import layout as layout_lib
-from ic.ledare.layout import matching, matching_measures, techniques
+from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
@@ -45,11 +45,12 @@ from ic.ledare.layout.routing.pictures import (
     same_metal,
 )
 from ic.ledare.layout.routing.pictures.expansion import Expansion
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.intents import minimal_match, moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
+from ic.ledare.signoff.matching import matching, matching_measures
 
 _PDKS = ("gf180mcuD", "sky130A")
 

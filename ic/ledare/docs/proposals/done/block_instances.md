@@ -379,7 +379,8 @@ current mirror's five); the rest stay sweep points.
      process, and returns the layout's files as `LedareLayoutInfo`, from
      which the LVS, extraction and `_gds` rules read them;
      `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the
-     DRC and LVS tests' arguments, which ic/ledare/layout/check.py reads as
+     DRC and LVS tests' arguments, which
+     ic/ledare/signoff/symmetry/check.py reads as
      `@<rlocation>`. `_layout_targets` makes them on each process, for a
      block with a layout, from the block's `name` and what is chosen when
      BUILD files load: the names, the tests' sizes and PDK, and a known

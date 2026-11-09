@@ -256,7 +256,7 @@ visibility(USERS)
 # the wires and cuts of the blocks that declare a DC state or an activity to
 # the PDK's limits, and the voltage check their devices to its figures
 # (their requirements' `lifetime`, a ledare.Lifetime;
-# ic/ledare/layout/electromigration, ic/ledare/layout/signoff/voltages.py).
+# ic/ledare/signoff/electromigration, ic/ledare/signoff/voltages/voltages.py).
 # No product here states its lifetime or its supply, so these are, on
 # gf180mcuD, the hottest temperature at which any block's spec checks that
 # it works, 125 C, at which the folded cascode's parameter file reckons its

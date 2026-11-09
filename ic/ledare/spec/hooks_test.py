@@ -344,7 +344,8 @@ class ErrorTest(unittest.TestCase):
 class SteeredTest(unittest.TestCase):
     """The marks of the hooks that hold an input above its mirror image,
     and the refusal of a spec whose use holds none (the electromigration
-    test checks them against the schematic's pairs; check_test.py)."""
+    test checks them against the schematic's pairs;
+    signoff/electromigration/check_test.py)."""
 
     def test_steered_hooks_keep_the_inputs_that_they_hold_high(self) -> None:
         class Stage(Spec[NoParameters, NoRequirements]):

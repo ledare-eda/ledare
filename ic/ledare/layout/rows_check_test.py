@@ -40,17 +40,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import (
-    connectivity,
-    drc_check,
-    dummies,
-    gds,
-    inverter_case,
-    lvs_check,
-    mos,
-    techniques,
-    verification_pb2,
-)
+from ic.ledare.layout import connectivity, dummies, gds, inverter_case, mos, techniques
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import (
@@ -65,7 +55,7 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
-from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
+from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -82,6 +72,9 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
+from ic.ledare.signoff import verification_pb2
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.lvs import lvs_check
 
 PDK = ""
 MAGIC = ""
