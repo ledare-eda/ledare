@@ -643,7 +643,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, as `MODEL_VALIDITY` (decisions 3 and 11). \\|V_GB\\|, which the ranges don\'t give: Has, against Ledare\'s estimate (estimates.md\'s step 3, !337)"
+      answer: "Has: `voltages`, as `MODEL_VALIDITY` (decisions 3 and 11), in `Voltages: supply`, `Voltages: gate and channel`, `Voltages: junctions` and `Voltages: passives`. \\|V_GB\\|, which the ranges don\'t give: Has, against Ledare\'s estimate (estimates.md\'s step 3, !337)"
       refs { check: "voltages" }
     }
     outcome { answer: "Has: the DC states and activities" }

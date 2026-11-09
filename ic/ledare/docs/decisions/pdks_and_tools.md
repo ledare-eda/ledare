@@ -653,7 +653,11 @@ the drain and to the body, the drain to the source, and each body junction's
 forward and reverse bias, the same at the source and at the drain; and each
 resistor and capacitor class one across its terminals. `kind` is `RELIABILITY`
 or `MODEL_VALIDITY`, which the report and the sign-off table say
-(proposals/done/signoff.md, decision 3):
+(proposals/done/signoff.md, decision 3). `Voltages.source` is the default
+source; a `VoltageFigure.source` names its own where it differs, as the MIM's
+electrical specification differs from the MOSFETs' design manual. The measuring
+side records the sources of the actual limiting figures on each finding, never a
+joined string that a reader must split:
 
 - gf180mcuD's are its design manual's 14.1, reliability: the gate's DC maximum
   "to any other node of the FET", |V_GB| too, 3.63 V for thin oxide, 6 V for the

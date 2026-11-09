@@ -43,7 +43,8 @@ message VoltagesReport {
   // simulating nothing (a PDK without its limits, a use that they don't
   // cover). It fails the test.
   string error = 7;
-  // The figures' kind and source, as the descriptor answers the hazard.
+  // The figures' kind and the combined sources of the published figures
+  // that held a finding. Individual findings keep their own sources.
   VoltageFigures.Kind kind = 8;
   string source = 9;
   // The conditions at which the pool simulates the DC states and the
@@ -82,6 +83,8 @@ message VoltagesReport {
   // `source` the PDK's, and the test holds what the block declines or
   // overrides of them. The use's highest supply is held to the PDK's
   // figures alone (`supplies`), as the cap of a test's supplies is.
+  // Metadata remains with held=0 when no measurement can run, so that
+  // a reader can assign a stale decline or override to its quantities.
   repeated EstimatedFigure estimated = 18;
   // Of each figure of `estimated` that holds a body junction's forward
   // bias, how many of the block's diodes have that junction
@@ -193,6 +196,12 @@ message VoltageFinding {
   // on a PDK that marks such a diffusion: then `over` is unset, as the
   // layout marks it and rings it, which is what GF180MCU's 14.3 asks of it.
   string stated = 24;
+  // The PDK sources of the figures that hold this finding, resolved by
+  // the measurement from each VoltageFigure's own source or the hazard's
+  // default. A supply can have several equally limiting figures. Empty
+  // for unchecked findings and those held by Ledare's estimates, whose
+  // EstimatedFigure keeps their basis and source separately.
+  repeated string sources = 25;
 }
 
 // A junction that the block states its circuit may forward-bias.

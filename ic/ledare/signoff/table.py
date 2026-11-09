@@ -1718,83 +1718,383 @@ def _own_transients(
     return sentences
 
 
-def voltages_line(
-    report: voltages_report_pb2.VoltagesReport, block: str, listed: Listed
-) -> Line:
-    """The voltage check: the use's highest supply against each class, and
-    each device's terminals at the DC states and over the activities'
-    periods, against the PDK's figures, of their kind, and where it gives
-    none, Ledare's estimates, which the report names, as the block takes
-    them (`voltages_reading.as_taken`): what each holds is rated against it,
-    "V_GB against Ledare's rough estimate", where the line is OK or an item
-    that it holds falls short, and a declined one leaves its quantities
-    unchecked, the line Unchecked, as the block leaves them out. The items
-    over their DC figures over the activities' periods that the block's own
-    figure for their class's transients holds (`voltages_reading.
-    own_figures`) are rated against it, "transients against the block's own
-    figure", where the line is OK or one of them falls short, and those that
-    meet it are said apart, with the figure and why."""
+# The voltage check keeps one listing key; only its presentation is split.
+_VOLTAGE_PARTS = ("supply", "gate and channel", "junctions", "passives", "transients")
+
+
+def _voltage_part(quantity: str) -> str:
+    """The row of a measured quantity, or of an unmeasured listed item."""
+    if quantity == "supply":
+        return "supply"
+    if quantity.startswith(("forward ", "reverse ")) or quantity in (
+        "V_AC",
+        "forward_bias",
+        "reverse_bias",
+    ):
+        return "junctions"
+    if quantity in ("V_AB", "across"):
+        return "passives"
+    return "gate and channel"
+
+
+def _voltage_inventory(package: circuit_pb2.Package) -> set[str]:
+    """Applicable rows when the check could not measure, from the circuit
+    that its action read. No figure is judged from this inventory."""
+    modules = {module.name: module for module in package.modules}
+    found: set[str] = set()
+
+    def walk(name: str) -> None:
+        module = modules[name]
+        if module.WhichOneof("body") != "netlist":
+            return
+        subjects = {
+            "supply": ("mosfet", "pdk_resistor", "pdk_capacitor", "pdk_diode"),
+            "gate and channel": ("mosfet",),
+            "junctions": ("mosfet", "pdk_diode"),
+            "passives": ("pdk_resistor", "pdk_capacitor"),
+        }
+        for part, fields in subjects.items():
+            if any(
+                device.HasField(field)
+                for device in module.netlist.devices
+                for field in fields
+            ):
+                found.add(part)
+        for instance in module.netlist.instances:
+            walk(instance.module)
+
+    walk(package.top)
+    return found
+
+
+def voltages_lines(
+    report: voltages_report_pb2.VoltagesReport,
+    block: str,
+    listed: Listed,
+    circuit: circuit_pb2.Package | None = None,
+) -> list[Line]:
+    """Independent voltage rows, from one whole-check verdict. Apply the
+    block's estimates and transient figures before splitting, and keep
+    listing validation and node coverage whole. Each finding, accepted
+    entry and issue then belongs to the row of its quantity; only findings
+    held by a block's own transient figure move to Transients. Empty rows
+    are Unlisted, like the table's other absent lines. Copy the report so
+    rendering it twice does not reapply a block's figures."""
+    held = voltages_report_pb2.VoltagesReport()
+    held.CopyFrom(report)
     check = voltages_reading.CHECK
-    name = _title(check)
+    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, held.pdk)
     estimated = {
         (f.estimate, voltages_reading.figure_of(f)): f.limit_v
-        for f in [*report.terminals, *report.transients]
+        for f in [*held.terminals, *held.transients]
         if f.estimate and not f.unchecked
     }
-    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, report.pdk)
-    problems = voltages_reading.as_taken(report, taken)
-    problems += voltages_reading.own_figures(report, listed.transient_figures, taken)
-    problems += voltages_reading.judge(
-        report,
-        block,
-        listed.why_unchecked(check),
-        pool_reading.known(listed.known_of(check), check),
-    )
-    by = ""
-    if report.source and not report.unchecked and not report.error:
-        hooks = _hooks(report.states, report.activities)
-        by = f"{report.source} ({voltages_reading.KINDS.get(report.kind, 'figures')})"
-        if report.device_count:
-            by += (
-                f": the use's highest supply, {report.supply_v:.4g} V, against "
-                "each class"
-                + (
-                    f", and each device at {hooks}, at {report.conditions}"
-                    if hooks
-                    else ""
-                )
+    estimate_issues = voltages_reading.as_taken_issues(held, taken)
+    common: list[str] = []
+    own_problems = voltages_reading.own_figures(held, listed.transient_figures, taken)
+    known = listed.entries(check)
+
+    def opt_out(entries: Sequence[str]) -> list[str] | None:
+        return pool_reading.opt_out_verdict(
+            held,
+            check,
+            voltages_reading.READS,
+            target=block,
+            no_check=listed.why_unchecked(check),
+            listed=entries,
+            absent="" if held.device_count else voltages_reading.SUBJECT,
+            unanswered=held.unanswered,
+        )
+
+    verdict = opt_out(())
+    if verdict is not None:
+        common += verdict
+        # An invalid whole-check opt-out is shared. A stale entry beside
+        # a valid opt-out still belongs only to its own quantity's row.
+        issues = [
+            (item, message)
+            for item in sorted(known)
+            for message in opt_out((item,)) or []
+            if message not in common
+        ]
+    elif held.error:
+        common.append(held.error)
+        issues = []
+    else:
+        issues = voltages_reading.known_issues(held, known)
+
+    reports: dict[str, voltages_report_pb2.VoltagesReport] = {}
+    for part in _VOLTAGE_PARTS:
+        split = voltages_report_pb2.VoltagesReport()
+        split.CopyFrom(held)
+        for field_name in (
+            "supplies",
+            "terminals",
+            "transients",
+            "estimated",
+            "junction_diodes",
+            "forward_biased",
+            "stale_forward_bias",
+        ):
+            split.ClearField(field_name)
+        reports[part] = split
+    by_item: dict[str, set[str]] = {}
+    by_entry: dict[str, set[str]] = {}
+    over_by_item: dict[str, set[str]] = {}
+    covers = voltages_reading.coverage(held)
+    for field_name in ("supplies", "terminals", "transients"):
+        for finding in getattr(held, field_name):
+            part = (
+                "transients"
+                if finding.HasField("transient_figure")
+                else "supply"
+                if field_name == "supplies"
+                else _voltage_part(finding.quantity)
             )
+            getattr(reports[part], field_name).append(finding)
+            by_item.setdefault(finding.item, set()).add(part)
+            # A node can cover several quantities on different rows. Keep
+            # its acceptance on each affected row, without making it stale
+            # on a row whose findings all meet their figures.
+            if finding.over:
+                over_by_item.setdefault(finding.item, set()).add(part)
+                names = [
+                    f"{c.node}: {voltages_reading.cause(finding)}"
+                    for c in covers.get(finding.item, [])
+                ] or [finding.item]
+                for name in names:
+                    by_entry.setdefault(name, set()).add(part)
+    junctions = reports["junctions"]
+    junctions.forward_biased.extend(held.forward_biased)
+    junctions.stale_forward_bias.extend(held.stale_forward_bias)
+    for statement in held.forward_biased:
+        by_item.setdefault(statement.item, set()).add("junctions")
+    for name in known:
+        if name not in by_entry:
+            by_entry[name] = by_item.get(name) or {
+                "junctions"
+                if (node := voltages_reading.node_entry(name))
+                and node[1] != "overshoot"
+                else _voltage_part(name.rpartition(": ")[2])
+            }
+    problems: dict[str, list[str]] = {part: [] for part in _VOLTAGE_PARTS}
+    problems["transients"] += own_problems
+    for issue in estimate_issues:
+        affected = {
+            part
+            for part, split in reports.items()
+            for finding in [*split.terminals, *split.transients]
+            if finding.estimate == issue.estimate
+            and (
+                not issue.figure or voltages_reading.figure_of(finding) == issue.figure
+            )
+            and (not issue.quantity or finding.quantity == issue.quantity)
+        }
+        if not affected:
+            # Unheld estimates still carry their quantity/class metadata
+            # from measurement, even if the check could not run.
+            affected = {
+                _voltage_part(e.field)
+                for e in held.estimated
+                if e.estimate == issue.estimate
+                and (not issue.figure or e.figure == issue.figure)
+            }
+        if not affected:
+            affected = {
+                _voltage_part(e.field)
+                for e in held.estimated
+                if e.estimate == issue.estimate
+            }
+        if not affected:
+            raise ValueError(f"voltage report has no scope for {issue.estimate}")
+        for part in affected:
+            problems[part].append(issue.message)
+    for item, message in issues:
+        for part in by_entry.get(
+            item, over_by_item.get(item, by_item.get(item, {"supply"}))
+        ):
+            problems[part].append(message)
+    applicable = set()
+    if held.unchecked or held.error or common:
+        # Reports that stop before measurement have no quantity inventory.
+        # Production callers supply the circuit; a report-only caller can
+        # still show the three basic rows when its inventory is unknown.
+        applicable = (
+            _voltage_inventory(circuit)
+            if circuit is not None
+            else set(_VOLTAGE_PARTS[:3])
+            if held.device_count
+            else set()
+        )
+    if common and not applicable:
+        applicable.add("supply")
+    if listed.transient_figures:
+        applicable.add("transients")
+    found = []
+    for part, split in reports.items():
+        findings = [*split.supplies, *split.terminals, *split.transients]
+        estimates_here = {(f.estimate, voltages_reading.figure_of(f)) for f in findings}
+        split.estimated.extend(
+            e for e in held.estimated if (e.estimate, e.figure) in estimates_here
+        )
+        row_known = [
+            line
+            for line in listed.known_of(check)
+            if part in by_entry[line.split("|", 2)[1]]
+        ]
+        if (
+            not findings
+            and not split.forward_biased
+            and not row_known
+            and part not in applicable
+            and not problems[part]
+        ):
+            found.append(Line(f"Voltages: {part}", "", "", UNLISTED))
+            continue
+        # The row describes only the evidence it retained. In particular,
+        # a Transients row has no DC states, even in a spec with both hooks.
+        if not split.terminals:
+            split.ClearField("states")
+        if not split.transients:
+            split.ClearField("activities")
+        found.append(
+            _voltages_line(
+                split,
+                replace(listed, known=row_known),
+                part,
+                list(dict.fromkeys([*common, *problems[part]])),
+                estimated,
+            )
+        )
+    return found
+
+
+def _voltages_line(
+    report: voltages_report_pb2.VoltagesReport,
+    listed: Listed,
+    part: str,
+    problems: Sequence[str],
+    estimated: Mapping[tuple[str, str], float],
+) -> Line:
+    """One row of the already judged voltage report, with only its own
+    findings, estimates, entries and failures."""
+    check = voltages_reading.CHECK
+    name = f"Voltages: {part}"
+    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, report.pdk)
+    by = ""
+    findings = [*report.supplies, *report.terminals, *report.transients]
+    if not report.unchecked and not report.error:
+        sources = list(
+            dict.fromkeys(
+                source
+                for finding in findings
+                if not finding.estimate and not finding.unchecked
+                for source in finding.sources
+            )
+        )
+        if sources:
+            by = f"{'; '.join(sources)} ({voltages_reading.KINDS.get(report.kind, 'figures')})"
+        if part == "supply":
+            evidence = (
+                f"the use's highest supply, {report.supply_v:.4g} V, against each class"
+            )
+        else:
+            quantities = list(dict.fromkeys(f.quantity for f in findings))
+            evidence = _and([_code(q) for q in quantities])
+            hooks = _hooks(report.states, report.activities)
+            if hooks:
+                evidence += f" at {hooks}, at {report.conditions}"
+        if evidence:
+            by += (": " if by else "") + evidence
     found = [*report.terminals, *report.transients]
     held_estimates: list[tuple[str, estimated_figure_pb2.EstimatedFigure]] = []
+    overridden_estimates: list[tuple[str, estimated_figure_pb2.EstimatedFigure]] = []
     coded: dict[str, str] = {}
     given: list[str] = []
     held_by: dict[str, estimated_figure_pb2.EstimatedFigure] = {}
     for e in report.estimated:
         if e.held:
             held_by.setdefault(e.estimate, e)
-    # The estimates of which an item is over its figure, as the block takes
-    # them.
-    short = {f.estimate for f in found if f.estimate and f.over}
-    for estimate, e in held_by.items():
-        quantities = list(
-            dict.fromkeys(f.quantity for f in found if f.estimate == estimate)
-        )
-        coded[estimate] = _and([_code(q) for q in quantities])
-        what = f"{coded[estimate]} by {_estimate(e)}"
-        if estimate in taken.overridden:
-            what = (
-                f"{_and([_code(q) for q in quantities])} by the block's own "
-                f"figure, in place of {_estimate(e)}"
+    # An override is per class/polarity figure. An estimate can still hold
+    # another class on this row, or on another row, at its original figure.
+    row_figures = {
+        estimate: {
+            figure: value
+            for figure, value in figures.items()
+            if any(
+                f.estimate == estimate and voltages_reading.figure_of(f) == figure
+                for f in found
             )
+        }
+        for estimate, figures in taken.figures.items()
+    }
+    taken = listing.Taken(
+        taken.declined,
+        {name: why for name, why in taken.overridden.items() if row_figures.get(name)},
+        {name: figures for name, figures in row_figures.items() if figures},
+    )
+    original_taken = listing.Taken(taken.declined, {}, {})
+    short = {
+        f.estimate
+        for f in found
+        if f.estimate and f.over and voltages_reading.given_figure(f, taken) is None
+    }
+    overridden_short = {
+        f.estimate
+        for f in found
+        if f.estimate and f.over and voltages_reading.given_figure(f, taken) is not None
+    }
+
+    def quantities_of(
+        findings: Sequence[voltages_report_pb2.VoltageFinding], classes: bool
+    ) -> tuple[str, str]:
+        quantities = list(dict.fromkeys(f.quantity for f in findings))
+        label = _and(quantities)
+        coded_label = _and([_code(q) for q in quantities])
+        if classes:
+            names = _and(
+                [
+                    _code(name)
+                    for name in sorted(
+                        {voltages_reading.figure_of(f) for f in findings}
+                    )
+                ]
+            )
+            label += f" of {names}"
+            coded_label += f" of {names}"
+        return label, coded_label
+
+    for estimate, e in held_by.items():
+        ours = [
+            f
+            for f in found
+            if f.estimate == estimate
+            and voltages_reading.given_figure(f, taken) is not None
+        ]
+        original = [
+            f
+            for f in found
+            if f.estimate == estimate
+            and voltages_reading.given_figure(f, taken) is None
+        ]
+        if original and estimate not in taken.declined:
+            label, coded[estimate] = quantities_of(original, bool(ours))
+            held_estimates.append((label, e))
+            what = f"{coded[estimate]} by {_estimate(e)}"
+            by += ("; " if by else "") + what
+        if ours:
+            label, coded_label = quantities_of(ours, bool(original))
+            overridden_estimates.append((label, e))
+            what = (
+                f"{coded_label} by the block's own figure, in place of {_estimate(e)}"
+            )
+            by += ("; " if by else "") + what
             figures = {
                 figure: limit
                 for (name_of, figure), limit in sorted(estimated.items())
-                if name_of == estimate and figure in taken.figures.get(estimate, {})
+                if name_of == estimate and figure in taken.figures[estimate]
             }
             given.append(_given(e, taken, figures, "V"))
-        if estimate not in taken.declined:
-            held_estimates.append((_and(quantities), e))
-            by += f"; {what}"
     # The block's own figures for its classes' transients that hold an
     # item, and whether one that they hold falls short of them.
     owned = [f for f in report.transients if f.HasField("transient_figure")]
@@ -1813,7 +2113,8 @@ def voltages_line(
         return "; ".join(
             part
             for part in (
-                _rests_on(held_estimates, taken, status, short),
+                _rests_on(held_estimates, original_taken, status, short),
+                _rests_on(overridden_estimates, taken, status, overridden_short),
                 _OWN_TRANSIENTS if owned and (status != NOT_OK or own_short) else "",
             )
             if part
@@ -1830,7 +2131,11 @@ def voltages_line(
         f for f in judged if f.HasField("transient_figure") and f.transient_figure.met
     ]
     met_ids = {id(f) for f in met}
-    held = [f for f in judged if not f.unchecked and f.limit_v and id(f) not in met_ids]
+    held = [
+        f
+        for f in judged
+        if not f.unchecked and not f.stated and f.limit_v and id(f) not in met_ids
+    ]
     worst = _worst((f.item, f.ratio, f.over) for f in held)
     parts = []
     if worst:
@@ -1872,7 +2177,11 @@ def voltages_line(
     parts += [
         f"{_and(quantities)} unchecked: {why}" for why, quantities in unchecked.items()
     ]
-    parts += _refusals(report.no_operating_point, report.no_activity)
+    if part != "supply":
+        parts += _refusals(
+            "" if part == "transients" else report.no_operating_point,
+            report.no_activity,
+        )
     # Rated on what a figure holds: unlisted where none does, as the PDK
     # gives none; Unchecked where the block declines an estimate that held
     # some of it, as it leaves that part out.
@@ -1883,7 +2192,7 @@ def voltages_line(
         else UNCHECKED
         if declined
         else OK
-        if held or met
+        if held or met or stated
         else UNLISTED
     )
     # An estimate's items that the block's own figure for their class's
@@ -3033,9 +3342,6 @@ def lines(
             block,
             listed,
         ),
-        "voltages": lambda: voltages_line(
-            need(reports.voltages, "voltages"), block, listed
-        ),
         "resistor_currents": lambda: resistor_currents_line(
             need(reports.resistor_currents, "resistor_currents"), block, listed
         ),
@@ -3082,6 +3388,16 @@ def lines(
     }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None
+        if hazard == "voltages" and layout and how is not None:
+            voltage_rows = voltages_lines(
+                need(reports.voltages, "voltages"), block, listed, reports.circuit
+            )
+            found.extend(
+                line
+                for line in voltage_rows
+                if how != "unchecked" or line.result.startswith("Fails: ")
+            )
+            continue
         if how is None:
             line = Line(
                 _title(hazard),
@@ -3531,7 +3847,7 @@ _ESTIMATES_INTRO = (
 
 
 # What a Voltages line's rating rests on where the block's own figure for a
-# class's transients holds an item of it (`voltages_line`), which a
+# class's transients holds an item of it (`voltages_lines`), which a
 # process's heading counts.
 _OWN_TRANSIENTS = "transients against the block's own figure"
 

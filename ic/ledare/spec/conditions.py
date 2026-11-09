@@ -357,7 +357,7 @@ def supply_cap(pdk: Pdk, supply_class: str) -> SupplyCap | None:
     if answer.WhichOneof("answer") != "limits":
         return None
     given = [
-        figure.at_most.volts
+        figure
         for mosfets in answer.limits.mosfets
         if mosfets.device_class == supply_class
         for polarity in ("nmos", "pmos")
@@ -369,12 +369,18 @@ def supply_cap(pdk: Pdk, supply_class: str) -> SupplyCap | None:
     ]
     if not given:
         return None
+    highest = min(figure.at_most.volts for figure in given)
+    sources = dict.fromkeys(
+        figure.source or answer.source
+        for figure in given
+        if figure.at_most.volts == highest
+    )
     return SupplyCap(
         supply_class,
         devices.nominal_supply,
-        min(given),
+        highest,
         answer.limits.kind,
-        answer.source,
+        "; ".join(sources),
     )
 
 

@@ -678,17 +678,15 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   recomputes its worst condition by Gear and reports both figures, so that a
   method that moves the figure shows where it does.
 
-- **The voltage test and its sign-off line mark the report that they judge, so
-  judging it twice judges a marked report** (!380). `voltages_reading.as_taken`
-  sets an overridden estimate's items' figure, ratio and `over`, `own_figures`
-  clears `over` of an item within the block's own transient figure, and
-  `known_problems` marks what each entry accepts, all on the report given. The
-  table reads each report once, so its lines are right, but a second
-  `table.voltages_line` on the same report, as a test of two listings wrote
-  first, finds the items within the figure no longer over and refuses the figure
-  as holding nothing; a test that compares two listings must build the report
-  twice. *Proposal:* judge a copy, or make each pass idempotent, keeping the
-  measured `over` apart from the judged one.
+- **The voltage test marks the report that it judges, so judging it twice judges
+  a marked report** (!380). `voltages_reading.as_taken` sets an overridden
+  estimate's items' figure, ratio and `over`, `own_figures` clears `over` of an
+  item within the block's own transient figure, and `known_problems` marks what
+  each entry accepts, all on the report given. `table.voltages_lines` judges a
+  copy, so rendering the same report with another listing is safe. Other callers
+  that compare two listings must still build or copy the report twice.
+  *Proposal:* make the judging passes idempotent, keeping the measured `over`
+  apart from the judged one.
 
 - **`//ic/blocks:all` holds the aggregate suites of every block's checks**
   (!380). A run of the blocks' targets by name that names `//ic/blocks:all`, for

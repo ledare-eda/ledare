@@ -1909,7 +1909,7 @@ rules {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, the use\'s highest supply against each class"
+      answer: "Has: `voltages`, the use\'s highest supply against each class (`Voltages: supply`)"
       refs { check: "voltages" }
     }
     outcome {
@@ -1926,7 +1926,7 @@ rules {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\", or, where a block gives its own figure for a class\'s transients, a peak and a time past the maximum in a period that the check measures, with its reason"
+      answer: "Has: `voltages` (`Voltages: gate and channel`, or `Voltages: transients` for a block-owned figure), every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\", or, where a block gives its own figure for a class\'s transients, a peak and a time past the maximum in a period that the check measures, with its reason"
       refs { check: "voltages" }
     }
     outcome {
@@ -1979,7 +1979,7 @@ rules {
     }
     technique { answer: "Has: sizes and topology" }
     check {
-      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block\'s own figure for a class\'s transients, with its reason. Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c\'s 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks\' through their ports (G12)"
+      answer: "Has: `voltages` (`Voltages: gate and channel`, or `Voltages: transients` for a block-owned figure) holds every time of the activities to the DC maximum (decision 7), or to a block\'s own figure for a class\'s transients, with its reason. Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c\'s 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks\' through their ports (G12)"
       refs { check: "voltages" }
       refs { check: "speed_critical_fanout" }
     }
@@ -2026,7 +2026,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, \\|V_GS\\|, \\|V_GD\\| and \\|V_GB\\|"
+      answer: "Has: `voltages`, \\|V_GS\\|, \\|V_GD\\| and \\|V_GB\\| (`Voltages: gate and channel`)"
       refs { check: "voltages" }
     }
     outcome { answer: "Has: the DC states and activities" }
@@ -2041,7 +2041,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: as DC" }
     check {
-      answer: "No: held at the DC maximum instead, the strictest reading, which an estimate of the duty cycle would loosen (estimates.md, \"An estimate loosens no figure that Ledare holds\"); a block may hold a class\'s transients to its own figure, a peak and a duty cycle that `voltages` measures, with its reason, the block\'s judgment, not the duty cycle that TDDB lifetime sets"
+      answer: "No: held at the DC maximum instead, the strictest reading, which an estimate of the duty cycle would loosen (estimates.md, \"An estimate loosens no figure that Ledare holds\"); a block may hold a class\'s transients to its own figure, a peak and a duty cycle that `voltages` measures (`Voltages: transients`), with its reason, the block\'s judgment, not the duty cycle that TDDB lifetime sets"
     }
     outcome { answer: "No: aging, as the legend\'s" }
   }
@@ -2074,7 +2074,7 @@ rules {
       answer: "Has: Latchup_MK over each stated junction\'s run of diffusion at zero overlap (IO.0 b); a guard ring of its region\'s taps around its row, `ring(...)` (IO.1 a1, IO.3 a1; G6), in a second ring of the other region\'s taps, an n-well annulus around NMOS rows, `ring(tap(...), *ring(...), tap(...), name=...)` (IO.1 a2, IO.3 a2), which the rows draw 2 µm wide (IO.2, IO.4), both of which `Layout.finish` requires; and the other polarity\'s diffusion near it within IO.1 b\'s and IO.3 b\'s tap distance, which `finish` holds and the block\'s tap rows meet (G7)"
     }
     check {
-      answer: "Has: `well_bias` keeps every body on an extreme supply; `voltages` holds each MOSFET junction\'s forward bias to Ledare\'s estimate on gf180mcuD (estimates.md\'s step 4, !341), a junction past it that the block doesn\'t state falling short, and a stated one that no condition puts past it, stale (G7); `Layout.finish` a stated junction\'s two rings, the second\'s width, contacts and space, and the tap distance near it (IO.1 to IO.4, G7)"
+      answer: "Has: `well_bias` keeps every body on an extreme supply; `voltages` (`Voltages: junctions`) holds each MOSFET junction\'s forward bias to Ledare\'s estimate on gf180mcuD (estimates.md\'s step 4, !341), a junction past it that the block doesn\'t state falling short, and a stated one that no condition puts past it, stale (G7); `Layout.finish` a stated junction\'s two rings, the second\'s width, contacts and space, and the tap distance near it (IO.1 to IO.4, G7)"
       refs { check: "voltages" }
       refs { check: "well_bias" }
       refs { check: "Layout.finish" }
@@ -14411,7 +14411,7 @@ rules {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\""
+      answer: "Has: `voltages` (`Voltages: gate and channel`, or `Voltages: transients` for a block-owned figure), every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\""
       refs { check: "voltages" }
     }
     outcome {
@@ -14471,7 +14471,7 @@ rules {
     }
     technique { answer: "Has: sizes and topology" }
     check {
-      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7). Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c\'s 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks\' through their ports (G12)"
+      answer: "Has: `voltages` (`Voltages: gate and channel`, or `Voltages: transients` for a block-owned figure) holds every time of the activities to the DC maximum (decision 7). Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c\'s 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks\' through their ports (G12)"
       refs { check: "voltages" }
       refs { check: "speed_critical_fanout" }
     }

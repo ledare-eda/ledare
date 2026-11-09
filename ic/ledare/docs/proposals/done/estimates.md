@@ -1645,7 +1645,10 @@ record of what was weighed.
       estimate (from another PDK's rule)". Every result quotes the level, and
       the basis's kind in parentheses, which already says "the same PDK's
       figure" where it is. A line of the sign-off table says what came of a
-      check "in a few words".
+      check "in a few words". The voltage check now renders independently rated
+      rows by quantity, each naming its own estimates, as
+      [the sign-off table decision](../../decisions/verification.md#the-sign-off-table)
+      specifies; the historical examples above show the former combined line.
     - *Options.*
       - (a) Two: "Ledare's estimate", a measured figure of a like device within
         its range, and "Ledare's rough estimate", anything else, with the

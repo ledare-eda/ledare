@@ -1119,8 +1119,8 @@ message Voltages {
     Unchecked unchecked = 3;
   }
   bool guideline = 4;
-  // Where `limits` come from ("GF180MCU design manual, 14.1"); required with
-  // them.
+  // The default source of `limits` ("GF180MCU design manual, 14.1");
+  // required with them. A VoltageFigure may name another source.
   string source = 5;
 }
 
@@ -1191,6 +1191,9 @@ message VoltageFigure {
     Voltage at_most = 1;
     Unchecked unchecked = 2;
   }
+  // Where this figure comes from, in place of Voltages.source where it
+  // differs. Unchecked figures give their reason instead of a source.
+  string source = 3;
 }
 
 // What the electromigration check holds a layout's wires and cuts to, and
