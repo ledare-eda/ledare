@@ -1448,7 +1448,7 @@ body is left out by decision.
 ### The rows answered unchecked, sorted
 
 drc_package.md's [The rows answered
-unchecked](../drc_package.md#the-rows-answered-unchecked) sorts the 149
+unchecked](drc_package.md#the-rows-answered-unchecked) sorts the 149
 sky130A and 189 gf180mcuD rows that the index answered unchecked on main
 481b901e, and gives the geometric ones, the chip's, the exceptions and
 what can't be checked. The rest are this proposal's: those that need what
