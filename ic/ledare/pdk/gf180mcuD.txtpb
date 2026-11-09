@@ -579,6 +579,33 @@ verification {
       # DCF.6b, dummy COMP to DNWELL; to COMP, NDMY and RES_MK 3.5 um.
       edge_nm: 4000
       space_nm: 3000
+      # DCF.6a to DCF.6d: dummy COMP to the Nwell, DNWELL, LVPWELL and
+      # Dualgate boundaries, from either side (51_Dummy_COMP_136.csv; the
+      # layers' numbers 06_Drawn_layer10.csv's).
+      boundaries {
+        gds { layer: 21 datatype: 0 }
+        name: "Nwell"
+        outside_nm: 1300
+        inside_nm: 1300
+      }
+      boundaries {
+        gds { layer: 12 datatype: 0 }
+        name: "DNWELL"
+        outside_nm: 4000
+        inside_nm: 4000
+      }
+      boundaries {
+        gds { layer: 204 datatype: 0 }
+        name: "LVPWELL"
+        outside_nm: 1300
+        inside_nm: 1300
+      }
+      boundaries {
+        gds { layer: 55 datatype: 0 }
+        name: "Dualgate"
+        outside_nm: 1300
+        inside_nm: 1300
+      }
     }
     layers {
       gds { layer: 30 datatype: 4 }
@@ -587,6 +614,32 @@ verification {
       # DPF.11, dummy poly2 to NDMY; to RES_MK 19.7 um (DPF.8).
       edge_nm: 29700
       space_nm: 2400
+      # DPF.6a to DPF.6d: dummy poly2 to the wells' boundaries
+      # (52_Dummy_Poly2_141.csv).
+      boundaries {
+        gds { layer: 21 datatype: 0 }
+        name: "Nwell"
+        outside_nm: 1000
+        inside_nm: 1000
+      }
+      boundaries {
+        gds { layer: 12 datatype: 0 }
+        name: "DNWELL"
+        outside_nm: 2000
+        inside_nm: 2000
+      }
+      boundaries {
+        gds { layer: 204 datatype: 0 }
+        name: "LVPWELL"
+        outside_nm: 1000
+        inside_nm: 1000
+      }
+      boundaries {
+        gds { layer: 55 datatype: 0 }
+        name: "Dualgate"
+        outside_nm: 1000
+        inside_nm: 1000
+      }
     }
     layers {
       gds { layer: 34 datatype: 4 }

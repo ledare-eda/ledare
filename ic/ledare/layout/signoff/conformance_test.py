@@ -37,7 +37,7 @@ action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
 and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
 the matched cuts' since 8c, the device sizes' since G27 of
-proposals/pdk_rules.md, the MOS capacitors' since its G19, the
+proposals/done/pdk_rules.md, the MOS capacitors' since its G19, the
 speed-critical fanout's since its G12 and the routing over resistors'
 since its G4, and the unchecked hazards from the PDK's answers alone, so
 that the unchecked branch holds by

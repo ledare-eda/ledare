@@ -133,7 +133,7 @@ to be read ("A row's axis mirrors the schematic's pairs" rejects filling
 in a row's right half from the pairs). `~` and `/` appear in neither
 the row strings nor the pictures, and leave room for later marks, such
 as uncontacted stacks, whose gates' space PL.3b's guideline asks and
-proposals/pdk_rules.md's G1 would check, and butted taps (its G3).
+proposals/done/pdk_rules.md's G1 would check, and butted taps (its G3).
 
 The library's rule for a step: the wider group's end region, as long as
 at a diffusion's end (`Dimensions.end`, 265 nm on sky130A and 440 nm on
@@ -284,20 +284,21 @@ the tap as tall as holds them; where the PDK's contacts keep a larger
 space in an array, its rows and columns keep that space once both are as
 many at it as the rule counts, and the rows beside a tap of more than one
 row long enough for an array keep their contacts the array's pitch from
-its own, Ledare's conservative figure (G17 of proposals/pdk_rules.md).**
-GF180MCU's LU.7 holds a region's tap contacts against its channels' area,
-which grows with a row's width as well as its length, where a tap's one
-row of contacts grows with its length alone (verification.md, "The tap
-contacts are held per region, ..."): the Miller OTA's M7 well needed a
-third tap row, 1.07 um of height and a band in its picture (blocks.md, the
-Miller OTA's entry). `tap(..., contact_rows=n)` states n rows
-(`Taps.contact_rows`), which `tap_row` (mos.py) draws from the descriptor
-alone: the contacts' size and space and the tap's enclosure of them, or
-its least width where that is more, and the strap stack over them all; its
-rail is at least the metal over them, which a `rail_width` must hold too,
-and a matched net's rail grows from that least as `_rail_width` grows one
-row's. One row draws what a tap drew before: no golden of a layout that
-states none moved. gf180mcuD's descriptor now gives its contacts CO.2b's
+its own, Ledare's conservative figure (G17 of
+proposals/done/pdk_rules.md).** GF180MCU's LU.7 holds a region's tap
+contacts against its channels' area, which grows with a row's width as
+well as its length, where a tap's one row of contacts grows with its
+length alone (verification.md, "The tap contacts are held per region,
+..."): the Miller OTA's M7 well needed a third tap row, 1.07 um of height
+and a band in its picture (blocks.md, the Miller OTA's entry). `tap(...,
+contact_rows=n)` states n rows (`Taps.contact_rows`), which `tap_row`
+(mos.py) draws from the descriptor alone: the contacts' size and space and
+the tap's enclosure of them, or its least width where that is more, and
+the strap stack over them all; its rail is at least the metal over them,
+which a `rail_width` must hold too, and a matched net's rail grows from
+that least as `_rail_width` grows one row's. One row draws what a tap drew
+before: no golden of a layout that states none moved. gf180mcuD's
+descriptor now gives its contacts CO.2b's
 0.28 um in an array of 4 x 4 or more (`array_space_nm`, `array_cuts`),
 which no layout drew before: no golden moved, and no two contacts of a
 gf180mcuD layout stand more than 0.25 and at most 0.28 um apart, so the
@@ -350,13 +351,13 @@ nothing that the routing reads changes).
 **A channel near a large fill-excluding marker needs a substrate tie row
 between them, which a block states as a tap row of the substrate's net and
 `Layout.finish` holds every channel to, as the DRC package's deck reads
-GF180MCU's DCF.8b and DCF.11b (G26 of proposals/pdk_rules.md).** The rules
-ask for "at least one row of dummy COMP (or substrate tie) between" RES_MK
-or NDMY "and the transistor channel active if" the marker is larger than
-80 um both ways; the package reads it within DCF.1a's 20 um, where the
-foundry's fill would draw no row, and lets the row's pieces stand DCF.2a's
-3 um apart (ic/drc/gf180mcuD/sections/dummy_rows.drc). The descriptor
-gives the markers, their rules and the figures
+GF180MCU's DCF.8b and DCF.11b (G26 of proposals/done/pdk_rules.md).** The
+rules ask for "at least one row of dummy COMP (or substrate tie) between"
+RES_MK or NDMY "and the transistor channel active if" the marker is larger
+than 80 um both ways; the package reads it within DCF.1a's 20 um, where
+the foundry's fill would draw no row, and lets the row's pieces stand
+DCF.2a's 3 um apart (ic/drc/gf180mcuD/sections/dummy_rows.drc). The
+descriptor gives the markers, their rules and the figures
 (`LayoutRules.intervening_rows`; sky130A, whose rules ask for no such row,
 none), and `intervening_rows.unprotected` reads them from the finished
 cell, flat, as the deck does: whoever drew the marker (a capacitor's
@@ -368,24 +369,23 @@ A tie inside the marker isn't between them, so a stated area's tap rows
 must stand outside it. The reading is the deck's where a simpler one
 differs: shapes merged as KLayout merges them, those that touch at a
 corner alone joined, which Ledare's connectivity doesn't join; a channel
-selected by the deck's `separation`, parallel edges facing each other,
-by their Euclidean distance, so that a diffusion wholly inside the
-marker, as a child's under a stated exclusion over it, needs none; and
-the corridor's corners sorted as `RBA::Box` sorts them, so that a
-channel inside a concave marker's box has its corridor all the same.
-Fixtures compare `finish` with DRC on each kind of tie (a ring's column
-beside the marker, a resistor row's tap, a row's butted taps, which
-cross no corridor) and on such a child. Where none crosses the space
-between them, `finish` refuses the cell, naming the channel's row, the
-marker and the tap row to state, `tap("vss")`, or, beside the marker, a
-guard ring, whose column stands between them, as the rows refuse a row
-beyond its tap distance;
-a tap row spans the rows, so one between a passive row and a transistor
-row crosses each channel of the transistor row. Its cost is a tap row's
-height, 0.71 um on gf180mcuD beside an 85 um capacitor, or nothing where
-the rows' own tap row moves between them (the guarded capacitor case, a
-fixture of Ledare's, in its DRC and LVS test). No gf180mcuD block draws
-a marker larger than 80 um both ways (the dac_comparator's NDMY, 115.8 by
+selected by the deck's `separation`, parallel edges facing each other, by
+their Euclidean distance, so that a diffusion wholly inside the marker, as
+a child's under a stated exclusion over it, needs none; and the corridor's
+corners sorted as `RBA::Box` sorts them, so that a channel inside a
+concave marker's box has its corridor all the same. Fixtures compare
+`finish` with DRC on each kind of tie (a ring's column beside the marker,
+a resistor row's tap, a row's butted taps, which cross no corridor) and on
+such a child. Where none crosses the space between them, `finish` refuses
+the cell, naming the channel's row, the marker and the tap row to state,
+`tap("vss")`, or, beside the marker, a guard ring, whose column stands
+between them, as the rows refuse a row beyond its tap distance; a tap row
+spans the rows, so one between a passive row and a transistor row crosses
+each channel of the transistor row. Its cost is a tap row's height, 0.71
+um on gf180mcuD beside an 85 um capacitor, or nothing where the rows' own
+tap row moves between them (the guarded capacitor case, a fixture of
+Ledare's, in its DRC and LVS test). No gf180mcuD block draws a marker
+larger than 80 um both ways (the dac_comparator's NDMY, 115.8 by
 69.5 um, is the largest), so the check moved no layout. *Rejected:* the
 rows drawing the row by default (a row that no declaration states has no
 line in the block's routing picture, and its contacts' metal would stand
@@ -399,25 +399,25 @@ finds it after the routing, with no word of the tap row that answers it).
 other implant, on its bulk, butted against each outer end of its diffusion
 that is a source on the bulk, by the descriptor's butting figures, the row
 next to no row of its implant nor another butted row; `Layout.finish`
-holds the drawn taps to the statements (G3 of proposals/pdk_rules.md).**
-GF180MCU's LU.8 and 14.3.4 item 3 ask for a source's substrate contact
-butted to it wherever possible, guidelines that the sign-off check holds
-(verification.md, "A source on its body at a diffusion's end is held to a
-tap butted there, ..."). The technique is a statement of the row's, as its
-dummies are, which the layout's author or a search chooses: a tap can butt
-a source only at an end of a run of diffusion, since a source between
-gates has a gate on each side, and the rows butt the row's outer ends,
-those that its regions on the bulk reach, a mirrored row's two, never the
-axis. `mos.mos_row` draws the tap as tall as the end region, which the
-descriptor's `MosRules.butted` sizes: the region from the end gate to the
-butting edge at least `gate_space_nm` (GF180MCU's NP.4a and PP.4a, 0.32
-um; SKY130's poly.6, 0.30 um), the tap at least `tap_length_nm` (NP.6,
-PP.6; difftap.4), each column of contacts at least `contact_space_nm` from
-the edge (CO.5a, CO.5b; licon.5b) and the two columns as far apart as the
-contacts' and the strap cuts' spaces need, their straps joined; every
-contact on a run of diffusion that a tap butts within it by
-`contact_space_nm` on every side, as GF180MCU's deck holds CO.5a and CO.5b
-of every contact on COMP that touches the other implant's
+holds the drawn taps to the statements (G3 of
+proposals/done/pdk_rules.md).** GF180MCU's LU.8 and 14.3.4 item 3 ask for
+a source's substrate contact butted to it wherever possible, guidelines
+that the sign-off check holds (verification.md, "A source on its body at a
+diffusion's end is held to a tap butted there, ..."). The technique is a
+statement of the row's, as its dummies are, which the layout's author or a
+search chooses: a tap can butt a source only at an end of a run of
+diffusion, since a source between gates has a gate on each side, and the
+rows butt the row's outer ends, those that its regions on the bulk reach,
+a mirrored row's two, never the axis. `mos.mos_row` draws the tap as tall
+as the end region, which the descriptor's `MosRules.butted` sizes: the
+region from the end gate to the butting edge at least `gate_space_nm`
+(GF180MCU's NP.4a and PP.4a, 0.32 um; SKY130's poly.6, 0.30 um), the tap
+at least `tap_length_nm` (NP.6, PP.6; difftap.4), each column of contacts
+at least `contact_space_nm` from the edge (CO.5a, CO.5b; licon.5b) and the
+two columns as far apart as the contacts' and the strap cuts' spaces need,
+their straps joined; every contact on a run of diffusion that a tap butts
+within it by `contact_space_nm` on every side, as GF180MCU's deck holds
+CO.5a and CO.5b of every contact on COMP that touches the other implant's
 (`mos.butted_dimensions`), the row's runs that no tap butts as they were,
 so that a narrow device apart from the butted runs, behind a `/`, keeps
 its least width; and the butting edge at least `edge_length_nm` (DF.11). A
@@ -466,7 +466,7 @@ tap(...), name=...)`: its top and bottom tap rows, on one net, joined at
 their ends by columns of taps from the one to the other, closed in
 diffusion and metal around the rows between them, the ring's net's;
 routes cross it on a layer above its metal, never through it (G6 of
-proposals/pdk_rules.md).** GF180MCU's DFM.9 ranks taps by their reach
+proposals/done/pdk_rules.md).** GF180MCU's DFM.9 ranks taps by their reach
 around a device: a single tap is to be avoided, taps along one side
 (layout b) are better, along two (c) better still, and a ring (d) best.
 The rows' tap rows above and below a row are layout c; a ring closes
@@ -563,23 +563,24 @@ both. Each
 column widened the low-offset OTA by 0.89 um on gf180mcuD and 0.78 um on
 sky130A.
 *Rejected:* a ring by default around every row or group (area; the
-blocks' measurements are G6's in proposals/pdk_rules.md); a ring as an
-option of a frame (`place_rows` has none, and a frame's rows above and
-below the ring would stand in it); a ring broken where a route crosses
-it, in its diffusion or its metal (no ring, above); a ring of its own
-tap rows (two more rows, and two more lines in each picture, where the
-block's tap rows above and below its rows are there already); a ring
-around rows of both polarities (a ring is of one region's taps: NMOS
-rows and PMOS rows each need their own, as GF180MCU's double guard
-rings are two rings); columns unowned by any row (a lowering that spread
-the rows held them where they were placed, and found the low-offset
-OTA's input length*2 variant, which drew before, contradictory).
+blocks' measurements are G6's in proposals/done/pdk_rules.md); a ring as
+an option of a frame (`place_rows` has none, and a frame's rows above and
+below the ring would stand in it); a ring broken where a route crosses it,
+in its diffusion or its metal (no ring, above); a ring of its own tap rows
+(two more rows, and two more lines in each picture, where the block's tap
+rows above and below its rows are there already); a ring around rows of
+both polarities (a ring is of one region's taps: NMOS rows and PMOS rows
+each need their own, as GF180MCU's double guard rings are two rings);
+columns unowned by any row (a lowering that spread the rows held them
+where they were placed, and found the low-offset OTA's input length*2
+variant, which drew before, contradictory).
 
 **A stated forward-biased junction's diffusion is marked by the PDK's
 layer for it, over each run of diffusion that holds the device's
 fingers at zero overlap, and the device's row must stand in a guard ring
 of its region's taps: `Layout.finish` draws the marker and refuses a
-stated device outside a ring (G7 of proposals/pdk_rules.md).** GF180MCU's
+stated device outside a ring (G7 of proposals/done/pdk_rules.md).**
+GF180MCU's
 14.3 and its IO.0 (b) mark a forward-biased diffusion by Latchup_MK at
 zero overlap of its COMP, and IO.1 (a1) and IO.3 (a1) surround it by its
 region's own taps (schematics.md, "A block states the junctions that its
@@ -609,39 +610,39 @@ region's whatever their net is the bulk of (`Taps.around`), an annulus of
 n-well around a ring of the substrate's taps, the substrate's outside the
 n-well around a well's; and where the PDK requires a second ring around a
 stated forward-biased junction's, `Layout.finish` requires it (G7 of
-proposals/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased diffusion
-to "follow the I/O latchup rules", whose IO.1 (a2) surrounds an NCOMP's
-substrate ring "directly" by "an Nwell guard ring (Non broken NCOMP ring
-inside Nwelll)" on the most positive supply, and IO.3 (a2) a PCOMP's
-n-well ring by a "PCOMP guard ring outside Nwell" on the lowest, each at
-most 15 um away. A second ring is a ring, so it is `ring`'s statement,
-around the ring that it surrounds: its columns stand beside that ring's
-taps, as near as the rules between their shapes, their implants and the
-n-well's edge between them let them (`rings.Columns.of`, its enclosure of
-the one and its space from the other), placed after the rings that they
-surround; its taps' kind is the other of that ring's (`planning`), as its
-net may be no transistor's bulk; its n-well is an annulus over its columns
-and tap rows, each side at least the well's least width, grown outwards,
-or the inner ring's well stops its enclosure past that ring's taps
-(`stacking._seconds`). `checking` refuses other rows between the two
-rings, a second ring on the bulk of the inner ring's transistors, and
-`ring` a ring around a second ring or on the inner ring's net. Where the
-descriptor gives the second ring's figures (`LayoutRules.second_ring`,
-gf180mcuD's), `Layout.finish` refuses a stated junction whose ring stands
-in none, and holds the second ring and what stands near the marked
-diffusion to them (verification.md, "A stated junction's second ring and
-the tap distance near it ..."). sky130A gives none, its latch-up rules
-being under NDA, so `finish` asks no second ring there; a block may still
-state one where its deck allows it (below). Measured first on ring_cases'
-NMOS and PMOS of two fingers 1 um wide, their rows alone: on gf180mcuD,
-the single ring's 12.1 um^2 and 13.8 um^2 become 68.4 um^2 each in a
-second ring 2 um wide, 5.6 and 5.0 times, 4.9 and 4.4 um wider and 4.6 um
-taller; one of one row of contacts would have been 29.4 and 24.9 um^2. On
-sky130A the PMOS's 7.5 um^2 becomes 13.4 um^2 in one of one row. The
-double rings pass DRC and LVS on both PDKs, but the NMOS's on sky130A,
-which is refused; the substrate inside gf180mcuD's annulus extracts as
-Magic's one substrate node, on which the NMOS's body and the inner ring's
-taps stand.
+proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased
+diffusion to "follow the I/O latchup rules", whose IO.1 (a2) surrounds an
+NCOMP's substrate ring "directly" by "an Nwell guard ring (Non broken
+NCOMP ring inside Nwelll)" on the most positive supply, and IO.3 (a2) a
+PCOMP's n-well ring by a "PCOMP guard ring outside Nwell" on the lowest,
+each at most 15 um away. A second ring is a ring, so it is `ring`'s
+statement, around the ring that it surrounds: its columns stand beside
+that ring's taps, as near as the rules between their shapes, their
+implants and the n-well's edge between them let them (`rings.Columns.of`,
+its enclosure of the one and its space from the other), placed after the
+rings that they surround; its taps' kind is the other of that ring's
+(`planning`), as its net may be no transistor's bulk; its n-well is an
+annulus over its columns and tap rows, each side at least the well's least
+width, grown outwards, or the inner ring's well stops its enclosure past
+that ring's taps (`stacking._seconds`). `checking` refuses other rows
+between the two rings, a second ring on the bulk of the inner ring's
+transistors, and `ring` a ring around a second ring or on the inner ring's
+net. Where the descriptor gives the second ring's figures
+(`LayoutRules.second_ring`, gf180mcuD's), `Layout.finish` refuses a stated
+junction whose ring stands in none, and holds the second ring and what
+stands near the marked diffusion to them (verification.md, "A stated
+junction's second ring and the tap distance near it ..."). sky130A gives
+none, its latch-up rules being under NDA, so `finish` asks no second ring
+there; a block may still state one where its deck allows it (below).
+Measured first on ring_cases' NMOS and PMOS of two fingers 1 um wide,
+their rows alone: on gf180mcuD, the single ring's 12.1 um^2 and 13.8 um^2
+become 68.4 um^2 each in a second ring 2 um wide, 5.6 and 5.0 times, 4.9
+and 4.4 um wider and 4.6 um taller; one of one row of contacts would have
+been 29.4 and 24.9 um^2. On sky130A the PMOS's 7.5 um^2 becomes 13.4 um^2
+in one of one row. The double rings pass DRC and LVS on both PDKs, but the
+NMOS's on sky130A, which is refused; the substrate inside gf180mcuD's
+annulus extracts as Magic's one substrate node, on which the NMOS's body
+and the inner ring's taps stand.
 *Rejected:* a primitive of its own, `double_ring(...)` (a second ring
 is placed, checked and given as a ring, `NativeRows.rings`, and a
 statement of two rings at once would state both of their taps again); a
@@ -652,11 +653,11 @@ other rows between the two rings (IO.1 a2's "directly surrounded").
 **A second ring is drawn at least the PDK's width for it, a tap of a
 width, as many rows of contacts in it as fit: `tap(..., width=nm)` states
 one, and placement draws a second ring's tap rows and columns at least the
-descriptor's `SecondRing.width_nm` (G7 of proposals/pdk_rules.md; decided
-in G7's review, 2026-11-06, pending the user's audit).** IO.2 and IO.4 ask
-a second ring 2 um wide, "Maximize contact to guard uniformly"; a tap
-drawn by its rows of contacts is 1.86 um at four and 2.36 um at five on
-gf180mcuD (CO.2b's array space), so a ring of five would cost 0.36 um a
+descriptor's `SecondRing.width_nm` (G7 of proposals/done/pdk_rules.md;
+decided in G7's review, 2026-11-06, pending the user's audit).** IO.2 and
+IO.4 ask a second ring 2 um wide, "Maximize contact to guard uniformly"; a
+tap drawn by its rows of contacts is 1.86 um at four and 2.36 um at five
+on gf180mcuD (CO.2b's array space), so a ring of five would cost 0.36 um a
 side more than the rule asks. So `mos.tap_row` draws a tap at least a
 height, its rows of contacts as many as fit in it at the array's space
 (`mos.contact_rows_within`), four in 2 um, in its middle; a ring's columns
@@ -735,15 +736,15 @@ such vias side by side; a tap row's rail on a matched group's net is as
 tall as such a via's pad; no other device's cuts are drawn otherwise
 (decided by the user, 2026-10-30, proposals/done/signoff.md's decision 15
 and its step 8c; the first vias' room since !317; the regions' lengths
-since proposals/pdk_rules.md's G22; the gate edges, and that a block may
-decline the figure, by the user, 2026-11-06, the statement's form
-following single cuts').** GF180MCU's CO.6iii
-asks for 0.12 um of metal around a contact "for minimum contact resistance
-variation", and its Vn.3iii and Vn.4iii the same of a via, guidelines that
-the sign-off check holds on matched devices' cuts, their contacts and
-every Via1 on the Metal1 that joins them (verification.md, "The matched
-cuts hold each matched device's contacts ..."), and the user had the rows
-draw them there, so that the blocks comply. The figure is the descriptor's
+since proposals/done/pdk_rules.md's G22; the gate edges, and that a block
+may decline the figure, by the user, 2026-11-06, the statement's form
+following single cuts').** GF180MCU's CO.6iii asks for 0.12 um of metal
+around a contact "for minimum contact resistance variation", and its
+Vn.3iii and Vn.4iii the same of a via, guidelines that the sign-off check
+holds on matched devices' cuts, their contacts and every Via1 on the
+Metal1 that joins them (verification.md, "The matched cuts hold each
+matched device's contacts ..."), and the user had the rows draw them
+there, so that the blocks comply. The figure is the descriptor's
 (`Signoff.matched_cuts`, `Tech.matched_enclosure`; pdks_and_tools.md, "A
 PDK's matched cuts are each cut's conductors and the least metal around
 it, ..."), as the tap distance is, so that the rows and the check hold to
@@ -800,8 +801,8 @@ resistance-critical nets, ..."), which `Layout` gives `place_rows`,
   the same row keep the length of an unmatched one's.
 
 On sky130A, whose figure is li's over an mcon (TCONOVLP, since
-proposals/pdk_rules.md's G22; pdks_and_tools.md), a matched region's li
-strap is 0.41 um wide, an mcon and the figure each side, where it was
+proposals/done/pdk_rules.md's G22; pdks_and_tools.md), a matched region's
+li strap is 0.41 um wide, an mcon and the figure each side, where it was
 0.17 um, and its mcons stand 0.12 um inside the strap's ends, so that a
 column holds fewer of them; its m1 is as before. The regions between a
 matched group's gates are then 0.43 um at the least length, 0.15 um, where

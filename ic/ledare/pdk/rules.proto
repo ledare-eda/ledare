@@ -9,7 +9,7 @@ message RulesIndex {
   string pdk = 1;
   // Guidance rows have parts or a whole answer. Coverage rows have a case.
   repeated RuleAnswer rules = 2;
-  // The title of the level-3 heading of ic/ledare/docs/proposals/
+  // The title of the level-3 heading of ic/ledare/docs/proposals/done/
   // pdk_rules.md's inventory under which this PDK's guidance rows are
   // listed, up to the next heading of that level or above.
   string inventory = 3;

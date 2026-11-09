@@ -1948,7 +1948,7 @@ On sky130A nothing changes.
 
 On sky130A the three levels draw TCONOVLP, SkyWater's 0.12 µm of li
 around a matched device's mcons
-([proposals/pdk_rules.md](../../ledare/docs/proposals/pdk_rules.md),
+([pdk_rules.md](../../ledare/docs/proposals/done/pdk_rules.md),
 G22): the cell is 176.90 µm² rather than 177.41 µm², as a matched strap's
 mcons stand 0.12 µm inside its ends and its `m1` with them, and after
 layout its threshold's half-width is 112.5 µV against the spec's 150 µV.

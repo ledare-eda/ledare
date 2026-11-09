@@ -409,7 +409,7 @@ no rule of, as its deck holds its 5/6 V wells by their devices. Its
 contact coverage is one, though its contact rules, CO.1 to CO.11, bound
 no diffusion that a contact doesn't cover: section 5's DMF.4 and DFM.10
 ask a column of contacts across a source or drain region, without a
-figure, as [pdk_rules.md](../pdk_rules.md) found, whose G20 fills it with
+figure, as [pdk_rules.md](pdk_rules.md) found, whose G20 fills it with
 an estimate in this proposal's form (its decision 7, decided on
 2026-11-02). Nor is the kind of sky130A's
 voltage figures, its models' validity ranges, for want of limits for a
@@ -620,7 +620,7 @@ Every row of [The inventory](#the-inventory), by what it comes to:
 | Self-heating and thermal coupling | Both | A basis, but no reader | A thermal model in simulation, which Ledare lacks (decision 10) |
 | LOD | gf180mcuD | An estimate, SKY130's coefficients | Another PDK's figures, which a reader of its own applies to each finger's SA and SB after layout, as `delvto` is ignored (decision 10) |
 | Wire mismatch | Both | Unchecked | No local figure found: each PDK's spread, and IHP's, is global (decision 10) |
-| Aging: hot carriers, BTI, TDDB lifetime | Both | Unchecked | Nothing to base a number on: no lifetime criterion, drift or aging model found. GF180MCU's guidelines on hot carriers, 14.1.4.1 a, b and e, get rough figures of Ledare's for their check, [pdk_rules.md](../pdk_rules.md)'s G21 (its decision 8) |
+| Aging: hot carriers, BTI, TDDB lifetime | Both | Unchecked | Nothing to base a number on: no lifetime criterion, drift or aging model found. GF180MCU's guidelines on hot carriers, 14.1.4.1 a, b and e, get rough figures of Ledare's for their check, [pdk_rules.md](pdk_rules.md)'s G21 (its decision 8) |
 | Well proximity | Both | Unchecked | Nothing confirmed to base a number on |
 | Substrate injection | Both | Unchecked | Nothing at a block's level: what it injects into is the chip's |
 | Stress migration, density gradients | Both | Unchecked | No rule found; density is the die's |
@@ -1780,7 +1780,7 @@ weighed.
       Wire mismatch, each extracted wire's resistance varied in a
       sample, has no basis: each PDK's spread, and IHP's, is global, and
       says nothing of how a wire or a cut differs from its neighbour. So
-      it stays unchecked, and [pdk_rules.md](../pdk_rules.md)'s index
+      it stays unchecked, and [pdk_rules.md](pdk_rules.md)'s index
       answers the outcomes that would rest on it, the extracted cuts'
       and wires' variation, "No".
     - *Options.*
@@ -1811,7 +1811,7 @@ weighed.
     foundry's qualification of its process, GF180MCU's in R-QR-MI-008,
     which we couldn't find published; 14.1.4.1 a, b and e's guidelines
     on hot carriers get a check against rough figures of Ledare's, as
-    [pdk_rules.md](../pdk_rules.md)'s decision 8 decided (G21);
+    [pdk_rules.md](pdk_rules.md)'s decision 8 decided (G21);
   - well proximity, whose one candidate paper couldn't be confirmed;
   - wire mismatch: each PDK's spread, and IHP's, is global, and no source
     gives a local one (decision 10);

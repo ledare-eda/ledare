@@ -4040,11 +4040,12 @@ _NO_DROP_STATED = (
 
 
 class SpecHeldTest(unittest.TestCase):
-    """The guidelines that only a spec's limit holds (proposals/pdk_rules.md,
-    G28): a line each in the Guidelines part of a block that has what the
-    guideline is of, OK where its spec states a limit that holds it, by what
-    it states with the limit (`expect`'s `holds`), never by its label,
-    Unchecked where it states none, never Not OK for that."""
+    """The guidelines that only a spec's limit holds
+    (proposals/done/pdk_rules.md, G28): a line each in the Guidelines part
+    of a block that has what the guideline is of, OK where its spec states
+    a limit that holds it, by what it states with the limit (`expect`'s
+    `holds`), never by its label, Unchecked where it states none, never Not
+    OK for that."""
 
     def test_a_spec_that_states_the_holding_limits(self) -> None:
         found = _held_lines(_circuit(("estimated", "estimated_res")), _held_reports())

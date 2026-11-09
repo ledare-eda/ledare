@@ -421,7 +421,7 @@ rules {
 }
 rules {
   id: "10.6.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:964"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:977"
   words: "10.6.2, \"Matched pair layout guidelines\""
   whole {
     no_requirement: "MP.1 to MP.13, in [10: analog devices and matched pairs](#10-analog-devices-and-matched-pairs)"
@@ -430,7 +430,7 @@ rules {
 }
 rules {
   id: "11.0"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:965"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:978"
   words: "11.0, \"SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule check)\""
   whole {
     no_requirement: "Today\'s section 12, the chip\'s ([Sections that don\'t apply, and the chip\'s](#sections-that-dont-apply-and-the-chips))"
@@ -439,7 +439,7 @@ rules {
 }
 rules {
   id: "13.0"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:966"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:979"
   words: "13.0, \"RELIABILITY GUIDELINES (Except Latchup rules)\""
   whole {
     no_requirement: "Today\'s section 14, in [14: reliability](#14-reliability)"
@@ -822,7 +822,7 @@ rules {
 }
 rules {
   id: "SH.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1001"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1014"
   words: "No circular or arched COMP, poly or metal"
   parts {
     intent { answer: "All" }
@@ -839,7 +839,7 @@ rules {
 }
 rules {
   id: "SH.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1002"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1015"
   words: "No acute angles in COMP, poly or metal"
   parts {
     intent { answer: "All" }
@@ -854,7 +854,7 @@ rules {
 }
 rules {
   id: "SH.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1003"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1016"
   words: "No COMP wider on one side of a gate than the other"
   parts {
     intent { answer: "All" }
@@ -873,7 +873,7 @@ rules {
 }
 rules {
   id: "SH.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1004"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1017"
   words: "No tapered COMP or poly where they intersect"
   parts {
     intent { answer: "All" }
@@ -890,7 +890,7 @@ rules {
 }
 rules {
   id: "SH.5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1005"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1018"
   words: "No poly bends in active \"if accuracy of transistor width is important and also in analog blocks\""
   parts {
     intent { answer: "All" }
@@ -909,7 +909,7 @@ rules {
 }
 rules {
   id: "SH.6"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1006"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1019"
   words: "No U-shaped COMP, \"especially when X <1.0um and/or Y<0.5um\""
   parts {
     intent { answer: "All" }
@@ -927,7 +927,7 @@ rules {
 }
 rules {
   id: "SH.7"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1007"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1020"
   words: "Avoid the pictured closed COMP ring forming transistors, more importantly when X or Y is less than 5 um"
   parts {
     intent { answer: "All" }
@@ -944,7 +944,7 @@ rules {
 }
 rules {
   id: "SH.8"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1008"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1021"
   words: "No contact on a narrow COMP tab beside a transistor\'s COMP"
   parts {
     intent { answer: "All" }
@@ -961,7 +961,7 @@ rules {
 }
 rules {
   id: "SH.9"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1009"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1022"
   words: "No resistor heads shared between strips of different widths, or contacted by one contact: \"Fill whole width of resistor by contacts\" (in images/sh9.png alone)"
   parts {
     intent { answer: "All" }
@@ -980,7 +980,7 @@ rules {
 }
 rules {
   id: "DMF.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1010"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1023"
   words: "Bus routing: 45° corners better than 90°"
   parts {
     intent { answer: "All" }
@@ -995,7 +995,7 @@ rules {
 }
 rules {
   id: "DFM.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1011"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1024"
   words: "Several lines: \"Avoid minimum line width and space if there is a space\""
   parts {
     intent { answer: "All" }
@@ -1012,7 +1012,7 @@ rules {
 }
 rules {
   id: "DMF.3a"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1012"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1025"
   words: "\"Multiple contacts and via better than the single one\""
   parts {
     intent { answer: "All" }
@@ -1032,7 +1032,7 @@ rules {
 }
 rules {
   id: "DMF.3b"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1012"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1025"
   words: "\"Multiple contacts and via better than the single one\""
   parts {
     intent { answer: "All" }
@@ -1052,7 +1052,7 @@ rules {
 }
 rules {
   id: "DMF.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1013"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1026"
   words: "Source and drain contacts: a column across the region is best, corner contacts the worst"
   parts {
     intent { answer: "All" }
@@ -1071,7 +1071,7 @@ rules {
 }
 rules {
   id: "DMF.5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1014"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1027"
   words: "Poly contacts and vias on a pad wider than their line"
   parts {
     intent { answer: "All" }
@@ -1088,7 +1088,7 @@ rules {
 }
 rules {
   id: "DMF.6"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1015"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1028"
   words: "A gate\'s end cap longer than the least (Y2 > Y1)"
   parts {
     intent { answer: "All" }
@@ -1106,7 +1106,7 @@ rules {
 }
 rules {
   id: "DFM.7"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1016"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1029"
   words: "Two transistors on one poly gate: the space from their joining poly to COMP \"slightly bigger than minimum\""
   parts {
     intent { answer: "All" }
@@ -1122,7 +1122,7 @@ rules {
 }
 rules {
   id: "DFM.8"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1017"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1030"
   words: "No field poly at the least space where an active contact is near"
   parts {
     intent { answer: "All" }
@@ -1138,7 +1138,7 @@ rules {
 }
 rules {
   id: "DFM.9"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1018"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1031"
   words: "Substrate taps: a ring around a device is the most effective, a single tap is to be avoided"
   parts {
     intent {
@@ -1159,7 +1159,7 @@ rules {
 }
 rules {
   id: "DFM.10"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1019"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1032"
   words: "Matched devices: a contact at a region\'s corner raises its drain resistance"
   parts {
     intent { answer: "Has: groups, at every preset (`SameContactPositions`)" }
@@ -1177,7 +1177,7 @@ rules {
 }
 rules {
   id: "DFM.11"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1020"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1033"
   words: "Dense logic: the wider transistor\'s gates further apart where widths differ along a diffusion"
   parts {
     intent { answer: "All" }
@@ -1194,7 +1194,7 @@ rules {
 }
 rules {
   id: "5.3 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1026"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1039"
   words: "\"Minimum design dimensions should only be used to decrease chip size or improve device performance\""
   parts {
     intent { answer: "All" }
@@ -1210,7 +1210,7 @@ rules {
 }
 rules {
   id: "5.3 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1027"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1040"
   words: "\"When circuit density is not limited by these rules, increase the minimum line and space values by 10% to 20%\""
   parts {
     intent { answer: "All" }
@@ -1228,7 +1228,7 @@ rules {
 }
 rules {
   id: "5.3 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1028"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1041"
   words: "\"Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%\""
   parts {
     intent {
@@ -1247,7 +1247,7 @@ rules {
 }
 rules {
   id: "5.3 item 4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1029"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1042"
   words: "\"In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines\""
   parts {
     intent {
@@ -1268,7 +1268,7 @@ rules {
 }
 rules {
   id: "5.3 item 5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1030"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1043"
   words: "\"Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules\""
   parts {
     intent { answer: "All" }
@@ -1288,7 +1288,7 @@ rules {
 }
 rules {
   id: "5.3 item 6"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1031"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1044"
   words: "\"Avoid long parallel routing of intra-layer metal lines\""
   parts {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
@@ -1302,7 +1302,7 @@ rules {
 }
 rules {
   id: "5.3 item 7"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1032"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1045"
   words: "\"Use top-metal as power supply, ground, and bus signal and global interconnect\""
   parts {
     intent {
@@ -1322,7 +1322,7 @@ rules {
 }
 rules {
   id: "5.3 item 8"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1033"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1046"
   words: "\"Use as many redundant contacts and vias as possible\""
   parts {
     intent { answer: "All" }
@@ -1339,7 +1339,7 @@ rules {
 }
 rules {
   id: "5.3 item 9"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1034"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1047"
   words: "Dummy poly and metal fill by the designer where densities are below the minimums"
   whole {
     chip: "The chip\'s: density, which `decks=all,-density` leaves out (`left_out`), and the fill beyond the blocks; each block carries its own, the PDK\'s scripts\' (G30)"
@@ -1348,7 +1348,7 @@ rules {
 }
 rules {
   id: "5.3 item 10"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1035"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1048"
   words: "Labels and logos obey the design rules"
   whole {
     no_requirement: "Doesn\'t apply: no block draws a logo; a cell\'s labels are its pins\' text"
@@ -1357,7 +1357,7 @@ rules {
 }
 rules {
   id: "5.4 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1041"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1054"
   words: "\"For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules\""
   parts {
     intent { answer: "All" }
@@ -1371,7 +1371,7 @@ rules {
 }
 rules {
   id: "5.4 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1042"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1055"
   words: "\"Use small Nplus/Psub diode ... to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID\", polarity reverse in normal operation"
   parts {
     intent { answer: "All" }
@@ -1391,7 +1391,7 @@ rules {
 }
 rules {
   id: "5.4 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1043"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1056"
   words: "\"Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)\""
   parts {
     intent { answer: "Has: groups at precise" }
@@ -1410,7 +1410,7 @@ rules {
 }
 rules {
   id: "5.4 item 4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1044"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1057"
   words: "\"For better resistor accuracy, it is better to use wider and longer resistors\""
   parts {
     intent { answer: "Has: groups" }
@@ -1429,7 +1429,7 @@ rules {
 }
 rules {
   id: "5.4 item 5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1045"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1058"
   words: "For matching, \"refer to the device mismatch guidelines in the design rule document and the device characterization report\""
   parts {
     intent { answer: "Has: groups" }
@@ -1443,7 +1443,7 @@ rules {
 }
 rules {
   id: "7.7 note 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1051"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1064"
   words: "Dummy poly2 fill: \"customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated\", and \"Customer need to separate circuit Metal1 and Metal2 from dummy metal\", by 4.1\'s datatypes (4.1 note 4)"
   parts {
     intent {
@@ -1461,7 +1461,7 @@ rules {
 }
 rules {
   id: "7.12 note 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1052"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1065"
   words: "\"For better yield and reliability try to avoid single contacts on any layer\""
   parts {
     intent { answer: "All" }
@@ -1478,7 +1478,7 @@ rules {
 }
 rules {
   id: "7.14 note 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1053"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1066"
   words: "\"For better yield and reliability try to avoid single vias on any layer (put multiple)\""
   parts {
     intent { answer: "All" }
@@ -1490,7 +1490,7 @@ rules {
 }
 rules {
   id: "8.0 notes"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1054"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1067"
   words: "Repairs of an antenna: a diode on the gate\'s net, or a jump to an upper metal near the gate"
   parts {
     intent { answer: "All" }
@@ -1508,7 +1508,7 @@ rules {
 }
 rules {
   id: "10.6, notes"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1070"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1083"
   words: "\"Layout engineers shall consult the circuit design engineer to identify which device pairs are critical for matching\"; systematic mismatch\'s causes; bigger L and W for random mismatch"
   parts {
     intent { answer: "Has: groups" }
@@ -1831,7 +1831,7 @@ rules {
 }
 rules {
   id: "13, the exclusion of fill"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1090"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1103"
   words: "NDMY \"to exclude dummy COMP generation in any area if needed\", and PMNDMY for dummy poly2 and dummy metal likewise (drm_13.rst); the tables\' first rows: NDMY \"in certain critical High frequency/RF circuit areas\" (DCF), PMNDMY \"in Certain critical analog/RF areas\" (DPF, DM)"
   parts {
     intent {
@@ -1885,7 +1885,7 @@ rules {
 }
 rules {
   id: "14.1.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1097"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1110"
   words: "A design range of −40 to 125 °C; below 0 °C, hot carriers per R-QR-MI-008"
   parts {
     intent {
@@ -1903,7 +1903,7 @@ rules {
 }
 rules {
   id: "14.1.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1098"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1111"
   words: "\"Power supply voltage must satisfy both the hot carrier constraints on the drain voltage as well as the gate-oxide integrity constraints on the gate voltage\", within 10 % over nominal (Vddmax), 3.3 V for LV and 5 V or 6 V for HV devices; \"Similarly high voltage case drain and gate voltages shall not exceed more that 10%\""
   parts {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
@@ -1920,7 +1920,7 @@ rules {
 }
 rules {
   id: "14.1.4.1, opening"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1099"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1112"
   words: "\"Power supply voltage must be controlled to within 10% over Vdd (Vddmax)\", and \"In case of multiple power supplies on same chip, special attention must be paid to FETs connected to higher power supply so that voltage across them does not exceed Vddmax for any significant amount of time\""
   parts {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
@@ -1937,7 +1937,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 a"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1100"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1113"
   words: "\"Use minimum-channel FETs only when necessary\""
   parts {
     intent {
@@ -1954,7 +1954,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 b"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1101"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1114"
   words: "Longer than minimum channel FETs \"For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage\""
   parts {
     intent {
@@ -1971,7 +1971,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 c"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1102"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1115"
   words: "Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles \"for voltages over Vddmax\"; \"In the event of high fanout (>10), speed-critical circuits should preferably be partitioned\""
   parts {
     intent {
@@ -1989,7 +1989,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 d"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1103"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1116"
   words: "\"Minimize switching time and current in the circuits\""
   parts {
     intent { answer: "Has: the spec\'s power limits" }
@@ -2003,7 +2003,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 e"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1104"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1117"
   words: "\"Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode\""
   parts {
     intent {
@@ -2020,7 +2020,7 @@ rules {
 }
 rules {
   id: "14.1.4.2, DC"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1105"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1118"
   words: "The gate-node voltage at most 3.63 V, 6.5 or 6 V for thick gates"
   parts {
     intent { answer: "All" }
@@ -2035,7 +2035,7 @@ rules {
 }
 rules {
   id: "14.1.4.2, duty cycle"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1106"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1119"
   words: "Excursions above the DC maximum allowed at a duty cycle that \"will depend upon TDDB lifetime\""
   parts {
     intent { answer: "All" }
@@ -2049,7 +2049,7 @@ rules {
 }
 rules {
   id: "14.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1107"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1120"
   words: "Electromigration: Tables 14.3 and 14.4, at 85, 110 and 125 °C"
   parts {
     intent { answer: "All" }
@@ -2064,7 +2064,7 @@ rules {
 }
 rules {
   id: "14.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1108"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1121"
   words: "\"If circuit situations are such that it expects certain device source/drain junctions to be forward biased under any circuit operation situations then those diffusions must be marked by the “Latchup_MK” layer with zero overlap to that diffusion and follow the I/O latchup rules\" (14.3); 14.3.2\'s examples include \"(b) Nodes that experience significant over voltage with respect to Vdd or under voltage with respect to Vss\""
   parts {
     intent {
@@ -2119,7 +2119,7 @@ rules {
 }
 rules {
   id: "14.3.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1111"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1124"
   words: "\"Diode under dc forward bias should be avoided as a circuit component\"; if used, marked by Latchup_MK and \"surrounded by N+/Nwell guard rings and optionally by P+ guard rings. Such rules need to be followed if significant over voltage and under voltage conditions exist in any diffusion in the core\""
   parts {
     intent {
@@ -2139,7 +2139,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1112"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1125"
   words: "\"Use butted source and substrate contacts as much as possible\", else the least distance between source and tap"
   parts {
     intent {
@@ -2159,7 +2159,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1113"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1126"
   words: "\"Maximize the number of contacts and metal width in all guard rings\""
   parts {
     intent { answer: "All" }
@@ -2176,7 +2176,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1114"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1127"
   words: "\"Widen the widths of guard rings if found emptier space after the complete block layout\""
   parts {
     intent { answer: "All" }
@@ -2193,7 +2193,7 @@ rules {
 }
 rules {
   id: "4.1 note 11"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1124"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1137"
   words: "\"Metal resistor should draw Metal1_Res to Metal5_Res for LVS purpose\""
   whole {
     absent {
@@ -2205,7 +2205,7 @@ rules {
 }
 rules {
   id: "6.0 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1125"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1138"
   words: "Tapeout checklist: hierarchical GDS, every layer given, DRC passed"
   whole {
     chip: "The chip\'s: the submission. A block\'s GDS is a cell per module, and DRC is its own check"
@@ -2214,7 +2214,7 @@ rules {
 }
 rules {
   id: "6.0 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1125"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1138"
   words: "Tapeout checklist: hierarchical GDS, every layer given, DRC passed"
   whole {
     chip: "The chip\'s: the submission. A block\'s GDS is a cell per module, and DRC is its own check"
@@ -2223,7 +2223,7 @@ rules {
 }
 rules {
   id: "6.0 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1125"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1138"
   words: "Tapeout checklist: hierarchical GDS, every layer given, DRC passed"
   whole {
     chip: "The chip\'s: the submission. A block\'s GDS is a cell per module, and DRC is its own check"
@@ -2232,7 +2232,7 @@ rules {
 }
 rules {
   id: "7.3 Note.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1126"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1139"
   words: "\"Recommended Min. width to achieve stable LVPWELL resistor\", 2 µm"
   whole {
     absent {
@@ -2244,7 +2244,7 @@ rules {
 }
 rules {
   id: "NW.6_MV"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1127"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1140"
   words: "NW.6, \"Nwell resistors can only exist outside DNWELL\" (7.4), of 5 and 6 V devices; the deck: \"Rule NW.6_MV is not a DRC check\", and it codes NW.6 (`nwell.rb`)"
   whole {
     absent {
@@ -2256,7 +2256,7 @@ rules {
 }
 rules {
   id: "PL.12_LV"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1128"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1141"
   words: "PL.12, \"V5_Xtor enclose 5V Comp\" (7.7), of 3.3 V devices; the deck: \"Rule PL.12_LV is not a DRC check\", and it codes PL.12 (`poly2.rb`)"
   whole {
     absent {
@@ -2268,35 +2268,35 @@ rules {
 }
 rules {
   id: "9.0"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1142"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1142"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1142"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1142"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1142"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
@@ -2448,7 +2448,7 @@ rules {
 }
 rules {
   id: "10.4.2\'s notes"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1133"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1146"
   words: "Option B \"only supports 4 or more metal layers process\", and options A and B \"can not be used in the same process\""
   whole {
     no_requirement: "Doesn\'t apply: they ask nothing of a block\'s layout; the option is the PDK variant\'s, gf180mcuD\'s B (G.MIMTM\'s row)"
@@ -2457,7 +2457,7 @@ rules {
 }
 rules {
   id: "10.14"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1134"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1147"
   words: "The Schottky diode: \"Multi finger devices should be used for lower forward series resistance\", anode and cathode filled with contacts, their metal \"maximized\""
   whole {
     absent {
@@ -2469,14 +2469,14 @@ rules {
 }
 rules {
   id: "12"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1135"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1148"
   words: "Scribe line and the seal ring\'s guard ring, with 12.4\'s notes that the deck doesn\'t check staggered vias or rows of contacts (GR.9, GR.10)"
   whole { chip: "The chip\'s: the seal ring" }
   source_quote: "Scribe line and the seal ring\'s guard ring, with 12.4\'s notes that the deck doesn\'t check staggered vias or rows of contacts (GR.9, GR.10)"
 }
 rules {
   id: "13"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1136"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1149"
   words: "Dummy fill\'s other guidelines, among them DCF.9, \"Just a guideline for RF circuits\""
   whole {
     chip: "The chip\'s: the fill beyond the blocks, each of which carries its own, the PDK\'s scripts\' (G30)"
@@ -2485,7 +2485,7 @@ rules {
 }
 rules {
   id: "14.1.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1137"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1150"
   words: "Burn-in at 150 °C and 1.1 VDD"
   whole { chip: "The chip\'s: a test of the packaged chip" }
   source_quote: "Burn-in at 150 °C and 1.1 VDD"
@@ -2618,7 +2618,7 @@ rules {
 }
 rules {
   id: "14.3.4, opening"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1141"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1154"
   words: "\"As much spacing and guard rings shall be put as possible depending upon space availability\", of \"High voltage circuits\", which \"are highly sensitive for latch-up\""
   whole {
     no_requirement: "Doesn\'t apply: of high-voltage circuits, as items 1 and 2; every block\'s guard rings are items 4 and 5\'s rows"
@@ -2627,7 +2627,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1142"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1155"
   words: "HV NMOS and PMOS far apart, double guard rings between HV and LV devices"
   whole {
     absent {
@@ -2639,7 +2639,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1142"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1155"
   words: "HV NMOS and PMOS far apart, double guard rings between HV and LV devices"
   whole {
     absent {
@@ -2651,21 +2651,21 @@ rules {
 }
 rules {
   id: "14.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1143"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1156"
   words: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
   whole { chip: "The chip\'s: ESD" }
   source_quote: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
 }
 rules {
   id: "14.5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1143"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1156"
   words: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
   whole { chip: "The chip\'s: ESD" }
   source_quote: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
 }
 rules {
   id: "14.6.1 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1144"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1157"
   words: "\"Slots for metal lines wider than 30µm should be placed parallel to the direction of current flow\"; item 1, slots in metal wider than 30 µm, is MSLOT.1, which the deck codes on each metal (MSLOT1.1 to MSLOT6.1)"
   whole {
     absent {
@@ -2677,21 +2677,21 @@ rules {
 }
 rules {
   id: "14.6.2 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1145"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1158"
   words: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
   whole { chip: "The chip\'s: die corners" }
   source_quote: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
 }
 rules {
   id: "14.6.2 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1145"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1158"
   words: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
   whole { chip: "The chip\'s: die corners" }
   source_quote: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
 }
 rules {
   id: "14.6.2 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1145"
+  source: "ic/ledare/docs/proposals/done/pdk_rules.md:1158"
   words: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
   whole { chip: "The chip\'s: die corners" }
   source_quote: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
@@ -2886,7 +2886,7 @@ rules {
     key: "16_Poly2_42.csv:11:PL.6"
     name: "special_device_boundary"
     whole {
-      unchecked: "The own deck checks ordinary Poly2 bends; Ledare does not draw the special-device markers of this residual case."
+      unchecked: "Asks nothing of what Ledare draws: the case is a bend at a special device\'s boundary, and Ledare draws no special device, as the descriptor\'s classes are its transistors\', resistors\', MIM\'s and diodes\' alone, with none of the special devices\' marks (OTP_MK, EFUSE_MK and YMTP_MK among them); the own deck checks PL.6\'s bends on ordinary COMP, which Ledare\'s gates cross as straight rectangles (`Shape`, ic/ledare/layout/cell.py)."
     }
   }
 }
@@ -3115,7 +3115,7 @@ rules {
     key: "19_SAB_52.csv:12:SB.9"
     name: "special_device_sab_ends"
     whole {
-      unchecked: "Ledare draws straight resistor strips and no special-device markers for this residual SAB-end case."
+      unchecked: "Held by the resistors\' own rules: of the devices that this case names, the descriptor draws the P+ poly resistor (PRES) and the 1K high-resistance one (HRES) alone, no OTP and no N+ poly resistor (LRES), each as straight strips (ic/ledare/layout/passives.py), whose salicide block the deck holds by their own rules: PRES.6 and HRES.9 at the width side, coded and fixture-tested on straight strips, and, at the ends, where a strip runs on into its heads, PRES.7 and HRES.8\'s space from the salicide block to the heads\' contacts, checked in full."
     }
   }
 }
@@ -3126,7 +3126,7 @@ rules {
     key: "21_Contact_56.csv:5:CO.2b"
     name: "irregular_array"
     whole {
-      unchecked: "The package checks 4-by-4 contact cores with attached rows; Ledare draws grid arrays, and the manual gives no separate figure for a coreless irregular cluster."
+      unchecked: "Ledare can\'t draw it: it draws every contact array as a full rectangular grid (`primitives.cuts`), at CO.2b\'s 0.28 um once it is four by four or more (cut_room_test.py, rows/native_test.py), so each 4-by-4 array that it draws has the complete square core that the package\'s selector reads, and a guard ring\'s column keeps its reach from the tap rows\' arrays, so that the two stay two (`array_reach_nm`)."
     }
   }
 }
@@ -3147,7 +3147,7 @@ rules {
     key: "23_Vian_59.csv:5:Vn.2b"
     name: "irregular_array"
     whole {
-      unchecked: "The package checks 4-by-4 via cores and diagonal spaces; Ledare draws grid arrays, and the manual gives no separate figure for a coreless irregular cluster."
+      unchecked: "Ledare can\'t draw it: it draws every via array as a full rectangular grid (`primitives.cuts`, `cut_room`), at Vn.2b\'s 0.36 um once it is four by four or more (cut_room_test.py), so each 4-by-4 array that it draws has the complete core that the package\'s selector reads."
     }
   }
 }
@@ -3158,7 +3158,7 @@ rules {
     key: "24_MetalTop_61.csv:5:MT.2b"
     name: "oblique_or_compound_plate"
     whole {
-      unchecked: "The package checks notched and jogged wide plates; oblique plates are outside Ledare's rectangle drawing."
+      unchecked: "Ledare can\'t draw it: every shape that it draws is a rectangle (`Shape`, ic/ledare/layout/cell.py), so no plate of its is oblique; the package checks the notched and jogged wide plates that rectangles make."
     }
   }
 }
@@ -3179,7 +3179,7 @@ rules {
     key: "33_ANALOG_DEVICE1_80.csv:7:PRES.6"
     name: "compound_width_direction"
     whole {
-      unchecked: "A branched resistor has no single width direction in the manual; Ledare draws straight rectangular resistor strips."
+      unchecked: "Ledare can\'t draw it: it draws each resistor as straight rectangular strips (ic/ledare/layout/passives.py), never a branched body, to which the manual gives no single width direction; the package checks straight strips."
     }
   }
 }
@@ -3264,7 +3264,7 @@ rules {
     key: "33_ANALOG_DEVICE3_84.csv:10:HRES.9"
     name: "remaining_geometry"
     whole {
-      unchecked: "A branched resistor has no single width direction in the manual; Ledare draws straight rectangular resistor strips."
+      unchecked: "Ledare can\'t draw it: it draws each resistor as straight rectangular strips (ic/ledare/layout/passives.py), never a branched body, to which the manual gives no single width direction; the package checks straight strips."
     }
   }
 }
@@ -5488,7 +5488,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:4:DCF.1a"
     name: "unchecked_geometry"
     whole {
-      chip: "The chip\'s: All area between active polygons (COMP) (with spacing greater than equal to this rule) must be filled with “Dummy COMP” except area marked by NDMY, RES_MK, Pad and IND_MK, as well as the Region define by DCF.6a, 6b, 6c, 6d, 6e. Use rules DCF.1c to DCF.13 to drawn “Dummy COMP”"
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which fill the area between its COMP with dummy COMP, but the areas that NDMY, RES_MK, pads and IND_MK mark and DCF.6\'s regions, by DCF.1c to DCF.13; the area beyond the blocks is the chip\'s to fill."
     }
   }
 }
@@ -5554,7 +5554,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:11:DCF.4"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5565,7 +5565,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:12:DCF.5"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5576,7 +5576,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:13:DCF.6a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5587,7 +5587,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:14:DCF.6b"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5598,7 +5598,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:15:DCF.6c"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5609,7 +5609,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:16:DCF.6d"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5664,7 +5664,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:21:DCF.8a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5686,7 +5686,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:25:DCF.11a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take the exclusion, grown by this rule's space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors' bottom plates; a parent's merged area enters its blocks only within their fill's ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn't."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take the exclusion, grown by this rule\'s space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors\' bottom plates; a parent\'s merged area enters its blocks only within their fill\'s ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn\'t, and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the exclusion as `Layout.finish` draws a stated area, at the rule\'s own figure."
     }
   }
 }
@@ -5697,7 +5697,7 @@ rules {
     key: "51_Dummy_COMP_136.csv:27:DCF.12"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5741,7 +5741,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:8:DPF.4"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5752,7 +5752,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:9:DPF.5"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5763,7 +5763,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:10:DPF.6a"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5774,7 +5774,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:11:DPF.6b"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5785,7 +5785,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:12:DPF.6c"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5796,7 +5796,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:13:DPF.6d"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take a ring about this rule\'s layer\'s boundary, its space wide either side, out of the fill region, so that no dummy stands within the space of the boundary, inside the layer or out, and a mirrored fill blocks the rings that its images would hide (`FillLayer.boundaries`); the deck checks the separation from outside, not a dummy inside or across the boundary (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored where a well crosses the axis or the middle row without being its own image there, and a parent\'s, on fixtures of Ledare\'s own, at the rule\'s own figure."
     }
   }
 }
@@ -5818,7 +5818,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:15:DPF.8"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5849,7 +5849,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:18:DPF.11"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5860,7 +5860,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:19:DPF.12"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5871,7 +5871,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:20:DPF.13"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5882,7 +5882,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:21:DPF.14"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5893,7 +5893,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:22:DPF.15"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5904,7 +5904,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:23:DPF.16"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5915,7 +5915,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:24:DPF.17"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5926,7 +5926,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:25:DPF.18"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take the exclusion, grown by this rule's space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors' bottom plates; a parent's merged area enters its blocks only within their fill's ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn't."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take the exclusion, grown by this rule\'s space, out of the fill region, so that no dummy stands under the areas that the block states or its MIM capacitors\' bottom plates; a parent\'s merged area enters its blocks only within their fill\'s ring, which `Layout.finish` holds. The deck checks the separation, the containment it doesn\'t, and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the exclusion as `Layout.finish` draws a stated area, at the rule\'s own figure."
     }
   }
 }
@@ -5937,7 +5937,7 @@ rules {
     key: "52_Dummy_Poly2_141.csv:26:DPF.19"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5970,7 +5970,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:8:DM.3"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5981,7 +5981,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:9:DM.4"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -5992,7 +5992,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:10:DM.5"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6003,7 +6003,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:11:DM.6"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6014,7 +6014,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:12:DM.7"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -6025,7 +6025,7 @@ rules {
     key: "53_Dummy_Metal_145.csv:13:DM.8"
     name: "unchecked_geometry"
     whole {
-      unchecked: "Held by construction: a block's fill is the PDK's own fill scripts', which take this rule's layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn't (the DRC package's finding), and no check of Ledare's adds it."
+      unchecked: "Held by construction: a block\'s fill is the PDK\'s own fill scripts\', which take this rule\'s layer, grown by its space, out of the fill region, so that no dummy stands within the space or inside the layer; the deck checks the separation, the containment it doesn\'t (the DRC package\'s finding), and ic/ledare/layout/fill_pattern_test.py holds both of the scripts\' fill as Ledare\'s driver runs them, a block\'s alone, mirrored and a parent\'s, on fixtures of Ledare\'s own that draw the layer, at the rule\'s own figure."
     }
   }
 }
@@ -10691,7 +10691,7 @@ rules {
     key: "drm_04_1.rst:18:prose"
     name: "unchecked_geometry"
     whole {
-      chip: "Poly2 density-triggered generation and circuit/dummy purpose separation are not enforced; density.rb is disabled."
+      unchecked: "Held by construction: a block draws its circuit metal in the descriptor\'s drawing datatypes, and its own fill, the PDK\'s scripts\', puts its dummy metal in Metal1_Dummy\'s and Metal2_Dummy\'s, so the two stay apart, and its dummy poly2 wherever the scripts find room, whatever the density; the die\'s poly2 density, which decides the die\'s generation, is the chip\'s, which `decks=all,-density` leaves out."
     }
   }
 }
@@ -10772,7 +10772,7 @@ rules {
     key: "drm_05_2.rst:4:prose"
     name: "other_bus_geometries"
     whole {
-      unchecked: "The manual compares pictured square and mitered bus turns; it gives no criterion for branched or oblique routes. Mixed-handed lines do not turn together as the pictured bus. Ledare draws rectangles alone, so it cannot draw the preferred miter."
+      unchecked: "Doesn\'t make sense for what Ledare draws: the manual prefers a mitered turn to a square one, and Ledare draws rectangles alone (`Shape`, ic/ledare/layout/cell.py), so every turn of its is square and a finding on a form that the manual doesn\'t picture would have no remedy; it draws no oblique route, and the package reports the pictured turns."
     }
   }
 }
@@ -10837,7 +10837,7 @@ rules {
     key: "drm_05_2.rst:81:prose"
     name: "other_gate_topologies"
     whole {
-      unchecked: "The manual compares only two active widths and gives no W1/W2 pairing for branched gates or multiple width steps. It gives no absolute spacing figure."
+      unchecked: "Held by construction: Ledare draws no branched gate, each gate a straight rectangle across its row\'s diffusion, and its rows draw every step of a run of several widths with the wider gate further from it, Ledare\'s figure, the low end of 5.3 item 2\'s range (`Tech.relaxed_step_end`; rows/building_test.py), so each pair of widths along the run stands as layout c; `Layout.finish` holds each step at the PDK\'s least (`techniques.unmarked_sharing`)."
     }
   }
 }
@@ -10904,7 +10904,7 @@ rules {
     key: "drm_05_3.rst:22:prose"
     name: "unchecked_geometry"
     whole {
-      chip: "No check implements this DFM preference or workflow. The global density deck is disabled."
+      unchecked: "Held by construction: every block carries its own dummy fill, COMP, poly2 and metal, the PDK\'s scripts\', over its area but the areas that it states (`Layout.exclude_fill`), so the designer\'s fill that the item recommends is in each block\'s layout; the densities that the runsets check are the chip\'s, which `decks=all,-density` leaves out."
     }
   }
 }
@@ -12165,7 +12165,7 @@ rules {
     key: "drm_13_3.rst:4:prose"
     name: "unchecked_geometry"
     whole {
-      chip: "The chip\'s: For good metal etch process margin, a minimum metal density is recommended for Metaln and MetalTop. Device (circuit) layouts that does not meet minimum pattern density rule (stated in the metal design rules) shall be added in the dummy metal patterns. Dummy metals are added to improve the overall metal density so as to reduce the potential dishing issue due to CMP also."
+      unchecked: "Held by construction: every block carries the PDK\'s dummy metal, its own fill\'s, wherever the scripts find room, so a block\'s layout has the dummy metal patterns that the item asks of a layout below the density; the metal density itself, a die\'s, is the chip\'s, which `decks=all,-density` leaves out."
     }
   }
 }
@@ -12239,7 +12239,7 @@ rules {
     key: "drm_05_1.rst:55:prose"
     name: "remaining_geometry"
     whole {
-      unchecked: "No Ledare check closes this package case: The SH.8 figure shows only an orthogonal contact appendix; it gives no boundary for diagonal spurs."
+      unchecked: "Ledare can\'t draw it: every shape that it draws is a rectangle (`Shape`, ic/ledare/layout/cell.py), so no contact stands on a diagonal spur; the package checks the orthogonal appendices that rectangles make."
     }
   }
 }
@@ -12276,9 +12276,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:11:prose"
     name: "remaining_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: The GDS does not identify lettering, the full class of arc shapes, or whether a minimum metal dimension could be relaxed in this design."
-    }
+    has_check: "drc"
   }
 }
 rules {
@@ -12303,7 +12301,7 @@ rules {
     key: "drm_05_2.rst:39:prose"
     name: "other_terminal_forms"
     whole {
-      unchecked: "No Ledare check closes this package case: The DMF.5 figure shows a straight end landing; it gives no boundary for branched or oblique terminals."
+      unchecked: "Doesn\'t apply to what Ledare draws: it draws no oblique line, every shape a rectangle (`Shape`, ic/ledare/layout/cell.py), and a cut where its lines branch stands in a line\'s run, not at a line\'s end, where the figure puts its pad; the package checks straight end landings."
     }
   }
 }
@@ -12312,9 +12310,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:8:prose"
     name: "remaining_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: The GDS does not identify lettering, the full class of arc shapes, or whether a minimum metal dimension could be relaxed in this design."
-    }
+    has_check: "drc"
   }
 }
 rules {
@@ -13657,8 +13653,17 @@ rules {
   id: "drm_05_2.rst:46:prose"
   source: "drm_05_2.rst:46:prose"
   words: "**DMF.6**: In the following transistor layouts, Layout-b (Y2 >Y1) is better than that of layout-a."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: G13 lengthens a gate\'s end cap past its diffusion from PL.4\'s least, 0.22 µm, to 0.245 µm where room allows, by default: mirrored groups all or none, a matched group\'s fingers all or none, other nets\' poly, cuts and pins, PL.5a\'s space from COMP and the other implant\'s space from a gate\'s poly kept. `least_end_caps` states a scoped reason"
+    }
+    check {
+      answer: "Has: G13\'s check of the finished cell finds each end cap left at the least with room for Ledare\'s figure, the low end of 5.3 item 2\'s 10 % to 20 %, rounded up to the grid: Not OK with the outcome that the pass recorded, or a `least_end_caps` statement\'s reason; one that nothing covers or explains fails the block"
+    }
+    outcome {
+      answer: "No: lithography, the line end\'s shortening, as the legend\'s"
+    }
   }
   source_quote: "**DMF.6**: In the following transistor layouts, Layout-b (Y2 >Y1) is better than that of layout-a."
   purposes {
@@ -13671,8 +13676,15 @@ rules {
   id: "drm_05_2.rst:53:prose"
   source: "drm_05_2.rst:53:prose"
   words: "**DFM.7**: Two transistors with common poly gate: Avoid “x” as minimum DR, better to keep it slightly bigger than minimum design rule:"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: the rows draw the poly that joins gates at their heads 10 % further from COMP than the least, PL.5a\'s 0.1 um to 0.11 um (`Tech.relaxed_space` of poly and diffusion), by default; a block states `least_spaces(layers=\"poly\")` with a reason, before its rows, to keep the least, which the sign-off\'s \"Relaxed poly-to-diffusion space\" rates Not OK with its reason"
+    }
+    check {
+      answer: "Has in part: the rows\' tests hold their heads and field poly at the relaxed figure, and DRC the least. A finished cell\'s poly to COMP: No, by decision: the rows draw it by `Tech.drawn_space` alone, which a check of the cell would only read again"
+    }
+    outcome { answer: "No: yield" }
   }
   source_quote: "**DFM.7**: Two transistors with common poly gate: Avoid “x” as minimum DR, better to keep it slightly bigger than minimum design rule:"
   purposes {
@@ -13685,8 +13697,15 @@ rules {
   id: "drm_05_2.rst:60:prose"
   source: "drm_05_2.rst:60:prose"
   words: "**DFM.8**: Avoid poly on filed at minimum distance (x) when there is active contact nearby:"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: the rows draw field poly 10 % further from COMP and taps than the least, 0.1 um to 0.11 um (`Tech.relaxed_space` of poly and diffusion), by default; a block states `least_spaces(layers=\"poly\")` with a reason, before its rows, to keep the least, which the sign-off\'s \"Relaxed poly-to-diffusion space\" rates Not OK with its reason"
+    }
+    check {
+      answer: "Has in part: the rows\' tests hold their heads and field poly at the relaxed figure, and DRC the least. A finished cell\'s poly to COMP: No, by decision: the rows draw it by `Tech.drawn_space` alone, which a check of the cell would only read again"
+    }
+    outcome { answer: "No: yield" }
   }
   source_quote: "**DFM.8**: Avoid poly on filed at minimum distance (x) when there is active contact nearby:"
   purposes {
@@ -13775,8 +13794,15 @@ rules {
   id: "drm_05_3.rst:6:prose"
   source: "drm_05_3.rst:6:prose"
   words: "(1) Relaxed design rules with dimensions increased from baseline ground-rule minimums will generally improve process and reliability yields. Minimum design dimensions should only be used to decrease chip size or improve device performance."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: G13 widens minimum-width metal lines, relaxes the metal\'s enclosure of cuts and lengthens gates\' end caps where room allows, and the layout draws two nets\' metal, and the rows\' poly to COMP and steps, beyond the least by default (`Tech.drawn_space`); a block\'s statements keep the least, each with its reason"
+    }
+    check {
+      answer: "Has: G13\'s check of the finished cell finds metal widths, cut enclosures and gate end caps with room left at the least, and two nets\' metal nearer than the relaxed space; one that nothing explains fails the block"
+    }
+    outcome { answer: "No: yield" }
   }
   source_quote: "(1) Relaxed design rules with dimensions increased from baseline ground-rule minimums will generally improve process and reliability yields. Minimum design dimensions should only be used to decrease chip size or improve device performance."
   purposes {
@@ -13816,8 +13842,18 @@ rules {
   id: "drm_05_3.rst:10:prose"
   source: "drm_05_3.rst:10:prose"
   words: "(3) The minimum Metal overlap-of-contact and via rules are given to increase interconnect density. Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20% as applicable during design layout. This will improve both manufacturing margins and reliability."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent {
+      answer: "All. Matched cuts: groups and resistance-critical nets\' devices"
+    }
+    technique {
+      answer: "Has: matched devices\' contacts and first via1s, and those of resistance-critical nets\' devices, at 0.12 µm. Elsewhere: G13 grows a cut\'s metal past its least enclosure by 10 %, rounded up to the grid, where room allows, by default, not over a pin of its net, where a parent lands: mirrored groups all or none, a matched group\'s alike. `least_enclosures` states a scoped reason"
+    }
+    check {
+      answer: "Has: `matched_cuts`, those devices\' cuts at CO.6iii\'s 0.12 µm. Elsewhere: G13\'s check of the finished cell finds each cut whose metal stays short of Ledare\'s figure, the low end of 5.3 item 3\'s 10 % to 20 %, rounded up to the grid, with room for it: Not OK with the outcome that the pass recorded, or a `least_enclosures` statement\'s reason; one that nothing covers or explains fails the block"
+      refs { check: "matched_cuts" }
+    }
+    outcome { answer: "No: as CO.6iii" }
   }
   source_quote: "(3) The minimum Metal overlap-of-contact and via rules are given to increase interconnect density. Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20% as applicable during design layout. This will improve both manufacturing margins and reliability."
   purposes {
@@ -13974,7 +14010,7 @@ rules {
   source: "drm_05_3.rst:22:prose"
   words: "(9) Implementing poly2 and metal dummy pattern fill by designer is highly recommended when GDS densities are below the minimum rules specified. Control of dummy fill and minimized impact to critical path circuitry are then assured in layout. Our DRC runsets implement GDS pattern density checks."
   whole {
-    chip: "The chip\'s: No check implements this DFM preference or workflow. The global density deck is disabled."
+    unchecked: "Held by construction: every block carries its own dummy fill, COMP, poly2 and metal, the PDK\'s scripts\', over its area but the areas that it states (`Layout.exclude_fill`), so the designer\'s fill that the item recommends is in each block\'s layout; the densities that the runsets check are the chip\'s, which `decks=all,-density` leaves out."
   }
   source_quote: "(9) Implementing poly2 and metal dummy pattern fill by designer is highly recommended when GDS densities are below the minimum rules specified. Control of dummy fill and minimized impact to critical path circuitry are then assured in layout. Our DRC runsets implement GDS pattern density checks."
   purposes {
@@ -14813,7 +14849,7 @@ rules {
   source: "drm_13_3.rst:4:prose"
   words: "For good metal etch process margin, a minimum metal density is recommended for Metaln and MetalTop. Device (circuit) layouts that does not meet minimum pattern density rule (stated in the metal design rules) shall be added in the dummy metal patterns. Dummy metals are added to improve the overall metal density so as to reduce the potential dishing issue due to CMP also."
   whole {
-    chip: "The chip\'s: Density is disabled; the package neither generates dummy metal nor checks whether the complete die meets its density-triggered fill requirement."
+    unchecked: "Held by construction: every block carries the PDK\'s dummy metal, its own fill\'s, wherever the scripts find room, so a block\'s layout has the dummy metal patterns that the item asks of a layout below the density; the metal density itself, a die\'s, is the chip\'s, which `decks=all,-density` leaves out."
   }
   source_quote: "For good metal etch process margin, a minimum metal density is recommended for Metaln and MetalTop. Device (circuit) layouts that does not meet minimum pattern density rule (stated in the metal design rules) shall be added in the dummy metal patterns. Dummy metals are added to improve the overall metal density so as to reduce the potential dishing issue due to CMP also."
   purposes {

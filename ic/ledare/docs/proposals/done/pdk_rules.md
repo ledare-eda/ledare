@@ -1,23 +1,36 @@
 # Proposal: an index of the PDKs' rules, each answered
 
-Status: step 1, the index and Ledare coverage test, is built and merged in
-the !369 to !374 integration chain. The DRC package owns manual-ID
-completeness. Step 2, the gaps in the index, is open. The counts below are
-of this revision's `*_rules.txtpb` files: each `rules` entry with
-`later_steps`, `not_yet`, or an answer containing "Not yet". One ID can
-have several cases or be both guidance and a case; a row can name several
-steps, and the total counts it once. A part answered "Has in part" names
-where its rest goes, a step in its `later_steps`, which these counts
-include, the ledger's cases, the chip's or "No" with why, and the test
-fails on one that names none. Sorting the unchecked rows raised them from
-26 and 119 ([below](#the-rows-answered-unchecked-sorted)).
+Status: done. Step 1 built the index, `<pdk>_rules.txtpb`, and its test
+(!369 to !374): every rule that the PDKs' sources say isn't checked, and
+every guideline, recommendation and criterion that they give, answered by
+its ID in the user's four parts where it applies to a block, or with why
+it is the chip's or doesn't apply. The later steps that the inventory
+showed are built, G30 the last (!461), and so are checks for the last
+answers that lacked one: SH.6's shallow U's, 14.3.4 items 3 and 4,
+SKY130's poly.4 at a gate's end cap and GF180MCU's NDMY notches (!462,
+!463). The completion criterion below is met: every hard rule and
+recommendation is encoded, except where it can't be or doesn't make sense,
+and each such answer says why. Of the 105 rows answered in four parts, 48
+parts are "not possible", each with why: 45 outcomes, 2 techniques and 1
+check, of which 2 are by decision, rcx.rst's outcome and hvnwell's note's
+technique. 92 entries are answered unchecked, 6 of sky130A's and 86 of
+gf180mcuD's. 19 of them say why no check holds them: an unpublished
+source, the processed wafer, a procedure of the foundry's or the
+designer's, a shape that Ledare can't draw, nothing asked of a block's
+layout, or, for 5.3 item 6's run length, a decision. The other 73 say what
+holds them: 69 the PDK's fill scripts, which draw each block's own fill,
+62 of them on the fill's pattern, its spaces from what a block draws and
+the areas that it states, which fill_pattern_test holds on fixtures of
+Ledare's own. No step and no entry waits: every step of rules_steps.txtpb
+is built, and neither index has an entry with `later_steps`, `not_yet` or
+an answer containing "Not yet".
 
-| PDK | Waiting entries here | Named steps: entries |
+| PDK | Waiting entries | Named steps: entries |
 |---|---:|---|
 | sky130A | 0 | none |
 | gf180mcuD | 0 | none |
 
-[Later steps](#later-steps) names the work; decisions/ records each
+[Later steps](#later-steps) lists the steps; decisions/ records each
 decision with its MR.
 
 The user's completion criterion (2026-11-04) is:
@@ -50,7 +63,7 @@ PDKs' rules rather than by Ledare's hazards, and the user asked for it.
 
 ## Summary
 
-[signoff.md](done/signoff.md) and [estimates.md](done/estimates.md) each
+[signoff.md](signoff.md) and [estimates.md](estimates.md) each
 start from what Ledare knows to check, a catalogue of hazards and the gaps
 in the PDKs' answers to it, and so neither can show a rule of a PDK that
 no hazard took. This proposal starts from the other end: **an index of
@@ -183,12 +196,12 @@ What it proposes, which the user decided by taking each recommendation
   the index's author typed.
 - **Step 1 builds the index and its test alone**, every row as this
   proposal answers it, and changes no check, no drawing and no figure.
-- **Later steps are the gaps**, listed with the rows that each would
-  answer, for the user to choose among.
+- **Later steps were the gaps**, listed with the rows that each answers;
+  the user chose them, and each is built.
 - **Decisions revisited, as calls, each with its cost unmeasured, and
   each decided as recommended:** signoff.md's decision 15 holds
   CO.6iii, Vn.3iii and Vn.4iii on matched devices alone, where a block
-  could ask for the same figure on other nets, which G9 takes up as one
+  could ask for the same figure on other nets, which G9 took up as one
   later step, decision 15 kept until then ([Decisions](#decisions), 4);
   estimates.md counts gf180mcuD's contact coverage no gap, which G20
   fills (7), leaves hot carriers unchecked, which G21 checks against
@@ -324,9 +337,9 @@ Each part of a row that applies to a block does one of three things:
   [Later steps](#later-steps), or a step or a proposal of its own that
   another proposal decided (estimates.md's, say).
 
-A part can be split where it differs by what it holds: MP.6's check is
-"Has" for the members' wiring and transistor groups' drops and "not
-yet" for resistor and capacitor groups' drops and coupling.
+A part can be split where it differs by what it holds: 5.3 item 6's
+check is "Has" for the coupling that the rule is for, which a block's
+`Spec.coupling` limits hold, and "No", by decision, for a run's length.
 
 An outcome is a simulation, or, where no simulation measures what the
 rule buys, an analytical estimate of it from the quantity that the row's
@@ -349,8 +362,9 @@ states anything. A rule that holds what only the block knows needs the
 block's statement, which is "Has" where one exists: MP.10's "precision
 matching components", the schematic's matched groups at their presets
 (intents.md), and 14.1.4.1 c's "speed-critical circuits", G12's nets;
-DE.1's "only if necessary" and DFM.9's ring, which later steps would
-give one. All is tallied apart from Has, as no statement stands behind it.
+DE.1's "only if necessary" and DFM.9's ring, which later steps gave one
+(G16, G6). All is tallied apart from Has, as no statement stands behind
+it.
 
 The four parts are concepts.md's four things that a technique needs
 before a search can choose it: "A way to state the choice", "A library
@@ -839,20 +853,19 @@ section 5 gap shows.
   last sentence, "Ledare never presents a figure that it chose as the
   PDK's"** (estimates.md): Ledare chooses a figure where the PDK gives
   none, and says that it is Ledare's. A guideline without a figure is
-  answered by the figure of Ledare's that a later step would give,
-  never "not possible" for want of one, and a part that holds a figure
-  says whose it is
-  ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)).
+  answered by a figure of Ledare's, which a step gives, never "not
+  possible" for want of one, and a part that holds a figure says whose it
+  is ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)).
 - **estimates.md's "Every gap with any basis gets an estimate, rough
   ones named so"**, with the coordinator's call, decided with it, that
   a check's figure is admitted on any basis: the rows' "not yet" by a
   figure of Ledare's follow from it, and what it leaves out for want of
   any basis stays "not possible".
 - **estimates.md's decision 10**: a reader that Ledare lacks is a
-  proposal of its own. The index answers the outcomes that wait for one
-  so, and builds none here; nrs and nrd by the contacts' span, each
+  proposal of its own. The index answered the outcomes that waited for
+  one so, and built none here; nrs and nrd by the contacts' span, each
   finger's SA and SB, and gf180mcuD's stress by Ledare's estimate, which
-  reads them, came so ([diffusion_stress.md](done/diffusion_stress.md)).
+  reads them, came so ([diffusion_stress.md](diffusion_stress.md)).
   The extracted cuts' and wires'
   variation has no local figure to read, as that decision says of wire
   mismatch, and its outcomes are "No".
@@ -1062,7 +1075,7 @@ their fingers and of resistors and capacitors by their strips and plates
 measured by the same rules, ..."), and names a group of instances "not
 checked". Each row answers transistors first, then resistors and
 capacitors; what holds each for transistors, gf180mcuD's sign-off file's
-comment above `left_out` lists too until step 1 makes it a pointer here
+comment above `left_out` listed too until step 1 made it a pointer here
 ([above](#beside-the-catalogue-the-estimates-and-layout_coveragemd)).
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
@@ -1098,7 +1111,7 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | 14.1.2 | "Power supply voltage must satisfy both the hot carrier constraints on the drain voltage as well as the gate-oxide integrity constraints on the gate voltage", within 10 % over nominal (Vddmax), 3.3 V for LV and 5 V or 6 V for HV devices; "Similarly high voltage case drain and gate voltages shall not exceed more that 10%" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, the use's highest supply against each class | Has: the DC states and activities that `voltages` reads |
 | 14.1.4.1, opening | "Power supply voltage must be controlled to within 10% over Vdd (Vddmax)", and "In case of multiple power supplies on same chip, special attention must be paid to FETs connected to higher power supply so that voltage across them does not exceed Vddmax for any significant amount of time" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, every time point of the activities against each class's DC maximum (decision 7), the strictest reading of "any significant amount of time", or, where a block gives its own figure for a class's transients, a peak and a time past the maximum in a period that the check measures, with its reason | Has: the DC states and activities that `voltages` reads |
 | 14.1.4.1 a | "Use minimum-channel FETs only when necessary" | All; a block declines or overrides Ledare's estimates, with why, where the least length is necessary | Has: L is a parameter | Has: `hot_carriers`, a device at its class's least length that the DC states or the activities give a current through its channel, 100 nA a square or more, at a \|V_DS\| above half of its class's most, each Ledare's rough estimate (G21; [Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on | No: aging, as the legend's |
-| 14.1.4.1 b | Longer than minimum channel FETs "For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage" | Has: `AgingCritical`, the block's statement ([intents.md](../intents.md#aging-critical-devices); G21) | Has: as a | Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../decisions/verification.md#the-hot-carrier-check)) | No: as a |
+| 14.1.4.1 b | Longer than minimum channel FETs "For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage" | Has: `AgingCritical`, the block's statement ([intents.md](../../intents.md#aging-critical-devices); G21) | Has: as a | Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../../decisions/verification.md#the-hot-carrier-check)) | No: as a |
 | 14.1.4.1 c | Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles "for voltages over Vddmax"; "In the event of high fanout (>10), speed-critical circuits should preferably be partitioned" | Has: `SpeedCritical`, the block's statement of its speed-critical nets, the guideline's own condition (intents.md, "Speed-critical nets"; G12) | Has: sizes and topology | Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block's own figure for a class's transients, with its reason. Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c's 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks' through their ports (G12) | No: as a |
 | 14.1.4.1 d | "Minimize switching time and current in the circuits" | Has: the spec's power limits | Has: sizes | Has: the spec's power limit, which every block's spec states (decisions.md, "What a use requires of a block is data, ..."); its energy, where the spec states a limit | Has: the spec's energy and power measurements |
 | 14.1.4.1 e | "Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode" | All: every NMOS in bi-directional mode, which the DC states' and the activities' currents show | Has: as a | Has: `hot_carriers`, an NMOS at its class's least length that conducts each way, from its drain to its source and back, at a \|V_DS\| above half of its class's most, Ledare's rough estimates (G21), so that a node kicked past a rail, which reverses a current at a few tens of mV, doesn't make it bidirectional | No: as a |
@@ -1313,7 +1326,7 @@ Of the 105 rows answered in four parts, by part, each ID counted as
 above (the tables' 102 rows, of which DMF.3a and DMF.3b, DCF.8b and
 DCF.11b, and POLYRCD and POLYRSPC each name two, as the index's groups
 expand them), a part that is "Has" for some of what the rule holds and
-"G*n*", "No" or "Not yet" for the rest, as MP.10's check and MP.6's
+"G*n*", "No" or "Not yet" for the rest, as 5.3 item 6's check and MP.6's
 outcome, counted as Has:
 
 | Part | All | Has | Not possible | Not yet |
@@ -1327,25 +1340,24 @@ Of the intents, 65 are All: no block states anything, and 40 rest on a
 block's statement, matched groups' above all.
 
 The outcome's 45 "not possible" say that no simulation of Ledare's
-measures what following the rule buys: 44 for want of a model and of
-any basis for one, mostly the legend's latch-up, yield, lithography,
-plasma damage and aging, the local variation of five rules' cuts, and
-three rules whose sources state no cause; and rcx.rst's by decision,
-though a basis exists. They don't say that Ledare can't follow the
-rule, as DMF.6's technique and check are Has.
-Every one of them but one has a check, today or by a later step, which
+measures what following the rule buys: 44 for want of a model and of any
+basis for one, mostly the legend's latch-up, yield, lithography, plasma
+damage and aging, the local variation of five rules' cuts, and three rules
+whose sources state no cause; and rcx.rst's by decision, though a basis
+exists. They don't say that Ledare can't follow the rule, as DMF.6's
+technique and check are Has. Every one of them but one has a check, which
 holds what simulation can't show: the duty cycle of a gate's excursions,
 held at the DC maximum, the strictest reading, which a search can't
-exploit. DMF.1's 45° corners have a check, the package guideline deck's
-of a bus's square turns, and lack the technique, as Ledare draws
-rectangles alone. hvnwell's note lacks it by decision, as no block uses
-a 5 V device, and its check fails any well above 1.8 V. 14.1.4.1 a, b
-and e, longer channels than the least where hot carriers would age a
-device, were the rows that a search could exploit with nothing in Ledare
-to catch it, by taking the least channel wherever it buys speed or area;
-G21 gives them rough figures of Ledare's ([Decisions](#decisions), 8),
-and holds them to those figures (`hot_carriers`), b of the devices that
-a block states aging-critical.
+exploit. DMF.1's 45° corners have a check, the package guideline deck's of
+a bus's square turns, and lack the technique, as Ledare draws rectangles
+alone. hvnwell's note lacks it by decision, as no block uses a 5 V device,
+and its check fails any well above 1.8 V. 14.1.4.1 a, b and e, longer
+channels than the least where hot carriers would age a device, were the
+rows that a search could exploit with nothing in Ledare to catch it, by
+taking the least channel wherever it buys speed or area; G21 gives them
+rough figures of Ledare's ([Decisions](#decisions), 8), and holds them to
+those figures (`hot_carriers`), b of the devices that a block states
+aging-critical.
 
 The 45 understate what no simulation measures: 20 outcomes counted as
 Has, MP.4's, MP.5's and DE.1's among them, are "No" for part of what
@@ -1357,7 +1369,7 @@ extraction and its specs. MP.4's and MP.5's stress on gf180mcuD,
 which its models leave out, is Ledare's rough estimate, SKY130's
 coefficients on each finger's SA and SB after layout, a proposal of its
 own as estimates.md's decision 10 decides of a reader that Ledare lacks
-([diffusion_stress.md](done/diffusion_stress.md)). It built each
+([diffusion_stress.md](diffusion_stress.md)). It built each
 finger's SA and SB in the netlists after layout, which sky130A's own
 models read, and nrs and nrd that count how much of a source's or a
 drain's width its contacts span, which answered DMF.4, DFM.10's rest and
@@ -1365,11 +1377,11 @@ licon.12.
 
 ## Later steps
 
-The gaps that the inventory shows, each a candidate step for the user to
-choose, with the rows that it would answer. None is measured; a step
-that moves a drawing measures its cost first, as !317 did. A step that
-brings a figure of Ledare's names its basis, or measures one first, and
-its report and sign-off line call the figure Ledare's
+The gaps that the inventory showed, each a step that the user chose,
+with the rows that it answers; each is built. A step that moved a
+drawing measured its cost first, as !317 did. A step that brought a
+figure of Ledare's names its basis, and its report and sign-off line
+call the figure Ledare's
 ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)).
 
 | Step | What it builds | Kind | Rows it answers |
@@ -1394,7 +1406,7 @@ its report and sign-off line call the figure Ledare's
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS: built (!413), on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it; the package's own deck checks that each top plate has a whole edge on the marker, and a test that the PDK's KLayout LVS deck extracts the MIM as drawn with it and none without it (decisions/layout_library.md, "A MIM capacitor's top plate carries the PDK's length marker, ...") | Technique built | MIMTM.12; 4.4's truth table, the MIM's row |
 | G19 | As [Decisions](#decisions), 8 decided of hot carriers: a check of a block's MOSFETs wired as capacitors, each with its drain and source on one net and its gate on another, their gate area together, the block's and its placed blocks', against Ledare's rough estimate on both PDKs, 10000 µm², from a gate oxide's defect density of 0.1 a cm² (Bearda's thesis, 2001) at a yield loss of 1e-5, Ledare's (`mos_capacitor_area`). The total, as devices in parallel cost the same yield; neither PDK bounds it: GF180MCU's MOS capacitors have a least size alone, DF.1c's 1 µm, its maximum COMP width (DF.2b) exempts capacitors that MOS_CAP_MK marks, which Ledare doesn't draw, and bounds a width alone, MIMTM.8b's single MIM and the MOSFETs' model bins (G27) bound one device, the antenna rules bound ratios that a larger gate eases, and 14.1.4.2 names TDDB lifetime without data that would scale it with area | Check built | 5.3 item 5 |
 | G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7). Built at 0.305 µm, what a centred column at CO.2a's space leaves past its end, CO.4's 0.07 µm and half of CO.1's and CO.2a's 0.47 µm: every source and drain of the 29 gf180mcuD layouts within 0.29 µm. DFM.10 in part: comparing where matched devices' contacts stand is G9's, built | Check built | DMF.4; DFM.10 |
-| G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e). a and e built (!419) as a check of their own, `hot_carriers`, a guideline on both PDKs, reading the pool's DC states and, over the activities, each channel's static drain current from a pool of its own, at Ledare's rough estimates: a current through the channel of 100 nA a square or more, the constant-current threshold's (Ortiz-Conde et al., 2002), at a \|V_DS\| above half of the class's most, a rule of thumb, e's each way, as a node kicked past a rail reverses a current at 0.03 of the most or less; sky130A has no row, as SkyWater states no such guideline, and holds GF180MCU's by Ledare's estimates (decisions/verification.md, "A MOSFET at its class's least channel length that ..."). b built (!429) as `AgingCritical(device)`, the block's statement, which the same check holds as a ([schematics.md](../decisions/schematics.md#intents)) | Intent, check built | 14.1.4.1 a, b and e |
+| G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e). a and e built (!419) as a check of their own, `hot_carriers`, a guideline on both PDKs, reading the pool's DC states and, over the activities, each channel's static drain current from a pool of its own, at Ledare's rough estimates: a current through the channel of 100 nA a square or more, the constant-current threshold's (Ortiz-Conde et al., 2002), at a \|V_DS\| above half of the class's most, a rule of thumb, e's each way, as a node kicked past a rail reverses a current at 0.03 of the most or less; sky130A has no row, as SkyWater states no such guideline, and holds GF180MCU's by Ledare's estimates (decisions/verification.md, "A MOSFET at its class's least channel length that ..."). b built (!429) as `AgingCritical(device)`, the block's statement, which the same check holds as a ([schematics.md](../../decisions/schematics.md#intents)) | Intent, check built | 14.1.4.1 a, b and e |
 | G22 | sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was. Built (!432): sky130A answers `matched_cuts` by TCONOVLP's figure, li over an mcon by 0.12 µm on every side, a guideline, as the user decided on 2026-11-06, though the DRC package's ledger reads its kind as a rule's; the rows and the resistors draw a matched device's li by it, a matched region between gates as long as its 0.41 µm strap and li's space need, an end region's contact as far from its gate, and an unmatched group's regions as before, the strap reaching over the edges of gates longer than 0.17 µm, its own net; the sign-off file names no deck's guideline for it, as none codes it; and a block declines it with a statement and its reason, `no_matched_enclosures`, which its parameters give for a variant on a PDK, its matched devices' cuts then drawn at li's own enclosure and the check's line Not OK, accepting them (decisions/verification.md, rows.md, pdks_and_tools.md). Measured first: all 7,891 matched mcons of 22 sky130A layouts stood flush with their li on a side, ct.4's 0, the voltage divider's 10 nm inside. Held so, none falls short; the resistor preamplifier 13.1 % larger, its quad's least-length regions, after a picture edit that lets the replica row widen between its tail columns, every other layout that draws it within +2.6 %, some smaller. The double tail and its authored construction decline it, as with it their decisions took 521 and 522 ps against 500 ps and 1.366 and 1.372 pJ against 1.33 pJ after layout, and the StrongARM's four tracks, whose threshold scan then found no threshold; their geometry is main's. Keeping the li off the gates measured up to 18.0 %, the StrongARM's, over its ceiling | Technique, check built | TCONOVLP |
 | G23 | res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it | Technique, check built | POLYRCD, POLYRSPC |
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check built | m2.3c |
@@ -1418,45 +1430,44 @@ Ledare's, said to be Ledare's
 the readers that Ledare lacks, which are proposals of their own
 (estimates.md, decision 10).
 
-Order the remaining work by what it closes: D9, D10 and D11's ledger data
-and index exceptions are built; G13, with default relaxed rules and end
-pads, remains; G30, each block's own fill in its extraction and its specs,
-is built. D3 and D4's formerly `not_yet` cases are answered; their partial
-remainders have named owners. Outcomes that needed models of their own
-followed: SA and SB, and nrs and nrd by the contacts' span, built by
-diffusion_stress.md, and gf180mcuD's stress, which waits for its estimate.
-G27's extraction follow-up (its row above), the parasitic extraction's
-patched copies of the tech files and the patches to Magic's source, is
-built, and its fixtures hold every rcx row that applies. D8's upstream bug
-reports are deferred, by the user's decision of 2026-11-04. These outcomes
-have homes in the index, and the models' in estimates.md too; no new step
-ID is needed for them. The cuts' and wires' variation is "No", as no
-source gives a local figure (estimates.md, decision 10), and the coupling
-beside a resistor's body is left out by decision, to be reconsidered only
-if a block shows a need.
+The last of the work closed with D9, D10 and D11's ledger data and index
+exceptions; D3 and D4's formerly `not_yet` cases, their partial remainders
+given to named owners; G13, with default relaxed rules and end pads; G27's
+extraction follow-up (its row above), the parasitic extraction's patched
+copies of the tech files and the patches to Magic's source, whose fixtures
+hold every rcx row that applies; and G30, each block's own fill in its
+extraction and its specs. Outcomes that needed models of their own came
+with their own proposals: SA and SB, nrs and nrd by the contacts' span,
+and gf180mcuD's stress by Ledare's estimate (diffusion_stress.md). D8's
+upstream bug reports were deferred by the user's decision of 2026-11-04.
+These outcomes have homes in the index, and the models' in estimates.md
+too. The cuts' and wires' variation is "No", as no source gives a local
+figure (estimates.md, decision 10), and the coupling beside a resistor's
+body is left out by decision.
 
 ### The rows answered unchecked, sorted
 
 drc_package.md's [The rows answered
-unchecked](drc_package.md#the-rows-answered-unchecked) sorts the 149
+unchecked](../drc_package.md#the-rows-answered-unchecked) sorts the 149
 sky130A and 189 gf180mcuD rows that the index answered unchecked on main
 481b901e, and gives the geometric ones, the chip's, the exceptions and
 what can't be checked. The rest are this proposal's: those that need what
 a GDS doesn't carry, which now name a step here, and those that a check of
 Ledare's holds already, which now name it.
 
-Of the index's rows answered `unchecked`, six sky130A rows and 22
+Of the index's rows answered `unchecked`, six sky130A rows and 13
 gf180mcuD rows give the reason why no check holds them, gf180mcuD's 5.3
-item 6 among them, by decision. gf180mcuD's other 65 say what holds them
-instead: 63 the PDK's fill scripts, which draw a block's fill ("Held by
-construction"), 31 of them the fill's pattern, which fill_pattern_test
-holds on fixtures of Ledare's own, and two a block's statement or
-Ledare's drawing ("Held:"). Neither index has a `not_yet` answer left:
+item 6 among them, by decision. gf180mcuD's other 73 say what holds them
+instead: 69 the PDK's fill scripts, which draw a block's fill ("Held by
+construction"), 62 of them the fill's pattern, its spaces from what a
+block draws and its exclusions, which fill_pattern_test holds on fixtures
+of Ledare's own; two a block's statement or Ledare's drawing ("Held:");
+one the resistors' own rules, which the deck checks; and one the rows'
+drawing of a run's steps. Neither index has a `not_yet` answer left:
 sky130A's went as G27's extraction follow-up was built, and gf180mcuD's
 four as G13 was. Two of the rows below, DMF.4's and DFM.10's under the
-ledger's prose keys, answered "Not yet" without a step as the
-inventory's rows of the same rules did, until diffusion_stress.md built
-their reader.
+ledger's prose keys, answered "Not yet" without a step as the inventory's
+rows of the same rules did, until diffusion_stress.md built their reader.
 
 **A step here**, 28 sky130A rows and 35 gf180mcuD rows, the sky130A rows
 as the sort first read them on 481b901e, of which G27 has since answered
@@ -1497,34 +1508,34 @@ all 28 (below):
   and 5 (5); G9, DFM.10's comparison of matched contacts (1); G13, 5.3
   item 6's long parallel runs (2), with G13's spaces and a Guidelines
   check of its own; G15, 5.4 item 2 and ANT.16's reverse bias (3), whose
-  diodes G15 has drawn and whose bias its check is to hold; G16, DE.1
-  (2). G12's two rows, 14.1.4.1 c, moved when it was built:
-  `speed_critical_fanout` holds them, below, and G21's last, 14.1.4.1 b,
-  when its b was: `hot_carriers` holds it. G13's two, 5.3 item 6's long
-  parallel runs, moved when its relaxed spaces were built: its case is
-  answered `unchecked`, No, by decision, as Ledare checks no run's
-  length, and its guidance in four parts. G18's two rows, MIMTM.12 and
-  the truth table's MIM, which asks for MIM_L_MK, moved when it was
-  built: the package's own deck holds MIMTM.12 in full, and the MIM's
-  row is `drc`'s, below. So did G16's two, DE.1's, to `Layout.finish`,
-  which holds the fill exclusions over the bottom plates and the stated
-  areas alone, with three prose rows that PMNDMY in the descriptor made
-  apply, 10.8's opening and section 13's NDMY and PMNDMY lines
-  (`drm_10_08.rst:4`, `drm_13.rst:8`, `:14`); DPF.18, DPF.19 and DM.8
-  stay absent by their dummy layers. G9's row, DFM.10's comparison of
+  diodes G15 draws and whose bias its check holds; G16, DE.1 (2). G12's
+  two rows, 14.1.4.1 c, moved when it was built: `speed_critical_fanout`
+  holds them, below, and G21's last, 14.1.4.1 b, when its b was:
+  `hot_carriers` holds it. G13's two, 5.3 item 6's long parallel runs,
+  moved when its relaxed spaces were built: its case is answered
+  `unchecked`, No, by decision, as Ledare checks no run's length, and its
+  guidance in four parts. G18's two rows, MIMTM.12 and the truth table's
+  MIM, which asks for MIM_L_MK, moved when it was built: the package's own
+  deck holds MIMTM.12 in full, and the MIM's row is `drc`'s, below. So did
+  G16's two, DE.1's, to `Layout.finish`, which holds the fill exclusions
+  over the bottom plates and the stated areas alone, with three prose rows
+  that PMNDMY in the descriptor made apply, 10.8's opening and section
+  13's NDMY and PMNDMY lines (`drm_10_08.rst:4`, `drm_13.rst:8`, `:14`);
+  DPF.18, DPF.19 and DM.8, then absent by their dummy layers, are held by
+  each block's own fill since G30. G9's row, DFM.10's comparison of
   matched contacts, moved when it was built: `matching` holds it, by its
-  same contact positions. G3's seven rows, LU.8 and 14.3.4
-  item 3, moved when it was built: `butted_taps` holds them. G15's three,
-  5.4 item 2 and ANT.16's reverse bias, moved when its check was built:
-  `diode_bias` holds them, below. So did G6's nine, DFM.9's and 14.3.4
-  items 4 and 5's four-part rows, their prose rows and their ledger cases:
-  `ring(...)` draws a guard ring, `Layout.finish` holds it closed and
-  `guard_rings` its contacts and room; 14.3's and 14.3.3's rows, whose
-  rings G6 draws, wait on G7 alone. Their intents and checks, and their
-  two ledger cases, moved with G7's first part: `ForwardBiased` states a
-  junction, the layout marks it and rings it, and `voltages` holds the
-  statement; their techniques with G7's second part, the I/O rules'
-  second ring and tap distances, which `Layout.finish` holds.
+  same contact positions. G3's seven rows, LU.8 and 14.3.4 item 3, moved
+  when it was built: `butted_taps` holds them. G15's three, 5.4 item 2 and
+  ANT.16's reverse bias, moved when its check was built: `diode_bias`
+  holds them, below. So did G6's nine, DFM.9's and 14.3.4 items 4 and 5's
+  four-part rows, their prose rows and their ledger cases: `ring(...)`
+  draws a guard ring, `Layout.finish` holds it closed and `guard_rings`
+  its contacts and room; 14.3's and 14.3.3's rows, whose rings G6 draws,
+  waited on G7 alone. Their intents and checks, and their two ledger
+  cases, moved with G7's first part: `ForwardBiased` states a junction,
+  the layout marks it and rings it, and `voltages` holds the statement;
+  their techniques with G7's second part, the I/O rules' second ring and
+  tap distances, which `Layout.finish` holds.
 
 **Held already**, 10 sky130A rows and 54 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
@@ -1639,17 +1650,14 @@ GDS's connectivity shows, stays the package's, as D3's hvnwell.8.
    `<pdk>_rules_test`; layout_coverage.md's cells naming the rules that
    their techniques serve; gf180mcuD_signoff.txtpb's comment above
    `left_out`'s `matching` entries replaced by a pointer to the index;
-   the decisions' entries ([Decisions](#decisions), 5). It changes no
-   check, no drawing and no figure, and no existing target depends on
-   the new files or repositories, so it should rerun nothing but its
-   own targets and the sign-off file's compile, which an aquery against
-   main confirms before it is ready, as !317 measured its reruns. From
-   then on the index is each row's record, and the inventory here its
-   first reading.
-2. **Later steps**, of [Later steps](#later-steps), as the user chooses
-   them, each a merge request that moves its rows from "not yet" to
-   "has" in the index, in the same change, and measures first what it
-   moves.
+   the decisions' entries ([Decisions](#decisions), 5). It changed no
+   check, no drawing and no figure, and no existing target depended on
+   the new files or repositories. From then on the index is each row's
+   record, and the inventory here its first reading.
+2. **Later steps**, of [Later steps](#later-steps), as the user chose
+   them, each a merge request that moved its rows from "not yet" to
+   "has" in the index, in the same change, and measured first what it
+   moved.
 
 ## Decisions
 
@@ -1722,7 +1730,7 @@ weighed.
    known_issues). It would read both open decks' sources rule by rule,
    with no published list to start from; framework_feedback.md's
    "Nothing checks a PDK descriptor against its deck's rules" is its
-   nearest entry. A later step, if the user wants it.
+   nearest entry.
 4. **The matched figure beyond decision 15's scope.** signoff.md's
    decision 15 holds CO.6iii, Vn.3iii and Vn.4iii on matched devices,
    the rows drawing 0.12 µm there; !317 added their first via1s.
@@ -1901,8 +1909,8 @@ weighed.
    actions, tests and opt-outs, for one device's findings).
 
    *Built for b* (!429): `AgingCritical(device)`, held as a
-   ([schematics.md](../decisions/schematics.md#intents),
-   [verification.md](../decisions/verification.md#the-hot-carrier-check)).
+   ([schematics.md](../../decisions/schematics.md#intents),
+   [verification.md][hot-carrier-check]).
 9. **Whether a figure of Ledare's reaches what estimates.md found no
    basis for.** estimates.md left without an estimate, after looking
    for a basis, well proximity ("Nothing confirmed to base a number
@@ -1963,10 +1971,10 @@ weighed.
   deck does**, and the rules that the pinned GF180MCU deck doesn't code
   and no source marks, beyond the rows that this reading gave them
   ([Decisions](#decisions), 3).
-- **The readers that Ledare lacks**, each a proposal of its own
-  (estimates.md, decision 10): gf180mcuD's stress from the diffusion's
-  length, on the SA and SB that diffusion_stress.md built.
+- **The readers that Ledare lacked**, each a proposal of its own
+  (estimates.md, decision 10), as gf180mcuD's stress from the
+  diffusion's length, on the SA and SB that diffusion_stress.md built.
 - **Other PDKs.** A new PDK writes its index and its sources' parser
   with its descriptor, and the test fails until it does.
-- **Changes to any check, drawing or figure.** Step 1 records; the
-  later steps change.
+
+[hot-carrier-check]: ../../decisions/verification.md#the-hot-carrier-check

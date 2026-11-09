@@ -443,6 +443,23 @@ verification {
       layer: "diff"
       block { layer: 22 datatype: 24 }
       edge_nm: 5
+      # The style's guard bands, which keep its diffusion fill from an
+      # n-well's boundary, 340 nm outside and 180 nm inside (430 nm in a
+      # well with thick-oxide diffusion, which Ledare draws none of), and
+      # from a thick-oxide region's, 180 nm either side (sky130A-GDS.tech,
+      # well_guardband and hvi_guardband; gds_layers.csv's numbers).
+      boundaries {
+        gds { layer: 64 datatype: 20 }
+        name: "nwell"
+        outside_nm: 340
+        inside_nm: 180
+      }
+      boundaries {
+        gds { layer: 75 datatype: 20 }
+        name: "hvi"
+        outside_nm: 180
+        inside_nm: 180
+      }
     }
     layers {
       gds { layer: 66 datatype: 99 }
@@ -996,16 +1013,17 @@ signoff {
   # TCONOVLP (ic/drc/sky130A/rules.txtpb). The periphery rules give no other
   # enclosure of a contact or a via beyond what DRC checks. Ledare holds it
   # on the cuts of matched devices alone, as it holds CO.6iii (decided by the
-  # user, 2026-10-30, and for TCONOVLP by proposals/pdk_rules.md's decision
-  # 10, G22): the mcons between the li straps and heads that the rows and the
-  # resistors draw over a matched device's contacts and their m1, at 0.12 um
-  # (ic/ledare/layout/signoff/matched_cuts.py). The licons below and the vias
-  # above have no figure here, as the page and the periphery rules give none
-  # for their resistance. A guideline (decided by the user, 2026-11-06): a
-  # criterion for reproducible contact resistance, where ct.4 asks 0 and no
-  # deck codes it, as GF180MCU's CO.6iii is one, though the DRC package's
-  # ledger reads its kind as a rule's. So a block may decline it with its
-  # reason (`no_matched_enclosures`). In the descriptor, as the rows read it.
+  # user, 2026-10-30, and for TCONOVLP by proposals/done/pdk_rules.md's
+  # decision 10, G22): the mcons between the li straps and heads that the rows
+  # and the resistors draw over a matched device's contacts and their m1, at
+  # 0.12 um (ic/ledare/layout/signoff/matched_cuts.py). The licons below and
+  # the vias above have no figure here, as the page and the periphery rules
+  # give none for their resistance. A guideline (decided by the user,
+  # 2026-11-06): a criterion for reproducible contact resistance, where ct.4
+  # asks 0 and no deck codes it, as GF180MCU's CO.6iii is one, though the DRC
+  # package's ledger reads its kind as a rule's. So a block may decline it with
+  # its reason (`no_matched_enclosures`). In the descriptor, as the rows read
+  # it.
   matched_cuts {
     source: "SkyWater's criteria page, Table 4, \"Physical Criteria\" "
             "(assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons "

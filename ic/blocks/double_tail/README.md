@@ -922,7 +922,7 @@ the input pair's same coupling is theirs too.
 On sky130A the block and its authored construction decline TCONOVLP,
 SkyWater's 0.12 µm of li around a matched device's mcons, which the rows
 otherwise draw
-([proposals/pdk_rules.md](../../ledare/docs/proposals/pdk_rules.md),
+([pdk_rules.md](../../ledare/docs/proposals/done/pdk_rules.md),
 G22): `parameters/sky130A.txtpb` states `no_matched_enclosures` with its
 reason, so its matched devices' cuts keep li's own enclosure, as before
 G22, and the sign-off table's matched cuts' line reads Not OK, accepting

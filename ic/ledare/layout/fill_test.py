@@ -2,8 +2,12 @@
 inside its ring and gets the PDK's marks over its box; a layer that it
 leaves open gets neither; a mirrored fill is its own image across the axis,
 and across the middle row too where the drawing is its own image top to
-bottom; and a parent's fill keeps out of the blocks that it places, whose
-stripped marks are gone.
+bottom; a mirrored fill keeps each boundary that it measures from either
+side (`FillLayer.boundaries`) where the boundary's image would hide it,
+and fills as before where the drawing is its own image, in two shapes or
+one;
+and a parent's fill keeps out of the blocks that it places, whose stripped
+marks are gone.
 
 Usage: fill_test.py <pdk> <klayout rlocation> <magic rlocation>
 """
@@ -21,6 +25,7 @@ from python.runfiles import runfiles
 from ic.ledare.layout import fill
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 
 PDK = pdk_lib.load(sys.argv[1])
 _files = runfiles.Create()
@@ -93,6 +98,54 @@ def _holder(library: gdstk.Library, name: str) -> gdstk.Cell:
     (cell,) = [c for c in library.cells if c.name == name + fill.SUFFIX]
     assert isinstance(cell, gdstk.Cell)
     return cell
+
+
+# The box of the boundaries' fixtures, in um: room for every fill layer
+# inside its ring, gf180mcuD's dummy poly2 inside its 29.7 um, about the
+# rectangles that the tests draw; its middle row at y = 70.
+BOUNDARY_BOX = (-90.0, 0.0, 90.0, 140.0)
+
+# A square's corners, in nm, as `Key` holds them.
+Corners = tuple[tuple[int, int], ...]
+
+
+def _nm(box: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
+    """`box`, in um, in nm."""
+    x0, y0, x1, y1 = (round(v * 1000) for v in box)
+    return (x0, y0, x1, y1)
+
+
+def _to_boundary(corners: Corners, rect: tuple[int, int, int, int]) -> tuple[int, bool]:
+    """How far a square, `corners`, stands from the boundary of `rect`, in
+    nm, as a generator's sizing measures it, and whether inside it; 0 where
+    it crosses it."""
+    (sx0, sy0), (sx1, sy1) = corners[0], corners[-1]
+    x0, y0, x1, y1 = rect
+    if x0 <= sx0 and sx1 <= x1 and y0 <= sy0 and sy1 <= y1:
+        return min(sx0 - x0, x1 - sx1, sy0 - y0, y1 - sy1), True
+    return max(x0 - sx1, sx0 - x1, y0 - sy1, sy0 - y1, 0), False
+
+
+def _boundary_fill(
+    boundary: pdk_pb2.FillBoundary,
+    rects: list[tuple[float, float, float, float]],
+    plan: fill.Plan,
+) -> dict[tuple[int, int], set[Corners]]:
+    """The fill of a block in BOUNDARY_BOX that draws `rects` on
+    `boundary`'s layer, as `plan` fills it, by each fill layer."""
+    blk = _block("blk", BOUNDARY_BOX)
+    for rect in rects:
+        blk.add(
+            gdstk.rectangle(
+                rect[:2], rect[2:], boundary.gds.layer, boundary.gds.datatype
+            )
+        )
+    found: dict[tuple[int, int], set[Corners]] = {}
+    for layer, datatype, corners in _squares(
+        _holder(_filled(blk, {"blk": plan}), "blk")
+    ):
+        found.setdefault((layer, datatype), set()).add(corners)
+    return found
 
 
 class FillTest(unittest.TestCase):
@@ -197,6 +250,91 @@ class FillTest(unittest.TestCase):
                 x0 <= sx0 and sx1 <= x1 and y0 <= sy0 and sy1 <= y1,
                 f"a square at ({sx0}, {sy0}) stands outside the box",
             )
+
+    def test_a_hidden_boundary(self) -> None:
+        """A layer whose boundary a fill keeps from on either side, drawn
+        across the axis and not its own image there, so that its image
+        across the axis takes its boundary left of the axis inside it: no
+        square nearer to that boundary than the fill keeps, mirrored or not,
+        as the generator keeps it; some square near it; and, mirrored, every
+        square of the fill without the layer that stands clear of its
+        boundary and of its image's, which the fill keeps."""
+        crossing = (-10.0, 50.0, 40.0, 90.0)
+        image = (-40.0, 50.0, 10.0, 90.0)
+        drawn = _nm(crossing)
+        boundaries = [(f, b) for f in SPEC.layers for b in f.boundaries]
+        self.assertTrue(boundaries or not SPEC.mirrored)
+        for layer, boundary in boundaries:
+            for mirrored in (False, True):
+                with self.subTest(
+                    fill=layer.layer, boundary=boundary.name, mirrored=mirrored
+                ):
+                    plan = fill.Plan(mirrored=mirrored)
+                    on = (layer.gds.layer, layer.gds.datatype)
+                    squares = _boundary_fill(boundary, [crossing], plan)[on]
+                    near = []
+                    nearest = None
+                    for corners in squares:
+                        gap, inside = _to_boundary(corners, drawn)
+                        keeps = boundary.inside_nm if inside else boundary.outside_nm
+                        if gap < keeps:
+                            near.append(corners)
+                        nearest = gap if nearest is None else min(nearest, gap)
+                    self.assertEqual(near, [], "squares nearer than the fill keeps")
+                    self.assertIsNotNone(nearest, "no fill")
+                    assert nearest is not None
+                    self.assertLess(nearest, 20000, "no square near the boundary")
+                    if not mirrored:
+                        continue
+                    margin = max(boundary.outside_nm, boundary.inside_nm) + 6000
+                    clear = {
+                        corners
+                        for corners in _boundary_fill(boundary, [], plan)[on]
+                        if all(
+                            _to_boundary(corners, _nm(r))[0] >= margin
+                            for r in (crossing, image)
+                        )
+                    }
+                    self.assertTrue(clear)
+                    self.assertLessEqual(
+                        clear, squares, "squares clear of the boundaries lost"
+                    )
+
+    def test_a_compound_boundary(self) -> None:
+        """A layer whose boundary a fill keeps from, drawn as one rectangle
+        that is its own image across the axis and across the middle row, and
+        again as two that touch at the axis, or at the middle row: the same
+        fill, mirrored across the axis, and across the middle row too, as
+        the seam between the two is no boundary; and some of it near the
+        rectangle."""
+        whole = (-20.0, 50.0, 20.0, 90.0)
+        halves = {
+            False: [(-20.0, 50.0, 0.0, 90.0), (0.0, 50.0, 20.0, 90.0)],
+            True: [(-20.0, 50.0, 20.0, 70.0), (-20.0, 70.0, 20.0, 90.0)],
+        }
+        by_layer = {
+            (b.gds.layer, b.gds.datatype): b for f in SPEC.layers for b in f.boundaries
+        }
+        self.assertTrue(by_layer or not SPEC.mirrored)
+        for boundary in by_layer.values():
+            kept = [
+                (f.gds.layer, f.gds.datatype)
+                for f in SPEC.layers
+                if any(b.gds == boundary.gds for b in f.boundaries)
+            ]
+            for across_middle, split in halves.items():
+                with self.subTest(boundary=boundary.name, across_middle=across_middle):
+                    plan = fill.Plan(mirrored=True, across_middle=across_middle)
+                    one = _boundary_fill(boundary, [whole], plan)
+                    self.assertEqual(_boundary_fill(boundary, split, plan), one)
+                    self.assertTrue(
+                        any(
+                            _to_boundary(corners, _nm(whole))[0] < 20000
+                            for on in kept
+                            for corners in one.get(on, set())
+                        ),
+                        "no square near the rectangle",
+                    )
 
     def test_a_parent(self) -> None:
         """A parent's own fill keeps out of the blocks that it places, on

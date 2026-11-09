@@ -219,9 +219,9 @@ _PAIR_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pai
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, ic/framework_tests; proposals/pdk_rules.md, G3)"},
-    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, ic/framework_tests; proposals/pdk_rules.md, G3)"},
-    "M5": {"why": "its bias row stands beside the pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, ic/framework_tests; proposals/done/pdk_rules.md, G3)"},
+    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, ic/framework_tests; proposals/done/pdk_rules.md, G3)"},
+    "M5": {"why": "its bias row stands beside the pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The input pair, whose sources, off its body, stand further from their
@@ -331,9 +331,9 @@ _LOW_OFFSET_PARAMETERS_FILES = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
 _UNBUTTED_LOW_OFFSET = {
-    "M3": {"why": "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no figure; their tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
-    "M4": {"why": "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no figure; their tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
-    "M5": {"why": "its bias row stands beside the lower pair's, pair2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M3": {"why": "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no figure; their tap rows hold their tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
+    "M4": {"why": "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no figure; their tap rows hold their tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
+    "M5": {"why": "its bias row stands beside the lower pair's, pair2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The input quad, whose sources, off its body, stand further from their

@@ -514,7 +514,7 @@ _ORIGINAL_GUIDELINES_STRONGARM = {
 # hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
 # `guideline_declines`, Not OK: with the reason that the block's own
 # sources give for its least length, where they give one, or as the least
-# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+# length as drawn, not yet weighed (proposals/done/pdk_rules.md, G21).
 # The same of strongarm_four_tracks, whose devices and activities are
 # the block's.
 _HOT_CARRIERS = {
@@ -546,7 +546,7 @@ _HOT_CARRIERS = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M0": {"why": "its tail row stands beside the input pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M0": {"why": "its tail row stands beside the input pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The latch's NMOS, whose sources, off their body, stand further from
@@ -687,7 +687,7 @@ _FOUR_TRACKS_SINGLE_CUTS = {
         },
     ]} | {
         # TCONOVLP, SkyWater's 0.12 um of li around a matched device's mcons
-        # (proposals/pdk_rules.md, G22), declined, its cuts at li's own
+        # (proposals/done/pdk_rules.md, G22), declined, its cuts at li's own
         # enclosure, as main drew them (README.md, "Matched cuts").
         "no_matched_enclosures": [{
             "why": "with li 0.12 um around its matched mcons (TCONOVLP), the extracted comparator remembers its last decision: the threshold scan's fine stage, after a cycle at +1 mV, decides +1 at every input from -0.5 to +1 mV, below the coarse stage's threshold, so that no threshold can be found; at li's own enclosure its threshold's half-width is 137.5 uV against the 150 uV half-width that its spec allows",

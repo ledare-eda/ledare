@@ -141,8 +141,8 @@ _MISMATCHES = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M5": {"why": "its tail row stands beside the input pair's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
-    "M7": {"why": "its second stage's source rows, source_0 and source_1, butted, made the cell 1.5 % larger on gf180mcuD, 2234 against 2202 um^2, for a guideline that states no figure; their well tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+    "M5": {"why": "its tail row stands beside the input pair's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
+    "M7": {"why": "its second stage's source rows, source_0 and source_1, butted, made the cell 1.5 % larger on gf180mcuD, 2234 against 2202 um^2, for a guideline that states no figure; their well tap rows hold their tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The input pair, whose sources, off its body, stand further from their tap

@@ -74,7 +74,7 @@ _PARAMETERS_FILES = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 45.6 against 42.0 um^2, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 45.6 against 42.0 um^2, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
 ledare_block(

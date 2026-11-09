@@ -1025,7 +1025,7 @@ ESTIMATES = {
     # warns of without a figure: each source or drain's widest stretch along
     # its gate that no contact reaches, at most what a centred column of
     # contacts at CO.2a's space leaves past its end, 0.305 um
-    # (proposals/pdk_rules.md, decision 7).
+    # (proposals/done/pdk_rules.md, decision 7).
     "estimated_contact_coverage": struct(
         pdks = ["gf180mcuD"],
         fills = "signoff",
@@ -1089,7 +1089,7 @@ ESTIMATES = {
     # least length that conducts is at a high V_DS, which GF180MCU's
     # 14.1.4.1 a names no figure of, and SKY130's, which states no such
     # guideline, the same, by GF180MCU's rule, whose source and mark of a
-    # guideline it gives with the figure (proposals/pdk_rules.md, G21).
+    # guideline it gives with the figure (proposals/done/pdk_rules.md, G21).
     "estimated_hot_carriers": struct(
         pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
@@ -1134,8 +1134,8 @@ ESTIMATES = {
     # The gate area of a block's MOSFETs wired as capacitors, together,
     # which GF180MCU's 5.3 item 5 asks to keep from being large, with no
     # figure: 10000 um^2 on both PDKs, from a gate oxide's defect density of
-    # 0.1 a cm^2 and a yield loss of 1e-5, Ledare's (proposals/pdk_rules.md,
-    # G19).
+    # 0.1 a cm^2 and a yield loss of 1e-5, Ledare's
+    # (proposals/done/pdk_rules.md, G19).
     "estimated_mos_capacitor_area": struct(
         pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
@@ -1197,7 +1197,7 @@ ESTIMATES = {
         plans = False,
     ),
     # The devices whose gates a speed-critical net drives, which SKY130
-    # gives no guideline on: GF180MCU's 14.1.4.1 c's 10 (proposals/
+    # gives no guideline on: GF180MCU's 14.1.4.1 c's 10 (proposals/done/
     # pdk_rules.md, G12).
     "estimated_speed_critical_fanout": struct(
         pdks = ["sky130A"],

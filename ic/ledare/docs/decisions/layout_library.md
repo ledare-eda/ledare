@@ -1137,32 +1137,48 @@ the block's own shapes and pins, and two blocks whose boxes overlap, are
 errors of the parent's `finish` naming both. Where a block declares mirror
 images, its fill is its own image across the axis, and across the middle
 row too where its picture is its own image top to bottom as a whole
-(`Fill.mirrored`, `Cell.top_to_bottom`). The sky130A fill is the style's
-coarser passes, each metal's kept from the metals beside it (`MagicFill`):
-with every pass its squares filled gaps between wires and moved the
-StrongARM's outputs by 28 % and its threshold scan. The PDK's tools are
-patched where they misread the marks (pdks_and_tools.md, "Ledare patches a
-PDK's fill generator and Magic's reading of its marks, ..."). *Rejected*
-(each measured in proposals/done/block_fill.md): leaving the chip's
-generator no room with an exact check and a second pass of Ledare's own
-(off the generator's lattice on GF180MCU, against DCF.1c, DCF.2a, DCF.3,
-DPF.1 and DM.10; room across the edge stayed in 29 of 30 layouts, which a
-block's own fill can't take); squares across the edge accepted (a
-chip's fill in the block, out of its results); pocket marks only where
-a chip square could land (one generator's lattice; they cost 78 % of
-the blocks' own metal and poly fill); SkyWater's `.be` blockages and
-`prBndry` (metblk.1, metblk.2, metblk.6); NDMY and PMNDMY over the
-whole block (DCF.11a, DPF.18, DE.1, DE.3); the marks stripped before
-Ledare's tools, Magic unpatched (an integrator's stock LVS fails);
-rings as wide as the generator's space from metal alone (a neighbour's
-MIM capacitor or stated area beside the edge, against DM.8; the wider
-rings cost the GF blocks 23 % to 38 % of their m3 to m5 fill, a margin
-on the blocks that draw such areas 14.7 µm a side where a resistor's
-RES_MK keeps dummy poly2 19.7 µm off); every block blocked on every
-layer (a parent couldn't route over its blocks); fill mirrored across
-the middle row for every mirrored block (it cost the DAC comparator
-all its own fill on gf180mcuD, and the sky130A blocks 20 % to 100 % of
-their metal fill by layer).
+(`Fill.mirrored`, `Cell.top_to_bottom`). The generator fills the part that
+is mirrored with the images of the rest standing beside it, which may add
+exclusion but never hide a boundary that a rule measures from either side
+(`FillLayer.boundaries`: on GF180MCU the Nwell, DNWELL, LVPWELL and
+Dualgate boundaries, DCF.6a to DCF.6d and DPF.6a to DPF.6d; on SKY130 the
+style's guard bands around an n-well and a thick-oxide region): where an
+image's union with the shapes, or with another image, takes such a
+boundary inside it, around which the generator keeps nothing, the fill
+blocks the part of that boundary's ring that the generator misses, so a
+drawing that is its own image there fills as before
+(ic/ledare/layout/fill_test.py, fill_pattern_test.py). The sky130A fill is
+the style's coarser passes, each metal's kept from the metals beside it
+(`MagicFill`): with every pass its squares filled gaps between wires and
+moved the StrongARM's outputs by 28 % and its threshold scan. The PDK's
+tools are patched where they misread the marks (pdks_and_tools.md, "Ledare
+patches a PDK's fill generator and Magic's reading of its marks, ...").
+*Rejected:* refusing a mirrored block whose well crosses its axis or its
+middle row without being its own image there (a block's wells needn't be
+symmetric, and the PDK's deck doesn't check DCF.6 or DPF.6, so the refusal
+would be the only guard); every boundary's ring blocked, not only what the
+generator misses (on SKY130 the style grows a block by its pass's space,
+500 nm for diffusion, more than its guard bands, so a mirrored block's
+diffusion fill would have lost squares beside every well whose boundary no
+image hides); and, each measured in proposals/done/block_fill.md, leaving
+the chip's generator no room with an exact check and a second pass of
+Ledare's own (off the generator's lattice on GF180MCU, against DCF.1c,
+DCF.2a, DCF.3, DPF.1 and DM.10; room across the edge stayed in 29 of 30
+layouts, which a block's own fill can't take); squares across the edge
+accepted (a chip's fill in the block, out of its results); pocket marks
+only where a chip square could land (one generator's lattice; they cost 78
+% of the blocks' own metal and poly fill); SkyWater's `.be` blockages and
+`prBndry` (metblk.1, metblk.2, metblk.6); NDMY and PMNDMY over the whole
+block (DCF.11a, DPF.18, DE.1, DE.3); the marks stripped before Ledare's
+tools, Magic unpatched (an integrator's stock LVS fails); rings as wide as
+the generator's space from metal alone (a neighbour's MIM capacitor or
+stated area beside the edge, against DM.8; the wider rings cost the GF
+blocks 23 % to 38 % of their m3 to m5 fill, a margin on the blocks that
+draw such areas 14.7 µm a side where a resistor's RES_MK keeps dummy poly2
+19.7 µm off); every block blocked on every layer (a parent couldn't route
+over its blocks); fill mirrored across the middle row for every mirrored
+block (it cost the DAC comparator all its own fill on gf180mcuD, and the
+sky130A blocks 20 % to 100 % of their metal fill by layer).
 
 ## GDS and rendering
 

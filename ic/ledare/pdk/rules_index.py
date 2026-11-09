@@ -508,7 +508,7 @@ def validate(
                         f"{label}: coded guideline lacks ledger reference",
                     )
     expected = inventory_ids(
-        (root / "ic/ledare/docs/proposals/pdk_rules.md").read_text(),
+        (root / "ic/ledare/docs/proposals/done/pdk_rules.md").read_text(),
         index.inventory,
         index.groups,
     )

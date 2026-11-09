@@ -1,7 +1,7 @@
 """The routing over resistors' check of a finished cell: another net's
 conductor over or under a resistor's body, of the classes whose every
 resistor the PDK asks it of, matched or not, in the sign-off report's
-findings (G4 of ic/ledare/docs/proposals/pdk_rules.md).
+findings (G4 of ic/ledare/docs/proposals/done/pdk_rules.md).
 
 SKY130's rcx.rst says that "Routing and placement of devices over or under
 Precision resistors (xhrpoly_X_X) should be avoided", as their coupling "is

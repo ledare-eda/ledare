@@ -211,7 +211,7 @@ _OUTER_CONTACT_ROWS = {"sky130A": 2}
 # rings, the cell 6.9 % larger, put the picture's vdd landings at the
 # load's ends on the rings' corners, single cuts there, and left the load's
 # diode and the bias a via short of its matched enclosure, which the
-# picture would need redrawn for (G6 of proposals/pdk_rules.md).
+# picture would need redrawn for (G6 of proposals/done/pdk_rules.md).
 _RINGED = {"sky130A": True}
 
 

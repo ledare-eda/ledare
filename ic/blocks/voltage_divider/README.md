@@ -351,7 +351,7 @@ upper head stood over R1's strip on m2 and m3, 1.66 % of its area, which
 the lowering does nothing to keep off a matched strip
 (proposals/framework_feedback.md, "The lowering keeps no via's pads off
 a matched strip"); since its matched heads' li reaches 0.12 µm past
-their mcons (TCONOVLP; proposals/pdk_rules.md, G22), it meets it, as
+their mcons (TCONOVLP; proposals/done/pdk_rules.md, G22), it meets it, as
 the matching test measures it.
 The rules read the units, not the legs, whose ratio the spec holds.
 

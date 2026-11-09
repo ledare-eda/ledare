@@ -42,7 +42,7 @@ estimate of GF180MCU's stress, SKY130's coefficients applied to each
 finger through gradient.py's gate sources and instance multipliers, built
 on top of them ([gf180mcuD's stress, by Ledare's
 estimate](#gf180mcuds-stress-by-ledares-estimate)). They answer
-[pdk_rules.md](../pdk_rules.md)'s outcomes that waited on these readers:
+[pdk_rules.md](pdk_rules.md)'s outcomes that waited on these readers:
 MP.4's and MP.5's stress on both PDKs, and DMF.4, licon.12 and the rest
 of DFM.10.
 

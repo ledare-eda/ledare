@@ -23,7 +23,13 @@ own image top to bottom, as its picture declares as a whole (mirror_y or
 half_turn without `within`), gets fill that is its own image across its
 box's middle row too, and so half a turn about where they meet: the fill
 of the quarter below the row, mirrored into the others, and beyond the
-band the generator's own below the row, mirrored above it.
+band the generator's own below the row, mirrored above it. The generator
+fills that part with the images of the rest standing beside it, so that
+its squares, mirrored, keep its spaces from what stands there. The images
+add exclusion, but never hide a boundary that a rule measures from either
+side (`FillLayer.boundaries`): where an image's union with the shapes, or
+with another image, takes a boundary inside it, around which the
+generator keeps nothing, the fill blocks that boundary's ring.
 
 A block that places blocks fills each of them first, as each fills itself,
 bottom up, and then its own area around them, keeping out of their marks;
@@ -352,6 +358,71 @@ def _gap(layer: pdk_pb2.FillLayer) -> int:
     return -(-layer.space_nm // 2)
 
 
+def _ring(
+    polygons: list[gdstk.Polygon], boundary: pdk_pb2.FillBoundary
+) -> list[gdstk.Polygon]:
+    """What stands within `boundary`'s figures of the boundary of
+    `polygons`, merged: outside it by `outside_nm`, inside it by
+    `inside_nm`, with the square corners that a generator's sizing gives."""
+    grown = gdstk.offset(
+        polygons, boundary.outside_nm / 1000, join="miter", use_union=True
+    )
+    shrunk = gdstk.offset(
+        polygons, -boundary.inside_nm / 1000, join="miter", use_union=True
+    )
+    return gdstk.boolean(grown, shrunk, "not")
+
+
+def _hidden_rings(
+    spec: pdk_pb2.Fill,
+    shapes: list[gdstk.Polygon],
+    images: list[gdstk.Polygon],
+    middle: int,
+    across_middle: bool,
+) -> list[gdstk.Polygon]:
+    """What a mirrored fill blocks, on each fill layer's `block`, while the
+    generator fills its part with a cell's `shapes` and their `images`
+    beside it, mirrored across the axis, and where `across_middle` across
+    the middle row too, at half `middle` nm. Of a boundary that a rule
+    measures from either side (`FillLayer.boundaries`), the generator,
+    which reads the shapes and the images as one merged region, keeps only
+    the ring of their union: this is what it misses of the rings of the
+    layer's merged region and of each of its images, mirrored one way,
+    where the union takes them inside it. The images are of the merged
+    region, not of the shapes one by one, so that a seam between two shapes
+    that touch is no boundary."""
+    found: list[gdstk.Polygon] = []
+    flips = [(True, False)] + ([(False, True), (True, True)] if across_middle else [])
+    for layer in spec.layers:
+        for boundary in layer.boundaries:
+            key = (boundary.gds.layer, boundary.gds.datatype)
+            drawn = [p for p in shapes if (p.layer, p.datatype) == key]
+            if not drawn:
+                continue
+            region = gdstk.boolean(drawn, [], "or")
+            groups = [region]
+            for x, y in flips:
+                mirrored = [
+                    _flipped(p, middle, x=x, y=y)
+                    for p in region
+                    if (not x or p.bounding_box()[1][0] > 0)
+                    and (not y or p.bounding_box()[1][1] * 2000 > middle)
+                ]
+                if mirrored:
+                    groups.append(mirrored)
+            if len(groups) < 2:
+                continue
+            read = [*drawn, *(p for p in images if (p.layer, p.datatype) == key)]
+            found += gdstk.boolean(
+                [ring for group in groups for ring in _ring(group, boundary)],
+                _ring(read, boundary),
+                "not",
+                layer=layer.block.layer,
+                datatype=layer.block.datatype,
+            )
+    return found
+
+
 def _polygon(key: _Key) -> gdstk.Polygon:
     layer, datatype, points = key
     return gdstk.Polygon(
@@ -420,6 +491,9 @@ class _Run:
                 images.append(_flipped(polygon, middle, x=False, y=True))
             if right and above:
                 images.append(_flipped(polygon, middle, x=True, y=True))
+        images += _hidden_rings(
+            self.spec, flat.polygons, images, middle, plan.across_middle
+        )
         rows = (False, True) if plan.across_middle else (False,)
 
         def top(f: pdk_pb2.FillLayer) -> int:

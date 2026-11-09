@@ -315,7 +315,7 @@ class BankPictureTest(unittest.TestCase):
         # by 0.12 um (step 8c of proposals/done/signoff.md), reach further
         # into them, where all nine were short before; on sky130A the
         # middle tap rows' two rows of contacts do, where all nine were
-        # short with one, and since G22 (proposals/pdk_rules.md), whose
+        # short with one, and since G22 (proposals/done/pdk_rules.md), whose
         # matched straps stand their mcons and m1 inside their ends, the
         # channels beside the middle tap rows are wide enough too, five of
         # the nine short. The room,

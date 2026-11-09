@@ -1,6 +1,6 @@
 """The speed-critical fanout check of a block's circuit: the devices whose
 gates each net that the block states speed-critical drives, against a
-figure, in the sign-off report's findings (ic/ledare/docs/proposals/
+figure, in the sign-off report's findings (ic/ledare/docs/proposals/done/
 pdk_rules.md, G12).
 
 GF180MCU's 14.1.4.1 c reads: "In the event of high fanout (>10),

@@ -130,7 +130,7 @@ COVERED = (
 # via two cuts on gf180mcuD, and on sky130A but at the via that its
 # parameters name keeps one cut, 41 lowerings on gf180mcuD and 5 on
 # sky130A, 4 and 2 more than when every via was one cut: the second cuts'
-# pads need some rows further apart (GAPS). Since G22 (proposals/
+# pads need some rows further apart (GAPS). Since G22 (proposals/done/
 # pdk_rules.md), whose matched straps on sky130A stand their mcons and m1
 # inside their ends, it completes 3 orders there, where it completed 7. On
 # gf180mcuD at G13's relaxed spaces it lowers 39 times (41 at the PDK's
@@ -160,7 +160,7 @@ DRAWS = {
 # rows beside the tap rows are 630 nm from them but the middle pair's,
 # 750 nm from the inner tap rows, the outer pairs' channels 1075 nm and
 # the middle channel 2890 nm, and the switches' gaps 35 to 1160 nm wider
-# but the sixth, 1045 nm narrower. On sky130A since G22 (proposals/
+# but the sixth, 1045 nm narrower. On sky130A since G22 (proposals/done/
 # pdk_rules.md), whose matched straps stand their mcons and m1 inside their
 # ends, the second, fourth and sixth gaps are 470 to 475 nm narrower, and
 # the array's 105 to 315 nm, but for its middle.
