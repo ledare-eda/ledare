@@ -71,21 +71,22 @@ it).
 `layout/routing` owns typed authoring, retained groups and paths, graph values,
 spatial orders, transforms, metric constraints and geometry lowering. Explicit
 metal layers, topology and obstacle-side choices stay above lowering, but for
-the side of a matched device's gate that a shape stands on where a statement of
-the same metal keeps the routing off the gates, and where along a row of them a
-shape crosses where it covers them alike, which the metric solve chooses as it
-chooses a coordinate ("A statement of the same metal over a matched group's
-gates, ...", and "... by equal coverage, ..."); bounded metric solving assigns
-coordinates, and clearance proofs use the original constraints, with each such
-choice's option that the solve's point stands in (`Constraints.settle`), rather
-than an optimizer's selected solution. Names remain inspectable while layout
-Python uses typed object references. Thin imports preserve the active research
-entry points, but the production dependency graph excludes experiments, blocks,
-baseline-generation workflows and private row reconstruction. *Rejected:*
-promoting the whole research package; requiring source round-trip or automatic
-routing before integration; using an already routed rows result as a public
-placement API. Native placement through rows and block-default changes are later
-steps, with separate qualification.
+the discrete choices that the IR marks open ("The IR fixes what is discrete;
+..."), so far the side of a matched device's gate that a shape stands on where a
+statement of the same metal keeps the routing off the gates, and where along a
+row of them a shape crosses where it covers them alike, which the metric solve
+chooses as it chooses a coordinate ("A statement of the same metal over a
+matched group's gates, ...", and "... by equal coverage, ..."); bounded metric
+solving assigns coordinates, and clearance proofs use the original constraints,
+with each such choice's option that the solve's point stands in
+(`Constraints.settle`), rather than an optimizer's selected solution. Names
+remain inspectable while layout Python uses typed object references. Thin
+imports preserve the active research entry points, but the production dependency
+graph excludes experiments, blocks, baseline-generation workflows and private
+row reconstruction. *Rejected:* promoting the whole research package; requiring
+source round-trip or automatic routing before integration; using an already
+routed rows result as a public placement API. Native placement through rows and
+block-default changes are later steps, with separate qualification.
 
 **Preserve physical meaning while extracting the core.** Pre-extraction resistor
 specimens pin bends, branches, doglegs and explicit layer transitions on both
@@ -109,6 +110,126 @@ coordinate in the IR (`Design.fix`, which this replaced: an escape hatch from
 typed objects to numbers that a picture or an agent could place anything with,
 against "Routing is authored on placed terminals": layout names typed objects,
 not coordinates).
+
+**The routing IR denotes the set of layouts that have what it states, and the
+lowering returns the best of that set by its objective, or proves it empty and
+says what room would fill it; a solve that reaches its work limits does
+neither.** A graph (routing/graph.py) states straight conductors, their layers
+and connectivity, relative orders, correspondences and the techniques'
+statements, and no coordinate ("The routing IR states no coordinate; ..."). It
+denotes the layouts that have all of these under the PDK's rules and the block's
+statements. With every open choice at full auto, the lowering returns the best
+of them by its objective, whose terms and their order the entries on each kind
+state, its ties broken in the graph's order ("The metric solve breaks its ties
+in the graph's order"); or it proves that there is none, by a conflict among its
+constraints and, on native rows, the room between the rows at which there would
+be one ("An infeasible lowering reports a conflict, ...", "A lowering that can't
+hold on native rows says what room between them it needs"). Today the rows' span
+comes first, the least before any other term ("A gap between native rows is
+pinned, ..."), in a solve of its own (`_lowest_room`), and then, on the rows so
+placed, the wire length and the cell's extent; step 4 of proposals/lowering.md,
+which makes the gaps variables of the one solve, keeps that order or replaces it
+explicitly. A solve that reaches its work limits ("The lowering decides every
+open choice inside one solve, ...") proves nothing of the set: it fails, saying
+to state some of the choices, and gives no conflict and no room. A choice at
+heuristic auto restricts the set, as spacing cuts as if they formed an array
+leaves out some legal layouts: the lowering then returns the best of the
+restricted set, and a conflict proves only that set empty, a restriction that
+the layout lifts by setting the choice to full auto (proposals/lowering.md,
+"Open choices"). So a change to the lowering keeps returning the same set's
+best, and a change to the IR, or to what expands into it, changes the set. Where
+today's loops decide by failing and solving again, the lowering returns what
+their search reached first, which needn't be the set's best ("The lowering
+decides every open choice inside one solve, ..."), until steps 3 to 5 of
+proposals/lowering.md move them into the solve. *Rejected:* the IR as a recipe,
+the layout whatever the lowering's steps reach (it depends on their path: a
+branch that only free gaps opened made the double tail on gf180mcuD draw
+otherwise at its derived gaps pinned than derived, proposals/lowering.md,
+"Why"); any member of the set rather than the best (which one would follow the
+solver's version and its enumeration); the whole set's best always, no choice
+restricted (exact disjunctions between vias could make a solve too large, which
+a stand-in avoids, at a cost in area that its mode states).
+
+**The IR fixes what is discrete; the lowering chooses what is continuous, and
+the discrete choices that the IR marks open.** Topology, layers, connectivity
+and the orders that it states are the IR's, which the lowering never changes
+("Routing is authored on placed terminals, ..."). Coordinates, gaps and the
+sizes of the shapes that the rules ask for are the lowering's, within what the
+layout states: a gap pinned or at least a value ("A gap between native rows is
+pinned, ..."), a stated width, which it draws exactly ("A width is a statement
+on nets, ..."). A discrete choice is the lowering's only where the IR leaves it
+open, explicitly, as a kind of open choice with its modes
+(proposals/lowering.md, "Open choices"): the side of a matched device's gate
+that a shape stands on under a statement of the same metal, and where a shape
+crosses a row of gates that it covers alike, are such choices, decided in the
+solve ("A statement of the same metal over a matched group's gates, ...", "A
+statement of the same metal by equal coverage, ..."), and the pattern for the
+rest. What the lowering realizes from the solved coordinates, and which can't
+break a constraint, is the lowering's too: fills inside a gap of one net, end
+pads in room that the solve reserved, cuts that fill a pad of a fixed size.
+Today three discrete choices are made outside this line: a via's cuts and their
+axis (`_lower_doubled`) and whether cuts form an array (`_lower_clustered`),
+which no kind marks open, and the orders that a picture's expansion leaves out,
+which `draw` completes and turns above the lowering (pictures/expansion.py);
+steps 3 and 5 of proposals/lowering.md make each a kind of open choice.
+*Rejected:* the IR fixing every discrete choice, a via's cuts and every order
+among them (an author would state what the rules decide, and choosing well
+across a block's variants would need a sweep tool; a layout may still state any
+choice); the lowering choosing topology or layers (automatic routing, to be
+built on top of the IR: "Routing is authored on placed terminals, ..."); open
+choices decided above the lowering, as `draw` completes orders (it decides by
+failing and lowering again).
+
+**The lowering decides every open choice inside one solve, never by failing and
+solving again around it, so that its result is a function of its inputs, never
+of its search history.** The metric solve has integer and binary variables
+already (`Constraints.one_of`), with which it decides the same metal's choices
+as it decides a coordinate; every other open choice joins them, each rule
+entering the solve as a linear constraint, as a disjunction, or as a realization
+after it from which nothing feeds back (proposals/lowering.md, "The rules in one
+solve"). The solve runs to an optimum that its bound proves, its ties broken in
+the graph's order, the open choices' variables among them, and its result is
+checked in exact integers. Its limits count work, never time: HiGHS's node and
+iteration limits, on one thread at a pinned version ("The metric solve runs
+HiGHS 1.11.0 through highspy, ..."), so that every machine gets the same answer
+or the same failure; a solve that reaches them fails, saying to state some of
+the choices, or to keep a lockfile where the block has one, a failure that,
+unlike a conflict, proves nothing of the set and gives no room. Today `draw`'s
+attempts, `lower`'s widenings, `_lower_doubled`'s passes and
+`_lower_clustered`'s re-solves decide by failing and solving again, and each
+metric solve has a budget of 60 CPU seconds ("Budget metric CPU work separately
+from scheduling delay"): steps 3 to 5 of proposals/lowering.md move the loops
+into the solve, the via cuts first, then the gaps, then the arrays and the
+orders, and step 3 replaces the budget with the work limits. Meanwhile a change
+adds no loop that decides so. *Rejected:* deciding by failing and solving again
+(what it draws can depend on its path, as above, and it takes most of the time:
+the folded cascode's second cuts' search, run again in every lowering that
+`draw` repeats, is 229 of its 301 s, proposals/lowering.md, "Profile"); a time
+limit on a build's solve (whether it finishes would depend on the machine's
+speed and load); no limit (a solve that a block's open choices made too large
+would run until Bazel's timeout stopped it, saying nothing of which choices to
+state).
+
+**The lowering is a pure function from data to data, and its caller applies the
+result to the `Layout`.** Its inputs are the IR, a snapshot of the placed
+geometry, the PDK's rules, the block's statements and the open choices'
+settings; its result is the shapes, the value chosen for each open choice, the
+rows' placement and what `Layout.finish` needs; or, where the set is proven
+empty, the conflict and the room; or, where its solve reached its work limits,
+that failure, which says to state some choices. It takes no mutable object to
+write into, so a trial's result is discarded and nothing needs undoing; caches
+that depend on the PDK alone (`Tech`'s cached properties, as `Tech.conductors`)
+stay. Today `lower(layout, ...)` draws into the `Layout`, places its rows again
+(`Layout._widened`), records what it drew for `Layout.state` and `Layout.finish`
+(`_drew`), restores the rows where it fails (`Layout._restoring_rows`), and
+fills `made` as an output parameter: step 2 of proposals/lowering.md makes it
+return its result, which its callers apply, no layout moving. Meanwhile a change
+adds nothing that the lowering writes outside its result. *Rejected:* drawing
+into the `Layout` with an undo for each trial (`_restoring_rows`: whatever a
+trial leaves behind makes the drawing depend on the trials before it, and
+derived gaps would then draw otherwise than stated, "A gap between native rows
+is pinned, ..."); a copy of the `Layout` for each trial (a whole cell copied a
+trial, and the result still read back from a mutable object).
 
 **Allow block authors to import the public routing package.** The purity
 boundary (decisions.md, "Strict scope, enforced by the build") admits exactly
@@ -482,11 +603,19 @@ so the placements can't cycle, and they are bounded (the lowering's 8, `draw`'s
 attempts). The current mirror and its framework specimen's M3 collector validate
 the public boundary on both PDKs, and the mirror bank's rows with a dummy at
 each end; `frame_cases.py`'s frames, whose rows' gaps and the gaps between which
-widen, on both PDKs. *Rejected:* numbers as lower bounds, which
-proposals/routing_pictures.md's gap 19 first proposed; numbers as the normal
-form (an author would find by trial what the lowering derives); using automatic
-routing track counts to silently reserve space; the rows' offsets as variables
-of every solve and of the proof, which would hold at every gap above the bound
+widen, on both PDKs. From step 4 of proposals/lowering.md, a gap that the layout
+lets widen is a variable of the one solve, a continuous choice of the lowering's
+("The IR fixes what is discrete; ...", "The lowering decides every open choice
+inside one solve, ..."), in place of placing the rows again and lowering again
+there, which is the present code's way. So from step 4, the rows' offsets, which
+this entry and the room entry rejected as variables of the solve, are adopted as
+variables of the solve for the gaps that the layout lets widen. What of that
+rejection still holds is below: a proof of separation over gaps that aren't
+fixed, and variables for gaps that are pinned. *Rejected:* numbers as lower
+bounds, which proposals/routing_pictures.md's gap 19 first proposed; numbers as
+the normal form (an author would find by trial what the lowering derives); using
+automatic routing track counts to silently reserve space; a proof of separation
+over gaps that aren't fixed, which would hold at every gap above the bound
 rather than at the one drawn; a weighted sum of height and wire length (a unit
 to choose, and a gap that fits could grow); widening before turning (taller
 where a turn costs nothing); keeping `draw`'s orders across a new placement (the
@@ -494,31 +623,30 @@ layout would depend on the gaps tried: kept as added, they would take 17 % off
 the folded cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
 `frame_cases.py`'s BOTTOM at 2000 and 2500 nm between its frames, on GF180MCU,
 two orders kept from nearer rows move vss's m3 column and its vias 100 nm from
-where its gaps stated draw them, which the user dropped it for, 2026-11-05); the
-error's room for widening (above); trying gaps by trial (a lowering a try, and
-no least); narrowing once after a draw that widened the rows (a second draw
-isn't worth up to 1080 nm on 8 of the 57 layouts, which no block's area needs);
-choosing orientations by topology search; adding a joint placement/routing
-solver before a concrete need (rows' order, x and fingers stay placement's);
-gaps between frames pinned only, as proposals/done/composition.md's step 5 had
-them (the Miller OTA's `stage_gap` is a least, and its author would find the
-rest by trial); keeping the frames at the room's gaps without placing them again
-(the rules between them at their new heights would go unchecked, and WIDE's
-would break); a pinned gap between frames kept at least as placed when the
-frames are placed again (the drawing would depend on the placements tried:
-BOTTOM's stages at (0, 0), the second stage's middle gap 4 µm wider, would stand
-2260 nm apart derived and 860 nm stated); the rules between the frames' shapes
-as constraints of the room (which shapes they hold between depends on the
-heights that it solves for); a gap widened by its own room alone where its
-images' room is wider (the rows unlike their images, above); each of a set
-widened to the widest that a room which holds them apart gives any of them, as
-!326 drew them: taller than the room that holds them equal needs, the current
-DAC 52.82 µm against 52.58 µm, and the widest can exceed a latch-up distance
-that the room held, so that placing the rows again refuses where it found a fit;
-for a set with a pinned gap, the check of mirrored rows summing the members'
-shares over its free gaps alone (it would refuse a group whose rows draw as
-their images where the free gap is held, and leave a free gap unlike its image
-where it passes the group).
+where its gaps stated draw them); the error's room for widening (above); trying
+gaps by trial (a lowering a try, and no least); narrowing once after a draw that
+widened the rows (a second draw isn't worth up to 1080 nm on 8 of the 57
+layouts, which no block's area needs); choosing orientations by topology search;
+adding a joint placement/routing solver before a concrete need (rows' order, x
+and fingers stay placement's); gaps between frames pinned only, as
+proposals/done/composition.md's step 5 had them (the Miller OTA's `stage_gap` is
+a least, and its author would find the rest by trial); keeping the frames at the
+room's gaps without placing them again (the rules between them at their new
+heights would go unchecked, and WIDE's would break); a pinned gap between frames
+kept at least as placed when the frames are placed again (the drawing would
+depend on the placements tried: BOTTOM's stages at (0, 0), the second stage's
+middle gap 4 µm wider, would stand 2260 nm apart derived and 860 nm stated); the
+rules between the frames' shapes as constraints of the room (which shapes they
+hold between depends on the heights that it solves for); a gap widened by its
+own room alone where its images' room is wider (the rows unlike their images,
+above); each of a set widened to the widest that a room which holds them apart
+gives any of them, as !326 drew them: taller than the room that holds them equal
+needs, the current DAC 52.82 µm against 52.58 µm, and the widest can exceed a
+latch-up distance that the room held, so that placing the rows again refuses
+where it found a fit; for a set with a pinned gap, the check of mirrored rows
+summing the members' shares over its free gaps alone (it would refuse a group
+whose rows draw as their images where the free gap is held, and leave a free gap
+unlike its image where it passes the group).
 
 **A tap row states its optional rail height on `tap(..., rail_width=nm)`, a
 choice of native placement.** A supply rail that the rows' sources strap to
@@ -627,7 +755,9 @@ HiGHS 1.11.0, ..."). Objectives, integer validation and original-constraint
 clearance proofs are unchanged. A golden test of many size variants selects a
 larger Bazel test size and shards (`layout_golden_test`'s `size` and
 `shard_count`, as `ic/framework_tests`' do); the blocks' goldens, of their
-parameters only, are small. *Rejected:* removing finite limits, changing
+parameters only, are small. The budget is the present code's: the work limits of
+"The lowering decides every open choice inside one solve, ..." replace it in
+step 3 of proposals/lowering.md. *Rejected:* removing finite limits, changing
 geometric acceptance or compaction to avoid a timeout, or treating scheduling
 failures as stable unsupported parameter cases in goldens.
 
@@ -921,14 +1051,15 @@ error's message or room is asked for; a fault in finding it is said after the
 conflict, which it doesn't hide. Where no gaps would do, the error gives some of
 the constraints that can't hold whatever the gaps, the same freed; on rows whose
 gaps may widen, it leads with those, as the conflict where the rows stand, at
-the rules' least, is moot. *Rejected:* the conflict's own sum (other constraints
-may need more: the preamplifier's quad, 0.055 um short by its conflict, needed
-0.105 um); the first turned orders' room by line (it counts orders that a later
-pass turned, which hold so: 100 to 370 nm too much on the StrongARM); trying
-gaps by trial (a lowering a try, and no least); the rows' offsets as variables
-of every solve (rows that don't move would add variables and change no layout);
-room for a lacking proof (an order comes first, and its conflict then says the
-room).
+the rules' least, is moot. From step 4 of proposals/lowering.md, the gaps that
+the layout lets widen are variables of the one solve ("A gap between native rows
+is pinned, ..."). *Rejected:* the conflict's own sum (other constraints may need
+more: the preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um);
+the first turned orders' room by line (it counts orders that a later pass
+turned, which hold so: 100 to 370 nm too much on the StrongARM); trying gaps by
+trial (a lowering a try, and no least); variables for the offsets of rows whose
+gaps are pinned (they would add variables and change no layout); room for a
+lacking proof (an order comes first, and its conflict then says the room).
 
 **A clearance proof is sought only where the chosen coordinates keep the shapes
 apart.** A proof through the metric solver rests on its optimum, and only the
@@ -1088,26 +1219,29 @@ keep, a gap that needs an order the graph doesn't give failing the proof for
 `draw` to complete it, until none asks more (`_lower_clustered`); after ten
 solves it refuses the layout, naming the vias, as each solve only adds gaps and
 a lowering whose clusters keep asking after ten is one that the decks would
-fail, which the gaps haven't parted, better named than drawn. A lowering without
-such a cluster solves once, and on gf180mcuD's folded cascode, whose lowering
-takes 176 s, the reading takes 0.02 s. The descriptor gives no reach for
-contacts, as the lowering draws none and the rows keep their contacts apart by
-their own figure (rows.md, "A tap row draws as many rows of contacts as it
-states, ..."). No golden of a block or a size variant moved; the widths golden
-gained the two cases. *Rejected:* respacing the vias' cuts into one array (a
-via's cuts would depend on neighbours that the solve places after it draws them,
-and arrays of fewer than 4 x 4 would lose cuts to keep a space that alone they
-don't need); the array's space between any two vias that could count an array
-both ways (pairs alone missed four small vias that make one together, and held a
-4 x 3 array and a cut, which no deck selects, a pitch apart); a cut and the
-array's space as the reach, Ledare's conservative figure, as the rows' for
-contacts (joined cuts 0.40 to 0.62 um apart, which no deck joins); clusters of
-the cuts at most the reach apart either way (joined the crossings fixture's
-latches' chains of two cuts' vias, which meet only at corners and which both
-decks pass, and drew them 0.52 to 0.62 um wider); clusters of facing cuts alone
-(missed a stagger, which the PDK's deck reads as an array); the PDK's selector
-alone (drops the clusters with narrow parts, whose 4 x 4 cores the package's
-deck holds).
+fail, which the gaps haven't parted, better named than drawn. Solving again is
+the present code's: whether cuts form an array is to be a kind of open choice of
+the one solve ("The lowering decides every open choice inside one solve, ..."),
+which step 5 of proposals/lowering.md brings in, or step 3 with the via cuts. A
+lowering without such a cluster solves once; when this was built, the reading
+took 0.02 s on gf180mcuD's folded cascode, whose lowering then took 176 s. The
+descriptor gives no reach for contacts, as the lowering draws none and the rows
+keep their contacts apart by their own figure (rows.md, "A tap row draws as many
+rows of contacts as it states, ..."). No golden of a block or a size variant
+moved; the widths golden gained the two cases. *Rejected:* respacing the vias'
+cuts into one array (a via's cuts would depend on neighbours that the solve
+places after it draws them, and arrays of fewer than 4 x 4 would lose cuts to
+keep a space that alone they don't need); the array's space between any two vias
+that could count an array both ways (pairs alone missed four small vias that
+make one together, and held a 4 x 3 array and a cut, which no deck selects, a
+pitch apart); a cut and the array's space as the reach, Ledare's conservative
+figure, as the rows' for contacts (joined cuts 0.40 to 0.62 um apart, which no
+deck joins); clusters of the cuts at most the reach apart either way (joined the
+crossings fixture's latches' chains of two cuts' vias, which meet only at
+corners and which both decks pass, and drew them 0.52 to 0.62 um wider);
+clusters of facing cuts alone (missed a stagger, which the PDK's deck reads as
+an array); the PDK's selector alone (drops the clusters with narrow parts, whose
+4 x 4 cores the package's deck holds).
 
 **A width is a statement on nets, `width(nets, nm)`, which the lowering draws
 exactly, with arrays of cuts where wide wires meet; `layers=` limits it to the
@@ -1139,63 +1273,64 @@ via's second cut, which the lowering makes room for, is the next entry's).
 connection by one, but on the nets that the block states keep single cuts and at
 the vias that it names, and keeps one cut only where it finds no room; and it
 draws as many cuts as fit where a via's shapes hold more, placed by the
-redundant cuts' check's rule and by no order of the graph's (two cuts by default
-decided by the user, 2026-10-31; the axis rule, the images held alike, turning
-before widening, recovery from a conflict with the permitted gaps freed and
-coupled cut choices at crossings, the author's calls, pending the user's
-review).** The redundant cuts hold every connection to two cuts
-(verification.md, "The redundant cuts hold every connection to two cuts ..."),
-and the user asked that the lowering make room for the second by default, so
-that a single via is a choice that a block states (`single_cuts`, routing.md,
-"Single cuts"), never what the routing left. `lower` (`_lower_doubled`) solves
-the graph first with every via one cut, as below, which finds the vias whose cut
-a connection has alone (`cut_room.connections`, as the check reads one), but on
-the nets stated whole and at the vias that a statement names (`at`,
-`_stated_vias`): it refuses a name of its graph's that isn't a via, a via that
-isn't on the statement's nets, and one whose mirror image among those vias, by
-the groups below, isn't named too, and records the cuts that the named vias
-draw, by their owner, for the check (`Cell.named_cuts`), `finish` refusing a
-name that no lowering that drew found. Each such via is then two cuts side by
-side at each such cut, before the solve, its pads holding them (`_two_cuts`), so
-that the solve keeps them apart from everything as it keeps any pad; the two
-stand along the axis along which their pads, about the via's point as the first
-solve placed it, come the least short of their layers' space from other nets'
-shapes there and reach the least past the box of what it draws, summed over the
-via's mirror images; along the wires that meet it where both come as short
-(`_wire_axis`); a way whose pad on a pin is wider than the pin's window doesn't
-fit. Mirror images take their cuts alike: the vias that a correspondence pairs,
-and those that, as the first solve placed them, stand at each other's images
-about the rows' axis or about a centre that a correspondence's pairs stand
-about, on the same layers, on nets that are each other's images in the
-schematic's symmetry, or on one net (`_mirror_groups`), which no correspondence
-pairs where a picture's symmetry declaration covers part of it. Their places are
-images too: those about a correspondence's centre that it doesn't pair are added
-to its pairs for the solve, and a via of two cuts that lands on a rail stands at
-the rail's middle across it, as its one cut's pad, which filled the rail, did.
-Where the solve fails, the vias that the failure names, with their images, stand
-the other way and it solves again; where that fails too, a failure that rows
-placed wider would mend widens them (`lower`'s and `draw`'s), and for another
-the vias keep one cut, which the check then reports, to be stated or made room
-for in the picture; one that names none keeps one cut on every via that a
-failure named, then on all of them. Each lowering decides afresh, as `draw`
-draws again from scratch on rows placed wider, so that rows with derived gaps
-draw what they draw stated ("A gap between native rows is pinned, or at least a
-value, ..."), but where the next entry's recovery turns other vias at the gaps
-stated, which free none. The vias that a failure names don't depend on what its
-objects are called ("The metric solve breaks its ties in the graph's order"): a
-contradiction's are those of the relations that can't all hold, found with the
-coordinates and the relations taken by where the first solve placed their
-objects (`Constraints.ordered_conflict`), not in the order that they were added,
-which follows names in places, and named by the vias among them, else through
-the segments, accesses and pins that hold them; another's, the names that its
-message holds whole, outside its parentheses, which give a shape's layer and
-net; a separation that the proof lacks, its two shapes' owners, but of a fill's
-the other shape's, as it may have come too near the fill (`Lack.first_fill`,
-"The lowering fills the gap between two shapes of one net ..."), and where that
-is no via made two cuts, the names in its message, the fill's own name among
-them, which holds its objects', its access's or its run's, as a fill grows from
-its pads, whose second cuts may have made it; and of several turned already, the
-lowest, then leftmost, keeps one cut.
+redundant cuts' check's rule and by no order of the graph's.** The redundant
+cuts hold every connection to two cuts (verification.md, "The redundant cuts
+hold every connection to two cuts ..."), and the lowering makes room for the
+second by default, so that a single via is a choice that a block states
+(`single_cuts`, routing.md, "Single cuts"), never what the routing left. `lower`
+(`_lower_doubled`) solves the graph first without the second cuts that it
+forces, each via as below, which finds the vias whose cut a connection has alone
+(`cut_room.connections`, as the check reads one), but on the nets stated whole
+and at the vias that a statement names (`at`, `_stated_vias`): it refuses a name
+of its graph's that isn't a via, a via that isn't on the statement's nets, and
+one whose mirror image among those vias, by the groups below, isn't named too,
+and records the cuts that the named vias draw, by their owner, for the check
+(`Cell.named_cuts`), `finish` refusing a name that no lowering that drew found.
+Each such via is then two cuts side by side at each such cut, before the solve,
+its pads holding them (`_two_cuts`), so that the solve keeps them apart from
+everything as it keeps any pad; the two stand along the axis along which their
+pads, about the via's point as the first solve placed it, come the least short
+of their layers' space from other nets' shapes there and reach the least past
+the box of what it draws, summed over the via's mirror images; along the wires
+that meet it where both come as short (`_wire_axis`); a way whose pad on a pin
+is wider than the pin's window doesn't fit. Mirror images take their cuts alike:
+the vias that a correspondence pairs, and those that, as the first solve placed
+them, stand at each other's images about the rows' axis or about a centre that a
+correspondence's pairs stand about, on the same layers, on nets that are each
+other's images in the schematic's symmetry, or on one net (`_mirror_groups`),
+which no correspondence pairs where a picture's symmetry declaration covers part
+of it. Their places are images too: those about a correspondence's centre that
+it doesn't pair are added to its pairs for the solve, and a via of two cuts that
+lands on a rail stands at the rail's middle across it, as its one cut's pad,
+which filled the rail, did. Where the solve fails, the vias that the failure
+names, with their images, stand the other way and it solves again; where that
+fails too, a failure that rows placed wider would mend widens them (`lower`'s
+and `draw`'s), and for another the vias keep one cut, which the check then
+reports, to be stated or made room for in the picture; one that names none keeps
+one cut on every via that a failure named, then on all of them. Each lowering
+decides afresh, as `draw` draws again from scratch on rows placed wider, so that
+rows with derived gaps draw what they draw stated ("A gap between native rows is
+pinned, or at least a value, ..."), but where the next entry's recovery turns
+other vias at the gaps stated, which free none. The vias that a failure names
+don't depend on what its objects are called ("The metric solve breaks its ties
+in the graph's order"): a contradiction's are those of the relations that can't
+all hold, found with the coordinates and the relations taken by where the first
+solve placed their objects (`Constraints.ordered_conflict`), not in the order
+that they were added, which follows names in places, and named by the vias among
+them, else through the segments, accesses and pins that hold them; another's,
+the names that its message holds whole, outside its parentheses, which give a
+shape's layer and net; a separation that the proof lacks, its two shapes'
+owners, but of a fill's the other shape's, as it may have come too near the fill
+(`Lack.first_fill`, "The lowering fills the gap between two shapes of one net
+..."), and where that is no via made two cuts, the names in its message, the
+fill's own name among them, which holds its objects', its access's or its run's,
+as a fill grows from its pads, whose second cuts may have made it; and of
+several turned already, the lowest, then leftmost, keeps one cut. Choosing the
+cuts by solving, failing and solving again, with the recovery of the next two
+entries, is the present code's: a via's cuts and their axis are a discrete
+choice that the IR is to mark open ("The IR fixes what is discrete; ..."),
+decided in the one solve ("The lowering decides every open choice inside one
+solve, ..."), which step 3 of proposals/lowering.md brings in.
 
 **Recovery first turns the sole turnable via group whose pads can shrink along
 the one axis of a conflict found with the permitted gaps freed.** Turning any
@@ -1255,7 +1390,7 @@ width, as from another net's (`_unjoinable`): no fill could join the two there.
 What making room cost each block, and the vias left at one cut and why, is the
 merge request's (!325). *Rejected:* "a second cut fits", one cut where the
 shapes hold one, as !310 drew it (the routing's least-width crossings, almost
-every routing via, stayed single with no complaint: the user's reason for two by
+every routing via, stayed single with no complaint: the reason for two by
 default); the pads grown into free space, nothing moved (the same single vias
 wherever the neighbours leave no free space); three rules for the axis, one per
 layout, the smallest that adds no matching shortfall, as the measurement before
@@ -1271,22 +1406,22 @@ cut at once where both ways are so (it drew five cells smaller, the Miller
 OTA's, the current DAC's, the low-offset OTA's, the power switch's and the
 double tail's authored construction's on GF180MCU, but kept a via1 and a via2 of
 `tail` at one cut on the StrongARM's GF180MCU size variant of twice the input
-pair's fingers, where the blocked way's failure widens the rows to hold two,
-which the user dropped it for, 2026-11-05); that way only tried after the other,
-the via still turning to it (every layout drew as without it, in as many solves,
-the folded cascode's 221); a cap, two cuts, or no fill past two (SKY130's x.18
-and GF180MCU's notes ask for redundant cuts, and more need no area); filling a
-via's first cut only where it is its connection's only cut (it would leave
-single cuts where a connection already has others, which a designer may prefer
-for fewer cuts, but the check reads a connection, not a via); the room of a
-shared head taken in the graph's order, as !310 first drew it (which via takes
-it would follow the order in which the design adds its objects, so moving one
-access past another would move cuts between them); a via's two cuts' pads left
-free across a rail that its one cut's pad filled (two tap rows' landings that no
-correspondence pairs stood alike rather than as each other's images, and the
-rows that the room derives off theirs, on the mirror bank on gf180mcuD); the
-cuts as regions of the via before the first solve (where a via stands, and what
-stands beside it, are the solve's).
+pair's fingers, where the blocked way's failure widens the rows to hold two);
+that way only tried after the other, the via still turning to it (every layout
+drew as without it, in as many solves, the folded cascode's 221); a cap, two
+cuts, or no fill past two (SKY130's x.18 and GF180MCU's notes ask for redundant
+cuts, and more need no area); filling a via's first cut only where it is its
+connection's only cut (it would leave single cuts where a connection already has
+others, which a designer may prefer for fewer cuts, but the check reads a
+connection, not a via); the room of a shared head taken in the graph's order, as
+!310 first drew it (which via takes it would follow the order in which the
+design adds its objects, so moving one access past another would move cuts
+between them); a via's two cuts' pads left free across a rail that its one cut's
+pad filled (two tap rows' landings that no correspondence pairs stood alike
+rather than as each other's images, and the rows that the room derives off
+theirs, on the mirror bank on gf180mcuD); the cuts as regions of the via before
+the first solve (where a via stands, and what stands beside it, are the
+solve's).
 
 **A matched device's first vias, every via whose lowest metal the routing joins
 to the device's strap, head or terminal on its layer, are drawn as the PDK asks
@@ -2444,26 +2579,31 @@ its N column apart from the clkb riser K, and N below K needs 0.125 µm more
 height than the rows' gaps leave, where N right of K fits. Nothing turns for a
 conflict that the solve's budget left unnarrowed, whose rows depend on the
 machine's speed, nor to an order that the contacts contradict, and turns have a
-bound of their own. *Rejected:* completing an order by line left to right from
-the start (it would change completions that hold); the axis on which the
-lowering's point keeps the two apart (the point of a lowering that lacks a proof
-needn't keep them apart either way); a larger gap between the rows (0.125 µm
-more height on SKY130 where N beside K costs none, and the picture can't state
-an order between K and N, whose lines and columns both differ, to avoid it).
-Ordering every pair drawn diagonally apart: most never come close, and one such
-order conflicted with the bank's symmetry and made it infeasible. Making the
-author draw these orders: a picture has no way to show them. Completing on every
-layer (above); on every layer the two objects share (two vias' m3 pads, which
-the proof finds apart, would still be kept apart); one layer at a time for a cut
-(three lowerings where one does). One pair per lowering: the StrongARM's picture
-lowered eight times rather than twice (8.2 rather than 3.3 CPU s on GF180MCU),
-for the same layout. Every picture block's layout is the same either way; the
-batch adds more orders (97 rather than 7 on the StrongARM on GF180MCU), each one
-that the picture states, most of which the others would have made provable. The
-batch's cost: it can add an order for a pair that, one at a time, an earlier
-order would have let the proof separate along the other axis, and at worst so
-make the constraints contradict where one at a time wouldn't. None is known:
-every golden draws the same with each pass's first lack alone.
+bound of their own. Completing and turning orders by lowering again is the
+present code's: an order that the expansion leaves out is a discrete choice that
+the IR is to mark open ("The IR fixes what is discrete; ..."), decided in the
+one solve ("The lowering decides every open choice inside one solve, ..."),
+which step 5 of proposals/lowering.md brings in, last of the kinds. *Rejected:*
+completing an order by line left to right from the start (it would change
+completions that hold); the axis on which the lowering's point keeps the two
+apart (the point of a lowering that lacks a proof needn't keep them apart either
+way); a larger gap between the rows (0.125 µm more height on SKY130 where N
+beside K costs none, and the picture can't state an order between K and N, whose
+lines and columns both differ, to avoid it). Ordering every pair drawn
+diagonally apart: most never come close, and one such order conflicted with the
+bank's symmetry and made it infeasible. Making the author draw these orders: a
+picture has no way to show them. Completing on every layer (above); on every
+layer the two objects share (two vias' m3 pads, which the proof finds apart,
+would still be kept apart); one layer at a time for a cut (three lowerings where
+one does). One pair per lowering: the StrongARM's picture lowered eight times
+rather than twice (8.2 rather than 3.3 CPU s on GF180MCU), for the same layout.
+Every picture block's layout is the same either way; the batch adds more orders
+(97 rather than 7 on the StrongARM on GF180MCU), each one that the picture
+states, most of which the others would have made provable. The batch's cost: it
+can add an order for a pair that, one at a time, an earlier order would have let
+the proof separate along the other axis, and at worst so make the constraints
+contradict where one at a time wouldn't. None is known: every golden draws the
+same with each pass's first lack alone.
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed
