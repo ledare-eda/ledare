@@ -3,20 +3,20 @@
 ## Before changing Ledare
 
 Read [ic/ledare/docs/concepts.md](ic/ledare/docs/concepts.md) and
-[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the ideas and
-the decisions that every change must respect. Then find the change in the
-table below, and read its guide and its area decisions. Of an area file in
+[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the ideas and the
+decisions that every change must respect. Then find the change in the table
+below, and read its guide and its area decisions. Of an area file in
 [ic/ledare/docs/decisions/](ic/ledare/docs/decisions/), read:
 
-- the sections that the file's opening says every change there reads,
-  and the section for your change (the table names some): for a block,
-  "All blocks" and the block's own section in blocks.md;
-- any other entry whose title governs your change: every entry opens with
-  its decision in bold, so `grep -n '^\*\*' <file>` lists them;
+- the sections that the file's opening says every change there reads, and the
+  section for your change (the table names some): for a block, "All blocks" and
+  the block's own section in blocks.md;
+- any other entry whose title governs your change: every entry opens with its
+  decision in bold, so `grep -n '^\*\*' <file>` lists them;
 - the entries that the ones you read cite.
 
 | Kind of change | Guide | Area decisions |
-|---|---|---|
+| -- | -- | -- |
 | Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](ic/ledare/docs/writing_a_block.md) | [blocks.md](ic/ledare/docs/decisions/blocks.md), [specs.md](ic/ledare/docs/decisions/specs.md) |
 | Draw or edit a schematic | [schematic_syntax.md](ic/ledare/docs/schematic_syntax.md) | [schematics.md](ic/ledare/docs/decisions/schematics.md) |
 | Declare symmetry, matching or coupling intent | [intents.md](ic/ledare/docs/intents.md) | [schematics.md, Intents](ic/ledare/docs/decisions/schematics.md#intents) and [Symmetry and matching](ic/ledare/docs/decisions/schematics.md#symmetry-and-matching), [Verification](ic/ledare/docs/decisions/verification.md) for its checks |
@@ -34,130 +34,124 @@ table below, and read its guide and its area decisions. Of an area file in
 
 ## Before changing the DRC package
 
-Read [ic/drc/README.md](ic/drc/README.md), what the package runs and how,
-and [ic/drc/docs/decisions.md](ic/drc/docs/decisions.md), the decisions
-that every change to its decks, runners, reports or configuration must
-respect. How Ledare uses the package is Ledare's change: see the table's
-row for DRC, LVS, extraction or matching checks.
+Read [ic/drc/README.md](ic/drc/README.md), what the package runs and how, and
+[ic/drc/docs/decisions.md](ic/drc/docs/decisions.md), the decisions that every
+change to its decks, runners, reports or configuration must respect. How Ledare
+uses the package is Ledare's change: see the table's row for DRC, LVS,
+extraction or matching checks.
 
 ## Recording decisions
 
-Every agent reads concepts.md and decisions.md before every change, and
-of an area file what governs its change, so keep them short and each
-decision findable:
+Every agent reads concepts.md and decisions.md before every change, and of an
+area file what governs its change, so keep them short and each decision
+findable:
 
-- Record a design decision in its area's file in `ic/ledare/docs/decisions/`,
-  in the section for its topic, with the reason and the rejected
-  alternatives. Open it with the decision as one bold sentence, so that
-  its title alone tells a reader whether it governs their change. A
-  decision is a choice that later changes must respect, not an account of
-  what a change did.
-- A decision that every change in an area must respect goes in a section
-  that the file's opening names for every change to read.
+- Record a design decision in its area's file in `ic/ledare/docs/decisions/`, in
+  the section for its topic, with the reason and the rejected alternatives. Open
+  it with the decision as one bold sentence, so that its title alone tells a
+  reader whether it governs their change. A decision is a choice that later
+  changes must respect, not an account of what a change did.
+- A decision that every change in an area must respect goes in a section that
+  the file's opening names for every change to read.
 - Add a decision to decisions.md only if a change anywhere in Ledare could go
   wrong without it, and then in a few lines that link to the full entry. One
   that matters only within one area or for one block never goes there.
-- When a decision replaces or changes an earlier one, edit or remove the
-  earlier entry (git keeps its history) rather than adding one that
-  contradicts it.
-- Not every change needs an entry. A test's size or a timeout is explained in
-  a comment beside it in the BUILD file. That a block adopted a technique
-  goes in its README and on the proposal's status page, and measurements,
-  qualification results and sweep tables in the block's README or the MR
-  description; a decision cites them in a sentence.
-- concepts.md explains ideas. Don't add status to it, such as which blocks
-  use a technique.
+- When a decision replaces or changes an earlier one, edit or remove the earlier
+  entry (git keeps its history) rather than adding one that contradicts it.
+- Not every change needs an entry. A test's size or a timeout is explained in a
+  comment beside it in the BUILD file. That a block adopted a technique goes in
+  its README and on the proposal's status page, and measurements, qualification
+  results and sweep tables in the block's README or the MR description; a
+  decision cites them in a sentence.
+- concepts.md explains ideas. Don't add status to it, such as which blocks use a
+  technique.
 
 ## Bazel
 
 - Use the pinned Bazel version from `.bazelversion` (via bazelisk).
-- Use finite timeouts so a stalled build cannot run indefinitely, and have
-  them stop Bazel with SIGINT, as Ctrl-C does: `timeout -k 60 -s INT 3600
-  bazel test ...`. `timeout`'s default, SIGTERM, can crash the Bazel
-  server. To resume a stopped build or test, run the same command again;
-  the cache keeps what finished. A stopped sweep starts over.
+- Use finite timeouts so a stalled build cannot run indefinitely, and have them
+  stop Bazel with SIGINT, as Ctrl-C does:
+  `timeout -k 60 -s INT 3600 bazel test ...`. `timeout`'s default, SIGTERM, can
+  crash the Bazel server. To resume a stopped build or test, run the same
+  command again; the cache keeps what finished. A stopped sweep starts over.
 - A simulation pool's actions, and a spec check's report actions, have no
-  deadline of their own, so that timeout is what stops one that hangs;
-  Bazel's progress lines list the longest-running actions with their
-  time. Give it longer than the longest action, which a stopped run
-  starts again from nothing: the low-offset OTA's extracted DC sweeps
-  take over 900 s.
+  deadline of their own, so that timeout is what stops one that hangs; Bazel's
+  progress lines list the longest-running actions with their time. Give it
+  longer than the longest action, which a stopped run starts again from nothing:
+  the low-offset OTA's extracted DC sweeps take over 900 s.
 - Trust Bazel's cache; do not force cached tests to rerun.
-- Keep comments and docstrings current. Editing one reruns the Python
-  actions and tests that carry its file, but no solver action, unless the
-  file is the solver kernel's (ic/ledare/sim/solver, session.proto): a
-  solver action's key holds the request's bytes, the copy of the models
-  and the kernel, and an edit that changes neither a request nor a copy's
-  bytes leaves them alone. A test that simulates in its own process reruns
-  as any test does.
+- Keep comments and docstrings current. Editing one reruns the Python actions
+  and tests that carry its file, but no solver action, unless the file is the
+  solver kernel's (ic/ledare/sim/solver, session.proto): a solver action's key
+  holds the request's bytes, the copy of the models and the kernel, and an edit
+  that changes neither a request nor a copy's bytes leaves them alone. A test
+  that simulates in its own process reruns as any test does.
 - `bazel test //...` builds, type checks (ty) and tests everything.
 
 ## Rendering the tables
 
-Each block's and variant's sign-off table, its qualification table, and
-the blocks' measured areas are rendered from build outputs, and are in no
-file of the source tree: `bazel run //ic/blocks:tables -- --output=<dir>`
-writes them all into a new directory, at each block's package
-(`//ic/blocks/<block>/...` after `--` for some; Ledare's fixtures with
-`bazel run //ic/ledare/tables:render -- //ic/ledare/... --output=<dir>`).
-Run it when you judge it useful, for instance at the commit before your
-change and after it, to say in the MR description what the change moved
-of a block's sign-off, figures or area; it isn't a step of every change.
-See [Rendering the
-tables](ic/ledare/docs/writing_a_block.md#rendering-the-tables).
+Each block's and variant's sign-off table, its qualification table, and the
+blocks' measured areas are rendered from build outputs, and are in no file of
+the source tree: `bazel run //ic/blocks:tables -- --output=<dir>` writes them
+all into a new directory, at each block's package (`//ic/blocks/<block>/...`
+after `--` for some; Ledare's fixtures with
+`bazel run //ic/ledare/tables:render -- //ic/ledare/... --output=<dir>`). Run it
+when you judge it useful, for instance at the commit before your change and
+after it, to say in the MR description what the change moved of a block's
+sign-off, figures or area; it isn't a step of every change. See
+[Rendering the tables](ic/ledare/docs/writing_a_block.md#rendering-the-tables).
 
 ## Exploring a block's parameters
 
-Use the block's sweep binary rather than editing its parameter files one
-variant at a time: `bazel run //ic/blocks/<block>:<block>_sweep --
-scratch/<sweep>.txtpb` checks many variants at once, through layout,
-DRC, LVS and post-layout simulation, with the spec's own tests and
-conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
-Don't edit a block's sources while a sweep of it runs: it reads some of
-them as it goes, so some later variants would run the edited code.
+Use the block's sweep binary rather than editing its parameter files one variant
+at a time:
+`bazel run //ic/blocks/<block>:<block>_sweep -- scratch/<sweep>.txtpb` checks
+many variants at once, through layout, DRC, LVS and post-layout simulation, with
+the spec's own tests and conditions. See
+[ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md). Don't edit a block's
+sources while a sweep of it runs: it reads some of them as it goes, so some
+later variants would run the edited code.
 
 ## When a layout fails
 
-Fix the shorts and opens that `Layout.finish` names before running DRC
-and LVS; see [When a layout fails](ic/ledare/docs/layout.md#when-a-layout-fails).
+Fix the shorts and opens that `Layout.finish` names before running DRC and LVS;
+see [When a layout fails](ic/ledare/docs/layout.md#when-a-layout-fails).
 
 ## Editing a routing picture
 
-Edit a block's routing pictures (in its `*_layout.py`) with `bazel run
-//ic/ledare/layout/routing/pictures:edit -- ...`: insert or delete columns
-and lines, move or swap columns, `check`, `ruler`. An edit that would change
-what the picture says is refused, but the tool checks only the constant it
-edits: after editing a stacked or overlaid picture, run `check` and the
+Edit a block's routing pictures (in its `*_layout.py`) with
+`bazel run //ic/ledare/layout/routing/pictures:edit -- ...`: insert or delete
+columns and lines, move or swap columns, `check`, `ruler`. An edit that would
+change what the picture says is refused, but the tool checks only the constant
+it edits: after editing a stacked or overlaid picture, run `check` and the
 block's tests. After changing a block's picture, run
 `bazel test //ic/framework_tests/...` too, whose tests pin what the blocks'
 pictures mean. See [ic/ledare/docs/pictures.md](ic/ledare/docs/pictures.md).
 
 ## Looking at a layout
 
-Look at a block's layout when working on it: `bazel build
-//ic/blocks/<block>:<block>_<pdk>_render` (tagged `manual`, so build it by
-name) writes `bazel-bin/ic/blocks/<block>/<block>_<pdk>.png`; read it as an
-image. To zoom in, see "Looking at a layout" in
+Look at a block's layout when working on it:
+`bazel build //ic/blocks/<block>:<block>_<pdk>_render` (tagged `manual`, so
+build it by name) writes `bazel-bin/ic/blocks/<block>/<block>_<pdk>.png`; read
+it as an image. To zoom in, see "Looking at a layout" in
 [ic/ledare/docs/writing_a_block.md](ic/ledare/docs/writing_a_block.md).
 
 ## Where a test goes
 
-A test of a block (its rules, its bench, a layout that it keeps) goes in
-the block's package. A test of Ledare goes in `ic/ledare`, with a fixture of
-Ledare's own that copies no block, or, where it needs a real block as a
-specimen (explain, edit invariance, what the lowering completes on a
-block), in `ic/framework_tests` (see its README.md).
-`ic/ledare` never depends on `ic/blocks`, nor `ic/blocks` on
-`ic/framework_tests`; visibility enforces it. `//ic/ledare/...`
-doesn't run the framework tests: after a change to Ledare, run
+A test of a block (its rules, its bench, a layout that it keeps) goes in the
+block's package. A test of Ledare goes in `ic/ledare`, with a fixture of
+Ledare's own that copies no block, or, where it needs a real block as a specimen
+(explain, edit invariance, what the lowering completes on a block), in
+`ic/framework_tests` (see its README.md). `ic/ledare` never depends on
+`ic/blocks`, nor `ic/blocks` on `ic/framework_tests`; visibility enforces it.
+`//ic/ledare/...` doesn't run the framework tests: after a change to Ledare, run
 `bazel test //ic/framework_tests/...` too.
 
 ## Scratch code
 
-Throwaway code for exploring (probing a simulation, rendering a layout,
-one-off sweeps) goes in `scratch/` at the top of the repository, which git
-ignores. Tag its targets so that `bazel test //...` skips them and ty doesn't
-check them:
+Throwaway code for exploring (probing a simulation, rendering a layout, one-off
+sweeps) goes in `scratch/` at the top of the repository, which git ignores. Tag
+its targets so that `bazel test //...` skips them and ty doesn't check them:
 
 ```starlark
 py_binary(
@@ -169,24 +163,23 @@ py_binary(
 ```
 
 A block is used as `//ic/blocks/<block>`. A block that is known to fail
-post-layout (`known_postlayout_failures` in its `BUILD.bazel`) can't be used
-by other targets, but scratch code can use its library,
+post-layout (`known_postlayout_failures` in its `BUILD.bazel`) can't be used by
+other targets, but scratch code can use its library,
 `//ic/blocks/<block>:<block>_library`.
 
-Run the probe with `bazel run //scratch:probe -- ...`. Before committing,
-move anything worth keeping out of `scratch/` and drop the tags.
+Run the probe with `bazel run //scratch:probe -- ...`. Before committing, move
+anything worth keeping out of `scratch/` and drop the tags.
 
-Don't edit Python sources used by a running measurement or probe. Its
-runfiles may link to the working tree, so processes it starts later can
-read the edited sources. This applies to binaries run through `bazel run`
-and directly from `bazel-bin`, not only to sweeps. A binary runs from
-`bazel-bin` only if built with `--build_runfile_links`, as `.bazelrc`
-builds no runfiles trees.
+Don't edit Python sources used by a running measurement or probe. Its runfiles
+may link to the working tree, so processes it starts later can read the edited
+sources. This applies to binaries run through `bazel run` and directly from
+`bazel-bin`, not only to sweeps. A binary runs from `bazel-bin` only if built
+with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
 
 ## Linting and formatting
 
-- `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy, rustfmt
-  and the textproto header check.
+- `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy, rustfmt and
+  the textproto header check.
 - `bazel run //:format.check` checks formatting; `bazel run //:format` fixes it.
   Append `-- path/to/file ...` to limit either to some files.
 
@@ -198,6 +191,6 @@ builds no runfiles trees.
   file lives in the package of the code that owns the format, not in a shared
   proto directory.
 - Block code (schematic and layout generators, benches, specs) has no side
-  effects: no file or network I/O, no subprocesses, no environment variables,
-  no unseeded randomness. Simulation goes through the simulator the framework
+  effects: no file or network I/O, no subprocesses, no environment variables, no
+  unseeded randomness. Simulation goes through the simulator the framework
   provides.

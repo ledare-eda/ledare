@@ -14,3 +14,7 @@ gdstk==0.9.62
 # Rendering layouts (ic/ledare/layout/render.py). The same version as the
 # KLayout that runs DRC decks (MODULE.bazel).
 klayout==0.30.12
+
+# Markdown formatting through //:format and //:format.check, including tables.
+mdformat==1.0.0
+mdformat-gfm==1.0.0

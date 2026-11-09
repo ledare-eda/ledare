@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -66,6 +67,32 @@ class IndexTest(unittest.TestCase):
 
     def test_coverage(self) -> None:
         rules_index.validate(*_inputs())
+
+    def test_layout_coverage_table_padding(self) -> None:
+        parts = ledare.FourParts()
+        for name in ("intent", "technique", "check", "outcome"):
+            getattr(parts, name).answer = "Has"
+        parts.technique.answer = 'Has: layout_coverage.md, "A technique"'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            layout = root / "ic/ledare/docs/layout_coverage.md"
+            layout.parent.mkdir(parents=True)
+            for row in (
+                "| A technique | r.1 |\n",
+                "| A technique       | r.1          |\n",
+                "|A technique|r.1|\n",
+            ):
+                with self.subTest(row=row):
+                    layout.write_text(row)
+                    rules_index._parts(parts, "r.1", None, set(), {}, {}, root)
+            for row in (
+                "| A technique extra | r.1 |\n",
+                "| A technique       | another rule |\n",
+            ):
+                with self.subTest(row=row):
+                    layout.write_text(row)
+                    with self.assertRaisesRegex(ValueError, "does not link back"):
+                        rules_index._parts(parts, "r.1", None, set(), {}, {}, root)
 
     def test_sky130_rf_and_uhv_absences_reopen_on_descriptor_growth(self) -> None:
         """A new RF class, or a diode class in a deep n-well, must reopen

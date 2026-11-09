@@ -1,3 +1,9 @@
 # Generated layout snapshots keep one entry per line for review; see
 # ic/ledare/docs/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
 *_golden.txtpb rules-lint-ignored
+
+# DRC coverage documents are generated and checked against their generator.
+ic/drc/*/coverage.md rules-lint-ignored
+
+# The PDK rule indices cite this completed inventory by exact source line.
+ic/ledare/docs/proposals/done/pdk_rules.md rules-lint-ignored

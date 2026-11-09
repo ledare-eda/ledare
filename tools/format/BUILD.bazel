@@ -1,9 +1,19 @@
 load("@aspect_rules_lint//format:defs.bzl", "format_multirun")
+load("@pypi//:requirements.bzl", "requirement")
 load("@rules_multirun//:defs.bzl", "command", "multirun")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
+
+py_binary(
+    name = "markdown_format",
+    srcs = ["markdown_format.py"],
+    deps = [
+        requirement("mdformat"),
+        requirement("mdformat-gfm"),
+    ],
+)
 
 genrule(
     name = "ruff_runfile",
@@ -57,6 +67,20 @@ py_test(
 # rules_lint's language dispatch does not include .txtpb files.
 format_multirun(
     name = "code_format",
+    markdown = ":markdown_format",
+    markdown_check_args = [
+        "--check",
+        "--wrap",
+        "80",
+        "--number",
+        "--compact-tables",
+    ],
+    markdown_fix_args = [
+        "--wrap",
+        "80",
+        "--number",
+        "--compact-tables",
+    ],
     python = ":ruff_format",
     python_check_args = ["check"],
     python_fix_args = ["fix"],
@@ -73,6 +97,21 @@ format_multirun(
         "-mode=fix",
         "-warnings=all",
     ],
+)
+
+py_test(
+    name = "markdown_format_test",
+    size = "small",
+    srcs = ["markdown_format_test.py"],
+    data = [
+        ":code_format_Markdown_with_prettier",
+        ":code_format_Markdown_with_prettier.check",
+    ],
+    env = {
+        "MARKDOWN_CHECK_RUNFILE": "$(rlocationpath :code_format_Markdown_with_prettier.check)",
+        "MARKDOWN_FORMAT_RUNFILE": "$(rlocationpath :code_format_Markdown_with_prettier)",
+    },
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # `bazel run //:format` formats in place; `bazel run //:format.check` checks.

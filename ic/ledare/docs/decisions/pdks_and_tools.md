@@ -1,209 +1,195 @@
 # Ledare design decisions: PDKs and tools
 
-Which PDKs, where they come from and how they are checked, what their
-corners mean, how each answers what sign-off checks, Ledare's estimates of
-what they don't publish, how the EDA tools are built and run, and type
-checking of scratch code.
+Which PDKs, where they come from and how they are checked, what their corners
+mean, how each answers what sign-off checks, Ledare's estimates of what they
+don't publish, how the EDA tools are built and run, and type checking of scratch
+code.
 
 Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
-Entries refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply
-across Ledare. See "Recording decisions" in AGENTS.md before adding one.
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
+refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply across
+Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## PDKs
 
-**A removed PDK descriptor field reserves its number, not its name.**
-Protobuf's C++ text-format reader silently skips reserved names, so
-reserving one would hide a stale descriptor field instead of rejecting
-it. pdk.proto's removed `max_tap_distance_nm`, `electromigration` and
-`Verification`'s DRC deck fields reserve numbers alone. *Rejected:*
-reserving their names too
-(silently loses the stale values in a C++ reader). Block layout-choice
-parameters follow their separate deletion rule in blocks.md, "A parameter
-that no layout of the block draws is deleted from its proto, with no
-`reserved` entry".
+**A removed PDK descriptor field reserves its number, not its name.** Protobuf's
+C++ text-format reader silently skips reserved names, so reserving one would
+hide a stale descriptor field instead of rejecting it. pdk.proto's removed
+`max_tap_distance_nm`, `electromigration` and `Verification`'s DRC deck fields
+reserve numbers alone. *Rejected:* reserving their names too (silently loses the
+stale values in a C++ reader). Block layout-choice parameters follow their
+separate deletion rule in blocks.md, "A parameter that no layout of the block
+draws is deleted from its proto, with no `reserved` entry".
 
-**A descriptor holds the PDK's figures as the PDK states them; Ledare's
-own figures are derived from them in `Tech`, never written into it.** A
-recommendation that the PDK gives as a range is a percent of Ledare's
-reading with its source (`relaxed_line_width_percent`,
-`relaxed_space_percent`, ...), and `Tech` derives the figure that the
-layout draws from the PDK's least and that percent, rounded up to the
-grid (`relaxed_width`, `relaxed_space`, `relaxed_step_end`, ...), so
-that the least stays what every check of legality reads. *Rejected:*
-writing Ledare's figure over the PDK's least (not the PDK's number; a
-pair that a block opts out, or that a second cut needs, couldn't then be
-drawn at the PDK's least).
+**A descriptor holds the PDK's figures as the PDK states them; Ledare's own
+figures are derived from them in `Tech`, never written into it.** A
+recommendation that the PDK gives as a range is a percent of Ledare's reading
+with its source (`relaxed_line_width_percent`, `relaxed_space_percent`, ...),
+and `Tech` derives the figure that the layout draws from the PDK's least and
+that percent, rounded up to the grid (`relaxed_width`, `relaxed_space`,
+`relaxed_step_end`, ...), so that the least stays what every check of legality
+reads. *Rejected:* writing Ledare's figure over the PDK's least (not the PDK's
+number; a pair that a block opts out, or that a second cut needs, couldn't then
+be drawn at the PDK's least).
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
-`thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so
-that one generator serves every PDK. Escape hatch: a block may use a
-PDK-specific cell by name, and then supports only that PDK.
+`thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
+generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by
+name, and then supports only that PDK.
 
-**PDK selection per target, not a global flag.** A block supports the PDKs
-that its parameter files are keyed by (`ledare_block`'s `parameters_files`),
-and each has targets of its own, so one `bazel test //...` checks every
-supported PDK and caches each one's results independently.
-*Rejected:* a global PDK flag (a build would check one PDK only).
+**PDK selection per target, not a global flag.** A block supports the PDKs that
+its parameter files are keyed by (`ledare_block`'s `parameters_files`), and each
+has targets of its own, so one `bazel test //...` checks every supported PDK and
+caches each one's results independently. *Rejected:* a global PDK flag (a build
+would check one PDK only).
 
-**Ledare's Python names no PDK: what differs between PDKs is in their
-files, so that a new PDK is added by data alone, and the build fails on a
-PDK's name, or its family's, in a string of a Python file of Ledare's but
-its tests' (approved by the user, 2026-11-05).** A PDK's facts are in its
-descriptor, sign-off file, estimates and rules index. The index's file
-names the section of pdk_rules.md's inventory that lists its guidance, the
-inventory's cells that name several rows, each flagged ledger entry that a
-guidance row of another ID answers, and its device library's prefix
-(`inventory`, `groups`, `flagged_rows`, `library_prefix`); the sign-off
-file, the DRC package's guideline IDs that Ledare's checks judge in its
-deck's place, and the two whose findings G13's statements and records
-explain, its relaxed widths' and its end pads' (`package_guidelines`).
-The DRC action, which loads no sign-off file, records the provenance of
-every landing output, a cut's on a conductor, whatever its ID, and the
-readers judge by it the end pads' guideline. The package's own readings, a
-guideline output's title and published ID, are in its ledger, which its
-report carries (verification.md, "The sign-off table names guideline
-checks in words in Check ..."). The `pdk_names` aspect
-(ic/ledare/lint/pdk_names.bzl) holds it, applied to every build in
-.bazelrc with its output group, as ty's aspect is, so that `bazel test
-//...` fails on a name, and following `deps`, so that building a binary
-checks its libraries. Of a target in an ic/ledare package of the main
-repository, but one that is `testonly` or a test or that `ledare_block`
-tags as a block's code (`block-code`), it reads a `py_library`'s or
-`py_binary`'s own source files in one action, pdk_names.py, against the
-PDKs' names and families from their compiled descriptors
-(//ic/ledare/pdk:descriptors), and fails a rule of another kind with
-Python sources at analysis, as they would go unread. A docstring, another
-string that stands alone as a statement, or a comment may name a PDK, as
-pdk.py's example does; so may a test, a `testonly` fixture, a block, whose
-layout may differ on one PDK, and a file that the build writes from data,
-as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
+**Ledare's Python names no PDK: what differs between PDKs is in their files, so
+that a new PDK is added by data alone, and the build fails on a PDK's name, or
+its family's, in a string of a Python file of Ledare's but its tests' (approved
+by the user, 2026-11-05).** A PDK's facts are in its descriptor, sign-off file,
+estimates and rules index. The index's file names the section of pdk_rules.md's
+inventory that lists its guidance, the inventory's cells that name several rows,
+each flagged ledger entry that a guidance row of another ID answers, and its
+device library's prefix (`inventory`, `groups`, `flagged_rows`,
+`library_prefix`); the sign-off file, the DRC package's guideline IDs that
+Ledare's checks judge in its deck's place, and the two whose findings G13's
+statements and records explain, its relaxed widths' and its end pads'
+(`package_guidelines`). The DRC action, which loads no sign-off file, records
+the provenance of every landing output, a cut's on a conductor, whatever its ID,
+and the readers judge by it the end pads' guideline. The package's own readings,
+a guideline output's title and published ID, are in its ledger, which its report
+carries (verification.md, "The sign-off table names guideline checks in words in
+Check ..."). The `pdk_names` aspect (ic/ledare/lint/pdk_names.bzl) holds it,
+applied to every build in .bazelrc with its output group, as ty's aspect is, so
+that `bazel test //...` fails on a name, and following `deps`, so that building
+a binary checks its libraries. Of a target in an ic/ledare package of the main
+repository, but one that is `testonly` or a test or that `ledare_block` tags as
+a block's code (`block-code`), it reads a `py_library`'s or `py_binary`'s own
+source files in one action, pdk_names.py, against the PDKs' names and families
+from their compiled descriptors (//ic/ledare/pdk:descriptors), and fails a rule
+of another kind with Python sources at analysis, as they would go unread. A
+docstring, another string that stands alone as a statement, or a comment may
+name a PDK, as pdk.py's example does; so may a test, a `testonly` fixture, a
+block, whose layout may differ on one PDK, and a file that the build writes from
+data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
 trade-off: a `manual` target, which `//...` leaves out, is read only when
-something builds it. A .bzl or BUILD file names a PDK only where loading
-needs it, as loading reads no proto: ic/ledare/pdk's BUILD file, where
-each PDK has its targets (pdks.bzl), with its family's repository; and,
-keyed by the PDK, a copy of what the PDK's files say that a test holds to
-them, as listing.bzl's `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
-are to the answers' guideline flags and matching rules
-(guideline_basis_test.py). Their code tests no PDK's name but for a test's
-own targets, which review holds, as the aspect reads Python alone.
-*Rejected:* a finalizer
-macro that every BUILD file of Ledare's called, `non_test_python`,
-gathering the package's files for one test (the user, 2026-11-05: a call
-in every BUILD file is brittle, and its name unclear); a list of the
-files, or of the fixtures, by hand (each new one needs an entry, and a
-stale one passes unseen); the files that the programs reach from a few
-roots (rules_index.py, which only a test loads, is out of their reach); a
-check of the names in code against pdks.bzl's (a new PDK would still edit
-code for its data); the DRC action given the PDK's end pads' guideline
-(every DRC would rerun on an edit of the sign-off file, which only its
-readers load).
+something builds it. A .bzl or BUILD file names a PDK only where loading needs
+it, as loading reads no proto: ic/ledare/pdk's BUILD file, where each PDK has
+its targets (pdks.bzl), with its family's repository; and, keyed by the PDK, a
+copy of what the PDK's files say that a test holds to them, as listing.bzl's
+`GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES` are to the answers' guideline
+flags and matching rules (guideline_basis_test.py). Their code tests no PDK's
+name but for a test's own targets, which review holds, as the aspect reads
+Python alone. *Rejected:* a finalizer macro that every BUILD file of Ledare's
+called, `non_test_python`, gathering the package's files for one test (the user,
+2026-11-05: a call in every BUILD file is brittle, and its name unclear); a list
+of the files, or of the fixtures, by hand (each new one needs an entry, and a
+stale one passes unseen); the files that the programs reach from a few roots
+(rules_index.py, which only a test loads, is out of their reach); a check of the
+names in code against pdks.bzl's (a new PDK would still edit code for its data);
+the DRC action given the PDK's end pads' guideline (every DRC would rerun on an
+edit of the sign-off file, which only its readers load).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
 library structure, which exposes hidden assumptions.
 
 **Corners vary MOSFETs only; the resistors' and capacitors' corners are a
-dimension of conditions of their own, named alike on every PDK, as SKY130
-pairs them.** The standard corners ("tt", "ff", "ss", "fs", "sf") mean the
-same on every PDK: MOSFET process corners, with resistors and capacitors
-typical. The passive corners ("tt", "ll", "hh", "hl", "lh") are two letters,
-the resistance's and then the capacitance's, h for high, l for low and t
-for typical ("hl": high resistance, low capacitance), and vary the
-resistors and capacitors alone. A condition takes one of each
-(ic/ledare/spec/conditions.py, `corners()` and `passive_corners()`), and
-one that names no passive corner has typical resistors and capacitors.
-The descriptor gives each MOSFET corner its sections, then each of its
-passive corners' (`Corner.passive_corners`), which a deck includes in
+dimension of conditions of their own, named alike on every PDK, as SKY130 pairs
+them.** The standard corners ("tt", "ff", "ss", "fs", "sf") mean the same on
+every PDK: MOSFET process corners, with resistors and capacitors typical. The
+passive corners ("tt", "ll", "hh", "hl", "lh") are two letters, the resistance's
+and then the capacitance's, h for high, l for low and t for typical ("hl": high
+resistance, low capacitance), and vary the resistors and capacitors alone. A
+condition takes one of each (ic/ledare/spec/conditions.py, `corners()` and
+`passive_corners()`), and one that names no passive corner has typical resistors
+and capacitors. The descriptor gives each MOSFET corner its sections, then each
+of its passive corners' (`Corner.passive_corners`), which a deck includes in
 that order, so that each PDK's corners come from its models' own sections:
-SKY130's library has a section of each MOSFET corner with each passive
-corner ("ff_hl", and "ff" with typical passives, "hl" with typical MOSFETs),
-and none of either alone, so each passive corner of a MOSFET corner is
-that section, and the MOSFET corner has no section of its own; GF180MCU's
-gives its MOSFETs', its resistors' ("res_ss", "res_ff") and its MIM
-capacitors' ("mimcap_ss", "mimcap_ff") corners apart, so a MOSFET corner
-is its section, and each passive corner of it a resistors' section with a
-capacitors', the same with every MOSFET corner. SKY130's passive corners
-couple the two: each of its r+c/ files sets the resistors and the
-capacitors together, with the metals' resistances and widths, "hh" taking
-the metals' resistances 70 % of the way to their extreme (its met1 0.139 Ω
-a square, against 0.125 typical and 0.145 in "hl") and "hl" all of the way;
-its high-resistance poly resistors' spread is the same in both, but generic
-poly, its contacts and the diffusion and well resistances differ. A deck at
-a MOSFET corner and typical passives is the deck that the MOSFET corner
-alone was, and a circuit without the PDK's resistors and capacitors
-simulates at the typical passive corner whichever its condition names
+SKY130's library has a section of each MOSFET corner with each passive corner
+("ff_hl", and "ff" with typical passives, "hl" with typical MOSFETs), and none
+of either alone, so each passive corner of a MOSFET corner is that section, and
+the MOSFET corner has no section of its own; GF180MCU's gives its MOSFETs', its
+resistors' ("res_ss", "res_ff") and its MIM capacitors' ("mimcap_ss",
+"mimcap_ff") corners apart, so a MOSFET corner is its section, and each passive
+corner of it a resistors' section with a capacitors', the same with every MOSFET
+corner. SKY130's passive corners couple the two: each of its r+c/ files sets the
+resistors and the capacitors together, with the metals' resistances and widths,
+"hh" taking the metals' resistances 70 % of the way to their extreme (its met1
+0.139 Ω a square, against 0.125 typical and 0.145 in "hl") and "hl" all of the
+way; its high-resistance poly resistors' spread is the same in both, but generic
+poly, its contacts and the diffusion and well resistances differ. A deck at a
+MOSFET corner and typical passives is the deck that the MOSFET corner alone was,
+and a circuit without the PDK's resistors and capacitors simulates at the
+typical passive corner whichever its condition names
 (netlists_and_simulation.md, "A circuit without the PDK's resistors and
 capacitors ..."). pdk_test.py checks that every descriptor has the MOSFET
 corners and, with each, the passive corners that conditions.py names, and
-conformance_test.py that a passive corner moves the resistor and the
-capacitor as its letters say, the same to the bit at every MOSFET corner,
-and leaves the MOSFETs as their corner has them, to the bit.
-*Rejected:* tying passive corners to MOSFET corners (GF180MCU's "ff" would then
-mean something different from SKY130's); resistors' corners alone, with
-typical capacitors (SKY130's files can't express them: each r+c/ file sets
-both, a second one would define every parameter twice, and a file of
-Ledare's own would be a corner that the foundry doesn't define); the
-resistors' and the capacitors' corners as two dimensions (SKY130 defines
-five of their nine combinations); a list of passive corners beside the
-MOSFET corners, each with the files that a deck adds to any MOSFET
-corner's (SKY130's MOSFET corners would then be its files, not its
-sections, with its `.param` lines in the descriptor, and every deck on
-SKY130 would change, rerunning each of its simulations for the same
-results); a passive corner with a MOSFET corner's sections chosen by
-their names (SKY130's "<corner>_<passive corner>", as the Miller OTA's
-passive sweep chose them: a rule of one PDK's naming).
+conformance_test.py that a passive corner moves the resistor and the capacitor
+as its letters say, the same to the bit at every MOSFET corner, and leaves the
+MOSFETs as their corner has them, to the bit. *Rejected:* tying passive corners
+to MOSFET corners (GF180MCU's "ff" would then mean something different from
+SKY130's); resistors' corners alone, with typical capacitors (SKY130's files
+can't express them: each r+c/ file sets both, a second one would define every
+parameter twice, and a file of Ledare's own would be a corner that the foundry
+doesn't define); the resistors' and the capacitors' corners as two dimensions
+(SKY130 defines five of their nine combinations); a list of passive corners
+beside the MOSFET corners, each with the files that a deck adds to any MOSFET
+corner's (SKY130's MOSFET corners would then be its files, not its sections,
+with its `.param` lines in the descriptor, and every deck on SKY130 would
+change, rerunning each of its simulations for the same results); a passive
+corner with a MOSFET corner's sections chosen by their names (SKY130's
+"<corner>\_<passive corner>", as the Miller OTA's passive sweep chose them: a
+rule of one PDK's naming).
 
-**A PDK's junction diodes are device classes of its descriptor, by
-role: `ndiode`, N+ diffusion in the substrate, and `pdiode`, P+ diffusion
-in an n-well; each written in the units that its models take, and
-simulated at its models' typical corner where they give it corners of its
-own.** A `DiodeClass` names its cell, its junction, its least sides and
-how a netlist writes it (`DiodeSpice`); a circuit's `PdkDiode` is from its
-anode `a` to its cathode `c`, its diffusion's width and length; the layout
-rules draw it (`DiodeLayout`), and each answer of the voltages holds it
-(`VoltageFigures.diodes`), so that a block asks for a diode as for a
-resistor, and a new PDK adds one as data. The least sides are GF180MCU's
-DF.9 COMP area as sides, as the MIM keeps MIMTM.8a's area, and SKY130's
-Magic generator's. SKY130's diodes' models are in its corners' sections,
-which vary them with its MOSFETs; GF180MCU gives its diodes corners of
+**A PDK's junction diodes are device classes of its descriptor, by role:
+`ndiode`, N+ diffusion in the substrate, and `pdiode`, P+ diffusion in an
+n-well; each written in the units that its models take, and simulated at its
+models' typical corner where they give it corners of its own.** A `DiodeClass`
+names its cell, its junction, its least sides and how a netlist writes it
+(`DiodeSpice`); a circuit's `PdkDiode` is from its anode `a` to its cathode `c`,
+its diffusion's width and length; the layout rules draw it (`DiodeLayout`), and
+each answer of the voltages holds it (`VoltageFigures.diodes`), so that a block
+asks for a diode as for a resistor, and a new PDK adds one as data. The least
+sides are GF180MCU's DF.9 COMP area as sides, as the MIM keeps MIMTM.8a's area,
+and SKY130's Magic generator's. SKY130's diodes' models are in its corners'
+sections, which vary them with its MOSFETs; GF180MCU gives its diodes corners of
 their own ("diode_ss", "diode_ff"), which pair with none of its MOSFET or
 passive corners, so they are at "diode_typical" at every corner
-(`Simulation.diodes`), which a deck includes only where its circuit has a
-diode, so that every other deck is as it was. A diode's area and
-perimeter are in µm² and µm on SKY130, at which ngspice, which takes
-them as they are, gives its junction its models' capacitance; SKY130's
-Magic writes them 1e12 and 1e6 times that, its tech file's "bizarre
-units", which LVS and the extraction divide out (`extracted_area_factor`,
-eda.py's `in_netlist_units`): at Magic's units a 10 µm square diode
-leaked 0.2 A at 1 V of reverse bias. conformance_test.py holds each
-class's polarity and its junction capacitance, within 10 %, to its
-models'. *Rejected:* SKY130's diodes at Magic's units throughout, which
-netgen compares equal and ngspice simulates at 1e12 times the junction;
-GF180MCU's diode corners tied to its MOSFET corners or to a passive
-corner's capacitance letter, a pairing that GF doesn't make; its diodes'
-section in every deck (a deck of every circuit without a diode would
-change); a diode as a terminal of another class's device.
+(`Simulation.diodes`), which a deck includes only where its circuit has a diode,
+so that every other deck is as it was. A diode's area and perimeter are in µm²
+and µm on SKY130, at which ngspice, which takes them as they are, gives its
+junction its models' capacitance; SKY130's Magic writes them 1e12 and 1e6 times
+that, its tech file's "bizarre units", which LVS and the extraction divide out
+(`extracted_area_factor`, eda.py's `in_netlist_units`): at Magic's units a 10 µm
+square diode leaked 0.2 A at 1 V of reverse bias. conformance_test.py holds each
+class's polarity and its junction capacitance, within 10 %, to its models'.
+*Rejected:* SKY130's diodes at Magic's units throughout, which netgen compares
+equal and ngspice simulates at 1e12 times the junction; GF180MCU's diode corners
+tied to its MOSFET corners or to a passive corner's capacitance letter, a
+pairing that GF doesn't make; its diodes' section in every deck (a deck of every
+circuit without a diode would change); a diode as a terminal of another class's
+device.
 
-**Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS
-on every PDK. SKY130 names its corner sections the other way around, so its
+**Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS on
+every PDK. SKY130 names its corner sections the other way around, so its
 descriptor maps "fs" to its "sf" section and vice versa.
 
 **Every PDK passes a conformance suite.** The PDK and simulator pitfalls
-recorded in this file and in netlists_and_simulation.md are fixed in
-descriptors and the netlister, where blocks can't hit them.
-`ic/ledare/pdk/conformance_test.py` guards against them coming back
-(or appearing in a new PDK) by checking physical invariants through the whole
-stack: fingers match parallel devices, mismatch scales with parallel devices,
-mismatch is present and reproducible, corners order NMOS and PMOS currents as
-named, and resistors and capacitors are typical at every corner and match the
-descriptor's estimates; each passive corner moves the resistor and the
-capacitor as its letters say, alike at every MOSFET corner, and leaves the
-MOSFETs as they are, to the bit, which a circuit without the PDK's resistors
-and capacitors relies on. Its first run found SKY130's reversed corner names.
-What sign-off checks has a suite of its own, of layouts that break each
-hazard ("A deck's answer is checked on every PDK by a fixture ...").
+recorded in this file and in netlists_and_simulation.md are fixed in descriptors
+and the netlister, where blocks can't hit them.
+`ic/ledare/pdk/conformance_test.py` guards against them coming back (or
+appearing in a new PDK) by checking physical invariants through the whole stack:
+fingers match parallel devices, mismatch scales with parallel devices, mismatch
+is present and reproducible, corners order NMOS and PMOS currents as named, and
+resistors and capacitors are typical at every corner and match the descriptor's
+estimates; each passive corner moves the resistor and the capacitor as its
+letters say, alike at every MOSFET corner, and leaves the MOSFETs as they are,
+to the bit, which a circuit without the PDK's resistors and capacitors relies
+on. Its first run found SKY130's reversed corner names. What sign-off checks has
+a suite of its own, of layouts that break each hazard ("A deck's answer is
+checked on every PDK by a fixture ...").
 
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
@@ -213,1728 +199,1596 @@ model files, in which each section of a library is a file of its own
 `gdsfactoryplus`; they would also be a second, separately versioned source of
 PDK data).
 
-**DRC, LVS and extraction depend on the PDK's files that their tools
-read, not on the PDK's whole tree, nor on Ledare's copies of its models.**
-DRC reads ic/drc's deck configuration and, of the PDK's files, KLayout's
-decks and Magic's setup, which the DRC package names
-(`//ic/drc:resources`), while extraction and LVS read Ledare's descriptor
-and Magic's and netgen's setup, which `//ic/ledare/pdk:<pdk>_verification`
-holds (`<variant>_magic` and `<variant>_netgen` in tools/pdk/ciel.bzl),
-with the parasitic extraction's patched copy of the tech file
-(`<variant>_magic_extraction`; verification.md, "The parasitic
-extraction reads a copy of a PDK's Magic tech file, ..."); none reads
-Ledare's model copies. Magic's rc file adds the PDK's
-libraries' layouts to its search path, which Magic never opens, as it
-reads every cell of a layout from its GDS. What simulates in its process,
-as tests and sweeps do, carries `<pdk>_verification` through `:<pdk>`, so
-that its files are in each of their sandboxes and runfiles trees, and the
-checks' planning and reports the descriptor alone
-(netlists_and_simulation.md, "A spec check's simulations and reports are
-rules ..."); a test that reads the PDK's own models depends on
-`<pdk>_model_sources`, and one that runs the PDK's KLayout LVS deck on
-what Ledare draws, `<pdk>_klayout_lvs` (GF180MCU's gf180mcu.lvs and
-SKY130's sky130.lvs), with bash alone on its PATH: GF180MCU's logger is
-patched to take its memory figure from KLayout, as the DRC deck does, not
-from the host's `pmap` (tools/pdk/gf180mcu_klayout_lvs.patch), and
-SKY130's starts no host tool. Each deck runs with the repository's patch
-of a bug in its comparison too: GF180MCU's reader takes a resistor's M
-(tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch), and SKY130's deck
-compares the top cell's pins
-(tools/pdk/sky130_klayout_lvs_top_pins.patch; verification.md, "The
-devices that Ledare draws ...").
-`//ic/ledare/layout:verification_pdk_files_test`
-holds that DRC's, LVS's and the extraction's programs carry nothing else
-of a PDK's tree, nor a copy of the models, and each block's
-`name_check_imports_test` that the programs of its checks carry no PDK
-file at all, both judged at analysis. The DRC tests read the PDK's answers
-from `//ic/ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
-that only its readers load, ..."), and `:<pdk>` adds the copies for what
-simulates, so that a change to the copies reruns no block's DRC, LVS or
-extraction, as it reran every one on both PDKs while `:<pdk>` held them
-(!253). *Rejected:* one target with the copies (every change to them
-reruns every layout's checks); the PDK's tree but KLayout's technology
-files, as `<pdk>_verification` and the DRC package held it (sky130A's
-2,792 files, of which 45 are Magic's and netgen's setup: the rest, which
-none of them opens, xschem's symbols, the libraries' Magic layouts and
-LibreLane's files among them, and the models that Ledare's copies are
-made from, which their action reads from `<variant>_simulation`, were in
-every planning action's sandbox and every simulating test's runfiles).
+**DRC, LVS and extraction depend on the PDK's files that their tools read, not
+on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads
+ic/drc's deck configuration and, of the PDK's files, KLayout's decks and Magic's
+setup, which the DRC package names (`//ic/drc:resources`), while extraction and
+LVS read Ledare's descriptor and Magic's and netgen's setup, which
+`//ic/ledare/pdk:<pdk>_verification` holds (`<variant>_magic` and
+`<variant>_netgen` in tools/pdk/ciel.bzl), with the parasitic extraction's
+patched copy of the tech file (`<variant>_magic_extraction`; verification.md,
+"The parasitic extraction reads a copy of a PDK's Magic tech file, ..."); none
+reads Ledare's model copies. Magic's rc file adds the PDK's libraries' layouts
+to its search path, which Magic never opens, as it reads every cell of a layout
+from its GDS. What simulates in its process, as tests and sweeps do, carries
+`<pdk>_verification` through `:<pdk>`, so that its files are in each of their
+sandboxes and runfiles trees, and the checks' planning and reports the
+descriptor alone (netlists_and_simulation.md, "A spec check's simulations and
+reports are rules ..."); a test that reads the PDK's own models depends on
+`<pdk>_model_sources`, and one that runs the PDK's KLayout LVS deck on what
+Ledare draws, `<pdk>_klayout_lvs` (GF180MCU's gf180mcu.lvs and SKY130's
+sky130.lvs), with bash alone on its PATH: GF180MCU's logger is patched to take
+its memory figure from KLayout, as the DRC deck does, not from the host's `pmap`
+(tools/pdk/gf180mcu_klayout_lvs.patch), and SKY130's starts no host tool. Each
+deck runs with the repository's patch of a bug in its comparison too: GF180MCU's
+reader takes a resistor's M (tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch),
+and SKY130's deck compares the top cell's pins
+(tools/pdk/sky130_klayout_lvs_top_pins.patch; verification.md, "The devices that
+Ledare draws ..."). `//ic/ledare/layout:verification_pdk_files_test` holds that
+DRC's, LVS's and the extraction's programs carry nothing else of a PDK's tree,
+nor a copy of the models, and each block's `name_check_imports_test` that the
+programs of its checks carry no PDK file at all, both judged at analysis. The
+DRC tests read the PDK's answers from `//ic/ledare/pdk:<pdk>_signoff` ("A
+sign-off answer is in a file that only its readers load, ..."), and `:<pdk>`
+adds the copies for what simulates, so that a change to the copies reruns no
+block's DRC, LVS or extraction, as it reran every one on both PDKs while
+`:<pdk>` held them (!253). *Rejected:* one target with the copies (every change
+to them reruns every layout's checks); the PDK's tree but KLayout's technology
+files, as `<pdk>_verification` and the DRC package held it (sky130A's 2,792
+files, of which 45 are Magic's and netgen's setup: the rest, which none of them
+opens, xschem's symbols, the libraries' Magic layouts and LibreLane's files
+among them, and the models that Ledare's copies are made from, which their
+action reads from `<variant>_simulation`, were in every planning action's
+sandbox and every simulating test's runfiles).
 
-**Ledare patches a PDK's fill generator and Magic's reading of its
-marks where they misread what the PDK publishes, each patch a finding
-with a test that fails without it, until upstream takes it.** A block's
-own fill runs the PDK's generator, and its marks must keep a stock fill
-off the block, and leave LVS and extraction as they were. Each patch in
-tools/pdk that serves it is a finding of ic/drc/upstream_bugs.txtpb,
-status `not_reported` until reported, with the patch as its
-`workaround` and a test of the patched file that fails on the pinned
-one; it is minimal, applies after the patches before it, and goes when
-upstream fixes the file. So GF180MCU's `fill_all.rb` takes its thread
-count as a number and leaves no unplaced fill cell as a top cell,
-`fill_metal.rb` keeps its fill out of `Metal1_BLK` to `Metal5_BLK`, and
-`fill_comp.rb` and `fill_poly2.rb` out of `COMP_BLK` and `Poly2_BLK`;
-GF180MCU's Magic reads `Metal*_BLK` onto its fill-block plane, and
-SkyWater's reads its waffle drops so, rather than as obstructions that
-overwrote the devices, contacts and vias under them or moved the
-extracted capacitances. Where a file is the DRC package's too, its
-recorded hash is of the patched file (ic/drc/docs/decisions.md).
-*Rejected:* a wrapper of Ledare's around each script (it would fix
-Ledare's runs alone, and an integrator's stock fill would still fill
-over a block); running the PDK's own driver (SkyWater's
-`generate_fill.py` fails on a path with a dot, needs its file named
-after the top cell, and clips its tiles at the cell's size rather than
-its coordinates; Ledare runs the style itself); stripping the marks
-before every tool of Ledare's (an integrator's stock LVS of a delivered
-block fails).
+**Ledare patches a PDK's fill generator and Magic's reading of its marks where
+they misread what the PDK publishes, each patch a finding with a test that fails
+without it, until upstream takes it.** A block's own fill runs the PDK's
+generator, and its marks must keep a stock fill off the block, and leave LVS and
+extraction as they were. Each patch in tools/pdk that serves it is a finding of
+ic/drc/upstream_bugs.txtpb, status `not_reported` until reported, with the patch
+as its `workaround` and a test of the patched file that fails on the pinned one;
+it is minimal, applies after the patches before it, and goes when upstream fixes
+the file. So GF180MCU's `fill_all.rb` takes its thread count as a number and
+leaves no unplaced fill cell as a top cell, `fill_metal.rb` keeps its fill out
+of `Metal1_BLK` to `Metal5_BLK`, and `fill_comp.rb` and `fill_poly2.rb` out of
+`COMP_BLK` and `Poly2_BLK`; GF180MCU's Magic reads `Metal*_BLK` onto its
+fill-block plane, and SkyWater's reads its waffle drops so, rather than as
+obstructions that overwrote the devices, contacts and vias under them or moved
+the extracted capacitances. Where a file is the DRC package's too, its recorded
+hash is of the patched file (ic/drc/docs/decisions.md). *Rejected:* a wrapper of
+Ledare's around each script (it would fix Ledare's runs alone, and an
+integrator's stock fill would still fill over a block); running the PDK's own
+driver (SkyWater's `generate_fill.py` fails on a path with a dot, needs its file
+named after the top cell, and clips its tiles at the cell's size rather than its
+coordinates; Ledare runs the style itself); stripping the marks before every
+tool of Ledare's (an integrator's stock LVS of a delivered block fails).
 
-**A PDK's descriptor and sign-off file are compiled to binary protos,
-which programs load, so that an edit that changes no answer, as a
-comment's, reruns only their compile (asked for by the user, 2026-10-31:
-"It sounds like this textproto, and maybe also others, should be compiled
-to a binary proto and then other actions should read that instead").**
-`binary_proto` (ic/ledare/pdk/binary_proto.bzl) parses `<pdk>.txtpb`
-and `<pdk>_signoff.txtpb` and writes `<pdk>.binpb` and
-`<pdk>_signoff.binpb`, deterministically, which `pdk.load`, `signoff.load`
-and the models' action read, so that no program's runfiles hold the
-textprotos. An edit of a comment writes the same bytes, so that no action
-that reads them runs again: in a build of every sign-off table, one in
-gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every
-layout, planning, DRC, LVS, extraction and check of the PDK, and one in
-gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor
-current and high-voltage wells' report (the poly checks' have read it
-since), where each now reruns its compile alone (!313). A file that
-doesn't parse fails at its compile, naming the textproto, the line and
-the column, as does a hazard answered in the wrong file, with where to
-answer it, and an error that names a PDK's file names its textproto,
-which a human edits. The descriptors' compiler depends on
+**A PDK's descriptor and sign-off file are compiled to binary protos, which
+programs load, so that an edit that changes no answer, as a comment's, reruns
+only their compile (asked for by the user, 2026-10-31: "It sounds like this
+textproto, and maybe also others, should be compiled to a binary proto and then
+other actions should read that instead").** `binary_proto`
+(ic/ledare/pdk/binary_proto.bzl) parses `<pdk>.txtpb` and `<pdk>_signoff.txtpb`
+and writes `<pdk>.binpb` and `<pdk>_signoff.binpb`, deterministically, which
+`pdk.load`, `signoff.load` and the models' action read, so that no program's
+runfiles hold the textprotos. An edit of a comment writes the same bytes, so
+that no action that reads them runs again: in a build of every sign-off table,
+one in gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every layout,
+planning, DRC, LVS, extraction and check of the PDK, and one in
+gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
+high-voltage wells' report (the poly checks' have read it since), where each now
+reruns its compile alone (!313). A file that doesn't parse fails at its compile,
+naming the textproto, the line and the column, as does a hazard answered in the
+wrong file, with where to answer it, and an error that names a PDK's file names
+its textproto, which a human edits. The descriptors' compiler depends on
 pdk.proto alone, so that an edit of signoff.proto reruns no descriptor's
-compile. The textprotos are private to ic/ledare/pdk (`exports_files(...,
-visibility = ["//visibility:private"])`), as Bazel 9 exports to every
-package a source file that a rule names, so that a target elsewhere that
-names one fails with a visibility error, and in the package only the
-compiles read them: an aquery finds no other action with one among its
+compile. The textprotos are private to ic/ledare/pdk
+(`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
+exports to every package a source file that a rule names, so that a target
+elsewhere that names one fails with a visibility error, and in the package only
+the compiles read them: an aquery finds no other action with one among its
 inputs or runfiles (!313). A block's parameters and requirements reach its
-programs written again by an action, its parameters also where the block
-merges no values (blocks.md, "`ledare_block` states a block's loading-time
-facts, ..."), as textprotos, the format of every block's built parameters;
-the other textprotos are goldens, qualification tables and fixtures, each
-read by a few tests, and sweeps' inputs, which `bazel run` reads.
-*Rejected:* the textprotos in the runfiles, as they were (an edit of a
-comment reran every program that loads them); protoc's `--encode` (its
-errors name the file as `input`, `input:3:9`); one compiler for both
-messages (a new hazard would rerun the descriptors' compiles, for the same
-bytes); the textprotos visible, as Bazel exports them by default (a target
-elsewhere could read one again, and rerun on every comment, without a
-word); a block's built parameters compiled too (every reader of a block's
-parameters, the merge, the sweeps and the tools that print them, reads
-them as text, and writing a block's file again spares as much).
+programs written again by an action, its parameters also where the block merges
+no values (blocks.md, "`ledare_block` states a block's loading-time facts,
+..."), as textprotos, the format of every block's built parameters; the other
+textprotos are goldens, qualification tables and fixtures, each read by a few
+tests, and sweeps' inputs, which `bazel run` reads. *Rejected:* the textprotos
+in the runfiles, as they were (an edit of a comment reran every program that
+loads them); protoc's `--encode` (its errors name the file as `input`,
+`input:3:9`); one compiler for both messages (a new hazard would rerun the
+descriptors' compiles, for the same bytes); the textprotos visible, as Bazel
+exports them by default (a target elsewhere could read one again, and rerun on
+every comment, without a word); a block's built parameters compiled too (every
+reader of a block's parameters, the merge, the sweeps and the tools that print
+them, reads them as text, and writing a block's file again spares as much).
 
 ## Sign-off
 
-**Each PDK has a rules index that answers published guidance, every
-ledger guideline and every case its DRC ledger leaves for Ledare.**
-`<pdk>_rules.txtpb` records intent, technique, check and outcome, or a
-whole-row answer for the chip, a feature the descriptor cannot draw, or
-an unchecked case with why, and the PDK's facts that the coverage test
-reads, as the section of pdk_rules.md's inventory that lists its
-guidance ("Ledare's Python names no PDK, ...", above). A `has` check names
-a key of `CHECKS`, or one of the three checks that no block lists,
-`Layout.finish`, `lvs`, Ledare's LVS, which every layout passes, and
+**Each PDK has a rules index that answers published guidance, every ledger
+guideline and every case its DRC ledger leaves for Ledare.** `<pdk>_rules.txtpb`
+records intent, technique, check and outcome, or a whole-row answer for the
+chip, a feature the descriptor cannot draw, or an unchecked case with why, and
+the PDK's facts that the coverage test reads, as the section of pdk_rules.md's
+inventory that lists its guidance ("Ledare's Python names no PDK, ...", above).
+A `has` check names a key of `CHECKS`, or one of the three checks that no block
+lists, `Layout.finish`, `lvs`, Ledare's LVS, which every layout passes, and
 `extraction`, whose fixtures hold the rule (verification.md, "Ledare's
-extraction is tested against a PDK's extraction rules, ..."); a check
-supplied by the package cites its ledger entry; later work names a
-step in `rules_steps.txtpb`. The per-PDK
-coverage test requires the proposal's guidance rows, each applicable
-flagged rule's row, every guideline ledger source with its purposes and
-their attribution, and every case of an applicable partial or uncovered
-entry. A claim about
-the guideline deck must cite a coded guideline entry. Applicability
-uses required GDS pairs and device classes, any-of groups, and named
-areaid/coreid markers; prose
-scope names alone do not prove applicability. An absent answer must
-name a missing required feature or every option of a missing any-of
-group. The test resolves references and rejects stale answers; a
-resolved `has` key is a reviewed claim, not proof of its implementation.
-The package owns completeness of IDs against the pinned manuals and
-their keyword sweep, so the index owns Ledare's different question:
-what its layouts can reach and what holds it. A figure chosen by Ledare
-is named as its own; lack of a PDK figure alone is no impossible answer.
-*Rejected:* folding these rows into the sign-off file (most are intent,
-technique or outcome, not hazards); a handwritten ID list in Ledare
-(a missed manual rule could stay missed); a shared completeness verdict
-in the DRC package (other users may draw other layers and classes).
+extraction is tested against a PDK's extraction rules, ..."); a check supplied
+by the package cites its ledger entry; later work names a step in
+`rules_steps.txtpb`. The per-PDK coverage test requires the proposal's guidance
+rows, each applicable flagged rule's row, every guideline ledger source with its
+purposes and their attribution, and every case of an applicable partial or
+uncovered entry. A claim about the guideline deck must cite a coded guideline
+entry. Applicability uses required GDS pairs and device classes, any-of groups,
+and named areaid/coreid markers; prose scope names alone do not prove
+applicability. An absent answer must name a missing required feature or every
+option of a missing any-of group. The test resolves references and rejects stale
+answers; a resolved `has` key is a reviewed claim, not proof of its
+implementation. The package owns completeness of IDs against the pinned manuals
+and their keyword sweep, so the index owns Ledare's different question: what its
+layouts can reach and what holds it. A figure chosen by Ledare is named as its
+own; lack of a PDK figure alone is no impossible answer. *Rejected:* folding
+these rows into the sign-off file (most are intent, technique or outcome, not
+hazards); a handwritten ID list in Ledare (a missed manual rule could stay
+missed); a shared completeness verdict in the DRC package (other users may draw
+other layers and classes).
 
-**Every PDK answers every hazard of `Signoff`: by a deck and its
-rules, by the figures that Ledare's generic check reads, each with its
-source, or as unchecked with a reason. Ledare never presents a figure that
-it chose as the PDK's.** A hazard is something that sign-off checks and
-that a block's own layout or circuit can break, and `Signoff`
-(signoff.proto) has a field for each, which a PDK answers in its
-descriptor where a program that draws or simulates reads it, and else in
-its sign-off file, which only the checks and tests that read it load
-(decided by the user, 2026-10-30: "A sign-off answer is in a file that
-only its readers load, ...", below). Its message's oneof `answer` is, in
-this order of preference:
-- `deck`: one of ic/drc's configured decks, which DRC's action runs, and
-  the rules of it that report the hazard, by the names that the DRC
-  report gives them (`DrcRule.name`), which only tests read: the
-  conformance suite (below), and a block's DRC test, which judges a rule
-  that the answer claims under the hazard's key (verification.md, "The
-  DRC test reads `drc` and each hazard that a deck answers under its own
-  key, ..."); SKY130's own KLayout deck names the 13 Table Ig outputs,
-  while a deck dedicated to one hazard could name none of its rules;
-- `limits`: what a check of Ledare's reads, with `source`, the document
-  that it comes from: the hazard's figures, each with a comment beside it
-  that names its rule, as the layout rules' comments do, or, of a rule
-  that states no figure, the rule (GF180MCU's well bias, LU.9 and LU.10);
+**Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
+figures that Ledare's generic check reads, each with its source, or as unchecked
+with a reason. Ledare never presents a figure that it chose as the PDK's.** A
+hazard is something that sign-off checks and that a block's own layout or
+circuit can break, and `Signoff` (signoff.proto) has a field for each, which a
+PDK answers in its descriptor where a program that draws or simulates reads it,
+and else in its sign-off file, which only the checks and tests that read it load
+(decided by the user, 2026-10-30: "A sign-off answer is in a file that only its
+readers load, ...", below). Its message's oneof `answer` is, in this order of
+preference:
+
+- `deck`: one of ic/drc's configured decks, which DRC's action runs, and the
+  rules of it that report the hazard, by the names that the DRC report gives
+  them (`DrcRule.name`), which only tests read: the conformance suite (below),
+  and a block's DRC test, which judges a rule that the answer claims under the
+  hazard's key (verification.md, "The DRC test reads `drc` and each hazard that
+  a deck answers under its own key, ..."); SKY130's own KLayout deck names the
+  13 Table Ig outputs, while a deck dedicated to one hazard could name none of
+  its rules;
+- `limits`: what a check of Ledare's reads, with `source`, the document that it
+  comes from: the hazard's figures, each with a comment beside it that names its
+  rule, as the layout rules' comments do, or, of a rule that states no figure,
+  the rule (GF180MCU's well bias, LU.9 and LU.10);
 - `unchecked`, with the reason: what the PDK doesn't publish ("SkyWater's
-  latch-up rules are under NDA"), why the hazard doesn't apply, or "not
-  built (signoff.md, step N)" while its check isn't.
+  latch-up rules are under NDA"), why the hazard doesn't apply, or "not built
+  (signoff.md, step N)" while its check isn't.
 
 `guideline` marks an answer whose source states it as a guideline.
 `DescriptorTest` (tech_test.py) finds the hazards by reflection
 (`signoff/catalogue.py`), each a field of `Signoff` whose message has an
-`answer`, so that `left_out` ("What a check leaves out of a PDK's sources
-is the PDK's answer, ...") and `matching` ("A PDK's matched sizes are a
-multiple of each device class's least L and W, ..."), which are none,
-aren't, as `requirements.lifetime` finds a requirement by its type, and
-fails a PDK whose two files leave one unset, its answer empty, figures
-empty or without their source, a deck that ic/drc doesn't run, a deck
-without rules, a deck of the hazard alone with rules, or an unchecked
-hazard without a reason; so a new PDK answers every hazard,
-and a new hazard fails every PDK until each answers it. A floating gate and a
-floating conductor are no hazards, but Ledare's invariants on every PDK,
-as shorts and opens are. No PDK's answer extrapolates, as the
-electromigration check fails a use hotter than every column of limits
-rather than extrapolate; what a PDK doesn't publish, Ledare estimates in
-a file of its own, named as Ledare's in every result that rests on it
-("Estimates", below). The last sentence was "Ledare never chooses a
-figure that a PDK doesn't publish" until the user restated it on
-2026-10-31 (proposals/done/estimates.md, "The principle, restated"), as it
-left each gap unchecked, a silent zero that a search pays nothing for:
-"Ledare shouldn't make up PDK numbers to go along with actual PDK data,
-but Ledare could provide the tooling for the missing PDK data".
+`answer`, so that `left_out` ("What a check leaves out of a PDK's sources is the
+PDK's answer, ...") and `matching` ("A PDK's matched sizes are a multiple of
+each device class's least L and W, ..."), which are none, aren't, as
+`requirements.lifetime` finds a requirement by its type, and fails a PDK whose
+two files leave one unset, its answer empty, figures empty or without their
+source, a deck that ic/drc doesn't run, a deck without rules, a deck of the
+hazard alone with rules, or an unchecked hazard without a reason; so a new PDK
+answers every hazard, and a new hazard fails every PDK until each answers it. A
+floating gate and a floating conductor are no hazards, but Ledare's invariants
+on every PDK, as shorts and opens are. No PDK's answer extrapolates, as the
+electromigration check fails a use hotter than every column of limits rather
+than extrapolate; what a PDK doesn't publish, Ledare estimates in a file of its
+own, named as Ledare's in every result that rests on it ("Estimates", below).
+The last sentence was "Ledare never chooses a figure that a PDK doesn't publish"
+until the user restated it on 2026-10-31 (proposals/done/estimates.md, "The
+principle, restated"), as it left each gap unchecked, a silent zero that a
+search pays nothing for: "Ledare shouldn't make up PDK numbers to go along with
+actual PDK data, but Ledare could provide the tooling for the missing PDK data".
 *Rejected* (proposals/done/signoff.md, "A catalogue of hazards"): a hazard's
-figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by
-the tap distance, but the check is what it serves, and a hazard's
-figures would be split between `layout` and their own message); in
-`DeviceClass` (it states what generators and netlists ask for, and would
-grow with what none of them reads); an optional field per hazard, unset
-for unchecked (the silent default that `max_tap_distance_nm`'s 0 was:
-"a PDK without a latch-up distance allows any", without a word); for an
-deck answer inferred from descriptions' trailing rule names (a convention
-the deck need not keep). The DRC package's
-own rules are written once for each PDK. A rule that reads nets rebuilds
-them from the GDS, as a deck does. Hazards remain Ledare's answers,
-checked on Ledare's nets where their checks read them; the package's own
-decks answer no Ledare hazard today.
+figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by the tap
+distance, but the check is what it serves, and a hazard's figures would be split
+between `layout` and their own message); in `DeviceClass` (it states what
+generators and netlists ask for, and would grow with what none of them reads);
+an optional field per hazard, unset for unchecked (the silent default that
+`max_tap_distance_nm`'s 0 was: "a PDK without a latch-up distance allows any",
+without a word); for an deck answer inferred from descriptions' trailing rule
+names (a convention the deck need not keep). The DRC package's own rules are
+written once for each PDK. A rule that reads nets rebuilds them from the GDS, as
+a deck does. Hazards remain Ledare's answers, checked on Ledare's nets where
+their checks read them; the package's own decks answer no Ledare hazard today.
 
 **A reader that requires a hazard's figures validates its answer through
-`pdk.figures.required`.** An unset answer, a deck, an unchecked answer or
-empty figures raises the reader's error, naming the PDK and hazard.
-Readers that support unchecked answers handle them first; each reader
-still validates the particular rules that it needs. The accessor is a
-library apart from the catalogue, importing no sign-off messages or
-judging code, so layout code can use it without loading signoff.proto.
-*Rejected:* separate answer-form checks in each reader (a missing answer
-once read as unchecked); the accessor in the catalogue (layout actions
-must not contain its judging code).
+`pdk.figures.required`.** An unset answer, a deck, an unchecked answer or empty
+figures raises the reader's error, naming the PDK and hazard. Readers that
+support unchecked answers handle them first; each reader still validates the
+particular rules that it needs. The accessor is a library apart from the
+catalogue, importing no sign-off messages or judging code, so layout code can
+use it without loading signoff.proto. *Rejected:* separate answer-form checks in
+each reader (a missing answer once read as unchecked); the accessor in the
+catalogue (layout actions must not contain its judging code).
 
-**A sign-off answer is in a file that only its readers load, as a report
-is, and its message in a proto that only they import: a PDK's descriptor
-holds the answers that a program which draws or simulates reads, and its
-sign-off file, `<pdk>_signoff.txtpb`, every other, which only the checks
-and tests that read them load (decided by the user, 2026-10-30, editing
-2a's `Pdk.signoff`).** The descriptor's `signoff` is a `DescriptorSignoff`
-(pdk.proto), whose fields, `IN_DESCRIPTOR` (pdk.py), are the descriptor's
-hazards, each by its reader: the tap distance and, since step 8c, the
-matched cuts, by which the rows draw (`Tech.tap_distance`,
-`Tech.matched_enclosure`); the voltage figures, by which
-`Conditions.resolve` caps every supply that a test states (`supply_cap`),
-in every program that resolves a condition: the spec checks', the symmetry
-and electromigration checks' planning, the children's tests; and the
-electromigration limits, which the pool's planner reads (`conditions_of`,
-which plans nothing for a use whose temperature they don't cover), and so
-every check of the pool. The sign-off file is a `Signoff`, the catalogue
-(signoff.proto), each of whose fields that `DescriptorSignoff` has too is
-the same, by name, number and message (pdk_test.py), in a library of its
-own, `//ic/ledare/pdk:<pdk>_signoff`, on which only the programs of the
-checks that read it depend (the sign-off checks' of the cell and the
-circuit, `//ic/ledare/signoff:report`, which reads the well bias
-and lists the unchecked hazards, on both PDKs' files, the resistor
-currents', the high-voltage wells' and the poly checks', each block's
-matching check's, which reads its PDK's `matching` and `poly_resistance`,
-by which the same wiring meshes poly, and the sweeps', which
-carry both files), the tests that judge their reports or print their
-sources, the DRC test, by which it tells a hazard's rules, and Ledare's
-tests.
-`signoff.load` (ic/ledare/pdk/signoff.py) loads both files into the whole
-catalogue, fails, naming that library, where the file isn't in the
-runfiles, and refuses a hazard of the descriptor's answered in the
-sign-off file (`signoff.whole`), which `DescriptorTest` holds each PDK to,
-as the sign-off file's compile does; the descriptor's message has no field
-for another, so that the descriptor's compile fails on one, saying where
-to answer it (binary_proto.py). The messages of the answers that only the
-sign-off file holds are signoff.proto's, with the catalogue's, and
-pdk.proto imports nothing of it, so that no program that draws, plans or
-simulates imports their generated code, only the programs that load a
-sign-off file and, of the tests of a layout's checks, those whose verdicts
-read the PDK's answers, the DRC and sign-off tests, through their program,
-signoff/answers_reading.py (verification.md, "The tests of a layout's
-checks whose verdicts read the PDK's sign-off answers have a program of
-their own, ..."). The high-voltage wells' rule, which its check's report
-holds too,
-is a message of a file of its own, high_voltage_well_rule.proto, which
-signoff.proto imports, so that the report's readers load none of
-signoff.proto. A cquery found it so (!313), and each block's
-`name_signoff_imports_test` holds it of its layout generator and of the
+**A sign-off answer is in a file that only its readers load, as a report is, and
+its message in a proto that only they import: a PDK's descriptor holds the
+answers that a program which draws or simulates reads, and its sign-off file,
+`<pdk>_signoff.txtpb`, every other, which only the checks and tests that read
+them load (decided by the user, 2026-10-30, editing 2a's `Pdk.signoff`).** The
+descriptor's `signoff` is a `DescriptorSignoff` (pdk.proto), whose fields,
+`IN_DESCRIPTOR` (pdk.py), are the descriptor's hazards, each by its reader: the
+tap distance and, since step 8c, the matched cuts, by which the rows draw
+(`Tech.tap_distance`, `Tech.matched_enclosure`); the voltage figures, by which
+`Conditions.resolve` caps every supply that a test states (`supply_cap`), in
+every program that resolves a condition: the spec checks', the symmetry and
+electromigration checks' planning, the children's tests; and the
+electromigration limits, which the pool's planner reads (`conditions_of`, which
+plans nothing for a use whose temperature they don't cover), and so every check
+of the pool. The sign-off file is a `Signoff`, the catalogue (signoff.proto),
+each of whose fields that `DescriptorSignoff` has too is the same, by name,
+number and message (pdk_test.py), in a library of its own,
+`//ic/ledare/pdk:<pdk>_signoff`, on which only the programs of the checks that
+read it depend (the sign-off checks' of the cell and the circuit,
+`//ic/ledare/signoff:report`, which reads the well bias and lists the unchecked
+hazards, on both PDKs' files, the resistor currents', the high-voltage wells'
+and the poly checks', each block's matching check's, which reads its PDK's
+`matching` and `poly_resistance`, by which the same wiring meshes poly, and the
+sweeps', which carry both files), the tests that judge their reports or print
+their sources, the DRC test, by which it tells a hazard's rules, and Ledare's
+tests. `signoff.load` (ic/ledare/pdk/signoff.py) loads both files into the whole
+catalogue, fails, naming that library, where the file isn't in the runfiles, and
+refuses a hazard of the descriptor's answered in the sign-off file
+(`signoff.whole`), which `DescriptorTest` holds each PDK to, as the sign-off
+file's compile does; the descriptor's message has no field for another, so that
+the descriptor's compile fails on one, saying where to answer it
+(binary_proto.py). The messages of the answers that only the sign-off file holds
+are signoff.proto's, with the catalogue's, and pdk.proto imports nothing of it,
+so that no program that draws, plans or simulates imports their generated code,
+only the programs that load a sign-off file and, of the tests of a layout's
+checks, those whose verdicts read the PDK's answers, the DRC and sign-off tests,
+through their program, signoff/answers_reading.py (verification.md, "The tests
+of a layout's checks whose verdicts read the PDK's sign-off answers have a
+program of their own, ..."). The high-voltage wells' rule, which its check's
+report holds too, is a message of a file of its own,
+high_voltage_well_rule.proto, which signoff.proto imports, so that the report's
+readers load none of signoff.proto. A cquery found it so (!313), and each
+block's `name_signoff_imports_test` holds it of its layout generator and of the
 programs of its checks that don't load a sign-off file, as ic/ledare/pdk's
-`signoff_imports_test` does of the programs that every block's checks
-share, and ic/ledare/signoff's `reading_signoff_imports_test` of the other
-tests' program, signoff/reading.py (ic/ledare/dependency_test.bzl). In a
-build of every sign-off table, a new message and field of `Signoff` in
-pdk.proto reran 2,513 actions, 3.8 h of action time, every planning,
-layout and
-check of both PDKs, where in signoff.proto they rerun 261, 0.29 h, the
-five reports of the programs that load a sign-off file and the compiles,
-and no planning (!313). So an edit of one of the file's answers reruns
-those checks' actions, every matching report of the PDK's blocks among
-them, and those tests, the sweep tests too, and no layout, DRC, LVS,
-extraction, planning or simulation, where an edit of a value of the
-descriptor reruns every layout and every check of both PDKs, as the
-blocks' generators load both descriptors (proposals/framework_feedback.md,
-"An edit to a PDK's descriptor reruns every block's layout checks"). A
-step that builds a check answers its hazard in the sign-off file, with its
-message in signoff.proto, and makes its program depend on it; an answer
-moves to the descriptor, and its message to pdk.proto, only where a
-program that draws or simulates comes to read it. It extends
-verification.md's "A report is in a file that only its readers load" from
-reports to figures. *Rejected:* every answer in the descriptor, as 2a had
-them (an edit of a figure that one check reads reran every program); the
-split by kind, every answer but the tap distance in the sign-off file, as
-!282's review proposed (the supply cap reads the voltages in every
-planner, and the pool's planner the electromigration limits, so that every
-planner would load the file, and an edit of any answer in it would rerun
-every planning action, the larger part of what a descriptor's edit
-reruns); the voltages in a file of their own, beside the models that every
-simulating program loads (an edit of them would spare only the layouts and
-their DRC, LVS, extraction and matching, for a third file); `pdk.load`
-merging the file where a target has it (a program's answers would depend
-on its dependencies, and a check without the file would read an empty
-answer, where `signoff.load` fails); a file per hazard (fifteen a PDK,
-where the actions that read the file are a check's of the pool's results
-or the cell, seconds each); the sign-off file's messages in pdk.proto, as
-they were until !313 (above); `Pdk.signoff` a `Signoff`, with pdk.proto
-importing signoff.proto (an import cycle as the files stand, as
-signoff.proto imports pdk.proto; with the messages that both use moved,
-every program would import signoff.proto's generated code); the sign-off
-file a message of its own hazards alone, beside the catalogue (its fifteen
-fields declared twice, where the descriptor's four are); the catalogue as
-the two messages, read side by side (`hazards`' reflection and each reader
-of an answer would read two messages); the loader in pdk.py (every program
-imports it).
+`signoff_imports_test` does of the programs that every block's checks share, and
+ic/ledare/signoff's `reading_signoff_imports_test` of the other tests' program,
+signoff/reading.py (ic/ledare/dependency_test.bzl). In a build of every sign-off
+table, a new message and field of `Signoff` in pdk.proto reran 2,513 actions,
+3.8 h of action time, every planning, layout and check of both PDKs, where in
+signoff.proto they rerun 261, 0.29 h, the five reports of the programs that load
+a sign-off file and the compiles, and no planning (!313). So an edit of one of
+the file's answers reruns those checks' actions, every matching report of the
+PDK's blocks among them, and those tests, the sweep tests too, and no layout,
+DRC, LVS, extraction, planning or simulation, where an edit of a value of the
+descriptor reruns every layout and every check of both PDKs, as the blocks'
+generators load both descriptors (proposals/framework_feedback.md, "An edit to a
+PDK's descriptor reruns every block's layout checks"). A step that builds a
+check answers its hazard in the sign-off file, with its message in
+signoff.proto, and makes its program depend on it; an answer moves to the
+descriptor, and its message to pdk.proto, only where a program that draws or
+simulates comes to read it. It extends verification.md's "A report is in a file
+that only its readers load" from reports to figures. *Rejected:* every answer in
+the descriptor, as 2a had them (an edit of a figure that one check reads reran
+every program); the split by kind, every answer but the tap distance in the
+sign-off file, as !282's review proposed (the supply cap reads the voltages in
+every planner, and the pool's planner the electromigration limits, so that every
+planner would load the file, and an edit of any answer in it would rerun every
+planning action, the larger part of what a descriptor's edit reruns); the
+voltages in a file of their own, beside the models that every simulating program
+loads (an edit of them would spare only the layouts and their DRC, LVS,
+extraction and matching, for a third file); `pdk.load` merging the file where a
+target has it (a program's answers would depend on its dependencies, and a check
+without the file would read an empty answer, where `signoff.load` fails); a file
+per hazard (fifteen a PDK, where the actions that read the file are a check's of
+the pool's results or the cell, seconds each); the sign-off file's messages in
+pdk.proto, as they were until !313 (above); `Pdk.signoff` a `Signoff`, with
+pdk.proto importing signoff.proto (an import cycle as the files stand, as
+signoff.proto imports pdk.proto; with the messages that both use moved, every
+program would import signoff.proto's generated code); the sign-off file a
+message of its own hazards alone, beside the catalogue (its fifteen fields
+declared twice, where the descriptor's four are); the catalogue as the two
+messages, read side by side (`hazards`' reflection and each reader of an answer
+would read two messages); the loader in pdk.py (every program imports it).
 
-**A deck's answer is checked on every PDK by a fixture that breaks the
-hazard, drawn with Ledare's API from the PDK's rules: every rule that the
-answer names must be one that the deck checks, and the deck must report one
-of them, or any violation of a deck of the hazard alone, and no other
-rule.** A deck's answer is a claim that nothing else checks: that the rules
-it names catch the hazard. `ic/ledare/signoff/conformance_test.py`, a
-target for each PDK of pdks.bzl (`conformance_<pdk>`) with the tools that
-the layout tests get, runs each fixture of `fixtures.FIXTURES` through DRC's
-code (`drc_check.drc_report`) and the sign-off report, and checks it as the
-PDK answers its hazard:
-- by a deck: that each rule that the answer names is one of the deck's,
-  among every category of a KLayout deck's `drc.lyrdb`, violated or not;
-  that the deck reports one of them, by its name (`DrcRule.name`), or any
-  violation of a deck of the hazard alone; and no other rule, so that it
-  is the hazard that the rule caught;
-- by Ledare's check: a finding of the hazard that falls short, in the
-  sign-off report as the sign-off checks' action writes it
-  (`main.measure`), to which the step that builds a check adds its own,
-  as 5a's tap distance;
+**A deck's answer is checked on every PDK by a fixture that breaks the hazard,
+drawn with Ledare's API from the PDK's rules: every rule that the answer names
+must be one that the deck checks, and the deck must report one of them, or any
+violation of a deck of the hazard alone, and no other rule.** A deck's answer is
+a claim that nothing else checks: that the rules it names catch the hazard.
+`ic/ledare/signoff/conformance_test.py`, a target for each PDK of pdks.bzl
+(`conformance_<pdk>`) with the tools that the layout tests get, runs each
+fixture of `fixtures.FIXTURES` through DRC's code (`drc_check.drc_report`) and
+the sign-off report, and checks it as the PDK answers its hazard:
+
+- by a deck: that each rule that the answer names is one of the deck's, among
+  every category of a KLayout deck's `drc.lyrdb`, violated or not; that the deck
+  reports one of them, by its name (`DrcRule.name`), or any violation of a deck
+  of the hazard alone; and no other rule, so that it is the hazard that the rule
+  caught;
+- by Ledare's check: a finding of the hazard that falls short, in the sign-off
+  report as the sign-off checks' action writes it (`main.measure`), to which the
+  step that builds a check adds its own, as 5a's tap distance;
 - as unchecked: the hazard in the report as unchecked, with its reason.
 
-A hazard that a deck answers must have a fixture. So a PDK update that
-renames or drops a rule that an answer names, or a deck option that drops
-it, fails, as does a new PDK's answer that its decks don't back. A
-fixture breaks its hazard one way, so it shows that one of the named rules
-catches it, not each: of GF180MCU's 24 antenna categories, the antenna's
-trips `m1`'s, and the others are held to the deck by their names alone.
-These fixtures test Ledare's hazard answers; `ic/drc` owns the fixtures
-that test each deck rule's ledger claim.
-*Rejected:* a fixture per PDK, as GDS or code of its own (each new PDK
-would draw each hazard again, and one drawn by the PDK's rules meets them,
-breaking its hazard alone); a fixture per named rule (24 for GF180MCU's
-antennas, each a layer and a kind of gate, for what a rename or a dropped
-rule fails already); checking the answer's rules against the deck's
-source, as `antenna.rb`'s `.output` names (the deck's own report lists
-what it checked, as it ran); the blocks as fixtures (none breaks a hazard
-on purpose, so a block that passes says nothing of whether a rule would
-catch it).
+A hazard that a deck answers must have a fixture. So a PDK update that renames
+or drops a rule that an answer names, or a deck option that drops it, fails, as
+does a new PDK's answer that its decks don't back. A fixture breaks its hazard
+one way, so it shows that one of the named rules catches it, not each: of
+GF180MCU's 24 antenna categories, the antenna's trips `m1`'s, and the others are
+held to the deck by their names alone. These fixtures test Ledare's hazard
+answers; `ic/drc` owns the fixtures that test each deck rule's ledger claim.
+*Rejected:* a fixture per PDK, as GDS or code of its own (each new PDK would
+draw each hazard again, and one drawn by the PDK's rules meets them, breaking
+its hazard alone); a fixture per named rule (24 for GF180MCU's antennas, each a
+layer and a kind of gate, for what a rename or a dropped rule fails already);
+checking the answer's rules against the deck's source, as `antenna.rb`'s
+`.output` names (the deck's own report lists what it checked, as it ran); the
+blocks as fixtures (none breaks a hazard on purpose, so a block that passes says
+nothing of whether a rule would catch it).
 
 **A hazard that no check of Ledare's reads answers through one message,
-`Hazard`; a check of Ledare's gives its hazard a message of its own,
-with what it reads as `limits`.** `Hazard`'s answer is a deck or
-unchecked, as every hazard's is until its check is built, and the
-antenna's stays so (GF180MCU's KLayout deck, SKY130's own Table Ig antenna
-check). The step that builds a check gives its hazard a message of the
-same shape, with the same field numbers (`limits` 1, `deck` 2,
-`unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
-checks), its figures as `limits`, or, for a rule that states no figure, a
-message that names the rule: so the field's type changes and its wire and
-text formats don't. Sixteen have their own, `TapDistance`, `WellBias`,
+`Hazard`; a check of Ledare's gives its hazard a message of its own, with what
+it reads as `limits`.** `Hazard`'s answer is a deck or unchecked, as every
+hazard's is until its check is built, and the antenna's stays so (GF180MCU's
+KLayout deck, SKY130's own Table Ig antenna check). The step that builds a check
+gives its hazard a message of the same shape, with the same field numbers
+(`limits` 1, `deck` 2, `unchecked` 3, `guideline` 4, `source` 5, which
+`DescriptorTest` checks), its figures as `limits`, or, for a rule that states no
+figure, a message that names the rule: so the field's type changes and its wire
+and text formats don't. Sixteen have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
-`TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts`,
-`DeviceSizes`, `MosCapacitorArea`, `HotCarriers`,
-`SpeedCriticalFanout`, `ButtedTaps` and `DiodeBias`, the last six hazards
-added with their checks.
-*Rejected:* a message per hazard now (15
-near-identical messages); a message of figures for every hazard now (each
-check's figures decided before the check that reads them).
+`TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts`, `DeviceSizes`,
+`MosCapacitorArea`, `HotCarriers`, `SpeedCriticalFanout`, `ButtedTaps` and
+`DiodeBias`, the last six hazards added with their checks. *Rejected:* a message
+per hazard now (15 near-identical messages); a message of figures for every
+hazard now (each check's figures decided before the check that reads them).
 
 **A row of proposals/done/signoff.md's "What the PDKs don't publish enough to
-check" is a hazard of its own only where no other check covers it, and
-otherwise part of what it qualifies.** The hazards: aging (hot carriers,
-BTI and TDDB, with the duty cycle of a gate's excursions that TDDB
-lifetime would allow, of which a block may give its own figure to the
-voltage check), stress migration, density gradients, self-heating
-and injection into the substrate, each unchecked with what is missing.
-The rest:
-- the voltages' (step 6): SKY130's lack of limits for a device's life
-  is their kind; a junction's missing figure on GF180MCU and SKY130's
-  missing |V_GB| are reasons among their figures; and breakdown, whose
-  figures (GF180MCU's characterisation minimums, SKY130's high-voltage
-  failure points) lie at or above what the voltages hold a device to;
-- the well bias's: the n-well-to-substrate junction, no device of the
-  circuit, which its check keeps reverse-biased at DC; and SKY130's
-  latch-up rules under NDA, its reason;
-- the resistor current's: the transient current, whose figure no source
-  says is an average, an RMS or a peak;
-- the matching test's: the matched-pair guidelines without a threshold,
-  which the PDK's `left_out` names, for the table's matching line, since
-  step 8b ("What a check leaves out of a PDK's sources is the PDK's
-  answer, ...");
-- none: SKY130's generic resistors, of which the descriptor has no
-  class; a class of them would come with its figures or reasons.
+check" is a hazard of its own only where no other check covers it, and otherwise
+part of what it qualifies.** The hazards: aging (hot carriers, BTI and TDDB,
+with the duty cycle of a gate's excursions that TDDB lifetime would allow, of
+which a block may give its own figure to the voltage check), stress migration,
+density gradients, self-heating and injection into the substrate, each unchecked
+with what is missing. The rest:
 
-So the sign-off table doesn't show "unchecked" beside a check that
-covers the row. A row that the PDK answers unchecked is estimated where
-anything gives a basis ("Estimates", below): SKY130's well bias, tap
-contacts, |V_GB| and matched sizes by GF180MCU's rules, which the PDK's
-answers leave unchecked, and GF180MCU's junctions' forward bias and its
-poly resistors' voltage by SKY130's ranges where its models are valid;
-GF180MCU's reverse bias stays unchecked, as proposals/done/estimates.md's
-decision 9 gives it no estimate. *Rejected:* a field per row (several
-are one PDK's, or a figure of another hazard); none for them (the table
-would have nothing to show).
+- the voltages' (step 6): SKY130's lack of limits for a device's life is their
+  kind; a junction's missing figure on GF180MCU and SKY130's missing |V_GB| are
+  reasons among their figures; and breakdown, whose figures (GF180MCU's
+  characterisation minimums, SKY130's high-voltage failure points) lie at or
+  above what the voltages hold a device to;
+- the well bias's: the n-well-to-substrate junction, no device of the circuit,
+  which its check keeps reverse-biased at DC; and SKY130's latch-up rules under
+  NDA, its reason;
+- the resistor current's: the transient current, whose figure no source says is
+  an average, an RMS or a peak;
+- the matching test's: the matched-pair guidelines without a threshold, which
+  the PDK's `left_out` names, for the table's matching line, since step 8b
+  ("What a check leaves out of a PDK's sources is the PDK's answer, ...");
+- none: SKY130's generic resistors, of which the descriptor has no class; a
+  class of them would come with its figures or reasons.
 
-**A PDK's tap distance is per device class: rules of steps by the
-diffusion's space to an n-well, each a figure that the PDK publishes for
-the class.** `TapDistance.limits` gives each device class one or more
-rules, each a table of steps from a space of 0 up, a flat limit one step,
-and a wider space never allowing less; a rule of several steps gives the
-reach within which the space is looked for (`well_space_within_nm`,
-GF180MCU's "within 50um"), as `DescriptorTest` requires. The least that
-any of them allows at the diffusion's space holds (`Tech.tap_distance`).
-Each class has its own figures:
-- gf180mcuD's `core`, DF.13 and DF.14's 20 um for 3.3 V devices, and LU.3
-  and LU.4's 15, 30 and 50 um by y, from 0, 1 and 2 um, within 50 um
-  (14.3.1), so 15 um where an n-well is within 1 um of n-diffusion near it
-  and 20 um elsewhere;
-  its `thick_oxide`, DF.13 and DF.14's and LU's 15 um for 5/6 V ones, two
-  rules of one step, as the manual gives both;
-- sky130A's both 6 um, SkyWater's figure outside areaid.ld, the area that
-  a chip marks low tap density, so that it holds a block wherever a chip
-  places it (proposals/done/signoff.md, decision 4). The package's own
-  deck holds every diffusion within 15 um of a contacted tap (LU.2,
-  LU.2.1 and LU.3); Ledare's
-  own fixtures that 6 um would refuse draw at 15 um (rows.md, "A
-  fixture of Ledare's whose subject isn't the tap distance draws sky130A
-  at Magic's 15 um, ...").
+So the sign-off table doesn't show "unchecked" beside a check that covers the
+row. A row that the PDK answers unchecked is estimated where anything gives a
+basis ("Estimates", below): SKY130's well bias, tap contacts, |V_GB| and matched
+sizes by GF180MCU's rules, which the PDK's answers leave unchecked, and
+GF180MCU's junctions' forward bias and its poly resistors' voltage by SKY130's
+ranges where its models are valid; GF180MCU's reverse bias stays unchecked, as
+proposals/done/estimates.md's decision 9 gives it no estimate. *Rejected:* a
+field per row (several are one PDK's, or a figure of another hazard); none for
+them (the table would have nothing to show).
 
-LU.1 and LU.2 are for devices in deep n-wells, and LU.5 for native NMOS,
-which the descriptors have none of. The check is Ledare's
-(verification.md, "The tap distance is the furthest point's, ..."), as
-GF180MCU's deck codes no LU rule and DF.13 and DF.14 to a diffusion's
-nearest point; the rows read it (rows.md, "A row's taps hold it within its
-devices' tap distance ..."). *Rejected:* one figure for every class, as
-`max_tap_distance_nm` was (it held 5/6 V devices to 20 um, which GF180MCU
-doesn't publish for them); a flat figure per class (no place for LU's
-steps); a flat 15 um on gf180mcuD (simpler, and it holds anywhere, but
-stricter than the rule wherever wells are 1 um or more away, and another
-PDK's rule may have steps that no flat value states:
-proposals/done/signoff.md, "Latch-up: the tap distance by its context");
-DF.13 and DF.14 alone, as the deck checks them (to a diffusion's nearest
-point, so that a long run with one end near its tap passes, and 20 um
-where LU.3 allows 15); sky130A's 15 um, as the package checks
-(it holds only where a chip marks the block low tap density,
-50 um or more from the pad frame, which no use states).
+**A PDK's tap distance is per device class: rules of steps by the diffusion's
+space to an n-well, each a figure that the PDK publishes for the class.**
+`TapDistance.limits` gives each device class one or more rules, each a table of
+steps from a space of 0 up, a flat limit one step, and a wider space never
+allowing less; a rule of several steps gives the reach within which the space is
+looked for (`well_space_within_nm`, GF180MCU's "within 50um"), as
+`DescriptorTest` requires. The least that any of them allows at the diffusion's
+space holds (`Tech.tap_distance`). Each class has its own figures:
+
+- gf180mcuD's `core`, DF.13 and DF.14's 20 um for 3.3 V devices, and LU.3 and
+  LU.4's 15, 30 and 50 um by y, from 0, 1 and 2 um, within 50 um (14.3.1), so 15
+  um where an n-well is within 1 um of n-diffusion near it and 20 um elsewhere;
+  its `thick_oxide`, DF.13 and DF.14's and LU's 15 um for 5/6 V ones, two rules
+  of one step, as the manual gives both;
+- sky130A's both 6 um, SkyWater's figure outside areaid.ld, the area that a chip
+  marks low tap density, so that it holds a block wherever a chip places it
+  (proposals/done/signoff.md, decision 4). The package's own deck holds every
+  diffusion within 15 um of a contacted tap (LU.2, LU.2.1 and LU.3); Ledare's
+  own fixtures that 6 um would refuse draw at 15 um (rows.md, "A fixture of
+  Ledare's whose subject isn't the tap distance draws sky130A at Magic's 15 um,
+  ...").
+
+LU.1 and LU.2 are for devices in deep n-wells, and LU.5 for native NMOS, which
+the descriptors have none of. The check is Ledare's (verification.md, "The tap
+distance is the furthest point's, ..."), as GF180MCU's deck codes no LU rule and
+DF.13 and DF.14 to a diffusion's nearest point; the rows read it (rows.md, "A
+row's taps hold it within its devices' tap distance ..."). *Rejected:* one
+figure for every class, as `max_tap_distance_nm` was (it held 5/6 V devices to
+20 um, which GF180MCU doesn't publish for them); a flat figure per class (no
+place for LU's steps); a flat 15 um on gf180mcuD (simpler, and it holds
+anywhere, but stricter than the rule wherever wells are 1 um or more away, and
+another PDK's rule may have steps that no flat value states:
+proposals/done/signoff.md, "Latch-up: the tap distance by its context"); DF.13
+and DF.14 alone, as the deck checks them (to a diffusion's nearest point, so
+that a long run with one end near its tap passes, and 20 um where LU.3 allows
+15); sky130A's 15 um, as the package checks (it holds only where a chip marks
+the block low tap density, 50 um or more from the pad frame, which no use
+states).
 
 **A PDK's well bias is its rules by their names, the n-well's and the
-substrate's, which state no figure: GF180MCU's LU.9 and LU.10, a
-guideline; SKY130's unchecked.** `WellBias.limits` (`WellBiasRules`,
-signoff.proto) names the source's rule that puts an n-well on the highest
-potential (`n_well`) and the one that puts the substrate on the lowest
-(`substrate`), which a finding cites, and `source` the document;
-`DescriptorTest` requires both names of an answer by them. It is in the
-PDK's sign-off file, which the sign-off checks' program loads ("A sign-off
-answer is in a file that only its readers load, ..."). Reading the
-highest and the lowest as the roles of a block's ports, `SUPPLY` and
-`GROUND`, is Ledare's check's, the same on every PDK (verification.md,
-"The well bias is held on the circuit, ..."), not the descriptor's:
-- gf180mcuD's are LU.9 and LU.10 (14.3.1), among the guidelines that its
-  deck doesn't code (drm_16), so `guideline` is set: they fail like a
-  rule unless the block lists them (verification.md, "Each process has
-  separate Rules and Guidelines parts"), and
-  the report and the sign-off table say "a guideline";
-- sky130A's is unchecked: SkyWater's latch-up rules are under NDA
-  (known_issues, "Latchup and soft design rules"); Ledare estimates it
-  apart by GF180MCU's LU.9 and LU.10 (`estimated_well_bias`, "Estimates",
-  below), which its check holds there, named as Ledare's rough estimate.
+substrate's, which state no figure: GF180MCU's LU.9 and LU.10, a guideline;
+SKY130's unchecked.** `WellBias.limits` (`WellBiasRules`, signoff.proto) names
+the source's rule that puts an n-well on the highest potential (`n_well`) and
+the one that puts the substrate on the lowest (`substrate`), which a finding
+cites, and `source` the document; `DescriptorTest` requires both names of an
+answer by them. It is in the PDK's sign-off file, which the sign-off checks'
+program loads ("A sign-off answer is in a file that only its readers load,
+..."). Reading the highest and the lowest as the roles of a block's ports,
+`SUPPLY` and `GROUND`, is Ledare's check's, the same on every PDK
+(verification.md, "The well bias is held on the circuit, ..."), not the
+descriptor's:
 
-*Rejected:* the roles in the descriptor (each PDK would restate Ledare's
-reading of its rule, in the circuit's vocabulary, which no PDK
-publishes); the rules' names in one list (a finding couldn't say which
-rule its body breaks); a message without fields, the rule implied by the
-hazard (an answer by Ledare's check names what it reads, as
-`DescriptorTest`'s "empty figures" holds every such answer to, and the
-table quotes it).
+- gf180mcuD's are LU.9 and LU.10 (14.3.1), among the guidelines that its deck
+  doesn't code (drm_16), so `guideline` is set: they fail like a rule unless the
+  block lists them (verification.md, "Each process has separate Rules and
+  Guidelines parts"), and the report and the sign-off table say "a guideline";
+- sky130A's is unchecked: SkyWater's latch-up rules are under NDA (known_issues,
+  "Latchup and soft design rules"); Ledare estimates it apart by GF180MCU's LU.9
+  and LU.10 (`estimated_well_bias`, "Estimates", below), which its check holds
+  there, named as Ledare's rough estimate.
 
-**A PDK's voltage figures are each class's and polarity's, a magnitude
-across each pair of terminals, each a figure that its source states or
-unchecked with why, with their kind: limits for a device's life, or where
-its models are valid.** `Voltages.limits` (`VoltageFigures`, pdk.proto)
-gives each device class an NMOS's and a PMOS's figures, `TerminalVoltages`:
-the gate to the source, to the drain and to the body, the drain to the
-source, and each body junction's forward and reverse bias, the same at the
-source and at the drain; and each resistor and capacitor class one across
-its terminals. `kind` is `RELIABILITY` or `MODEL_VALIDITY`, which the
-report and the sign-off table say (proposals/done/signoff.md, decision 3):
-- gf180mcuD's are its design manual's 14.1, reliability: the gate's DC
-  maximum "to any other node of the FET", |V_GB| too, 3.63 V for thin
-  oxide, 6 V for the thick oxide of the 6 V process, whose `nfet_06v0` and
-  `pfet_06v0` the descriptor uses at 5 V (6.5 V is the 5 V process's,
-  whose devices need the V5_XTOR marker; 6 V, the lower, holds whichever
-  "6.5V/6V for 5V/6V process thick gate" means); V_DS at most Vddmax, 1.1 of the
-  supply, 3.63 V and 6.6 V; the 2 fF/µm² MIM's 6.6 V (its electrical
-  specifications, 6.2(c)); a junction's bias and the poly resistors
-  unchecked, as the manual and the specifications give none; Ledare
-  estimates apart, by SKY130's ranges, the forward bias, class for class
-  (`estimated_forward_bias`), and the voltage across each poly resistor
-  class, by res_high_po's 5.0 V (`estimated_poly_resistor_voltage`),
-  each held by the voltage check alone, never by the cap of a test's
-  supplies, which reads the descriptor, and the reverse bias stays
-  unchecked; a transient is held by the same figures, as the manual
-  allows a gate past its DC maximum only at a duty cycle that it doesn't
-  quantify (14.1.4.2), unless a block gives its own figure for a class's
-  transients, a peak and a duty cycle, with why, which is the block's,
-  not GF's (verification.md, "A block may hold its devices' transients to
-  a figure of its own, ...");
-- sky130A's are SkyWater's device details' ranges where its models are
-  valid: V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's
-  figure, the swap of drain and source (1.95 V for the 1.8 V devices,
-  5.5 V for the 5 V ones), the forward bias by V_BS's positive end (0.3 V for the
-  NMOS, 0.1 V for the PMOS, 0 for the 5 V devices) and the reverse bias by
-  its negative end (decision 11); 5 V across the MIM and the poly
-  resistor; |V_GB| unchecked, "SkyWater's ranges give none", which
-  Ledare estimates apart by each class's V_GS figure
-  (`estimated_gate_body_voltage`, "Estimates", below), held by the voltage
-  check alone, never by the cap of a test's supplies, which reads the
+*Rejected:* the roles in the descriptor (each PDK would restate Ledare's reading
+of its rule, in the circuit's vocabulary, which no PDK publishes); the rules'
+names in one list (a finding couldn't say which rule its body breaks); a message
+without fields, the rule implied by the hazard (an answer by Ledare's check
+names what it reads, as `DescriptorTest`'s "empty figures" holds every such
+answer to, and the table quotes it).
+
+**A PDK's voltage figures are each class's and polarity's, a magnitude across
+each pair of terminals, each a figure that its source states or unchecked with
+why, with their kind: limits for a device's life, or where its models are
+valid.** `Voltages.limits` (`VoltageFigures`, pdk.proto) gives each device class
+an NMOS's and a PMOS's figures, `TerminalVoltages`: the gate to the source, to
+the drain and to the body, the drain to the source, and each body junction's
+forward and reverse bias, the same at the source and at the drain; and each
+resistor and capacitor class one across its terminals. `kind` is `RELIABILITY`
+or `MODEL_VALIDITY`, which the report and the sign-off table say
+(proposals/done/signoff.md, decision 3):
+
+- gf180mcuD's are its design manual's 14.1, reliability: the gate's DC maximum
+  "to any other node of the FET", |V_GB| too, 3.63 V for thin oxide, 6 V for the
+  thick oxide of the 6 V process, whose `nfet_06v0` and `pfet_06v0` the
+  descriptor uses at 5 V (6.5 V is the 5 V process's, whose devices need the
+  V5_XTOR marker; 6 V, the lower, holds whichever "6.5V/6V for 5V/6V process
+  thick gate" means); V_DS at most Vddmax, 1.1 of the supply, 3.63 V and 6.6 V;
+  the 2 fF/µm² MIM's 6.6 V (its electrical specifications, 6.2(c)); a junction's
+  bias and the poly resistors unchecked, as the manual and the specifications
+  give none; Ledare estimates apart, by SKY130's ranges, the forward bias, class
+  for class (`estimated_forward_bias`), and the voltage across each poly
+  resistor class, by res_high_po's 5.0 V (`estimated_poly_resistor_voltage`),
+  each held by the voltage check alone, never by the cap of a test's supplies,
+  which reads the descriptor, and the reverse bias stays unchecked; a transient
+  is held by the same figures, as the manual allows a gate past its DC maximum
+  only at a duty cycle that it doesn't quantify (14.1.4.2), unless a block gives
+  its own figure for a class's transients, a peak and a duty cycle, with why,
+  which is the block's, not GF's (verification.md, "A block may hold its
+  devices' transients to a figure of its own, ...");
+- sky130A's are SkyWater's device details' ranges where its models are valid:
+  V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's figure, the
+  swap of drain and source (1.95 V for the 1.8 V devices, 5.5 V for the 5 V
+  ones), the forward bias by V_BS's positive end (0.3 V for the NMOS, 0.1 V for
+  the PMOS, 0 for the 5 V devices) and the reverse bias by its negative end
+  (decision 11); 5 V across the MIM and the poly resistor; |V_GB| unchecked,
+  "SkyWater's ranges give none", which Ledare estimates apart by each class's
+  V_GS figure (`estimated_gate_body_voltage`, "Estimates", below), held by the
+  voltage check alone, never by the cap of a test's supplies, which reads the
   descriptor; a transient by the same ranges, unless a block gives its own
-  figure for a class's transients, its reason saying that the models are
-  then used past their range, which is the block's call, not SkyWater's.
+  figure for a class's transients, its reason saying that the models are then
+  used past their range, which is the block's call, not SkyWater's.
 
-`DescriptorTest` requires a figure or a reason of every one, for every
-class of the descriptor and no other. *Rejected:* SKY130's signed ranges
-(a switch whose gate is below its source, or a MOSFET whose drain and
-source swap, is outside "0 to 1.95 V", where its models still hold); one
-figure for the gate to every other terminal (sky130A gives none to the
-body); figures by cell (a block asks for devices by class, and a class's
-two cells differ only by polarity); sky130A's 5 V devices' |V_GD| at
-11 V, which their ranges reach at V_GS 0 and V_DS 11 V (a magnitude can't
-tell that from drain and source swapped, which would let the gate stand
-11 V from its effective source, beyond V_GS's 5.5 V and the 7.3 V at which
-hv.rst's gate oxide fails; 5.5 V refuses a drain past it with the gate
-low, which a block lists, and costs no block anything, as none uses
-those devices); the 6.5 V of GF180MCU's 5 V process for its 6 V devices
-(another process's devices). A figure of 0 V, sky130A's 5 V devices'
-forward bias, gives a value over it an infinite ratio, which no
-`at_most` accepts, so such a shortfall can't be listed; Ledare's estimate
-of gf180mcuD's thick-oxide devices' is read so too, and a block that falls
-short of it can't list the shortfall either: it fixes it, gives its own
-figure in the estimate's place or declines the estimate. Which of
-SKY130's figures gf180mcuD's estimates take is "Estimates", below, "An
-estimate from another PDK's figures for a device class takes those of
-that PDK's class of the same role, ...".
+`DescriptorTest` requires a figure or a reason of every one, for every class of
+the descriptor and no other. *Rejected:* SKY130's signed ranges (a switch whose
+gate is below its source, or a MOSFET whose drain and source swap, is outside "0
+to 1.95 V", where its models still hold); one figure for the gate to every other
+terminal (sky130A gives none to the body); figures by cell (a block asks for
+devices by class, and a class's two cells differ only by polarity); sky130A's 5
+V devices' |V_GD| at 11 V, which their ranges reach at V_GS 0 and V_DS 11 V (a
+magnitude can't tell that from drain and source swapped, which would let the
+gate stand 11 V from its effective source, beyond V_GS's 5.5 V and the 7.3 V at
+which hv.rst's gate oxide fails; 5.5 V refuses a drain past it with the gate
+low, which a block lists, and costs no block anything, as none uses those
+devices); the 6.5 V of GF180MCU's 5 V process for its 6 V devices (another
+process's devices). A figure of 0 V, sky130A's 5 V devices' forward bias, gives
+a value over it an infinite ratio, which no `at_most` accepts, so such a
+shortfall can't be listed; Ledare's estimate of gf180mcuD's thick-oxide devices'
+is read so too, and a block that falls short of it can't list the shortfall
+either: it fixes it, gives its own figure in the estimate's place or declines
+the estimate. Which of SKY130's figures gf180mcuD's estimates take is
+"Estimates", below, "An estimate from another PDK's figures for a device class
+takes those of that PDK's class of the same role, ...".
 
-**A PDK's resistor current figures are each resistor class's, a most
-current per µm of its width, its strips' widths summed, each a figure that
-its source states or unchecked with why, with their kind.**
-`ResistorCurrents.limits` (`ResistorCurrentFigures`, signoff.proto) gives
-each `ResistorClass` of the descriptor `at_most_ma_per_um` or a reason,
-and the figures' kind, the voltage figures' (`VoltageFigures.Kind`):
-gf180mcuD its design manual's HRES.11 (10.3) and PRES.8 (10.1), each
-"Maximum current density of Poly2 resistor", 1 mA per µm, which its deck
-doesn't code (drm_16), limits for a resistor's life; sky130A
-`res_high_po`'s "Currents up to 500
-µA/µm of width", among the device details' "Operating ranges where SPICE
-models are valid", so where its models are valid. Neither says whether its
-figure is an average, an RMS or a peak, so it holds the DC states, and the
-check reports a transient's unchecked (verification.md, "A block's
-resistors are held to the PDK's current figure per µm of their width
-..."). The current that a PDK prefers, below that figure, is a hazard of
-its own, `preferred_resistor_currents`, answered by the same message, as
-step 8b-3 of proposals/done/signoff.md proposed with !306, and the user
-approved with it (verification.md, "The current that a PDK prefers in a
-resistor is a hazard of its own, ...", which weighs it against a second
-figure of `resistor_currents`): sky130A's is the same sentence's
-"(preferred use ≤ 100 µA/µm)", `guideline` set by its word, of a kind of
-its own, `PREFERRED_USE`, a preference that the source states without a
-reason, within the range where its models are valid, as SkyWater says no
-more of it: its models hold to 500 µA, so the 100 µA is no edge of their
-validity, and nothing says that it bounds a resistor's life. gf180mcuD
-answers it unchecked, as its manual states those limits alone. They are
-in the PDKs' sign-off files. `DescriptorTest` requires a figure or a
-reason of every resistor class, and of no other, in each answer, and a
-preferred figure below the class's figure where both are given.
-*Rejected:* a figure per strip, by its cell's width (a resistor's strips
-share its current, and a block sizes a resistor by their number); one kind
-for all figures of a PDK (a PDK's sources differ by hazard: SKY130's
-voltage and current figures are both its models', but GF180MCU's are its
-manual's limits); the preferred figure of the kind of the figure beside
-it, `MODEL_VALIDITY`, as !306 first had it (the table would say that the
-models end at 100 µA and that it isn't about a resistor's life, neither of
-which SkyWater says); the preferred figure beside the other in
+**A PDK's resistor current figures are each resistor class's, a most current per
+µm of its width, its strips' widths summed, each a figure that its source states
+or unchecked with why, with their kind.** `ResistorCurrents.limits`
+(`ResistorCurrentFigures`, signoff.proto) gives each `ResistorClass` of the
+descriptor `at_most_ma_per_um` or a reason, and the figures' kind, the voltage
+figures' (`VoltageFigures.Kind`): gf180mcuD its design manual's HRES.11 (10.3)
+and PRES.8 (10.1), each "Maximum current density of Poly2 resistor", 1 mA per
+µm, which its deck doesn't code (drm_16), limits for a resistor's life; sky130A
+`res_high_po`'s "Currents up to 500 µA/µm of width", among the device details'
+"Operating ranges where SPICE models are valid", so where its models are valid.
+Neither says whether its figure is an average, an RMS or a peak, so it holds the
+DC states, and the check reports a transient's unchecked (verification.md, "A
+block's resistors are held to the PDK's current figure per µm of their width
+..."). The current that a PDK prefers, below that figure, is a hazard of its
+own, `preferred_resistor_currents`, answered by the same message, as step 8b-3
+of proposals/done/signoff.md proposed with !306, and the user approved with it
+(verification.md, "The current that a PDK prefers in a resistor is a hazard of
+its own, ...", which weighs it against a second figure of `resistor_currents`):
+sky130A's is the same sentence's "(preferred use ≤ 100 µA/µm)", `guideline` set
+by its word, of a kind of its own, `PREFERRED_USE`, a preference that the source
+states without a reason, within the range where its models are valid, as
+SkyWater says no more of it: its models hold to 500 µA, so the 100 µA is no edge
+of their validity, and nothing says that it bounds a resistor's life. gf180mcuD
+answers it unchecked, as its manual states those limits alone. They are in the
+PDKs' sign-off files. `DescriptorTest` requires a figure or a reason of every
+resistor class, and of no other, in each answer, and a preferred figure below
+the class's figure where both are given. *Rejected:* a figure per strip, by its
+cell's width (a resistor's strips share its current, and a block sizes a
+resistor by their number); one kind for all figures of a PDK (a PDK's sources
+differ by hazard: SKY130's voltage and current figures are both its models', but
+GF180MCU's are its manual's limits); the preferred figure of the kind of the
+figure beside it, `MODEL_VALIDITY`, as !306 first had it (the table would say
+that the models end at 100 µA and that it isn't about a resistor's life, neither
+of which SkyWater says); the preferred figure beside the other in
 `ResistorCurrentFigure` (the catalogue marks a guideline by its answer,
 `guideline`, so each figure would need a mark of its own).
 
-**A PDK's poly figures are a most current per µm of a run's width and a
-least width of a run whose DC drop is critical, as a multiple of the poly
-layer's least width, with the drop at which it is, each a hazard of its
-own, its figures each one that the source states or unchecked with why,
-and poly's resistance per square a field of the catalogue beside them:
-GF180MCU's PL.10, 1 mA per µm, and 5.3 item 4, a guideline whose width and
-drop Ledare estimates; SKY130's unchecked, which Ledare's rough estimates
-fill from GF180MCU's.** `PolyCurrents.limits` (`PolyFigures`,
-signoff.proto) gives the hazard's figure (`PolyFigure`), `poly_currents`'
-`at_most_ma_per_um` or `narrow_poly`'s `least_width_multiple`, and
-`narrow_poly`'s drop, `drop_mv`, or a reason each.
-`Signoff.poly_resistance` gives poly's resistance per square, typical and
-at the extraction's high and low corners, by which the poly checks split a
-net's current over its poly and its metal and find a run's drop
-(verification.md, "The current in a layout's poly is held to the PDK's
-figure per µm of a run's width, ..."). gf180mcuD gives PL.10 (7.7),
-"Maximum Poly2 current density", 1 mA/µm for its 3.3, 5 and 6 V devices
-alike, which its deck doesn't code (drm_16), in the form of HRES.11's and
-PRES.8's beside it; and 5.3 item 4, which names no width and no drop, by
-its figures with both unchecked, `guideline` set, which Ledare's rough
-estimates fill. The width, `estimated_narrow_poly`, is twice the least,
-after MP.9's "2 or 3X", the same manual's figure for matched devices'
-least L and W, at its lower end, as the matching test reads it, 0.36 µm of
-PL.1's 0.18 µm; one figure serves the 5 and 6 V devices too, as twice
-PL.1's 0.20 µm in their areas, 0.40 µm, is within MP.9's 2 to 3 times of
-0.18 µm, and the guideline is of a salicided line, the same layer in
-either area. No source found gives a width at which a salicided line's
-local increase in sheet resistance sets in, which would be a better basis,
-and nothing that Ledare simulates models the increase, so none was
-measured. The drop, `estimated_narrow_poly_drop`, is 1 mV, a rule of
-thumb, a tenth of a small matched pair's random offset (verification.md,
-"A run of poly narrower than a width whose DC drop is at a figure or above
-is a guideline of its own, ..."). Poly's resistance is the Magic tech
-file's, `allpolynonres`, 7.3 Ω a square, 15 at its high corner and 1.0 at
-its low, the models' p+ salicided poly's (sm141064.ngspice,
-`rsh_ppolyf_s`, 7.3, 15 and 1 at res_typical, res_ss and res_ff); n+
-salicided poly's, `rsh_npolyf_s`, is 6.8, 15 and 1, so that at the typical
-a run of n+ poly is held at a drop some 7 % above its own. It is in the
-sign-off file, not in the descriptor, as only the poly checks read it, as
-the descriptor's electromigration resistances are its metals'. sky130A
-answers both hazards unchecked: SkyWater publishes no current limit for
-poly (its one rule of electromigration, x.4, leaves it to electrical rules
-that it doesn't publish, and its standard cells' tech LEF, which its
-metals' limits are, has no poly layer), nor a guideline on narrow poly.
-Ledare's rough estimates fill them from GF180MCU's, as its tap contacts,
-well bias and matched sizes take GF180MCU's LU.7, LU.9, LU.10 and MP.9
-("Estimates", below): `estimated_poly_currents`, PL.10's 1 mA per µm, as
-licon's limit takes GF180MCU's contact's, though SKY130's poly, at 48.2 Ω
-a square, is 6.6 times as resistive as GF180MCU's;
-`estimated_narrow_poly`, 5.3 item 4 whole, at MP.9's 2 of poly.1a's 0.15
-µm, 0.30 µm; and `estimated_narrow_poly_drop`, 1 mV, as on gf180mcuD. Its
-poly's resistance is Magic's `allpolynonres` too, 48.2 Ω a square, 55.8
-high and 42.2 low. `DescriptorTest` requires each answer's own figures or
-a reason each, `narrow_poly`'s marked a guideline, and poly's resistance
-of every PDK. *Rejected:* PL.10 in the descriptor's electromigration
-limits, a figure in each column (it states no temperature, and its form is
-HRES.11's, not the electromigration tables'); one hazard of both figures
-(the catalogue marks a guideline by its answer); poly's resistance in each
-answer, as it was (two copies of one figure, which could disagree, and an
-answer that a PDK leaves unchecked whole, as sky130A's, has none to give);
-a width of each class of devices, 3.3 V and 5 and 6 V (the guideline is of
-the layer, and twice the 5 and 6 V least is within MP.9's range of the 3.3
-V one's); SKY130's poly left unchecked, as SkyWater's own (each latch-up
-guideline that SkyWater doesn't publish is estimated from GF180MCU's, and
-a check that holds no figure on a PDK finds nothing there).
+**A PDK's poly figures are a most current per µm of a run's width and a least
+width of a run whose DC drop is critical, as a multiple of the poly layer's
+least width, with the drop at which it is, each a hazard of its own, its figures
+each one that the source states or unchecked with why, and poly's resistance per
+square a field of the catalogue beside them: GF180MCU's PL.10, 1 mA per µm, and
+5.3 item 4, a guideline whose width and drop Ledare estimates; SKY130's
+unchecked, which Ledare's rough estimates fill from GF180MCU's.**
+`PolyCurrents.limits` (`PolyFigures`, signoff.proto) gives the hazard's figure
+(`PolyFigure`), `poly_currents`' `at_most_ma_per_um` or `narrow_poly`'s
+`least_width_multiple`, and `narrow_poly`'s drop, `drop_mv`, or a reason each.
+`Signoff.poly_resistance` gives poly's resistance per square, typical and at the
+extraction's high and low corners, by which the poly checks split a net's
+current over its poly and its metal and find a run's drop (verification.md, "The
+current in a layout's poly is held to the PDK's figure per µm of a run's width,
+..."). gf180mcuD gives PL.10 (7.7), "Maximum Poly2 current density", 1 mA/µm for
+its 3.3, 5 and 6 V devices alike, which its deck doesn't code (drm_16), in the
+form of HRES.11's and PRES.8's beside it; and 5.3 item 4, which names no width
+and no drop, by its figures with both unchecked, `guideline` set, which Ledare's
+rough estimates fill. The width, `estimated_narrow_poly`, is twice the least,
+after MP.9's "2 or 3X", the same manual's figure for matched devices' least L
+and W, at its lower end, as the matching test reads it, 0.36 µm of PL.1's 0.18
+µm; one figure serves the 5 and 6 V devices too, as twice PL.1's 0.20 µm in
+their areas, 0.40 µm, is within MP.9's 2 to 3 times of 0.18 µm, and the
+guideline is of a salicided line, the same layer in either area. No source found
+gives a width at which a salicided line's local increase in sheet resistance
+sets in, which would be a better basis, and nothing that Ledare simulates models
+the increase, so none was measured. The drop, `estimated_narrow_poly_drop`, is 1
+mV, a rule of thumb, a tenth of a small matched pair's random offset
+(verification.md, "A run of poly narrower than a width whose DC drop is at a
+figure or above is a guideline of its own, ..."). Poly's resistance is the Magic
+tech file's, `allpolynonres`, 7.3 Ω a square, 15 at its high corner and 1.0 at
+its low, the models' p+ salicided poly's (sm141064.ngspice, `rsh_ppolyf_s`, 7.3,
+15 and 1 at res_typical, res_ss and res_ff); n+ salicided poly's,
+`rsh_npolyf_s`, is 6.8, 15 and 1, so that at the typical a run of n+ poly is
+held at a drop some 7 % above its own. It is in the sign-off file, not in the
+descriptor, as only the poly checks read it, as the descriptor's
+electromigration resistances are its metals'. sky130A answers both hazards
+unchecked: SkyWater publishes no current limit for poly (its one rule of
+electromigration, x.4, leaves it to electrical rules that it doesn't publish,
+and its standard cells' tech LEF, which its metals' limits are, has no poly
+layer), nor a guideline on narrow poly. Ledare's rough estimates fill them from
+GF180MCU's, as its tap contacts, well bias and matched sizes take GF180MCU's
+LU.7, LU.9, LU.10 and MP.9 ("Estimates", below): `estimated_poly_currents`,
+PL.10's 1 mA per µm, as licon's limit takes GF180MCU's contact's, though
+SKY130's poly, at 48.2 Ω a square, is 6.6 times as resistive as GF180MCU's;
+`estimated_narrow_poly`, 5.3 item 4 whole, at MP.9's 2 of poly.1a's 0.15 µm,
+0.30 µm; and `estimated_narrow_poly_drop`, 1 mV, as on gf180mcuD. Its poly's
+resistance is Magic's `allpolynonres` too, 48.2 Ω a square, 55.8 high and 42.2
+low. `DescriptorTest` requires each answer's own figures or a reason each,
+`narrow_poly`'s marked a guideline, and poly's resistance of every PDK.
+*Rejected:* PL.10 in the descriptor's electromigration limits, a figure in each
+column (it states no temperature, and its form is HRES.11's, not the
+electromigration tables'); one hazard of both figures (the catalogue marks a
+guideline by its answer); poly's resistance in each answer, as it was (two
+copies of one figure, which could disagree, and an answer that a PDK leaves
+unchecked whole, as sky130A's, has none to give); a width of each class of
+devices, 3.3 V and 5 and 6 V (the guideline is of the layer, and twice the 5 and
+6 V least is within MP.9's range of the 3.3 V one's); SKY130's poly left
+unchecked, as SkyWater's own (each latch-up guideline that SkyWater doesn't
+publish is estimated from GF180MCU's, and a check that holds no figure on a PDK
+finds nothing there).
 
-**A PDK's tap contacts figure is a least fraction of the channels' area,
-which each region's taps' contacts must exceed: GF180MCU's LU.7, 3 %, a
-guideline; SKY130's unchecked.** `TapContacts.limits`
-(`TapContactArea.at_least_fraction`), from the design manual's 14.3.1:
-"Total equivalent contact area to the channel area generating substrate
-current (Poly2 intersecting COMP) should be more than 3%. This is a
-guideline only", which drm_16 calls "Guideline and not codeable", so
-`guideline` is set; holding it per region, each n-well's and the
-substrate's, is Ledare's check's, the same on every PDK (verification.md,
-"The tap contacts are held per region, ..."). sky130A answers it
-unchecked: SkyWater's latch-up rules beyond the tap distance are under
-NDA; Ledare estimates it apart by LU.7's 3 % (`estimated_tap_contacts`,
-"Estimates", below). `DescriptorTest` requires a fraction above 0 and
-below 1. It is in the PDK's sign-off file. *Rejected:* a figure in
-contacts per µm of a tap, or a fraction of a tap's area (neither is what
-LU.7 states); the channels' area over the contacts', a most (a figure that
+**A PDK's tap contacts figure is a least fraction of the channels' area, which
+each region's taps' contacts must exceed: GF180MCU's LU.7, 3 %, a guideline;
+SKY130's unchecked.** `TapContacts.limits` (`TapContactArea.at_least_fraction`),
+from the design manual's 14.3.1: "Total equivalent contact area to the channel
+area generating substrate current (Poly2 intersecting COMP) should be more than
+3%. This is a guideline only", which drm_16 calls "Guideline and not codeable",
+so `guideline` is set; holding it per region, each n-well's and the substrate's,
+is Ledare's check's, the same on every PDK (verification.md, "The tap contacts
+are held per region, ..."). sky130A answers it unchecked: SkyWater's latch-up
+rules beyond the tap distance are under NDA; Ledare estimates it apart by LU.7's
+3 % (`estimated_tap_contacts`, "Estimates", below). `DescriptorTest` requires a
+fraction above 0 and below 1. It is in the PDK's sign-off file. *Rejected:* a
+figure in contacts per µm of a tap, or a fraction of a tap's area (neither is
+what LU.7 states); the channels' area over the contacts', a most (a figure that
 GF180MCU doesn't publish).
 
-**A PDK's contact coverage is the widest diffusion without a contact and
-the most squares of each conductor that it names without a cut: SKY130's
-licon.12 and li.2, guidelines; GF180MCU's unchecked, its sources' and
-drains' figure Ledare's estimate.**
-`ContactCoverage.limits` (`ContactCoverageRules`):
-`diffusion_without_contact_nm`, licon.12's "Max SD width without licon",
-5.7 µm, and `conductors`, each a layer of the descriptor's layout and its
-most squares, li.2's "Max ratio of length to width of LI without licon or
-mcon", 10 for `li`, from SkyWater's periphery rules, which flag both NC,
-"Rule not checked by DRC. It should be used as a guideline only", so
-`guideline` is set. Which cuts reach a conductor, from below or above, is
-the descriptor's `cuts`', so that the answer names the layer alone.
-gf180mcuD answers it unchecked: its contact rules (CO.1 to CO.11) bound
-no diffusion that a contact doesn't cover, its DMF.4 and DFM.10,
-guidelines that its deck doesn't code, rank and warn without a figure
-(DMF.4 a column of contacts across a source or drain best and a corner
-contact worst, DFM.10 a corner contact's drain resistance), and it has
-no local interconnect; Ledare estimates the sources' and drains' figure
-apart (`estimated_contact_coverage`, "gf180mcuD's contact coverage is
-Ledare's rough estimate in DMF.4's form, ...", below), with no
-conductor's. `DescriptorTest` requires both figures of a PDK's answer by
-them, each conductor once and one that cuts join; it reads the PDK's
-sign-off file alone, so the estimate's shape is the estimates' test's.
-It is in the PDK's sign-off file. *Rejected:* a hazard
-each (one PDK's two guidelines of contacts, which one check reads in one
-pass); the cuts in the answer (the descriptor's cuts already say which
-reach a layer).
+**A PDK's contact coverage is the widest diffusion without a contact and the
+most squares of each conductor that it names without a cut: SKY130's licon.12
+and li.2, guidelines; GF180MCU's unchecked, its sources' and drains' figure
+Ledare's estimate.** `ContactCoverage.limits` (`ContactCoverageRules`):
+`diffusion_without_contact_nm`, licon.12's "Max SD width without licon", 5.7 µm,
+and `conductors`, each a layer of the descriptor's layout and its most squares,
+li.2's "Max ratio of length to width of LI without licon or mcon", 10 for `li`,
+from SkyWater's periphery rules, which flag both NC, "Rule not checked by DRC.
+It should be used as a guideline only", so `guideline` is set. Which cuts reach
+a conductor, from below or above, is the descriptor's `cuts`', so that the
+answer names the layer alone. gf180mcuD answers it unchecked: its contact rules
+(CO.1 to CO.11) bound no diffusion that a contact doesn't cover, its DMF.4 and
+DFM.10, guidelines that its deck doesn't code, rank and warn without a figure
+(DMF.4 a column of contacts across a source or drain best and a corner contact
+worst, DFM.10 a corner contact's drain resistance), and it has no local
+interconnect; Ledare estimates the sources' and drains' figure apart
+(`estimated_contact_coverage`, "gf180mcuD's contact coverage is Ledare's rough
+estimate in DMF.4's form, ...", below), with no conductor's. `DescriptorTest`
+requires both figures of a PDK's answer by them, each conductor once and one
+that cuts join; it reads the PDK's sign-off file alone, so the estimate's shape
+is the estimates' test's. It is in the PDK's sign-off file. *Rejected:* a hazard
+each (one PDK's two guidelines of contacts, which one check reads in one pass);
+the cuts in the answer (the descriptor's cuts already say which reach a layer).
 
-**A PDK's redundant cuts are the cuts that it names, each connection by
-one of them held to two cuts: SKY130's x.18, mcon and via1 to via4 with
-capm_via, a guideline; GF180MCU's every contact and via, by the notes of
-its contact and via pages, a guideline (decided by the user, 2026-10-30;
-two cuts, not room for two, 2026-10-31).** `RedundantCuts.limits`
-(`RedundantCutRules.cuts`), each a cut of the descriptor's layout by its
-name. sky130A's are from SkyWater's periphery rules' x.18, "Use redundant
-mcon, via, via2, via3 and via4", flagged RR, "Recommended rule at any IP
-level", and capm_via, which is drawn on via3's layer (70/44). gf180mcuD's
-are its contact, via1 to via4 and capm_via, from the design manual's 7.12,
-note 2, "For better yield and reliability try to avoid single contacts on
-any layer", and 7.14, note 3, "... try to avoid single vias on any layer
-(put multiple)", notes that no rule numbers and the deck doesn't code.
+**A PDK's redundant cuts are the cuts that it names, each connection by one of
+them held to two cuts: SKY130's x.18, mcon and via1 to via4 with capm_via, a
+guideline; GF180MCU's every contact and via, by the notes of its contact and via
+pages, a guideline (decided by the user, 2026-10-30; two cuts, not room for two,
+2026-10-31).** `RedundantCuts.limits` (`RedundantCutRules.cuts`), each a cut of
+the descriptor's layout by its name. sky130A's are from SkyWater's periphery
+rules' x.18, "Use redundant mcon, via, via2, via3 and via4", flagged RR,
+"Recommended rule at any IP level", and capm_via, which is drawn on via3's layer
+(70/44). gf180mcuD's are its contact, via1 to via4 and capm_via, from the design
+manual's 7.12, note 2, "For better yield and reliability try to avoid single
+contacts on any layer", and 7.14, note 3, "... try to avoid single vias on any
+layer (put multiple)", notes that no rule numbers and the deck doesn't code.
 Both set `guideline`; neither states a figure, and the check holds each
-connection by one of the cuts named to a second, but the single cuts that
-a block states (verification.md, "The redundant cuts hold
-every connection to two cuts ..."). `DescriptorTest` requires an answer by
-them to name cuts of the layout, each once, whose conductors' enclosures
-of them the layout gives. It is in the PDK's sign-off file. *Rejected:* a
-hazard per cut layer (one rule, which one check reads in one pass);
-gf180mcuD unchecked, as the proposal first had it (its notes ask what x.18
-asks); sky130A's licon (x.18 names mcon and the vias, not licon).
+connection by one of the cuts named to a second, but the single cuts that a
+block states (verification.md, "The redundant cuts hold every connection to two
+cuts ..."). `DescriptorTest` requires an answer by them to name cuts of the
+layout, each once, whose conductors' enclosures of them the layout gives. It is
+in the PDK's sign-off file. *Rejected:* a hazard per cut layer (one rule, which
+one check reads in one pass); gf180mcuD unchecked, as the proposal first had it
+(its notes ask what x.18 asks); sky130A's licon (x.18 names mcon and the vias,
+not licon).
 
-**A PDK's matched cuts are each cut of a matched device's, its conductors
-and the least metal around it on every side: GF180MCU's 0.12 um, CO.6iii
-for a contact's Metal1 and Vn.3iii and Vn.4iii for a Via1's Metal1 and
-Metal2, guidelines; SKY130's 0.12 um, TCONOVLP for an mcon's li, a
-guideline too; in the descriptor, as the rows and the lowering draw by it
-(decided by the user, 2026-10-30; the Via1's since !317; SKY130's by
-proposals/done/pdk_rules.md's decision 10, G22, a guideline as the user
-decided on 2026-11-06).**
-`MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a
-`CutEnclosure`: a cut of the descriptor's layout, a conductor that it
-joins and the figure, in nm, at least the descriptor's own enclosure of
-the cut by it, on its sides and its ends, which `DescriptorTest` requires.
-gf180mcuD's are the contact by m1, 120 nm, from the design manual's 7.12,
-"Minimum Metal1 overlap of contact on all sides for minimum contact
-resistance variation (guideline)", and via1 by m1 and by m2, 120 nm each,
-from 7.14's third items of Vn.3 and Vn.4, "Minimum Metaln overlap of Vian
-on all sides for minimum Vian resistance variation (guideline)" and
-"Minimum Metal[n+1] overlap of Vian on all sides ...", at n = 1, which the
-deck doesn't code (drm_16): a matched device's straps are Metal1, so its
-cuts are its contacts and its first Via1s, every Via1 on the Metal1 that
-joins its contacts, as the user decided (verification.md, "The matched
-cuts hold each matched device's contacts ..."). Via2 to Via4 have no
-figure, as no cut that the check holds is one, which the source says,
-their cost measured (verification.md, "A matched device's vias above its
-first via1s keep ...").
-sky130A's is the mcon by li, 120 nm, from the criteria page's Table 4,
-"Physical Criteria" (assumptions/04-physical.csv, line 45), "Minimum mcon
-overlap onto LI for reproducible contact resistance" (TCONOVLP), read as
-li's enclosure of an mcon on every side, as CO.6iii is read; the periphery
-rules' ct.4 asks 0, and no deck codes TCONOVLP. A matched device's straps
-are li and m1 there, so its held cuts with a figure are the mcons between
-them. The licon and the vias have none: the periphery rules' other
-enclosures of licon, mcon and via to via4 (li.5, m1.4 and m1.5, via.4a
-and via.5a, m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and via3.5,
-m4.3, via4.4, m5.3) are rules that its decks check, none recommended
-beyond them, and its only recommendation on cuts is x.18's redundant
-ones. It is a guideline: a criterion for reproducible contact resistance,
-where ct.4 asks 0 and no deck codes it, as CO.6iii is one, though the DRC
-package's ledger reads its kind as a rule's; so a block may decline it
-with its reason (verification.md, "The matched cuts hold each matched
-device's contacts ..."). Its sign-off file names no guideline of the
-package's deck for it (`PackageGuidelines.matched_cuts`), as none codes
-it, so no deck's findings are compared with the check's; a coded guideline
-left unnamed doesn't pass unseen, as its deck's findings, unjudged, fail
-the DRC test. The answer is in the descriptor, with the tap distance's
-(`IN_DESCRIPTOR`), as the rows and the lowering read it
-(`Tech.matched_enclosure`, `Tech.holds_matched_cuts`; rows.md, "A matched
-device's contacts are enclosed by the PDK's figure on every side, ...";
-authored_routing.md, "A matched device's first vias, ..."), so that its
-edit reruns every layout; a descriptor that leaves it unanswered or
-answers it by a deck can't be drawn by, which the rows refuse. *Rejected:*
-the figure in `LayoutRules`' enclosures (it would hold every cut, where
-the user held matched devices' alone, decision 15); in the sign-off file
-(the rows and the lowering read it); a hazard of `redundant_cuts`'
-message, as the proposal first filed it (another guideline of another
-quantity); Via2 to Via4's figures beside Via1's (the table would cite them
-as held, where no cut that the check holds is one, as !308's review found
-of every via's before the first vias were held); sky130A unchecked, as it
-was until G22 (its reason, "SkyWater's periphery rules recommend no
-enclosure of a contact or a via beyond the rules that DRC checks", is true
-of the periphery rules, and TCONOVLP's criterion asks 0.12 um, which every
-sky130A layout drew at 0); TCONOVLP as a rule, the ledger's kind (the page
-calls it a criterion, which no deck codes, so that no block could decline
-it where its spec stands in the way); a field of the sign-off file saying
-why no deck codes a figure (what the ledger and the file's comment already
-say, and a missing coded guideline already fails the DRC test); li over
-every mcon, matched or not (decision 15 holds matched devices' alone).
+**A PDK's matched cuts are each cut of a matched device's, its conductors and
+the least metal around it on every side: GF180MCU's 0.12 um, CO.6iii for a
+contact's Metal1 and Vn.3iii and Vn.4iii for a Via1's Metal1 and Metal2,
+guidelines; SKY130's 0.12 um, TCONOVLP for an mcon's li, a guideline too; in the
+descriptor, as the rows and the lowering draw by it (decided by the user,
+2026-10-30; the Via1's since !317; SKY130's by proposals/done/pdk_rules.md's
+decision 10, G22, a guideline as the user decided on 2026-11-06).**
+`MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a `CutEnclosure`: a
+cut of the descriptor's layout, a conductor that it joins and the figure, in nm,
+at least the descriptor's own enclosure of the cut by it, on its sides and its
+ends, which `DescriptorTest` requires. gf180mcuD's are the contact by m1, 120
+nm, from the design manual's 7.12, "Minimum Metal1 overlap of contact on all
+sides for minimum contact resistance variation (guideline)", and via1 by m1 and
+by m2, 120 nm each, from 7.14's third items of Vn.3 and Vn.4, "Minimum Metaln
+overlap of Vian on all sides for minimum Vian resistance variation (guideline)"
+and "Minimum Metal[n+1] overlap of Vian on all sides ...", at n = 1, which the
+deck doesn't code (drm_16): a matched device's straps are Metal1, so its cuts
+are its contacts and its first Via1s, every Via1 on the Metal1 that joins its
+contacts, as the user decided (verification.md, "The matched cuts hold each
+matched device's contacts ..."). Via2 to Via4 have no figure, as no cut that the
+check holds is one, which the source says, their cost measured (verification.md,
+"A matched device's vias above its first via1s keep ..."). sky130A's is the mcon
+by li, 120 nm, from the criteria page's Table 4, "Physical Criteria"
+(assumptions/04-physical.csv, line 45), "Minimum mcon overlap onto LI for
+reproducible contact resistance" (TCONOVLP), read as li's enclosure of an mcon
+on every side, as CO.6iii is read; the periphery rules' ct.4 asks 0, and no deck
+codes TCONOVLP. A matched device's straps are li and m1 there, so its held cuts
+with a figure are the mcons between them. The licon and the vias have none: the
+periphery rules' other enclosures of licon, mcon and via to via4 (li.5, m1.4 and
+m1.5, via.4a and via.5a, m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and
+via3.5, m4.3, via4.4, m5.3) are rules that its decks check, none recommended
+beyond them, and its only recommendation on cuts is x.18's redundant ones. It is
+a guideline: a criterion for reproducible contact resistance, where ct.4 asks 0
+and no deck codes it, as CO.6iii is one, though the DRC package's ledger reads
+its kind as a rule's; so a block may decline it with its reason
+(verification.md, "The matched cuts hold each matched device's contacts ...").
+Its sign-off file names no guideline of the package's deck for it
+(`PackageGuidelines.matched_cuts`), as none codes it, so no deck's findings are
+compared with the check's; a coded guideline left unnamed doesn't pass unseen,
+as its deck's findings, unjudged, fail the DRC test. The answer is in the
+descriptor, with the tap distance's (`IN_DESCRIPTOR`), as the rows and the
+lowering read it (`Tech.matched_enclosure`, `Tech.holds_matched_cuts`; rows.md,
+"A matched device's contacts are enclosed by the PDK's figure on every side,
+..."; authored_routing.md, "A matched device's first vias, ..."), so that its
+edit reruns every layout; a descriptor that leaves it unanswered or answers it
+by a deck can't be drawn by, which the rows refuse. *Rejected:* the figure in
+`LayoutRules`' enclosures (it would hold every cut, where the user held matched
+devices' alone, decision 15); in the sign-off file (the rows and the lowering
+read it); a hazard of `redundant_cuts`' message, as the proposal first filed it
+(another guideline of another quantity); Via2 to Via4's figures beside Via1's
+(the table would cite them as held, where no cut that the check holds is one, as
+!308's review found of every via's before the first vias were held); sky130A
+unchecked, as it was until G22 (its reason, "SkyWater's periphery rules
+recommend no enclosure of a contact or a via beyond the rules that DRC checks",
+is true of the periphery rules, and TCONOVLP's criterion asks 0.12 um, which
+every sky130A layout drew at 0); TCONOVLP as a rule, the ledger's kind (the page
+calls it a criterion, which no deck codes, so that no block could decline it
+where its spec stands in the way); a field of the sign-off file saying why no
+deck codes a figure (what the ledger and the file's comment already say, and a
+missing coded guideline already fails the DRC test); li over every mcon, matched
+or not (decision 15 holds matched devices' alone).
 
-**A PDK's answer to the routing over resistors is the resistor classes
-whose every resistor its source asks it of, matched or not, a rule with
-no figure: sky130A's `poly_high`, by rcx.rst, a guideline; gf180mcuD
-answers it unchecked.** `RoutingOverResistors.limits`
-(`ResistorClasses.classes`, by the descriptor's roles). SkyWater's
-rcx.rst asks that "Routing and placement of devices over or under
-Precision resistors (xhrpoly_X_X) should be avoided", which its
-periphery rules' rpm.1b to rpm.1f name res_high_po's widths so, of which
-`poly_high` is res_high_po_0p35. GF180MCU asks it of matched resistors
-alone (MP.10, 5.4 item 3), which the matching test holds, so gf180mcuD
-answers it unchecked with that reason. The check accepts no area of a
-body, as the source gives no figure (verification.md, "The routing over
-resistors"). It is in the PDK's sign-off file. *Rejected:* every
-resistor class of every PDK (GF180MCU asks it of none unmatched); a
-figure in the answer (none is the PDK's, and the check needs none).
+**A PDK's answer to the routing over resistors is the resistor classes whose
+every resistor its source asks it of, matched or not, a rule with no figure:
+sky130A's `poly_high`, by rcx.rst, a guideline; gf180mcuD answers it
+unchecked.** `RoutingOverResistors.limits` (`ResistorClasses.classes`, by the
+descriptor's roles). SkyWater's rcx.rst asks that "Routing and placement of
+devices over or under Precision resistors (xhrpoly_X_X) should be avoided",
+which its periphery rules' rpm.1b to rpm.1f name res_high_po's widths so, of
+which `poly_high` is res_high_po_0p35. GF180MCU asks it of matched resistors
+alone (MP.10, 5.4 item 3), which the matching test holds, so gf180mcuD answers
+it unchecked with that reason. The check accepts no area of a body, as the
+source gives no figure (verification.md, "The routing over resistors"). It is in
+the PDK's sign-off file. *Rejected:* every resistor class of every PDK (GF180MCU
+asks it of none unmatched); a figure in the answer (none is the PDK's, and the
+check needs none).
 
-**A PDK's MOS capacitors' figure is the most gate area, in µm², of a
-block's MOSFETs wired as capacitors together, a guideline; both PDKs
-answer it unchecked, as neither gives one, and Ledare estimates it on
-both.** `MosCapacitorArea.limits` (`MosCapacitorAreaLimit.at_most_um2`).
-gf180mcuD answers it unchecked: its 5.3 item 5 asks to "avoid using
-large gate oxide areas as decoupling capacitors" with no figure of large,
-and its documents give no defect density of its gate oxide. sky130A
-answers it unchecked: SkyWater gives no such guideline. Ledare's estimate
-on both, 10,000 µm², rests on a gate oxide's defect density and a yield
-loss of Ledare's (`estimated_mos_capacitor_area`, "Estimates", below;
-verification.md, "A block's MOSFETs wired as capacitors, ..."); the
-source of its answer is GF180MCU's 5.3 item 5 on both, as sky130A's tap
-contacts' is LU.7. It is in the PDK's sign-off file. *Rejected:* the
-answer "not possible", for want of the PDK's figure
+**A PDK's MOS capacitors' figure is the most gate area, in µm², of a block's
+MOSFETs wired as capacitors together, a guideline; both PDKs answer it
+unchecked, as neither gives one, and Ledare estimates it on both.**
+`MosCapacitorArea.limits` (`MosCapacitorAreaLimit.at_most_um2`). gf180mcuD
+answers it unchecked: its 5.3 item 5 asks to "avoid using large gate oxide areas
+as decoupling capacitors" with no figure of large, and its documents give no
+defect density of its gate oxide. sky130A answers it unchecked: SkyWater gives
+no such guideline. Ledare's estimate on both, 10,000 µm², rests on a gate
+oxide's defect density and a yield loss of Ledare's
+(`estimated_mos_capacitor_area`, "Estimates", below; verification.md, "A block's
+MOSFETs wired as capacitors, ..."); the source of its answer is GF180MCU's 5.3
+item 5 on both, as sky130A's tap contacts' is LU.7. It is in the PDK's sign-off
+file. *Rejected:* the answer "not possible", for want of the PDK's figure
 (proposals/done/pdk_rules.md, "Where a PDK gives no figure").
 
-**A PDK's hot carriers' figures are a fraction of each class's most |V_DS|
-and a current through a channel for each square of it, a guideline's; both
-PDKs answer them unchecked, as neither gives one, and Ledare estimates
-both on both.** `HotCarriers.limits` (`HotCarrierFigures`:
-`drain.fraction` and `current.na_per_square`), each figure or a reason.
-gf180mcuD answers each figure unchecked, `guideline` set, its source
-14.1.4.1 a, b and e, which ask for longer channels than the least, unless
-necessary, of an NMOS whose linear-region current or transconductance is
-critical at a high V_DS and of one used in both directions, with no V_DS
-at which a least-length FET is stressed and no current at which it
-conducts. sky130A answers the hazard unchecked: SkyWater gives no such
-guideline. Ledare's rough estimates fill both, half of the class's most
+**A PDK's hot carriers' figures are a fraction of each class's most |V_DS| and a
+current through a channel for each square of it, a guideline's; both PDKs answer
+them unchecked, as neither gives one, and Ledare estimates both on both.**
+`HotCarriers.limits` (`HotCarrierFigures`: `drain.fraction` and
+`current.na_per_square`), each figure or a reason. gf180mcuD answers each figure
+unchecked, `guideline` set, its source 14.1.4.1 a, b and e, which ask for longer
+channels than the least, unless necessary, of an NMOS whose linear-region
+current or transconductance is critical at a high V_DS and of one used in both
+directions, with no V_DS at which a least-length FET is stressed and no current
+at which it conducts. sky130A answers the hazard unchecked: SkyWater gives no
+such guideline. Ledare's rough estimates fill both, half of the class's most
 |V_DS| (`estimated_hot_carriers`, which on sky130A gives the whole answer,
-GF180MCU's source and its mark of a guideline, as its narrow poly's does)
-and 100 nA a square (`estimated_hot_carriers_current`): verification.md,
-"A MOSFET at its class's least channel length that ...". The most |V_DS|
-of each class is the descriptor's voltage figure, which the check reads
-beside them. It is in the PDK's sign-off file, as only that check reads
-it. *Rejected:* the answer "not possible", for want of the PDK's figure
-(proposals/done/pdk_rules.md, "Where a PDK gives no figure"); a least
-length of its own, as a multiple of the class's (14.1.4.1 a asks for
-longer than the least, not for a length).
+GF180MCU's source and its mark of a guideline, as its narrow poly's does) and
+100 nA a square (`estimated_hot_carriers_current`): verification.md, "A MOSFET
+at its class's least channel length that ...". The most |V_DS| of each class is
+the descriptor's voltage figure, which the check reads beside them. It is in the
+PDK's sign-off file, as only that check reads it. *Rejected:* the answer "not
+possible", for want of the PDK's figure (proposals/done/pdk_rules.md, "Where a
+PDK gives no figure"); a least length of its own, as a multiple of the class's
+(14.1.4.1 a asks for longer than the least, not for a length).
 
-**A PDK's speed-critical fanout figure is the most devices whose gates
-a net that a block states speed-critical may drive, a guideline;
-gf180mcuD answers it by its figure, GF180MCU's 14.1.4.1 c's 10, and
-sky130A unchecked, as SkyWater gives none, where Ledare's estimate, the
-same figure, holds it.** `SpeedCriticalFanout.limits`
-(`FanoutLimit.at_most`), in the PDK's sign-off file: 14.1.4.1 c's "In the
-event of high fanout (>10), speed-critical circuits should preferably be
-partitioned so that each driver has smaller number of fanouts", a
-guideline that no deck codes, read as at most 10. sky130A answers it
-unchecked: SkyWater gives no guideline on a net's fanout, nor on hot
-carriers. Ledare's rough estimate there,
-`estimated_speed_critical_fanout`, is GF180MCU's figure, another PDK's
-rule ("Estimates", below;
-verification.md, "Each net that a block states speed-critical ..."), as
-sky130A's tap contacts' estimate is LU.7. *Rejected:* sky130A unchecked
-with no estimate (a block that states a net would go unheld there, where
-another PDK's rule of the same stress gives a basis); the figure in
-Python (decisions.md, "Ledare's Python names no PDK").
+**A PDK's speed-critical fanout figure is the most devices whose gates a net
+that a block states speed-critical may drive, a guideline; gf180mcuD answers it
+by its figure, GF180MCU's 14.1.4.1 c's 10, and sky130A unchecked, as SkyWater
+gives none, where Ledare's estimate, the same figure, holds it.**
+`SpeedCriticalFanout.limits` (`FanoutLimit.at_most`), in the PDK's sign-off
+file: 14.1.4.1 c's "In the event of high fanout (>10), speed-critical circuits
+should preferably be partitioned so that each driver has smaller number of
+fanouts", a guideline that no deck codes, read as at most 10. sky130A answers it
+unchecked: SkyWater gives no guideline on a net's fanout, nor on hot carriers.
+Ledare's rough estimate there, `estimated_speed_critical_fanout`, is GF180MCU's
+figure, another PDK's rule ("Estimates", below; verification.md, "Each net that
+a block states speed-critical ..."), as sky130A's tap contacts' estimate is
+LU.7. *Rejected:* sky130A unchecked with no estimate (a block that states a net
+would go unheld there, where another PDK's rule of the same stress gives a
+basis); the figure in Python (decisions.md, "Ledare's Python names no PDK").
 
-**A PDK's butted taps are its rule that a source on its body be butted to
-a tap, a guideline, which gf180mcuD answers by LU.8 and sky130A unchecked;
-the figures by which the rows butt one are the descriptor's
-(`MosRules.butted`), on both PDKs.** `ButtedTaps.limits`
-(`ButtedTapRules.rule`, "LU.8"), in gf180mcuD's sign-off file, names the
-rule that a finding cites, with 14.3.4 item 3 in its source; no figure, as
-the rule states none. sky130A answers it unchecked: SkyWater's latch-up
-rules beyond the tap distance are under NDA, and no estimate stands in, as
-there is no figure to estimate. The drawing's figures are in the
-descriptor, as a program that draws reads them: GF180MCU's NP.4a and PP.4a
-(0.32 um from the gate), CO.5a and CO.5b (0.1 um), NP.6 and PP.6 (0.22 um)
-and DF.11 (0.3 um); SKY130's poly.6 (0.30 um), licon.5b (0.06 um) and
-difftap.4 (0.29 um). A descriptor without them has the rows refuse a
-butted row. *Rejected:* the figures in the sign-off file (the rows draw by
-them, and only a descriptor's answers reach a drawing program); sky130A
-held to GF180MCU's rule as an estimate (above).
+**A PDK's butted taps are its rule that a source on its body be butted to a tap,
+a guideline, which gf180mcuD answers by LU.8 and sky130A unchecked; the figures
+by which the rows butt one are the descriptor's (`MosRules.butted`), on both
+PDKs.** `ButtedTaps.limits` (`ButtedTapRules.rule`, "LU.8"), in gf180mcuD's
+sign-off file, names the rule that a finding cites, with 14.3.4 item 3 in its
+source; no figure, as the rule states none. sky130A answers it unchecked:
+SkyWater's latch-up rules beyond the tap distance are under NDA, and no estimate
+stands in, as there is no figure to estimate. The drawing's figures are in the
+descriptor, as a program that draws reads them: GF180MCU's NP.4a and PP.4a (0.32
+um from the gate), CO.5a and CO.5b (0.1 um), NP.6 and PP.6 (0.22 um) and DF.11
+(0.3 um); SKY130's poly.6 (0.30 um), licon.5b (0.06 um) and difftap.4 (0.29 um).
+A descriptor without them has the rows refuse a butted row. *Rejected:* the
+figures in the sign-off file (the rows draw by them, and only a descriptor's
+answers reach a drawing program); sky130A held to GF180MCU's rule as an estimate
+(above).
 
 **A diode class names the MOSFET class whose junction its own is, in the
-descriptor; a PDK's diode bias answer names the rule that holds its
-bias, a rule on both PDKs, and states no figure, as the voltage check's
-forward bias of the junction holds it.** `DiodeClass.junction_class`, a
-device class, with `junction`, the polarity: N+ in the substrate an
-NMOS's, P+ in an n-well a PMOS's. Both descriptors name `core` for
-`ndiode` and `pdiode`, whose diffusions are the 1.8 V and 3.3 V
-devices'. It is in the descriptor, beside the junction, as the voltage
-check, whose program loads no sign-off file, counts a block's diodes by
-it against a decline or an override of the forward bias's estimate
-(verification.md, "Each diode of a block, at every level, is
-reverse-biased ..."). `DiodeBias.limits` (`DiodeBiasRules.rule`), in the
-PDK's sign-off file, names the rule that a finding cites: gf180mcuD's
-"ANT.16", whose connection "in a reverse bias mode" the deck's credit of
-a diode rests on, and sky130A's "AntennaDiode", the EGAR condition's
-credited diode, "a reverse biased diode"; its source names them, so that
-the guideline basis test holds each cited entry, a rule, to the answer's
-kind. The figure is the descriptor's `forward_bias`, SkyWater's own on
-sky130A, filled on gf180mcuD by Ledare's estimate of it
-(`estimated_forward_bias`), which the diode bias check's program reads as
-the voltage check's does (`ESTIMATE_READERS`). *Rejected:* a figure in
-the answer (it would differ from the voltage check's of the same
-junction, or repeat it); the junction's class in the sign-off answer (the
-voltage check, which counts the diodes, would load the sign-off file,
-and every edit of it would rerun its reports); an estimate of the diodes'
-own (no new estimate was asked for, and the junction's holds them); a
-guideline, 5.4 item 2's (verification.md, as above).
+descriptor; a PDK's diode bias answer names the rule that holds its bias, a rule
+on both PDKs, and states no figure, as the voltage check's forward bias of the
+junction holds it.** `DiodeClass.junction_class`, a device class, with
+`junction`, the polarity: N+ in the substrate an NMOS's, P+ in an n-well a
+PMOS's. Both descriptors name `core` for `ndiode` and `pdiode`, whose diffusions
+are the 1.8 V and 3.3 V devices'. It is in the descriptor, beside the junction,
+as the voltage check, whose program loads no sign-off file, counts a block's
+diodes by it against a decline or an override of the forward bias's estimate
+(verification.md, "Each diode of a block, at every level, is reverse-biased
+..."). `DiodeBias.limits` (`DiodeBiasRules.rule`), in the PDK's sign-off file,
+names the rule that a finding cites: gf180mcuD's "ANT.16", whose connection "in
+a reverse bias mode" the deck's credit of a diode rests on, and sky130A's
+"AntennaDiode", the EGAR condition's credited diode, "a reverse biased diode";
+its source names them, so that the guideline basis test holds each cited entry,
+a rule, to the answer's kind. The figure is the descriptor's `forward_bias`,
+SkyWater's own on sky130A, filled on gf180mcuD by Ledare's estimate of it
+(`estimated_forward_bias`), which the diode bias check's program reads as the
+voltage check's does (`ESTIMATE_READERS`). *Rejected:* a figure in the answer
+(it would differ from the voltage check's of the same junction, or repeat it);
+the junction's class in the sign-off answer (the voltage check, which counts the
+diodes, would load the sign-off file, and every edit of it would rerun its
+reports); an estimate of the diodes' own (no new estimate was asked for, and the
+junction's holds them); a guideline, 5.4 item 2's (verification.md, as above).
 
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
-sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
-what and why, of DRC's decks as their options run them and of the
-matching test's rules, which the sign-off table says on the check's
-line.** It is no hazard, as nothing checks it: its message has no
-`answer`, so the hazards' readers pass it by (`signoff/hazards.py`), and
-`DescriptorTest` requires a what and a why of each omission, the table
-writing each as a sentence, its what the subject ("Density isn't checked:
-its rules are a die's, ..."). gf180mcuD leaves out its deck's density
-rules, which `decks=all,-density` drops, as a die's, which fill brings up
-to their coverage and a block alone can't be held to; and says how far the
-matching rules hold its matched-pair guidelines (10.6.2), its sign-off
-file's comment naming the rule that holds each: MP.3, MP.4, MP.7, MP.8
-and MP.10, which state no threshold, to tolerances of Ledare's own, the
-reach of a strip's or a plate's dummies and no unrelated conductors among
-them; MP.6 and MP.12 in part (the same wiring compares the wiring's
-resistance, the symmetry test its capacitance where declared, and the
-symmetry test compares the drops and coupling of no group of resistors or
-capacitors); MP.9, matched sizes 2 or 3 times the least, the matching test
-holds from moderate up, at gf180mcuD's `matching` answer, below. sky130A
-leaves out its density rules, which neither of its
-decks as run checks (sky130A_mr.drc has none; the PDK's
-met_min_ca_density.lydrc and Magic's `density` style, which do, aren't
-run). The sign-off file is a dependency of every program that reads a
-sign-off answer, so an edit of a reason reruns what an edit of any answer
-there does: every layout's sign-off report action on both PDKs (the
-action's program carries both files), the resistor current,
-high-voltage wells' and poly report actions of the PDK's targets, the
-matching report actions, since step 8b-4, as the matching test's program
-reads the file's `matching`, and the DRC and sign-off tests, and no
-layout, DRC, LVS, extraction, planning or simulation.
-*Rejected:* the reasons in the descriptor's comments, as the density's
-was (no reader of the table could find them); a reason beside each deck's
-option in `Verification` (the descriptor, which every program loads, and
-the matching test's rules have no options); a hazard per omission (the
-sign-off table would show it unchecked beside the check that covers what
-it qualifies, which "A row of proposals/done/signoff.md's ..." rejects); a
-third file per PDK that only the tables load, `<pdk>_left_out.txtpb`
-(an edit of a reason would rerun what renders the tables alone, where in
-the sign-off file it reruns seconds' actions and tests of every layout; a
-file and a loader more a PDK for a few reasons, which change about as
-rarely as the answers beside them).
+sign-off file, beside the hazards: `Signoff.left_out`, an omission each, what
+and why, of DRC's decks as their options run them and of the matching test's
+rules, which the sign-off table says on the check's line.** It is no hazard, as
+nothing checks it: its message has no `answer`, so the hazards' readers pass it
+by (`signoff/hazards.py`), and `DescriptorTest` requires a what and a why of
+each omission, the table writing each as a sentence, its what the subject
+("Density isn't checked: its rules are a die's, ..."). gf180mcuD leaves out its
+deck's density rules, which `decks=all,-density` drops, as a die's, which fill
+brings up to their coverage and a block alone can't be held to; and says how far
+the matching rules hold its matched-pair guidelines (10.6.2), its sign-off
+file's comment naming the rule that holds each: MP.3, MP.4, MP.7, MP.8 and
+MP.10, which state no threshold, to tolerances of Ledare's own, the reach of a
+strip's or a plate's dummies and no unrelated conductors among them; MP.6 and
+MP.12 in part (the same wiring compares the wiring's resistance, the symmetry
+test its capacitance where declared, and the symmetry test compares the drops
+and coupling of no group of resistors or capacitors); MP.9, matched sizes 2 or 3
+times the least, the matching test holds from moderate up, at gf180mcuD's
+`matching` answer, below. sky130A leaves out its density rules, which neither of
+its decks as run checks (sky130A_mr.drc has none; the PDK's
+met_min_ca_density.lydrc and Magic's `density` style, which do, aren't run). The
+sign-off file is a dependency of every program that reads a sign-off answer, so
+an edit of a reason reruns what an edit of any answer there does: every layout's
+sign-off report action on both PDKs (the action's program carries both files),
+the resistor current, high-voltage wells' and poly report actions of the PDK's
+targets, the matching report actions, since step 8b-4, as the matching test's
+program reads the file's `matching`, and the DRC and sign-off tests, and no
+layout, DRC, LVS, extraction, planning or simulation. *Rejected:* the reasons in
+the descriptor's comments, as the density's was (no reader of the table could
+find them); a reason beside each deck's option in `Verification` (the
+descriptor, which every program loads, and the matching test's rules have no
+options); a hazard per omission (the sign-off table would show it unchecked
+beside the check that covers what it qualifies, which "A row of
+proposals/done/signoff.md's ..." rejects); a third file per PDK that only the
+tables load, `<pdk>_left_out.txtpb` (an edit of a reason would rerun what
+renders the tables alone, where in the sign-off file it reruns seconds' actions
+and tests of every layout; a file and a loader more a PDK for a few reasons,
+which change about as rarely as the answers beside them).
 
-**A PDK's matched sizes are a multiple of each device class's least L and
-W, which the matching test holds every finger, strip and plate of a
-matched group's members to from moderate up: GF180MCU's MP.9, 2, a
-guideline; SKY130's unchecked (decided by the user, 2026-10-30).**
-`Signoff.matching` (`MatchingFigures`)
-holds what the matching test reads of a PDK's sources, beside its own
-rules: no hazard, as `left_out` isn't, as the matching test, not the
-sign-off checks, holds it and the matching line of the sign-off table
-reports it. Its `sizes` (`MatchedSizes`) is a figure or unchecked with
-why, as a hazard's answer is: gf180mcuD's `least_multiple`, 2, the least
-of 10.6.2's MP.9, "Do not use smallest design rule lines and widths.
-Minimum device dimensions (L and W) used for matched pair shall be 2 or 3X
-to the minimum design rules in that technology for those devices", a
-guideline that its deck doesn't code, so `guideline` is set; the least L
-and W are the descriptor's (`MosfetCell.min_length_nm`,
-`min_finger_width_nm`; a resistor's or capacitor's class's `min_width_nm`
-and `min_length_nm`), its DRC's least, so the answer states the multiple
-alone, which MP.9 asks of every matched device's L and W
-(verification.md, "A group of resistors or of capacitors is measured by
-the same rules, ..."), the width of a class of one width too: sky130A's
-poly_high is the one of SKY130's five res_high_po widths, 0.35 um, that
-the descriptor offers, so a strip there falls short, where another class
-would widen it. sky130A answers it unchecked: SkyWater publishes no
-matched-pair size guideline; Ledare estimates it apart by MP.9's 2
-(`estimated_matched_sizes`, "Estimates", below), which the test holds
-there, named as Ledare's rough estimate (verification.md, "A matched group
-from moderate up asks for non-minimum sizes, ..."). `DescriptorTest`
-requires a multiple of at least 1 with its source, or a reason. It is in
-the PDK's sign-off file, which the matching test's program loads.
-*Rejected:* a hazard of the catalogue (the sign-off table would give it a
-line of its own beside the matching line, which reports it, and the
-sign-off checks' action doesn't hold it); figures of L and W per class
-(the descriptor's least states them, and MP.9 a multiple of them); twice
-SKY130's least as sky130A's answer (a figure that SkyWater doesn't
-publish, which "Every PDK answers every hazard of `Signoff`, ..." refuses
-as the PDK's: it is Ledare's estimate, apart).
+**A PDK's matched sizes are a multiple of each device class's least L and W,
+which the matching test holds every finger, strip and plate of a matched group's
+members to from moderate up: GF180MCU's MP.9, 2, a guideline; SKY130's unchecked
+(decided by the user, 2026-10-30).** `Signoff.matching` (`MatchingFigures`)
+holds what the matching test reads of a PDK's sources, beside its own rules: no
+hazard, as `left_out` isn't, as the matching test, not the sign-off checks,
+holds it and the matching line of the sign-off table reports it. Its `sizes`
+(`MatchedSizes`) is a figure or unchecked with why, as a hazard's answer is:
+gf180mcuD's `least_multiple`, 2, the least of 10.6.2's MP.9, "Do not use
+smallest design rule lines and widths. Minimum device dimensions (L and W) used
+for matched pair shall be 2 or 3X to the minimum design rules in that technology
+for those devices", a guideline that its deck doesn't code, so `guideline` is
+set; the least L and W are the descriptor's (`MosfetCell.min_length_nm`,
+`min_finger_width_nm`; a resistor's or capacitor's class's `min_width_nm` and
+`min_length_nm`), its DRC's least, so the answer states the multiple alone,
+which MP.9 asks of every matched device's L and W (verification.md, "A group of
+resistors or of capacitors is measured by the same rules, ..."), the width of a
+class of one width too: sky130A's poly_high is the one of SKY130's five
+res_high_po widths, 0.35 um, that the descriptor offers, so a strip there falls
+short, where another class would widen it. sky130A answers it unchecked:
+SkyWater publishes no matched-pair size guideline; Ledare estimates it apart by
+MP.9's 2 (`estimated_matched_sizes`, "Estimates", below), which the test holds
+there, named as Ledare's rough estimate (verification.md, "A matched group from
+moderate up asks for non-minimum sizes, ..."). `DescriptorTest` requires a
+multiple of at least 1 with its source, or a reason. It is in the PDK's sign-off
+file, which the matching test's program loads. *Rejected:* a hazard of the
+catalogue (the sign-off table would give it a line of its own beside the
+matching line, which reports it, and the sign-off checks' action doesn't hold
+it); figures of L and W per class (the descriptor's least states them, and MP.9
+a multiple of them); twice SKY130's least as sky130A's answer (a figure that
+SkyWater doesn't publish, which "Every PDK answers every hazard of `Signoff`,
+..." refuses as the PDK's: it is Ledare's estimate, apart).
 
-**A PDK's device sizes are each class's: a MOSFET class by the bins of
-its cells' models, which a build step extracts from the models that the
-simulations load, and a resistor or capacitor class by each size that the
-PDK publishes for it, in the form that it publishes it, an area as an
-area and a width as a width, and, for a size of which it publishes no
-figure, by its generator's limit, which then holds as a published rule
-does; each with its source, or unchecked with why.** The user decided
-the passives' part on !398. `Signoff.device_sizes` (`DeviceSizes`), in the
-sign-off file, answers each class of the descriptor once (`ClassSizes`),
-which `DescriptorTest` holds, for the device sizes' check
-(verification.md, "A device's sizes are held to what its class allows,
-..."). `model_bins` answers both PDKs' transistors: their figures are
-`<pdk>_model_bins.binpb` (model_bins.proto), which `pdk_model_bins`
-extracts from Ledare's copy of the PDK's models, `<pdk>_models`, which
-the simulations include, and which only that check and its tests carry
-(`<pdk>_model_bins`), so that a PDK update moves them and no copy in the
-repository goes stale ("A program reads the part of a PDK's file that it
-needs, ..."). `sizes` answers the passives by what the design manual, the
-device details or the models' documentation publishes, and by the PDK's
-Magic generator (`<pdk>.tcl`) for a size that they don't name, or name
-with no figure, as a row that reads N/A:
-- sky130A's res_high_po at the 0p35 cell's 0.35 µm, which its device
-  details (index.rst, lines 18 to 26) and rpm.1b allow it alone, and
-  0.50 µm long at least, its generator's, as the details say "Length is
-  variable" and no rpm rule bounds it;
-- sky130A's MiM at 2 to 30 µm a side, its generator's, as capm.1 and
-  capm.12 read N/A, which a DRC review found Ledare would exceed, so
-  that its area is 900 µm² at most;
-- gf180mcuD's resistors at PRES.1's 0.8 µm and HRES.2's 1.0 µm wide at
-  least, and 1.0 µm long at least, their generator's, as the manual and
-  the model document give no length, the least that the descriptor's
-  classes take too;
-- gf180mcuD's MIM at MIMTM.8a's and MIMTM.8b's areas, 25 to 10000 µm²,
-  which its deck checks as areas too, and at no width or length: its
-  generator's 5 to 100 µm a side is those rules in sides, as Magic's DRC
-  names MIMTM.8a for its 5 µm width (gf180mcuD.tech), which the rules'
-  own form replaces, so a MIM of 50 by 200 µm passes.
+**A PDK's device sizes are each class's: a MOSFET class by the bins of its
+cells' models, which a build step extracts from the models that the simulations
+load, and a resistor or capacitor class by each size that the PDK publishes for
+it, in the form that it publishes it, an area as an area and a width as a width,
+and, for a size of which it publishes no figure, by its generator's limit, which
+then holds as a published rule does; each with its source, or unchecked with
+why.** The user decided the passives' part on !398. `Signoff.device_sizes`
+(`DeviceSizes`), in the sign-off file, answers each class of the descriptor once
+(`ClassSizes`), which `DescriptorTest` holds, for the device sizes' check
+(verification.md, "A device's sizes are held to what its class allows, ...").
+`model_bins` answers both PDKs' transistors: their figures are
+`<pdk>_model_bins.binpb` (model_bins.proto), which `pdk_model_bins` extracts
+from Ledare's copy of the PDK's models, `<pdk>_models`, which the simulations
+include, and which only that check and its tests carry (`<pdk>_model_bins`), so
+that a PDK update moves them and no copy in the repository goes stale ("A
+program reads the part of a PDK's file that it needs, ..."). `sizes` answers the
+passives by what the design manual, the device details or the models'
+documentation publishes, and by the PDK's Magic generator (`<pdk>.tcl`) for a
+size that they don't name, or name with no figure, as a row that reads N/A:
 
-A published rule held in its form agrees with the deck that codes it and
-holds no device to more than the PDK asks; where nothing is published,
-the generator's limit is the PDK's own statement of the size, which its
-tool refuses past, and nothing else would bound it. *Rejected:* the bins
-as the descriptor's figures, bounds of `MosfetCell` (a copy, and an edit
-would rerun every program that loads the descriptor); the bins copied
-into the sign-off file (a copy that a PDK update leaves stale); the bins
-extracted from the PDK's own files (a second reading of the libraries and
-their sections beside the copy's, which can differ from what the
-simulations include); the generator's limits held wherever it states them
-(a restatement of a published rule, stricter than it, refuses what the
-PDK allows, as the MIM of 50 by 200 µm); its limits never held (a size
-that only the generator states, as the resistors' least length, is then
-unchecked); one waived where the descriptor's class goes below it (the
-descriptor would draw what the PDK's tool refuses, as `poly_p` was 0.8 µm
-long at least).
+- sky130A's res_high_po at the 0p35 cell's 0.35 µm, which its device details
+  (index.rst, lines 18 to 26) and rpm.1b allow it alone, and 0.50 µm long at
+  least, its generator's, as the details say "Length is variable" and no rpm
+  rule bounds it;
+- sky130A's MiM at 2 to 30 µm a side, its generator's, as capm.1 and capm.12
+  read N/A, which a DRC review found Ledare would exceed, so that its area is
+  900 µm² at most;
+- gf180mcuD's resistors at PRES.1's 0.8 µm and HRES.2's 1.0 µm wide at least,
+  and 1.0 µm long at least, their generator's, as the manual and the model
+  document give no length, the least that the descriptor's classes take too;
+- gf180mcuD's MIM at MIMTM.8a's and MIMTM.8b's areas, 25 to 10000 µm², which its
+  deck checks as areas too, and at no width or length: its generator's 5 to 100
+  µm a side is those rules in sides, as Magic's DRC names MIMTM.8a for its 5 µm
+  width (gf180mcuD.tech), which the rules' own form replaces, so a MIM of 50 by
+  200 µm passes.
 
-**A PDK's high-voltage wells' rule is a well layer, a voltage, a marker,
-which every well on a net above the voltage needs over it, and the supply
-at which the check reads a well's net, as the rule's source names its
-voltage (decided by the user, 2026-10-30: nominal, stated in the PDK).**
-`HighVoltageWells.limits` (`HighVoltageWellRule`): sky130A's `nwell`,
-1.8 V, `hvi` and 1.0 of the use's supply, from SkyWater's periphery rules'
-note on hvnwell, "All nwell connected to voltages greater than 1.8V must
-be enclosed by hvi", which no deck codes; gf180mcuD unchecked, as it
-marks 5/6 V wells by their devices (DV.1 to DV.9, which its deck checks)
-and states no rule by a well's voltage. sky130A's supply is its nominal,
-as the note's 1.8 V names the core devices' domain, whose wells the
-supplies' tolerance takes to 1.95 V at 1.083 of it (verification.md, "A
-well on a net above the PDK's voltage ..."). The marker need not be a
-layer that the descriptor's layout draws: sky130A's has no `hvi`, as no
-block uses its 5 V devices, so a well above 1.8 V falls short until one
-does; `DescriptorTest` requires the well to be one of its layers, and the
-supply. *Rejected:* the supply in the check's code (a PDK whose rule names
-the highest supply would have no answer); Magic's approximation, an
-n-well that holds 5 V diffusion, as a deck's answer (it reads devices,
-not a net's voltage); an
-`hvi` layer in sky130A's layout now (a layer that no row draws, for a
-check that no block needs).
+A published rule held in its form agrees with the deck that codes it and holds
+no device to more than the PDK asks; where nothing is published, the generator's
+limit is the PDK's own statement of the size, which its tool refuses past, and
+nothing else would bound it. *Rejected:* the bins as the descriptor's figures,
+bounds of `MosfetCell` (a copy, and an edit would rerun every program that loads
+the descriptor); the bins copied into the sign-off file (a copy that a PDK
+update leaves stale); the bins extracted from the PDK's own files (a second
+reading of the libraries and their sections beside the copy's, which can differ
+from what the simulations include); the generator's limits held wherever it
+states them (a restatement of a published rule, stricter than it, refuses what
+the PDK allows, as the MIM of 50 by 200 µm); its limits never held (a size that
+only the generator states, as the resistors' least length, is then unchecked);
+one waived where the descriptor's class goes below it (the descriptor would draw
+what the PDK's tool refuses, as `poly_p` was 0.8 µm long at least).
+
+**A PDK's high-voltage wells' rule is a well layer, a voltage, a marker, which
+every well on a net above the voltage needs over it, and the supply at which the
+check reads a well's net, as the rule's source names its voltage (decided by the
+user, 2026-10-30: nominal, stated in the PDK).** `HighVoltageWells.limits`
+(`HighVoltageWellRule`): sky130A's `nwell`, 1.8 V, `hvi` and 1.0 of the use's
+supply, from SkyWater's periphery rules' note on hvnwell, "All nwell connected
+to voltages greater than 1.8V must be enclosed by hvi", which no deck codes;
+gf180mcuD unchecked, as it marks 5/6 V wells by their devices (DV.1 to DV.9,
+which its deck checks) and states no rule by a well's voltage. sky130A's supply
+is its nominal, as the note's 1.8 V names the core devices' domain, whose wells
+the supplies' tolerance takes to 1.95 V at 1.083 of it (verification.md, "A well
+on a net above the PDK's voltage ..."). The marker need not be a layer that the
+descriptor's layout draws: sky130A's has no `hvi`, as no block uses its 5 V
+devices, so a well above 1.8 V falls short until one does; `DescriptorTest`
+requires the well to be one of its layers, and the supply. *Rejected:* the
+supply in the check's code (a PDK whose rule names the highest supply would have
+no answer); Magic's approximation, an n-well that holds 5 V diffusion, as a
+deck's answer (it reads devices, not a net's voltage); an `hvi` layer in
+sky130A's layout now (a layer that no row draws, for a check that no block
+needs).
 
 ## Estimates
 
-**What a PDK doesn't publish, Ledare estimates in a file of its own per
-PDK, `ic/ledare/pdk/<pdk>_estimates.txtpb`, apart from the PDK's
-descriptor and sign-off file, which hold the PDK's answers alone; every
-gap with any basis gets an estimate, on by default, and the PDK's own
-figure always wins (decided by the user, 2026-10-31:
-proposals/done/estimates.md).** The user: "Ledare shouldn't make up PDK
-numbers to go along with actual PDK data, but Ledare could provide the
-tooling for the missing PDK data", and "I think a named rough estimate
-beats a silent zero": an agent that designs sees a rough estimate and
-makes a call, where it wouldn't consider a gap at all. An estimate fills
-only what the PDK leaves out, a figure that it answers unchecked or data
-that its models lack; the estimates' test fails one of what the PDK gives,
-and the copy of the models fails to build where the models come to draw a
-mismatch of a cell that the descriptor doesn't list
-(netlists_and_simulation.md, "A cell whose models draw no mismatch gets
-one from the PDK's documented matching, or, where it documents none, from
-Ledare's estimate"), so that the change that brings the PDK's figure into
-its files retires the estimate in the same change. An estimate loosens no
-figure that Ledare holds, and fills no figure by which drawing reads, so
-that no layout depends on one, nor on a block's decline of one or its own
-figure in its place, each with a reason (blocks.md, "A block declines one
-of Ledare's estimates ..."). Ledare's readings of a figure that a PDK's
-files publish, as the MIM capacitor's matching on gf180mcuD, stay the
-PDK's answers, in the descriptor, as the user decided on 2026-10-31, and
-the results that rest on one name it as Ledare's reading. G13's width,
-the low end of GF180MCU 5.3 item 2's 10 % to 20 %, is such a reading,
-in the descriptor on the same ground (`relaxed_line_width_percent`),
-which drawing reads, and the sign-off names it as Ledare's
-(layout_library.md, "A finished cell draws G13's wider metal lines and
-cut end pads by default ..."). *Rejected:* each
-estimate in the descriptor or the sign-off file, marked as Ledare's (the
-user's words; a mark is easier to miss than a file of its own, and an edit
-of the descriptor reruns every program of both PDKs); estimates in
-`ic/blocks`, as `ic/blocks/process.py` states the gradients (Ledare's copy
-of the models and its checks read an estimate, and ic/ledare never depends
-on ic/blocks; the gradients are a budget of the design, where an estimate
-is of the PDK); one file for every PDK (an estimate fills one PDK's gap,
-which that PDK's update retires).
+**What a PDK doesn't publish, Ledare estimates in a file of its own per PDK,
+`ic/ledare/pdk/<pdk>_estimates.txtpb`, apart from the PDK's descriptor and
+sign-off file, which hold the PDK's answers alone; every gap with any basis gets
+an estimate, on by default, and the PDK's own figure always wins (decided by the
+user, 2026-10-31: proposals/done/estimates.md).** The user: "Ledare shouldn't
+make up PDK numbers to go along with actual PDK data, but Ledare could provide
+the tooling for the missing PDK data", and "I think a named rough estimate beats
+a silent zero": an agent that designs sees a rough estimate and makes a call,
+where it wouldn't consider a gap at all. An estimate fills only what the PDK
+leaves out, a figure that it answers unchecked or data that its models lack; the
+estimates' test fails one of what the PDK gives, and the copy of the models
+fails to build where the models come to draw a mismatch of a cell that the
+descriptor doesn't list (netlists_and_simulation.md, "A cell whose models draw
+no mismatch gets one from the PDK's documented matching, or, where it documents
+none, from Ledare's estimate"), so that the change that brings the PDK's figure
+into its files retires the estimate in the same change. An estimate loosens no
+figure that Ledare holds, and fills no figure by which drawing reads, so that no
+layout depends on one, nor on a block's decline of one or its own figure in its
+place, each with a reason (blocks.md, "A block declines one of Ledare's
+estimates ..."). Ledare's readings of a figure that a PDK's files publish, as
+the MIM capacitor's matching on gf180mcuD, stay the PDK's answers, in the
+descriptor, as the user decided on 2026-10-31, and the results that rest on one
+name it as Ledare's reading. G13's width, the low end of GF180MCU 5.3 item 2's
+10 % to 20 %, is such a reading, in the descriptor on the same ground
+(`relaxed_line_width_percent`), which drawing reads, and the sign-off names it
+as Ledare's (layout_library.md, "A finished cell draws G13's wider metal lines
+and cut end pads by default ..."). *Rejected:* each estimate in the descriptor
+or the sign-off file, marked as Ledare's (the user's words; a mark is easier to
+miss than a file of its own, and an edit of the descriptor reruns every program
+of both PDKs); estimates in `ic/blocks`, as `ic/blocks/process.py` states the
+gradients (Ledare's copy of the models and its checks read an estimate, and
+ic/ledare never depends on ic/blocks; the gradients are a budget of the design,
+where an estimate is of the PDK); one file for every PDK (an estimate fills one
+PDK's gap, which that PDK's update retires).
 
-**A figure that a PDK's own other models and its model document give is
-the PDK's, though the models that Ledare simulates leave it out without a
-stated reason, and not an estimate's basis (decided by the user,
-2026-10-31: proposals/done/estimates.md, decision 1).** GF's Xyce models
-give nplus_u, pplus_u, npolyf_u and ppolyf_u a pair's coefficient,
-`par_r`, from which they draw each body's mismatch, and its model document
-marks their local statistical model Y (table 1.4.4) and says in its
-revision 9 that it "Added mismatch model for
-pplus_u/npolyf_u/ppolyf_u/nplus_u"; its ngspice models set that mismatch
-to 0, as they have since their first release, without a reason. The figure
-is GF's, in the PDK's own files and model document, for the devices that
-it names, as Ledare takes the MIM's matching from GF's electrical
-specification and the voltage figures and electromigration limits from its
-design manual, not from its ngspice models. So gf180mcuD's descriptor
-holds it, for ppolyf_u, its `poly_p`, with its source and a comment that
-the ngspice port's 0 has no reason that is known, and the copy of the
-models puts it back (netlists_and_simulation.md, "A cell whose models set
-to 0 a mismatch that the PDK's other models draw ..."); ppolyf_u_1k, which
-GF's model document marks N, keeps Ledare's estimate. *Rejected* (decision
-1's (b)): what counts is what the models that Ledare simulates draw, the
-Xyce figures an estimate's basis, the same PDK's figure (it would name as
-Ledare's a figure that GF publishes for the device).
+**A figure that a PDK's own other models and its model document give is the
+PDK's, though the models that Ledare simulates leave it out without a stated
+reason, and not an estimate's basis (decided by the user, 2026-10-31:
+proposals/done/estimates.md, decision 1).** GF's Xyce models give nplus_u,
+pplus_u, npolyf_u and ppolyf_u a pair's coefficient, `par_r`, from which they
+draw each body's mismatch, and its model document marks their local statistical
+model Y (table 1.4.4) and says in its revision 9 that it "Added mismatch model
+for pplus_u/npolyf_u/ppolyf_u/nplus_u"; its ngspice models set that mismatch to
+0, as they have since their first release, without a reason. The figure is GF's,
+in the PDK's own files and model document, for the devices that it names, as
+Ledare takes the MIM's matching from GF's electrical specification and the
+voltage figures and electromigration limits from its design manual, not from its
+ngspice models. So gf180mcuD's descriptor holds it, for ppolyf_u, its `poly_p`,
+with its source and a comment that the ngspice port's 0 has no reason that is
+known, and the copy of the models puts it back (netlists_and_simulation.md, "A
+cell whose models set to 0 a mismatch that the PDK's other models draw ...");
+ppolyf_u_1k, which GF's model document marks N, keeps Ledare's estimate.
+*Rejected* (decision 1's (b)): what counts is what the models that Ledare
+simulates draw, the Xyce figures an estimate's basis, the same PDK's figure (it
+would name as Ledare's a figure that GF publishes for the device).
 
-**Each estimate says what the PDK publishes of it, what it rests on, a
-basis of a kind that the results quote, and how firm it is, in one of two
-words, "Ledare's estimate", a measured figure of a like device within its
-range, or "Ledare's rough estimate", anything else; and it pins the
-figures of the PDKs that Ledare pins that it rests on or that its choice
-weighed (decided by the user: proposals/done/estimates.md, decisions 8 and
-9).** A `PdkEstimate`
-(estimates.proto) gives its name, `estimated_<what>`, by which results
-name it, its `phrase` ("resistor mismatch"), `missing`, `basis`,
-`firmness`, `source`, `citations`, `derivation`, `spread`, the facts of
-what the candidates span, its `pins` (its basis where a pinned PDK's
-figure is, as SKY130's `body_pelgrom`, and the same PDK's figures that
-its choice weighed, as GF's `par_r`) and what it fills, a `mismatch` or a
-check's figures, `signoff`, a catalogue of the hazards' answers with only
-what the PDK leaves out ("A check's figure that the PDK leaves out is
-filled from Ledare's estimate ...", below); `ESTIMATES` in
-ic/ledare/listing.bzl names each with the PDKs whose file has it, what it
-fills, of a check's figures the field of the catalogue whose answer it
-fills (`answers`) and its figures' names where it has several (`figures`,
-"core: pmos", by which an override gives each), and their unit, none of a
-rule's, as the well bias's, which takes no override.
-The estimates' test (ic/ledare/pdk/estimates_test.py) fails an estimate
-without any of them, or whose name isn't `estimated_<what>`; "Ledare's
-estimate" of another basis than the same PDK's figure, another PDK's or a
-published measurement; a `mismatch` of a cell that no class names, that
-`mismatch_cells` lists, or whose definitions draw a random number; a
-check's figures that the PDK gives, that fill another field than
-`ESTIMATES` names, other figures than it names, or a figure by which
-drawing reads, the tap distance's or the matched cuts'; a
-pinned figure that a pinned PDK's file no longer gives as the estimate
-states it, so that an update that changes one shows in the estimate that
-rests on it; an estimate of a voltage figure that its derivation gives as
-a descriptor's, SKY130's ranges or V_GS figures, and that differs from
-the descriptor's (!341); and a PDK whose estimates aren't those that
-`ESTIMATES` gives it. The results quote the firmness, the basis's kind
-and its source: "Ledare's estimated resistor mismatch, 3.47 % µm (another
-PDK's figure: SKY130's res_high_po and res_xhigh_po)". *Rejected*
-(decision 8): three levels, a third for the PDK's own figures (the
-basis's kind says so already); no level (a reader would have to know
-which kinds are measured).
+**Each estimate says what the PDK publishes of it, what it rests on, a basis of
+a kind that the results quote, and how firm it is, in one of two words,
+"Ledare's estimate", a measured figure of a like device within its range, or
+"Ledare's rough estimate", anything else; and it pins the figures of the PDKs
+that Ledare pins that it rests on or that its choice weighed (decided by the
+user: proposals/done/estimates.md, decisions 8 and 9).** A `PdkEstimate`
+(estimates.proto) gives its name, `estimated_<what>`, by which results name it,
+its `phrase` ("resistor mismatch"), `missing`, `basis`, `firmness`, `source`,
+`citations`, `derivation`, `spread`, the facts of what the candidates span, its
+`pins` (its basis where a pinned PDK's figure is, as SKY130's `body_pelgrom`,
+and the same PDK's figures that its choice weighed, as GF's `par_r`) and what it
+fills, a `mismatch` or a check's figures, `signoff`, a catalogue of the hazards'
+answers with only what the PDK leaves out ("A check's figure that the PDK leaves
+out is filled from Ledare's estimate ...", below); `ESTIMATES` in
+ic/ledare/listing.bzl names each with the PDKs whose file has it, what it fills,
+of a check's figures the field of the catalogue whose answer it fills
+(`answers`) and its figures' names where it has several (`figures`, "core:
+pmos", by which an override gives each), and their unit, none of a rule's, as
+the well bias's, which takes no override. The estimates' test
+(ic/ledare/pdk/estimates_test.py) fails an estimate without any of them, or
+whose name isn't `estimated_<what>`; "Ledare's estimate" of another basis than
+the same PDK's figure, another PDK's or a published measurement; a `mismatch` of
+a cell that no class names, that `mismatch_cells` lists, or whose definitions
+draw a random number; a check's figures that the PDK gives, that fill another
+field than `ESTIMATES` names, other figures than it names, or a figure by which
+drawing reads, the tap distance's or the matched cuts'; a pinned figure that a
+pinned PDK's file no longer gives as the estimate states it, so that an update
+that changes one shows in the estimate that rests on it; an estimate of a
+voltage figure that its derivation gives as a descriptor's, SKY130's ranges or
+V_GS figures, and that differs from the descriptor's (!341); and a PDK whose
+estimates aren't those that `ESTIMATES` gives it. The results quote the
+firmness, the basis's kind and its source: "Ledare's estimated resistor
+mismatch, 3.47 % µm (another PDK's figure: SKY130's res_high_po and
+res_xhigh_po)". *Rejected* (decision 8): three levels, a third for the PDK's own
+figures (the basis's kind says so already); no level (a reader would have to
+know which kinds are measured).
 
 **Each estimate is compiled to a binary of its own, of which a build step
-extracts the part that programs read, so that an edit of one reruns its
-readers alone, an edit of what they don't read its compile and the
-extraction alone, and one that changes nothing, as a comment's, its
-compile alone.** `split_binary_proto` (ic/ledare/pdk/binary_proto.bzl)
-compiles `<pdk>_estimates.txtpb` to `<pdk>_<name>.binpb`, one a name that
-`ESTIMATES` gives the PDK, and fails, naming the file and the line, where
-the file's names aren't those, each once, a file of none too
-(binary_proto.py, `--split`). `estimate_part` (estimates.bzl,
-estimate_part.py) extracts of each the part that programs read,
-`<pdk>_<name>_read.binpb`, its figure and the words that results quote,
-the library `//ic/ledare/pdk:<pdk>_<name>`, on which a program that reads
+extracts the part that programs read, so that an edit of one reruns its readers
+alone, an edit of what they don't read its compile and the extraction alone, and
+one that changes nothing, as a comment's, its compile alone.**
+`split_binary_proto` (ic/ledare/pdk/binary_proto.bzl) compiles
+`<pdk>_estimates.txtpb` to `<pdk>_<name>.binpb`, one a name that `ESTIMATES`
+gives the PDK, and fails, naming the file and the line, where the file's names
+aren't those, each once, a file of none too (binary_proto.py, `--split`).
+`estimate_part` (estimates.bzl, estimate_part.py) extracts of each the part that
+programs read, `<pdk>_<name>_read.binpb`, its figure and the words that results
+quote, the library `//ic/ledare/pdk:<pdk>_<name>`, on which a program that reads
 it depends, and of a mismatch's its form alone, without its coefficient,
-`<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole,
-with its citations, derivation, spread and pins, is
-`<pdk>_<name>_whole`'s, the estimates' test's. A program that loads no
-sign-off file, a spec check's planner, the copy of the models or the
-voltage check, reads the part as an `EstimatePart` (estimate_part.proto),
-field for field the `PdkEstimate`'s but `signoff`, the descriptor's
-`DescriptorSignoff`, whose fields are the catalogue's by name, number and
-message (pdk_test.py), so that it imports nothing of estimates.proto,
-which imports signoff.proto for a check's figures, nor of signoff.proto
-(step 3, as the user decided on 2026-10-30 of signoff.proto: "A sign-off
-answer is in a file that only its readers load, ..."), as
-`estimate_part_imports_test` and each block's `name_signoff_imports_test`
-hold; one that does reads it as a `PdkEstimate`. A program loads the
-estimates of a kind by their names through a listing of that kind,
-`mismatch_estimates.load(pdk)` (ic/ledare/pdk/mismatch_estimates.py):
-each that `ESTIMATES` gives the PDK must be in its runfiles, and the
-loader fails naming its library where it isn't, as `signoff.load` does;
-one that it doesn't give the PDK loads nothing. The listings are
-generated from `ESTIMATES` (`estimates_listing_python`, estimates.bzl),
-as the gradients' cases reach spec.py: one of every estimate, the
-estimates' test's, one of the mismatches, which the spec checks'
-planning and reports, the symmetry check, the sweeps and the conformance
-tests carry, and one
-of each reader of a check's figures (`ESTIMATE_READERS` in listing.bzl:
-the sign-off checks' program, the voltage check's and the matching
-check's), by the fields of the catalogue that it reads. Neither
-pdk.proto nor signoff.proto imports estimates.proto, nor does a spec
-report, whose readers import nothing of it, so that an edit of its
-messages reruns only the programs that load an estimate, as
-`estimates_imports_test` holds of block code's libraries, the spec's and
-the layout's, and of the programs that every block's checks share.
-What an edit reruns, by kind (the mismatches' measured in !319, a new
-check's figure's in !341; the rest by the programs that carry them,
-unmeasured):
-- an estimate's citations, derivation, spread or pins: its compile and
-  its extractions, which write the same bytes, and the estimates' test;
-- a mismatch's figure, or the words that results quote: the planning
-  and the reports of its PDK's spec checks, which ledare.bzl makes depend
-  on its library, as which circuits have the cell isn't known when the
-  build is analysed, and only the simulations of the requests of
-  circuits that have its cell; the sweeps' and the conformance test's
-  runs; and the tests that read the reports. The copy of the
-  models reads its form, whose extraction writes the same bytes, so no
-  copy and no other Monte Carlo solver action reruns;
-- a new or removed mismatch: also the listing of mismatches, so every
-  spec check's planning and report on both PDKs, and its PDK's copy of
-  the models, so every Monte Carlo solver action of the PDK;
-- a new estimate of a check's figure (proposals/done/estimates.md, steps 3
-  to 5): its compile, the listing of every estimate, which only the
-  estimates' test reads, and the listing of its readers, so their reports
-  on both PDKs, the readers' programs being one for both (the sign-off
-  checks') or carrying the listing for both (the voltage check's, the
-  matching check's), and their tests; no planning (measured in
-  !341: two of gf180mcuD's estimates of voltage figures, six figures,
-  reran the 68 voltage reports, every sky130A one and 12 of gf180mcuD's
-  writing the same bytes, the tests of the 26 that changed, every sign-off
-  table's check and 12 of Ledare's tests, and nothing else);
-- a check's figure, or the words that results quote: its readers' reports
-  on its PDK, the sign-off checks' on both, as their one program carries
-  every PDK's estimates as it carries every PDK's sign-off file, their
-  tests; and, of an electromigration figure, as licon's,
-  every pool's planning on its PDK too, as the check's program plans the
-  pool, which writes the same bytes and reruns no simulation (of licon's:
-  sky130A's, about 90 actions and 211 s of their logged time, measured in
-  !345);
-- a column that the pool's planning reads (`plans`), or its words: every
-  pool's planning on its PDK and the reports of the five checks that read
-  the pool there, as each program carries its library, the four beside
-  the electromigration check's writing the same bytes, as they read only
-  the temperatures that it covers, and no simulation unless those
-  change, as an edit of its figures leaves the plans' requests as they
-  were; and its tests. A block's decline or override of it:
-  that block's planning and the five reports on the PDK, an override's
-  four beside the electromigration check's writing the same bytes, and
-  the simulations that the decline leaves out; its reason, the tests
-  alone. Adding the two of sky130A, with the inverter's use at
-  125 °C (step 5), as the programs changed too, reran every pool's
-  planning on both PDKs, 204 actions, and the five checks' 340 reports,
-  each writing the same bytes but sky130A's electromigration reports,
-  which name licon's figure, and the inverter's voltage and high-voltage
-  wells reports there; the 15 simulation actions of the inverter's pool
-  at 125 °C, and no other; and the inverter's spec checks' planning and
-  reports, which read its requirements, simulating nothing (measured in
-  !345);
-- a block's decline of a mismatch, or its figure in place of one
-  (blocks.md, "A block declines one of Ledare's estimates ..."): its spec
-  checks' planning and reports on the PDKs that have the estimate, the
-  Monte Carlo sessions whose requests it changes, and its tests and
-  tables; its reason, the tests and tables alone, as no action gets it
-  (measured in !322: the Miller OTA's decline reran its gf180mcuD checks'
-  planning, merges, 14 sessions and two reports, nothing on sky130A).
-*Rejected:* one binary per PDK (an edit of one estimate would rerun the
-readers of every one); a source file per estimate (one file per PDK is
-Ledare's list of its gaps, read in one place, and the compile splits it
-as finely); one listing of every estimate in every reader (a new check's
-figure would rerun every planning action of both PDKs); a planning
-program of the electromigration check's apart from its report program,
-carrying the planned estimates alone, so that an edit of a figure that
-only the check holds, as licon's, reran no planning (every block would
-build a program more on each PDK, and the planning and the report, which
-find the pool's conditions and bind its simulations by the same code,
-would be two programs to keep alike, for an edit that writes the same
-bytes and simulates nothing); the loader in
-pdk.py, or a merge of whatever estimates a target has (every program
-imports pdk.py, and a program's figures would depend on its
-dependencies, as `pdk.load` merging the sign-off file would have, "A
-sign-off answer is in a file that only its readers load, ..."); the
-names that a program reads on its command line (each reader, the
-conformance test's and the fixtures' too, would carry what `ESTIMATES`
-says, and a program couldn't tell a name that its PDK lacks from one
-that its target left out); estimates.proto's enums in the spec report
-(every spec check's program imports spec_report.proto, so that an edit
-of estimates.proto would rerun every planning action); every program
-reading `PdkEstimate`, whose `signoff` is the catalogue, as
-proposals/done/estimates.md first had it (every planner, the copy of the
-models and the voltage check would import signoff.proto, so that a new
-hazard would rerun every planning action of both PDKs); a source file, or
-a message, of a check's figures apart from the mismatches' (the file is
-one list of the PDK's gaps, and the part extracted for each reader keeps
-its form).
+`<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole, with
+its citations, derivation, spread and pins, is `<pdk>_<name>_whole`'s, the
+estimates' test's. A program that loads no sign-off file, a spec check's
+planner, the copy of the models or the voltage check, reads the part as an
+`EstimatePart` (estimate_part.proto), field for field the `PdkEstimate`'s but
+`signoff`, the descriptor's `DescriptorSignoff`, whose fields are the
+catalogue's by name, number and message (pdk_test.py), so that it imports
+nothing of estimates.proto, which imports signoff.proto for a check's figures,
+nor of signoff.proto (step 3, as the user decided on 2026-10-30 of
+signoff.proto: "A sign-off answer is in a file that only its readers load,
+..."), as `estimate_part_imports_test` and each block's
+`name_signoff_imports_test` hold; one that does reads it as a `PdkEstimate`. A
+program loads the estimates of a kind by their names through a listing of that
+kind, `mismatch_estimates.load(pdk)` (ic/ledare/pdk/mismatch_estimates.py): each
+that `ESTIMATES` gives the PDK must be in its runfiles, and the loader fails
+naming its library where it isn't, as `signoff.load` does; one that it doesn't
+give the PDK loads nothing. The listings are generated from `ESTIMATES`
+(`estimates_listing_python`, estimates.bzl), as the gradients' cases reach
+spec.py: one of every estimate, the estimates' test's, one of the mismatches,
+which the spec checks' planning and reports, the symmetry check, the sweeps and
+the conformance tests carry, and one of each reader of a check's figures
+(`ESTIMATE_READERS` in listing.bzl: the sign-off checks' program, the voltage
+check's and the matching check's), by the fields of the catalogue that it reads.
+Neither pdk.proto nor signoff.proto imports estimates.proto, nor does a spec
+report, whose readers import nothing of it, so that an edit of its messages
+reruns only the programs that load an estimate, as `estimates_imports_test`
+holds of block code's libraries, the spec's and the layout's, and of the
+programs that every block's checks share. What an edit reruns, by kind (the
+mismatches' measured in !319, a new check's figure's in !341; the rest by the
+programs that carry them, unmeasured):
 
-**A check's figure that the PDK leaves out is filled from Ledare's
-estimate in the answers that the check's program reads, which say whose
-each filled figure is; the check measures against every estimate, and
-what a block declines or overrides of one reaches its test and the
-sign-off table alone, but of a column of the electromigration limits that
-the pool's planning reads, which reaches the pool's actions too (decided
-by the user: proposals/done/estimates.md, "A check's figure").**
-`check_estimates.filled` (ic/ledare/pdk/check_estimates.py) fills a copy
-of the catalogue, or of the descriptor's answers for the voltage check: a
-hazard that the PDK answers unchecked, whole; a figure answered unchecked
-within one answered by its figures; `matching.sizes`; and, of the
-electromigration limits, a column above the PDK's hottest that gives every
-wire and cut of the hottest, never at or below it, where it would stand in
-for the PDK's coolest column above a use's temperature, which holds the
-use more strictly, and the figures of a layer that the PDK names
-`unlimited`, which it then limits in every column, as the check reads a
-layer as limited at every temperature or at none, and which a figure at a
-temperature that no column has, as where a block declines that column,
-holds nothing of; but no figure above the same layer's in the next cooler
-column, or none where that one gives one, as a limit falls with
-temperature, so that a hotter column holds no wire or cut more loosely
-than a cooler one; and no bidirectional figure of a layer whose figures
-the PDK gives without one, or, of one that it leaves unlimited, where it
-gives none of any layer, as sky130A's source, where the check holds each
-direction of a reversing current to the steady limit. It refuses anything
-else, a figure that the PDK gives above all, as the PDK's own figure
-always wins, and a figure that drawing reads or that two estimates give. A
-check's code reads figures as before; its report keeps each fill in words
-(`EstimatedFigure`, estimated_figure.proto, which imports nothing) with
-how many items it held, each item's `estimate`, and, where an estimate
-holds the figure, every item's value, so that a test holds it to a block's
-own figure as the action held it to the estimate's. The cap of a test's
-supplies and the rows read the descriptor alone, and so does the voltage
-check's part 1, the use's highest supply against each class, as the cap
-does: an estimate holds each device, so sky130A's |V_GB|, the class's V_GS
-figure, changes no part-1 finding, and gf180mcuD's poly resistors' voltage
-leaves those classes' part-1 findings unchecked, as each resistor's own
-findings hold it, and its forward bias, which part 1 doesn't bound, none.
-A column above the PDK's hottest is a figure that planning reads (`plans`
-in ESTIMATES): the pool's planning finds a use's temperature covered by it
-(`conditions_of`), and so does every check that reads the pool, whose
-programs load it by name through their own listing
-(`pool_estimates_listing`), each from its library on its PDK alone
-(`limits_of` in ic/ledare/signoff/electromigration/simulation.py). A
-block's decline or override of it reaches the planning and those actions,
-without its reason (`planned_estimate_arguments`), as a mismatch's reaches
-the spec checks' planning: declined, the use above the PDK's hottest is
-uncovered, and fails as where no source covers it, the error naming the
-decline (`uncovered`); overridden, its one figure is its derating, the
-share of the PDK's hottest column that it takes, 0.374 of sky130A's 90 °C
-one, at most 1, as a block may loosen Ledare's estimate but not past the
-PDK's own figures at a cooler temperature, and the block's own derating
-gives the column that the check holds, as the report says. So a decline of
-it can't pass: at a use's temperature that the PDK covers, as sky130A's
-uses' 90 °C, the column holds nothing, and the test refuses the decline;
-at one above the hottest, as the inverter's 125 °C there, the check
-measures nothing, and fails; a block that judges the column wrong for it
-overrides it. The override as a derating, and that a decline can't pass,
-are the coordinator's calls on !345. An estimate of a layer's figures
-alone, as licon's, is a check's figure, which the action holds and the
-test holds again to the block's own, in mA a contact, or leaves unchecked
-where the block declines it. *Rejected:* each program filling its own
-answers (three readers of one rule); estimates.proto's messages in the
-reports (their readers would import signoff.proto); the report's words
-without each item's estimate (a line couldn't tell which items rest on
-which figure); a decline or an override in the action's arguments (each
-edit would rerun the check), but of a column that planning reads, whose
-decline changes what the pool simulates; the column's override reaching
-the test alone, as a check's figure's (the test would need each layer's
-figure of the PDK's hottest column to derate it again, where the action
-has them); the four checks beside the electromigration check finding the
-use covered from the pool's plan rather than the column (a pool that plans
-nothing would read as one that covers nothing); every item's value on
-every PDK (the reports of a PDK's own figures would change for no reader).
+- an estimate's citations, derivation, spread or pins: its compile and its
+  extractions, which write the same bytes, and the estimates' test;
+- a mismatch's figure, or the words that results quote: the planning and the
+  reports of its PDK's spec checks, which ledare.bzl makes depend on its
+  library, as which circuits have the cell isn't known when the build is
+  analysed, and only the simulations of the requests of circuits that have its
+  cell; the sweeps' and the conformance test's runs; and the tests that read the
+  reports. The copy of the models reads its form, whose extraction writes the
+  same bytes, so no copy and no other Monte Carlo solver action reruns;
+- a new or removed mismatch: also the listing of mismatches, so every spec
+  check's planning and report on both PDKs, and its PDK's copy of the models, so
+  every Monte Carlo solver action of the PDK;
+- a new estimate of a check's figure (proposals/done/estimates.md, steps 3 to
+  5): its compile, the listing of every estimate, which only the estimates' test
+  reads, and the listing of its readers, so their reports on both PDKs, the
+  readers' programs being one for both (the sign-off checks') or carrying the
+  listing for both (the voltage check's, the matching check's), and their tests;
+  no planning (measured in !341: two of gf180mcuD's estimates of voltage
+  figures, six figures, reran the 68 voltage reports, every sky130A one and 12
+  of gf180mcuD's writing the same bytes, the tests of the 26 that changed, every
+  sign-off table's check and 12 of Ledare's tests, and nothing else);
+- a check's figure, or the words that results quote: its readers' reports on its
+  PDK, the sign-off checks' on both, as their one program carries every PDK's
+  estimates as it carries every PDK's sign-off file, their tests; and, of an
+  electromigration figure, as licon's, every pool's planning on its PDK too, as
+  the check's program plans the pool, which writes the same bytes and reruns no
+  simulation (of licon's: sky130A's, about 90 actions and 211 s of their logged
+  time, measured in !345);
+- a column that the pool's planning reads (`plans`), or its words: every pool's
+  planning on its PDK and the reports of the five checks that read the pool
+  there, as each program carries its library, the four beside the
+  electromigration check's writing the same bytes, as they read only the
+  temperatures that it covers, and no simulation unless those change, as an edit
+  of its figures leaves the plans' requests as they were; and its tests. A
+  block's decline or override of it: that block's planning and the five reports
+  on the PDK, an override's four beside the electromigration check's writing the
+  same bytes, and the simulations that the decline leaves out; its reason, the
+  tests alone. Adding the two of sky130A, with the inverter's use at 125 °C
+  (step 5), as the programs changed too, reran every pool's planning on both
+  PDKs, 204 actions, and the five checks' 340 reports, each writing the same
+  bytes but sky130A's electromigration reports, which name licon's figure, and
+  the inverter's voltage and high-voltage wells reports there; the 15 simulation
+  actions of the inverter's pool at 125 °C, and no other; and the inverter's
+  spec checks' planning and reports, which read its requirements, simulating
+  nothing (measured in !345);
+- a block's decline of a mismatch, or its figure in place of one (blocks.md, "A
+  block declines one of Ledare's estimates ..."): its spec checks' planning and
+  reports on the PDKs that have the estimate, the Monte Carlo sessions whose
+  requests it changes, and its tests and tables; its reason, the tests and
+  tables alone, as no action gets it (measured in !322: the Miller OTA's decline
+  reran its gf180mcuD checks' planning, merges, 14 sessions and two reports,
+  nothing on sky130A). *Rejected:* one binary per PDK (an edit of one estimate
+  would rerun the readers of every one); a source file per estimate (one file
+  per PDK is Ledare's list of its gaps, read in one place, and the compile
+  splits it as finely); one listing of every estimate in every reader (a new
+  check's figure would rerun every planning action of both PDKs); a planning
+  program of the electromigration check's apart from its report program,
+  carrying the planned estimates alone, so that an edit of a figure that only
+  the check holds, as licon's, reran no planning (every block would build a
+  program more on each PDK, and the planning and the report, which find the
+  pool's conditions and bind its simulations by the same code, would be two
+  programs to keep alike, for an edit that writes the same bytes and simulates
+  nothing); the loader in pdk.py, or a merge of whatever estimates a target has
+  (every program imports pdk.py, and a program's figures would depend on its
+  dependencies, as `pdk.load` merging the sign-off file would have, "A sign-off
+  answer is in a file that only its readers load, ..."); the names that a
+  program reads on its command line (each reader, the conformance test's and the
+  fixtures' too, would carry what `ESTIMATES` says, and a program couldn't tell
+  a name that its PDK lacks from one that its target left out);
+  estimates.proto's enums in the spec report (every spec check's program imports
+  spec_report.proto, so that an edit of estimates.proto would rerun every
+  planning action); every program reading `PdkEstimate`, whose `signoff` is the
+  catalogue, as proposals/done/estimates.md first had it (every planner, the
+  copy of the models and the voltage check would import signoff.proto, so that a
+  new hazard would rerun every planning action of both PDKs); a source file, or
+  a message, of a check's figures apart from the mismatches' (the file is one
+  list of the PDK's gaps, and the part extracted for each reader keeps its
+  form).
 
-**An estimate from another PDK's figures for a device class takes those of
-that PDK's class of the same role, as the descriptors name their classes
-by role; and gf180mcuD's estimate of a poly resistor's voltage holds each
-of its poly resistor classes.** gf180mcuD's forward bias "class for class"
-is the user's decision (proposals/done/estimates.md, decision 9); that the
-next such estimate follows it, and `poly_p`, are the coordinator's calls
-on !341. Each descriptor names its device classes by the same roles, by
-which a block asks for devices ("Devices by role"): `core`, the process's
-thin-oxide devices, GF180MCU's 3.3 V ones and SKY130's 1.8 V ones, and
-`thick_oxide`, its thick-oxide devices at a 5 V supply, GF180MCU's 6 V
-devices and SKY130's g5v0d10v5. So gf180mcuD's forward bias takes SKY130's
-V_BS range of each class and polarity, 0.3 V for the core NMOS, 0.1 V for
-the core PMOS and 0 V for the thick-oxide devices
+**A check's figure that the PDK leaves out is filled from Ledare's estimate in
+the answers that the check's program reads, which say whose each filled figure
+is; the check measures against every estimate, and what a block declines or
+overrides of one reaches its test and the sign-off table alone, but of a column
+of the electromigration limits that the pool's planning reads, which reaches the
+pool's actions too (decided by the user: proposals/done/estimates.md, "A check's
+figure").** `check_estimates.filled` (ic/ledare/pdk/check_estimates.py) fills a
+copy of the catalogue, or of the descriptor's answers for the voltage check: a
+hazard that the PDK answers unchecked, whole; a figure answered unchecked within
+one answered by its figures; `matching.sizes`; and, of the electromigration
+limits, a column above the PDK's hottest that gives every wire and cut of the
+hottest, never at or below it, where it would stand in for the PDK's coolest
+column above a use's temperature, which holds the use more strictly, and the
+figures of a layer that the PDK names `unlimited`, which it then limits in every
+column, as the check reads a layer as limited at every temperature or at none,
+and which a figure at a temperature that no column has, as where a block
+declines that column, holds nothing of; but no figure above the same layer's in
+the next cooler column, or none where that one gives one, as a limit falls with
+temperature, so that a hotter column holds no wire or cut more loosely than a
+cooler one; and no bidirectional figure of a layer whose figures the PDK gives
+without one, or, of one that it leaves unlimited, where it gives none of any
+layer, as sky130A's source, where the check holds each direction of a reversing
+current to the steady limit. It refuses anything else, a figure that the PDK
+gives above all, as the PDK's own figure always wins, and a figure that drawing
+reads or that two estimates give. A check's code reads figures as before; its
+report keeps each fill in words (`EstimatedFigure`, estimated_figure.proto,
+which imports nothing) with how many items it held, each item's `estimate`, and,
+where an estimate holds the figure, every item's value, so that a test holds it
+to a block's own figure as the action held it to the estimate's. The cap of a
+test's supplies and the rows read the descriptor alone, and so does the voltage
+check's part 1, the use's highest supply against each class, as the cap does: an
+estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
+changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves those
+classes' part-1 findings unchecked, as each resistor's own findings hold it, and
+its forward bias, which part 1 doesn't bound, none. A column above the PDK's
+hottest is a figure that planning reads (`plans` in ESTIMATES): the pool's
+planning finds a use's temperature covered by it (`conditions_of`), and so does
+every check that reads the pool, whose programs load it by name through their
+own listing (`pool_estimates_listing`), each from its library on its PDK alone
+(`limits_of` in ic/ledare/signoff/electromigration/simulation.py). A block's
+decline or override of it reaches the planning and those actions, without its
+reason (`planned_estimate_arguments`), as a mismatch's reaches the spec checks'
+planning: declined, the use above the PDK's hottest is uncovered, and fails as
+where no source covers it, the error naming the decline (`uncovered`);
+overridden, its one figure is its derating, the share of the PDK's hottest
+column that it takes, 0.374 of sky130A's 90 °C one, at most 1, as a block may
+loosen Ledare's estimate but not past the PDK's own figures at a cooler
+temperature, and the block's own derating gives the column that the check holds,
+as the report says. So a decline of it can't pass: at a use's temperature that
+the PDK covers, as sky130A's uses' 90 °C, the column holds nothing, and the test
+refuses the decline; at one above the hottest, as the inverter's 125 °C there,
+the check measures nothing, and fails; a block that judges the column wrong for
+it overrides it. The override as a derating, and that a decline can't pass, are
+the coordinator's calls on !345. An estimate of a layer's figures alone, as
+licon's, is a check's figure, which the action holds and the test holds again to
+the block's own, in mA a contact, or leaves unchecked where the block declines
+it. *Rejected:* each program filling its own answers (three readers of one
+rule); estimates.proto's messages in the reports (their readers would import
+signoff.proto); the report's words without each item's estimate (a line couldn't
+tell which items rest on which figure); a decline or an override in the action's
+arguments (each edit would rerun the check), but of a column that planning
+reads, whose decline changes what the pool simulates; the column's override
+reaching the test alone, as a check's figure's (the test would need each layer's
+figure of the PDK's hottest column to derate it again, where the action has
+them); the four checks beside the electromigration check finding the use covered
+from the pool's plan rather than the column (a pool that plans nothing would
+read as one that covers nothing); every item's value on every PDK (the reports
+of a PDK's own figures would change for no reader).
+
+**An estimate from another PDK's figures for a device class takes those of that
+PDK's class of the same role, as the descriptors name their classes by role; and
+gf180mcuD's estimate of a poly resistor's voltage holds each of its poly
+resistor classes.** gf180mcuD's forward bias "class for class" is the user's
+decision (proposals/done/estimates.md, decision 9); that the next such estimate
+follows it, and `poly_p`, are the coordinator's calls on !341. Each descriptor
+names its device classes by the same roles, by which a block asks for devices
+("Devices by role"): `core`, the process's thin-oxide devices, GF180MCU's 3.3 V
+ones and SKY130's 1.8 V ones, and `thick_oxide`, its thick-oxide devices at a 5
+V supply, GF180MCU's 6 V devices and SKY130's g5v0d10v5. So gf180mcuD's forward
+bias takes SKY130's V_BS range of each class and polarity, 0.3 V for the core
+NMOS, 0.1 V for the core PMOS and 0 V for the thick-oxide devices
 (`estimated_forward_bias`), as the estimates' test holds
-(`test_a_descriptors_figure_is_the_descriptors`), and its diffusion's
-stress SKY130's coefficients of each class (below). Its poly resistors'
-voltage, res_high_po's 5.0 V, holds `poly_high` and `poly_p` alike
-(`estimated_poly_resistor_voltage`): GF gives neither a voltage, and
-decision 9 is of "a poly resistor's voltage", taken before !335 added
-`poly_p`. *Rejected:* the classes matched by their supplies (GF180MCU's
-3.3 V devices lie between SKY130's two classes, so no range is theirs by
-voltage); 0.3 V for both polarities, and the current of GF's own diode
-model at the excursion, which would need a figure of current (decision 9's
-alternatives); `poly_high` alone (GF's unsalicided p+ poly, a poly
-resistor too, would answer its voltage unchecked where decision 9 gives a
-poly resistor a figure).
+(`test_a_descriptors_figure_is_the_descriptors`), and its diffusion's stress
+SKY130's coefficients of each class (below). Its poly resistors' voltage,
+res_high_po's 5.0 V, holds `poly_high` and `poly_p` alike
+(`estimated_poly_resistor_voltage`): GF gives neither a voltage, and decision 9
+is of "a poly resistor's voltage", taken before !335 added `poly_p`. *Rejected:*
+the classes matched by their supplies (GF180MCU's 3.3 V devices lie between
+SKY130's two classes, so no range is theirs by voltage); 0.3 V for both
+polarities, and the current of GF's own diode model at the excursion, which
+would need a figure of current (decision 9's alternatives); `poly_high` alone
+(GF's unsalicided p+ poly, a poly resistor too, would answer its voltage
+unchecked where decision 9 gives a poly resistor a figure).
 
-**gf180mcuD's diffusion's stress is Ledare's rough estimate, BSIM4's
-stress form with SKY130's coefficients of the class of the same role
-against the reference length of GF's own cards, which a block declines or
-scales as it does any estimate (decided by the user, 2026-11-08:
-proposals/done/diffusion_stress.md, "gf180mcuD's stress, by Ledare's
-estimate").** GF's cards set `ku0`, `kvth0` and `kvsat` to 0, 196 of its
-198 by stating it and two by BSIM4's default, without a stated reason,
-against a `saref` of 0.44 µm in its 3.3 V devices' cards and 1 µm in its 6
-V devices' (`pfet_06v0`'s by BSIM4's default), so each finger's SA and SB,
-which the extraction writes (verification.md, "Each finger's sa and sb are
-..."), move nothing there. `estimated_diffusion_stress` gives each class
-and polarity SKY130's KVTH0, KU0, WKVTH0 and WKU0, from nfet_01v8's cards
-and lod.spice, and GF's `saref` as its reference, which the spec checks
-apply to each extracted finger (netlists_and_simulation.md, "Ledare's
-estimate of a PDK's diffusion's stress shifts each extracted finger ...").
-The reference is the `saref` that GF's cards state, on an assumption: that
-GF characterised its devices at that geometry, so that a finger drawn as
-the card states is the device that it describes, which moves by nothing,
-and any other by the stress beyond it, as BSIM4's terms are differences of
-1/(SA + L/2) from the reference's. The cards don't establish it: with
-their coefficients at 0, nothing that they predict depends on `saref`
-(b4v5temp.c), and no source of GF's that Ledare has says at what geometry
-its devices were measured. On that assumption SKY130's reference, 1.04 to
-3.0 µm by bin, would count again what GF's card holds: against its 3 µm a
-core NMOS finger 1 µm wide and 0.28 µm long at SA = SB = 0.44 µm moves its
-|Vth| by +23.0 mV and its mobility by −7.7 %, a PMOS one by −77.1 mV and
-+9.9 %; without it, neither reference is the better, and GF's at least
-moves a finger drawn as the cards state by nothing. The current mirror, a
-ratio of its fingers, moves alike against either: after layout its mean
-ratio by −6.11 % against both, and its worst ratio over its conditions by
-−7.32 % against GF's reference and −7.35 % against SKY130's 3 µm, as a
-ratio cancels what its fingers share. The classes follow "An estimate from
-another PDK's figures for a device class takes those of that PDK's class
-of the same role, ...": `core`, GF's 3.3 V devices, takes SKY130's 1.8 V
-devices' coefficients, and `thick_oxide`, its 6 V devices, SKY130's
-g5v0d10v5's; GF's 5 V devices, which no class names and no block draws,
-get none, and would take g5v0d10v5's by the same role. It is a rough
-estimate, and how far it holds is uncertain. Its coefficients are another
-process's, of another node and its isolation, which SKY130 fitted to its
-own devices over its own diffusion lengths, extrapolated to GF's process
-and, against GF's reference, to diffusions tens of µm long; SKY130's own
-classes span 7.9e-9 to 3.5e-8 V m of KVTH0, and no figure of GF's process
-holds them. So the shifts that it gives a finger inside a long diffusion,
-+77 to +93 mV of a core PMOS's |Vth| at 3 to 30 µm against 0.44 µm, and
-with them the folded cascode's shortfalls after layout (blocks.md, "On
-gf180mcuD the folded cascode lists ..."), are as uncertain. It applies
-BSIM4's form whole, the mobility's term too, as ngspice applies it to
-SKY130's own cards since a patch of its BSIM4 code, which had set the
-mobility back to the unstressed one (tools/ngspice/README.md, "Patches"):
-a core NMOS finger 1 µm long, at 0.27 µm against 3 µm, near threshold in
-the linear region, moves by −14.7 % with SKY130's cards and by −14.8 % by
-the estimate (ic/ledare/pdk/stress_bsim4_test.py). A block declines it, or
-gives its own scale of the coefficients, with a reason (blocks.md, "A
-block declines one of Ledare's estimates ..."), which its spec checks and
-sweeps take as they take a mismatch's and its Spec line names
-(verification.md, "The spec's line names what its results rest on ...").
-*Rejected:* SKY130's reference (on the assumption above, it counts what
-GF's card holds again); the coefficients written into Ledare's copy of
-GF's models, which BSIM4 would apply with KVSAT's factor too (an edit of a
-coefficient would rerun every gf180mcuD simulation, and a block's decline
-or scale would need a copy of its own); "Ledare's estimate" (no measured
+**gf180mcuD's diffusion's stress is Ledare's rough estimate, BSIM4's stress form
+with SKY130's coefficients of the class of the same role against the reference
+length of GF's own cards, which a block declines or scales as it does any
+estimate (decided by the user, 2026-11-08: proposals/done/diffusion_stress.md,
+"gf180mcuD's stress, by Ledare's estimate").** GF's cards set `ku0`, `kvth0` and
+`kvsat` to 0, 196 of its 198 by stating it and two by BSIM4's default, without a
+stated reason, against a `saref` of 0.44 µm in its 3.3 V devices' cards and 1 µm
+in its 6 V devices' (`pfet_06v0`'s by BSIM4's default), so each finger's SA and
+SB, which the extraction writes (verification.md, "Each finger's sa and sb are
+..."), move nothing there. `estimated_diffusion_stress` gives each class and
+polarity SKY130's KVTH0, KU0, WKVTH0 and WKU0, from nfet_01v8's cards and
+lod.spice, and GF's `saref` as its reference, which the spec checks apply to
+each extracted finger (netlists_and_simulation.md, "Ledare's estimate of a PDK's
+diffusion's stress shifts each extracted finger ..."). The reference is the
+`saref` that GF's cards state, on an assumption: that GF characterised its
+devices at that geometry, so that a finger drawn as the card states is the
+device that it describes, which moves by nothing, and any other by the stress
+beyond it, as BSIM4's terms are differences of 1/(SA + L/2) from the
+reference's. The cards don't establish it: with their coefficients at 0, nothing
+that they predict depends on `saref` (b4v5temp.c), and no source of GF's that
+Ledare has says at what geometry its devices were measured. On that assumption
+SKY130's reference, 1.04 to 3.0 µm by bin, would count again what GF's card
+holds: against its 3 µm a core NMOS finger 1 µm wide and 0.28 µm long at SA = SB
+= 0.44 µm moves its |Vth| by +23.0 mV and its mobility by −7.7 %, a PMOS one by
+−77.1 mV and +9.9 %; without it, neither reference is the better, and GF's at
+least moves a finger drawn as the cards state by nothing. The current mirror, a
+ratio of its fingers, moves alike against either: after layout its mean ratio by
+−6.11 % against both, and its worst ratio over its conditions by −7.32 % against
+GF's reference and −7.35 % against SKY130's 3 µm, as a ratio cancels what its
+fingers share. The classes follow "An estimate from another PDK's figures for a
+device class takes those of that PDK's class of the same role, ...": `core`,
+GF's 3.3 V devices, takes SKY130's 1.8 V devices' coefficients, and
+`thick_oxide`, its 6 V devices, SKY130's g5v0d10v5's; GF's 5 V devices, which no
+class names and no block draws, get none, and would take g5v0d10v5's by the same
+role. It is a rough estimate, and how far it holds is uncertain. Its
+coefficients are another process's, of another node and its isolation, which
+SKY130 fitted to its own devices over its own diffusion lengths, extrapolated to
+GF's process and, against GF's reference, to diffusions tens of µm long;
+SKY130's own classes span 7.9e-9 to 3.5e-8 V m of KVTH0, and no figure of GF's
+process holds them. So the shifts that it gives a finger inside a long
+diffusion, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30 µm against 0.44 µm,
+and with them the folded cascode's shortfalls after layout (blocks.md, "On
+gf180mcuD the folded cascode lists ..."), are as uncertain. It applies BSIM4's
+form whole, the mobility's term too, as ngspice applies it to SKY130's own cards
+since a patch of its BSIM4 code, which had set the mobility back to the
+unstressed one (tools/ngspice/README.md, "Patches"): a core NMOS finger 1 µm
+long, at 0.27 µm against 3 µm, near threshold in the linear region, moves by
+−14.7 % with SKY130's cards and by −14.8 % by the estimate
+(ic/ledare/pdk/stress_bsim4_test.py). A block declines it, or gives its own
+scale of the coefficients, with a reason (blocks.md, "A block declines one of
+Ledare's estimates ..."), which its spec checks and sweeps take as they take a
+mismatch's and its Spec line names (verification.md, "The spec's line names what
+its results rest on ..."). *Rejected:* SKY130's reference (on the assumption
+above, it counts what GF's card holds again); the coefficients written into
+Ledare's copy of GF's models, which BSIM4 would apply with KVSAT's factor too
+(an edit of a coefficient would rerun every gf180mcuD simulation, and a block's
+decline or scale would need a copy of its own); "Ledare's estimate" (no measured
 figure of GF's process or of a like device within its range).
 
-**gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form,
-the most that a centred column of contacts at CO.2a's space leaves past
-its end, 0.305 µm, of the sources and drains alone
-(proposals/done/pdk_rules.md, decision 7; the figure, measured first
-against the rows, the author's call on G20).** DMF.4 ranks a transistor's
-contacts, a corner contact the worst and a column across the region the
-best, and DFM.10 says that a corner contact raises a matched device's
-drain resistance, guidelines without a figure. The check's own form is
-DMF.4's, each source or drain's widest stretch along its gate that no
-contact reaches (verification.md, "The contact coverage reads each net's
-runs without a cut, ..."), so the estimate gives its figure alone
-(`estimated_contact_coverage`, a rough estimate, from the same PDK's
-figures, CO.4, CO.1 and CO.2a): a column at CO.2a's space, 0.25 µm,
-centred, as layout-c and the rows (mos.py) draw one, leaves that space
-between its contacts and, past each end, CO.4's 0.07 µm and less than half
-of a contact and a space, CO.1's 0.22 µm and CO.2a's, or another contact
-would fit, so 0.305 µm at most, which the estimates' test derives from the
-descriptor's contact. The figure assumes the column centred: one pinned to
-an end can leave up to 0.535 µm at the other and fall short with no room
-for another contact. So a region of any width meets it by a centred
-column, one just under 0.83 µm, which holds one contact, leaving up to
-0.305 µm on each side of it; a corner contact falls short on a region over
-0.595 µm, and a centred one where a second fits with room to spare, over
-0.83 µm, as DMF.4's layouts a and b. Decision 7 took DFM.10 as held alike
-by a figure that holds a corner contact on any region wider than a
-contact, 0.36 µm with CO.4's enclosures, and neither 0.305 µm nor CO.2a's
-0.25 µm does, nor would any figure that a region of every width can meet,
-which is 0.305 µm at least: a corner contact passes up to 0.595 µm at the
-one and up to 0.54 µm at the other, so a matched pair at MP.9's least
-width, 0.44 µm, one with a corner contact and one centred, passes either.
-So DFM.10's comparison of matched devices' contact positions is the
-matching test's same contact positions (verification.md, "Every matched
-group asks for the same contact positions, ..."). The rows' sources and
-drains on every gf180mcuD layout
-meet it, at worst 0.29 µm (verification.md, the same entry). *Rejected:*
-CO.2a's 0.25 µm alone (no contacts meet it on regions of some widths, 0.72
-to 0.83 µm, and 5 µm among others: 88 of the rows' 843 sources and drains,
-none of which holds another contact, would fall short, and it holds DFM.10
-no better); SKY130's licon.12, 5.7 µm (another PDK's rule of the same
-quantity, which passes a corner contact on any region narrower than that,
-so DMF.4 in part and DFM.10 not at all, decision 7's alternative);
-estimates.md as it stood, the hazard unchecked with its reason corrected
-(decision 7's other alternative); a figure of a conductor's squares
-(gf180mcuD has no local interconnect, and DMF.4 asks nothing of metal).
+**gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form, the
+most that a centred column of contacts at CO.2a's space leaves past its end,
+0.305 µm, of the sources and drains alone (proposals/done/pdk_rules.md, decision
+7; the figure, measured first against the rows, the author's call on G20).**
+DMF.4 ranks a transistor's contacts, a corner contact the worst and a column
+across the region the best, and DFM.10 says that a corner contact raises a
+matched device's drain resistance, guidelines without a figure. The check's own
+form is DMF.4's, each source or drain's widest stretch along its gate that no
+contact reaches (verification.md, "The contact coverage reads each net's runs
+without a cut, ..."), so the estimate gives its figure alone
+(`estimated_contact_coverage`, a rough estimate, from the same PDK's figures,
+CO.4, CO.1 and CO.2a): a column at CO.2a's space, 0.25 µm, centred, as layout-c
+and the rows (mos.py) draw one, leaves that space between its contacts and, past
+each end, CO.4's 0.07 µm and less than half of a contact and a space, CO.1's
+0.22 µm and CO.2a's, or another contact would fit, so 0.305 µm at most, which
+the estimates' test derives from the descriptor's contact. The figure assumes
+the column centred: one pinned to an end can leave up to 0.535 µm at the other
+and fall short with no room for another contact. So a region of any width meets
+it by a centred column, one just under 0.83 µm, which holds one contact, leaving
+up to 0.305 µm on each side of it; a corner contact falls short on a region over
+0.595 µm, and a centred one where a second fits with room to spare, over 0.83
+µm, as DMF.4's layouts a and b. Decision 7 took DFM.10 as held alike by a figure
+that holds a corner contact on any region wider than a contact, 0.36 µm with
+CO.4's enclosures, and neither 0.305 µm nor CO.2a's 0.25 µm does, nor would any
+figure that a region of every width can meet, which is 0.305 µm at least: a
+corner contact passes up to 0.595 µm at the one and up to 0.54 µm at the other,
+so a matched pair at MP.9's least width, 0.44 µm, one with a corner contact and
+one centred, passes either. So DFM.10's comparison of matched devices' contact
+positions is the matching test's same contact positions (verification.md, "Every
+matched group asks for the same contact positions, ..."). The rows' sources and
+drains on every gf180mcuD layout meet it, at worst 0.29 µm (verification.md, the
+same entry). *Rejected:* CO.2a's 0.25 µm alone (no contacts meet it on regions
+of some widths, 0.72 to 0.83 µm, and 5 µm among others: 88 of the rows' 843
+sources and drains, none of which holds another contact, would fall short, and
+it holds DFM.10 no better); SKY130's licon.12, 5.7 µm (another PDK's rule of the
+same quantity, which passes a corner contact on any region narrower than that,
+so DMF.4 in part and DFM.10 not at all, decision 7's alternative); estimates.md
+as it stood, the hazard unchecked with its reason corrected (decision 7's other
+alternative); a figure of a conductor's squares (gf180mcuD has no local
+interconnect, and DMF.4 asks nothing of metal).
 
-**A program reads the part of a PDK's file that it needs, which a build
-step extracts, and the file keeps the form in which people read and
-write it, rather than files split by what each program reads (asked for
-by the user, 2026-10-31: "consider keeping the file structure and then
-adding a build step that extracts only the part a later build action
-needs").** An edit of the file reruns each extraction, whose output stays
-the same where the edit isn't of its part, so that nothing that reads it
-runs again. The estimates' entry above applies it. The descriptor and
-the sign-off file, which every reader loads whole, could follow
-(proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns
-every block's layout checks"). *Rejected:* splitting the sources by what
-each reader needs, as a listing per kind in listing.bzl or an estimate's
-words in a file apart from its figure (the files would follow the build's
-readers rather than what they say, and change shape with each new
-reader); a reader that loads the whole file (an edit of what it doesn't
-read reruns it, as a new check's figure would rerun every planning
-action).
+**A program reads the part of a PDK's file that it needs, which a build step
+extracts, and the file keeps the form in which people read and write it, rather
+than files split by what each program reads (asked for by the user, 2026-10-31:
+"consider keeping the file structure and then adding a build step that extracts
+only the part a later build action needs").** An edit of the file reruns each
+extraction, whose output stays the same where the edit isn't of its part, so
+that nothing that reads it runs again. The estimates' entry above applies it.
+The descriptor and the sign-off file, which every reader loads whole, could
+follow (proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns
+every block's layout checks"). *Rejected:* splitting the sources by what each
+reader needs, as a listing per kind in listing.bzl or an estimate's words in a
+file apart from its figure (the files would follow the build's readers rather
+than what they say, and change shape with each new reader); a reader that loads
+the whole file (an edit of what it doesn't read reruns it, as a new check's
+figure would rerun every planning action).
 
 ## Tools
 
-**Textprotos are formatted by the pinned LLVM toolchain's clang-format,
-in TextProto mode, through `//:format` and `//:format.check`.** The style
-uses two-space indentation and an 80-column limit, reflowing comments and
-aligning adjacent string literals without changing field order or values.
-The language is explicit because clang-format does not recognize `.txtpb`.
-The commands discover tracked and untracked files that Git doesn't ignore,
-or take explicit files and directories, as the other formatters do.
-They honor rules_lint's Git attributes too: `.gitattributes` excludes
-generated `*_golden.txtpb` snapshots, whose entry-per-line form is held by
-layout_library.md, "Golden hashes pin the blocks' layouts".
-*Rejected:* hand formatting (nested comments and adjacent literals drift);
-txtpbfmt (a separate Go toolchain and dependency graph for a language the
-repository's pinned LLVM already formats); protobuf's parse-and-print
-(loses comments).
+**Authored Markdown is formatted by pinned mdformat with its GFM extension and
+80-column prose wrapping, through `//:format` and `//:format.check`.** The
+formatter understands paragraphs, lists, tables, links and code blocks, so
+tables, code and indivisible inline constructs may exceed the target width.
+Ordered lists keep consecutive numbering. Tables are compact
+(`--compact-tables`): a cell has one space on each side and no padding to its
+column's widest, so a row is as wide as its content and an edit shows only the
+rows it changes. The existing rules_lint dispatch discovers files and honors Git
+attribute exclusions; generated DRC coverage documents retain their generator's
+format, and the completed PDK inventory its cited source lines, through
+`.gitattributes`. *Rejected:* hand wrapping (repeated review corrections); a
+blanket line-length check (rejects legitimate tables and code); Prettier
+(another runtime where the pinned Python toolchain already supports a Markdown
+formatter); padded tables (a row of the repository's prose tables ran to 2,300
+columns, and an edit of a column's widest cell re-padded every row).
 
-**Rust crates come from crates.io through crate_universe, each pinned
-by its checksum in //third_party/rust's lockfiles.** MODULE.bazel names
-each crate that Ledare's Rust uses directly (`crate.spec`), with its
-default features off where it needs none, for Linux on x86-64 alone
-("Linux only (for now)"); `CARGO_BAZEL_REPIN=1` rewrites the lockfiles
-after a spec changes, and a build without it fetches what they pin. The
-first is `sha2`, for the merge tool's and the solver kernel's SHA-256
-(netlists_and_simulation.md, "Merging is a Rust program, ..." and "A
-solver action runs the kernel alone, ..."), which uses the processor's SHA
-instructions where it has them, as Python's hashlib does: a stage's
-requests can be hundreds of megabytes. The protobuf runtime stays
-`@rrprd//:prost`, the version that rules_rust_prost generates code for,
-and the runfiles library rules_rust's own (`@rules_rust//rust/runfiles`).
-What the kernel links is in every solver action's key, so a crate added
-to it, or upgraded, reruns every simulation: it uses std where a crate
-would save a few lines, as for its session's directory.
-*Rejected:* a SHA-256 of Ledare's own (a few dozen lines, checkable
-against the standard's vectors, but cryptographic code to review and keep,
-and a portable one several times slower than the SHA instructions); the
-crates' sources vendored into the repository (`crates_vendor`: thousands of
-lines of others' code in review, for what a checksum pins as well);
-OpenSSL or BoringSSL built by Bazel (a large C library for one hash);
-rules_rust_prost's crate repository (it has no SHA-256).
+**Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
+TextProto mode, through `//:format` and `//:format.check`.** The style uses
+two-space indentation and an 80-column limit, reflowing comments and aligning
+adjacent string literals without changing field order or values. The language is
+explicit because clang-format does not recognize `.txtpb`. The commands discover
+tracked and untracked files that Git doesn't ignore, or take explicit files and
+directories, as the other formatters do. They honor rules_lint's Git attributes
+too: `.gitattributes` excludes generated `*_golden.txtpb` snapshots, whose
+entry-per-line form is held by layout_library.md, "Golden hashes pin the blocks'
+layouts". *Rejected:* hand formatting (nested comments and adjacent literals
+drift); txtpbfmt (a separate Go toolchain and dependency graph for a language
+the repository's pinned LLVM already formats); protobuf's parse-and-print (loses
+comments).
+
+**Rust crates come from crates.io through crate_universe, each pinned by its
+checksum in //third_party/rust's lockfiles.** MODULE.bazel names each crate that
+Ledare's Rust uses directly (`crate.spec`), with its default features off where
+it needs none, for Linux on x86-64 alone ("Linux only (for now)");
+`CARGO_BAZEL_REPIN=1` rewrites the lockfiles after a spec changes, and a build
+without it fetches what they pin. The first is `sha2`, for the merge tool's and
+the solver kernel's SHA-256 (netlists_and_simulation.md, "Merging is a Rust
+program, ..." and "A solver action runs the kernel alone, ..."), which uses the
+processor's SHA instructions where it has them, as Python's hashlib does: a
+stage's requests can be hundreds of megabytes. The protobuf runtime stays
+`@rrprd//:prost`, the version that rules_rust_prost generates code for, and the
+runfiles library rules_rust's own (`@rules_rust//rust/runfiles`). What the
+kernel links is in every solver action's key, so a crate added to it, or
+upgraded, reruns every simulation: it uses std where a crate would save a few
+lines, as for its session's directory. *Rejected:* a SHA-256 of Ledare's own (a
+few dozen lines, checkable against the standard's vectors, but cryptographic
+code to review and keep, and a portable one several times slower than the SHA
+instructions); the crates' sources vendored into the repository
+(`crates_vendor`: thousands of lines of others' code in review, for what a
+checksum pins as well); OpenSSL or BoringSSL built by Bazel (a large C library
+for one hash); rules_rust_prost's crate repository (it has no SHA-256).
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
 
-**netgen from a pinned conda package.** Fetched by Bazel, installed offline
-by a pinned micromamba. No container runtime needed.
-*Rejected:* Docker or rootless runc (needs user namespaces, large images);
-building netgen from source (not needed yet; with Tcl built for Magic, it
-would be a smaller job than Magic was).
+**netgen from a pinned conda package.** Fetched by Bazel, installed offline by a
+pinned micromamba. No container runtime needed. *Rejected:* Docker or rootless
+runc (needs user namespaces, large images); building netgen from source (not
+needed yet; with Tcl built for Magic, it would be a smaller job than Magic was).
 
-**Magic built from source, without Tk.** Magic's releases fix things that
-change Ledare's results: 8.3.679 corrected sidewall coupling, which open_pdks'
-tech files had double with older Magic, and conda-forge was still at 8.3.678.
+**Magic built from source, without Tk.** Magic's releases fix things that change
+Ledare's results: 8.3.679 corrected sidewall coupling, which open_pdks' tech
+files had double with older Magic, and conda-forge was still at 8.3.678.
 Building it also lets Ledare patch it. Ledare only runs Magic in batch mode
 (`-dnull`), so it is built as `configure --without-tk --without-x` builds it:
 Tcl only, no X11 libraries, and `magicdnull` as the interpreter. Tcl is built
 from source too (`//tools/tcl`): the Bazel Central Registry has none, and the
-conda package has no headers or stub library. As for ngspice, configure's
-checks run against Bazel's toolchain (`rules_cc_autoconf`). Moving to 8.3.685
-left DRC results, LVS netlists and resistor networks unchanged for every
-block on both PDKs, and took 20 to 47 % off coupling capacitances: the
-inverter's post-layout delay fell by 4 to 5 %, and the StrongARM's decision
-time on GF180MCU from 1.04 to 0.93 ns.
-*Rejected:* a version-bump PR to conda-forge's feedstock (a dependency on
-someone merging it, for every release, and no way to patch); linking against
-the conda environment's Tcl (it has no headers); building Tk and X11 (a GUI
-Ledare doesn't use).
+conda package has no headers or stub library. As for ngspice, configure's checks
+run against Bazel's toolchain (`rules_cc_autoconf`). Moving to 8.3.685 left DRC
+results, LVS netlists and resistor networks unchanged for every block on both
+PDKs, and took 20 to 47 % off coupling capacitances: the inverter's post-layout
+delay fell by 4 to 5 %, and the StrongARM's decision time on GF180MCU from 1.04
+to 0.93 ns. *Rejected:* a version-bump PR to conda-forge's feedstock (a
+dependency on someone merging it, for every release, and no way to patch);
+linking against the conda environment's Tcl (it has no headers); building Tk and
+X11 (a GUI Ledare doesn't use).
 
 **The conda environment is relocated after installing, and is a Bazel input.**
 Conda writes the install path, which differs per machine, into scripts and
-binaries. The repository rule replaces it: scripts get an environment
-variable the tool wrappers set, binaries a shorter, nonexistent placeholder,
-padded with NULs to the string's length. netgen and Tcl take what they need
-from environment variables instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's
-startup script is passed on
-its command line (so netgen runs only with `-batch`, not reading commands from
-stdin). The result is the same on every machine, so actions that use
-the tools can run remotely and share a cache. The wrappers find the
-environment in their runfiles.
-*Rejected:* calling the tools by absolute path, with the environment outside
-Bazel's inputs (no remote execution, no shared cache); baking the tools into a
-remote worker image at a fixed path (an image to maintain, and local and
-remote setups would differ); rewriting binaries to `/proc/self/fd/<n>`, a
-directory descriptor the wrapper keeps open (breaks when a program closes
-inherited descriptors).
+binaries. The repository rule replaces it: scripts get an environment variable
+the tool wrappers set, binaries a shorter, nonexistent placeholder, padded with
+NULs to the string's length. netgen and Tcl take what they need from environment
+variables instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's startup script is
+passed on its command line (so netgen runs only with `-batch`, not reading
+commands from stdin). The result is the same on every machine, so actions that
+use the tools can run remotely and share a cache. The wrappers find the
+environment in their runfiles. *Rejected:* calling the tools by absolute path,
+with the environment outside Bazel's inputs (no remote execution, no shared
+cache); baking the tools into a remote worker image at a fixed path (an image to
+maintain, and local and remote setups would differ); rewriting binaries to
+`/proc/self/fd/<n>`, a directory descriptor the wrapper keeps open (breaks when
+a program closes inherited descriptors).
 
 **KLayout built from source by Bazel, without Qt.** For PDK DRC decks written
-for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the build embeds
-a prebuilt relocatable Ruby (bazel-contrib/portable-ruby, as rules_ruby uses)
-and runs decks with `strmrun`. Without Qt there is no `RBA::Application`, which
+for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the build embeds a
+prebuilt relocatable Ruby (bazel-contrib/portable-ruby, as rules_ruby uses) and
+runs decks with `strmrun`. Without Qt there is no `RBA::Application`, which
 GF180MCU's deck asks for KLayout's version; a patch to the PDK skips that check.
-See `tools/klayout/README.md`.
-*Rejected:* the `klayout` pip package (built without Ruby, so it cannot run the
-decks); conda packages (none on conda-forge; litex-hub's is 0.28.17 from 2024,
-and the newest, 0.30.7 on a personal channel, is before the 0.30.9 that the
-GF180MCU deck wants for parallel runs); klayout.org's `.deb` and `.rpm`
-packages (need the host's Qt 5, Ruby and Python libraries); Nix or container
-images (need Nix or a container runtime on the host); building Ruby from source
-(its build bootstraps itself through a `miniruby`, which is a large Bazel port
-for no gain over a pinned prebuilt release).
+See `tools/klayout/README.md`. *Rejected:* the `klayout` pip package (built
+without Ruby, so it cannot run the decks); conda packages (none on conda-forge;
+litex-hub's is 0.28.17 from 2024, and the newest, 0.30.7 on a personal channel,
+is before the 0.30.9 that the GF180MCU deck wants for parallel runs);
+klayout.org's `.deb` and `.rpm` packages (need the host's Qt 5, Ruby and Python
+libraries); Nix or container images (need Nix or a container runtime on the
+host); building Ruby from source (its build bootstraps itself through a
+`miniruby`, which is a large Bazel port for no gain over a pinned prebuilt
+release).
 
 **Tools get the runfiles environment.** The wrappers of Magic, netgen and
-KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but
-binaries run with `bazel run` (such as sweeps) don't pass it to their
-subprocesses, so `eda.py` adds the runfiles variables to the tools'
-environment.
+KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but binaries
+run with `bazel run` (such as sweeps) don't pass it to their subprocesses, so
+`eda.py` adds the runfiles variables to the tools' environment.
 
-**Bazel builds no runfiles trees (`--nobuild_runfile_links`), and a
-binary run from bazel-bin needs `--build_runfile_links`.** A sandboxed
-action or test links its runfiles from the manifest, so the trees on disk
-served only binaries run from bazel-bin, at the cost of their actions and
-of millions of inodes per output base (the merge request that made the
-change measured both). `bazel run`, and the actions and tests that run
-outside the sandbox, still get theirs; the script launcher (below) finds
-nothing without one. A tool that runs binaries from bazel-bin builds them
-with `--build_runfile_links` (ic/ledare/tables/render.py),
-which, as an option of the configuration, discards the Bazel server's
-analysis cache. *Rejected:* the trees for every binary; running each
-binary with `bazel run`, which analyses once per binary.
+**Bazel builds no runfiles trees (`--nobuild_runfile_links`), and a binary run
+from bazel-bin needs `--build_runfile_links`.** A sandboxed action or test links
+its runfiles from the manifest, so the trees on disk served only binaries run
+from bazel-bin, at the cost of their actions and of millions of inodes per
+output base (the merge request that made the change measured both). `bazel run`,
+and the actions and tests that run outside the sandbox, still get theirs; the
+script launcher (below) finds nothing without one. A tool that runs binaries
+from bazel-bin builds them with `--build_runfile_links`
+(ic/ledare/tables/render.py), which, as an option of the configuration, discards
+the Bazel server's analysis cache. *Rejected:* the trees for every binary;
+running each binary with `bazel run`, which analyses once per binary.
 
-**A Python program carries the hermetic runtime's standard library and
-each third-party distribution's packages as directories, precompiled and
-read-only, and starts from rules_python's script launcher.**
-tools/python/rules_python_precompiled_directories.patch makes each entry
-of the runtime's `include`, `lib` and `share`, and each of a
-distribution's packages (`site-packages/*`), one input, a file or a
-directory, which a sandbox links once rather than file by file. Bazel
-tracks what a source directory holds, so an edit inside one reruns what
-carries it. A sandboxed process can't keep what it compiles, so each
-compiled every module it imported; the repository rules compile the
-standard library and the distributions when they fetch them, with
-unchecked hashes, the sources' directory written relative and a fixed
-hash seed, so that the bytes are the same in every output base, whose
-disk cache the worktrees share, and leave a file that doesn't compile as
-it is. They make them read-only, so that a process outside the sandbox,
-as `bazel run` starts, can't write its own into a directory that every
-program's key holds. The launcher is a shell script, where rules_python's
-default runs a stub with the host's `python3` to find the hermetic one. A
-distribution's library has no `srcs`, so the ty aspect takes its packages
-from its `data` (tools/python/typecheck.bzl), and `no_dependency_test`
-counts them as its own files. The merge request that made the change
-measured the runfiles and the start-up times.
-*Rejected:* rules_python's `precompile` for the repository's own sources
-(a compile action and a runfiles entry for each source, and a `.pyc`
-without its source would cost tracebacks their lines, for the smaller
-part of what a process compiles); trimming the runtime's files (as
-directories, what they hold no longer sets how many entries a sandbox
-links); the runtime as a tree artifact (the linux-sandbox stages a tree
-artifact file by file).
+**A Python program carries the hermetic runtime's standard library and each
+third-party distribution's packages as directories, precompiled and read-only,
+and starts from rules_python's script launcher.**
+tools/python/rules_python_precompiled_directories.patch makes each entry of the
+runtime's `include`, `lib` and `share`, and each of a distribution's packages
+(`site-packages/*`), one input, a file or a directory, which a sandbox links
+once rather than file by file. Bazel tracks what a source directory holds, so an
+edit inside one reruns what carries it. A sandboxed process can't keep what it
+compiles, so each compiled every module it imported; the repository rules
+compile the standard library and the distributions when they fetch them, with
+unchecked hashes, the sources' directory written relative and a fixed hash seed,
+so that the bytes are the same in every output base, whose disk cache the
+worktrees share, and leave a file that doesn't compile as it is. They make them
+read-only, so that a process outside the sandbox, as `bazel run` starts, can't
+write its own into a directory that every program's key holds. The launcher is a
+shell script, where rules_python's default runs a stub with the host's `python3`
+to find the hermetic one. A distribution's library has no `srcs`, so the ty
+aspect takes its packages from its `data` (tools/python/typecheck.bzl), and
+`no_dependency_test` counts them as its own files. The merge request that made
+the change measured the runfiles and the start-up times. *Rejected:*
+rules_python's `precompile` for the repository's own sources (a compile action
+and a runfiles entry for each source, and a `.pyc` without its source would cost
+tracebacks their lines, for the smaller part of what a process compiles);
+trimming the runtime's files (as directories, what they hold no longer sets how
+many entries a sandbox links); the runtime as a tree artifact (the linux-sandbox
+stages a tree artifact file by file).
 
-**Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
-(with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't
-pass `TZ` to actions and tests, so the date came from the machine's
-`/etc/localtime`. Netlists have no date, but LVS tests keep their `.ext`
-files in their outputs, which would then differ between machines in
-different time zones. `eda.py` sets `TZ=UTC` for Magic, netgen and KLayout,
-as it sets the runfiles variables; the extraction test runs in three time
-zones.
-*Rejected:* `--action_env=TZ=UTC` and `--test_env=TZ=UTC` in `.bazelrc`
-(every action's cache key changes, and `bazel run` binaries such as sweeps
-don't get it); Magic's `gds datestamp` (it replaces the GDS's dates rather
-than reading them the same everywhere, and covers only Magic); patching
-Magic to read dates as UTC (`timegm`; a patch for what an environment
-variable does).
+**Tools run in UTC.** Magic reads a GDS cell's date in the local time zone (with
+`mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't pass `TZ`
+to actions and tests, so the date came from the machine's `/etc/localtime`.
+Netlists have no date, but LVS tests keep their `.ext` files in their outputs,
+which would then differ between machines in different time zones. `eda.py` sets
+`TZ=UTC` for Magic, netgen and KLayout, as it sets the runfiles variables; the
+extraction test runs in three time zones. *Rejected:* `--action_env=TZ=UTC` and
+`--test_env=TZ=UTC` in `.bazelrc` (every action's cache key changes, and
+`bazel run` binaries such as sweeps don't get it); Magic's `gds datestamp` (it
+replaces the GDS's dates rather than reading them the same everywhere, and
+covers only Magic); patching Magic to read dates as UTC (`timegm`; a patch for
+what an environment variable does).
 
 **Linux only (for now).** netgen has no native macOS arm64 builds.
 
-**Throwaway code can skip type checking.** Scratch code is for exploring and
-is thrown away; type errors in it only slow that down. Targets tagged
+**Throwaway code can skip type checking.** Scratch code is for exploring and is
+thrown away; type errors in it only slow that down. Targets tagged
 `no-typecheck` skip ty on their own sources (their dependencies are still
-checked), and `manual` keeps them out of `//...`; see AGENTS.md. A target
-with a deliberate type error checks that the tag works.
+checked), and `manual` keeps them out of `//...`; see AGENTS.md. A target with a
+deliberate type error checks that the tag works.
 
 ## Deferred
 
-* **Low-threshold devices.** The PDKs' descriptors have core and
-  thick-oxide devices only, and rows draw core ones. SKY130's core PMOS
-  threshold, 1.04 V at fs and -40 °C, keeps the outputs of the
-  preamplifier's diode-connected loads below the StrongARM's input range
-  there, whatever their size, so the preamplifier has no SKY130
-  parameters; its low-threshold PMOS would need a device class, and rows
-  that draw its marker layer (`lvtn`).
+- **Low-threshold devices.** The PDKs' descriptors have core and thick-oxide
+  devices only, and rows draw core ones. SKY130's core PMOS threshold, 1.04 V at
+  fs and -40 °C, keeps the outputs of the preamplifier's diode-connected loads
+  below the StrongARM's input range there, whatever their size, so the
+  preamplifier has no SKY130 parameters; its low-threshold PMOS would need a
+  device class, and rows that draw its marker layer (`lvtn`).

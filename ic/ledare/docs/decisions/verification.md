@@ -1,702 +1,633 @@
 # Ledare design decisions: verification
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
-electromigration tests, the voltage, resistor current (with its
-guideline), poly (with its guideline) and high-voltage wells' checks, the
-hot carrier and diode bias checks, floating conductors, the report of the
-checks of what sign-off checks, the sign-off table, the tap distance, the
-well bias, the device sizes, the tap contacts, the contact coverage, the
-redundant cuts, the matched cuts, the butted taps, the source's distance
-to its taps, the guard rings, the U-shaped diffusion, the MOS capacitors'
-gate area, the speed-critical fanout and the routing over resistors.
+electromigration tests, the voltage, resistor current (with its guideline), poly
+(with its guideline) and high-voltage wells' checks, the hot carrier and diode
+bias checks, floating conductors, the report of the checks of what sign-off
+checks, the sign-off table, the tap distance, the well bias, the device sizes,
+the tap contacts, the contact coverage, the redundant cuts, the matched cuts,
+the butted taps, the source's distance to its taps, the guard rings, the
+U-shaped diffusion, the MOS capacitors' gate area, the speed-critical fanout and
+the routing over resistors.
 
 Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
-A change to a check of a layout, or one that adds a check, also reads
-[Reports and their tests](#reports-and-their-tests). Entries refer to
-others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply
-across Ledare. See "Recording decisions" in AGENTS.md before adding one.
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). A change
+to a check of a layout, or one that adds a check, also reads
+[Reports and their tests](#reports-and-their-tests). Entries refer to others by
+title, in this directory or in [../decisions.md](../decisions.md), which holds
+the decisions that apply across Ledare. See "Recording decisions" in AGENTS.md
+before adding one.
 
 ## Reports and their tests
 
-**Finished-block checks live in `ic/ledare/signoff`, one Bazel package
-per check with several files; drawing, extraction and drawing-time
-checks stay in `ic/ledare/layout`.** Shared sign-off code and single-file
-checks stay at signoff's top level. A module that draws as well as
-checks, or that drawing imports, stays in layout without being split:
-`latchup.py` draws the markers and checks the rings in `Layout.finish`.
-Only the non-test layout libraries `extracted` and `verified` depend on
-signoff, through `signoff/lvs`: extraction runs LVS first. Drawing
-libraries have no such dependency; layout's tests may run sign-off
-checks on their fixtures.
-The block's own dummy fill is `layout/fill`, whose `fill_exclusion`
-library depends on the cells, not on `layout:layout`, so that `finish`
-can use it without a cycle. Floating-metal extraction and G13's
-same-net notch fill stay with extraction and drawing. This separates
-what makes a block from what judges it, and keeps each check findable.
-*Rejected:* checks under layout (the directory mixes making a block
-with judging it); a flat signoff directory (a check's files are spread
-among unrelated checks); moving drawing-time checks out of layout
-(drawing would depend on its finished-block checks).
+**Finished-block checks live in `ic/ledare/signoff`, one Bazel package per check
+with several files; drawing, extraction and drawing-time checks stay in
+`ic/ledare/layout`.** Shared sign-off code and single-file checks stay at
+signoff's top level. A module that draws as well as checks, or that drawing
+imports, stays in layout without being split: `latchup.py` draws the markers and
+checks the rings in `Layout.finish`. Only the non-test layout libraries
+`extracted` and `verified` depend on signoff, through `signoff/lvs`: extraction
+runs LVS first. Drawing libraries have no such dependency; layout's tests may
+run sign-off checks on their fixtures. The block's own dummy fill is
+`layout/fill`, whose `fill_exclusion` library depends on the cells, not on
+`layout:layout`, so that `finish` can use it without a cycle. Floating-metal
+extraction and G13's same-net notch fill stay with extraction and drawing. This
+separates what makes a block from what judges it, and keeps each check findable.
+*Rejected:* checks under layout (the directory mixes making a block with judging
+it); a flat signoff directory (a check's files are spread among unrelated
+checks); moving drawing-time checks out of layout (drawing would depend on its
+finished-block checks).
 
-**Every check of a layout is a build action that writes its report,
-whether or not the layout passes, and a test that reads it.** DRC
-(`name_<pdk>_drc_report`), the sign-off checks that read the cells or
-the circuit (`_signoff_report`), the symmetry check
-(`_symmetry_report`), the matching check (`_matching_report`), the
-electromigration check (`_electromigration_report`), the voltage check
-(`_voltages_report`), the resistor current check
-(`_resistor_currents_report`) and its guideline's
+**Every check of a layout is a build action that writes its report, whether or
+not the layout passes, and a test that reads it.** DRC
+(`name_<pdk>_drc_report`), the sign-off checks that read the cells or the
+circuit (`_signoff_report`), the symmetry check (`_symmetry_report`), the
+matching check (`_matching_report`), the electromigration check
+(`_electromigration_report`), the voltage check (`_voltages_report`), the
+resistor current check (`_resistor_currents_report`) and its guideline's
 (`_preferred_resistor_currents_report`), the poly current check
-(`_poly_currents_report`) and its guideline's (`_narrow_poly_report`) and
-the high-voltage wells' (`_high_voltage_wells_report`), the hot
-carrier check (`_hot_carriers_report`) and the diode bias check
-(`_diode_bias_report`) are each an
-action, as LVS (`_lvs_report`)
-and the spec checks are (netlists_and_simulation.md, "A spec check is a build
-action per shard, ..."), which writes its report, binary,
-`<target>.binpb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
-reads that report, prints what it says, and writes it, marked with what
-the block lists where the report has a field for it (DRC's hasn't), as
-textproto to its undeclared outputs for people, with
-KLayout's DRC report, `drc/drc.lyrdb`, or netgen's report. So a check
-runs once, for its test and for whatever else reads its report: the
-sign-off table ("Ledare renders every block's and variant's sign-off
-table, ..."), a
-parent's test that reads its children's (framework_feedback.md). A test
-judges as the check in a test did, so making a check an action changes no
-verdict. As of a spec check,
-`bazel build` of a test runs its check. A sweep, whose variants have no
-targets, calls the functions that the actions call,
-`drc_check.drc_report`, `verified.extract_verified` (LVS and the
-extraction), `check.symmetry_report`, given the spec's class,
-`matching.report`, `measure_layout` and the sign-off checks' `measure`
-(signoff/main.py), and the `measure` of each program of the checks
-that read the electromigration check's pool beside it, which its `main`
+(`_poly_currents_report`) and its guideline's (`_narrow_poly_report`) and the
+high-voltage wells' (`_high_voltage_wells_report`), the hot carrier check
+(`_hot_carriers_report`) and the diode bias check (`_diode_bias_report`) are
+each an action, as LVS (`_lvs_report`) and the spec checks are
+(netlists_and_simulation.md, "A spec check is a build action per shard, ..."),
+which writes its report, binary, `<target>.binpb` in `bazel-bin`. Its test,
+`name_<pdk>_<check>`, small, reads that report, prints what it says, and writes
+it, marked with what the block lists where the report has a field for it (DRC's
+hasn't), as textproto to its undeclared outputs for people, with KLayout's DRC
+report, `drc/drc.lyrdb`, or netgen's report. So a check runs once, for its test
+and for whatever else reads its report: the sign-off table ("Ledare renders
+every block's and variant's sign-off table, ..."), a parent's test that reads
+its children's (framework_feedback.md). A test judges as the check in a test
+did, so making a check an action changes no verdict. As of a spec check,
+`bazel build` of a test runs its check. A sweep, whose variants have no targets,
+calls the functions that the actions call, `drc_check.drc_report`,
+`verified.extract_verified` (LVS and the extraction), `check.symmetry_report`,
+given the spec's class, `matching.report`, `measure_layout` and the sign-off
+checks' `measure` (signoff/main.py), and the `measure` of each program of the
+checks that read the electromigration check's pool beside it, which its `main`
 calls, given the variant's pool, without what the block lists, as before
-(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the
-checks in their tests,
-writing to the undeclared outputs (no other target can read a test's
-outputs, so the table could be checked only by hand, from
-`bazel-testlogs`, which keeps the last report that passed); a test that
-measures again what the action measured (each check twice); textproto
-reports (LVS's are binary, as programs read them; people read the
-test's).
+(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the checks in
+their tests, writing to the undeclared outputs (no other target can read a
+test's outputs, so the table could be checked only by hand, from
+`bazel-testlogs`, which keeps the last report that passed); a test that measures
+again what the action measured (each check twice); textproto reports (LVS's are
+binary, as programs read them; people read the test's).
 
-**A check's action measures, and its test judges by what the block
-lists.** What the block lists, and what its children list
-(`known_violations`, `unchecked`), reaches the tests
-alone, as lines of their files of arguments, never an action, so that
-editing a listing reruns only a test that reads a report, and moving a
+**A check's action measures, and its test judges by what the block lists.** What
+the block lists, and what its children list (`known_violations`, `unchecked`),
+reaches the tests alone, as lines of their files of arguments, never an action,
+so that editing a listing reruns only a test that reads a report, and moving a
 check's listing into `known_violations` and `unchecked` (below) changes no
 action's arguments or inputs. A test needs none of the block's code: the
-electromigration test judges the spec's declarations from the report too,
-which records what the spec declares and refuses (`declared`,
-`no_operating_point`, `no_activity`), by which the test holds the opt-out
-(`opt_out_problem`), and what is wrong with its steered states
-(`steering`, from `steering_problem`), as its action finds them, from the
-spec's class and the circuit; and the symmetry test holds the drops'
-opt-out to its report's `typical_state` and `no_operating_point`
-(`drops_opt_out_problem`), which its action records from the spec's class
-(`check.symmetry_report`). The action measures what the spec declares, as
-the pool has simulated it, also where the steered states are wrong,
-which fails the test alone. An action does take what isn't a listing but a
-fact of the build: which cells blocks' own tests draw and whose code each
-module is (the matching action's `--tested` and `--other`), and a parent's
-children (the electromigration action's `--child`, by which it names the
-child whose cell holds a wire over its limit, `WireCurrent.child`, which
-the test marks `inner` where that child lists it). What a block takes of
-Ledare's estimates of a model's data, or of a figure that planning reads,
-is no check's listing (blocks.md, "A block declines one of Ledare's
-estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below), or, of a column of the electromigration
-limits above the PDK's hottest, which the pool's planning reads, that
-planning and the actions of the checks that read the pool, which find the
-use's temperature covered by it: the names that it declines and the
-figures that it gives in their place, as `--declined-estimate` and
-`--estimate-override` (`estimate_arguments` and
-`planned_estimate_arguments` in ic/ledare/listing.bzl), as the samples
-must deal them so, or the pool's conditions and the check's limits
-follow them; their reasons reach the tests and tables alone
-(proposals/done/estimates.md, "A model's data" and "A check's
-figure"). What a block takes of
-Ledare's estimates of a check's figure is a listing as any other: the
-names, the reasons and the block's own figures reach the check's test and
-the table alone (`--declined-estimate`, `--estimate-override`,
-`--estimate-figure`), as the action measured against every estimate and
-its report keeps each item's value where an estimate holds it, so that a
-decline or an override reruns no check (pdks_and_tools.md, "A check's
-figure that the PDK leaves out is filled from Ledare's estimate ...").
-A block's own figure for its devices' transients reaches the block's sweep
-too, never an action ("A block may hold its devices' transients to a
-figure of its own, ..."; specs.md, "A sweep has two sign-off columns,
-...").
-*Rejected:* the listing in the action (each edit would rerun the check, an
-activity's minutes, and step 2d would rerun every check); simulating every
-block with and without each estimate, so that a decline reached the tests
-alone (twice the Monte Carlo work for what few blocks decline); the
-reasons of a decline or an override in the planning's arguments (an edit
-of a reason would rerun every Monte Carlo sample whose plan changed); an
-action that judges and writes its verdict in the report (the report would
-say what the block lists rather than what the layout is; the sign-off
-table reads the listing from the block's LedareBlockInfo beside it); the
-electromigration test importing the block's spec to judge its declarations
-(a test that reads a report would need the block's code, and an edit of it
-would rerun the test).
+electromigration test judges the spec's declarations from the report too, which
+records what the spec declares and refuses (`declared`, `no_operating_point`,
+`no_activity`), by which the test holds the opt-out (`opt_out_problem`), and
+what is wrong with its steered states (`steering`, from `steering_problem`), as
+its action finds them, from the spec's class and the circuit; and the symmetry
+test holds the drops' opt-out to its report's `typical_state` and
+`no_operating_point` (`drops_opt_out_problem`), which its action records from
+the spec's class (`check.symmetry_report`). The action measures what the spec
+declares, as the pool has simulated it, also where the steered states are wrong,
+which fails the test alone. An action does take what isn't a listing but a fact
+of the build: which cells blocks' own tests draw and whose code each module is
+(the matching action's `--tested` and `--other`), and a parent's children (the
+electromigration action's `--child`, by which it names the child whose cell
+holds a wire over its limit, `WireCurrent.child`, which the test marks `inner`
+where that child lists it). What a block takes of Ledare's estimates of a
+model's data, or of a figure that planning reads, is no check's listing
+(blocks.md, "A block declines one of Ledare's estimates ..."), and reaches the
+spec checks' planning and reports, as `unsimulated`'s kinds do (below), or, of a
+column of the electromigration limits above the PDK's hottest, which the pool's
+planning reads, that planning and the actions of the checks that read the pool,
+which find the use's temperature covered by it: the names that it declines and
+the figures that it gives in their place, as `--declined-estimate` and
+`--estimate-override` (`estimate_arguments` and `planned_estimate_arguments` in
+ic/ledare/listing.bzl), as the samples must deal them so, or the pool's
+conditions and the check's limits follow them; their reasons reach the tests and
+tables alone (proposals/done/estimates.md, "A model's data" and "A check's
+figure"). What a block takes of Ledare's estimates of a check's figure is a
+listing as any other: the names, the reasons and the block's own figures reach
+the check's test and the table alone (`--declined-estimate`,
+`--estimate-override`, `--estimate-figure`), as the action measured against
+every estimate and its report keeps each item's value where an estimate holds
+it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
+check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
+block's own figure for its devices' transients reaches the block's sweep too,
+never an action ("A block may hold its devices' transients to a figure of its
+own, ..."; specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the
+listing in the action (each edit would rerun the check, an activity's minutes,
+and step 2d would rerun every check); simulating every block with and without
+each estimate, so that a decline reached the tests alone (twice the Monte Carlo
+work for what few blocks decline); the reasons of a decline or an override in
+the planning's arguments (an edit of a reason would rerun every Monte Carlo
+sample whose plan changed); an action that judges and writes its verdict in the
+report (the report would say what the block lists rather than what the layout
+is; the sign-off table reads the listing from the block's LedareBlockInfo beside
+it); the electromigration test importing the block's spec to judge its
+declarations (a test that reads a report would need the block's code, and an
+edit of it would rerun the test).
 
-**No action's program contains a test's judging code.** The tests of a
-layout's checks run ic/ledare/signoff/reading.py, or
-signoff/answers_reading.py for those whose verdicts read the PDK's
-sign-off answers (next entry), whose verdicts are their own
-(signoff/reading.py's LVS's and the symmetry check's,
+**No action's program contains a test's judging code.** The tests of a layout's
+checks run ic/ledare/signoff/reading.py, or signoff/answers_reading.py for those
+whose verdicts read the PDK's sign-off answers (next entry), whose verdicts are
+their own (signoff/reading.py's LVS's and the symmetry check's,
 signoff/answers_reading.py's DRC's and the sign-off checks'),
 signoff/matching/matching_reading.py's, the electromigration package's
-signoff/electromigration/report.py (`judge`, `known_problems`, `summary`)
-and the signoff package's signoff/voltages/voltages_reading.py,
+signoff/electromigration/report.py (`judge`, `known_problems`, `summary`) and
+the signoff package's signoff/voltages/voltages_reading.py,
 signoff/resistor_currents/resistor_currents_reading.py,
 signoff/high_voltage_wells/high_voltage_wells_reading.py and
 signoff/pool_reading.py, which the four share, libraries that no action's
 program depends on: DRC's action runs signoff/drc/drc_check.py, LVS's
-signoff/lvs/lvs.py, the sign-off checks' signoff/main.py, the symmetry
-check's signoff/symmetry/check.py, the matching check's
-signoff/matching/matching.py, the electromigration check's
-signoff/electromigration/main.py, the voltage check's
-signoff/voltages/voltages_main.py, the resistor current check's
+signoff/lvs/lvs.py, the sign-off checks' signoff/main.py, the symmetry check's
+signoff/symmetry/check.py, the matching check's signoff/matching/matching.py,
+the electromigration check's signoff/electromigration/main.py, the voltage
+check's signoff/voltages/voltages_main.py, the resistor current check's
 signoff/resistor_currents/resistor_currents_main.py, its guideline's
-signoff/resistor_currents/preferred_resistor_currents_main.py, which runs
-it, and the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_main.py, which hold what
-measures and none of what judges, and the action's report records what a
-verdict needs of the check's code, or a library that both share and that
-judges nothing holds it, as signoff/matching/matching_rules.py holds the
-matching check's rules and the names of its groups. So an edit of how a
-test judges, or of how it reads a listing, reruns its tests alone, as an
-edit of what the block lists does ("A
-check's action measures, and its test judges by what the block lists"),
-where the steps that move the listings to `known_violations` and add
-hazards (proposals/done/signoff.md, 2d to 8) would otherwise rerun every
-check's action. Nor does a test's program carry what measures, which
-brings numpy, scipy, gdstk and ngspice, which each of these tests, about
-ten a block on each PDK, would load and hold in its runfiles to read a
-report: what a check and its test share that the check's measuring
-holds is in a library of its own, which measures nothing, as
-signoff/symmetry/mirror_rules.py holds the symmetry check's rules and the
-names of its groups, signoff/drc/klayout_report.py the rules that a
+signoff/resistor_currents/preferred_resistor_currents_main.py, which runs it,
+and the high-voltage wells'
+signoff/high_voltage_wells/high_voltage_wells_main.py, which hold what measures
+and none of what judges, and the action's report records what a verdict needs of
+the check's code, or a library that both share and that judges nothing holds it,
+as signoff/matching/matching_rules.py holds the matching check's rules and the
+names of its groups. So an edit of how a test judges, or of how it reads a
+listing, reruns its tests alone, as an edit of what the block lists does ("A
+check's action measures, and its test judges by what the block lists"), where
+the steps that move the listings to `known_violations` and add hazards
+(proposals/done/signoff.md, 2d to 8) would otherwise rerun every check's action.
+Nor does a test's program carry what measures, which brings numpy, scipy, gdstk
+and ngspice, which each of these tests, about ten a block on each PDK, would
+load and hold in its runfiles to read a report: what a check and its test share
+that the check's measuring holds is in a library of its own, which measures
+nothing, as signoff/symmetry/mirror_rules.py holds the symmetry check's rules
+and the names of its groups, signoff/drc/klayout_report.py the rules that a
 KLayout deck checked, which the DRC test reads, signoff/holding.py, with
-ic/ledare/sim/tolerances.py, a node's tolerance, which the voltage test
-reads, and the electromigration package's signoff/electromigration/at.py
-where its check takes a block's currents;
-`//ic/ledare/signoff:reading_measuring_imports_test` holds it. And the DRC
-test depends on the sign-off catalogue (`catalogue.claims`), a
-library of its own, `//ic/ledare/signoff:catalogue`, which no
-action's program contains, so that a check of the signoff package that
-the rows call (step
-5 of proposals/done/signoff.md), a library of its own, brings it into no
-layout's; and on the PDK's sign-off file, by which it tells a hazard's
-rules, which no action's program loads but those of the checks that read
-it (pdks_and_tools.md, "A sign-off answer is in a file that only its
-readers load, ..."). cquery finds no path from
-`//ic/ledare/signoff/drc:drc`, `//ic/ledare/signoff/lvs:lvs`,
+ic/ledare/sim/tolerances.py, a node's tolerance, which the voltage test reads,
+and the electromigration package's signoff/electromigration/at.py where its
+check takes a block's currents;
+`//ic/ledare/signoff:reading_measuring_imports_test` holds it. And the DRC test
+depends on the sign-off catalogue (`catalogue.claims`), a library of its own,
+`//ic/ledare/signoff:catalogue`, which no action's program contains, so that a
+check of the signoff package that the rows call (step 5 of
+proposals/done/signoff.md), a library of its own, brings it into no layout's;
+and on the PDK's sign-off file, by which it tells a hazard's rules, which no
+action's program loads but those of the checks that read it (pdks_and_tools.md,
+"A sign-off answer is in a file that only its readers load, ..."). cquery finds
+no path from `//ic/ledare/signoff/drc:drc`, `//ic/ledare/signoff/lvs:lvs`,
 `//ic/ledare/layout:extract`, `//ic/ledare/signoff:report`, a block's
 `_symmetry_plan_tool`, `_matching_tool`, `_electromigration_plan_tool`,
-`_voltages_tool`, `_resistor_currents_tool`,
-`_preferred_resistor_currents_tool` or `_high_voltage_wells_tool`, a
-layout generator or a spec check's planner to
+`_voltages_tool`, `_resistor_currents_tool`, `_preferred_resistor_currents_tool`
+or `_high_voltage_wells_tool`, a layout generator or a spec check's planner to
 `//ic/ledare/signoff:reading`, `:answers_reading`,
 `//ic/ledare/signoff/matching:matching_reading`,
-`//ic/ledare/signoff/electromigration:report`,
-`//ic/ledare/signoff:catalogue`,
+`//ic/ledare/signoff/electromigration:report`, `//ic/ledare/signoff:catalogue`,
 `//ic/ledare/signoff/voltages:voltages_reading`,
 `//ic/ledare/signoff/resistor_currents:resistor_currents_reading`,
 `//ic/ledare/signoff/high_voltage_wells:high_voltage_wells_reading` or
-`//ic/ledare/signoff:pool_reading`. *Rejected:* a test program per check
-(five programs for one way of reading a report); the judges in the
-actions' programs behind
-commands of their own, as they were (an edit of a judge reran every action
-of its check); the tests' programs on what measures, as signoff/reading.py
-was on signoff/symmetry/mirror.py, the simulator and the electromigration
-check, and signoff/answers_reading.py on eda.py (each test loaded numpy
-and scipy, or gdstk, and held them in its runfiles, to read a report).
+`//ic/ledare/signoff:pool_reading`. *Rejected:* a test program per check (five
+programs for one way of reading a report); the judges in the actions' programs
+behind commands of their own, as they were (an edit of a judge reran every
+action of its check); the tests' programs on what measures, as
+signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
+electromigration check, and signoff/answers_reading.py on eda.py (each test
+loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
+report).
 
-**The tests of a layout's checks whose verdicts read the PDK's sign-off
-answers have a program of their own, which the other tests' doesn't
-contain.** The DRC test tells a hazard's rules from DRC's own by the PDK's
-answers (`catalogue.claims`), and the sign-off test prints their sources:
-their program is ic/ledare/signoff/answers_reading.py, with the PDK's
-sign-off file in their runfiles. The other eight tests' program,
-signoff/reading.py, judges their reports alone, by no PDK's answers, and
-carries none of signoff.proto's code
+**The tests of a layout's checks whose verdicts read the PDK's sign-off answers
+have a program of their own, which the other tests' doesn't contain.** The DRC
+test tells a hazard's rules from DRC's own by the PDK's answers
+(`catalogue.claims`), and the sign-off test prints their sources: their program
+is ic/ledare/signoff/answers_reading.py, with the PDK's sign-off file in their
+runfiles. The other eight tests' program, signoff/reading.py, judges their
+reports alone, by no PDK's answers, and carries none of signoff.proto's code
 (`//ic/ledare/signoff:reading_signoff_imports_test` holds it): nor
-signoff/matching/matching.py's, which reads the sign-off file's
-`matching`, as the matching test's verdict takes the check's rules and the
-names of its groups from signoff/matching/matching_rules.py, which the
-check's program shares; nor through the high-voltage wells' report, whose
-rule, the PDK's answer, is a message of a file of its own,
-high_voltage_well_rule.proto, which signoff.proto
-imports too, in its package, so that the sign-off files and the reports
-read and write as they did. The two programs share how a test reads its
-files and writes what it read (signoff/report_files.py), and neither
-contains the other. So a new hazard, or an edit of a message of the
-sign-off file, reruns two of the ten tests of each layout's checks: in
-//ic/ledare/...,
-//ic/framework_tests/... and the blocks' packages, signoff_pb2.py is in
-the runfiles of 210 tests, the 134 of DRC and the sign-off checks among
-them, where it was in 759, every one of the 670 tests of the 67 layouts'
-checks among them (an aquery, !313, !321). *Rejected:* one program for
-every test, as it was (every test loaded the catalogue for two verdicts,
-and signoff.proto's code through signoff/matching/matching.py and the
-high-voltage wells' report too); the high-voltage wells' test with the DRC
-and sign-off tests, for its report's message (its verdict reads no answer,
-and it parted the
-four pool checks' tests, which share one verdict's shape); the rule's
-fields copied into the high-voltage wells' report, so that it imports no
-sign-off message (two schemas of one answer); a test program per check
-(above).
+signoff/matching/matching.py's, which reads the sign-off file's `matching`, as
+the matching test's verdict takes the check's rules and the names of its groups
+from signoff/matching/matching_rules.py, which the check's program shares; nor
+through the high-voltage wells' report, whose rule, the PDK's answer, is a
+message of a file of its own, high_voltage_well_rule.proto, which signoff.proto
+imports too, in its package, so that the sign-off files and the reports read and
+write as they did. The two programs share how a test reads its files and writes
+what it read (signoff/report_files.py), and neither contains the other. So a new
+hazard, or an edit of a message of the sign-off file, reruns two of the ten
+tests of each layout's checks: in //ic/ledare/..., //ic/framework_tests/... and
+the blocks' packages, signoff_pb2.py is in the runfiles of 210 tests, the 134 of
+DRC and the sign-off checks among them, where it was in 759, every one of the
+670 tests of the 67 layouts' checks among them (an aquery, !313, !321).
+*Rejected:* one program for every test, as it was (every test loaded the
+catalogue for two verdicts, and signoff.proto's code through
+signoff/matching/matching.py and the high-voltage wells' report too); the
+high-voltage wells' test with the DRC and sign-off tests, for its report's
+message (its verdict reads no answer, and it parted the four pool checks' tests,
+which share one verdict's shape); the rule's fields copied into the high-voltage
+wells' report, so that it imports no sign-off message (two schemas of one
+answer); a test program per check (above).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
-environment.** As a pool's actions and a spec check's report actions have
-none (netlists_and_simulation.md, "... have no deadline of their own"),
-nothing replaces the limit of the test that ran the check: a command's
-outer timeout stops one that hangs, and Bazel's progress lines list the
-longest-running. So a test that reads a report is small, and no attribute
-sizes a check's test, however long its check takes. Each action runs
-through `single_cpu_action`, reserving one CPU, with `LEDARE_WORKERS`,
-BLAS and OpenMP at one thread, which the tests got from `--test_env` and
-an action doesn't: numpy's BLAS took up to 31 threads outside a test
-(framework_feedback.md, !271). It reserves 512 MB, and the
-electromigration check's 1024: the action's peak in Bazel's execution
-log, at most 553 MB over the 57 reports (the Miller OTA's on gf180mcuD,
-!333). *Rejected:* a deadline
-in the check's code (a loaded machine exceeds one that a quiet one meets,
-failing a build for the load, as "... have no deadline of their own" found
-of simulations); the programs capping their own threads (the environment
-caps every action alike; of the programs run outside Bazel, the sweep's
-caps its own, netlists_and_simulation.md, "Every Bazel action and test
+environment.** As a pool's actions and a spec check's report actions have none
+(netlists_and_simulation.md, "... have no deadline of their own"), nothing
+replaces the limit of the test that ran the check: a command's outer timeout
+stops one that hangs, and Bazel's progress lines list the longest-running. So a
+test that reads a report is small, and no attribute sizes a check's test,
+however long its check takes. Each action runs through `single_cpu_action`,
+reserving one CPU, with `LEDARE_WORKERS`, BLAS and OpenMP at one thread, which
+the tests got from `--test_env` and an action doesn't: numpy's BLAS took up to
+31 threads outside a test (framework_feedback.md, !271). It reserves 512 MB, and
+the electromigration check's 1024: the action's peak in Bazel's execution log,
+at most 553 MB over the 57 reports (the Miller OTA's on gf180mcuD, !333).
+*Rejected:* a deadline in the check's code (a loaded machine exceeds one that a
+quiet one meets, failing a build for the load, as "... have no deadline of their
+own" found of simulations); the programs capping their own threads (the
+environment caps every action alike; of the programs run outside Bazel, the
+sweep's caps its own, netlists_and_simulation.md, "Every Bazel action and test
 uses one CPU unless it declares more", and a check's run by hand is
 framework_feedback.md's proposal).
 
-**A report action fails where its check can't run; what the check finds
-of the block, its errors among them, is in its report, which the test
-fails on.** DRC's action fails, printing the decks' logs, where a deck
-does or the GDS hasn't one top cell; the symmetry action where the
-extracted netlist doesn't name its nets as the schematic does, as its
-planning does; the matching action for cells of another module than the
-schematic's; the electromigration action for pool results that aren't
-its plan's. Outputs of a failed action are dropped, so nothing reads a
-report of a check that didn't run. What the reports said of the block
-stays in them, as a sweep counts it: the electromigration report's
-`error`, for the errors that say so of the use, the layout, the circuit
-or the descriptor alone (`ElectromigrationError`, `FingerError`,
-`RequirementError`, `TechError`: a use that states no lifetime, a PDK
-without limits, a layout that it can't measure, current with no way out
-as drawn), the matching report's fingers that can't be recognised, which
-the test fails on alone, as what the block lists names nothing measured.
-A test refuses a report that names no cell, and one that measured nothing
-and names no error fails, saying so: an action writes its report whole,
-so an empty one is a bug, which mustn't pass. *Rejected:* an empty or partial report where the
-check fails (a test would read it as a pass); failing the action for what
-the reports say today (a test's failure would become the build's, and the
-electromigration report would lose what it measured beside current with
-no way out).
+**A report action fails where its check can't run; what the check finds of the
+block, its errors among them, is in its report, which the test fails on.** DRC's
+action fails, printing the decks' logs, where a deck does or the GDS hasn't one
+top cell; the symmetry action where the extracted netlist doesn't name its nets
+as the schematic does, as its planning does; the matching action for cells of
+another module than the schematic's; the electromigration action for pool
+results that aren't its plan's. Outputs of a failed action are dropped, so
+nothing reads a report of a check that didn't run. What the reports said of the
+block stays in them, as a sweep counts it: the electromigration report's
+`error`, for the errors that say so of the use, the layout, the circuit or the
+descriptor alone (`ElectromigrationError`, `FingerError`, `RequirementError`,
+`TechError`: a use that states no lifetime, a PDK without limits, a layout that
+it can't measure, current with no way out as drawn), the matching report's
+fingers that can't be recognised, which the test fails on alone, as what the
+block lists names nothing measured. A test refuses a report that names no cell,
+and one that measured nothing and names no error fails, saying so: an action
+writes its report whole, so an empty one is a bug, which mustn't pass.
+*Rejected:* an empty or partial report where the check fails (a test would read
+it as a pass); failing the action for what the reports say today (a test's
+failure would become the build's, and the electromigration report would lose
+what it measured beside current with no way out).
 
-**A report says what ran and what it left out, as a hazard's answer
-names it.** DRC's says each deck that ic/drc configures, with the
-options that it runs with and what it found (`DrcDeck`), as the sign-off
-table's line does ("KLayout's `sky130A_mr.drc` with `feol`, ...; the
-package's `own.drc`"). The optional Magic runner retains its antenna
-figure and place (`AntennaViolation`) for older reports. A deck's kind is
-`DeckRules.Deck` of pdk.proto, mapped to the package's deck ids, by which
-a hazard's answer names the deck that checks it. The package's `own`
-deck answers SKY130's antenna hazard. Each rule has its name in the deck's
-report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its
-rules by description alone), as the answer's `rules` name them.
-The sign-off table, the conformance suite and step 2d match a hazard
-to the rules of the deck that ran it exactly. The electromigration
-report says the spec's reasons for declaring no DC state or no activity
-(`no_operating_point`, `no_activity`), and the symmetry report the typical
-DC state at which it took the groups' drops, or the spec's reason for
-declaring none (`typical_state`, `no_operating_point`). The decks' string
-(`deck`) stays as it was, for people. Of the decks' files, the action
-keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
-PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's
-name and each deck by its configured path, so that they are the same
-wherever they ran; the logs, which name the run's paths and time, print
-where a deck fails.
-*Rejected:* a deck's tool as a string ("klayout"),
-which a reader would map to an answer's deck by a table of its own; an
-enum of the report's own, mirroring `DeckRules.Deck` (two lists
-of decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
-signoff/drc/drc_report.proto imports pdk.proto instead, which every reader
-of a report loads already); rules by description alone (a hazard's rules
-would be found by their descriptions' prefixes); the decks' whole
-directory
-(its logs and Magic's script differ from run to run).
+**A report says what ran and what it left out, as a hazard's answer names it.**
+DRC's says each deck that ic/drc configures, with the options that it runs with
+and what it found (`DrcDeck`), as the sign-off table's line does ("KLayout's
+`sky130A_mr.drc` with `feol`, ...; the package's `own.drc`"). The optional Magic
+runner retains its antenna figure and place (`AntennaViolation`) for older
+reports. A deck's kind is `DeckRules.Deck` of pdk.proto, mapped to the package's
+deck ids, by which a hazard's answer names the deck that checks it. The
+package's `own` deck answers SKY130's antenna hazard. Each rule has its name in
+the deck's report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its
+rules by description alone), as the answer's `rules` name them. The sign-off
+table, the conformance suite and step 2d match a hazard to the rules of the deck
+that ran it exactly. The electromigration report says the spec's reasons for
+declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
+the symmetry report the typical DC state at which it took the groups' drops, or
+the spec's reason for declaring none (`typical_state`, `no_operating_point`).
+The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
+action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
+PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
+each deck by its configured path, so that they are the same wherever they ran;
+the logs, which name the run's paths and time, print where a deck fails.
+*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
+an answer's deck by a table of its own; an enum of the report's own, mirroring
+`DeckRules.Deck` (two lists of decks to keep in step, as step 4 adds
+`MAGIC_ANTENNA`; signoff/drc/drc_report.proto imports pdk.proto instead, which
+every reader of a report loads already); rules by description alone (a hazard's
+rules would be found by their descriptions' prefixes); the decks' whole
+directory (its logs and Magic's script differ from run to run).
 
-**A report is in a file that only its readers load.** Each check's report
-is in a file of its own, which its check's program and the readers of
-reports load: signoff/drc/drc_report.proto, signoff/lvs/lvs_report.proto
-(which spec_report.proto imports, for the spec checks after layout),
-signoff/symmetry/symmetry_report.proto,
-signoff/matching/matching_report.proto and
-signoff/electromigration/electromigration_report.proto; the sign-off
-report is ic/ledare/signoff/report.proto's, and the voltage check's its
+**A report is in a file that only its readers load.** Each check's report is in
+a file of its own, which its check's program and the readers of reports load:
+signoff/drc/drc_report.proto, signoff/lvs/lvs_report.proto (which
+spec_report.proto imports, for the spec checks after layout),
+signoff/symmetry/symmetry_report.proto, signoff/matching/matching_report.proto
+and signoff/electromigration/electromigration_report.proto; the sign-off report
+is ic/ledare/signoff/report.proto's, and the voltage check's its
 signoff/voltages/voltages_report.proto, the resistor current check's
-signoff/resistor_currents/resistor_currents_report.proto, its guideline's
-too, the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_report.proto, the poly
-checks' signoff/poly_currents/poly_currents_report.proto, and the hot
-carrier check's signoff/hot_carriers/hot_carriers_report.proto, which
-signoff/reading.py imports beside signoff/verification.proto.
-signoff/verification.proto imports them all publicly, so that code that
-reads every check's report, the tests' programs (signoff/reading.py and
-signoff/answers_reading.py) and the sweep, finds each as before,
-`verification_pb2.SymmetryReport`. A spec check's report is
-spec_report.proto's, which only the spec checks' programs and the readers
-of reports import; what block code's spec library writes into it, each
-measurement at its condition against its limit, is measurement.proto's,
-which spec_report.proto imports, so that a field of the report, as
-`ChosenMismatch`'s, reruns no layout and no check of one (!322). Each
-check's program loads its own report alone and holds no other check's
-code: DRC's action runs signoff/drc/drc_check.py, LVS's
-signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
-signoff/symmetry/check.py, the matching check's
-signoff/matching/matching.py, the electromigration check's its package's
-signoff/electromigration/main.py, the voltage check's
+signoff/resistor_currents/resistor_currents_report.proto, its guideline's too,
+the high-voltage wells'
+signoff/high_voltage_wells/high_voltage_wells_report.proto, the poly checks'
+signoff/poly_currents/poly_currents_report.proto, and the hot carrier check's
+signoff/hot_carriers/hot_carriers_report.proto, which signoff/reading.py imports
+beside signoff/verification.proto. signoff/verification.proto imports them all
+publicly, so that code that reads every check's report, the tests' programs
+(signoff/reading.py and signoff/answers_reading.py) and the sweep, finds each as
+before, `verification_pb2.SymmetryReport`. A spec check's report is
+spec_report.proto's, which only the spec checks' programs and the readers of
+reports import; what block code's spec library writes into it, each measurement
+at its condition against its limit, is measurement.proto's, which
+spec_report.proto imports, so that a field of the report, as `ChosenMismatch`'s,
+reruns no layout and no check of one (!322). Each check's program loads its own
+report alone and holds no other check's code: DRC's action runs
+signoff/drc/drc_check.py, LVS's signoff/lvs/lvs.py, through
+signoff/lvs/lvs_check.py, the symmetry check's signoff/symmetry/check.py, the
+matching check's signoff/matching/matching.py, the electromigration check's its
+package's signoff/electromigration/main.py, the voltage check's
 signoff/voltages/voltages_main.py, the resistor current check's
-signoff/resistor_currents/resistor_currents_main.py, which its guideline's
-runs, the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_main.py, the poly current
-check's signoff/poly_currents/poly_currents_main.py, which narrow poly's
-runs, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_main.py, and each imports its own
-report's module; the last five share signoff/pool.py, which holds their
-command line, what they measure from and the pool's binding, and no
-check's code. The voltage
-check reads the electromigration check's pool, through the pool's library
-alone, the electromigration package's `:simulation`
+signoff/resistor_currents/resistor_currents_main.py, which its guideline's runs,
+the high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_main.py,
+the poly current check's signoff/poly_currents/poly_currents_main.py, which
+narrow poly's runs, and the hot carrier check's
+signoff/hot_carriers/hot_carriers_main.py, and each imports its own report's
+module; the last five share signoff/pool.py, which holds their command line,
+what they measure from and the pool's binding, and no check's code. The voltage
+check reads the electromigration check's pool, through the pool's library alone,
+the electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
-signoff/electromigration/entering.py and
-signoff/electromigration/shapes.py), apart from the rest of that check,
-whose report it doesn't load ("The voltage check reads the
-electromigration check's simulations, ..."). So an edit of a check's
-report or its code reruns its own check's actions, its pool's planning and
-the tests and sweep that read reports, no other check's action, no layout
+signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
+apart from the rest of that check, whose report it doesn't load ("The voltage
+check reads the electromigration check's simulations, ..."). So an edit of a
+check's report or its code reruns its own check's actions, its pool's planning
+and the tests and sweep that read reports, no other check's action, no layout
 and no spec check: with a field added to the symmetry report, the current
-mirror's report actions reran its symmetry pools' planning and reports
-alone, its DRC, LVS, matching and electromigration actions cache hits
-(!280). When every report was in signoff/verification.proto, which every
-check's program loaded, !280's two fields of the symmetry report reran
-every layout's DRC, LVS, matching and electromigration actions too; and
-when
-spec_report.proto imported it for LvsReport, !277's fields reran every
-layout and every spec check's planning and reports, 1170 s of planning on
-three blocks, though none of their outputs changed. A PDK's answers to
-what sign-off checks are held to the same rule, a check's figure in a file
-that only its readers load (pdks_and_tools.md, "A sign-off answer is in a
-file that only its readers load, ..."). *Rejected:* every report in
-signoff/verification.proto, as it was (each step of
-proposals/done/signoff.md that changes one check's report would rerun
-every check of every layout); DRC and LVS in signoff/symmetry/check.py
-beside the symmetry check, as they were (an edit of the symmetry check's
-code or report reran every layout's DRC and LVS, and the DRC and LVS tests
-of every picture's and block's layout that run them
-in their own process); a reader importing each report's module (five
-imports where one serves, and a reader of every report reruns with any of
-them anyway).
+mirror's report actions reran its symmetry pools' planning and reports alone,
+its DRC, LVS, matching and electromigration actions cache hits (!280). When
+every report was in signoff/verification.proto, which every check's program
+loaded, !280's two fields of the symmetry report reran every layout's DRC, LVS,
+matching and electromigration actions too; and when spec_report.proto imported
+it for LvsReport, !277's fields reran every layout and every spec check's
+planning and reports, 1170 s of planning on three blocks, though none of their
+outputs changed. A PDK's answers to what sign-off checks are held to the same
+rule, a check's figure in a file that only its readers load (pdks_and_tools.md,
+"A sign-off answer is in a file that only its readers load, ..."). *Rejected:*
+every report in signoff/verification.proto, as it was (each step of
+proposals/done/signoff.md that changes one check's report would rerun every
+check of every layout); DRC and LVS in signoff/symmetry/check.py beside the
+symmetry check, as they were (an edit of the symmetry check's code or report
+reran every layout's DRC and LVS, and the DRC and LVS tests of every picture's
+and block's layout that run them in their own process); a reader importing each
+report's module (five imports where one serves, and a reader of every report
+reruns with any of them anyway).
 
-**The checks that read the electromigration check's pool, that check among
-them, share one pair of rules and their tests one verdict on an opt-out,
-which a block without what the check holds neither needs nor may give,
-and those that read it beside it one program's shape; what each reads,
-measures and judges is its own.** The eight are the electromigration
-check, the voltage check, the resistor currents', their guideline's (since
-8b-3: "The current that a PDK prefers in a resistor is a hazard of its
-own, ..."), the high-voltage wells', the poly currents' and their
-guideline's, narrow poly's (G2: "The current in a layout's poly is held to
-the PDK's figure per µm of a run's width ..."), and the hot carrier check
-(G21: "A MOSFET at its class's least channel length that ..."), which
-plans a pool of its own beside it (`channels` in `_POOL_CHECKS`). Their
-actions and tests are one pair of rules, `_pool_report` and
-`_pool_arguments`, by the check's key, and `_POOL_CHECKS` (ledare.bzl)
-holds what differs: each one's program, whether it plans the pool, and
-what it reads beside the circuit, the block's spec and the pool. The seven
-that read the pool beside the electromigration check each define
-`measure`, their function of what they measure from (signoff/pool.py's
-`Given`), which their command line, signoff/pool.py's `main`, calls with
-what it loads from the action's files and a sweep with its variant's, and
-share signoff/pool_measuring.py's steps of measuring and
-signoff/holding.py's rule of tolerance; the eight tests share
-signoff/pool_reading.py's verdict on an opt-out, which names the check by
-its key, as the diode bias test does.
+**The checks that read the electromigration check's pool, that check among them,
+share one pair of rules and their tests one verdict on an opt-out, which a block
+without what the check holds neither needs nor may give, and those that read it
+beside it one program's shape; what each reads, measures and judges is its
+own.** The eight are the electromigration check, the voltage check, the resistor
+currents', their guideline's (since 8b-3: "The current that a PDK prefers in a
+resistor is a hazard of its own, ..."), the high-voltage wells', the poly
+currents' and their guideline's, narrow poly's (G2: "The current in a layout's
+poly is held to the PDK's figure per µm of a run's width ..."), and the hot
+carrier check (G21: "A MOSFET at its class's least channel length that ..."),
+which plans a pool of its own beside it (`channels` in `_POOL_CHECKS`). Their
+actions and tests are one pair of rules, `_pool_report` and `_pool_arguments`,
+by the check's key, and `_POOL_CHECKS` (ledare.bzl) holds what differs: each
+one's program, whether it plans the pool, and what it reads beside the circuit,
+the block's spec and the pool. The seven that read the pool beside the
+electromigration check each define `measure`, their function of what they
+measure from (signoff/pool.py's `Given`), which their command line,
+signoff/pool.py's `main`, calls with what it loads from the action's files and a
+sweep with its variant's, and share signoff/pool_measuring.py's steps of
+measuring and signoff/holding.py's rule of tolerance; the eight tests share
+signoff/pool_reading.py's verdict on an opt-out, which names the check by its
+key, as the diode bias test does.
 
-That verdict asks first whether the block has what the check holds, as the
-check reads it, flat, children included, which the check's action counts
-whatever else its report holds, so that the test decides from the report:
-the hot carrier check's MOSFETs (`mosfets`), the resistor currents' and
-their guideline's PDK resistors (`resistor_count`), the high-voltage
-wells' n-wells, the touching shapes of the cell's `nwell`, tied by a tap
-or not (`well_count`), the poly checks' shapes of the cell's poly, gates
-and resistors' heads among them, as they mesh it (`poly_shapes`), the
-voltage check's PDK devices (`device_count`) and the diode bias check's
-diodes (`diodes`). A block without it has nothing at risk, with a spec or
-without one: the action reads nothing, once it has held the PDK's answer
-to the form that the check reads, and the test passes without an opt-out
-and refuses one, and every entry of `known_violations`, as the diode bias
-test did first ("Each diode of a block, at every level, ..."). A count of
-zero hides no error of what the block draws: a well that no tap ties is a
-well, whose error the check reports where it reads the cell.
-Otherwise the opt-out is required where nothing declares a DC state or an
-activity, as the use then states no lifetime whose supplies the pool would
-simulate, but where the PDK answers the hazard unchecked, which the report
-records (`unanswered`), as the line is then the PDK's, whatever the target
-lists ("A line of the sign-off table is rated ..."); and refused where the
-spec declares one, so that it can't go stale. The electromigration check
-holds the conductors that carry the block's current, which every layout
-has, and asks nothing of the kind. *Rejected:* the opt-out required
-wherever the spec declares nothing, whatever the block has, as it was (a
-block of a resistor and a capacitor named the hot carrier check, a check
-of MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what
+That verdict asks first whether the block has what the check holds, as the check
+reads it, flat, children included, which the check's action counts whatever else
+its report holds, so that the test decides from the report: the hot carrier
+check's MOSFETs (`mosfets`), the resistor currents' and their guideline's PDK
+resistors (`resistor_count`), the high-voltage wells' n-wells, the touching
+shapes of the cell's `nwell`, tied by a tap or not (`well_count`), the poly
+checks' shapes of the cell's poly, gates and resistors' heads among them, as
+they mesh it (`poly_shapes`), the voltage check's PDK devices (`device_count`)
+and the diode bias check's diodes (`diodes`). A block without it has nothing at
+risk, with a spec or without one: the action reads nothing, once it has held the
+PDK's answer to the form that the check reads, and the test passes without an
+opt-out and refuses one, and every entry of `known_violations`, as the diode
+bias test did first ("Each diode of a block, at every level, ..."). A count of
+zero hides no error of what the block draws: a well that no tap ties is a well,
+whose error the check reports where it reads the cell. Otherwise the opt-out is
+required where nothing declares a DC state or an activity, as the use then
+states no lifetime whose supplies the pool would simulate, but where the PDK
+answers the hazard unchecked, which the report records (`unanswered`), as the
+line is then the PDK's, whatever the target lists ("A line of the sign-off table
+is rated ..."); and refused where the spec declares one, so that it can't go
+stale. The electromigration check holds the conductors that carry the block's
+current, which every layout has, and asks nothing of the kind. *Rejected:* the
+opt-out required wherever the spec declares nothing, whatever the block has, as
+it was (a block of a resistor and a capacitor named the hot carrier check, a
+check of MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what
 it doesn't have, which the user found noise); an opt-out allowed but not
-required where the block lacks what the check holds, on any PDK (an entry
-that names a check of what the block doesn't have would stay, saying
-nothing), which the waiver isn't: it allows an opt-out where the block has
-it, on a PDK that answers the hazard unchecked; an opt-out refused there,
-as on a PDK that answers it (a block that has it and whose spec declares
-nothing would need the opt-out on a PDK that answers the hazard and be
-refused it on one that doesn't, which one `unchecked` can't meet); the
-n-wells that a tap ties alone, so that a fixture that draws a well on no
-net on gf180mcuD alone, to break the tap distance's rule, is without one
-on both PDKs (a cell whose only well no tap ties passed as one without a
-well, where the check reports its error, as the rule's independent review
-found: what the checks validate isn't to be narrowed so that every PDK has
-the same opt-outs, and the waiver above meets that fixture's case); the
-wells and the poly counted from the circuit (the checks read the cell,
-where a drawn well or a run of poly need no device).
+required where the block lacks what the check holds, on any PDK (an entry that
+names a check of what the block doesn't have would stay, saying nothing), which
+the waiver isn't: it allows an opt-out where the block has it, on a PDK that
+answers the hazard unchecked; an opt-out refused there, as on a PDK that answers
+it (a block that has it and whose spec declares nothing would need the opt-out
+on a PDK that answers the hazard and be refused it on one that doesn't, which
+one `unchecked` can't meet); the n-wells that a tap ties alone, so that a
+fixture that draws a well on no net on gf180mcuD alone, to break the tap
+distance's rule, is without one on both PDKs (a cell whose only well no tap ties
+passed as one without a well, where the check reports its error, as the rule's
+independent review found: what the checks validate isn't to be narrowed so that
+every PDK has the same opt-outs, and the waiver above meets that fixture's
+case); the wells and the poly counted from the circuit (the checks read the
+cell, where a drawn well or a run of poly need no device).
 
-Another check that reads the pool adds its key to `CHECKS` and
-`_POOL_CHECKS` and writes its report, its measuring and its `measure`,
-where it holds what a block may not have the count of it and the name
-that its verdict gives the shared one (`absent`), its verdict with a
-command of signoff/reading.py, or of signoff/answers_reading.py where its
-verdict reads the PDK's sign-off answers, and its line of the sign-off
-table (`_TABLE_CHECKS`), as
-the guideline of a resistor's current did, with the resistor current
-check's report, measuring and verdict, given its key; and, for a sweep's
-`volts` column, which runs and counts every check of `_POOL_CHECKS` but
-the electromigration check without naming one, names there the function
-that gives its report's shortfalls as `known_violations` keys them
-(`shortfalls`, signoff/shortfalls.py), and gives its report a field of the
-sweep's record by its key (VariantReport in ic/ledare/sweep/sweep.proto),
-and the sweep calls its `measure` (specs.md, "A sweep has two sign-off
-columns, ..."). *Rejected:* each check its own copy, as 6c left the
-voltage check's (four copies of the opt-out's verdict, two of the program
-and two pairs of rules, which differed only in their names); the
-electromigration check's program on signoff/pool.py (it plans the pool
-too, and the planning action runs it, so an edit of how a reader reads the
-pool would rerun every block's planning); its measuring on
-signoff/pool_measuring.py (its `declare` records the steered states too,
-every PDK gives its limits, its errors include `FingerError`, and its
-figures hold no tolerance); one
-skeleton of `measure_target` (the checks differ in what they read before
-the pool and in what stops them early: a skeleton would take a hook for
-each); one skeleton of the tests' verdicts beyond the opt-out (the
-electromigration test's steered states, a report that measured nothing,
-its children); a name for people beside the key in the opt-out's failure
-(two names for one check, where the key is what the target writes); the
-tolerance in one module with the measuring steps (the voltage test, which
-holds a node within its tolerance, would load the checks' measuring).
+Another check that reads the pool adds its key to `CHECKS` and `_POOL_CHECKS`
+and writes its report, its measuring and its `measure`, where it holds what a
+block may not have the count of it and the name that its verdict gives the
+shared one (`absent`), its verdict with a command of signoff/reading.py, or of
+signoff/answers_reading.py where its verdict reads the PDK's sign-off answers,
+and its line of the sign-off table (`_TABLE_CHECKS`), as the guideline of a
+resistor's current did, with the resistor current check's report, measuring and
+verdict, given its key; and, for a sweep's `volts` column, which runs and counts
+every check of `_POOL_CHECKS` but the electromigration check without naming one,
+names there the function that gives its report's shortfalls as
+`known_violations` keys them (`shortfalls`, signoff/shortfalls.py), and gives
+its report a field of the sweep's record by its key (VariantReport in
+ic/ledare/sweep/sweep.proto), and the sweep calls its `measure` (specs.md, "A
+sweep has two sign-off columns, ..."). *Rejected:* each check its own copy, as
+6c left the voltage check's (four copies of the opt-out's verdict, two of the
+program and two pairs of rules, which differed only in their names); the
+electromigration check's program on signoff/pool.py (it plans the pool too, and
+the planning action runs it, so an edit of how a reader reads the pool would
+rerun every block's planning); its measuring on signoff/pool_measuring.py (its
+`declare` records the steered states too, every PDK gives its limits, its errors
+include `FingerError`, and its figures hold no tolerance); one skeleton of
+`measure_target` (the checks differ in what they read before the pool and in
+what stops them early: a skeleton would take a hook for each); one skeleton of
+the tests' verdicts beyond the opt-out (the electromigration test's steered
+states, a report that measured nothing, its children); a name for people beside
+the key in the opt-out's failure (two names for one check, where the key is what
+the target writes); the tolerance in one module with the measuring steps (the
+voltage test, which holds a node within its tolerance, would load the checks'
+measuring).
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
-opt-out a key of `unchecked`; no check adds an attribute of its own for
-either (decided by the user: proposals/done/signoff.md, decision 1).**
-Two attributes of `ledare_block` and `ledare_variant` tell every check
-what the block accepts and where the check has nothing to read, each the
-target's own, not a variant's block's:
-`known_violations = {"<pdk>": {"<check>": {"<item>": {"at_most": 1.3,
-"why": "..."}}}}` and `unchecked = {"<check>": "why"}`.
-- A check is named by one key. An item is the shortfall as the check's
-  failure names it, so that an author copies it from the failure: a net
-  and a layer, `vdd: m3`, for `electromigration`. An entry is `why`, and,
-  where the check holds a PDK's figure, `at_most`, the worst ratio to the
-  figure that the block accepts, above 1.
-- An item that names a device, or a group of devices, names a placed
-  block's as the matching test names a placed block's group ("A placed
-  block's groups are measured in the parent, ..."): a device of the
-  block's own module by its name, `M3`, and one of a placed block by the
-  path of its instances, as `Cell.flat` gives it, "/" between them, and
-  ":", `X1:M3`, `X1/X3:M3`; so the voltage check's `X1:M3: V_GS`, and the
-  tap distance's (step 5 of proposals/done/signoff.md). Not by the flat
-  netlist's name (`XX1.M3`), which ngspice's flattening gives and the
-  simulations key, nor by a cell's path (`X1/M3`), which listing.bzl
-  refuses with the form, so that one device has one name in every
-  check's items. *Rejected:* each check its own form (three were in
-  flight: the flat netlist's, a cell's path and the matching test's,
-  which a block author would learn by check).
-- `unchecked` names a check that has nothing to read in the block, the
-  same on every PDK: the check requires it there and refuses it where it
-  has something to read, so that it can't go stale, and reports
-  "unchecked: <why>". A check of the pool's refuses it, too, where the
-  block has none of what the check holds, which has nothing at risk
-  ("The checks that read the electromigration check's pool, ..."). A
-  third attribute, `unsimulated`, the spec's tests that a target's spec
-  checks leave out, is no check's listing: it is a
-  choice, which changes what the checks' actions run, so its kinds reach
-  them (specs.md, "A target may leave its spec's tests of Monte Carlo
-  samples ..."). Nor are `declined_estimates` and `estimate_overrides`,
-  what a block takes of Ledare's estimates (blocks.md, "A block declines
-  one of Ledare's estimates ..."): each is refused where nothing in the
-  block rests on the estimate, the opposite of `unchecked`'s rule, which a
-  reader would otherwise have to tell by a key's prefix; and `ESTIMATES`
-  in listing.bzl, `CHECKS`' sibling, is what a BUILD file's are checked
-  against when it loads. Nor is `transient_figures`, a block's own figure
-  for a class's transients in place of the voltage figures that hold them
-  at DC ("A block may hold its devices' transients to a figure of its own,
-  ..."): it states the figure that holds the items, and accepts no
-  shortfall, which `known_violations` does, so that a line within it is
-  OK, against the block's own figure.
-- A check that they serve is strict both ways, and keeps running: it fails
-  on a shortfall that isn't listed, on a listed one beyond its `at_most`
-  or that no longer falls short, and on an entry that names nothing that
-  it measures; a listing tags no test manual, so the block's other items
-  stay checked.
-- The BUILD file fails to load (`check_listing`, ic/ledare/listing.bzl,
-  whose cases the `:listing_bzl` tests test) on a check that takes no
-  entries, a process that lists no check or a check no item, an item not
-  in its check's form, an entry without why, and `at_most` where the
-  check holds no figure or its absence where it does; on an item with a
-  `|`, and an item or a reason with a line break, as each entry is a line
-  of its test's arguments; on a check of a layout in a block without one;
-  and on a check both listed and unchecked, as one that has nothing to
-  read finds no shortfall.
-- One mechanism serves every check: a check that a block can list adds
-  its key to `CHECKS` in listing.bzl, with whether it holds a figure,
-  whether a target may opt out of it (`opt_out`), whether it reads a
-  layout or the spec's reports, whether DRC's action runs it (`deck`),
-  whether a listed shortfall marks the target unfinished (`unfinished`;
-  "A block that lists what a foundry or its use rejects is unfinished,
-  ...") and the function that checks its items' form. Its test reads
-  the lines that listing.bzl writes from the LedareBlockInfo, never an
-  action's (above), each naming its check, so that one test reads
-  several: `--known=<check>|<item>|<at_most>|<why>`
-  (`known_arguments`), `--unchecked=<check>|<why>`
-  (`unchecked_arguments`), and a parent's children's own entries,
+opt-out a key of `unchecked`; no check adds an attribute of its own for either
+(decided by the user: proposals/done/signoff.md, decision 1).** Two attributes
+of `ledare_block` and `ledare_variant` tell every check what the block accepts
+and where the check has nothing to read, each the target's own, not a variant's
+block's:
+`known_violations = {"<pdk>": {"<check>": {"<item>": {"at_most": 1.3, "why": "..."}}}}`
+and `unchecked = {"<check>": "why"}`.
+
+- A check is named by one key. An item is the shortfall as the check's failure
+  names it, so that an author copies it from the failure: a net and a layer,
+  `vdd: m3`, for `electromigration`. An entry is `why`, and, where the check
+  holds a PDK's figure, `at_most`, the worst ratio to the figure that the block
+  accepts, above 1.
+- An item that names a device, or a group of devices, names a placed block's as
+  the matching test names a placed block's group ("A placed block's groups are
+  measured in the parent, ..."): a device of the block's own module by its name,
+  `M3`, and one of a placed block by the path of its instances, as `Cell.flat`
+  gives it, "/" between them, and ":", `X1:M3`, `X1/X3:M3`; so the voltage
+  check's `X1:M3: V_GS`, and the tap distance's (step 5 of
+  proposals/done/signoff.md). Not by the flat netlist's name (`XX1.M3`), which
+  ngspice's flattening gives and the simulations key, nor by a cell's path
+  (`X1/M3`), which listing.bzl refuses with the form, so that one device has one
+  name in every check's items. *Rejected:* each check its own form (three were
+  in flight: the flat netlist's, a cell's path and the matching test's, which a
+  block author would learn by check).
+- `unchecked` names a check that has nothing to read in the block, the same on
+  every PDK: the check requires it there and refuses it where it has something
+  to read, so that it can't go stale, and reports "unchecked: <why>". A check of
+  the pool's refuses it, too, where the block has none of what the check holds,
+  which has nothing at risk ("The checks that read the electromigration check's
+  pool, ..."). A third attribute, `unsimulated`, the spec's tests that a
+  target's spec checks leave out, is no check's listing: it is a choice, which
+  changes what the checks' actions run, so its kinds reach them (specs.md, "A
+  target may leave its spec's tests of Monte Carlo samples ..."). Nor are
+  `declined_estimates` and `estimate_overrides`, what a block takes of Ledare's
+  estimates (blocks.md, "A block declines one of Ledare's estimates ..."): each
+  is refused where nothing in the block rests on the estimate, the opposite of
+  `unchecked`'s rule, which a reader would otherwise have to tell by a key's
+  prefix; and `ESTIMATES` in listing.bzl, `CHECKS`' sibling, is what a BUILD
+  file's are checked against when it loads. Nor is `transient_figures`, a
+  block's own figure for a class's transients in place of the voltage figures
+  that hold them at DC ("A block may hold its devices' transients to a figure of
+  its own, ..."): it states the figure that holds the items, and accepts no
+  shortfall, which `known_violations` does, so that a line within it is OK,
+  against the block's own figure.
+- A check that they serve is strict both ways, and keeps running: it fails on a
+  shortfall that isn't listed, on a listed one beyond its `at_most` or that no
+  longer falls short, and on an entry that names nothing that it measures; a
+  listing tags no test manual, so the block's other items stay checked.
+- The BUILD file fails to load (`check_listing`, ic/ledare/listing.bzl, whose
+  cases the `:listing_bzl` tests test) on a check that takes no entries, a
+  process that lists no check or a check no item, an item not in its check's
+  form, an entry without why, and `at_most` where the check holds no figure or
+  its absence where it does; on an item with a `|`, and an item or a reason with
+  a line break, as each entry is a line of its test's arguments; on a check of a
+  layout in a block without one; and on a check both listed and unchecked, as
+  one that has nothing to read finds no shortfall.
+- One mechanism serves every check: a check that a block can list adds its key
+  to `CHECKS` in listing.bzl, with whether it holds a figure, whether a target
+  may opt out of it (`opt_out`), whether it reads a layout or the spec's
+  reports, whether DRC's action runs it (`deck`), whether a listed shortfall
+  marks the target unfinished (`unfinished`; "A block that lists what a foundry
+  or its use rejects is unfinished, ...") and the function that checks its
+  items' form. Its test reads the lines that listing.bzl writes from the
+  LedareBlockInfo, never an action's (above), each naming its check, so that one
+  test reads several: `--known=<check>|<item>|<at_most>|<why>`
+  (`known_arguments`), `--unchecked=<check>|<why>` (`unchecked_arguments`), and
+  a parent's children's own entries,
   `--known-child=<target>|<check>|<item>|<at_most>|<why>`
-  (`known_child_arguments`), from the children's structs in its
-  LedareBlockInfo, which carry both attributes whole, so a check that
-  reads its children's widens no struct. ic/ledare/listing.py parses
-  them for the checks that the test names, and refuses a line of
-  another: the electromigration test reads `electromigration`, the
-  voltage test `voltages`, the symmetry test `symmetry` and `drops`, the
-  matching test `matching`, and the children test the parent's opt-out
-  of `electromigration`. listing.py is in tests' programs alone,
+  (`known_child_arguments`), from the children's structs in its LedareBlockInfo,
+  which carry both attributes whole, so a check that reads its children's widens
+  no struct. ic/ledare/listing.py parses them for the checks that the test
+  names, and refuses a line of another: the electromigration test reads
+  `electromigration`, the voltage test `voltages`, the symmetry test `symmetry`
+  and `drops`, the matching test `matching`, and the children test the parent's
+  opt-out of `electromigration`. listing.py is in tests' programs alone,
   signoff/reading.py's, signoff/answers_reading.py's,
   signoff/matching/matching_reading.py's, the electromigration package's
-  signoff/electromigration/report.py's,
-  signoff/voltages/voltages_reading.py's and the children test's ("No
-  action's program contains a test's judging code"), so an edit of how a
-  test reads a listing reruns no action.
+  signoff/electromigration/report.py's, signoff/voltages/voltages_reading.py's
+  and the children test's ("No action's program contains a test's judging
+  code"), so an edit of how a test reads a listing reruns no action.
 
 *Rejected:* an attribute per check, as `known_overcurrents` and
-`no_electromigration_check` were (five forms across the checks, two of
-which silenced a whole test, and each that a parent read widened its
-children's structs); the two attributes for new checks alone, beside the
-old ones (two forms for one thing); an item as a structure of the check's
-own, a dict from a net to its layers as `known_overcurrents` had it (each
-check validates and passes on its own shape, where a string as the
-failure prints it is one form, which an author copies); lines without
-the check's key, `--known=<item>|<at_most>|<why>` and
-`--unchecked=<why>` (a test that reads several checks, as DRC's test
-reads `drc` and the hazards that a deck answers, and the symmetry test
-`symmetry` and `drops`, would need a flag per check); a check that is
-both listed and unchecked left to its test (the BUILD file says it
+`no_electromigration_check` were (five forms across the checks, two of which
+silenced a whole test, and each that a parent read widened its children's
+structs); the two attributes for new checks alone, beside the old ones (two
+forms for one thing); an item as a structure of the check's own, a dict from a
+net to its layers as `known_overcurrents` had it (each check validates and
+passes on its own shape, where a string as the failure prints it is one form,
+which an author copies); lines without the check's key,
+`--known=<item>|<at_most>|<why>` and `--unchecked=<why>` (a test that reads
+several checks, as DRC's test reads `drc` and the hazards that a deck answers,
+and the symmetry test `symmetry` and `drops`, would need a flag per check); a
+check that is both listed and unchecked left to its test (the BUILD file says it
 alone).
 
-**A block that lists what a foundry or its use rejects is unfinished: no
-other block and no chip can use it.** A listed shortfall of `drc`, of a
-hazard that a deck answers (`antenna`), of `tap_distance`, of
-`device_sizes` or of `postlayout`, the checks of `CHECKS` whose
-`unfinished` is set (proposals/done/signoff.md, decisions 10 and 12, the
-tap distance's decided by the user on !283: a foundry's rule, which
-GF180MCU's deck doesn't code and the foundry rejects all the same; the
-device sizes' since G27 of proposals/done/pdk_rules.md, "A device's sizes
-are held to what its class allows, ...", where only a generator states the
-size too, as the user decided on !398), keeps the block's tests green and
-its other checks running, so that it can be worked on in main. Otherwise a
-parent would build on a block that isn't finished, and the only record of
-that would be a line in the child's BUILD file, which nobody reading the
-parent would look at. So `name` is then a target that fails when anything
-depends on it, printing the entries by PDK ("... is unfinished: its
-BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD drc's
-M1.1 (why), ..."), and the library is `name_library`, visible only to the
-block's package, to scratch code and to ic/framework_tests, Ledare's tests
-on real blocks, which take a block as a specimen and rely on none of its
-results (a block's alternative layout, a variant that leaves its
-statistics unsimulated, among them); and `name_<pdk>_gds`, the only way to
-use the layout outside its package, fails on a PDK where the block lists
-one, printing its entries there, and builds on the others: a GDS is one
-PDK's, and there it passes every check and carries no listing to hide. The
-block's source files are private to its package, so they can't be used
-without the library either. `name` fails on every PDK, even those where
-the block lists nothing: a parent can only use it once the shortfall is
-fixed, or once the block drops the parameters of the PDK where it falls
-short. Changing a block that has parents so that it lists one means fixing
-or removing the parents first; `bazel test //...` fails until then. A
-listed shortfall of another check (`matching`, `symmetry`, `drops`,
-`electromigration`, `voltages`, `well_bias`) is a trade-off that a
-finished block accepts, with why. The unfinished block of
-`ic/ledare/known_failure_test`, which lists four of them on gf180mcuD, all
-but `device_sizes` (the tap distance by an n-well that it draws between
-its transistor and its tap), and nothing on sky130A, checks that a parent
-can't be built, and that its GDS fails on gf180mcuD and builds on sky130A;
-listing.bzl's test holds that a listed `device_sizes` entry marks a block
-unfinished. A target that leaves its spec's Monte Carlo or gradients
-unsimulated is unfinished too, on every PDK, as nothing has judged its
-statistics (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."). *Rejected:* relying on the parent's own post-layout spec
-(it can list a shortfall too, silencing the child's); private visibility
-(the error wouldn't say why, and invites widening the visibility); the
-library visible to scratch code alone, as it was (ic/framework_tests,
-which test Ledare on real blocks and take no block's results, couldn't
-take an unfinished target as a specimen); a visibility of their own for
-the targets that leave their statistics unsimulated alone (two rules for
-one state, where every unfinished target serves those tests alike);
-blocking only the PDKs where the block falls short (a provider passing the
-entries to parents, and parents accepting them in their BUILD files, which
-hides them again); every listing marking a block unfinished (a block that
-accepts a matching trade-off, with why, is finished, and blocking its
-parents would push an author to lower the intent instead, which
-blocks.md's "Blocks declare their groups at the levels their targets ask
-for" refuses); no listing marking it (a listed DRC violation or
-post-layout shortfall would reach a parent and a chip).
+**A block that lists what a foundry or its use rejects is unfinished: no other
+block and no chip can use it.** A listed shortfall of `drc`, of a hazard that a
+deck answers (`antenna`), of `tap_distance`, of `device_sizes` or of
+`postlayout`, the checks of `CHECKS` whose `unfinished` is set
+(proposals/done/signoff.md, decisions 10 and 12, the tap distance's decided by
+the user on !283: a foundry's rule, which GF180MCU's deck doesn't code and the
+foundry rejects all the same; the device sizes' since G27 of
+proposals/done/pdk_rules.md, "A device's sizes are held to what its class
+allows, ...", where only a generator states the size too, as the user decided on
+!398), keeps the block's tests green and its other checks running, so that it
+can be worked on in main. Otherwise a parent would build on a block that isn't
+finished, and the only record of that would be a line in the child's BUILD file,
+which nobody reading the parent would look at. So `name` is then a target that
+fails when anything depends on it, printing the entries by PDK ("... is
+unfinished: its BUILD.bazel lists what a foundry or its use rejects, on
+gf180mcuD drc's M1.1 (why), ..."), and the library is `name_library`, visible
+only to the block's package, to scratch code and to ic/framework_tests, Ledare's
+tests on real blocks, which take a block as a specimen and rely on none of its
+results (a block's alternative layout, a variant that leaves its statistics
+unsimulated, among them); and `name_<pdk>_gds`, the only way to use the layout
+outside its package, fails on a PDK where the block lists one, printing its
+entries there, and builds on the others: a GDS is one PDK's, and there it passes
+every check and carries no listing to hide. The block's source files are private
+to its package, so they can't be used without the library either. `name` fails
+on every PDK, even those where the block lists nothing: a parent can only use it
+once the shortfall is fixed, or once the block drops the parameters of the PDK
+where it falls short. Changing a block that has parents so that it lists one
+means fixing or removing the parents first; `bazel test //...` fails until then.
+A listed shortfall of another check (`matching`, `symmetry`, `drops`,
+`electromigration`, `voltages`, `well_bias`) is a trade-off that a finished
+block accepts, with why. The unfinished block of `ic/ledare/known_failure_test`,
+which lists four of them on gf180mcuD, all but `device_sizes` (the tap distance
+by an n-well that it draws between its transistor and its tap), and nothing on
+sky130A, checks that a parent can't be built, and that its GDS fails on
+gf180mcuD and builds on sky130A; listing.bzl's test holds that a listed
+`device_sizes` entry marks a block unfinished. A target that leaves its spec's
+Monte Carlo or gradients unsimulated is unfinished too, on every PDK, as nothing
+has judged its statistics (specs.md, "A target may leave its spec's tests of
+Monte Carlo samples ..."). *Rejected:* relying on the parent's own post-layout
+spec (it can list a shortfall too, silencing the child's); private visibility
+(the error wouldn't say why, and invites widening the visibility); the library
+visible to scratch code alone, as it was (ic/framework_tests, which test Ledare
+on real blocks and take no block's results, couldn't take an unfinished target
+as a specimen); a visibility of their own for the targets that leave their
+statistics unsimulated alone (two rules for one state, where every unfinished
+target serves those tests alike); blocking only the PDKs where the block falls
+short (a provider passing the entries to parents, and parents accepting them in
+their BUILD files, which hides them again); every listing marking a block
+unfinished (a block that accepts a matching trade-off, with why, is finished,
+and blocking its parents would push an author to lower the intent instead, which
+blocks.md's "Blocks declare their groups at the levels their targets ask for"
+refuses); no listing marking it (a listed DRC violation or post-layout shortfall
+would reach a parent and a chip).
 
 ## DRC and LVS
 
 **SKY130 block DRC uses the package's KLayout and own decks, while Magic
-performs extraction and LVS.** The package's
-own deck now covers the rules that led Ledare to run Magic's `drc(full)`;
-the latter duplicated checks and gave Ledare a second DRC authority.
-See drc_package.md's decision 8 for the retirement. *Rejected:* keeping
-Magic DRC in block sign-off beside the package decks, where duplicate
-findings and different readings would obscure which rule a block met.
+performs extraction and LVS.** The package's own deck now covers the rules that
+led Ledare to run Magic's `drc(full)`; the latter duplicated checks and gave
+Ledare a second DRC authority. See drc_package.md's decision 8 for the
+retirement. *Rejected:* keeping Magic DRC in block sign-off beside the package
+decks, where duplicate findings and different readings would obscure which rule
+a block met.
 
-**The DRC package configures each PDK's decks and its own rules; Ledare
-checks every layout with all of them.** GF180MCU's signoff deck is
-KLayout's. SKY130 uses the PDK's KLayout deck and the package's own deck;
-the own deck checks Table Ig's antenna ratios and EGAR condition.
-SkyWater's own signoff deck is Calibre's, under NDA. The KLayout deck
-checks manufacturing rules (`sky130A_mr.drc`,
-front end, back end and grid), which checks their width and space (npc.1,
-npc.2, nsdm.1, nsdm.2, psdm.1, psdm.2), NSDM and PSDM over the same diffusion,
-and diffusion contacts' space to NPC (licon.13). It takes half a second for a
-block. A layout passes if it passes every deck; a test checks that narrow
-implants fail on both PDKs. The package's own deck now codes NPC's 0.1 µm
-enclosure of poly contacts (licon.15); the descriptor's drawing rule
-keeps the NPC that Ledare draws at that figure. Magic still
-extracts and does LVS on both. *Rejected:* checking implant rules only in
-Python over layout tests' specimens (blocks' layouts would go unchecked).
-The package's decks now check every block layout, including their own
-PDK-specific readings of rules missing from the supplied decks.
+**The DRC package configures each PDK's decks and its own rules; Ledare checks
+every layout with all of them.** GF180MCU's signoff deck is KLayout's. SKY130
+uses the PDK's KLayout deck and the package's own deck; the own deck checks
+Table Ig's antenna ratios and EGAR condition. SkyWater's own signoff deck is
+Calibre's, under NDA. The KLayout deck checks manufacturing rules
+(`sky130A_mr.drc`, front end, back end and grid), which checks their width and
+space (npc.1, npc.2, nsdm.1, nsdm.2, psdm.1, psdm.2), NSDM and PSDM over the
+same diffusion, and diffusion contacts' space to NPC (licon.13). It takes half a
+second for a block. A layout passes if it passes every deck; a test checks that
+narrow implants fail on both PDKs. The package's own deck now codes NPC's 0.1 µm
+enclosure of poly contacts (licon.15); the descriptor's drawing rule keeps the
+NPC that Ledare draws at that figure. Magic still extracts and does LVS on both.
+*Rejected:* checking implant rules only in Python over layout tests' specimens
+(blocks' layouts would go unchecked). The package's decks now check every block
+layout, including their own PDK-specific readings of rules missing from the
+supplied decks.
 
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
@@ -709,86 +640,78 @@ exit, no report, or a report without rules, as when the options select none) is
 an error. A violation in a subcell is one item, however often the cell is used.
 Ledare passes the top cell, after checking there is exactly one.
 
-**SKY130's antenna hazard is checked by the package's own KLayout
-Table Ig deck.** It measures each connected gate at the process stage
-that makes a conductor, using the original cut masks, Table Ig's
-perimeter and area figures, diode credit, and pAntennaShort's
-exemption. The PDK's configured KLayout deck has no antenna rules.
-Magic's extraction-style check was retired in D10. Its partial walk
-starts above the gate's active plane and evaluates contacts only on
-their home plane; poly and licon are on active, so it skips both. It
-flagged a gate connected to a substrate tap despite Table Ig's
-exemption. The own deck has a breaking and meeting fixture for each
-Table Ig ratio. The former Magic patch for per-gate traversal has no
-remaining user; Magic stays for extraction and LVS. The package's
-retirement record maps each pinned Magic antenna declaration to its new
-output and records the different Magic figures: model-stack heights and
-a Via1 parameter error, neither an additional Table Ig rule. The antenna
-deck separates MiM top plates from their grounded bottom plates.
-*Rejected:* retaining Magic with its substrate-short false positive;
-filtering its findings after another deck's output.
+**SKY130's antenna hazard is checked by the package's own KLayout Table Ig
+deck.** It measures each connected gate at the process stage that makes a
+conductor, using the original cut masks, Table Ig's perimeter and area figures,
+diode credit, and pAntennaShort's exemption. The PDK's configured KLayout deck
+has no antenna rules. Magic's extraction-style check was retired in D10. Its
+partial walk starts above the gate's active plane and evaluates contacts only on
+their home plane; poly and licon are on active, so it skips both. It flagged a
+gate connected to a substrate tap despite Table Ig's exemption. The own deck has
+a breaking and meeting fixture for each Table Ig ratio. The former Magic patch
+for per-gate traversal has no remaining user; Magic stays for extraction and
+LVS. The package's retirement record maps each pinned Magic antenna declaration
+to its new output and records the different Magic figures: model-stack heights
+and a Via1 parameter error, neither an additional Table Ig rule. The antenna
+deck separates MiM top plates from their grounded bottom plates. *Rejected:*
+retaining Magic with its substrate-short false positive; filtering its findings
+after another deck's output.
 
-**The DRC test reads `drc` and each hazard that a deck answers under its
-own key, which it tells by the PDK's answer, from the descriptor that it
-loads itself (proposals/done/signoff.md, "Exceptions and opt-outs").**
-DRC's action runs every deck that the package configures, and a hazard of
-the catalogue that a deck answers (`antenna`) is a check of its own, which
-the sign-off table gives a line of its own. So a rule that fails is the
-hazard's whose answer claims it (`catalogue.claims`: a rule that the
-answer names, by its name in the deck's report, of the deck that it names,
-or any of a deck of the hazard alone, `MAGIC_ANTENNA`), and `drc`'s
-otherwise: on gf180mcuD, the `ANT` rules that its answer names are
-`antenna`'s; on sky130A, the named Table Ig outputs of the own deck. Each
-has its key in `CHECKS` (`deck`), which a test holds to the descriptors:
-every key marked so is a hazard that every PDK answers by a deck, and
-every hazard that a deck answers has one (ic/ledare/signoff's
-`deck_checks_test`, which gets the keys as its arguments, as Starlark
-can't read a descriptor); and no two answers claim one rule
-(`catalogue.unanswered`). An item is a rule as the test prints it: its
-name in its deck's report, a KLayout deck's category ("M1.1",
-"ANT.16_i_ANT.2"), or Magic's description, as Magic names its rules by
-description alone ("Antenna violation detected at plane metal1"). The test
-(ic/ledare/signoff/answers_reading.py's `drc_problems`, whose failures are
-by the key that they fail, which the sign-off table's lines read too)
-loads the PDK's answers itself, `signoff.load` of the report's PDK, from
-its sign-off file, `//ic/ledare/pdk:<pdk>_signoff`, which the macro makes
-a dependency of it and no action's program has (pdks_and_tools.md, "A
-sign-off answer is in a file that only its readers load, ..."), and gets
-what the block lists for `drc` and for each hazard that `CHECKS` marks
-`deck`, as every test does ("A check's accepted shortfalls are entries of
-`known_violations`, ..."). It is strict both ways: it fails on a rule that
-fails and isn't listed under its key, and, where the block lists it under
-another, says under which; and on a listed one that doesn't fail, which no
-longer fails where its deck lists it among the rules that it checked (a
-KLayout deck's categories, in `drc.lyrdb`), names no rule of the decks
-where none does and every deck that ran names its rules, or either, where
-Magic's ran, which reports only the rules that fail; and on an entry of a
-hazard that the PDK answers by no deck. A listed shortfall of `drc` or of
-a hazard that a deck answers marks the block unfinished ("A block that
-lists what a foundry or its use rejects is unfinished, ..."). The test
+**The DRC test reads `drc` and each hazard that a deck answers under its own
+key, which it tells by the PDK's answer, from the descriptor that it loads
+itself (proposals/done/signoff.md, "Exceptions and opt-outs").** DRC's action
+runs every deck that the package configures, and a hazard of the catalogue that
+a deck answers (`antenna`) is a check of its own, which the sign-off table gives
+a line of its own. So a rule that fails is the hazard's whose answer claims it
+(`catalogue.claims`: a rule that the answer names, by its name in the deck's
+report, of the deck that it names, or any of a deck of the hazard alone,
+`MAGIC_ANTENNA`), and `drc`'s otherwise: on gf180mcuD, the `ANT` rules that its
+answer names are `antenna`'s; on sky130A, the named Table Ig outputs of the own
+deck. Each has its key in `CHECKS` (`deck`), which a test holds to the
+descriptors: every key marked so is a hazard that every PDK answers by a deck,
+and every hazard that a deck answers has one (ic/ledare/signoff's
+`deck_checks_test`, which gets the keys as its arguments, as Starlark can't read
+a descriptor); and no two answers claim one rule (`catalogue.unanswered`). An
+item is a rule as the test prints it: its name in its deck's report, a KLayout
+deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as Magic
+names its rules by description alone ("Antenna violation detected at plane
+metal1"). The test (ic/ledare/signoff/answers_reading.py's `drc_problems`, whose
+failures are by the key that they fail, which the sign-off table's lines read
+too) loads the PDK's answers itself, `signoff.load` of the report's PDK, from
+its sign-off file, `//ic/ledare/pdk:<pdk>_signoff`, which the macro makes a
+dependency of it and no action's program has (pdks_and_tools.md, "A sign-off
+answer is in a file that only its readers load, ..."), and gets what the block
+lists for `drc` and for each hazard that `CHECKS` marks `deck`, as every test
+does ("A check's accepted shortfalls are entries of `known_violations`, ...").
+It is strict both ways: it fails on a rule that fails and isn't listed under its
+key, and, where the block lists it under another, says under which; and on a
+listed one that doesn't fail, which no longer fails where its deck lists it
+among the rules that it checked (a KLayout deck's categories, in `drc.lyrdb`),
+names no rule of the decks where none does and every deck that ran names its
+rules, or either, where Magic's ran, which reports only the rules that fail; and
+on an entry of a hazard that the PDK answers by no deck. A listed shortfall of
+`drc` or of a hazard that a deck answers marks the block unfinished ("A block
+that lists what a foundry or its use rejects is unfinished, ..."). The test
 prints, beside each rule, its key where it is a hazard's and why the block
-accepts it; the report that it writes to its outputs isn't marked, as no
-field of `DrcRule` holds it: one in signoff/drc/drc_report.proto would
-rerun every layout's DRC action ("A report is in a file that only its
-readers load") for a mark that only the test's outputs carry. The
-unfinished block of
-ic/ledare/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
-(its reports_test), and check_test holds sky130A's antenna to the same.
-*Rejected:* - the split in the action, its report giving each rule's key
-(the action would judge: which key accepts a rule is the listing's matter,
-"A check's action measures, and its test judges by what the block lists";
-and an edit of how rules are split, `catalogue.claims`, would rerun every
-layout's DRC, where an edit of an answer reruns them either way, as DRC's
-program holds the descriptors); - one key, `drc`, for every rule of DRC's
-decks (the sign-off table's antenna line couldn't say what the block
-accepts of it, and an antenna, which is often the block's wiring's, would
-read as a gap in Ledare's rules); - the hazards' rules in listing.bzl,
-where a BUILD file loads (Starlark can't read the descriptor, so they
-would be a second list of each PDK's rules, to keep in step with its
-answers); - the descriptor's file named in the test's arguments (a flag of
-its own for what `pdk.load` finds in the runfiles, as Ledare's other tests
-and tools load a descriptor, which check_test's call of the test would
-have to pass too).
+accepts it; the report that it writes to its outputs isn't marked, as no field
+of `DrcRule` holds it: one in signoff/drc/drc_report.proto would rerun every
+layout's DRC action ("A report is in a file that only its readers load") for a
+mark that only the test's outputs carry. The unfinished block of
+ic/ledare/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2` (its
+reports_test), and check_test holds sky130A's antenna to the same. *Rejected:* -
+the split in the action, its report giving each rule's key (the action would
+judge: which key accepts a rule is the listing's matter, "A check's action
+measures, and its test judges by what the block lists"; and an edit of how rules
+are split, `catalogue.claims`, would rerun every layout's DRC, where an edit of
+an answer reruns them either way, as DRC's program holds the descriptors); - one
+key, `drc`, for every rule of DRC's decks (the sign-off table's antenna line
+couldn't say what the block accepts of it, and an antenna, which is often the
+block's wiring's, would read as a gap in Ledare's rules); - the hazards' rules
+in listing.bzl, where a BUILD file loads (Starlark can't read the descriptor, so
+they would be a second list of each PDK's rules, to keep in step with its
+answers); - the descriptor's file named in the test's arguments (a flag of its
+own for what `pdk.load` finds in the runfiles, as Ledare's other tests and tools
+load a descriptor, which check_test's call of the test would have to pass too).
 
 **LVS is Magic extraction and netgen.** netgen exits successfully when the
 netlists differ, so the report's final result decides, and a property error
@@ -797,6260 +720,5697 @@ narrow wire, a different device size, a different connection and a different
 pin.
 
 **The devices that Ledare draws are held to each PDK's rules of device
-recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS
-deck and Ledare's LVS each run; a class that the GDS doesn't carry is
-the circuit's, which Ledare's LVS compares.** The rules are GF180MCU's
-truth table (4.4), its Resistor layer (10.3) and RES_MK (PRES.9a,
-HRES.12a), SH.9's separate heads, and SKY130's via2.X.1 and antenna.rst's
-convention, which the PDKs' DRC decks leave to LVS
-(proposals/done/pdk_rules.md, G27).
+recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck
+and Ledare's LVS each run; a class that the GDS doesn't carry is the circuit's,
+which Ledare's LVS compares.** The rules are GF180MCU's truth table (4.4), its
+Resistor layer (10.3) and RES_MK (PRES.9a, HRES.12a), SH.9's separate heads, and
+SKY130's via2.X.1 and antenna.rst's convention, which the PDKs' DRC decks leave
+to LVS (proposals/done/pdk_rules.md, G27).
 `//ic/ledare/signoff/lvs:foundry_lvs_test_<pdk>` draws each fixture of
 `<pdk>_foundry_lvs.txtpb` (signoff/lvs/foundry_lvs.proto), an inverter,
-resistors or a capacitor, with Ledare's generators: both LVS match it, and
-the deck extracts each of the circuit's devices with its cell, its
-terminals' nets
-and its sizes. Each of its variants drops a layer, adds one that Ledare
-doesn't draw, or runs the deck with another option, and the fixture
-states what each LVS makes of it, and which cells the deck extracts:
-under Dualgate the 3.3 V devices are the 6 V ones; a resistor without
-RES_MK, or an HRS without the Resistor layer, is none; the deck run at
-POLY_RES 2k extracts Ledare's 1K HRS as a 2K, and the netlists differ,
-where Ledare's LVS, whose Magic has no 2K, matches. So the 2K and 3K HRS,
-whose layers are the 1K's, and a Poly2 body without RES_MK are held from
-the circuit: the class names the cell that Ledare's LVS compares, and the
-deck's run names the HRS's sheet resistance, 1k for the descriptor's
-`poly_high`. The deck reads the circuit as CDL that the test writes from
-its devices, as it reads no subcircuit call of Ledare's netlist, and runs
-with bash alone on its PATH. Ledare's LVS stays the one that blocks
-pass. The two bugs of the decks' comparison that the fixtures found
-are the DRC package's findings, which the repository's patches of the
-decks fix (its decisions.md, "The package adds no patch ..."). The GF
-deck took no M of a resistor (`gf180-lvs-resistor-m`): the CDL writes a
-resistor's strips with M, as the PDK's xschem symbols do, and a fixture
-of two strips matches with the deck's `combine` and without. The SKY130
-deck compared no top cell's pins (`sky130-lvs-top-pins`): a fixture's
-variant, a resistor cut off from its pins, now fails in both LVS.
-*Rejected:* the PDK's deck on every block beside Ledare's LVS (a second
-authority, and so a second set of gaps for each block to meet: before
-the patches, the GF deck failed a resistor of two strips, and the SKY130
-deck passed an open to a pin); a check of the truth table's layers in
-Python (the decks read the layers, and a check of Ledare's would hold its
-own reading); the fixtures by PDK in the test's code (a PDK's facts are
-in its files, decisions.md, "Ledare's Python names no PDK"); a class read
-from the GDS where its layers are another's (the GDS can't say it, the
-circuit does).
+resistors or a capacitor, with Ledare's generators: both LVS match it, and the
+deck extracts each of the circuit's devices with its cell, its terminals' nets
+and its sizes. Each of its variants drops a layer, adds one that Ledare doesn't
+draw, or runs the deck with another option, and the fixture states what each LVS
+makes of it, and which cells the deck extracts: under Dualgate the 3.3 V devices
+are the 6 V ones; a resistor without RES_MK, or an HRS without the Resistor
+layer, is none; the deck run at POLY_RES 2k extracts Ledare's 1K HRS as a 2K,
+and the netlists differ, where Ledare's LVS, whose Magic has no 2K, matches. So
+the 2K and 3K HRS, whose layers are the 1K's, and a Poly2 body without RES_MK
+are held from the circuit: the class names the cell that Ledare's LVS compares,
+and the deck's run names the HRS's sheet resistance, 1k for the descriptor's
+`poly_high`. The deck reads the circuit as CDL that the test writes from its
+devices, as it reads no subcircuit call of Ledare's netlist, and runs with bash
+alone on its PATH. Ledare's LVS stays the one that blocks pass. The two bugs of
+the decks' comparison that the fixtures found are the DRC package's findings,
+which the repository's patches of the decks fix (its decisions.md, "The package
+adds no patch ..."). The GF deck took no M of a resistor
+(`gf180-lvs-resistor-m`): the CDL writes a resistor's strips with M, as the
+PDK's xschem symbols do, and a fixture of two strips matches with the deck's
+`combine` and without. The SKY130 deck compared no top cell's pins
+(`sky130-lvs-top-pins`): a fixture's variant, a resistor cut off from its pins,
+now fails in both LVS. *Rejected:* the PDK's deck on every block beside Ledare's
+LVS (a second authority, and so a second set of gaps for each block to meet:
+before the patches, the GF deck failed a resistor of two strips, and the SKY130
+deck passed an open to a pin); a check of the truth table's layers in Python
+(the decks read the layers, and a check of Ledare's would hold its own reading);
+the fixtures by PDK in the test's code (a PDK's facts are in its files,
+decisions.md, "Ledare's Python names no PDK"); a class read from the GDS where
+its layers are another's (the GDS can't say it, the circuit does).
 
 **A block's layout, DRC, LVS and extraction are rules that read its
-LedareBlockInfo, and the DRC and LVS tests' arguments rules that read
-their reports'.** `_layout_targets` in ledare.bzl makes a block's layout
-targets on a process. `name_<pdk>_layout` (`block_layout` in
-ic/ledare/layout/layout.bzl) draws the layout from the block's `name`: its
-layout generator's entry point and binary (`layout_generator`) and its
-parameter file on the process, all from the provider. It returns the GDS,
-the cells, the golden test's Drawing of the layout, the netlist that LVS
-compares and the circuit as `LedareLayoutInfo`, from which
-`name_<pdk>_drc_report` (`layout_drc`), `name_<pdk>_lvs_report`
+LedareBlockInfo, and the DRC and LVS tests' arguments rules that read their
+reports'.** `_layout_targets` in ledare.bzl makes a block's layout targets on a
+process. `name_<pdk>_layout` (`block_layout` in ic/ledare/layout/layout.bzl)
+draws the layout from the block's `name`: its layout generator's entry point and
+binary (`layout_generator`) and its parameter file on the process, all from the
+provider. It returns the GDS, the cells, the golden test's Drawing of the
+layout, the netlist that LVS compares and the circuit as `LedareLayoutInfo`,
+from which `name_<pdk>_drc_report` (`layout_drc`), `name_<pdk>_lvs_report`
 (`layout_lvs`), `name_<pdk>_extraction` (`layout_extraction`) and
-`name_<pdk>_gds` (`layout_gds`) read the files and the process, and the
-golden, matching and spec checks and the spec checks' pools what they
-measure, rather than drawing the layout again (specs.md, "Area, power and
-delay"). `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write
-the DRC and LVS tests' arguments, one a line, from DRC's provider
-(`LedareDrcInfo`: its report and KLayout's `drc.lyrdb`) and LVS's
-(`LedareLvsInfo`), and the DRC test's from what the block lists for the
-checks that it reads (`--known`, from its LedareBlockInfo), with the files
-that they name in their runfiles; the tests, py_tests of
-ic/ledare/signoff/answers_reading.py and signoff/reading.py, get `@<its
-path in the runfiles>`. The tools that the actions run
-(signoff/drc/drc_check.py's `drc-report`, signoff/lvs/lvs.py, extract.py,
-Magic, KLayout, netgen) are the rules' own attributes, alike on every
-process, and carry the files of the PDKs that they read, so no PDK's files
-come with the block or reach what depends on it. What is
-chosen when BUILD files load stays there: whether the block has a layout,
-which decides whether these targets exist; the targets' names and their
-outputs', which other targets name as files (the spec check after layout
-and the render; the symmetry check names the layout and the extraction,
-below); the tests' sizes and dependencies, the DRC test's PDK's descriptor
-among them ("The DRC test reads `drc` and each hazard that a deck answers,
-..."); and what the block lists on the process that marks it unfinished,
-which `name_<pdk>_gds` fails with, printing the entries, and which tags it
-manual. So a block's layout targets can be made in any package from the
-block's target alone, as a variant's are (blocks.md, "A variant is made
-from its block's target, ..."), at the cost of a target of arguments per
-test. *Rejected:* genrules whose commands the macro formats, as they were
-(a variant's would name its block's layout generator, a target private to
-the block's package, and its entry point, which only the block's sources
-say); the layout's files in LedareBlockInfo (the block's `name` would draw
-its layouts with its own provider's generator, and a variant's `name`
-would have to draw its own); checks that take the block and the process
-and find the layout's files by their names (each would repeat what the
-layout states, and could name another process's files); outputs that the
-rules declare from their own names (the targets that name the files as
-labels, the spec check after layout and the render, would have to read
-them from the providers instead); the DRC and LVS tests' arguments in
-their `args`, from the files' labels (they would name the layout's files
-by the macro's names for them rather than by the layout that they check,
-and a block's checks would get their arguments two ways).
+`name_<pdk>_gds` (`layout_gds`) read the files and the process, and the golden,
+matching and spec checks and the spec checks' pools what they measure, rather
+than drawing the layout again (specs.md, "Area, power and delay").
+`name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the DRC and LVS
+tests' arguments, one a line, from DRC's provider (`LedareDrcInfo`: its report
+and KLayout's `drc.lyrdb`) and LVS's (`LedareLvsInfo`), and the DRC test's from
+what the block lists for the checks that it reads (`--known`, from its
+LedareBlockInfo), with the files that they name in their runfiles; the tests,
+py_tests of ic/ledare/signoff/answers_reading.py and signoff/reading.py, get
+`@<its path in the runfiles>`. The tools that the actions run
+(signoff/drc/drc_check.py's `drc-report`, signoff/lvs/lvs.py, extract.py, Magic,
+KLayout, netgen) are the rules' own attributes, alike on every process, and
+carry the files of the PDKs that they read, so no PDK's files come with the
+block or reach what depends on it. What is chosen when BUILD files load stays
+there: whether the block has a layout, which decides whether these targets
+exist; the targets' names and their outputs', which other targets name as files
+(the spec check after layout and the render; the symmetry check names the layout
+and the extraction, below); the tests' sizes and dependencies, the DRC test's
+PDK's descriptor among them ("The DRC test reads `drc` and each hazard that a
+deck answers, ..."); and what the block lists on the process that marks it
+unfinished, which `name_<pdk>_gds` fails with, printing the entries, and which
+tags it manual. So a block's layout targets can be made in any package from the
+block's target alone, as a variant's are (blocks.md, "A variant is made from its
+block's target, ..."), at the cost of a target of arguments per test.
+*Rejected:* genrules whose commands the macro formats, as they were (a variant's
+would name its block's layout generator, a target private to the block's
+package, and its entry point, which only the block's sources say); the layout's
+files in LedareBlockInfo (the block's `name` would draw its layouts with its own
+provider's generator, and a variant's `name` would have to draw its own); checks
+that take the block and the process and find the layout's files by their names
+(each would repeat what the layout states, and could name another process's
+files); outputs that the rules declare from their own names (the targets that
+name the files as labels, the spec check after layout and the render, would have
+to read them from the providers instead); the DRC and LVS tests' arguments in
+their `args`, from the files' labels (they would name the layout's files by the
+macro's names for them rather than by the layout that they check, and a block's
+checks would get their arguments two ways).
 
-**The symmetry, matching and electromigration checks' simulations,
-reports and arguments are rules that read the block's LedareBlockInfo and
-its layout's.** `_layout_checks` in ledare.bzl makes the three checks of a
-block's layout on a process. The
-symmetry check's pool, `name_<pdk>_symmetry_simulations`
-(`symmetry_simulations` in ic/ledare/spec/simulation.bzl), plans the
-calibration from the block's `name`, its generator, spec, parameter and
-requirement files on the process and the symmetry test's schedule
-(`symmetry_simulations`), and from the layout's targets:
-`name_<pdk>_layout`, whose LedareLayoutInfo gives the circuit and the
-process, and `name_<pdk>_extraction`, whose LedareExtractionInfo gives the
-extracted netlist and the layout that it is of. It fails to build if the
-layout is another block's, or the extraction another layout's. Its
-planner, `name_<pdk>_symmetry_plan_tool`, is signoff/symmetry/check.py as
-a binary that imports the block's code without its layout's
-(`name_schematic`; blocks.md, "A block's layout code is apart from its
-other code, ...") and its PDK's
-descriptor, which the macro makes beside the test and the pool and the
-report, `name_<pdk>_symmetry_report`, take as their runner, as a spec
-check's are (netlists_and_simulation.md, "A spec check's simulations and
-reports are rules that read the block's LedareBlockInfo, ..."); the
-electromigration check's, `name_<pdk>_electromigration_plan_tool`, and
-the programs of the pool's other checks, alike; and the matching check's
-program, `name_<pdk>_matching_tool`, signoff/matching/matching.py with the
-block, all its code, as it draws the children that it tests, and its PDK's
-descriptor. The report rules (`_symmetry_report`, `_matching_report`,
-`_pool_report`) give their actions the files by their paths,
-from the same providers and the pools, and nothing that the block lists
-("A check's action measures, and its test judges by what the block
-lists"). The matching report's arguments include, as `--cells`, the cells
+**The symmetry, matching and electromigration checks' simulations, reports and
+arguments are rules that read the block's LedareBlockInfo and its layout's.**
+`_layout_checks` in ledare.bzl makes the three checks of a block's layout on a
+process. The symmetry check's pool, `name_<pdk>_symmetry_simulations`
+(`symmetry_simulations` in ic/ledare/spec/simulation.bzl), plans the calibration
+from the block's `name`, its generator, spec, parameter and requirement files on
+the process and the symmetry test's schedule (`symmetry_simulations`), and from
+the layout's targets: `name_<pdk>_layout`, whose LedareLayoutInfo gives the
+circuit and the process, and `name_<pdk>_extraction`, whose LedareExtractionInfo
+gives the extracted netlist and the layout that it is of. It fails to build if
+the layout is another block's, or the extraction another layout's. Its planner,
+`name_<pdk>_symmetry_plan_tool`, is signoff/symmetry/check.py as a binary that
+imports the block's code without its layout's (`name_schematic`; blocks.md, "A
+block's layout code is apart from its other code, ...") and its PDK's
+descriptor, which the macro makes beside the test and the pool and the report,
+`name_<pdk>_symmetry_report`, take as their runner, as a spec check's are
+(netlists_and_simulation.md, "A spec check's simulations and reports are rules
+that read the block's LedareBlockInfo, ..."); the electromigration check's,
+`name_<pdk>_electromigration_plan_tool`, and the programs of the pool's other
+checks, alike; and the matching check's program, `name_<pdk>_matching_tool`,
+signoff/matching/matching.py with the block, all its code, as it draws the
+children that it tests, and its PDK's descriptor. The report rules
+(`_symmetry_report`, `_matching_report`, `_pool_report`) give their actions the
+files by their paths, from the same providers and the pools, and nothing that
+the block lists ("A check's action measures, and its test judges by what the
+block lists"). The matching report's arguments include, as `--cells`, the cells
 that the layout action drew, from the layout's LedareLayoutInfo, which the
-action reads; as `--tested`, the layout and parameter file on the process
-of every block that the block depends on, its own after theirs, which the
-`_depended_on` aspect gathers from their LedareBlockInfo (see "A placed
-block's groups are measured in the parent"); and, as `--other`, the
-declared generator and sources' modules of each of those but the block's
-own, as the children test's do (see "A cell placed that another block's
-code made ..."). `name_<pdk>_symmetry_arguments`,
-`name_<pdk>_matching_arguments` and `name_<pdk>_electromigration_arguments`
-write the tests' arguments, one a line: the report, and what the target
-lists for the checks that each test reads, `known_violations`' entries
-and `unchecked`'s opt-outs (see "A check's accepted shortfalls are
-entries of `known_violations`, ..."), from the block's provider, with the
-files that they name in their runfiles; the tests get `@<its path in the
-runfiles>`, as the DRC and LVS tests do. What is chosen when BUILD files
-load stays there: the targets' names and the programs' dependencies (the
-PDK that each imports). So every check of a
-block's layout can be made in any package from the block's target alone
-(proposals/done/block_instances.md, step 5d).
-*Rejected:* the pool as a `simulation_pool` whose arguments, files and
+action reads; as `--tested`, the layout and parameter file on the process of
+every block that the block depends on, its own after theirs, which the
+`_depended_on` aspect gathers from their LedareBlockInfo (see "A placed block's
+groups are measured in the parent"); and, as `--other`, the declared generator
+and sources' modules of each of those but the block's own, as the children
+test's do (see "A cell placed that another block's code made ...").
+`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
+`name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
+the report, and what the target lists for the checks that each test reads,
+`known_violations`' entries and `unchecked`'s opt-outs (see "A check's accepted
+shortfalls are entries of `known_violations`, ..."), from the block's provider,
+with the files that they name in their runfiles; the tests get
+`@<its path in the runfiles>`, as the DRC and LVS tests do. What is chosen when
+BUILD files load stays there: the targets' names and the programs' dependencies
+(the PDK that each imports). So every check of a block's layout can be made in
+any package from the block's target alone (proposals/done/block_instances.md,
+step 5d). *Rejected:* the pool as a `simulation_pool` whose arguments, files and
 schedule the macro states, as it was (a variant's would name its block's
-generator and spec, which only the block's BUILD file states); the planner
-in the provider (blocks.md, "A block's name is a rule that forwards its
-code and returns LedareBlockInfo"); the circuit and the extracted netlist
-by their files' labels (the test would name the layout's files by the
-macro's names for them, rather than by the targets that make them); the
-blocks that the matching test knows as drawn by their own tests in a file
-of their own beside the test's arguments, `_matching_tested`, as they were
-(a test would get its arguments from two files, and the rest from its
-`args`).
+generator and spec, which only the block's BUILD file states); the planner in
+the provider (blocks.md, "A block's name is a rule that forwards its code and
+returns LedareBlockInfo"); the circuit and the extracted netlist by their files'
+labels (the test would name the layout's files by the macro's names for them,
+rather than by the targets that make them); the blocks that the matching test
+knows as drawn by their own tests in a file of their own beside the test's
+arguments, `_matching_tested`, as they were (a test would get its arguments from
+two files, and the rest from its `args`).
 
 ## Post-layout specs
 
 **Post-layout specs run the same spec on the extracted netlist.**
 `name_<pdk>_postlayout` runs the block's spec with the netlist extracted from
-its layout as the block under test, so pre- and post-layout results are the
-same expectations and their reports differ only in `netlist`. Benches don't
-change: the extracted block has the schematic's ports, and its nets have the
-schematic's names, so a probe of an internal net finds it in both (see "Net
-names" below). Devices inside the block don't survive extraction by name.
+its layout as the block under test, so pre- and post-layout results are the same
+expectations and their reports differ only in `netlist`. Benches don't change:
+the extracted block has the schematic's ports, and its nets have the schematic's
+names, so a probe of an internal net finds it in both (see "Net names" below).
+Devices inside the block don't survive extraction by name.
 
-**Post-layout results need a layout that passes LVS.** The extracted netlist
-of a layout that doesn't match its schematic simulates without complaint,
-and is wrong: an n-well not connected to the supply made a StrongARM look
-10 % faster than it was. So `extracted.block` takes the layout's LVS report
-along with its extracted netlist, and refuses one that doesn't pass, is of
-another cell, or is of another GDS: the report and the netlist each record
-the SHA-256 of the GDS they were made from (the netlist in a comment on its
-first line), which catches a stale passing report from before a layout
-change, when the cell name, made from the schematic, stays the same.
-`verified.extract_verified` runs LVS and then extraction, on one CPU, and
-makes the block, for sweeps and scratch code. A post-layout `SpecReport`
-holds the LVS report, and datasheets mark one without a passing report
-**UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
-which writes its report whether or not the netlists match; the LVS test
-and the post-layout spec check read it, so LVS runs once and alongside
-extraction. The check's planning reads it too, as it builds the block from
-the extracted netlist (`extracted.block`), which needs a passing LVS report
-of the same GDS; when the layout doesn't pass, planning and the check's
-report actions fail without simulating, naming the LVS test (next entry).
-The cost is that simulation also waits for LVS, which is quick next to it.
-*Rejected:* LVS and extraction in one action, one after the other (slower
-builds for large circuits); planning that doesn't wait for LVS (it can't
-build the block without a verified extraction); an LVS report as an
-argument without the GDS hash (nothing ties it to the netlist); wrapping
-the extracted netlist in a proto with the hash (it would no longer be a
-SPICE file to read in `bazel-bin`); checking only in sweeps (Bazel's
-post-layout tests and scratch code would still skip LVS).
+**Post-layout results need a layout that passes LVS.** The extracted netlist of
+a layout that doesn't match its schematic simulates without complaint, and is
+wrong: an n-well not connected to the supply made a StrongARM look 10 % faster
+than it was. So `extracted.block` takes the layout's LVS report along with its
+extracted netlist, and refuses one that doesn't pass, is of another cell, or is
+of another GDS: the report and the netlist each record the SHA-256 of the GDS
+they were made from (the netlist in a comment on its first line), which catches
+a stale passing report from before a layout change, when the cell name, made
+from the schematic, stays the same. `verified.extract_verified` runs LVS and
+then extraction, on one CPU, and makes the block, for sweeps and scratch code. A
+post-layout `SpecReport` holds the LVS report, and datasheets mark one without a
+passing report **UNVERIFIED**. In Bazel, LVS is a build action,
+`name_<pdk>_lvs_report`, which writes its report whether or not the netlists
+match; the LVS test and the post-layout spec check read it, so LVS runs once and
+alongside extraction. The check's planning reads it too, as it builds the block
+from the extracted netlist (`extracted.block`), which needs a passing LVS report
+of the same GDS; when the layout doesn't pass, planning and the check's report
+actions fail without simulating, naming the LVS test (next entry). The cost is
+that simulation also waits for LVS, which is quick next to it. *Rejected:* LVS
+and extraction in one action, one after the other (slower builds for large
+circuits); planning that doesn't wait for LVS (it can't build the block without
+a verified extraction); an LVS report as an argument without the GDS hash
+(nothing ties it to the netlist); wrapping the extracted netlist in a proto with
+the hash (it would no longer be a SPICE file to read in `bazel-bin`); checking
+only in sweeps (Bazel's post-layout tests and scratch code would still skip
+LVS).
 
-**A generated layout that fails LVS fails the build.** Ledare draws a
-block's layout from its schematic, so a layout that doesn't match it is an
-error of Ledare's, a gap in its model of the layout that `finish` or a check
-before LVS should catch, and is closed there, not a failure of the block's
-design. So it fails the post-layout spec check's planning and report
-actions, and so the check and the block's qualification table fail to
-build, beside the LVS test, which fails; that it is obnoxious is the point.
-The datasheet still marks a post-layout report without a passing LVS
-report UNVERIFIED, for the sweeps' and scratch code's, which make their
-reports in process. *Rejected:* recording the LVS failure in the post-layout
-report, its column marked UNVERIFIED, so that the check's test fails rather
-than its build (it would file a framework error among the block's spec
-failures, in its test and its table).
+**A generated layout that fails LVS fails the build.** Ledare draws a block's
+layout from its schematic, so a layout that doesn't match it is an error of
+Ledare's, a gap in its model of the layout that `finish` or a check before LVS
+should catch, and is closed there, not a failure of the block's design. So it
+fails the post-layout spec check's planning and report actions, and so the check
+and the block's qualification table fail to build, beside the LVS test, which
+fails; that it is obnoxious is the point. The datasheet still marks a
+post-layout report without a passing LVS report UNVERIFIED, for the sweeps' and
+scratch code's, which make their reports in process. *Rejected:* recording the
+LVS failure in the post-layout report, its column marked UNVERIFIED, so that the
+check's test fails rather than its build (it would file a framework error among
+the block's spec failures, in its test and its table).
 
-**A post-layout shortfall is listed by expectation, and the test passes
-when exactly the listed ones fall short: it is never tagged manual.** When
-a block meets its spec in the schematic but not post-layout, the design
-needs work that may take a while, but `bazel test //...` must stay green.
-The block lists each expectation that falls short in `known_violations`,
-by PDK, under `postlayout`, as a test of the spec and an expectation,
-"delay: energy", as the qualification table names its rows, the test by
-its method's name without `test_`, over all its conditions; a variant's
-entries are its own. The post-layout test, `name_<pdk>_postlayout`, gets
-them with its reports in its file of arguments, which `_spec_arguments`
-writes from the LedareBlockInfo, and ic/ledare/spec/reading.py's
-`problems` fails it on an expectation that falls short unlisted, naming it
-as an item; on a listed one that meets its limit at every condition, or
-that names no expectation of the spec's; and on any error, which no entry
-accepts. With `--test`, the entries of the tests that it doesn't select
-aren't judged. The test before layout takes no entries. So the block's
-other requirements stay checked, and its qualification table, rendered,
-shows the shortfall as it fails. A listed shortfall marks the block
-unfinished ("A block that lists what a foundry or its use rejects is
-unfinished, ...").
-ic/ledare/known_failure_test's unfinished block, whose spec asks on
-gf180mcuD for what only the schematic meets, lists it there, and
-ic/ledare/variant_test/elsewhere's `sized_unfinished`, a variant whose
-use asks for it, lists it as its own. *Rejected:* `known_postlayout_failures`,
-a reason by PDK that tagged the post-layout test manual, and the table's
-check with it (every other requirement on the PDK went unchecked until the
-failure was fixed, and the entry couldn't go stale, as it named no
-expectation; proposals/done/signoff.md, decision 1); an entry by condition (a
-spec's conditions are its to change, and the table names an expectation's
-row over all of them).
+**A post-layout shortfall is listed by expectation, and the test passes when
+exactly the listed ones fall short: it is never tagged manual.** When a block
+meets its spec in the schematic but not post-layout, the design needs work that
+may take a while, but `bazel test //...` must stay green. The block lists each
+expectation that falls short in `known_violations`, by PDK, under `postlayout`,
+as a test of the spec and an expectation, "delay: energy", as the qualification
+table names its rows, the test by its method's name without `test_`, over all
+its conditions; a variant's entries are its own. The post-layout test,
+`name_<pdk>_postlayout`, gets them with its reports in its file of arguments,
+which `_spec_arguments` writes from the LedareBlockInfo, and
+ic/ledare/spec/reading.py's `problems` fails it on an expectation that falls
+short unlisted, naming it as an item; on a listed one that meets its limit at
+every condition, or that names no expectation of the spec's; and on any error,
+which no entry accepts. With `--test`, the entries of the tests that it doesn't
+select aren't judged. The test before layout takes no entries. So the block's
+other requirements stay checked, and its qualification table, rendered, shows
+the shortfall as it fails. A listed shortfall marks the block unfinished ("A
+block that lists what a foundry or its use rejects is unfinished, ...").
+ic/ledare/known_failure_test's unfinished block, whose spec asks on gf180mcuD
+for what only the schematic meets, lists it there, and
+ic/ledare/variant_test/elsewhere's `sized_unfinished`, a variant whose use asks
+for it, lists it as its own. *Rejected:* `known_postlayout_failures`, a reason
+by PDK that tagged the post-layout test manual, and the table's check with it
+(every other requirement on the PDK went unchecked until the failure was fixed,
+and the entry couldn't go stale, as it named no expectation;
+proposals/done/signoff.md, decision 1); an entry by condition (a spec's
+conditions are its to change, and the table names an expectation's row over all
+of them).
 
 **Retained extracted-circuit experiments share provenance and measurements.**
-The DAC and StrongARM characterization tools use `extracted.from_files` to
-bind passing LVS and the extraction fingerprint to the actual GDS bytes.
-Their circuit interventions use `extracted.diagnostic`: a distinct module
-and subcircuit, an explicit unverified label, and no `* ledare:` metadata
-(including device positions). The block owns which elements change; the
-framework owns discarding the physical identity. A diagnostic never becomes
-a verified extract by presenting the original LVS report. StrongARM retains
-its decision-threshold scan and all three capacitor equalizations in a
-textproto-driven tool, outside its pure block sources.
+The DAC and StrongARM characterization tools use `extracted.from_files` to bind
+passing LVS and the extraction fingerprint to the actual GDS bytes. Their
+circuit interventions use `extracted.diagnostic`: a distinct module and
+subcircuit, an explicit unverified label, and no `* ledare:` metadata (including
+device positions). The block owns which elements change; the framework owns
+discarding the physical identity. A diagnostic never becomes a verified extract
+by presenting the original LVS report. StrongARM retains its decision-threshold
+scan and all three capacitor equalizations in a textproto-driven tool, outside
+its pure block sources.
 
-`parasitics.capacitances` aggregates extracted wiring capacitors by known
-flat schematic nets in farads. Mirror checks and both characterization tools
-use it; intrinsic MOS capacitance remains in the device models. Absolute
-control-to-bias coupling in the DAC and signed output-to-clock differences
-in StrongARM query the same data, without pretending the DAC has mirrored
-victims. This measurement primitive implements neither sensitive/aggressor
-declarations nor routing policy from proposals/coupling.md. Static supply
-loading and swinging-aggressor coupling also remain distinct quantities.
-The 25 uV input scan step is resolution, not numerical convergence evidence
-or an application offset allocation.
-*Rejected:* copying the DAC's provenance/parsing machinery into StrongARM
-(would permit their checks to drift); retaining an extraction fingerprint on
-an edited circuit (false provenance); treating a diagnostic's electrical
-result as acceptance of a layout; deriving a universal capacitance or offset
-budget from the measured cancellation.
+`parasitics.capacitances` aggregates extracted wiring capacitors by known flat
+schematic nets in farads. Mirror checks and both characterization tools use it;
+intrinsic MOS capacitance remains in the device models. Absolute control-to-bias
+coupling in the DAC and signed output-to-clock differences in StrongARM query
+the same data, without pretending the DAC has mirrored victims. This measurement
+primitive implements neither sensitive/aggressor declarations nor routing policy
+from proposals/coupling.md. Static supply loading and swinging-aggressor
+coupling also remain distinct quantities. The 25 uV input scan step is
+resolution, not numerical convergence evidence or an application offset
+allocation. *Rejected:* copying the DAC's provenance/parsing machinery into
+StrongARM (would permit their checks to drift); retaining an extraction
+fingerprint on an edited circuit (false provenance); treating a diagnostic's
+electrical result as acceptance of a layout; deriving a universal capacitance or
+offset budget from the measured cancellation.
 
 ## Extraction
 
-**A block's fill is extracted as floating metal, each square a net of
-its own, and taken out of the netlist exactly as the couplings that it
-adds; nothing is grounded.** Both PDKs' Magic tech files read the fill
-layers as types of their own that get no capacitance, which would miss
-the coupling that fill adds between wires, so the extraction moves each
-fill square onto its layer's drawn datatype before Magic reads the GDS,
-and drops the fill's marks (`FillLayer.extracted_as`; the dummy
-diffusion is the substrate, and the dummy poly over it is left out).
-Each square is then a node that only capacitors touch, which
-ic/ledare/layout/floating.py takes out of the netlist: a charge-neutral
-conductor f leaves C_if·C_jf/ΣC_f between each two of its neighbours i
-and j, the Schur complement of the capacitance matrix, exact in any
-order of elimination, which it takes the node with fewest neighbours
-first, so that what the nodes add stays few. The substrate's node,
-which Magic's `.ext` names, is kept. On a fixture of two m1 wires with a
-row of squares between them (`fill_extraction_test`, both PDKs), the
-coupling with the squares floating lies between the squares grounded
-and the most that a floating conductor can add. The netlist's header
-says how many squares were taken out, how many areas the block states
-and which layers it leaves open (`* ledare: own fill ...`), and the Spec
-line says after layout that the results include the block's own fill,
-the PDK's generator's, extracted floating and taken out exactly, with
-the layers left open and, where the descriptor gives it, its reading of
-the exclusion (sky130A's waffle drops). *Rejected:* grounding the fill
-(it turns its couplings into capacitance to ground and hides what it
-adds); keeping the nodes with a large shunt to ground for a DC path,
-ngspice's `rshunt` (a node a square, and a corner frequency for every
-test to stay above); a capacitance threshold below which a coupling is
-dropped (no threshold stands in for simulation).
+**A block's fill is extracted as floating metal, each square a net of its own,
+and taken out of the netlist exactly as the couplings that it adds; nothing is
+grounded.** Both PDKs' Magic tech files read the fill layers as types of their
+own that get no capacitance, which would miss the coupling that fill adds
+between wires, so the extraction moves each fill square onto its layer's drawn
+datatype before Magic reads the GDS, and drops the fill's marks
+(`FillLayer.extracted_as`; the dummy diffusion is the substrate, and the dummy
+poly over it is left out). Each square is then a node that only capacitors
+touch, which ic/ledare/layout/floating.py takes out of the netlist: a
+charge-neutral conductor f leaves C_if·C_jf/ΣC_f between each two of its
+neighbours i and j, the Schur complement of the capacitance matrix, exact in any
+order of elimination, which it takes the node with fewest neighbours first, so
+that what the nodes add stays few. The substrate's node, which Magic's `.ext`
+names, is kept. On a fixture of two m1 wires with a row of squares between them
+(`fill_extraction_test`, both PDKs), the coupling with the squares floating lies
+between the squares grounded and the most that a floating conductor can add. The
+netlist's header says how many squares were taken out, how many areas the block
+states and which layers it leaves open (`* ledare: own fill ...`), and the Spec
+line says after layout that the results include the block's own fill, the PDK's
+generator's, extracted floating and taken out exactly, with the layers left open
+and, where the descriptor gives it, its reading of the exclusion (sky130A's
+waffle drops). *Rejected:* grounding the fill (it turns its couplings into
+capacitance to ground and hides what it adds); keeping the nodes with a large
+shunt to ground for a DC path, ngspice's `rshunt` (a node a square, and a corner
+frequency for every test to stay above); a capacitance threshold below which a
+coupling is dropped (no threshold stands in for simulation).
 
-**Extraction: Magic, with coupling capacitances and wire resistance.** Every
-net becomes a network of resistors (`extract do resistance`), with its
-capacitance to the substrate spread over the network's nodes (see below).
-Magic's defaults leave out nets
-whose resistance it estimates at under 10 ohms or whose RC delay at under 1
-ps; both are off, as resistance matters at DC too (e.g. in a current
+**Extraction: Magic, with coupling capacitances and wire resistance.** Every net
+becomes a network of resistors (`extract do resistance`), with its capacitance
+to the substrate spread over the network's nodes (see below). Magic's defaults
+leave out nets whose resistance it estimates at under 10 ohms or whose RC delay
+at under 1 ps; both are off, as resistance matters at DC too (e.g. in a current
 mirror's sources) and the estimate leaves out contacts and vias: a GF180MCU
 transistor's drain wiring estimated under 10 ohms had 15. Resistance is not
-small: glayout's lowest routing layer on SKY130 is local interconnect, 12.8
-ohms per square, and its mirrored pairs reach their gates through poly, so
-the StrongARM has 100 to 800 ohms between an output and the latch's gates.
-With it, the inverter's post-layout delay at the slow corner grew by 18 %
-(SKY130) and 1 % (GF180MCU), and the StrongARM's decision time on GF180MCU
-by 2 %; simulating the StrongARM takes 5 times as long (a transient: 1.1 s
-against 0.2 s). Extraction is a build action, so its netlist is cached and
-can be looked at (`bazel-bin/.../name_<pdk>_extracted.spice`).
+small: glayout's lowest routing layer on SKY130 is local interconnect, 12.8 ohms
+per square, and its mirrored pairs reach their gates through poly, so the
+StrongARM has 100 to 800 ohms between an output and the latch's gates. With it,
+the inverter's post-layout delay at the slow corner grew by 18 % (SKY130) and 1
+% (GF180MCU), and the StrongARM's decision time on GF180MCU by 2 %; simulating
+the StrongARM takes 5 times as long (a transient: 1.1 s against 0.2 s).
+Extraction is a build action, so its netlist is cached and can be looked at
+(`bazel-bin/.../name_<pdk>_extracted.spice`).
 
 **An extracted netlist's marks live apart from the EDA tool runners.**
 `layout/extracted_marks.py` owns the comment prefixes and their readers,
 `extracted_from`, `naming_error` and `device_points`.
-`extraction.extract_parasitics` writes them; `extracted.py` and `places.py`
-read them without importing eda.py or extraction.py, so an edit of how
-DRC, LVS or extraction runs doesn't rerun the spec checks' planning and
-reports when the extracted netlist and LVS report stay the same. `//ic/ledare/spec:extracted_marks_imports_test` holds
-that boundary in the runner's and the readers' runfiles. The SPICE comment
-format and its checks are unchanged ("Post-layout results need a layout
-that passes LVS", "An extracted netlist says where each transistor is"
-and "Nets are extracted with only the pins labelled, then renamed").
-*Rejected:* keeping the readers in eda.py, as before (an edit of a deck's
-runner reran every spec check's planning and reports, 336 planning actions
-and 12 reports on three blocks at !277, with no changed output);
-re-exporting the readers through eda.py (callers would still load the tool
-runners).
+`extraction.extract_parasitics` writes them; `extracted.py` and `places.py` read
+them without importing eda.py or extraction.py, so an edit of how DRC, LVS or
+extraction runs doesn't rerun the spec checks' planning and reports when the
+extracted netlist and LVS report stay the same.
+`//ic/ledare/spec:extracted_marks_imports_test` holds that boundary in the
+runner's and the readers' runfiles. The SPICE comment format and its checks are
+unchanged ("Post-layout results need a layout that passes LVS", "An extracted
+netlist says where each transistor is" and "Nets are extracted with only the
+pins labelled, then renamed"). *Rejected:* keeping the readers in eda.py, as
+before (an edit of a deck's runner reran every spec check's planning and
+reports, 336 planning actions and 12 reports on three blocks at !277, with no
+changed output); re-exporting the readers through eda.py (callers would still
+load the tool runners).
 
-**LVS's program runs Magic and netgen alone, and the extraction's what
-extracts with parasitics: eda.py runs the tools, extraction.py extracts and
-names the nets, and verified.py runs LVS and the extraction together, for a
-sweep and tests.** eda.py runs batch Magic, Magic's extraction for LVS and
-netgen, and imports neither gdstk nor numpy; extraction.py flattens the GDS
-with gdstk, extracts it with parasitics and names its nets
-(`extract_parasitics`); signoff/lvs/lvs_check.py writes LVS's report
-(`lvs_report`); and verified.py runs both (`extract_verified`) with the
-schematic, the netlister and the dummies, which neither action uses. The
-extraction's
-program reads the dummies that the cells report through
-reported_dummies.py (`of_library`), which needs neither the cells' code
-nor the netlister that dummies.py imports. So LVS's program
-(signoff/lvs/lvs.py) carries neither gdstk, numpy, the schematic and its
+**LVS's program runs Magic and netgen alone, and the extraction's what extracts
+with parasitics: eda.py runs the tools, extraction.py extracts and names the
+nets, and verified.py runs LVS and the extraction together, for a sweep and
+tests.** eda.py runs batch Magic, Magic's extraction for LVS and netgen, and
+imports neither gdstk nor numpy; extraction.py flattens the GDS with gdstk,
+extracts it with parasitics and names its nets (`extract_parasitics`);
+signoff/lvs/lvs_check.py writes LVS's report (`lvs_report`); and verified.py
+runs both (`extract_verified`) with the schematic, the netlister and the
+dummies, which neither action uses. The extraction's program reads the dummies
+that the cells report through reported_dummies.py (`of_library`), which needs
+neither the cells' code nor the netlister that dummies.py imports. So LVS's
+program (signoff/lvs/lvs.py) carries neither gdstk, numpy, the schematic and its
 drawing's parser, the netlister nor the cells' code, and the extraction's
-(extract.py) neither
-the netlister nor the cells' code: an edit of the netlister, the mismatch
-or the cells' code reruns no LVS or extraction action, and one of the
-schematic's code no LVS, and each starts faster (the merge request that
-made the change measured them). `//ic/ledare/layout:lvs_imports_test` and
-`:extract_imports_test` hold it at analysis, and `:drc_imports_test` that
-DRC's program carries neither gdstk nor numpy, which it no longer needs to
-find the top cell (`runner.top_cells`, ic/drc), nor the DRC package's
-ledger, whose classifications the package's runner reads from a table
-compiled from it. *Rejected:* the imports deferred into the functions
-that use them (the runfiles, every action's inputs, would keep the modules,
-so an edit of them would still rerun every LVS and extraction); eda.py
-re-exporting `extract_parasitics` (LVS's program would carry gdstk again);
-`extract_verified` beside `lvs_report` in signoff/lvs/lvs_check.py, as it
-was (LVS's program carried the schematic and the extraction).
+(extract.py) neither the netlister nor the cells' code: an edit of the
+netlister, the mismatch or the cells' code reruns no LVS or extraction action,
+and one of the schematic's code no LVS, and each starts faster (the merge
+request that made the change measured them).
+`//ic/ledare/layout:lvs_imports_test` and `:extract_imports_test` hold it at
+analysis, and `:drc_imports_test` that DRC's program carries neither gdstk nor
+numpy, which it no longer needs to find the top cell (`runner.top_cells`,
+ic/drc), nor the DRC package's ledger, whose classifications the package's
+runner reads from a table compiled from it. *Rejected:* the imports deferred
+into the functions that use them (the runfiles, every action's inputs, would
+keep the modules, so an edit of them would still rerun every LVS and
+extraction); eda.py re-exporting `extract_parasitics` (LVS's program would carry
+gdstk again); `extract_verified` beside `lvs_report` in
+signoff/lvs/lvs_check.py, as it was (LVS's program carried the schematic and the
+extraction).
 
-**Post-layout netlists of hierarchical layouts are extracted flat.** The
-cells are flattened (`extraction._flat`) before extraction with resistance,
-so that the capacitance and resistance of a wire don't depend on which
-cell it is in. The subcells' pins are labelled with their own nets' names,
-which would join nets of the same name in different blocks (Magic then
-makes pins `a_uq0`, ...), so they are left out; the nets inside the
-subcells keep their names with the path of their instances (see below). A test checks that a
-hierarchical layout extracted flat has the capacitance that Magic extracts
-hierarchically without resistance.
-*Rejected:* extracting with resistance hierarchically, cell by cell (not
-needed at these sizes, and not tested; see Deferred, below).
+**Post-layout netlists of hierarchical layouts are extracted flat.** The cells
+are flattened (`extraction._flat`) before extraction with resistance, so that
+the capacitance and resistance of a wire don't depend on which cell it is in.
+The subcells' pins are labelled with their own nets' names, which would join
+nets of the same name in different blocks (Magic then makes pins `a_uq0`, ...),
+so they are left out; the nets inside the subcells keep their names with the
+path of their instances (see below). A test checks that a hierarchical layout
+extracted flat has the capacitance that Magic extracts hierarchically without
+resistance. *Rejected:* extracting with resistance hierarchically, cell by cell
+(not needed at these sizes, and not tested; see Deferred, below).
 
-**Extraction keeps every resistor.** When Magic prunes resistors under
-`minres` (default 1 ohm), it can merge a port's node into a neighbour, which
-keeps the neighbour's name and leaves the port connected to nothing. With
-`minres` at 1 milliohm it prunes nothing, and extraction fails if a pin of
-the netlist is unused. A test checks that a long wire adds its sheet
-resistance times its squares, within 5 %, between a pin and a transistor.
+**Extraction keeps every resistor.** When Magic prunes resistors under `minres`
+(default 1 ohm), it can merge a port's node into a neighbour, which keeps the
+neighbour's name and leaves the port connected to nothing. With `minres` at 1
+milliohm it prunes nothing, and extraction fails if a pin of the netlist is
+unused. A test checks that a long wire adds its sheet resistance times its
+squares, within 5 %, between a pin and a transistor.
 
-**Each net keeps the capacitance Magic extracts for it, spread over its
-resistor network.** Magic's resistance extraction (`extresist`, still in
-8.3.685) got the networks' capacitance wrong: it spread only a net's
-coupling capacitance over the network, as capacitance to the substrate, and
-left out the net's own capacitance to the substrate. A net that its network
-replaces, which is any net without a label, lost its capacitance to the
-substrate and its coupling to other nets: the node between the stages of a
-two-inverter buffer had 2.4 fF instead of 5.4 on SKY130. A net with a label
-kept both and got its coupling a second time: the StrongARM's outputs had
-21.4 fF instead of 12.3 on GF180MCU (both with Magic 8.3.678). Ledare's Magic
-is patched (`tools/magic/extresist_capacitance.patch`): a network's nodes
-share the net's capacitance to the substrate by area, a net that keeps its
-node has its lumped copy taken off with an `adjust` record, and the coupling
-capacitances of a net that its network replaces go from the network's
-largest node. Correcting it made the inverter's post-layout delay 7 %
-shorter on both PDKs and the StrongARM's decision time on GF180MCU 22 %
-shorter; most of what had been attributed to wire resistance was the
-doubled coupling. A test checks that every net has the same capacitances
-with its network as without, labelled or not, pins over several tiles too
-(below), in the same extraction: Magic's extraction for resistance fills
-the substrate with p-well, which on SKY130 gives "li" over each diffusion
-contact 1.3 aF to the substrate that extraction without resistance leaves
-out (1.5 to 2 % of the capacitance of the drains of the test's 4 um
-transistors).
-*Rejected:* correcting Magic's netlist afterwards, from its .ext and .res.ext
-files, which Ledare did at first, in Python (it relied on file formats and
-node names that Magic doesn't document and could change in any release; it
-spread coupling over the nodes of a net, which moved the StrongARM's decision
-time by 0.2 % and took twice as long to simulate); spreading coupling over
-the networks' nodes in the patch (Magic would have to keep every network
-until the end of a cell); labelling every net (no net would lose its
-capacitance, but coupling would still count twice).
+**Each net keeps the capacitance Magic extracts for it, spread over its resistor
+network.** Magic's resistance extraction (`extresist`, still in 8.3.685) got the
+networks' capacitance wrong: it spread only a net's coupling capacitance over
+the network, as capacitance to the substrate, and left out the net's own
+capacitance to the substrate. A net that its network replaces, which is any net
+without a label, lost its capacitance to the substrate and its coupling to other
+nets: the node between the stages of a two-inverter buffer had 2.4 fF instead of
+5.4 on SKY130. A net with a label kept both and got its coupling a second time:
+the StrongARM's outputs had 21.4 fF instead of 12.3 on GF180MCU (both with Magic
+8.3.678). Ledare's Magic is patched (`tools/magic/extresist_capacitance.patch`):
+a network's nodes share the net's capacitance to the substrate by area, a net
+that keeps its node has its lumped copy taken off with an `adjust` record, and
+the coupling capacitances of a net that its network replaces go from the
+network's largest node. Correcting it made the inverter's post-layout delay 7 %
+shorter on both PDKs and the StrongARM's decision time on GF180MCU 22 % shorter;
+most of what had been attributed to wire resistance was the doubled coupling. A
+test checks that every net has the same capacitances with its network as
+without, labelled or not, pins over several tiles too (below), in the same
+extraction: Magic's extraction for resistance fills the substrate with p-well,
+which on SKY130 gives "li" over each diffusion contact 1.3 aF to the substrate
+that extraction without resistance leaves out (1.5 to 2 % of the capacitance of
+the drains of the test's 4 um transistors). *Rejected:* correcting Magic's
+netlist afterwards, from its .ext and .res.ext files, which Ledare did at first,
+in Python (it relied on file formats and node names that Magic doesn't document
+and could change in any release; it spread coupling over the nodes of a net,
+which moved the StrongARM's decision time by 0.2 % and took twice as long to
+simulate); spreading coupling over the networks' nodes in the patch (Magic would
+have to keep every network until the end of a cell); labelling every net (no net
+would lose its capacitance, but coupling would still count twice).
 
-**A pin's nodes in its net's resistor network are within their tiles.** A
-pin that covers more than one of Magic's tiles of its layer, as a strap
-does where a via's pad or a branch splits it, gets a node of its net's
-network in each tile, and Magic 8.3.685 put every one at the pin's lower
-left corner (`ResAddPortFunc`), outside every tile that doesn't hold it. A
-node outside its tile takes a negative share of the tile's area
-(`ResCalcNorthSouth`, `ResCalcEastWest`), and so of the net's capacitance
-to the substrate, which the network shares out by area; where a pin's
-nodes, one node of the netlist, added up to less than none, ext2spice,
-which writes no capacitor that isn't above its threshold, left them out,
-and the net had that much more capacitance to the substrate with its
-network than without: the voltage divider's `vin` on gf180mcuD 2.02 fF to
-`vss` against 0.92 fF. Ledare's Magic is patched
-(`tools/magic/extresist_port_in_tile.patch`): each tile's node of a pin is
-at the point of the tile nearest the pin's corner, so that a net's
-capacitance doesn't depend on where Magic's tiles split its pin. The
-resistance from a pin to a device's terminal changes too, by up to 9.7 Ω
-(the mirror bank's `outb` on sky130A), and is kept: a node within its tile
-is the more faithful network, its resistors spanning the tile's own metal,
-where a resistor from a node outside the tile spanned metal that the other
-tiles counted again. Tests check that every net of a layout with straps
-keeps its capacitance with its network, and that its pins' nodes are
-within their rectangles, none with negative capacitance. *Rejected:*
-`ext2spice cthresh` below 0 (it writes the pin's negative capacitor,
-−0.18 fF in the strap fixture, and one of 0 F at every node of the
-substrate's network); each pin shrunk to a square at its lower left end in
-the copy extracted with resistance (`extraction._flat`; it stands the pin at
+**A pin's nodes in its net's resistor network are within their tiles.** A pin
+that covers more than one of Magic's tiles of its layer, as a strap does where a
+via's pad or a branch splits it, gets a node of its net's network in each tile,
+and Magic 8.3.685 put every one at the pin's lower left corner
+(`ResAddPortFunc`), outside every tile that doesn't hold it. A node outside its
+tile takes a negative share of the tile's area (`ResCalcNorthSouth`,
+`ResCalcEastWest`), and so of the net's capacitance to the substrate, which the
+network shares out by area; where a pin's nodes, one node of the netlist, added
+up to less than none, ext2spice, which writes no capacitor that isn't above its
+threshold, left them out, and the net had that much more capacitance to the
+substrate with its network than without: the voltage divider's `vin` on
+gf180mcuD 2.02 fF to `vss` against 0.92 fF. Ledare's Magic is patched
+(`tools/magic/extresist_port_in_tile.patch`): each tile's node of a pin is at
+the point of the tile nearest the pin's corner, so that a net's capacitance
+doesn't depend on where Magic's tiles split its pin. The resistance from a pin
+to a device's terminal changes too, by up to 9.7 Ω (the mirror bank's `outb` on
+sky130A), and is kept: a node within its tile is the more faithful network, its
+resistors spanning the tile's own metal, where a resistor from a node outside
+the tile spanned metal that the other tiles counted again. Tests check that
+every net of a layout with straps keeps its capacitance with its network, and
+that its pins' nodes are within their rectangles, none with negative
+capacitance. *Rejected:* `ext2spice cthresh` below 0 (it writes the pin's
+negative capacitor, −0.18 fF in the strap fixture, and one of 0 F at every node
+of the substrate's network); each pin shrunk to a square at its lower left end
+in the copy extracted with resistance (`extraction._flat`; it stands the pin at
 its strap's end, 2.3 Ω further from the divider's `vin` on sky130A, and fails
-where a via's pad splits the square); correcting the netlist afterwards
-(as for capacitance, above); leaving it (a net's capacitance would depend
-on where Magic's tiles split its pin).
+where a via's pad splits the square); correcting the netlist afterwards (as for
+capacitance, above); leaving it (a net's capacitance would depend on where
+Magic's tiles split its pin).
 
 **Extracted capacitances are written to six significant digits at least.**
-ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so
-Magic 8.3.685 kept 3 significant digits of a capacitance of 1 to 10 aF,
-written in femto, and wrote one under 1 aF as 0. A resistor network shares
-out its net's capacitance to the substrate over many nodes alike, so the
-rounding added up rather than cancelling: the Miller OTA's `ibias` on
-sky130A had 0.096 fF to `vss` with its network against 0.152 fF without.
-Ledare's Magic is patched (`tools/magic/ext2spice_small_values.patch`): a
-value keeps 5 decimals but takes more where it needs them for 6
-significant digits, a value from 1e-21 up to 1e-18 is written in femto
-too, and a value under 1e-21 is written as 0. With both patches, a net's
-capacitances with its network are those without, to the fifth digit. Every
-netlist changes, as each has capacitances under 1 fF. A test has ext2spice
-write a `.ext` file of Ledare's own with capacitances under 1 aF and of
-5.05516 aF. *Rejected:* `%.6g` (a value under 1e-4 of its unit would be
-written with an exponent, `4.5e-05f`, for each reader of the netlists to
-parse); writing only the values under 1 aF with their digits (the rounding
-of 1 to 10 aF would stay: 1.78 aF more to `vss` on the Miller OTA's `vdd`
-on sky130A); leaving it (the loss grows with a network's nodes, not with
-its capacitance).
+ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so Magic
+8.3.685 kept 3 significant digits of a capacitance of 1 to 10 aF, written in
+femto, and wrote one under 1 aF as 0. A resistor network shares out its net's
+capacitance to the substrate over many nodes alike, so the rounding added up
+rather than cancelling: the Miller OTA's `ibias` on sky130A had 0.096 fF to
+`vss` with its network against 0.152 fF without. Ledare's Magic is patched
+(`tools/magic/ext2spice_small_values.patch`): a value keeps 5 decimals but takes
+more where it needs them for 6 significant digits, a value from 1e-21 up to
+1e-18 is written in femto too, and a value under 1e-21 is written as 0. With
+both patches, a net's capacitances with its network are those without, to the
+fifth digit. Every netlist changes, as each has capacitances under 1 fF. A test
+has ext2spice write a `.ext` file of Ledare's own with capacitances under 1 aF
+and of 5.05516 aF. *Rejected:* `%.6g` (a value under 1e-4 of its unit would be
+written with an exponent, `4.5e-05f`, for each reader of the netlists to parse);
+writing only the values under 1 aF with their digits (the rounding of 1 to 10 aF
+would stay: 1.78 aF more to `vss` on the Miller OTA's `vdd` on sky130A); leaving
+it (the loss grows with a network's nodes, not with its capacitance).
 
 **Extraction gives the same netlist in every run.** Magic 8.3.685 wrote
-different files from the same layout from one run to the next (upstream
-issue #538). Some of its hash tables are keyed by where things are in memory,
-which address space layout randomization changes from run to run. Their
-order decided the order of coupling capacitances in the `.ext` files and
-netlists, and which triangles of resistors `extresist` turned into Ys, which
-changed the networks: the StrongARM's netlist on SKY130 had one node more or
-fewer from one run to the next. A build action that isn't deterministic
-gives different post-layout results on another machine or after a cache
-eviction, with nothing changed. Ledare's Magic is patched
-(`tools/magic/deterministic_extraction.patch`): coupling capacitances are
-written sorted by the names of their nodes, triangles are looked for in the
-order of a node's list of resistors, and devices are sorted by the names of
-their nodes rather than by their addresses. The flattened copy of a
-hierarchical layout is written with a fixed time, which Magic copies into its
-`.ext` file. A test extracts a layout three times and compares the files;
-without the patch, they differed most of the time on SKY130, and sometimes
-on GF180MCU. A known gap: the patch sorts coupling capacitances by their
-nodes' names only, so where a hierarchical layout's `.ext` lists two between
-the same nodes (`cap "X2/vss" "a" 8.15878` and `-1.15212`), those keep the
-hash table's order. The `.ext` files for LVS that three check tests keep
-(the DAC comparator's on both PDKs, SKY130's passives check) listed such a
-pair in another order from one run to the next, though their LVS reports,
-and the netlists extracted with parasitics, stayed the same (!170). Breaking
-the tie by the value would rebuild Magic and rerun every extraction, so it
-waits for a change that shows that every extracted netlist stays the same.
-*Rejected:* running Magic without address randomization (`setarch -R`, or
-`personality(ADDR_NO_RANDOMIZE)` in its launcher; the order would still
-depend on addresses, which differ with the environment, the build and the
-machine, and Docker's default seccomp profile refuses the call); sorting
-Magic's files afterwards in Python (it would fix the order but not the
-networks, and it would depend on the files' formats again).
+different files from the same layout from one run to the next (upstream issue
+#538). Some of its hash tables are keyed by where things are in memory, which
+address space layout randomization changes from run to run. Their order decided
+the order of coupling capacitances in the `.ext` files and netlists, and which
+triangles of resistors `extresist` turned into Ys, which changed the networks:
+the StrongARM's netlist on SKY130 had one node more or fewer from one run to the
+next. A build action that isn't deterministic gives different post-layout
+results on another machine or after a cache eviction, with nothing changed.
+Ledare's Magic is patched (`tools/magic/deterministic_extraction.patch`):
+coupling capacitances are written sorted by the names of their nodes, triangles
+are looked for in the order of a node's list of resistors, and devices are
+sorted by the names of their nodes rather than by their addresses. The flattened
+copy of a hierarchical layout is written with a fixed time, which Magic copies
+into its `.ext` file. A test extracts a layout three times and compares the
+files; without the patch, they differed most of the time on SKY130, and
+sometimes on GF180MCU. A known gap: the patch sorts coupling capacitances by
+their nodes' names only, so where a hierarchical layout's `.ext` lists two
+between the same nodes (`cap "X2/vss" "a" 8.15878` and `-1.15212`), those keep
+the hash table's order. The `.ext` files for LVS that three check tests keep
+(the DAC comparator's on both PDKs, SKY130's passives check) listed such a pair
+in another order from one run to the next, though their LVS reports, and the
+netlists extracted with parasitics, stayed the same (!170). Breaking the tie by
+the value would rebuild Magic and rerun every extraction, so it waits for a
+change that shows that every extracted netlist stays the same. *Rejected:*
+running Magic without address randomization (`setarch -R`, or
+`personality(ADDR_NO_RANDOMIZE)` in its launcher; the order would still depend
+on addresses, which differ with the environment, the build and the machine, and
+Docker's default seccomp profile refuses the call); sorting Magic's files
+afterwards in Python (it would fix the order but not the networks, and it would
+depend on the files' formats again).
 
 **Every net between devices gets a resistor network.** `extresist` starts a
-net's network from its driver, a transistor's source or drain or a port, so
-a net with neither, such as one between two resistors, got no network, while
-the same kind of net on a port did: in the voltage divider, the ends of
-resistors on ports had the resistance of their heads and wiring (57 ohms
-each on SKY130, 7 on GF180MCU) and the ends between resistors had none,
-which moved the division ratio by 0.7 % on SKY130 and 0.15 % on GF180MCU.
-Ledare's Magic is patched (`tools/magic/extresist_device_nets.patch`): a net
-with devices' sources or drains (a resistor's ends are those) but no driver
-starts its network from its own location. The ratio is then about 0.05 %
-off on both PDKs. (Extraction counted the heads twice then, as the models
-have them; see "Extraction leaves resistors' heads to their models".) Nets
-that have a driver are unchanged: the extracted netlists of the inverter and
-the StrongARM are the same, byte for byte. A test checks a net between
-resistors.
-*Rejected:* leaving out the networks of ports' nets that only have passive
-devices (their wires would have no resistance either); balancing the ports'
-resistance in the divider's layout (it would depend on the PDK's contacts,
-and every block of resistors would meet the same error).
+net's network from its driver, a transistor's source or drain or a port, so a
+net with neither, such as one between two resistors, got no network, while the
+same kind of net on a port did: in the voltage divider, the ends of resistors on
+ports had the resistance of their heads and wiring (57 ohms each on SKY130, 7 on
+GF180MCU) and the ends between resistors had none, which moved the division
+ratio by 0.7 % on SKY130 and 0.15 % on GF180MCU. Ledare's Magic is patched
+(`tools/magic/extresist_device_nets.patch`): a net with devices' sources or
+drains (a resistor's ends are those) but no driver starts its network from its
+own location. The ratio is then about 0.05 % off on both PDKs. (Extraction
+counted the heads twice then, as the models have them; see "Extraction leaves
+resistors' heads to their models".) Nets that have a driver are unchanged: the
+extracted netlists of the inverter and the StrongARM are the same, byte for
+byte. A test checks a net between resistors. *Rejected:* leaving out the
+networks of ports' nets that only have passive devices (their wires would have
+no resistance either); balancing the ports' resistance in the divider's layout
+(it would depend on the PDK's contacts, and every block of resistors would meet
+the same error).
 
 **A net's driver is its strongest transistor.** `extresist` starts a net's
-network from its driver, the transistor, or transistors in parallel, with
-the largest W/L. Magic 8.3.685 adds their W/L up in an integer, and reads L
-from the gate's perimeter, twice the length, so a transistor less than twice
-as wide as long counted as 0 and drove nothing, and transistors whose W/L
-truncated to the same integer counted the same, the first in sort order
-taken. An OTA's mirror net `x`, between fingers 2 µm wide and long, had no
-network, and so no wiring resistance, until the patch for nets between
-devices started it from the net's own location. Ledare's Magic is patched
-(`tools/magic/extresist_driver_wl.patch`): the sum is a float. `x`'s network
-now starts from a transistor; it has the same resistors between the same
-terminals, and only its inner nodes are numbered differently. The other
-blocks' extracted netlists are the same, byte for byte. A test checks a net
-between narrow transistors, which fails with neither patch; none can tell
-this patch from the other, since the networks are the same but for their
-nodes' numbers. Magic still counts a transistor whose gate is on the net as
-well, such as a mirror's diode, twice, and a transistor with its source and
-drain on one net at its full W/L rather than half; neither is a truncation,
-and both only move where a network starts.
-*Rejected:* leaving it to the patch for nets between devices (narrow
+network from its driver, the transistor, or transistors in parallel, with the
+largest W/L. Magic 8.3.685 adds their W/L up in an integer, and reads L from the
+gate's perimeter, twice the length, so a transistor less than twice as wide as
+long counted as 0 and drove nothing, and transistors whose W/L truncated to the
+same integer counted the same, the first in sort order taken. An OTA's mirror
+net `x`, between fingers 2 µm wide and long, had no network, and so no wiring
+resistance, until the patch for nets between devices started it from the net's
+own location. Ledare's Magic is patched
+(`tools/magic/extresist_driver_wl.patch`): the sum is a float. `x`'s network now
+starts from a transistor; it has the same resistors between the same terminals,
+and only its inner nodes are numbered differently. The other blocks' extracted
+netlists are the same, byte for byte. A test checks a net between narrow
+transistors, which fails with neither patch; none can tell this patch from the
+other, since the networks are the same but for their nodes' numbers. Magic still
+counts a transistor whose gate is on the net as well, such as a mirror's diode,
+twice, and a transistor with its source and drain on one net at its full W/L
+rather than half; neither is a truncation, and both only move where a network
+starts. *Rejected:* leaving it to the patch for nets between devices (narrow
 transistors' nets would still start from wherever Magic puts the node's
 location, and close drivers would still tie); reading the true L, from the
-device's `l=` parameter or the perimeter over its number of terminals (the
-same half scales every ordinary transistor, so the largest is the same).
+device's `l=` parameter or the perimeter over its number of terminals (the same
+half scales every ordinary transistor, so the largest is the same).
 
-**A transistor with its source and drain on one net keeps a node on each
-side, the left or bottom one its source's.** `extresist` gives a device's
-terminal a node of the net's network where the net's tiles reach it. Magic
-8.3.685 took the source's node for the first terminal reached, and again
-for one reached later whose side's diffusion any device on the net had
-marked as its source region; a neighbour that shares the diffusion marks
-it, and the side reached first need not be the marked one. So a MOSFET
-with its source and drain on one net, a dummy switch (schematics.md, "A
-dummy switch is a device of the schematic that `DummySwitch` names ...")
-or a row's dummy at its end, had its sides on one node or on two,
-depending on the order of the net's devices and of the search, and one
-node joined its two diffusions, a path that the layout doesn't have; the
-StrongARM's dummy switches were one node on one output and two on the
-other, and its symmetry test failed on both PDKs (!386's description has
-the figures). Ledare's Magic is patched
-(`tools/magic/extresist_tied_terminals.patch`): a terminal of a MOSFET
-whose source and drain are one type is the source's on the device's left
-or bottom side and the drain's on its right or top side, as extraction
-writes such a device's terminals, low side first (below), so that each
-side's node has its own side's diffusion. A device with one terminal on
-the net is reached on one side only and keeps its place, as before. A test
-extracts the dummy switch cases (`dummy_switch_cases.py`), as drawn, as
-their mirror image, turned a quarter and both: the stepped case's sides
-were one node on both PDKs.
-*Rejected:* listing the differences under `symmetry` (the extracted
-network has a path that the layout doesn't, and the listing would hide a
-real difference on the outputs); arranging the row so that Magic extracts
-both sides alike (which side is merged depends on the order of the net's
-devices, which no layout states); the side reached first as the source (it
-was the patch's first rule: each side's diffusion then went on the other
-side's node wherever the right or top side was reached first, in 8 of the
-16 extractions of the cases, as drawn, mirrored, turned and both, on both
-PDKs); clearing the marks of other devices' source regions (the side
-reached first would still take the source's node).
+**A transistor with its source and drain on one net keeps a node on each side,
+the left or bottom one its source's.** `extresist` gives a device's terminal a
+node of the net's network where the net's tiles reach it. Magic 8.3.685 took the
+source's node for the first terminal reached, and again for one reached later
+whose side's diffusion any device on the net had marked as its source region; a
+neighbour that shares the diffusion marks it, and the side reached first need
+not be the marked one. So a MOSFET with its source and drain on one net, a dummy
+switch (schematics.md, "A dummy switch is a device of the schematic that
+`DummySwitch` names ...") or a row's dummy at its end, had its sides on one node
+or on two, depending on the order of the net's devices and of the search, and
+one node joined its two diffusions, a path that the layout doesn't have; the
+StrongARM's dummy switches were one node on one output and two on the other, and
+its symmetry test failed on both PDKs (!386's description has the figures).
+Ledare's Magic is patched (`tools/magic/extresist_tied_terminals.patch`): a
+terminal of a MOSFET whose source and drain are one type is the source's on the
+device's left or bottom side and the drain's on its right or top side, as
+extraction writes such a device's terminals, low side first (below), so that
+each side's node has its own side's diffusion. A device with one terminal on the
+net is reached on one side only and keeps its place, as before. A test extracts
+the dummy switch cases (`dummy_switch_cases.py`), as drawn, as their mirror
+image, turned a quarter and both: the stepped case's sides were one node on both
+PDKs. *Rejected:* listing the differences under `symmetry` (the extracted
+network has a path that the layout doesn't, and the listing would hide a real
+difference on the outputs); arranging the row so that Magic extracts both sides
+alike (which side is merged depends on the order of the net's devices, which no
+layout states); the side reached first as the source (it was the patch's first
+rule: each side's diffusion then went on the other side's node wherever the
+right or top side was reached first, in 8 of the 16 extractions of the cases, as
+drawn, mirrored, turned and both, on both PDKs); clearing the marks of other
+devices' source regions (the side reached first would still take the source's
+node).
 
-**A transistor with its source and drain on one net has each side's
-diffusion.** A MOSFET's source and drain are one terminal type, so Magic
-finds its diffusion terminals by node, and a transistor with both on one
-node has a single terminal, beside the gate on two sides. Magic 8.3.685
-took that terminal's area and perimeter from the diffusion around its
-lowest tile, one side, and gave the missing second terminal none: the
-device was written with one side's share of its diffusion as its drain's
-and `as=0 ps=0`. Which side depended on the tiles, so mirror images
-differed: the StrongARM's dummy switches gave one output 0.22 µm² more
-junction than the other on GF180MCU, and its extracted netlist an offset
-of 7.1 mV that the layout doesn't have (!386's description has the
+**A transistor with its source and drain on one net has each side's diffusion.**
+A MOSFET's source and drain are one terminal type, so Magic finds its diffusion
+terminals by node, and a transistor with both on one node has a single terminal,
+beside the gate on two sides. Magic 8.3.685 took that terminal's area and
+perimeter from the diffusion around its lowest tile, one side, and gave the
+missing second terminal none: the device was written with one side's share of
+its diffusion as its drain's and `as=0 ps=0`. Which side depended on the tiles,
+so mirror images differed: the StrongARM's dummy switches gave one output 0.22
+µm² more junction than the other on GF180MCU, and its extracted netlist an
+offset of 7.1 mV that the layout doesn't have (!386's description has the
 figures). Ledare's Magic is patched
-(`tools/magic/extract_tied_terminal_areas.patch`): each terminal's edges
-are recorded by the side of the gate that they are on, and a MOSFET's
-single terminal beside the gate on two opposite sides is split into one
-for each side, whose diffusion is found and shared with the devices beside
-it as any terminal's is, the left or bottom side's written first and kept
-first. A terminal on more sides, a bent or annular gate's, is left as it
-is, as its W and L are found from its own edges, and so is one whose two
-sides one diffusion joins round the gate's end, which each side's terminal
-would count whole. The test of the cases finds, as drawn, mirrored, turned
-and both, the share of the diffusion that the dummy shares with its switch
-on the node beside the switch, as much as the switch's finger there has,
-and the diffusion between its gate and the row's end on the other node; a
-dummy whose sides a U of diffusion joins, and a transistor whose gate
-bends, each keep one terminal. Re-extracting the blocks changes only their
-tied end dummies' lines (!386's description).
-*Rejected:* listing the StrongARM's offset as a shortfall after layout (it
-is the extraction's, not the layout's); giving the single terminal both
-sides' area (its drain and source are separate junctions, each beside its
-own nodes of the resistor network); correcting the areas in Ledare after
-extraction (it would need the shapes that Magic already reads, and every
-block's netlist would pass through it).
+(`tools/magic/extract_tied_terminal_areas.patch`): each terminal's edges are
+recorded by the side of the gate that they are on, and a MOSFET's single
+terminal beside the gate on two opposite sides is split into one for each side,
+whose diffusion is found and shared with the devices beside it as any terminal's
+is, the left or bottom side's written first and kept first. A terminal on more
+sides, a bent or annular gate's, is left as it is, as its W and L are found from
+its own edges, and so is one whose two sides one diffusion joins round the
+gate's end, which each side's terminal would count whole. The test of the cases
+finds, as drawn, mirrored, turned and both, the share of the diffusion that the
+dummy shares with its switch on the node beside the switch, as much as the
+switch's finger there has, and the diffusion between its gate and the row's end
+on the other node; a dummy whose sides a U of diffusion joins, and a transistor
+whose gate bends, each keep one terminal. Re-extracting the blocks changes only
+their tied end dummies' lines (!386's description). *Rejected:* listing the
+StrongARM's offset as a shortfall after layout (it is the extraction's, not the
+layout's); giving the single terminal both sides' area (its drain and source are
+separate junctions, each beside its own nodes of the resistor network);
+correcting the areas in Ledare after extraction (it would need the shapes that
+Magic already reads, and every block's netlist would pass through it).
 
-**Extraction leaves resistors' heads to their models.** The models of
-Ledare's resistors have the resistance of their heads, the poly at each end
-of the body with its contacts: SKY130's `res_high_po_0p35` has both in
-`rend` (`rcon`, 590 ohms), GF180MCU's `ppolyf_u_1k` in `rt1` and `rt2`. Magic's
-`extresist` started a resistor's end of its net at the edge of the body, so
-extraction counted the heads twice: on SKY130, 50.7 ohms per end of an
-upright resistor, where Magic counts a head's licon slot as three contacts
-(both ends, 2 % of a 5 µm resistor and 9 % of the shortest), and 90.2 per end
-of a turned one, whose head poly Magic gives another 39.5; on GF180MCU, 7.1
-either way, 4.0 of contacts and 3.1 of the poly between them and the body
-(0.3 % at 5 µm). The error depended on a
-resistor's length and orientation, so ratios of resistors of different
-lengths, or turned differently, were off too. Ledare's Magic is patched
-(`tools/magic/extresist_resistor_heads.patch`): `extresist modelheads` names
-the resistor devices whose models have their heads, and before a net's
-network is made, the tiles of a terminal type beside the body of such a
-device, as Magic extracted it, are marked as heads; contacts on them have no
-resistance and each is one node, with the head's area, so the resistor's
-ends join the network where the contacts meet the layer above. A head drawn
-as a rectangle is one tile, contacts included once Magic has dissolved them.
-A resistor class says whether its model has its heads (`heads_in_model` in
-the descriptor), and `extract_parasitics` names the cells of those that do.
-The extracted netlists of the blocks without resistors are the same, byte for
-byte. The voltage divider's post-layout total resistance is 0.3 % (SKY130)
-and 0.15 % (GF180MCU) over the schematic's, where it was 2 % and 0.4 %, and
-the RC low-pass's cutoff on SKY130 0.5 % higher. Tests check, with the
-resistor upright and turned, that each end of a resistor pinned on its pads
-has under a share of a head's model resistance between the pin and the
-resistor, 5 % on SKY130 and 3 % on GF180MCU (9.7 ohms on SKY130, 2.9 of
-them li over the head outside its cut, which the extraction's copy draws
-with `xpc` over the cut alone, and 0.16 on GF180MCU: the wiring above the
-contacts), and over it when the class's model has no heads or another
-device is named; each share is under the contacts alone, and under the
-head poly alone on GF180MCU and on SKY130 turned, so each half of the
-patch is tested. Another checks that a resistor's end has its head's
-capacitance.
-*Rejected:* every resistor of the tech file (many have wiring as their
-terminals, such as SKY130's `res_generic_m1` with metal1 or GF180MCU's
-`rm1`, and their models have no heads: a metal resistor's net would lose its
-metal's resistance); the devices of the body's tile type (SKY130 defines six
-`res_high_po` devices on `xhrpoly`, and naming one would take the others'
-heads too); a nonzero `end_resistance` as the descriptor's switch (it is an
-estimate, which a class whose model has no heads may well have, and its
-terminal wiring would then lose its resistance); marking the conductor
-connected to a head as well (unbounded, it took wires on the head's plane
-with it, and every head Ledare draws is one tile); no resistance for `xpc`
-in SKY130's tech file, the contact only its high-resistance poly resistors'
-heads have (it shares a line with `pc` in each of three groups of extraction
-variants, and GF180MCU's heads use `pc`, as gates do); a shorter `l` in
-extracted netlists, or a smaller head resistance in the models for
+**Extraction leaves resistors' heads to their models.** The models of Ledare's
+resistors have the resistance of their heads, the poly at each end of the body
+with its contacts: SKY130's `res_high_po_0p35` has both in `rend` (`rcon`, 590
+ohms), GF180MCU's `ppolyf_u_1k` in `rt1` and `rt2`. Magic's `extresist` started
+a resistor's end of its net at the edge of the body, so extraction counted the
+heads twice: on SKY130, 50.7 ohms per end of an upright resistor, where Magic
+counts a head's licon slot as three contacts (both ends, 2 % of a 5 µm resistor
+and 9 % of the shortest), and 90.2 per end of a turned one, whose head poly
+Magic gives another 39.5; on GF180MCU, 7.1 either way, 4.0 of contacts and 3.1
+of the poly between them and the body (0.3 % at 5 µm). The error depended on a
+resistor's length and orientation, so ratios of resistors of different lengths,
+or turned differently, were off too. Ledare's Magic is patched
+(`tools/magic/extresist_resistor_heads.patch`): `extresist modelheads` names the
+resistor devices whose models have their heads, and before a net's network is
+made, the tiles of a terminal type beside the body of such a device, as Magic
+extracted it, are marked as heads; contacts on them have no resistance and each
+is one node, with the head's area, so the resistor's ends join the network where
+the contacts meet the layer above. A head drawn as a rectangle is one tile,
+contacts included once Magic has dissolved them. A resistor class says whether
+its model has its heads (`heads_in_model` in the descriptor), and
+`extract_parasitics` names the cells of those that do. The extracted netlists of
+the blocks without resistors are the same, byte for byte. The voltage divider's
+post-layout total resistance is 0.3 % (SKY130) and 0.15 % (GF180MCU) over the
+schematic's, where it was 2 % and 0.4 %, and the RC low-pass's cutoff on SKY130
+0.5 % higher. Tests check, with the resistor upright and turned, that each end
+of a resistor pinned on its pads has under a share of a head's model resistance
+between the pin and the resistor, 5 % on SKY130 and 3 % on GF180MCU (9.7 ohms on
+SKY130, 2.9 of them li over the head outside its cut, which the extraction's
+copy draws with `xpc` over the cut alone, and 0.16 on GF180MCU: the wiring above
+the contacts), and over it when the class's model has no heads or another device
+is named; each share is under the contacts alone, and under the head poly alone
+on GF180MCU and on SKY130 turned, so each half of the patch is tested. Another
+checks that a resistor's end has its head's capacitance. *Rejected:* every
+resistor of the tech file (many have wiring as their terminals, such as SKY130's
+`res_generic_m1` with metal1 or GF180MCU's `rm1`, and their models have no
+heads: a metal resistor's net would lose its metal's resistance); the devices of
+the body's tile type (SKY130 defines six `res_high_po` devices on `xhrpoly`, and
+naming one would take the others' heads too); a nonzero `end_resistance` as the
+descriptor's switch (it is an estimate, which a class whose model has no heads
+may well have, and its terminal wiring would then lose its resistance); marking
+the conductor connected to a head as well (unbounded, it took wires on the
+head's plane with it, and every head Ledare draws is one tile); no resistance
+for `xpc` in SKY130's tech file, the contact only its high-resistance poly
+resistors' heads have (it shares a line with `pc` in each of three groups of
+extraction variants, and GF180MCU's heads use `pc`, as gates do); a shorter `l`
+in extracted netlists, or a smaller head resistance in the models for
 post-layout simulation (`l` also sets the models' mismatch, capacitance and
-variation, and SKY130's heads have their own mismatch and GF180MCU's their
-own temperature coefficients); correcting the netlist afterwards in Python
-(as for capacitance, it would rely on Magic's undocumented node names);
-keeping the double count (resistors would be off by an amount that depends
-on their size and on the PDK's contacts).
+variation, and SKY130's heads have their own mismatch and GF180MCU's their own
+temperature coefficients); correcting the netlist afterwards in Python (as for
+capacitance, it would rely on Magic's undocumented node names); keeping the
+double count (resistors would be off by an amount that depends on their size and
+on the PDK's contacts).
 
-**Extracted netlists are in physical units.** For GF180MCU, Magic writes
-sizes in its internal units with `.option scale=5n`, which ngspice applies to
-the whole netlist and so rescales every other device in a testbench;
-`ext2spice scale off` avoids that. A test simulates an extracted transistor
-next to its schematic in one testbench and checks that they conduct the same
-current, which fails with Magic's default.
+**Extracted netlists are in physical units.** For GF180MCU, Magic writes sizes
+in its internal units with `.option scale=5n`, which ngspice applies to the
+whole netlist and so rescales every other device in a testbench;
+`ext2spice scale off` avoids that. A test simulates an extracted transistor next
+to its schematic in one testbench and checks that they conduct the same current,
+which fails with Magic's default.
 
 **A diode that Magic extracts is taken at the area and perimeter that the
-schematic's netlists write, by the PDK's factors and a patch of
-ext2spice's flat perimeter without its scale, so that LVS compares them
-and post-layout simulation simulates the junction.** eda.py's
-`in_netlist_units` divides out what Magic multiplies a diode's area and
-perimeter by beyond the netlists' units (`DiodeSpice`, SKY130's 1e12 and
-1e6), in LVS's netlist and the extraction's. ext2spice's flat writer,
-which the extraction with parasitics uses with `ext2spice scale off`,
-wrote a perimeter that the tech file gives no factor, GF180MCU's diodes'
-`p=pj`, at 1e-12 of its length in microns rather than 1e-6 (ext2spice.c,
-spcWriteParams, its case 'p': "pj=4p" for 4 µm). LVS's netlist, also
-without the scale, is hierarchical, which ext2hier.c's
-spcHierWriteParams writes, at 1e-6, so it was right;
-tools/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6
-too. The DRC package records the defect as an upstream finding,
-gf180-magic-ext2spice-diode-perimeter, unreported while its upstream
-reports wait, with the patch as its workaround. Names' check reads D
-devices beside X and M. passives_check_test holds each class's diodes to
-the schematic's sizes, flat and hierarchical, with the scale and without
-it, and two in blocks of their own, flat, in the extraction's.
-*Rejected:* correcting the perimeter in Python, by 1e6 where it is below
-half that of a square of the diode's area (a reader that guesses from
-plausibility, where the tool can be fixed); the extraction with the scale
-(it rescales every other device, above); the schematic at Magic's units
-(ngspice would simulate them, "A PDK's junction diodes are device
-classes ...", pdks_and_tools.md).
+schematic's netlists write, by the PDK's factors and a patch of ext2spice's flat
+perimeter without its scale, so that LVS compares them and post-layout
+simulation simulates the junction.** eda.py's `in_netlist_units` divides out
+what Magic multiplies a diode's area and perimeter by beyond the netlists' units
+(`DiodeSpice`, SKY130's 1e12 and 1e6), in LVS's netlist and the extraction's.
+ext2spice's flat writer, which the extraction with parasitics uses with
+`ext2spice scale off`, wrote a perimeter that the tech file gives no factor,
+GF180MCU's diodes' `p=pj`, at 1e-12 of its length in microns rather than 1e-6
+(ext2spice.c, spcWriteParams, its case 'p': "pj=4p" for 4 µm). LVS's netlist,
+also without the scale, is hierarchical, which ext2hier.c's spcHierWriteParams
+writes, at 1e-6, so it was right; tools/magic/ext2spice_diode_perimeter.patch
+gives the flat writer 1e-6 too. The DRC package records the defect as an
+upstream finding, gf180-magic-ext2spice-diode-perimeter, unreported while its
+upstream reports wait, with the patch as its workaround. Names' check reads D
+devices beside X and M. passives_check_test holds each class's diodes to the
+schematic's sizes, flat and hierarchical, with the scale and without it, and two
+in blocks of their own, flat, in the extraction's. *Rejected:* correcting the
+perimeter in Python, by 1e6 where it is below half that of a square of the
+diode's area (a reader that guesses from plausibility, where the tool can be
+fixed); the extraction with the scale (it rescales every other device, above);
+the schematic at Magic's units (ngspice would simulate them, "A PDK's junction
+diodes are device classes ...", pdks_and_tools.md).
 
 **The extracted subcircuit is renamed `<module>_extracted`.** Magic names it
-after the top cell, which is the schematic module's name, so a netlist with
-both (e.g. a testbench comparing them, or a block using another block's
-schematic and layout) would define it twice. The netlister also rejects two
-modules with the same subcircuit name.
+after the top cell, which is the schematic module's name, so a netlist with both
+(e.g. a testbench comparing them, or a block using another block's schematic and
+layout) would define it twice. The netlister also rejects two modules with the
+same subcircuit name.
 
-**An extracted netlist says where each transistor is.** Magic's
-extraction keeps every finger as a device of its own, one per drawn
-channel, but its netlist says nothing of where they are. Its `.res.ext`
-file does: a `device` line per transistor, with a point of its channel
-(the lower left corner, in Magic's units, which `cif scale out` gives in
-micrometres) and its substrate, gate and other terminals as the nodes
-that the netlist's devices are on, before the nets are named. So
-`extract_parasitics` finds each of the netlist's transistors among them,
-by its model and its nodes (devices on the same four nodes, in parallel,
-are paired in order), and writes its point in nm as a comment line after
-the GDS's hash: `* ledare: device X4 at -9820 17420`
+**An extracted netlist says where each transistor is.** Magic's extraction keeps
+every finger as a device of its own, one per drawn channel, but its netlist says
+nothing of where they are. Its `.res.ext` file does: a `device` line per
+transistor, with a point of its channel (the lower left corner, in Magic's
+units, which `cif scale out` gives in micrometres) and its substrate, gate and
+other terminals as the nodes that the netlist's devices are on, before the nets
+are named. So `extract_parasitics` finds each of the netlist's transistors among
+them, by its model and its nodes (devices on the same four nodes, in parallel,
+are paired in order), and writes its point in nm as a comment line after the
+GDS's hash: `* ledare: device X4 at -9820 17420`
 (`extracted_marks.device_points`). `places.extracted` finds each device's
-channel in the drawn cell, the finger whose channel holds its point, and takes that
-finger's place, after checking that the finger is of the schematic
-device on the device's nets. A device in no channel, two devices in one,
-a device of other nets than its channel's device, a device without a
-point and a channel without a device are errors that name them. The
-post-layout spec check of every block with a layout generator has a
-case, `Places`, that finds them, whether or not the spec simulates a
-gradient, and records an error in its report if it can't, so every
-extraction that a post-layout check makes is checked:
-on both PDKs for the blocks that have parameters for both, and on
-gf180mcuD only for the folded cascode and the preamplifier. It takes
-under a second: the folded cascode's whole post-layout spec check, which
-reads the cells that its layout action drew and finds its 178 fingers on
-gf180mcuD, took 1.1 s, and most blocks' less.
-*Rejected:* the places in a file of their own beside the netlist (one more
-output of the extraction, input of every post-layout test and sweep, which
-would have to be tied to the netlist as the LVS report is); matching the
-devices to the drawn cell in the extraction's action, which reads the
-layout action's cells and circuit already (the places would be that file,
-and the spec check reads the cells anyway, for the layout's size, and
-finds the places in under a second); Magic's points as the places (a
-corner of the channel, half a finger's width from its centre, whichever
-way the gate runs); the order of the netlist's devices (it is neither the
-`.ext` file's nor the `.res.ext` file's); LVS's netlists (netgen merges
-parallel fingers into one device, and the netlist extracted for it has no
-places either).
+channel in the drawn cell, the finger whose channel holds its point, and takes
+that finger's place, after checking that the finger is of the schematic device
+on the device's nets. A device in no channel, two devices in one, a device of
+other nets than its channel's device, a device without a point and a channel
+without a device are errors that name them. The post-layout spec check of every
+block with a layout generator has a case, `Places`, that finds them, whether or
+not the spec simulates a gradient, and records an error in its report if it
+can't, so every extraction that a post-layout check makes is checked: on both
+PDKs for the blocks that have parameters for both, and on gf180mcuD only for the
+folded cascode and the preamplifier. It takes under a second: the folded
+cascode's whole post-layout spec check, which reads the cells that its layout
+action drew and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks'
+less. *Rejected:* the places in a file of their own beside the netlist (one more
+output of the extraction, input of every post-layout test and sweep, which would
+have to be tied to the netlist as the LVS report is); matching the devices to
+the drawn cell in the extraction's action, which reads the layout action's cells
+and circuit already (the places would be that file, and the spec check reads the
+cells anyway, for the layout's size, and finds the places in under a second);
+Magic's points as the places (a corner of the channel, half a finger's width
+from its centre, whichever way the gate runs); the order of the netlist's
+devices (it is neither the `.ext` file's nor the `.res.ext` file's); LVS's
+netlists (netgen merges parallel fingers into one device, and the netlist
+extracted for it has no places either).
 
-**An extracted block keeps the schematic's port order in both its module
-and its SPICE subcircuit interface.** LVS matches the ports by name;
-Magic's order is incidental. Reordering only the module would connect a
-positional SPICE instance to the wrong nodes, so extraction rewrites the
-interface tokens together, preserving continuation lines, parameter
-assignments and the circuit body. *Rejected:* making every bench account
-for Magic's order, or requiring schematics to declare ports alphabetically.
+**An extracted block keeps the schematic's port order in both its module and its
+SPICE subcircuit interface.** LVS matches the ports by name; Magic's order is
+incidental. Reordering only the module would connect a positional SPICE instance
+to the wrong nodes, so extraction rewrites the interface tokens together,
+preserving continuation lines, parameter assignments and the circuit body.
+*Rejected:* making every bench account for Magic's order, or requiring
+schematics to declare ports alphabetically.
 
-**Ledare's extraction is tested against a PDK's extraction rules: a
-fixture of Ledare's own for each thing that a rule asks, held to the
-rule's figure from the PDK's sources within a tolerance of Ledare's, or
-recorded as not held; the rules index answers each rule by them.** The
-rules for parasitic extraction that a PDK's rules index names, SKY130's
-rcx rules (proposals/done/pdk_rules.md, G27), and the figures that a PDK
-publishes beside its rules, which no row answers (`published`: GF180MCU's
-electrical specification), are each a list of measures in
-`ic/ledare/layout/extraction_rules/<pdk>.txtpb`: a small layout drawn
-from the PDK's layout rules (a wire, a chain of cuts, a transistor,
-plates or a resistor), which `extraction_rules_test` extracts as the
-blocks are (`extract_parasitics`), and the figure that the rule predicts,
-quoted with its file and line, which the test finds in the pinned
-sources. What the extraction leaves to the models is held through them:
-GF180MCU's n+ diffusion by the model's rsh times the squares that the
-extraction gives a transistor, against the specification's sheet. Each
-measure says whether the extraction holds it, and the test fails if that
-changes either way, so that a change to the extraction, or to the pinned
-tools and PDK, is answered again in the index: `has_check:
-"extraction"` where every measure of a rule holds, and where one doesn't,
-`not_yet`, naming the step whose follow-up fixes what the extraction
-lacks, as G27's extraction follow-up does for SKY130's; a reader that
-Ledare lacks would be a proposal of its own, as decision 10 of
-proposals/done/estimates.md decides. The tolerance is 2 %, the accuracy
-that SkyWater's SR.X asks of its own extraction's resistances a square,
-read here for every figure; where a rule predicts none of something, a
-measure holds under 2 % of what the fixture would extract by the tech
-file's figure for it. A figure is SkyWater's rcx page's, but where the
-page contradicts both the models and Magic's tech file, as its LICON and
-MCON contacts do (the two agree exactly on an mcon and differ on a
-licon), the models' is the figure, and the page's is listed beside it and
-recorded as an upstream finding (`upstream_bugs.txtpb` in ic/drc). The
-extraction reads a patched copy of the tech file ("The parasitic
-extraction reads a copy of a PDK's Magic tech file, ...", below); a
-figure that the patch doesn't reach leaves its rule not held. Of SKY130's
-24 rows, 21 hold and 3 don't apply, each measure's figures in the
-fixtures' data and the test's output. A measure that no rule asks is a
-characterization (`characterization`), which no row answers: it records
-what its fixture extracts (`recorded`), which the test holds within the
-tolerance, beside a reference of Ledare's, so that a change to the
-extraction shows. A drain's contact column is one: SR.diff.1 asks only
-that diffusion have no extracted resistance, which its diffusion's
-measure holds, and says nothing of how the li over and between a
-column's contacts carries the current; Magic's network, the li cut into
-tiles and each cut's area one node, gives the column 2.4 % over a ladder
-of its contacts and the li between them, 32.81 ohms against 32.03, which
-the characterization pins.
-*Rejected:* holding the extraction to the tech file's own figures (the
-test would show that Magic reads its file, not that the extraction
-follows SkyWater's rules); a tolerance per rule (no source gives one,
-where SR.X gives 2 %); answering a held rule by the `postlayout` check (a
-block's check, which reads the extraction but tests none of its rules) or
-by a key of `CHECKS` of its own (no block lists the extraction); fixtures
-that copy a block (a test of Ledare has fixtures of Ledare's own);
-answering SR.diff.1 by the contact column (a reference of Ledare's for
-what the rule says nothing of, which would keep the rule waiting), a
-tolerance widened for it (a figure chosen to pass) or a patch to Magic's
-network to reproduce the ladder (an idealization too, no righter than
+**Ledare's extraction is tested against a PDK's extraction rules: a fixture of
+Ledare's own for each thing that a rule asks, held to the rule's figure from the
+PDK's sources within a tolerance of Ledare's, or recorded as not held; the rules
+index answers each rule by them.** The rules for parasitic extraction that a
+PDK's rules index names, SKY130's rcx rules (proposals/done/pdk_rules.md, G27),
+and the figures that a PDK publishes beside its rules, which no row answers
+(`published`: GF180MCU's electrical specification), are each a list of measures
+in `ic/ledare/layout/extraction_rules/<pdk>.txtpb`: a small layout drawn from
+the PDK's layout rules (a wire, a chain of cuts, a transistor, plates or a
+resistor), which `extraction_rules_test` extracts as the blocks are
+(`extract_parasitics`), and the figure that the rule predicts, quoted with its
+file and line, which the test finds in the pinned sources. What the extraction
+leaves to the models is held through them: GF180MCU's n+ diffusion by the
+model's rsh times the squares that the extraction gives a transistor, against
+the specification's sheet. Each measure says whether the extraction holds it,
+and the test fails if that changes either way, so that a change to the
+extraction, or to the pinned tools and PDK, is answered again in the index:
+`has_check: "extraction"` where every measure of a rule holds, and where one
+doesn't, `not_yet`, naming the step whose follow-up fixes what the extraction
+lacks, as G27's extraction follow-up does for SKY130's; a reader that Ledare
+lacks would be a proposal of its own, as decision 10 of
+proposals/done/estimates.md decides. The tolerance is 2 %, the accuracy that
+SkyWater's SR.X asks of its own extraction's resistances a square, read here for
+every figure; where a rule predicts none of something, a measure holds under 2 %
+of what the fixture would extract by the tech file's figure for it. A figure is
+SkyWater's rcx page's, but where the page contradicts both the models and
+Magic's tech file, as its LICON and MCON contacts do (the two agree exactly on
+an mcon and differ on a licon), the models' is the figure, and the page's is
+listed beside it and recorded as an upstream finding (`upstream_bugs.txtpb` in
+ic/drc). The extraction reads a patched copy of the tech file ("The parasitic
+extraction reads a copy of a PDK's Magic tech file, ...", below); a figure that
+the patch doesn't reach leaves its rule not held. Of SKY130's 24 rows, 21 hold
+and 3 don't apply, each measure's figures in the fixtures' data and the test's
+output. A measure that no rule asks is a characterization (`characterization`),
+which no row answers: it records what its fixture extracts (`recorded`), which
+the test holds within the tolerance, beside a reference of Ledare's, so that a
+change to the extraction shows. A drain's contact column is one: SR.diff.1 asks
+only that diffusion have no extracted resistance, which its diffusion's measure
+holds, and says nothing of how the li over and between a column's contacts
+carries the current; Magic's network, the li cut into tiles and each cut's area
+one node, gives the column 2.4 % over a ladder of its contacts and the li
+between them, 32.81 ohms against 32.03, which the characterization pins.
+*Rejected:* holding the extraction to the tech file's own figures (the test
+would show that Magic reads its file, not that the extraction follows SkyWater's
+rules); a tolerance per rule (no source gives one, where SR.X gives 2 %);
+answering a held rule by the `postlayout` check (a block's check, which reads
+the extraction but tests none of its rules) or by a key of `CHECKS` of its own
+(no block lists the extraction); fixtures that copy a block (a test of Ledare
+has fixtures of Ledare's own); answering SR.diff.1 by the contact column (a
+reference of Ledare's for what the rule says nothing of, which would keep the
+rule waiting), a tolerance widened for it (a figure chosen to pass) or a patch
+to Magic's network to reproduce the ladder (an idealization too, no righter than
 the tile network's 2-D approximation of the current).
 
-**The parasitic extraction reads a copy of a PDK's Magic tech file, which
-no other tool reads, patched toward what the PDK itself publishes: its
-rules for extraction and its models' or its electrical specification's
-figures; DRC and LVS read the pinned file.** `ciel_pdk`
-(tools/pdk/ciel.bzl) copies each variant's tech file and magicrc to
-`<variant>/libs.tech/magic_extraction/`, and applies the PDK's
-`extraction_patches` to the copy, which the descriptor names
+**The parasitic extraction reads a copy of a PDK's Magic tech file, which no
+other tool reads, patched toward what the PDK itself publishes: its rules for
+extraction and its models' or its electrical specification's figures; DRC and
+LVS read the pinned file.** `ciel_pdk` (tools/pdk/ciel.bzl) copies each
+variant's tech file and magicrc to `<variant>/libs.tech/magic_extraction/`, and
+applies the PDK's `extraction_patches` to the copy, which the descriptor names
 (`Verification.extraction_magicrc`) and `extract_parasitics` loads
-(`eda.run_magic(..., parasitics=True)`), both of its Magic runs. A patch
-may change a figure or a reading of the pinned file only where: an
-upstream finding of the DRC package's names the PDK's own figure or rule
-that the pinned file contradicts, and the patch as its `workaround`; a
-fixture of `extraction_rules_test` shows the patched extraction holding
-it; and the patch goes when upstream fixes the file. So SKY130's copy
-gives diffusion 1 mohm a square, its resistance the models' through each
-transistor's nrs and nrd (SR.diff.1, SR.diff.2), its contacts the
-models' figures (CT.licon.1, CT.licon.3), li and the metals the models'
-width biases (SR.X; "A wire's resistance a square is of its width as
-made, ...", below), li no fringe to a gate within 0.055 um of it (mos.2),
-and a precision resistor's head poly of a type of its own, without
-capacitance, with `xpc` over its cut alone (res.6 to res.8); GF180MCU's
-gives diffusion the same, a contact on poly GF's 5.9 ohms where it had
-8.0, and the n-channel gates and varactors, whose poly is n+, GF's n+
-poly, 6.8 ohms a square, where all poly had p+ poly's 7.3 (Wide N+ Poly,
-gf180-magic-npoly-sheet): a gate's resistance from its contact to its
-channel's middle holds it, 273.9 ohms on its fixture where it had 294.1,
-and each n-channel gate of the blocks lost 0.02 to 5.4 % of its
-resistance, at most 3.6 ohms. Poly outside the channels keeps 7.3, n+
-poly's too, 7.4 % high. The patches change the nominal extraction style
-alone, the one that Ledare's extraction runs, and the descriptors'
-resistances of the contacts, which the electromigration check reads,
-follow the copies. Two copies of a tech file can disagree on the devices
-that they find, so `extraction_devices_test` extracts a device of every
-class that Ledare draws, on each PDK, both ways and holds the parasitic
-netlist's devices to LVS's: the same cells, terminals and sizes, a
-transistor's bulk aside, which no patch touches; `names.check` compares
-only cells and nets with the schematic's. Where the tech file has no
-syntax for a figure, a patch to Magic's source adds it, and the copy gives
-the figure: a width bias (`widthbias`,
-tools/magic/extract_width_bias.patch) and a fringe rule's least distance
-(`defaultsideoverlap ... <distance>`, extract_sideoverlap_distance.patch),
-each a proposal for upstream Magic, which a tech file without them doesn't
-change; and Ledare's patch for model heads
-(extresist_resistor_heads.patch) takes a contact beside a head as part of
-the head, which the copy's head of its own type needs. *Rejected:* poly
-under n+ implant outside a resistor's body as a type of its own at 6.8
-(the implant's edge runs along a gate bar beside the diffusion and cuts it
-lengthwise into two strips, which `extresist` joins only in part: the
-gf180mcuD current mirror's bar rose 8 to 9.5 %, where the two strips
-together fall 4 %, and some n-channel gates rose up to 35 %, more than the
-7.4 % that the type would fix); patching the pinned file through
-`patches`, as the LVS decks' comparison bugs are (Magic's DRC, the DRC
-package's, reads its input style, and LVS its device recognition, which
-the patches here needn't change, and the findings' hashes are of the
-pinned file); correcting the extracted netlist in Python (as for the
-networks above, it would rely on Magic's undocumented files, and an edit
-of a figure would rerun no extraction); a Magic source patch for what the
-tech file says (its figures are data, which a reviewer reads in the
-patch).
+(`eda.run_magic(..., parasitics=True)`), both of its Magic runs. A patch may
+change a figure or a reading of the pinned file only where: an upstream finding
+of the DRC package's names the PDK's own figure or rule that the pinned file
+contradicts, and the patch as its `workaround`; a fixture of
+`extraction_rules_test` shows the patched extraction holding it; and the patch
+goes when upstream fixes the file. So SKY130's copy gives diffusion 1 mohm a
+square, its resistance the models' through each transistor's nrs and nrd
+(SR.diff.1, SR.diff.2), its contacts the models' figures (CT.licon.1,
+CT.licon.3), li and the metals the models' width biases (SR.X; "A wire's
+resistance a square is of its width as made, ...", below), li no fringe to a
+gate within 0.055 um of it (mos.2), and a precision resistor's head poly of a
+type of its own, without capacitance, with `xpc` over its cut alone (res.6 to
+res.8); GF180MCU's gives diffusion the same, a contact on poly GF's 5.9 ohms
+where it had 8.0, and the n-channel gates and varactors, whose poly is n+, GF's
+n+ poly, 6.8 ohms a square, where all poly had p+ poly's 7.3 (Wide N+ Poly,
+gf180-magic-npoly-sheet): a gate's resistance from its contact to its channel's
+middle holds it, 273.9 ohms on its fixture where it had 294.1, and each
+n-channel gate of the blocks lost 0.02 to 5.4 % of its resistance, at most 3.6
+ohms. Poly outside the channels keeps 7.3, n+ poly's too, 7.4 % high. The
+patches change the nominal extraction style alone, the one that Ledare's
+extraction runs, and the descriptors' resistances of the contacts, which the
+electromigration check reads, follow the copies. Two copies of a tech file can
+disagree on the devices that they find, so `extraction_devices_test` extracts a
+device of every class that Ledare draws, on each PDK, both ways and holds the
+parasitic netlist's devices to LVS's: the same cells, terminals and sizes, a
+transistor's bulk aside, which no patch touches; `names.check` compares only
+cells and nets with the schematic's. Where the tech file has no syntax for a
+figure, a patch to Magic's source adds it, and the copy gives the figure: a
+width bias (`widthbias`, tools/magic/extract_width_bias.patch) and a fringe
+rule's least distance (`defaultsideoverlap ... <distance>`,
+extract_sideoverlap_distance.patch), each a proposal for upstream Magic, which a
+tech file without them doesn't change; and Ledare's patch for model heads
+(extresist_resistor_heads.patch) takes a contact beside a head as part of the
+head, which the copy's head of its own type needs. *Rejected:* poly under n+
+implant outside a resistor's body as a type of its own at 6.8 (the implant's
+edge runs along a gate bar beside the diffusion and cuts it lengthwise into two
+strips, which `extresist` joins only in part: the gf180mcuD current mirror's bar
+rose 8 to 9.5 %, where the two strips together fall 4 %, and some n-channel
+gates rose up to 35 %, more than the 7.4 % that the type would fix); patching
+the pinned file through `patches`, as the LVS decks' comparison bugs are
+(Magic's DRC, the DRC package's, reads its input style, and LVS its device
+recognition, which the patches here needn't change, and the findings' hashes are
+of the pinned file); correcting the extracted netlist in Python (as for the
+networks above, it would rely on Magic's undocumented files, and an edit of a
+figure would rerun no extraction); a Magic source patch for what the tech file
+says (its figures are data, which a reviewer reads in the patch).
 
-**A wire's resistance a square is of its width as made, its drawn width
-plus the bias of its width that the PDK's models give, where they give
-one; the extraction rules' sheet figures are measured on a wide wire,
-where the bias is negligible.** SkyWater's SR.X has its own extraction
-take a wire's sheet resistance by its width ("deltaW"), within 2 %, and
-SKY130's r+c models give li +17 nm, metal1 and metal2 -39, metal3 and
-metal4 -25 and metal5 -90 (sky130_fd_pr__model__r+c.model.spice, li_dw to
-m5_dw): a least-width metal1 wire, 140 nm drawn, is 101 nm wide as made,
-so its drawn width gave it 28 % too little resistance. The parasitic
-extraction's copy gives each type its bias (`widthbias`), and `extresist`
-divides a tile's resistance by its width across the current plus the bias.
-That is exact for a straight wire, one tile across; where a wire's tiles
-are cut along it, at pads and branches, each tile gets the bias as if its
-sides were the wire's edges, which approximates them, and a tile is never
-made narrower than a hundredth of its width. A rule's sheet figure
-(SR.met1 to SR.met3, SR.li1) is the layer's resistance a square, and at
-the least width it and SR.X's bias can't both hold on one wire, so the
-sheets' fixtures take a 20 um wire, where even metal5's bias moves the
-resistance a square by under 0.5 %, a quarter of the tolerance, and SR.X's
-take the least width, where the bias moves it most. Poly keeps its drawn
-width, at which a gate's resistance holds SR.poly.1. GF180MCU's models
-give no wire a bias (their `r_dw` are their resistors' own), so its copy
-has none.
-*Rejected:* buckets of sheet resistance by width, as Calibre's (a tech
-file gives a type one resistance a square, and the models give one bias a
-layer, which reaches every width); the bias in the sheets' prediction at
-the least width (the sheet rows would then hold SR.X twice and their own
-figure nowhere); correcting the networks in Python (as above, Magic's
-undocumented files).
+**A wire's resistance a square is of its width as made, its drawn width plus the
+bias of its width that the PDK's models give, where they give one; the
+extraction rules' sheet figures are measured on a wide wire, where the bias is
+negligible.** SkyWater's SR.X has its own extraction take a wire's sheet
+resistance by its width ("deltaW"), within 2 %, and SKY130's r+c models give li
++17 nm, metal1 and metal2 -39, metal3 and metal4 -25 and metal5 -90
+(sky130_fd_pr\_\_model\_\_r+c.model.spice, li_dw to m5_dw): a least-width metal1
+wire, 140 nm drawn, is 101 nm wide as made, so its drawn width gave it 28 % too
+little resistance. The parasitic extraction's copy gives each type its bias
+(`widthbias`), and `extresist` divides a tile's resistance by its width across
+the current plus the bias. That is exact for a straight wire, one tile across;
+where a wire's tiles are cut along it, at pads and branches, each tile gets the
+bias as if its sides were the wire's edges, which approximates them, and a tile
+is never made narrower than a hundredth of its width. A rule's sheet figure
+(SR.met1 to SR.met3, SR.li1) is the layer's resistance a square, and at the
+least width it and SR.X's bias can't both hold on one wire, so the sheets'
+fixtures take a 20 um wire, where even metal5's bias moves the resistance a
+square by under 0.5 %, a quarter of the tolerance, and SR.X's take the least
+width, where the bias moves it most. Poly keeps its drawn width, at which a
+gate's resistance holds SR.poly.1. GF180MCU's models give no wire a bias (their
+`r_dw` are their resistors' own), so its copy has none. *Rejected:* buckets of
+sheet resistance by width, as Calibre's (a tech file gives a type one resistance
+a square, and the models give one bias a layer, which reaches every width); the
+bias in the sheets' prediction at the least width (the sheet rows would then
+hold SR.X twice and their own figure nowhere); correcting the networks in Python
+(as above, Magic's undocumented files).
 
-**A transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry
-forms: on each side of its channel, of the piece of diffusion beside it
-and its contact cuts, within the channel's width or past its ends, each
-strip of the width that a cut covers conducting to the nearest cut that
-covers it, a wide contact's, and each stretch that none covers spreading
-its current along the width to the covered width beside it, within the
-width or past its end, a point contact's; half the distance to the next
-gate beside the piece, over the width, where it comes first, as in a
-series stack; 0 where neither does.** Magic writes none, and SR.diff.2's
-equations (USC-206) aren't in the pinned sources. BSIM4's geometry model
-(ngspice's b4geo.c) gives an end region contacted across its width
-Rsh·DMCG/W and one contacted at a point Rsh·W/(3·(DMCG + DMCI)); neither
-PDK's cards set `rgeomod`, and a given nrs overrides it. So Ledare
-estimates the squares in those forms, which BSIM4's rsh, which both PDKs'
-models give (SKY130's 1.0, GF180MCU's 7 ohms a square), turns into each
-terminal's series resistance, and with the diffusion's own resistance out
-of the extraction ("The parasitic extraction reads a copy ...", above),
-the diffusion's resistance is the models' alone. Without them, BSIM4 adds
-none: the pinned ngspice gives a terminal the diffusion's resistance only
-where its squares are given and above 0 (b4set.c, b4temp.c), and both
-PDKs' subcircuits pass 0. The squares are the gate edge's mean potential,
-with the channel's current spread evenly along its width W, over W
-(`_strips`): the width is cut at every cut's ends, each strip that a cut
-covers adds w·d, d the distance from the gate's edge to the nearest edge
-of the nearest cut that covers it; each stretch that none covers carries
-its current along the width through the piece's depth D, to its far end
-within the width or half way to the next gate on it, whose current shares
-a contacted piece, to the covered width beside it, its mean potential
-exactly: one at an end, u, u·f + u³/(3·D), one between covered width on
-both sides, g, g·(f_left + f_right)/2 + g³/(12·D); and a side's potential
-f is its covered width's d, each strip weighted by exp(−x/D) over its
-distance x from the stretch. Covered width past the width's end, on the
-same piece, a distance x away through diffusion that no cut covers, feeds
-the stretch at that end, which carries its current there through that
-diffusion (`_stretch`): along the stretch the potential is a + b·u −
-u²/(2·D), and each end stands above its side's potential by the current
-through it times x/D, which gives u·f + x·u²/D + u³/(3·D) fed from one
-side alone, the limit as the other side's x grows, and the forms above
-where x is 0. A cut there carries none of the channel's current, so it
-feeds the stretch at its distance's potential or at the stretch's other
-side's, where that is lower, and drives none through the stretch into the
-cuts across it. The sum is over W². A column across the width gives d/W,
-BSIM4's wide contact with its distance to the cut's edge; a cut at the
-corner of a deep piece about W/(3·D) more, its point contact; and a column
-of cuts at one distance d/W and each gap's spreading, as every side of
-today's layouts has. The sum moves continuously as any cut moves, within
-the width, across its ends and past them: a strip's distance is the least
-of continuous ones, a strip's weight shrinks with its width, a stretch
-shrinks to nothing as it closes, and a side's potential and its distance
-move continuously, its covered width never vanishing as it did when a cut
-past the end was dropped. A test holds a cut moved by a nanometre, among
-random cuts within the width, across its ends and past them, along the
-channel's length to 1/W, and along the width to 4·(d_max + g·(g + x)/D)/W²
-of the stretches beside it, each its length g and the distance x to its
-feed, twice each of the cut's ends and twice again for the feeds nearby,
-the most that random cuts reach being 2.6 of the unit: a jump doesn't
-shrink with the step, as this does; and a test slides a cut off each end a
-nanometre at a time. Today the StrongARM's, the DAC comparator's and the
-double tail's narrower devices share diffusion with wider ones, whose cuts
-past their width feed 2 to 4 sides a block: on gf180mcuD they lowered 2 to
-4 transistors' squares a block by 0.3 to 0.7 %, on sky130A none. So a cut
-at a corner near the gate and one a little further, whose spans along the
-channel's length overlap, no longer jump apart as they cease to: grouped
-into columns, the least column taken, an 800 nm deep drain's 0.06606
-squares became 0.26046 for a cut moved 5 nm, where now 0.15344 become
-0.15608. The fixture of a 1 µm channel (`extraction_test`, "a contact at a
-corner against a column") gives a column of three cuts 0.0595 squares and
-one cut at the corner, as far from the gate, 0.69; on gf180mcuD's rsh a 2
-µm region's corner cut is about 7.2 ohms against 0.58 for a column. The
-extraction counts the transistors whose nrd or nrs, as written, differs
-from the wide-contact reading alone, the distance to the nearest cut over
-the width, and marks the count on the netlist
-(`extracted_marks.ESTIMATED_SQUARES`), with the most that the estimate
-adds to a terminal beyond that reading at the models' rsh, which the PDK's
-descriptor gives (`Simulation.diffusion_ohms_per_square`) and its
-conformance test holds against the models; the spec's sign-off line names
-them after layout ("The spec's line names what its results rest on ...").
-On today's layouts `contact_coverage` keeps each stretch under 0.305 µm,
-so the spreading is small, but every contacted side has some: each side's
-squares are 2.5 to 45 % above the wide-contact reading on sky130A and 3.4
-to 34 % on gf180mcuD, the sky130A current mirror's fingers' 0.0315 against
-the 0.0275 that the squares to the nearest contact gave before; at the
-models' rsh the most that it adds to a terminal of a block is 2.9 to 45 mΩ
-on sky130A, the current mirror's 4.0 mΩ, and 23 mΩ to 0.51 Ω on gf180mcuD.
-`extract_parasitics` reads each transistor's channel at its point from the
-flat GDS's diffusion, poly and contact cuts (`_diffusions`) and writes
-them on its line. A channel is a piece of poly over diffusion, and a
-source or a drain a piece of diffusion that no poly covers, from the
-shapes merged, however they are cut into polygons: a gate merged with its
-head, whose box reaches past the channel, still has the channel's length
-along the sides that diffusion is beside, and a contact on diffusion apart
-from the transistor's is none of its. The low side, left or bottom, is the
-source's, as Magic writes a transistor's terminals, which a test holds on
-fixtures as drawn, mirrored and turned. A shared region between two gates,
-contacted, is each one's to the contacts; uncontacted, half each. A gate
-that bends or rings, whose channel is no rectangle or has diffusion beside
-sides of both directions, has no one length and width, and gets none,
-which BSIM4 reads as no diffusion's resistance. *Rejected:* the cuts past
-the width's ends left out, as the strips first did (a cut that slid off
-the end took its side's feed from the stretch beside it at once, 0.040
-squares of a 505 nm stretch, and a side contacted only past its width
-counted none, as though uncontacted); such a cut at its own distance's
-potential alone (one farther from the gate than the cuts across a stretch
-drove current through it, and raised a fixture's squares, 0.0595 to
-0.0619); a side's feed weakened as its covered width within the width
-narrows (it keeps the cut past the end out, so a side's last cut leaving
-the width still jumps, to an uncontacted side's 0); the least of the
-columns of cuts whose spans along the channel's length overlap, as first
-built (it jumped as two cuts ceased to overlap, above); each strip's
-potential holding the stretch beside it whatever its width (a sliver of a
-further cut at a stretch's end set its feed, which jumped as the sliver
-closed); a lateral sheet that each covered strip drains through its own
-width alone (it lets no current reach a cut from beside it, and doubled a
-column's squares, 0.0595 to 0.117); the squares to the nearest contact
-alone, as before (a cut at a region's corner counted as a column as far
-from the gate, DMF.4's worst as its best); `rgeomod` in the netlists
+**A transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry forms: on
+each side of its channel, of the piece of diffusion beside it and its contact
+cuts, within the channel's width or past its ends, each strip of the width that
+a cut covers conducting to the nearest cut that covers it, a wide contact's, and
+each stretch that none covers spreading its current along the width to the
+covered width beside it, within the width or past its end, a point contact's;
+half the distance to the next gate beside the piece, over the width, where it
+comes first, as in a series stack; 0 where neither does.** Magic writes none,
+and SR.diff.2's equations (USC-206) aren't in the pinned sources. BSIM4's
+geometry model (ngspice's b4geo.c) gives an end region contacted across its
+width Rsh·DMCG/W and one contacted at a point Rsh·W/(3·(DMCG + DMCI)); neither
+PDK's cards set `rgeomod`, and a given nrs overrides it. So Ledare estimates the
+squares in those forms, which BSIM4's rsh, which both PDKs' models give
+(SKY130's 1.0, GF180MCU's 7 ohms a square), turns into each terminal's series
+resistance, and with the diffusion's own resistance out of the extraction ("The
+parasitic extraction reads a copy ...", above), the diffusion's resistance is
+the models' alone. Without them, BSIM4 adds none: the pinned ngspice gives a
+terminal the diffusion's resistance only where its squares are given and above 0
+(b4set.c, b4temp.c), and both PDKs' subcircuits pass 0. The squares are the gate
+edge's mean potential, with the channel's current spread evenly along its width
+W, over W (`_strips`): the width is cut at every cut's ends, each strip that a
+cut covers adds w·d, d the distance from the gate's edge to the nearest edge of
+the nearest cut that covers it; each stretch that none covers carries its
+current along the width through the piece's depth D, to its far end within the
+width or half way to the next gate on it, whose current shares a contacted
+piece, to the covered width beside it, its mean potential exactly: one at an
+end, u, u·f + u³/(3·D), one between covered width on both sides, g, g·(f_left +
+f_right)/2 + g³/(12·D); and a side's potential f is its covered width's d, each
+strip weighted by exp(−x/D) over its distance x from the stretch. Covered width
+past the width's end, on the same piece, a distance x away through diffusion
+that no cut covers, feeds the stretch at that end, which carries its current
+there through that diffusion (`_stretch`): along the stretch the potential is a
+\+ b·u − u²/(2·D), and each end stands above its side's potential by the current
+through it times x/D, which gives u·f + x·u²/D + u³/(3·D) fed from one side
+alone, the limit as the other side's x grows, and the forms above where x is 0.
+A cut there carries none of the channel's current, so it feeds the stretch at
+its distance's potential or at the stretch's other side's, where that is lower,
+and drives none through the stretch into the cuts across it. The sum is over W².
+A column across the width gives d/W, BSIM4's wide contact with its distance to
+the cut's edge; a cut at the corner of a deep piece about W/(3·D) more, its
+point contact; and a column of cuts at one distance d/W and each gap's
+spreading, as every side of today's layouts has. The sum moves continuously as
+any cut moves, within the width, across its ends and past them: a strip's
+distance is the least of continuous ones, a strip's weight shrinks with its
+width, a stretch shrinks to nothing as it closes, and a side's potential and its
+distance move continuously, its covered width never vanishing as it did when a
+cut past the end was dropped. A test holds a cut moved by a nanometre, among
+random cuts within the width, across its ends and past them, along the channel's
+length to 1/W, and along the width to 4·(d_max + g·(g + x)/D)/W² of the
+stretches beside it, each its length g and the distance x to its feed, twice
+each of the cut's ends and twice again for the feeds nearby, the most that
+random cuts reach being 2.6 of the unit: a jump doesn't shrink with the step, as
+this does; and a test slides a cut off each end a nanometre at a time. Today the
+StrongARM's, the DAC comparator's and the double tail's narrower devices share
+diffusion with wider ones, whose cuts past their width feed 2 to 4 sides a
+block: on gf180mcuD they lowered 2 to 4 transistors' squares a block by 0.3 to
+0.7 %, on sky130A none. So a cut at a corner near the gate and one a little
+further, whose spans along the channel's length overlap, no longer jump apart as
+they cease to: grouped into columns, the least column taken, an 800 nm deep
+drain's 0.06606 squares became 0.26046 for a cut moved 5 nm, where now 0.15344
+become 0.15608. The fixture of a 1 µm channel (`extraction_test`, "a contact at
+a corner against a column") gives a column of three cuts 0.0595 squares and one
+cut at the corner, as far from the gate, 0.69; on gf180mcuD's rsh a 2 µm
+region's corner cut is about 7.2 ohms against 0.58 for a column. The extraction
+counts the transistors whose nrd or nrs, as written, differs from the
+wide-contact reading alone, the distance to the nearest cut over the width, and
+marks the count on the netlist (`extracted_marks.ESTIMATED_SQUARES`), with the
+most that the estimate adds to a terminal beyond that reading at the models'
+rsh, which the PDK's descriptor gives (`Simulation.diffusion_ohms_per_square`)
+and its conformance test holds against the models; the spec's sign-off line
+names them after layout ("The spec's line names what its results rest on ...").
+On today's layouts `contact_coverage` keeps each stretch under 0.305 µm, so the
+spreading is small, but every contacted side has some: each side's squares are
+2.5 to 45 % above the wide-contact reading on sky130A and 3.4 to 34 % on
+gf180mcuD, the sky130A current mirror's fingers' 0.0315 against the 0.0275 that
+the squares to the nearest contact gave before; at the models' rsh the most that
+it adds to a terminal of a block is 2.9 to 45 mΩ on sky130A, the current
+mirror's 4.0 mΩ, and 23 mΩ to 0.51 Ω on gf180mcuD. `extract_parasitics` reads
+each transistor's channel at its point from the flat GDS's diffusion, poly and
+contact cuts (`_diffusions`) and writes them on its line. A channel is a piece
+of poly over diffusion, and a source or a drain a piece of diffusion that no
+poly covers, from the shapes merged, however they are cut into polygons: a gate
+merged with its head, whose box reaches past the channel, still has the
+channel's length along the sides that diffusion is beside, and a contact on
+diffusion apart from the transistor's is none of its. The low side, left or
+bottom, is the source's, as Magic writes a transistor's terminals, which a test
+holds on fixtures as drawn, mirrored and turned. A shared region between two
+gates, contacted, is each one's to the contacts; uncontacted, half each. A gate
+that bends or rings, whose channel is no rectangle or has diffusion beside sides
+of both directions, has no one length and width, and gets none, which BSIM4
+reads as no diffusion's resistance. *Rejected:* the cuts past the width's ends
+left out, as the strips first did (a cut that slid off the end took its side's
+feed from the stretch beside it at once, 0.040 squares of a 505 nm stretch, and
+a side contacted only past its width counted none, as though uncontacted); such
+a cut at its own distance's potential alone (one farther from the gate than the
+cuts across a stretch drove current through it, and raised a fixture's squares,
+0.0595 to 0.0619); a side's feed weakened as its covered width within the width
+narrows (it keeps the cut past the end out, so a side's last cut leaving the
+width still jumps, to an uncontacted side's 0); the least of the columns of cuts
+whose spans along the channel's length overlap, as first built (it jumped as two
+cuts ceased to overlap, above); each strip's potential holding the stretch
+beside it whatever its width (a sliver of a further cut at a stretch's end set
+its feed, which jumped as the sliver closed); a lateral sheet that each covered
+strip drains through its own width alone (it lets no current reach a cut from
+beside it, and doubled a column's squares, 0.0595 to 0.117); the squares to the
+nearest contact alone, as before (a cut at a region's corner counted as a column
+as far from the gate, DMF.4's worst as its best); `rgeomod` in the netlists
 (neither PDK's cards set it, and its forms take a region's contacts as one
 figure, its point contact's without their distance from the gate); each
-terminal's area over the width squared (`ad/W^2`, from the netlist alone:
-it counts the diffusion beyond the contacts, which no current crosses);
-the shapes' boxes (a gate merged with its head reads, turned, as running
-the other way, and a contact on another island of diffusion as the
-drain's); a contact column's centre rather than its near edge (the current
-enters a cut at its edge); none (the diffusion's resistance would then be
-nowhere once the extraction leaves it out).
+terminal's area over the width squared (`ad/W^2`, from the netlist alone: it
+counts the diffusion beyond the contacts, which no current crosses); the shapes'
+boxes (a gate merged with its head reads, turned, as running the other way, and
+a contact on another island of diffusion as the drain's); a contact column's
+centre rather than its near edge (the current enters a cut at its edge); none
+(the diffusion's resistance would then be nowhere once the extraction leaves it
+out).
 
-**Each finger's sa and sb are how far its active area, its diffusion and
-any tap butted to it, runs from its gate's edge on its low side and on its
-high side, as wide as its channel, through the gates and diffusion beside
-it, written on its line in the netlists' unit of length, which BSIM4's
-stress model reads.** SKY130's cards have BSIM4's stress from the
-diffusion's length: nfet_01v8's `kvth0` 9.8e-9, `ku0` −2.7e-8 and `kvsat`
-0.2 against `saref` and `sbref` of 1.04 to 3.0 µm by bin, pfet_01v8's in
-`lod.spice`, and their subcircuits pass `sa`, `sb` and `sd`, 0 by default,
-which turns the model off. GF180MCU's 198 BSIM4 cards set `ku0`, `kvth0`
-and `kvsat` to 0, or, two of them, leave them at BSIM4's default of 0, so
-the same lengths move none of its figures through its models; Ledare's
-estimate of its stress reads them (pdks_and_tools.md, "gf180mcuD's
-diffusion's stress is Ledare's rough estimate, ..."). Magic extracts each
-finger as a device of its own, with no `nf` ("An extracted netlist says
-where each transistor is"), so each gets its own sa and sb, BSIM4's form
-for one finger (b4temp.c takes the stress where sa and sb are above 0),
-and no `sd`. `_diffusions` measures them from the flat GDS, as it measures
-the nrs and nrd: the run of diffusion and taps that covers the channel's
-width, on from the channel along its length both ways, to where it ends or
-narrows. They are the SA and SB that fingers.py measures of a drawn finger
-(`Finger.sa`, `sb`), which the matching test's same diffusion lengths
-compares, and `extraction_fingers_test` holds them so on rows_check_test's
-cases on both PDKs, written to GDS and read as the extraction reads it,
-but for a tap butted to a run's end: the extraction's run goes on through
-it, as no isolation stands between them, where the finger's run of
-diffusion stops at it. ngspice runs a card of BSIM4 4.5, as SKY130's are
-and 194 of GF180MCU's, by its bsim4v5, which scales `sa` and `sb` by the
-models' `.option scale` as it does `w` and `l` (b4v5par.c), and its 4.6
+**Each finger's sa and sb are how far its active area, its diffusion and any tap
+butted to it, runs from its gate's edge on its low side and on its high side, as
+wide as its channel, through the gates and diffusion beside it, written on its
+line in the netlists' unit of length, which BSIM4's stress model reads.**
+SKY130's cards have BSIM4's stress from the diffusion's length: nfet_01v8's
+`kvth0` 9.8e-9, `ku0` −2.7e-8 and `kvsat` 0.2 against `saref` and `sbref` of
+1.04 to 3.0 µm by bin, pfet_01v8's in `lod.spice`, and their subcircuits pass
+`sa`, `sb` and `sd`, 0 by default, which turns the model off. GF180MCU's 198
+BSIM4 cards set `ku0`, `kvth0` and `kvsat` to 0, or, two of them, leave them at
+BSIM4's default of 0, so the same lengths move none of its figures through its
+models; Ledare's estimate of its stress reads them (pdks_and_tools.md,
+"gf180mcuD's diffusion's stress is Ledare's rough estimate, ..."). Magic
+extracts each finger as a device of its own, with no `nf` ("An extracted netlist
+says where each transistor is"), so each gets its own sa and sb, BSIM4's form
+for one finger (b4temp.c takes the stress where sa and sb are above 0), and no
+`sd`. `_diffusions` measures them from the flat GDS, as it measures the nrs and
+nrd: the run of diffusion and taps that covers the channel's width, on from the
+channel along its length both ways, to where it ends or narrows. They are the SA
+and SB that fingers.py measures of a drawn finger (`Finger.sa`, `sb`), which the
+matching test's same diffusion lengths compares, and `extraction_fingers_test`
+holds them so on rows_check_test's cases on both PDKs, written to GDS and read
+as the extraction reads it, but for a tap butted to a run's end: the
+extraction's run goes on through it, as no isolation stands between them, where
+the finger's run of diffusion stops at it. ngspice runs a card of BSIM4 4.5, as
+SKY130's are and 194 of GF180MCU's, by its bsim4v5, which scales `sa` and `sb`
+by the models' `.option scale` as it does `w` and `l` (b4v5par.c), and its 4.6
 and later don't, which GF180MCU's four cards of 4.6, at a scale of 1, read
-alike; so the extraction writes them as it writes `w` and `l`, in µm on
-sky130A (`sa=0.265`) and in metres on gf180mcuD. In metres on sky130A they
-read as a millionth of their length, every finger as if its diffusion
-ended at its gate: a short diffusion and a long one then moved an NMOS's
-current alike by −17.6 %, where in µm a 0.27 µm diffusion moves it by
-−10.5 % and a 30 µm one by +3.0 %. Each PDK's conformance test holds the
-unit, a short diffusion moving a core finger's current one way and a long
-one less the other way where the models have the stress, and neither
-moving it where they don't, but by Ledare's estimate, which moves it the
-same ways, by nothing at its reference
-(`test_ledares_estimate_of_a_fingers_stress`). ngspice applies SKY130's
-stress whole, its mobility's term too, since a patch of its BSIM4 code,
-which had set the mobility back to the unstressed one, so that KU0 moved
-nothing (tools/ngspice/README.md, "Patches"; `stress_bsim4_test` holds the
-cards to BSIM4's form). The current mirror's mean ratio after layout on
-sky130A moved by −5.8 %, from 2.025 to 1.908, as matching.md's probe
-measured; what it moved of every block is in
-[diffusion_stress.md](../proposals/done/diffusion_stress.md). *Rejected:*
-fingers.py's measure in the extraction's program (it would carry the
-cells' code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's
-form for several fingers, `nf` with `sd` (Magic's devices are fingers);
-the run stopping at a butted tap, as a finger's run of diffusion does (the
-isolation's edge, whose stress the model reads, is past the tap); BSIM4's
-width-weighted SA of a diffusion that isn't a rectangle (no row draws one,
-and a run narrower than the channel ends it, as a finger's does); metres
-on every PDK (above).
+alike; so the extraction writes them as it writes `w` and `l`, in µm on sky130A
+(`sa=0.265`) and in metres on gf180mcuD. In metres on sky130A they read as a
+millionth of their length, every finger as if its diffusion ended at its gate: a
+short diffusion and a long one then moved an NMOS's current alike by −17.6 %,
+where in µm a 0.27 µm diffusion moves it by −10.5 % and a 30 µm one by +3.0 %.
+Each PDK's conformance test holds the unit, a short diffusion moving a core
+finger's current one way and a long one less the other way where the models have
+the stress, and neither moving it where they don't, but by Ledare's estimate,
+which moves it the same ways, by nothing at its reference
+(`test_ledares_estimate_of_a_fingers_stress`). ngspice applies SKY130's stress
+whole, its mobility's term too, since a patch of its BSIM4 code, which had set
+the mobility back to the unstressed one, so that KU0 moved nothing
+(tools/ngspice/README.md, "Patches"; `stress_bsim4_test` holds the cards to
+BSIM4's form). The current mirror's mean ratio after layout on sky130A moved by
+−5.8 %, from 2.025 to 1.908, as matching.md's probe measured; what it moved of
+every block is in [diffusion_stress.md](../proposals/done/diffusion_stress.md).
+*Rejected:* fingers.py's measure in the extraction's program (it would carry the
+cells' code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's form for
+several fingers, `nf` with `sd` (Magic's devices are fingers); the run stopping
+at a butted tap, as a finger's run of diffusion does (the isolation's edge,
+whose stress the model reads, is past the tap); BSIM4's width-weighted SA of a
+diffusion that isn't a rectangle (no row draws one, and a run narrower than the
+channel ends it, as a finger's does); metres on every PDK (above).
 
 ## Net names
 
-**Layouts label every net with its schematic name.** Magic names a net
-without a label after a corner of it (`a_n2645_2430`), which changes when the
-layout does, so benches couldn't probe internal nets after layout, and
-reports and netlists were hard to read. Every shape of a cell has its net,
-so the GDS writer labels each of a cell's nets once, on one of its shapes on
-the lowest metal it is on, and names each reference after its instance (GDS
-property 61, which Magic reads as the instance's name). The nets of pins
-have only their pins' labels: Magic joins the pieces of a net that have one
-name, so a second label, at a device, would hide a break between it and the
-pin from LVS. The labels are on
-the metal's own layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which
-Magic reads as a net's name; only labels on pin shapes become pins. Each
-carries GDS property 1, `net`, which Magic ignores, so that extraction tells
-them from pins. A flat copy for naming leaves out the pin shapes of the
-blocks it places, on the PDK's pin layers, so that a parent's label on a
-block's pin doesn't make a pin of it. DRC and LVS pass as before on both
-PDKs.
-*Rejected:* recovering the names from netgen's matching after LVS (a
-translation after the fact, which depends on how netgen reports what it
-matched); a side file of labels next to the GDS (the GDS and LVS's netlists
-would still have Magic's names); telling pins from net labels by their
-geometry, as labels centred on a square (a via can be such a square, and a
-GDS not made by `Layout` would lose its pins).
+**Layouts label every net with its schematic name.** Magic names a net without a
+label after a corner of it (`a_n2645_2430`), which changes when the layout does,
+so benches couldn't probe internal nets after layout, and reports and netlists
+were hard to read. Every shape of a cell has its net, so the GDS writer labels
+each of a cell's nets once, on one of its shapes on the lowest metal it is on,
+and names each reference after its instance (GDS property 61, which Magic reads
+as the instance's name). The nets of pins have only their pins' labels: Magic
+joins the pieces of a net that have one name, so a second label, at a device,
+would hide a break between it and the pin from LVS. The labels are on the
+metal's own layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which Magic
+reads as a net's name; only labels on pin shapes become pins. Each carries GDS
+property 1, `net`, which Magic ignores, so that extraction tells them from pins.
+A flat copy for naming leaves out the pin shapes of the blocks it places, on the
+PDK's pin layers, so that a parent's label on a block's pin doesn't make a pin
+of it. DRC and LVS pass as before on both PDKs. *Rejected:* recovering the names
+from netgen's matching after LVS (a translation after the fact, which depends on
+how netgen reports what it matched); a side file of labels next to the GDS (the
+GDS and LVS's netlists would still have Magic's names); telling pins from net
+labels by their geometry, as labels centred on a square (a via can be such a
+square, and a GDS not made by `Layout` would lose its pins).
 
-**Extraction checks the labels against the schematic.** A label is a claim
-that a wire is on a net, and LVS doesn't check it: it compares connections,
-not names. `names.check` compares each extracted device with the schematic's
-by its cell and the names of the nets on its terminals (a MOSFET's source and
-drain, and a resistor's or capacitor's ends, either way round), so a label on
-the wrong wire, a net without a label, or a schematic device missing from the
-netlist fails the extraction. Devices in parallel on the same nets can't be
-told apart, and are one. The layout step writes the block's circuit
-(`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a label
-on the wrong wire would give a net the wrong name, and a bench would probe
-the wrong node, with nothing to say so).
+**Extraction checks the labels against the schematic.** A label is a claim that
+a wire is on a net, and LVS doesn't check it: it compares connections, not
+names. `names.check` compares each extracted device with the schematic's by its
+cell and the names of the nets on its terminals (a MOSFET's source and drain,
+and a resistor's or capacitor's ends, either way round), so a label on the wrong
+wire, a net without a label, or a schematic device missing from the netlist
+fails the extraction. Devices in parallel on the same nets can't be told apart,
+and are one. The layout step writes the block's circuit
+(`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a label on
+the wrong wire would give a net the wrong name, and a bench would probe the
+wrong node, with nothing to say so).
 
-**Nets are extracted with only the pins labelled, then renamed.** Magic
-builds a net's resistor network around its labels: a labelled net keeps its
-node, and its coupling capacitances are on it. With every net labelled, the
-StrongARM's capacitances stayed the same, but its decision time on GF180MCU
-changed by 2.6 % and its mean offset from 1.76 to 0.81 mV (SKY130: 0.54 to
-0.34 mV), and the tail's resistances to the two input transistors differed by
-8 %, as the labels are at the same end of both sides' wires. So results would
-depend on where labels happen to be. `extract_parasitics` extracts with
-resistance from a copy of the layout with only its pins labelled, as before,
-and a second extraction, without resistance, from a copy with every label
-gives the nets' names: Magic puts a net at the same location (a point and a
-layer, in the node records of its .ext file, documented in ext(5)) whatever
-its labels. A net without a match, two nets at one location, or two nets with
-one name (a net in pieces that aren't connected) is an error. So is a net
-that `names.check` finds on the wrong devices, but it doesn't fail the
-extraction: the netlist keeps Magic's names and says why
-(`extracted_marks.naming_error`), and the post-layout and symmetry tests
-fail with it. A layout that doesn't pass LVS rarely has the schematic's nets, and its
-post-layout check fails saying that it doesn't pass LVS, as before, rather
-than with the names. Post-layout
-results stayed the same, to the last digit, for the inverter, the buffer and
-the StrongARM on both PDKs, and a test checks that a layout's net labels
-change none of its resistors and capacitors. *Rejected:* extracting with the
-labels (above); one label per net, at a chosen place (it would still move the
-networks).
+**Nets are extracted with only the pins labelled, then renamed.** Magic builds a
+net's resistor network around its labels: a labelled net keeps its node, and its
+coupling capacitances are on it. With every net labelled, the StrongARM's
+capacitances stayed the same, but its decision time on GF180MCU changed by 2.6 %
+and its mean offset from 1.76 to 0.81 mV (SKY130: 0.54 to 0.34 mV), and the
+tail's resistances to the two input transistors differed by 8 %, as the labels
+are at the same end of both sides' wires. So results would depend on where
+labels happen to be. `extract_parasitics` extracts with resistance from a copy
+of the layout with only its pins labelled, as before, and a second extraction,
+without resistance, from a copy with every label gives the nets' names: Magic
+puts a net at the same location (a point and a layer, in the node records of its
+.ext file, documented in ext(5)) whatever its labels. A net without a match, two
+nets at one location, or two nets with one name (a net in pieces that aren't
+connected) is an error. So is a net that `names.check` finds on the wrong
+devices, but it doesn't fail the extraction: the netlist keeps Magic's names and
+says why (`extracted_marks.naming_error`), and the post-layout and symmetry
+tests fail with it. A layout that doesn't pass LVS rarely has the schematic's
+nets, and its post-layout check fails saying that it doesn't pass LVS, as
+before, rather than with the names. Post-layout results stayed the same, to the
+last digit, for the inverter, the buffer and the StrongARM on both PDKs, and a
+test checks that a layout's net labels change none of its resistors and
+capacitors. *Rejected:* extracting with the labels (above); one label per net,
+at a chosen place (it would still move the networks).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
-flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes
-X1 as subcircuit instance XX1, and ngspice names X1's net `xx1.mid` when it
+flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1
+as subcircuit instance XX1, and ngspice names X1's net `xx1.mid` when it
 flattens the schematic. So a probe `DUT.X1.mid` finds it before and after
 layout, and `result.v("mid", inside=["DUT", "X1"])` reads it, without benches
-knowing which they have. The references to blocks carry their instance names
-as GDS property 61, which Magic also reads as the instance's name. Flattening
-for the names removes the squares of the blocks' pins: Magic makes a label on
-a pin shape a pin, so the parent's label at a block's pin would make it a pin
-of the flat cell. *Rejected:* `X1.mid`, which reads better but would need
-`Result.v` to know whether the block is extracted.
+knowing which they have. The references to blocks carry their instance names as
+GDS property 61, which Magic also reads as the instance's name. Flattening for
+the names removes the squares of the blocks' pins: Magic makes a label on a pin
+shape a pin, so the parent's label at a block's pin would make it a pin of the
+flat cell. *Rejected:* `X1.mid`, which reads better but would need `Result.v` to
+know whether the block is extracted.
 
-**A net that wire resistance splits has a node with its name.** Magic names
-only the nodes of a net's network (`mid.n3`, `mid.t2`), so there was nothing
-to probe. The node that gets the net's name is the network's node with the
-most capacitance, where patched Magic puts the net's coupling capacitances,
-so it is found from the netlist alone. Elsewhere on the net, the voltage
-differs by the drop across the network's resistors. *Rejected:* the node
-nearest the net's location (it needs the undocumented .res.ext file); a
-device's terminal, such as the first schematic device's drain (the copies of
-a device with multipliers make the choice arbitrary).
+**A net that wire resistance splits has a node with its name.** Magic names only
+the nodes of a net's network (`mid.n3`, `mid.t2`), so there was nothing to
+probe. The node that gets the net's name is the network's node with the most
+capacitance, where patched Magic puts the net's coupling capacitances, so it is
+found from the netlist alone. Elsewhere on the net, the voltage differs by the
+drop across the network's resistors. *Rejected:* the node nearest the net's
+location (it needs the undocumented .res.ext file); a device's terminal, such as
+the first schematic device's drain (the copies of a device with multipliers make
+the choice arbitrary).
 
 ## The symmetry test
 
 **The mirror images of nets must have the same parasitics.**
-`name_<pdk>_symmetry`'s check compares the extracted netlist through the schematic's
-mirror map (see `signoff/symmetry/mirror.py`), where the module's own
-`ParasiticSymmetry` intents ask for it (capacitances, resistances or both,
-on the nets that they name if they name any, less the capacitances that
-they exclude;
-schematics.md, "Schematic intents compose through `intents=`"): each
-capacitance between two nets (or a net and the substrate) with that
-between their mirror images, and each resistance between two terminals
-of a net's network (a device's, as `M1.d`, or the pin's) with that
-between the terminals' mirror images. The copies of a device with
-multipliers are compared as sorted lists. A part's two ends are
-one terminal there, as either may be on a net's mirror image. The bulk terminals are
-left out, as no current flows through them, and so are pins of nets on the
-axis, which are on one side where the parent connects them. Terminals that
-the network doesn't connect are an error. With mirrored pairs, the map is
-partial (see above), and a net without a mirror image is left out, its
-capacitances and its resistances, unless the module has symmetric pairs too,
-whose symmetry compares it. Only a block whose own module has symmetric or
-mirrored pairs is compared through a mirror map: a parent without pairs
-needn't use a symmetric block symmetrically, and the block's own test
-checks it. (The members of the block's own matched groups are compared
-too, also without pairs; see "The symmetry test compares the members of
-matched groups".) Magic's extraction
-of a symmetric layout is not exactly symmetric: the first StrongARM layout's
-capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
-1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
-GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on vdd, SKY130). So capacitances may
-differ by 0.01 fF plus 1 %, which still finds the 0.3 fF (2.5 %) by which a
-shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
-plus 2 %. A test extracts a mirrored pair and finds no difference, and one
-with a 5 µm wire on one drain and finds it. The test runs for every block
-with a layout, also an unfinished one, and passes
-trivially without `ParasiticSymmetry` intents, or matched groups with
-electrical properties, which it compares too. Sweeps report it too, in
-column `sym`. Its report keeps every comparison with its limit, passing
-or not (`comparisons`), rather than only the one nearest its limit, which
-a group's rule keeps: an author tuning a layout follows particular
-pairs (the StrongARM's clock's coupling to each output). The StrongARM
-drawn with rows failed it at first: its latch's outputs crossed once, on two
-tracks at different distances from the vdd
-rail, which gave them up to 16 % different capacitances to vdd and to vss
-(all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
-four tracks (see "Nets that cross the axis"), it passes, as do the
-preamplifier, whose inputs and outputs both cross, and the pictures with
-crossings in `rows_check_test`. The OTA failed it at first, for another
-reason: `out` has no mirror image, so its pin column went where its
-terminals are, a column pitch outside `inn`'s, with nothing beside
-`inp`'s, and took some of `inn`'s field: `inn` had 7 % less capacitance to
-vss than `inp` (0.24 fF on GF180MCU, 0.27 fF on SKY130) and 31 % and 24 %
-less to vdd, while the other 68 parasitics compared, the tail's and the
-inputs' resistances among them, matched. With `x`'s column and tracks
-placed as `out`'s mirror images (see "Two nets without an image that the
-picture mirrors only to each other are twins"), it passes, within 0.004
-of the tolerance. A target accepts a parasitic that differs from its
-mirror image's by listing it under `symmetry` in its `known_violations`,
-named as the report names it, `capacitance between M1.d and vss`, which
-keeps the test running for its other parasitics (see "The symmetry test
-reads `symmetry` and `drops`, ...").
-*Rejected:* comparing each net's total resistance (the pair test did; it
-says nothing about where the resistance is); comparing the geometry (only
-parasitics say what the circuit sees, and the routing of nets that cross
-the axis isn't symmetric); the resistance from the pin only
-(on a net on the axis, its pin is on one side).
+`name_<pdk>_symmetry`'s check compares the extracted netlist through the
+schematic's mirror map (see `signoff/symmetry/mirror.py`), where the module's
+own `ParasiticSymmetry` intents ask for it (capacitances, resistances or both,
+on the nets that they name if they name any, less the capacitances that they
+exclude; schematics.md, "Schematic intents compose through `intents=`"): each
+capacitance between two nets (or a net and the substrate) with that between
+their mirror images, and each resistance between two terminals of a net's
+network (a device's, as `M1.d`, or the pin's) with that between the terminals'
+mirror images. The copies of a device with multipliers are compared as sorted
+lists. A part's two ends are one terminal there, as either may be on a net's
+mirror image. The bulk terminals are left out, as no current flows through them,
+and so are pins of nets on the axis, which are on one side where the parent
+connects them. Terminals that the network doesn't connect are an error. With
+mirrored pairs, the map is partial (see above), and a net without a mirror image
+is left out, its capacitances and its resistances, unless the module has
+symmetric pairs too, whose symmetry compares it. Only a block whose own module
+has symmetric or mirrored pairs is compared through a mirror map: a parent
+without pairs needn't use a symmetric block symmetrically, and the block's own
+test checks it. (The members of the block's own matched groups are compared too,
+also without pairs; see "The symmetry test compares the members of matched
+groups".) Magic's extraction of a symmetric layout is not exactly symmetric: the
+first StrongARM layout's capacitances differed by up to 0.035 fF, 0.6 %
+(GF180MCU) and 0.012 fF, 1.1 % (SKY130), and its resistances by up to 2 % (0.65
+ohms on the tail, GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on
+vdd, SKY130). So capacitances may differ by 0.01 fF plus 1 %, which still finds
+the 0.3 fF (2.5 %) by which a shared tie ring made the StrongARM's outputs
+differ, and resistances by 1 ohm plus 2 %. A test extracts a mirrored pair and
+finds no difference, and one with a 5 µm wire on one drain and finds it. The
+test runs for every block with a layout, also an unfinished one, and passes
+trivially without `ParasiticSymmetry` intents, or matched groups with electrical
+properties, which it compares too. Sweeps report it too, in column `sym`. Its
+report keeps every comparison with its limit, passing or not (`comparisons`),
+rather than only the one nearest its limit, which a group's rule keeps: an
+author tuning a layout follows particular pairs (the StrongARM's clock's
+coupling to each output). The StrongARM drawn with rows failed it at first: its
+latch's outputs crossed once, on two tracks at different distances from the vdd
+rail, which gave them up to 16 % different capacitances to vdd and to vss (all
+else matched within 0.011 fF and 0.17 %). With the outputs crossing on four
+tracks (see "Nets that cross the axis"), it passes, as do the preamplifier,
+whose inputs and outputs both cross, and the pictures with crossings in
+`rows_check_test`. The OTA failed it at first, for another reason: `out` has no
+mirror image, so its pin column went where its terminals are, a column pitch
+outside `inn`'s, with nothing beside `inp`'s, and took some of `inn`'s field:
+`inn` had 7 % less capacitance to vss than `inp` (0.24 fF on GF180MCU, 0.27 fF
+on SKY130) and 31 % and 24 % less to vdd, while the other 68 parasitics
+compared, the tail's and the inputs' resistances among them, matched. With `x`'s
+column and tracks placed as `out`'s mirror images (see "Two nets without an
+image that the picture mirrors only to each other are twins"), it passes, within
+0.004 of the tolerance. A target accepts a parasitic that differs from its
+mirror image's by listing it under `symmetry` in its `known_violations`, named
+as the report names it, `capacitance between M1.d and vss`, which keeps the test
+running for its other parasitics (see "The symmetry test reads `symmetry` and
+`drops`, ..."). *Rejected:* comparing each net's total resistance (the pair test
+did; it says nothing about where the resistance is); comparing the geometry
+(only parasitics say what the circuit sees, and the routing of nets that cross
+the axis isn't symmetric); the resistance from the pin only (on a net on the
+axis, its pin is on one side).
 
-**Resistances between terminals come from a sparse factorization of the
-net's network.** The symmetry test compares the effective resistance
-between two terminals of a net's resistor network with that between their
-mirror images. It took the pseudo-inverse of the network's whole Laplacian
-(`numpy.linalg.pinv`, a singular value decomposition), whose time grows
-with the cube of the network's nodes. Magic's extraction gives a resistor
-per contact, and the mirror bank's (`ic/blocks/mirror_bank`) on SKY130,
-with gates 8 µm long contacted along their length and four rows of taps,
-has 10,172 resistors, 4,279 of them on its gate net and 5,823 on vss: its
-symmetry test, a small one (60 s), took 689 s on a loaded machine. Now one
-node of the part of the network that the terminals are in is grounded,
-which makes its Laplacian invertible, and a sparse LU factorization
-(scipy's `splu`) gives the columns of its inverse G at the terminals; the
-effective resistance between a and b is G[a, a] + G[b, b] - 2 G[a, b]
-(the grounded node's row and column of G are zero). It takes 1.0 s for
-the same netlist, with the same verdict on its 410 parasitics. Every
-other block's symmetry test, and `check_test` and `rows_check_test`, pass
-as before. A test checks it against the pseudo-inverse on random
-networks, and against the known resistances of a ladder of 20,000 rungs.
-*Rejected:* a larger size for the test (it would still grow with the
-cube of the contacts: twice as many, eight times as long); a dense solve
-of the grounded Laplacian (still cubic, and 128 MB for a net of 4,000
-nodes); merging resistors in parallel, as a contact array's, before
-comparing (fewer nodes, but a pass over the netlist that the comparison
+**Resistances between terminals come from a sparse factorization of the net's
+network.** The symmetry test compares the effective resistance between two
+terminals of a net's resistor network with that between their mirror images. It
+took the pseudo-inverse of the network's whole Laplacian (`numpy.linalg.pinv`, a
+singular value decomposition), whose time grows with the cube of the network's
+nodes. Magic's extraction gives a resistor per contact, and the mirror bank's
+(`ic/blocks/mirror_bank`) on SKY130, with gates 8 µm long contacted along their
+length and four rows of taps, has 10,172 resistors, 4,279 of them on its gate
+net and 5,823 on vss: its symmetry test, a small one (60 s), took 689 s on a
+loaded machine. Now one node of the part of the network that the terminals are
+in is grounded, which makes its Laplacian invertible, and a sparse LU
+factorization (scipy's `splu`) gives the columns of its inverse G at the
+terminals; the effective resistance between a and b is G[a, a] + G[b, b] - 2
+G[a, b] (the grounded node's row and column of G are zero). It takes 1.0 s for
+the same netlist, with the same verdict on its 410 parasitics. Every other
+block's symmetry test, and `check_test` and `rows_check_test`, pass as before. A
+test checks it against the pseudo-inverse on random networks, and against the
+known resistances of a ladder of 20,000 rungs. *Rejected:* a larger size for the
+test (it would still grow with the cube of the contacts: twice as many, eight
+times as long); a dense solve of the grounded Laplacian (still cubic, and 128 MB
+for a net of 4,000 nodes); merging resistors in parallel, as a contact array's,
+before comparing (fewer nodes, but a pass over the netlist that the comparison
 doesn't need, and long wires would still be many nodes).
 
-**The symmetry test compares the members of matched groups, by their
-wiring at the block's operating point.** For each matched group of
-MOSFETs in the block's own module, the symmetry test compares its members
-by the electrical properties that the group declares
-(proposals/done/matching.md, "From the extracted parasitics";
-`moderate_match` asks for the same drops by default, and `precise_match`
-for the same coupling too;
-[intents.md](../intents.md#matching-helpers-and-overrides)), also in a
-block without pairs, where it used to compare nothing (the
-current mirror). It compares two members on each net that they share,
-every member's gate or one of every member's source and drain. The same
-drops (`WIRING_DROP_MATCH`): each member's mean, over
-its fingers in the extracted netlist, of the potential of its terminal
-on the net, with every device's current at the block's operating point
-(above) flowing into the net at its terminals and out at the net's pin,
-which stands in for where a parent connects it (a net without a pin has
-currents that add up to zero, so any node will do). Two members of n_a
-and n_b unit fingers may differ
-by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, a tenth of the random
-spread of their gate voltages' difference, where sigma is that of two
-unit fingers, each diode-connected and fed the members' current per
-finger, over 100 Monte Carlo samples of mismatch at the nominal
-condition, its lower 95 % bound (0.90 times the estimate), so that a high
-draw doesn't loosen the limit (specs.md, "A statistic of Monte Carlo
-samples is checked by its one-sided 95 % confidence bound"): an offset a
-tenth of the random one widens the offset's spread by half a percent. The
-drops compare members that are each other's mirror image too. The net
-that they share is then its own image, whose
-pin the pairs leave out, as it is on one side where a parent connects
-it; so the pairs compare at most the resistances between the members'
-terminals and other devices' on it, never the members' drops to the pin, where
-the current that a mirror load's sources draw from the supply comes in.
-With 300 ohms to one of an OTA load's sources and 3 to the other, the
-pairs find nothing, and the drops find the sources 3 mV apart at 10 µA.
-The same coupling (`EQUAL_COUPLING_PER_UNIT`): each member's drain's
-capacitance to the net per unit finger, within the capacitances' 0.01 fF
-plus 1 %; a member whose drain is on a net that the members share is
-left out, as a diode's is, on the gates' net, whose capacitance is every
-member's gate's; and two members that are each other's mirror image are
-left to the pairs where a `ParasiticSymmetry` intent has them compare
-the capacitances between their drains' nets and the net, within the same
-tolerance, unless the mirrored pairs give one of those nets no image
-(`x` and `out` of an OTA). Groups of resistors and capacitors are
-compared by rules of their own (below, "The symmetry test compares a
-group of resistors or capacitors ..."); groups of instances are reported
-as not compared, as is a group whose members are in parallel, which the
-extracted netlist can't tell apart. The drops aren't
-computed without an operating point, or with the members off at it,
-below 1 nA a finger, where no current sets them: the test then fails
-unless the target's `unchecked` names the drops, where its spec declares
-no DC state, or its `known_violations` lists the group under `drops`,
-where its members are off (see "The symmetry test reads `symmetry` and
-`drops`, ..." below, and "A spec's typical DC state is where the
-symmetry test takes the drops" in specs.md). The report
-lists every group, with each rule's number of comparisons, the worst of
-them and those over their limits, and sweeps count, in their `sym` column, the rules that groups
-fall short of (`1 short`) and those that a block leaves unchecked
-(`1 unchecked`), and show `-` where nothing was compared. With the groups
-that the blocks' authors would declare (step 4 of the proposal is
-theirs), it gives the proposal's measurements on both PDKs: the current
-mirror's members' sources 4.3 and 58 µV apart at 5 µA a finger
-(GF180MCU, SKY130), within 317 and 293 µV, two units being 5.18 and
-4.78 mV apart at one sigma; the mirror bank's reference's sources 10.4
-and 21.4 µV above `outc`'s, within 74.6 and 76.3 µV, and `outd`'s gates
-6.0 and 2.3 µV above the reference's; and its outputs' drains 0.282,
-0.281, 0.317 and 0.391 fF per finger to `ibias` on GF180MCU, 0.596,
-0.595, 0.619 and 0.598 fF on SKY130, which fall short of the same
-coupling, as their capacitances to `vss` per finger do (0.76 to 0.28 fF
-on GF180MCU, as `outd`'s 16 fingers have little more wiring than
-`outa`'s 4). The groups of mirror images that the proposal assumes are
-far within the drops' limits: the OTA's load's sources 0.06 and 1.6 µV
-apart on `vdd` (24.1 and 30.9 µV since its pin is a strap on M3's side),
-within 170 and 215 µV, and its input pair's 0.13 and 0.53 µV on the tail; the
-preamplifier's, the folded cascode's and the mirror bank's unit outputs'
-at most 0.14 µV, and the low-offset OTA's but its load's sources on SKY130,
-8.5 µV apart within 37.8 µV, as its picture's `vdd` pin is on one side.
-The same coupling finds one of them short where the mirrored pairs give
-a drain's net no image: the folded cascode's load M9, M10, its drains
-0.482 and 0.154 fF per finger to its gates' net `x`. With groups, the
-test took seconds on GF180MCU and up to about 80 s on SKY130 (2 to 13 s,
-and 29 to 78 s, for the two mirrors on a shared machine), most of it the
-Monte Carlo, one for each unit and current per finger, which its pool
-simulates now; its report action reads the pool, and its test the report.
-*Rejected:* a limit in ohms, as the pairs' 1 ohm plus 2 % (a pair's mirror
-images can be wired alike, so that a difference beyond the extraction's
-asymmetry is a layout to fix, but a ratioed group's members can't be:
-the current mirror's 11.1 ohms on SKY130 would fail at 55 µV, a fiftieth
-of its members' random offset, and a group at 1 mA a finger would pass at
-1 mV); leaving the drops of members that are each other's mirror image
-to the pairs (they never compare those members' drops to the pin, so an
-OTA load's sources could be any distance from the supply's pin; what
-they do compare, the resistances to the other terminals, is part of the
-drops, so a difference there may be reported by both, each under its own
-limit); another reference than the pin for such members, such as a point
-on the axis (the extracted netlist has no coordinates, the pin is what a
-parent connects, and today's pins put the members within 1.6 µV of each
-other); comparing a placed block's groups again in its parent's test,
-with the parent's wiring (the block's own test compares them, with its
-pins standing in for the parent's connections, and no block places one
-with groups of MOSFETs yet); comparing a member's terminals on a net
-whichever they are (a cross-coupled latch's drain against its partner's
-gate says nothing about how they match); leaving a diode out of its
-gates' net only (on the sources' net, its drain's capacitance is that of
-every member's gate: 18.5 fF per finger in the mirror bank on GF180MCU,
-against its outputs' 0.28 to 0.76 fF); a mismatch coefficient per
-device cell in the PDK's descriptor instead of the Monte Carlo (the
-spread of a gate voltage
-depends on the bias as well as on the device); the extracted netlist's
-operating point (no easier to read, and the random spread that the drops
-are held against is the schematic's); a test of their own for the
-groups' parasitics (the symmetry test has the extracted netlist, the
-networks and their factorization).
+**The symmetry test compares the members of matched groups, by their wiring at
+the block's operating point.** For each matched group of MOSFETs in the block's
+own module, the symmetry test compares its members by the electrical properties
+that the group declares (proposals/done/matching.md, "From the extracted
+parasitics"; `moderate_match` asks for the same drops by default, and
+`precise_match` for the same coupling too;
+[intents.md](../intents.md#matching-helpers-and-overrides)), also in a block
+without pairs, where it used to compare nothing (the current mirror). It
+compares two members on each net that they share, every member's gate or one of
+every member's source and drain. The same drops (`WIRING_DROP_MATCH`): each
+member's mean, over its fingers in the extracted netlist, of the potential of
+its terminal on the net, with every device's current at the block's operating
+point (above) flowing into the net at its terminals and out at the net's pin,
+which stands in for where a parent connects it (a net without a pin has currents
+that add up to zero, so any node will do). Two members of n_a and n_b unit
+fingers may differ by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, a tenth of the
+random spread of their gate voltages' difference, where sigma is that of two
+unit fingers, each diode-connected and fed the members' current per finger, over
+100 Monte Carlo samples of mismatch at the nominal condition, its lower 95 %
+bound (0.90 times the estimate), so that a high draw doesn't loosen the limit
+(specs.md, "A statistic of Monte Carlo samples is checked by its one-sided 95 %
+confidence bound"): an offset a tenth of the random one widens the offset's
+spread by half a percent. The drops compare members that are each other's mirror
+image too. The net that they share is then its own image, whose pin the pairs
+leave out, as it is on one side where a parent connects it; so the pairs compare
+at most the resistances between the members' terminals and other devices' on it,
+never the members' drops to the pin, where the current that a mirror load's
+sources draw from the supply comes in. With 300 ohms to one of an OTA load's
+sources and 3 to the other, the pairs find nothing, and the drops find the
+sources 3 mV apart at 10 µA. The same coupling (`EQUAL_COUPLING_PER_UNIT`): each
+member's drain's capacitance to the net per unit finger, within the
+capacitances' 0.01 fF plus 1 %; a member whose drain is on a net that the
+members share is left out, as a diode's is, on the gates' net, whose capacitance
+is every member's gate's; and two members that are each other's mirror image are
+left to the pairs where a `ParasiticSymmetry` intent has them compare the
+capacitances between their drains' nets and the net, within the same tolerance,
+unless the mirrored pairs give one of those nets no image (`x` and `out` of an
+OTA). Groups of resistors and capacitors are compared by rules of their own
+(below, "The symmetry test compares a group of resistors or capacitors ...");
+groups of instances are reported as not compared, as is a group whose members
+are in parallel, which the extracted netlist can't tell apart. The drops aren't
+computed without an operating point, or with the members off at it, below 1 nA a
+finger, where no current sets them: the test then fails unless the target's
+`unchecked` names the drops, where its spec declares no DC state, or its
+`known_violations` lists the group under `drops`, where its members are off (see
+"The symmetry test reads `symmetry` and `drops`, ..." below, and "A spec's
+typical DC state is where the symmetry test takes the drops" in specs.md). The
+report lists every group, with each rule's number of comparisons, the worst of
+them and those over their limits, and sweeps count, in their `sym` column, the
+rules that groups fall short of (`1 short`) and those that a block leaves
+unchecked (`1 unchecked`), and show `-` where nothing was compared. With the
+groups that the blocks' authors would declare (step 4 of the proposal is
+theirs), it gives the proposal's measurements on both PDKs: the current mirror's
+members' sources 4.3 and 58 µV apart at 5 µA a finger (GF180MCU, SKY130), within
+317 and 293 µV, two units being 5.18 and 4.78 mV apart at one sigma; the mirror
+bank's reference's sources 10.4 and 21.4 µV above `outc`'s, within 74.6 and 76.3
+µV, and `outd`'s gates 6.0 and 2.3 µV above the reference's; and its outputs'
+drains 0.282, 0.281, 0.317 and 0.391 fF per finger to `ibias` on GF180MCU,
+0.596, 0.595, 0.619 and 0.598 fF on SKY130, which fall short of the same
+coupling, as their capacitances to `vss` per finger do (0.76 to 0.28 fF on
+GF180MCU, as `outd`'s 16 fingers have little more wiring than `outa`'s 4). The
+groups of mirror images that the proposal assumes are far within the drops'
+limits: the OTA's load's sources 0.06 and 1.6 µV apart on `vdd` (24.1 and 30.9
+µV since its pin is a strap on M3's side), within 170 and 215 µV, and its input
+pair's 0.13 and 0.53 µV on the tail; the preamplifier's, the folded cascode's
+and the mirror bank's unit outputs' at most 0.14 µV, and the low-offset OTA's
+but its load's sources on SKY130, 8.5 µV apart within 37.8 µV, as its picture's
+`vdd` pin is on one side. The same coupling finds one of them short where the
+mirrored pairs give a drain's net no image: the folded cascode's load M9, M10,
+its drains 0.482 and 0.154 fF per finger to its gates' net `x`. With groups, the
+test took seconds on GF180MCU and up to about 80 s on SKY130 (2 to 13 s, and 29
+to 78 s, for the two mirrors on a shared machine), most of it the Monte Carlo,
+one for each unit and current per finger, which its pool simulates now; its
+report action reads the pool, and its test the report. *Rejected:* a limit in
+ohms, as the pairs' 1 ohm plus 2 % (a pair's mirror images can be wired alike,
+so that a difference beyond the extraction's asymmetry is a layout to fix, but a
+ratioed group's members can't be: the current mirror's 11.1 ohms on SKY130 would
+fail at 55 µV, a fiftieth of its members' random offset, and a group at 1 mA a
+finger would pass at 1 mV); leaving the drops of members that are each other's
+mirror image to the pairs (they never compare those members' drops to the pin,
+so an OTA load's sources could be any distance from the supply's pin; what they
+do compare, the resistances to the other terminals, is part of the drops, so a
+difference there may be reported by both, each under its own limit); another
+reference than the pin for such members, such as a point on the axis (the
+extracted netlist has no coordinates, the pin is what a parent connects, and
+today's pins put the members within 1.6 µV of each other); comparing a placed
+block's groups again in its parent's test, with the parent's wiring (the block's
+own test compares them, with its pins standing in for the parent's connections,
+and no block places one with groups of MOSFETs yet); comparing a member's
+terminals on a net whichever they are (a cross-coupled latch's drain against its
+partner's gate says nothing about how they match); leaving a diode out of its
+gates' net only (on the sources' net, its drain's capacitance is that of every
+member's gate: 18.5 fF per finger in the mirror bank on GF180MCU, against its
+outputs' 0.28 to 0.76 fF); a mismatch coefficient per device cell in the PDK's
+descriptor instead of the Monte Carlo (the spread of a gate voltage depends on
+the bias as well as on the device); the extracted netlist's operating point (no
+easier to read, and the random spread that the drops are held against is the
+schematic's); a test of their own for the groups' parasitics (the symmetry test
+has the extracted netlist, the networks and their factorization).
 
-**The symmetry test compares a group of resistors or capacitors by the
-share of each member's voltage that its wiring takes, and a capacitor's
-coupling per unit, each to a tenth of two units' spread, which a Monte
-Carlo of two units gives, dealing Ledare's estimates of a mismatch.** It
-answers GF180MCU's MP.6, "Metal connection width and lengths to each
-identical node of the matched pair shall be similar", and MP.12,
-"Identical DC bias at all identical device nodes", for passives (G29 of
-proposals/done/pdk_rules.md), by the group's intents, as a transistor
-group's (`WIRING_DROP_MATCH`, `EQUAL_COUPLING_PER_UNIT`). The same drops:
-of each member, (p_a - p_b) / (V_a - V_b) at the typical DC state, V its
+**The symmetry test compares a group of resistors or capacitors by the share of
+each member's voltage that its wiring takes, and a capacitor's coupling per
+unit, each to a tenth of two units' spread, which a Monte Carlo of two units
+gives, dealing Ledare's estimates of a mismatch.** It answers GF180MCU's MP.6,
+"Metal connection width and lengths to each identical node of the matched pair
+shall be similar", and MP.12, "Identical DC bias at all identical device nodes",
+for passives (G29 of proposals/done/pdk_rules.md), by the group's intents, as a
+transistor group's (`WIRING_DROP_MATCH`, `EQUAL_COUPLING_PER_UNIT`). The same
+drops: of each member, (p_a - p_b) / (V_a - V_b) at the typical DC state, V its
 ends' nets' voltages and p its ends' mean potentials over its units in the
 extracted netlist, with every device's current flowing as for a transistor
-group; on a net with a pin, from the pin; on one without, from the mean of
-what else connects to it, as a pin stands in for what a parent connects,
-so that a gate that a divider's junction biases is where its bias is
-measured; and only on a net of nothing but the group's ends, from the mean
-of those, so that the wire between two units in series is half each's. Two
-consumers on a net without a pin, on opposite sides of the wire between
-the units, can still hide each one's bias error in their mean, as two
-connections to a pin can. Members of n_a and n_b units may differ by
-sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, sigma the lower 95 % bound of
-two units' relative difference over 100 samples: a divider's legs are then
-off by a tenth of their random error, which widens it by half a percent,
-as a transistor group's offset. A member whose ends are less than 1 mV
-apart is off, as a transistor group below 1 nA a finger. The same
-coupling: per unit, each member's end that the members don't share, to the
-net that they share; capacitors within a tenth of two units' spread in
-farads, as that capacitance is in parallel with them and adds to a bit's
-weight; resistors within the capacitances'
-0.01 fF plus 1 %, as a transistor's drain's, since their mismatch is of
-resistance. The units: of the members' cell and size, of multiplier 1, a
-resistor's value by its current at 1 V, a capacitor's by a 1 V AC
-source's current at 1 MHz (signoff/symmetry/operating_point.py), planned
-by the comparison as a transistor unit is (below) and simulated in the
-calibration's pool, without a DC state where a capacitor's coupling
-alone asks; their samples deal Ledare's estimates as the spec checks'
-do, by what the block takes of them (`estimate_arguments`, "mismatch"),
-and the report names what the spread rests on, "with Ledare's estimated
-resistor mismatch" (GF180MCU's poly_high) or "with the `mim` mismatch
-that Ledare reads from the PDK's documented matching"; units whose
-samples don't spread, as where a block declines the estimate, leave the
-rule unchecked, saying so. Two members that are each other's mirror
-image are left to the pairs only where the pairs' tolerance, of their
-whole capacitances, holds them as close per unit as the coupling's
+group; on a net with a pin, from the pin; on one without, from the mean of what
+else connects to it, as a pin stands in for what a parent connects, so that a
+gate that a divider's junction biases is where its bias is measured; and only on
+a net of nothing but the group's ends, from the mean of those, so that the wire
+between two units in series is half each's. Two consumers on a net without a
+pin, on opposite sides of the wire between the units, can still hide each one's
+bias error in their mean, as two connections to a pin can. Members of n_a and
+n_b units may differ by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, sigma the
+lower 95 % bound of two units' relative difference over 100 samples: a divider's
+legs are then off by a tenth of their random error, which widens it by half a
+percent, as a transistor group's offset. A member whose ends are less than 1 mV
+apart is off, as a transistor group below 1 nA a finger. The same coupling: per
+unit, each member's end that the members don't share, to the net that they
+share; capacitors within a tenth of two units' spread in farads, as that
+capacitance is in parallel with them and adds to a bit's weight; resistors
+within the capacitances' 0.01 fF plus 1 %, as a transistor's drain's, since
+their mismatch is of resistance. The units: of the members' cell and size, of
+multiplier 1, a resistor's value by its current at 1 V, a capacitor's by a 1 V
+AC source's current at 1 MHz (signoff/symmetry/operating_point.py), planned by
+the comparison as a transistor unit is (below) and simulated in the
+calibration's pool, without a DC state where a capacitor's coupling alone asks;
+their samples deal Ledare's estimates as the spec checks' do, by what the block
+takes of them (`estimate_arguments`, "mismatch"), and the report names what the
+spread rests on, "with Ledare's estimated resistor mismatch" (GF180MCU's
+poly_high) or "with the `mim` mismatch that Ledare reads from the PDK's
+documented matching"; units whose samples don't spread, as where a block
+declines the estimate, leave the rule unchecked, saying so. Two members that are
+each other's mirror image are left to the pairs only where the pairs' tolerance,
+of their whole capacitances, holds them as close per unit as the coupling's
 limit, which is stricter for capacitors of many units: else a
-`ParasiticSymmetry` intent could make a group pass that falls short. A
-group with no net that every member is on, as capacitors in series, has
-no coupling to compare, and asks for no units. The blocks' READMEs give
-what it measures of them: the voltage dividers and the resistor-load
-preamplifier meet it, and the CDAC falls short of the coupling on both
-PDKs, which its BUILD file lists, its drops unchecked, as its spec
-declares no DC state. *Rejected:* a transistor group's comparison as it
-is, the members' potentials on the nets that they share (a divider's
-three units share no net, so it would compare nothing); comparing the
-nodes' potentials (a chain's are apart by design; MP.12's identical
-nodes are a pair's, and what a passive's value sees is its voltage); a
-net without a pin taken from its first node, as a transistor group's
-(one unit of two in series would take the whole wire between them); a
-net without a pin taken from the mean of the group's ends wherever it
-has no pin (a divider whose junction biases a gate, with 100 ohms from
-one unit to the gate and 1 from there to the other, would pass with the
-gate's bias 2.5 mV off, as each unit took half the wire); a coefficient
-read from the descriptor (SKY130's models alone hold theirs, and
-res_high_po's draws its heads' too); a limit in ohms or volts (a
-member's error is its wiring's share, whatever its voltage); a
-capacitor's coupling within the capacitances' tolerance (a ratioed
-array's bits can't be wired alike unit for unit, and the tolerance says
-nothing of what the coupling does to a weight); the units without
-Ledare's estimates (GF180MCU's poly_high would have no spread, and no
-limit); a check of their own for passives (the symmetry test has the
-networks, the calibration and the listing).
+`ParasiticSymmetry` intent could make a group pass that falls short. A group
+with no net that every member is on, as capacitors in series, has no coupling to
+compare, and asks for no units. The blocks' READMEs give what it measures of
+them: the voltage dividers and the resistor-load preamplifier meet it, and the
+CDAC falls short of the coupling on both PDKs, which its BUILD file lists, its
+drops unchecked, as its spec declares no DC state. *Rejected:* a transistor
+group's comparison as it is, the members' potentials on the nets that they share
+(a divider's three units share no net, so it would compare nothing); comparing
+the nodes' potentials (a chain's are apart by design; MP.12's identical nodes
+are a pair's, and what a passive's value sees is its voltage); a net without a
+pin taken from its first node, as a transistor group's (one unit of two in
+series would take the whole wire between them); a net without a pin taken from
+the mean of the group's ends wherever it has no pin (a divider whose junction
+biases a gate, with 100 ohms from one unit to the gate and 1 from there to the
+other, would pass with the gate's bias 2.5 mV off, as each unit took half the
+wire); a coefficient read from the descriptor (SKY130's models alone hold
+theirs, and res_high_po's draws its heads' too); a limit in ohms or volts (a
+member's error is its wiring's share, whatever its voltage); a capacitor's
+coupling within the capacitances' tolerance (a ratioed array's bits can't be
+wired alike unit for unit, and the tolerance says nothing of what the coupling
+does to a weight); the units without Ledare's estimates (GF180MCU's poly_high
+would have no spread, and no limit); a check of their own for passives (the
+symmetry test has the networks, the calibration and the listing).
 
-**The symmetry calibration is planned by the group comparison itself,
-and reduced only from complete populations.** Which units and currents
-per finger need a sigma (above), and which units of resistors and
-capacitors a spread, is found by running
-`mirror.compare_groups` at the operating point's currents with
+**The symmetry calibration is planned by the group comparison itself, and
+reduced only from complete populations.** Which units and currents per finger
+need a sigma (above), and which units of resistors and capacitors a spread, is
+found by running `mirror.compare_groups` at the operating point's currents with
 callbacks that record each request and return a placeholder
-(signoff/symmetry/calibration.py's `plan`): the requests depend on the
-devices, the currents and the extracted connectivity, never on sigma, so
-the comparison's own rules for members that are off or in parallel choose
-them. `collect` checks that the plan is bound to this PDK, circuit and
-extracted netlist and that every sample of every request is there, once,
-before computing each sigma from all of them in sample order.
-*Rejected:* a second group selector (it can drift from the comparison);
-combining partial deviations or omitting samples (changes the limits).
+(signoff/symmetry/calibration.py's `plan`): the requests depend on the devices,
+the currents and the extracted connectivity, never on sigma, so the comparison's
+own rules for members that are off or in parallel choose them. `collect` checks
+that the plan is bound to this PDK, circuit and extracted netlist and that every
+sample of every request is there, once, before computing each sigma from all of
+them in sample order. *Rejected:* a second group selector (it can drift from the
+comparison); combining partial deviations or omitting samples (changes the
+limits).
 
-**The symmetry test reads `symmetry` and `drops`, the drops a check of
-their own, which a target whose spec declares no DC state names in
-`unchecked`.** In the form of every check's listing ("A check's accepted
-shortfalls are entries of `known_violations`, ..."), a target lists under
-`symmetry` a parasitic that differs from its mirror image's, as the report
-names it, `capacitance between M1.d and vss` or `resistance on vss between
-M1.s and the pin`, and a group's parasitic rules but the drops, `M1/M2:
-same coupling`; and under `drops` a group whose drops fall short, or
-aren't measured as its members are off at the typical DC state, `M1/M2`;
-a group by its members in any order (`M6/M5` is `M5/M6`, M9 before M10).
-The drops are a check of their own, as they alone read a DC state, which
-a spec may refuse: where a group asks for them and the spec declares no
-DC state, or the block has no spec, the target names `drops` in
-`unchecked`, once, for every group and PDK. The test requires it there,
-and refuses it where the spec declares a DC state, or no group asks for
-the drops, so that it can't go stale, and reports `same drops: unchecked:
-<why>`; no group's drops are listed then. Its limit: the opt-out is the
-target's, the same on every PDK, while whether a group asks for the drops
-is decided by each PDK's schematic, so a block whose groups asked for them
-on one PDK only could never pass, the test requiring the opt-out on one
-PDK and refusing it on the other. No block's groups differ so; one that
-did would need the refusal where no group asks given up, or an opt-out by
-PDK, which `unchecked` isn't, by the user's decision
+**The symmetry test reads `symmetry` and `drops`, the drops a check of their
+own, which a target whose spec declares no DC state names in `unchecked`.** In
+the form of every check's listing ("A check's accepted shortfalls are entries of
+`known_violations`, ..."), a target lists under `symmetry` a parasitic that
+differs from its mirror image's, as the report names it,
+`capacitance between M1.d and vss` or
+`resistance on vss between M1.s and the pin`, and a group's parasitic rules but
+the drops, `M1/M2: same coupling`; and under `drops` a group whose drops fall
+short, or aren't measured as its members are off at the typical DC state,
+`M1/M2`; a group by its members in any order (`M6/M5` is `M5/M6`, M9 before
+M10). The drops are a check of their own, as they alone read a DC state, which a
+spec may refuse: where a group asks for them and the spec declares no DC state,
+or the block has no spec, the target names `drops` in `unchecked`, once, for
+every group and PDK. The test requires it there, and refuses it where the spec
+declares a DC state, or no group asks for the drops, so that it can't go stale,
+and reports `same drops: unchecked: <why>`; no group's drops are listed then.
+Its limit: the opt-out is the target's, the same on every PDK, while whether a
+group asks for the drops is decided by each PDK's schematic, so a block whose
+groups asked for them on one PDK only could never pass, the test requiring the
+opt-out on one PDK and refusing it on the other. No block's groups differ so;
+one that did would need the refusal where no group asks given up, or an opt-out
+by PDK, which `unchecked` isn't, by the user's decision
 (proposals/done/signoff.md, "Exceptions and opt-outs"). It holds the opt-out to
 what the report records of the spec, its typical state (`typical_state`) or why
 it declares none (`no_operating_point`), which `check.symmetry_report` writes
-from the spec's class, as it derives from it why the drops go unchecked,
-so the test needs none of the block's code. The test fails, naming each
-item as `known_violations` takes it, so that an author copies it: on a
-parasitic that differs and isn't listed; on a listed one within its limit,
-or named by its mirror image, by which the report doesn't name their
-comparison, or that names nothing compared; on a group's rule that falls
-short, or isn't checked, unlisted; and on a listed one that the group
-meets, that its intents don't ask for, of a group that isn't compared (of
-resistors), that the block doesn't have, or of a placed block's group
-(`X1:M1/M2`), which its own block's test compares, or a geometric rule,
-the matching test's, whose failure says to list it there. Where it refuses
-the opt-out because the spec declares a DC state, it judges the drops
-measured there too. A listing tags no test manual, so the block's other
-parasitics, groups and rules stay checked. The BUILD file fails to load on
-an item in neither of its check's forms; on a placed block's group under
-`symmetry` or `drops`, which compare the block's own groups; and on the
-same drops under `symmetry` or `matching`, or the same coupling under
-`matching`, naming the check that takes it (listing.bzl's
-`_symmetry_item`, `_matching_item` and `_drops_item`).
-`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair whose
-halves, side by side, couple their drains unalike to the source that they
-share, lists the same coupling under `symmetry` and its four geometric
-shortfalls under `matching`, and names the drops in `unchecked`, as its
-spec declares no DC state: its symmetry test passes by them, and
-`reports_test` checks that it fails without the opt-out, with the group's
-drops listed in its place, or with a misspelt parasitic. `check_test` runs
-the action and the test on a spec that declares a DC state, which refuses
-the opt-out, and on one that refuses DC states, which requires it.
-*Rejected:* `known_asymmetries`' form, by PDK only, with the test tagged
-manual (a block that accepts a shortfall would leave its other parasitics
-unchecked for as long as it keeps it); the drops listed by group and PDK,
-as `known_mismatches` listed `same drops` (one fact of the spec repeated
-for each group and PDK, which the test couldn't tell from members that are
-off; decided by the user, proposals/done/signoff.md, "Exceptions and
-opt-outs"); a test of the drops' own, `name_<pdk>_drops` (the symmetry
-check's report holds them, with the networks that compute them, and one
+from the spec's class, as it derives from it why the drops go unchecked, so the
+test needs none of the block's code. The test fails, naming each item as
+`known_violations` takes it, so that an author copies it: on a parasitic that
+differs and isn't listed; on a listed one within its limit, or named by its
+mirror image, by which the report doesn't name their comparison, or that names
+nothing compared; on a group's rule that falls short, or isn't checked,
+unlisted; and on a listed one that the group meets, that its intents don't ask
+for, of a group that isn't compared (of resistors), that the block doesn't have,
+or of a placed block's group (`X1:M1/M2`), which its own block's test compares,
+or a geometric rule, the matching test's, whose failure says to list it there.
+Where it refuses the opt-out because the spec declares a DC state, it judges the
+drops measured there too. A listing tags no test manual, so the block's other
+parasitics, groups and rules stay checked. The BUILD file fails to load on an
+item in neither of its check's forms; on a placed block's group under `symmetry`
+or `drops`, which compare the block's own groups; and on the same drops under
+`symmetry` or `matching`, or the same coupling under `matching`, naming the
+check that takes it (listing.bzl's `_symmetry_item`, `_matching_item` and
+`_drops_item`). `ic/ledare/known_failure_test`'s `mismatched` block, a precise
+pair whose halves, side by side, couple their drains unalike to the source that
+they share, lists the same coupling under `symmetry` and its four geometric
+shortfalls under `matching`, and names the drops in `unchecked`, as its spec
+declares no DC state: its symmetry test passes by them, and `reports_test`
+checks that it fails without the opt-out, with the group's drops listed in its
+place, or with a misspelt parasitic. `check_test` runs the action and the test
+on a spec that declares a DC state, which refuses the opt-out, and on one that
+refuses DC states, which requires it. *Rejected:* `known_asymmetries`' form, by
+PDK only, with the test tagged manual (a block that accepts a shortfall would
+leave its other parasitics unchecked for as long as it keeps it); the drops
+listed by group and PDK, as `known_mismatches` listed `same drops` (one fact of
+the spec repeated for each group and PDK, which the test couldn't tell from
+members that are off; decided by the user, proposals/done/signoff.md,
+"Exceptions and opt-outs"); a test of the drops' own, `name_<pdk>_drops` (the
+symmetry check's report holds them, with the networks that compute them, and one
 test reads several checks); the opt-out judged by the rules' `not_checked`
-reasons (the test would parse the action's words to tell a refusal from
-members that are off); the opt-out required wherever the spec declares no
-DC state (the inverter, the buffer and the RC filter, whose groups ask for
-no drops, would name a check that reads nothing); the opt-out accepted
-where no group asks for the drops (it would go stale when a block's groups
-are lowered to minimal); a group's rules under one key for both tests, as
-`known_mismatches` had them (a key names a check, as a line of the
-sign-off table does, and each test can then tell a misspelt rule from the
-other's).
+reasons (the test would parse the action's words to tell a refusal from members
+that are off); the opt-out required wherever the spec declares no DC state (the
+inverter, the buffer and the RC filter, whose groups ask for no drops, would
+name a check that reads nothing); the opt-out accepted where no group asks for
+the drops (it would go stale when a block's groups are lowered to minimal); a
+group's rules under one key for both tests, as `known_mismatches` had them (a
+key names a check, as a line of the sign-off table does, and each test can then
+tell a misspelt rule from the other's).
 
 ## The matching test
 
-**A cell's transistor fingers are recognised from its shapes.** The checks
-of matched groups (proposals/done/matching.md) measure fingers: where each
-member's are, which way their current flows, how much diffusion is
-beyond them, which wells are near. `fingers.py` finds every MOSFET finger
-of a finished cell and of the cells placed in it from what `cell.proto`
-already says: a `diff` shape without a net is a channel, the `poly` that
-crosses it, past it on two opposite sides, is its gate and says which way
-it runs, and the `diff` shapes that touch its other two sides are its
-source and drain; the MOSFET of the cell's module with that gate and
-those two nets is its device. With each finger come the side its source
-is on (left or right of a gate along y, below or above one along x; none
-for a device whose source and drain are one net), the run of diffusion it
-is in (diffusion as wide as the channel, joined along its length, which
-gives its SA and SB), whether it is in an n-well, and the pieces of the
-n-wells' outline within 20 µm, nearest first. A placed block's fingers
-are found among its own cell's shapes, with its module's nets, and named
-by their path (`X1/M1`); their diffusion and wells are anyone's, as a
-parent's shapes beside a block's rows change them. A channel whose gate
-and nets are no device's, or two devices' (parallel devices on the same
-nets, whatever their polarity or cell; LVS merges those of one cell and
-length), is an error, and so is a device with other than its fingers
-times its multiplier: the matching rules would otherwise measure members
-with fingers missing. The rows' own dummies
-(proposals/done/matching.md's step 6) are reported by the layout, and
-taken as such. Its tests check, on
-`testing`'s pictures and its 400 random pictures on each PDK
-(`testing.random_pictures`), placed as native placement places them
-(`testing.placed`), and on `rows_check_test`'s layouts, that each device
-has the fingers that the rows drew, with their sources where the rows' flips
-put them and their runs of diffusion where the rows share it or leave a
-gap, each run ending as far beyond its outer gates as the rows draw it;
-or, where two devices are on the same nets, that the error names them.
-They also check transistors drawn with shapes, gates both ways, and
-blocks placed mirrored and turned by quarters, and beside a parent's
-diffusion and wells.
-*Rejected:* the rows engine's own account of what it drew (`DrawnRows`,
-`Layout.drawn`), which would trust the code that the checks check, and
-miss transistors drawn with shapes and what a parent draws over or
-beside its blocks; finding each finger's gate and nets among the shapes
-of every cell at once, with nets named as in the top cell, as `finish`
-checks connections (a finger's device is its own module's, which its own
-cell's nets name); telling parallel devices apart by order (a guess
-that would put a ratio's fingers in the wrong member without saying so),
-or by implant and well (which tell apart only devices of different
-polarity or cell, which no block has on the same three nets, and no
-group may hold together); the n-wells' rectangles for their outline (a
-well drawn as several rectangles has edges inside it that are none).
+**A cell's transistor fingers are recognised from its shapes.** The checks of
+matched groups (proposals/done/matching.md) measure fingers: where each member's
+are, which way their current flows, how much diffusion is beyond them, which
+wells are near. `fingers.py` finds every MOSFET finger of a finished cell and of
+the cells placed in it from what `cell.proto` already says: a `diff` shape
+without a net is a channel, the `poly` that crosses it, past it on two opposite
+sides, is its gate and says which way it runs, and the `diff` shapes that touch
+its other two sides are its source and drain; the MOSFET of the cell's module
+with that gate and those two nets is its device. With each finger come the side
+its source is on (left or right of a gate along y, below or above one along x;
+none for a device whose source and drain are one net), the run of diffusion it
+is in (diffusion as wide as the channel, joined along its length, which gives
+its SA and SB), whether it is in an n-well, and the pieces of the n-wells'
+outline within 20 µm, nearest first. A placed block's fingers are found among
+its own cell's shapes, with its module's nets, and named by their path
+(`X1/M1`); their diffusion and wells are anyone's, as a parent's shapes beside a
+block's rows change them. A channel whose gate and nets are no device's, or two
+devices' (parallel devices on the same nets, whatever their polarity or cell;
+LVS merges those of one cell and length), is an error, and so is a device with
+other than its fingers times its multiplier: the matching rules would otherwise
+measure members with fingers missing. The rows' own dummies
+(proposals/done/matching.md's step 6) are reported by the layout, and taken as
+such. Its tests check, on `testing`'s pictures and its 400 random pictures on
+each PDK (`testing.random_pictures`), placed as native placement places them
+(`testing.placed`), and on `rows_check_test`'s layouts, that each device has the
+fingers that the rows drew, with their sources where the rows' flips put them
+and their runs of diffusion where the rows share it or leave a gap, each run
+ending as far beyond its outer gates as the rows draw it; or, where two devices
+are on the same nets, that the error names them. They also check transistors
+drawn with shapes, gates both ways, and blocks placed mirrored and turned by
+quarters, and beside a parent's diffusion and wells. *Rejected:* the rows
+engine's own account of what it drew (`DrawnRows`, `Layout.drawn`), which would
+trust the code that the checks check, and miss transistors drawn with shapes and
+what a parent draws over or beside its blocks; finding each finger's gate and
+nets among the shapes of every cell at once, with nets named as in the top cell,
+as `finish` checks connections (a finger's device is its own module's, which its
+own cell's nets name); telling parallel devices apart by order (a guess that
+would put a ratio's fingers in the wrong member without saying so), or by
+implant and well (which tell apart only devices of different polarity or cell,
+which no block has on the same three nets, and no group may hold together); the
+n-wells' rectangles for their outline (a well drawn as several rectangles has
+edges inside it that are none).
 
-**Every block's golden test recognises its layouts' fingers.**
-`block_golden` runs `fingers` on each layout that it reads or draws, the
-blocks it places included: the cells that the block's layout actions drew,
-with their circuit, in its own golden test, and the size variants that
-`ic/framework_tests`' tests of them draw. It fails, naming the entries, if
-they aren't the schematic's; the entries are pinned as before. `--update`
-writes the golden file all the same, and names those entries without
-failing, so that `golden_update` goes on to the other files; the test
-fails until they are fixed. So the recognition that the matching test
-relies on is tried on every block's layout, and on the picture layouts at
-sizes that change the fingers' parity and widths, where the matching test
-(below) measures only the layouts of the block's parameters. Every block
-and variant passes.
-*Rejected:* a test per block for the fingers alone (a target in every
-block's package, which the matching test would replace); the rows
-engine's test pictures only (blocks place blocks, put passives beside
-rows and draw rows that no test picture has); `--update` failing for
-fingers that aren't the schematic's too (`golden_update` would stop at
-the first such block, and leave the later blocks' files as they were).
+**Every block's golden test recognises its layouts' fingers.** `block_golden`
+runs `fingers` on each layout that it reads or draws, the blocks it places
+included: the cells that the block's layout actions drew, with their circuit, in
+its own golden test, and the size variants that `ic/framework_tests`' tests of
+them draw. It fails, naming the entries, if they aren't the schematic's; the
+entries are pinned as before. `--update` writes the golden file all the same,
+and names those entries without failing, so that `golden_update` goes on to the
+other files; the test fails until they are fixed. So the recognition that the
+matching test relies on is tried on every block's layout, and on the picture
+layouts at sizes that change the fingers' parity and widths, where the matching
+test (below) measures only the layouts of the block's parameters. Every block
+and variant passes. *Rejected:* a test per block for the fingers alone (a target
+in every block's package, which the matching test would replace); the rows
+engine's test pictures only (blocks place blocks, put passives beside rows and
+draw rows that no test picture has); `--update` failing for fingers that aren't
+the schematic's too (`golden_update` would stop at the first such block, and
+leave the later blocks' files as they were).
 
-**A layout's matched groups are measured by a check per block and PDK,
-from the drawn cell.** Its action, `:<block>_<pdk>_matching_report`
-(`ic/ledare/signoff/matching/matching.py`), reads the cells that the
-block's layout
-action drew (`--cells`), as the golden test reads its Drawing, and builds
-the schematic, checking that the cells are its module's, so it needs
-neither PDK files nor extraction and takes about a second, however long
-the layout takes to draw (specs.md, "Area, power and delay"); a block's
-other layout is a variant's, whose layout action draws it (blocks.md, "A
-block is its schematic, bench and spec, ..."). Its test,
-`:<block>_<pdk>_matching`, reads the report. It recognises the cell's
-fingers (`fingers.py`); and measures each group of transistors of the
-block's module by the geometric properties that it declares, with the
-tolerances of proposals/done/matching.md: unit devices, gate direction and
-distance (the minimal preset's); current direction, interdigitation,
+**A layout's matched groups are measured by a check per block and PDK, from the
+drawn cell.** Its action, `:<block>_<pdk>_matching_report`
+(`ic/ledare/signoff/matching/matching.py`), reads the cells that the block's
+layout action drew (`--cells`), as the golden test reads its Drawing, and builds
+the schematic, checking that the cells are its module's, so it needs neither PDK
+files nor extraction and takes about a second, however long the layout takes to
+draw (specs.md, "Area, power and delay"); a block's other layout is a variant's,
+whose layout action draws it (blocks.md, "A block is its schematic, bench and
+spec, ..."). Its test, `:<block>_<pdk>_matching`, reads the report. It
+recognises the cell's fingers (`fingers.py`); and measures each group of
+transistors of the block's module by the geometric properties that it declares,
+with the tolerances of proposals/done/matching.md: unit devices, gate direction
+and distance (the minimal preset's); current direction, interdigitation,
 dummies, the same diffusion lengths, the same metal, no MIM above, the
 non-minimum size, where the PDK states its figure, and the same wiring
-(moderate's too); common centroid, dispersion, compactness, the same well
-edges and no unrelated conductors (precise's too). Its `MatchingReport`
-(`signoff/matching/matching_report.proto`) has each rule's value, limit
-and verdict, what was measured in words, and, as a label only, the highest
-preset that each group meets (`custom` for another set that it meets); the
-test prints the
-rules that fall short. Groups of resistors and capacitors are measured by
-their strips and plates ("A group of resistors or of capacitors is
-measured by the same rules, ..."); groups of instances are listed as not
-checked until they have rules of their own.
-On today's blocks, with the groups that proposals/done/matching.md assumed
-added to their modules by a scratch probe, the test gives the verdicts of
-the proposal's probe on all 94 groups and PDKs that it measures, and its
-numbers, in 1 to 85 ms per layout: the current mirror's diffusion
-lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the low-offset OTA's
-quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5 µm, the
-mirror bank's bank 29.7 % apart on diffusion lengths, the folded
-cascode's input pair, in the rows engine's layout that it then had,
-14.7 % of its gate area under other nets' columns.
-Where the proposal left a choice open: no unrelated conductors counts
-other nets' conductors on every layer at once, as one over a gate couples
-to it whatever its layer (the probe took the worst layer, which on
-today's blocks gives the same numbers, all of it being on `m3`), and
-names each member that has any with the nets over or under it, as a
-pair's halves under different nets couple to them unalike; the
-conductors are every one that can lie over or under a unit: SKY130's
-local interconnect, `li`, its wiring layer below `m1`, then `m1` to
-`m5`, MIM capacitors' top plates, a sheet of metal that a capacitor array
-can put over transistors, and poly, diffusion and taps of a net (G4 of
-proposals/done/pdk_rules.md; "A precise group asks for no unrelated
-conductors, ..." below); a dummy,
-which compactness lets into a group's array, is a MOSFET whose source
-and drain are one net and whose gate is on its bulk, as the mirror bank's
-`MD` was, or one that the layout reports, as the rows' own dummies are
-since proposals/done/matching.md's step 6; the well-edge sum is averaged over
-each channel at 5 × 5 points; and centroids within 10 nm of each other
-are interdigitated whatever the group's extent, so that a group in one
-row passes along y.
-A value is in its rule's own terms: micrometres for distances, percent of
-a mean or of the gate area, a fraction of the group's extent for
-interdigitation, a number of fingers for dummies and gate direction. A
-sweep's `match` column counts the rules that the groups fall short of
-(sweeps.md).
-*Rejected:* measuring the size variants too (their golden tests
-recognise their fingers already, and a block lists its shortfalls for
-its parameters); the rows' account of what they drew, or failing the
-layout for rows that fall short (proposals/done/matching.md's
-"Rejected"); a test target per rule (thirteen per block and PDK for what
-one report says); the worst layer for no unrelated conductors (other
-nets' `m3` over half a gate and `m4` over the other half would pass); the
-routing metals alone (`li` over a gate is as near it as `m1`, and a MIM
-plate covers more of it than a wire does).
+(moderate's too); common centroid, dispersion, compactness, the same well edges
+and no unrelated conductors (precise's too). Its `MatchingReport`
+(`signoff/matching/matching_report.proto`) has each rule's value, limit and
+verdict, what was measured in words, and, as a label only, the highest preset
+that each group meets (`custom` for another set that it meets); the test prints
+the rules that fall short. Groups of resistors and capacitors are measured by
+their strips and plates ("A group of resistors or of capacitors is measured by
+the same rules, ..."); groups of instances are listed as not checked until they
+have rules of their own. On today's blocks, with the groups that
+proposals/done/matching.md assumed added to their modules by a scratch probe,
+the test gives the verdicts of the proposal's probe on all 94 groups and PDKs
+that it measures, and its numbers, in 1 to 85 ms per layout: the current
+mirror's diffusion lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the
+low-offset OTA's quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5
+µm, the mirror bank's bank 29.7 % apart on diffusion lengths, the folded
+cascode's input pair, in the rows engine's layout that it then had, 14.7 % of
+its gate area under other nets' columns. Where the proposal left a choice open:
+no unrelated conductors counts other nets' conductors on every layer at once, as
+one over a gate couples to it whatever its layer (the probe took the worst
+layer, which on today's blocks gives the same numbers, all of it being on `m3`),
+and names each member that has any with the nets over or under it, as a pair's
+halves under different nets couple to them unalike; the conductors are every one
+that can lie over or under a unit: SKY130's local interconnect, `li`, its wiring
+layer below `m1`, then `m1` to `m5`, MIM capacitors' top plates, a sheet of
+metal that a capacitor array can put over transistors, and poly, diffusion and
+taps of a net (G4 of proposals/done/pdk_rules.md; "A precise group asks for no
+unrelated conductors, ..." below); a dummy, which compactness lets into a
+group's array, is a MOSFET whose source and drain are one net and whose gate is
+on its bulk, as the mirror bank's `MD` was, or one that the layout reports, as
+the rows' own dummies are since proposals/done/matching.md's step 6; the
+well-edge sum is averaged over each channel at 5 × 5 points; and centroids
+within 10 nm of each other are interdigitated whatever the group's extent, so
+that a group in one row passes along y. A value is in its rule's own terms:
+micrometres for distances, percent of a mean or of the gate area, a fraction of
+the group's extent for interdigitation, a number of fingers for dummies and gate
+direction. A sweep's `match` column counts the rules that the groups fall short
+of (sweeps.md). *Rejected:* measuring the size variants too (their golden tests
+recognise their fingers already, and a block lists its shortfalls for its
+parameters); the rows' account of what they drew, or failing the layout for rows
+that fall short (proposals/done/matching.md's "Rejected"); a test target per
+rule (thirteen per block and PDK for what one report says); the worst layer for
+no unrelated conductors (other nets' `m3` over half a gate and `m4` over the
+other half would pass); the routing metals alone (`li` over a gate is as near it
+as `m1`, and a MIM plate covers more of it than a wire does).
 
-**A placed block's groups are measured in the parent, and a shortfall is
-the block's only where the block's own test checks the cell placed.** A
-parent's wires run over the blocks it places, and its diffusion,
-transistors and wells can come beside them; and a cell can be placed that
-no matching test of a block's, drawing only its targets' parameters, sees:
-of the parent's own code (an array's unit cell), or in a sweep's variant,
-at sizes that no target declares (the buffer with its second stage wider).
-So the matching test also measures the groups of every block placed in the
-cell, by their geometric properties, named by the instance's path as
-`Cell.flat` gives it (`X1:M1/M2`, `X1/X3:M1/M2`), with their nets as the
-parent names them. A rule that such a group falls short of is the placed
-block's (`inner`), and not counted, only if the cell of the parent's
-instance that holds the group, one level down (X1's for `X1/X3:M1/M2`), is
-one that its block's own matching test checks, and the group falls short of
-the rule there, by itself, by as much: no quantity that the verdict
-depends on is larger in the parent beyond rounding (the value; each
+**A placed block's groups are measured in the parent, and a shortfall is the
+block's only where the block's own test checks the cell placed.** A parent's
+wires run over the blocks it places, and its diffusion, transistors and wells
+can come beside them; and a cell can be placed that no matching test of a
+block's, drawing only its targets' parameters, sees: of the parent's own code
+(an array's unit cell), or in a sweep's variant, at sizes that no target
+declares (the buffer with its second stage wider). So the matching test also
+measures the groups of every block placed in the cell, by their geometric
+properties, named by the instance's path as `Cell.flat` gives it (`X1:M1/M2`,
+`X1/X3:M1/M2`), with their nets as the parent names them. A rule that such a
+group falls short of is the placed block's (`inner`), and not counted, only if
+the cell of the parent's instance that holds the group, one level down (X1's for
+`X1/X3:M1/M2`), is one that its block's own matching test checks, and the group
+falls short of the rule there, by itself, by as much: no quantity that the
+verdict depends on is larger in the parent beyond rounding (the value; each
 layer's spread for the same metal, each member's share for no unrelated
-conductors, the other devices' fingers in the array for compactness). That
-test reports it then, and the parent's `known_violations` can't list it. A
-shortfall that the parent's shapes add to, or of a cell that no test of
-its own draws, counts against the parent, which lists it if it is on
-purpose. So a level of a hierarchy reports what its own shapes and sizes
-add, and what no other test sees. To know which cells blocks' own tests
-draw, each block's `name` returns its layout (module:function) and
-parameter files in its LedareBlockInfo, which adds nothing to the runfiles
-of what uses it (blocks.md, "A block's name is a rule that forwards its
-code and returns LedareBlockInfo"), and each matching test gets, among its
-arguments (`name_<pdk>_matching_arguments`), those of every block that the
-block depends on, which an aspect gathers (`_depended_on`); the test draws
-those whose module is placed in the cell and compares cells by their
-fingerprints. It decides whose a shortfall is one level down only: it
-finds the cells that blocks' own tests check at any depth only for the next
-entry's check, that a cell of another block's code is one of them. So a
-child's tested cell placed inside a cell of the parent's own code, as
-inside a unit cell that places a block, has its shortfalls charged to the
-parent, as the cell one level down is no test's; comparing with the
-nearest cell further down that is a test's stays rejected, below. A test
-places a block of two transistors drawn side by side twice, as the cell
-its own test checks, with an `m4` wire over one member of the first: that
-group falls short of the same metal and of no unrelated conductors in the
-parent, and both fall short of four rules by themselves, which are their
-block's; a wire over a member that a column of the block's own already
-crosses makes both metal rules the parent's; and placed as another cell,
-of the parent's own code, every shortfall is the parent's.
-`ic/ledare/known_failure_test`'s `mismatched_parent` places the
-`mismatched` block under a wire of `b` across its gates, and lists only
-what the wire adds (the purity lint lets the framework's test blocks
-import each other, as it lets `ic.blocks`).
-*Rejected:* only the rules that a parent's shapes can change, the rest
-being the block's own test's, as proposals/done/matching.md proposed (a block
-at sizes that no test of its own checks can fall short of any rule:
-current direction depends on the fingers a place); leaving to the
-block's test whatever the cell one level down falls short of by itself,
-whatever cell it is (the same: at other sizes, no test would report it);
-comparing verdicts rather than quantities (a parent's wire over a gate
-that a column of the block's own already crosses would never count);
-every shortfall counting in every parent (a block placed as its own test
-draws it would have its shortfalls listed again in every BUILD file up
-the hierarchy); comparing with the group's own block's cell rather than
-the instance one level down (what a block between adds would be reported
-again by every block above it); when the cell one level down isn't one
-that a block's test draws, comparing with the nearest cell further down
-that is (the report would have to say which; so this cell's test reports
-such shortfalls again, and its block lists them); the parameter files in
-the runfiles of the blocks' libraries (every spec test that uses a block
-would rerun when one changed).
+conductors, the other devices' fingers in the array for compactness). That test
+reports it then, and the parent's `known_violations` can't list it. A shortfall
+that the parent's shapes add to, or of a cell that no test of its own draws,
+counts against the parent, which lists it if it is on purpose. So a level of a
+hierarchy reports what its own shapes and sizes add, and what no other test
+sees. To know which cells blocks' own tests draw, each block's `name` returns
+its layout (module:function) and parameter files in its LedareBlockInfo, which
+adds nothing to the runfiles of what uses it (blocks.md, "A block's name is a
+rule that forwards its code and returns LedareBlockInfo"), and each matching
+test gets, among its arguments (`name_<pdk>_matching_arguments`), those of every
+block that the block depends on, which an aspect gathers (`_depended_on`); the
+test draws those whose module is placed in the cell and compares cells by their
+fingerprints. It decides whose a shortfall is one level down only: it finds the
+cells that blocks' own tests check at any depth only for the next entry's check,
+that a cell of another block's code is one of them. So a child's tested cell
+placed inside a cell of the parent's own code, as inside a unit cell that places
+a block, has its shortfalls charged to the parent, as the cell one level down is
+no test's; comparing with the nearest cell further down that is a test's stays
+rejected, below. A test places a block of two transistors drawn side by side
+twice, as the cell its own test checks, with an `m4` wire over one member of the
+first: that group falls short of the same metal and of no unrelated conductors
+in the parent, and both fall short of four rules by themselves, which are their
+block's; a wire over a member that a column of the block's own already crosses
+makes both metal rules the parent's; and placed as another cell, of the parent's
+own code, every shortfall is the parent's. `ic/ledare/known_failure_test`'s
+`mismatched_parent` places the `mismatched` block under a wire of `b` across its
+gates, and lists only what the wire adds (the purity lint lets the framework's
+test blocks import each other, as it lets `ic.blocks`). *Rejected:* only the
+rules that a parent's shapes can change, the rest being the block's own test's,
+as proposals/done/matching.md proposed (a block at sizes that no test of its own
+checks can fall short of any rule: current direction depends on the fingers a
+place); leaving to the block's test whatever the cell one level down falls short
+of by itself, whatever cell it is (the same: at other sizes, no test would
+report it); comparing verdicts rather than quantities (a parent's wire over a
+gate that a column of the block's own already crosses would never count); every
+shortfall counting in every parent (a block placed as its own test draws it
+would have its shortfalls listed again in every BUILD file up the hierarchy);
+comparing with the group's own block's cell rather than the instance one level
+down (what a block between adds would be reported again by every block above
+it); when the cell one level down isn't one that a block's test draws, comparing
+with the nearest cell further down that is (the report would have to say which;
+so this cell's test reports such shortfalls again, and its block lists them);
+the parameter files in the runfiles of the blocks' libraries (every spec test
+that uses a block would rerun when one changed).
 
-**A cell placed that another block's code made is one that a block's own
-test draws, or the matching test fails.** Every use of another block is a
-child's target, whose own tests check its cell at its parameters
-(blocks.md, "Every use of a block depends on a declared target, ..."), so
-a cell placed that no test of its own checks can only be of the parent's
-own code: a module that its generator made, or a helper's that no block
-declares or defines (an array's unit cell), whose shortfalls are the
-parent's, as above. The matching test fails, naming the instance by its
-path and whose code made its module, for a cell placed, in the cell or in
-a cell of the parent's own code, that another block's code made and that
-the own test of none of the blocks that the parent depends on draws
-(`untested` in the MatchingReport), whatever `known_violations` lists;
-inside a cell that a block's own test checks, that test looks. It accepts
-the cell that any of those blocks' tests draws, and the children test
-holds the module to a child's parameters (schematics.md, "A parent names
-its children's targets, ..."). It tells another block's code as the
-children test does, by the generator that made each module
-(`Block.origin`) and the declared generators and sources' modules of the
-blocks that the block depends on, which the `_depended_on` aspect gathers
-and both tests get as `--other`; `whose` in ic/ledare/child.py classifies
-for both, cells are matched to modules by name, and both count a module's
-instances by every path to it. The children test checks the schematic and
-the benches, and this the layout, which can place a child's module at the
+**A cell placed that another block's code made is one that a block's own test
+draws, or the matching test fails.** Every use of another block is a child's
+target, whose own tests check its cell at its parameters (blocks.md, "Every use
+of a block depends on a declared target, ..."), so a cell placed that no test of
+its own checks can only be of the parent's own code: a module that its generator
+made, or a helper's that no block declares or defines (an array's unit cell),
+whose shortfalls are the parent's, as above. The matching test fails, naming the
+instance by its path and whose code made its module, for a cell placed, in the
+cell or in a cell of the parent's own code, that another block's code made and
+that the own test of none of the blocks that the parent depends on draws
+(`untested` in the MatchingReport), whatever `known_violations` lists; inside a
+cell that a block's own test checks, that test looks. It accepts the cell that
+any of those blocks' tests draws, and the children test holds the module to a
+child's parameters (schematics.md, "A parent names its children's targets,
+..."). It tells another block's code as the children test does, by the generator
+that made each module (`Block.origin`) and the declared generators and sources'
+modules of the blocks that the block depends on, which the `_depended_on` aspect
+gathers and both tests get as `--other`; `whose` in ic/ledare/child.py
+classifies for both, cells are matched to modules by name, and both count a
+module's instances by every path to it. The children test checks the schematic
+and the benches, and this the layout, which can place a child's module at the
 child's parameters as a cell that no target draws. A sweep calls
-`matching.report` without the cells that blocks' own tests check and
-without whose code the modules are, so that a variant that changes a
-child's fields, which places a cell that no test draws, is reported with
-every shortfall the parent's (the `match` column), not refused; the sweep
-names the instances of such cells, which the children test would fail
-for, from the schematic and the benches (`undeclared` in its report;
-schematics.md, "A parent names its children's targets, ..."). A block's
-other layout is a variant's, whose own matching test applies the rule.
-*Rejected:* charging such a cell's shortfalls to the parent, as before (a
-block at sizes that no target declares would pass the parent's test, its
-shortfalls listed in the parent's BUILD file, where every use is to be
-checked by the block's own suite); the children test alone (it passes a
-child's module that the layout draws otherwise); checking the layout in
-the children test or in a test of its own (the matching test already draws
-the cells that blocks' own tests check, to compare them, and every block
-with a layout has one; the children test draws no layout); refusing every
-cell that no test draws (an array's unit cell would need a target of its
-own); refusing only cells whose groups the test measures (a use is a use
-whether or not its block declares groups, and a cell placed inside it may
-have some); telling another block's cells among the blocks' tested cells
-by their modules' names (a block at other sizes is another module, named
-by its content); sweeps given the blocks' code to refuse such variants (a
-sweep reports its variants, and a winner that needs another size of a
-child becomes a variant of it).
+`matching.report` without the cells that blocks' own tests check and without
+whose code the modules are, so that a variant that changes a child's fields,
+which places a cell that no test draws, is reported with every shortfall the
+parent's (the `match` column), not refused; the sweep names the instances of
+such cells, which the children test would fail for, from the schematic and the
+benches (`undeclared` in its report; schematics.md, "A parent names its
+children's targets, ..."). A block's other layout is a variant's, whose own
+matching test applies the rule. *Rejected:* charging such a cell's shortfalls to
+the parent, as before (a block at sizes that no target declares would pass the
+parent's test, its shortfalls listed in the parent's BUILD file, where every use
+is to be checked by the block's own suite); the children test alone (it passes a
+child's module that the layout draws otherwise); checking the layout in the
+children test or in a test of its own (the matching test already draws the cells
+that blocks' own tests check, to compare them, and every block with a layout has
+one; the children test draws no layout); refusing every cell that no test draws
+(an array's unit cell would need a target of its own); refusing only cells whose
+groups the test measures (a use is a use whether or not its block declares
+groups, and a cell placed inside it may have some); telling another block's
+cells among the blocks' tested cells by their modules' names (a block at other
+sizes is another module, named by its content); sweeps given the blocks' code to
+refuse such variants (a sweep reports its variants, and a winner that needs
+another size of a child becomes a variant of it).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,
-`M1/M2: dummies`, and the matching test is strict both ways.** In the form
-of every check's listing ("A check's accepted shortfalls are entries of
-`known_violations`, ..."): `known_violations = {"sky130A": {"matching":
-{"M1/M2: dummies": {"why": "..."}}}}` in `ledare_block` and
-`ledare_variant` lists the rules that a layout falls short of on purpose,
-with why, each item a group, by its members in any order, after a placed
-block's path (`X1:M1/M2: same metal`), and a rule, as the test's failures
+`M1/M2: dummies`, and the matching test is strict both ways.** In the form of
+every check's listing ("A check's accepted shortfalls are entries of
+`known_violations`, ..."):
+`known_violations = {"sky130A": {"matching": {"M1/M2: dummies": {"why": "..."}}}}`
+in `ledare_block` and `ledare_variant` lists the rules that a layout falls short
+of on purpose, with why, each item a group, by its members in any order, after a
+placed block's path (`X1:M1/M2: same metal`), and a rule, as the test's failures
 name them. The test passes if the rules that fall short are exactly those
-listed, and fails, naming each by its item, if another one does, if a
-listed one doesn't, or if an entry names no group, a group that isn't
-checked, a rule that isn't measured for its group, the symmetry test's
-rule (the same coupling, `symmetry`'s, or the same drops, `drops`'), or
-no rule, or has no reason. The test isn't tagged manual, so a listed
-group's other rules stay checked: the low-offset OTA can list its quads'
-dummies, and drawn as a plain pair it still fails, on common centroid.
-The entries reach the test, never the check's action, as lines of its
-file of arguments, `--known=matching|<group>: <rule>||<why>`, which
-listing.bzl writes from the target's LedareBlockInfo, as for every check;
+listed, and fails, naming each by its item, if another one does, if a listed one
+doesn't, or if an entry names no group, a group that isn't checked, a rule that
+isn't measured for its group, the symmetry test's rule (the same coupling,
+`symmetry`'s, or the same drops, `drops`'), or no rule, or has no reason. The
+test isn't tagged manual, so a listed group's other rules stay checked: the
+low-offset OTA can list its quads' dummies, and drawn as a plain pair it still
+fails, on common centroid. The entries reach the test, never the check's action,
+as lines of its file of arguments, `--known=matching|<group>: <rule>||<why>`,
+which listing.bzl writes from the target's LedareBlockInfo, as for every check;
 a block's other layout is a variant's, which lists its own.
-`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair drawn
-side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
-reason, and passes; its matching test's file has the reasons as written
-(`mismatched_matching_arguments_test`).
-*Rejected:* `known_asymmetries`' form, or a list by group only
-(proposals/done/matching.md's "Rejected"); `known_mismatches`' form, a
-dict from a group to its rules, by PDK (a form of the check's own; the
-user decided one form for every check, proposals/done/signoff.md, decision
-1); a file of shortfalls beside the BUILD file (the BUILD file is where a
-block records what it is known to fail, and a file would need a format and
-a target of its own); the entries in the test's `args`, quoted, beside the
-file that an aspect's blocks come in (a test would get its arguments two
-ways, and a variant's would come from its BUILD file rather than from its
-target, as its other arguments do).
+`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair drawn side
+by side, lists its four shortfalls, one with `$`, `|` and `'` in its reason, and
+passes; its matching test's file has the reasons as written
+(`mismatched_matching_arguments_test`). *Rejected:* `known_asymmetries`' form,
+or a list by group only (proposals/done/matching.md's "Rejected");
+`known_mismatches`' form, a dict from a group to its rules, by PDK (a form of
+the check's own; the user decided one form for every check,
+proposals/done/signoff.md, decision 1); a file of shortfalls beside the BUILD
+file (the BUILD file is where a block records what it is known to fail, and a
+file would need a format and a target of its own); the entries in the test's
+`args`, quoted, beside the file that an aspect's blocks come in (a test would
+get its arguments two ways, and a variant's would come from its BUILD file
+rather than from its target, as its other arguments do).
 
-**A matched group from moderate up asks for no MIM above its gates, a
-geometric intent of its own, `NO_MIM_ABOVE` (`NoMimAbove`): GF180MCU's
-G.MIM and G.MIMTM, checked by matching intent on every PDK (decided by
-the user, 2026-10-30).** GF180MCU's MIM tables, option A's G.MIM and
-option B's G.MIMTM, gf180mcuD's, say "There cannot be any sensitive
-matching analog circuitry underneath MIM", a guideline that its deck
-doesn't code (drm_16), with no figure; matching checks it for groups
-from moderate up. The moderate and precise presets include the intent
-(circuit/intents.py's `MODERATE` and `PRECISE`), and the matching test
-holds it as "no MIM above", at moderate in `RULES`, last, as the intent's
-number orders a group's rules: none of any member's gate area, or of a
-resistor's strips, under a MIM capacitor's top plate (`capm`), of any
-net, which the same metal passes where the plate covers every member
-alike; to a group of capacitors, whose members are the MIMs, it doesn't
-apply ("A group of resistors or of capacitors is measured by the same
-rules, ..."). It is listed as every
-matching rule is, "M1/M2: no MIM above". The probe of step 8b found no
-channel and no resistor under a MIM in any block on either PDK. As intents
-are part of a module's content, every module with a moderate or a precise
-group was renamed, and every simulation of those blocks reran, the cost
-that the user accepted for an intent that says what it asks (proposals/done/
-signoff.md, decision 18). *Rejected:* the rule brought by the same metal's
-intent, as !301 first built it (it renamed and reran nothing, but one
-intent carried two rules, which a group couldn't ask for apart); a hazard
-of the sign-off catalogue (it holds matched groups, which the matching
-test reads, and the catalogue's answers are a PDK's, where this rule is
-Ledare's on every PDK, as the proposal has it); the same metal's own
-verdict (a MIM over every member alike passes it, and its failure would
-name another rule than G.MIM's).
+**A matched group from moderate up asks for no MIM above its gates, a geometric
+intent of its own, `NO_MIM_ABOVE` (`NoMimAbove`): GF180MCU's G.MIM and G.MIMTM,
+checked by matching intent on every PDK (decided by the user, 2026-10-30).**
+GF180MCU's MIM tables, option A's G.MIM and option B's G.MIMTM, gf180mcuD's, say
+"There cannot be any sensitive matching analog circuitry underneath MIM", a
+guideline that its deck doesn't code (drm_16), with no figure; matching checks
+it for groups from moderate up. The moderate and precise presets include the
+intent (circuit/intents.py's `MODERATE` and `PRECISE`), and the matching test
+holds it as "no MIM above", at moderate in `RULES`, last, as the intent's number
+orders a group's rules: none of any member's gate area, or of a resistor's
+strips, under a MIM capacitor's top plate (`capm`), of any net, which the same
+metal passes where the plate covers every member alike; to a group of
+capacitors, whose members are the MIMs, it doesn't apply ("A group of resistors
+or of capacitors is measured by the same rules, ..."). It is listed as every
+matching rule is, "M1/M2: no MIM above". The probe of step 8b found no channel
+and no resistor under a MIM in any block on either PDK. As intents are part of a
+module's content, every module with a moderate or a precise group was renamed,
+and every simulation of those blocks reran, the cost that the user accepted for
+an intent that says what it asks (proposals/done/ signoff.md, decision 18).
+*Rejected:* the rule brought by the same metal's intent, as !301 first built it
+(it renamed and reran nothing, but one intent carried two rules, which a group
+couldn't ask for apart); a hazard of the sign-off catalogue (it holds matched
+groups, which the matching test reads, and the catalogue's answers are a PDK's,
+where this rule is Ledare's on every PDK, as the proposal has it); the same
+metal's own verdict (a MIM over every member alike passes it, and its failure
+would name another rule than G.MIM's).
 
-**A matched group from moderate up asks for non-minimum sizes, a
-geometric intent of its own, `NON_MINIMUM_SIZE` (`NonMinimumSize`):
-GF180MCU's MP.9, every finger of every member at least twice its class's
-least L and W, where the PDK's sign-off file states the multiple, or
-Ledare estimates one, as on sky130A (decided by the user, 2026-10-30 and
-2026-10-31).** GF180MCU's 10.6.2 MP.9 reads "Do not use smallest design
-rule lines and widths. Minimum device dimensions (L and W) used for
-matched pair shall be 2 or 3X to the minimum design rules in that
-technology for those devices", a guideline that its deck doesn't code;
-gf180mcuD's answer gives the least of its "2 or 3X", 2, and the descriptor
-the least L and W of each class and polarity (pdks_and_tools.md, "A PDK's
-matched sizes are a multiple of each device class's least L and W, ...").
-The moderate and precise presets include the intent, as they include
-`NoMimAbove`, and the matching test holds it as "non-minimum size", at
-moderate in `RULES`, last: each finger of each member, as drawn
-(fingers.py), its width and its length each at least the multiple of its
-class's least; its value the smallest ratio of a finger's to its least,
-against the multiple. A resistor's strips and a capacitor's plates are
-held so too, to their class's least (`ResistorClass` and
-`CapacitorClass`'s `min_width_nm` and `min_length_nm`), as MP.9 asks it
-of every matched device, the width of a class of one width too:
-sky130A's poly_high is SKY130's res_high_po of 0.35 um, one of the five
-widths that SKY130 publishes, which another class could widen, so a
-strip at it falls short where the descriptor offers no other (decided in
-G5's review; the user can revisit it). sky130A answers it unchecked, as
-SkyWater publishes no matched-pair size guideline, and Ledare estimates
-it by MP.9's 2 (proposals/done/estimates.md, decision 9), which the test
-holds there, the rule naming the estimate. The sign-off table gives the
-figure its own Guidelines line, naming Ledare's rough estimate on sky130A
-and gf180mcuD's MP.9 where a group is checked ("Each process has separate
-Rules and Guidelines parts").
-A group short of
-it is listed as every matching rule is, "M1/M2: non-minimum size"; the
-blocks that lengthen their groups and those that list them, with their
-trade-offs, are blocks.md's and proposals/done/signoff.md's step 8b-4. As
-intents are part of a module's content, the intent renames every module
-with a moderate or a precise group, whose simulations rerun, a cost that
-the user accepted (proposals/done/signoff.md, decision 20). *Rejected:* every
-group, minimal too (24 groups, the bias mirrors' and the current DAC's
-switches' among them, whose mismatch is a small part of their block's
-error); a rule within "unit devices" (one intent carrying two rules, as
-decision 18 rejects for G.MIM); every PDK, twice sky130A's least too (a
-figure that SkyWater doesn't publish); listing every short group, or
-deciding each block apart (the user decided which to lengthen, from the
-probe's costs).
+**A matched group from moderate up asks for non-minimum sizes, a geometric
+intent of its own, `NON_MINIMUM_SIZE` (`NonMinimumSize`): GF180MCU's MP.9, every
+finger of every member at least twice its class's least L and W, where the PDK's
+sign-off file states the multiple, or Ledare estimates one, as on sky130A
+(decided by the user, 2026-10-30 and 2026-10-31).** GF180MCU's 10.6.2 MP.9 reads
+"Do not use smallest design rule lines and widths. Minimum device dimensions (L
+and W) used for matched pair shall be 2 or 3X to the minimum design rules in
+that technology for those devices", a guideline that its deck doesn't code;
+gf180mcuD's answer gives the least of its "2 or 3X", 2, and the descriptor the
+least L and W of each class and polarity (pdks_and_tools.md, "A PDK's matched
+sizes are a multiple of each device class's least L and W, ..."). The moderate
+and precise presets include the intent, as they include `NoMimAbove`, and the
+matching test holds it as "non-minimum size", at moderate in `RULES`, last: each
+finger of each member, as drawn (fingers.py), its width and its length each at
+least the multiple of its class's least; its value the smallest ratio of a
+finger's to its least, against the multiple. A resistor's strips and a
+capacitor's plates are held so too, to their class's least (`ResistorClass` and
+`CapacitorClass`'s `min_width_nm` and `min_length_nm`), as MP.9 asks it of every
+matched device, the width of a class of one width too: sky130A's poly_high is
+SKY130's res_high_po of 0.35 um, one of the five widths that SKY130 publishes,
+which another class could widen, so a strip at it falls short where the
+descriptor offers no other (decided in G5's review; the user can revisit it).
+sky130A answers it unchecked, as SkyWater publishes no matched-pair size
+guideline, and Ledare estimates it by MP.9's 2 (proposals/done/estimates.md,
+decision 9), which the test holds there, the rule naming the estimate. The
+sign-off table gives the figure its own Guidelines line, naming Ledare's rough
+estimate on sky130A and gf180mcuD's MP.9 where a group is checked ("Each process
+has separate Rules and Guidelines parts"). A group short of it is listed as
+every matching rule is, "M1/M2: non-minimum size"; the blocks that lengthen
+their groups and those that list them, with their trade-offs, are blocks.md's
+and proposals/done/signoff.md's step 8b-4. As intents are part of a module's
+content, the intent renames every module with a moderate or a precise group,
+whose simulations rerun, a cost that the user accepted
+(proposals/done/signoff.md, decision 20). *Rejected:* every group, minimal too
+(24 groups, the bias mirrors' and the current DAC's switches' among them, whose
+mismatch is a small part of their block's error); a rule within "unit devices"
+(one intent carrying two rules, as decision 18 rejects for G.MIM); every PDK,
+twice sky130A's least too (a figure that SkyWater doesn't publish); listing
+every short group, or deciding each block apart (the user decided which to
+lengthen, from the probe's costs).
 
 **Every matched group asks for the same well, GF180MCU's MP.13, in every
 preset.** `SAME_WELL` (`SameWell`), a geometric intent of its own: every
-finger's channel and every strip's body of every member in one connected
-n-well, or every one in none, none across a well's edge, held by intent on
-every PDK (decided by the user, 2026-11-05, the reading of "same" too).
-GF180MCU's 10.6.2 MP.13 reads "Matched pair devices shall have same well
-(either both Nwell or both Pwell) underneath", a guideline that its deck
-doesn't code. It is no technique but a condition of any matched pair, so
-minimal asks for it (circuit/intents.py's `MINIMAL`), and with it every
-preset; the matching test holds it as "same well", at minimal in `RULES`,
-last, as the intent's number orders a group's rules. "Same" is one well:
-the parenthesis says whichever kind of well it is. A connected n-well is
-the n-well shapes that overlap or touch, transitively (geometry.py's
-`regions`, which the tap distance and the high-voltage wells' check join
-wells by too), and each finger's channel and each strip's body lies wholly
-in one, wholly out of every one, or across an edge (`Region.lying`). The
-rule passes where every unit of the group lies in one connected n-well, or
-every one in none; its value is the number of units that don't lie where
-most of the group's do, in another well than the commonest, out of every
-well or across an edge, and its detail counts the wells that hold units
-and gives, for each, how many units it holds and of which members. So a
-PMOS group whose members stand in two wells apart falls short, on one net
-or on two, which neither DRC nor LVS nor the validation, which compares no
-bulks (`_unit`), refuses. Of resistors, which no polarity places, it is
-the one check; Ledare's resistors draw no well under their strips. A plate
-is metal, with no well of its own, so the rule doesn't apply to it ("A
-group of resistors or of capacitors is measured by the same rules, ...").
-Ledare draws no isolated p-well, so every NMOS stands in the one
-substrate; a p-well that a deep n-well isolates would lie out of the
-n-wells as the substrate does, and the rule wouldn't tell the two apart.
-sky130A has no MP.13, and the rule holds there by intent, as no MIM above
-does, with no figure to state; gf180mcuD's sign-off file names it among
-its matching guideline rules, so that a shortfall there is a
-`guideline_declines` entry (listing.bzl's `is_guideline_item`) and the
-sign-off table puts it on its Matching guidance line. It is listed as
-every matching rule is, "R1/R2: same well". As intents are part of a
-module's content, the intent renames every module with a matched group,
-whose simulations rerun, a cost that the user accepted. *Rejected:* the
-same kind of well, "either both Nwell or both Pwell" read as the rule (for
-transistors it adds nothing to the validation's one polarity, which DRC
-and LVS hold to its well, and the name `SameWell` promises one well); the
-well inside "unit devices", as G5 built it (a block that listed a strip's
-heads' cuts as unit devices would let a later change of the well under one
-strip pass unseen, and no group could ask for the one without the other,
-as decisions 18 and 20 of proposals/done/signoff.md refuse for G.MIM and
-MP.9); moderate and up alone (it would rename only those groups' modules,
-and leave minimal groups' wells unheld, where MP.13 asks it of every
-matched pair); a hazard of the sign-off catalogue (the catalogue's answers
-are a PDK's, where this rule is Ledare's on every PDK, as no MIM above
-is).
+finger's channel and every strip's body of every member in one connected n-well,
+or every one in none, none across a well's edge, held by intent on every PDK
+(decided by the user, 2026-11-05, the reading of "same" too). GF180MCU's 10.6.2
+MP.13 reads "Matched pair devices shall have same well (either both Nwell or
+both Pwell) underneath", a guideline that its deck doesn't code. It is no
+technique but a condition of any matched pair, so minimal asks for it
+(circuit/intents.py's `MINIMAL`), and with it every preset; the matching test
+holds it as "same well", at minimal in `RULES`, last, as the intent's number
+orders a group's rules. "Same" is one well: the parenthesis says whichever kind
+of well it is. A connected n-well is the n-well shapes that overlap or touch,
+transitively (geometry.py's `regions`, which the tap distance and the
+high-voltage wells' check join wells by too), and each finger's channel and each
+strip's body lies wholly in one, wholly out of every one, or across an edge
+(`Region.lying`). The rule passes where every unit of the group lies in one
+connected n-well, or every one in none; its value is the number of units that
+don't lie where most of the group's do, in another well than the commonest, out
+of every well or across an edge, and its detail counts the wells that hold units
+and gives, for each, how many units it holds and of which members. So a PMOS
+group whose members stand in two wells apart falls short, on one net or on two,
+which neither DRC nor LVS nor the validation, which compares no bulks (`_unit`),
+refuses. Of resistors, which no polarity places, it is the one check; Ledare's
+resistors draw no well under their strips. A plate is metal, with no well of its
+own, so the rule doesn't apply to it ("A group of resistors or of capacitors is
+measured by the same rules, ..."). Ledare draws no isolated p-well, so every
+NMOS stands in the one substrate; a p-well that a deep n-well isolates would lie
+out of the n-wells as the substrate does, and the rule wouldn't tell the two
+apart. sky130A has no MP.13, and the rule holds there by intent, as no MIM above
+does, with no figure to state; gf180mcuD's sign-off file names it among its
+matching guideline rules, so that a shortfall there is a `guideline_declines`
+entry (listing.bzl's `is_guideline_item`) and the sign-off table puts it on its
+Matching guidance line. It is listed as every matching rule is, "R1/R2: same
+well". As intents are part of a module's content, the intent renames every
+module with a matched group, whose simulations rerun, a cost that the user
+accepted. *Rejected:* the same kind of well, "either both Nwell or both Pwell"
+read as the rule (for transistors it adds nothing to the validation's one
+polarity, which DRC and LVS hold to its well, and the name `SameWell` promises
+one well); the well inside "unit devices", as G5 built it (a block that listed a
+strip's heads' cuts as unit devices would let a later change of the well under
+one strip pass unseen, and no group could ask for the one without the other, as
+decisions 18 and 20 of proposals/done/signoff.md refuse for G.MIM and MP.9);
+moderate and up alone (it would rename only those groups' modules, and leave
+minimal groups' wells unheld, where MP.13 asks it of every matched pair); a
+hazard of the sign-off catalogue (the catalogue's answers are a PDK's, where
+this rule is Ledare's on every PDK, as no MIM above is).
 
-**A matched group from moderate up asks for the same wiring, a geometric
-intent of its own, `EQUAL_WIRING` (`EqualWiring`): GF180MCU's MP.6, each
-member's wiring to each net that the members share, its drawn metal's,
-cuts' and poly's resistance per unit to the net's node, within 10 % of
-the largest member's, a tolerance of Ledare's own, on every PDK (G10 of
-proposals/done/pdk_rules.md).** GF180MCU's 10.6.2 MP.6 reads "Metal
-connection width and lengths to each identical node of the matched pair
-shall be similar", a guideline that its deck doesn't code, with no
-figure of similar. The moderate and precise presets include the intent,
-as they include `NoMimAbove` and `NonMinimumSize`, and the matching test
-holds it as "same wiring", at moderate in `RULES`, last
+**A matched group from moderate up asks for the same wiring, a geometric intent
+of its own, `EQUAL_WIRING` (`EqualWiring`): GF180MCU's MP.6, each member's
+wiring to each net that the members share, its drawn metal's, cuts' and poly's
+resistance per unit to the net's node, within 10 % of the largest member's, a
+tolerance of Ledare's own, on every PDK (G10 of proposals/done/pdk_rules.md).**
+GF180MCU's 10.6.2 MP.6 reads "Metal connection width and lengths to each
+identical node of the matched pair shall be similar", a guideline that its deck
+doesn't code, with no figure of similar. The moderate and precise presets
+include the intent, as they include `NoMimAbove` and `NonMinimumSize`, and the
+matching test holds it as "same wiring", at moderate in `RULES`, last
 (signoff/matching/matching_wiring.py):
 
-- The nets compared are those that every member is on, as the drops
-  compare them: every member's gate, or one of every member's source and
-  drain, a resistor's or a capacitor's a and b. A net that is every
-  member's gate is compared as their gates', a diode's drain on it being
-  another terminal.
+- The nets compared are those that every member is on, as the drops compare
+  them: every member's gate, or one of every member's source and drain, a
+  resistor's or a capacitor's a and b. A net that is every member's gate is
+  compared as their gates', a diode's drain on it being another terminal.
 - A unit's wiring is its resistance to the net's node, through the
-  electromigration check's network of the net's drawn metal and cuts, at
-  the descriptor's typical resistances, and of its poly, meshed as the
-  poly checks mesh it, at the sign-off file's typical resistance per
-  square (`Signoff.poly_resistance`: 7.3 ohms on gf180mcuD, 48.2 on
-  sky130A), which the matching test's action already loads. A finger's
-  gate enters the poly over its whole channel, however its poly is cut
-  into shapes, and the poly outside the channels, as a bar that gates
-  several fingers, is wiring: no model holds it, and the extraction
-  extracts it.
-- A finger's source or drain enters at the contacts of its region of
-  diffusion, as a MOSFET's model holds its diffusion's resistance, by nrs
-  and nrd: meshing it would count it twice. A resistor's end enters over
-  the whole of its head, one node, where its own class's model holds its
-  heads (`heads_in_model`, every resistor class of both PDKs), whichever
-  group the rule compares, a resistor's on a transistor group's net too,
-  and the poly beyond a head, as a run of it to another device, is
-  wiring. Where a unit's terminal
-  alone enters such a region, its contacts are joined, as the region is
-  one conductor. Where several do, as on a strip of diffusion between
-  two members' fingers, each is at the contacts nearest where it enters,
-  a contact as near two being both's, and none are joined, so that one
-  member's unit isn't another's node. Other regions, as a tap row's
-  diffusion, stay joined by their metal alone, as the network has them.
-  A capacitor's current enters its plates where they face each other.
-- A member's wiring is its units' in parallel to the node, times their
-  number, as the current shares them: their harmonic mean, n / sum(1 /
-  R), so that a ratioed group is compared unit for unit, and a poorly
-  wired unit weighs little beside a well-wired one (a member of one unit
-  at 10 ohms and one of two at 1 and 19 have the same mean, and 10 and
-  1.9 ohms per unit).
-- The node is the net's pins, where a parent joins it, as the drops take
-  it; on a net without a pin, its other devices' terminals, and the
-  members' own other terminals on it, but for a MOSFET's bulk and a
-  resistor's body, which carry no current, by the device's kind; a
-  capacitor's b and a resistor's b are live ends. On a net with neither,
-  nothing is compared. A unit on the node's own region is at it. A net
-  where no metal joins any member to the node, as in a cell not yet
-  routed, isn't compared; one where the metal and the units' regions join
-  some units and not others is one that the network can't follow, which
-  the rule reports as not measured, naming the units, and which fails it.
+  electromigration check's network of the net's drawn metal and cuts, at the
+  descriptor's typical resistances, and of its poly, meshed as the poly checks
+  mesh it, at the sign-off file's typical resistance per square
+  (`Signoff.poly_resistance`: 7.3 ohms on gf180mcuD, 48.2 on sky130A), which the
+  matching test's action already loads. A finger's gate enters the poly over its
+  whole channel, however its poly is cut into shapes, and the poly outside the
+  channels, as a bar that gates several fingers, is wiring: no model holds it,
+  and the extraction extracts it.
+- A finger's source or drain enters at the contacts of its region of diffusion,
+  as a MOSFET's model holds its diffusion's resistance, by nrs and nrd: meshing
+  it would count it twice. A resistor's end enters over the whole of its head,
+  one node, where its own class's model holds its heads (`heads_in_model`, every
+  resistor class of both PDKs), whichever group the rule compares, a resistor's
+  on a transistor group's net too, and the poly beyond a head, as a run of it to
+  another device, is wiring. Where a unit's terminal alone enters such a region,
+  its contacts are joined, as the region is one conductor. Where several do, as
+  on a strip of diffusion between two members' fingers, each is at the contacts
+  nearest where it enters, a contact as near two being both's, and none are
+  joined, so that one member's unit isn't another's node. Other regions, as a
+  tap row's diffusion, stay joined by their metal alone, as the network has
+  them. A capacitor's current enters its plates where they face each other.
+- A member's wiring is its units' in parallel to the node, times their number,
+  as the current shares them: their harmonic mean, n / sum(1 / R), so that a
+  ratioed group is compared unit for unit, and a poorly wired unit weighs little
+  beside a well-wired one (a member of one unit at 10 ohms and one of two at 1
+  and 19 have the same mean, and 10 and 1.9 ohms per unit).
+- The node is the net's pins, where a parent joins it, as the drops take it; on
+  a net without a pin, its other devices' terminals, and the members' own other
+  terminals on it, but for a MOSFET's bulk and a resistor's body, which carry no
+  current, by the device's kind; a capacitor's b and a resistor's b are live
+  ends. On a net with neither, nothing is compared. A unit on the node's own
+  region is at it. A net where no metal joins any member to the node, as in a
+  cell not yet routed, isn't compared; one where the metal and the units'
+  regions join some units and not others is one that the network can't follow,
+  which the rule reports as not measured, naming the units, and which fails it.
   The rule names what it didn't compare.
-- Resistance stands in for the widths and lengths that MP.6 names, and
-  doesn't establish them: a wire twice as wide and twice as long has the
-  same resistance and twice the area, and so another capacitance, and a
-  contact's or a via's resistance, which every member's wiring has,
-  dilutes a difference in the metal (on sky130A, where contacts are most
-  of a source's wiring, the OTA's load is 2.79 % apart where it is 46.9 %
-  on gf180mcuD). The wiring's capacitance is the extraction's, which the
-  symmetry test compares where a group asks for the same coupling or the
-  module for parasitic symmetry.
-- 10 % is a tolerance of Ledare's own, and what supports it is what
-  today's blocks measure, which leaves it a narrow margin, and none for
-  some wiring that is unalike. Wiring that a picture mirrors or repeats
-  unit for unit measures 0 % for the mirrored pairs and up to 8.46 % for
-  a ratioed current mirror's sources. Wiring that a pin or a feed on one
-  side, or an array, puts unalike falls short from 11.2 % up: the current
-  mirror's gates, fed from M1 along one bus, 11.2 to 21.7 %, the
-  low-offset OTA's load's gates on gf180mcuD, 13.9 %, the gf180mcuD
-  OTA's load, whose vdd pin is on M3's side, 15.9 and 46.9 % (`ota_fast`
-  and `ota`), and the arrays' and the folded cascode's bias groups' 14.1
-  to 48.9 %. But some unalike wiring passes: the mirror bank's gates on
-  sky130A, fed from one side, 8.75 %, and the low-offset OTA's load's
-  gates on sky130A, 9.84 %. The figure itself
-  is the lower end of GF180MCU's 5.3 item 2, "increase the minimum line
-  and space values by 10% to 20%", a rule about widening least widths,
-  where the number comes from, not its evidence. The rule names the
-  figure as Ledare's.
-- A placed block's group is compared by its own module's nets, so that
-  its shortfall is the block's where its cell by itself falls as short
-  ("A placed block's groups are measured in the parent, ..."): the CDAC's
-  in the DAC comparator is the CDAC's.
-- The check builds the networks of the shared nets of the groups that
-  ask for the rule, and a cell whose nets the electromigration check
-  can't read, as a MIM's top plate over no bottom plate, has the report
-  say why rather than measure. The modules that it reads,
-  electromigration's signoff/electromigration/shapes.py,
-  signoff/electromigration/mesh.py, signoff/electromigration/network.py
-  and signoff/electromigration/entering.py, are a library of their own,
-  `:network`, so that the matching check holds no simulator.
+- Resistance stands in for the widths and lengths that MP.6 names, and doesn't
+  establish them: a wire twice as wide and twice as long has the same resistance
+  and twice the area, and so another capacitance, and a contact's or a via's
+  resistance, which every member's wiring has, dilutes a difference in the metal
+  (on sky130A, where contacts are most of a source's wiring, the OTA's load is
+  2.79 % apart where it is 46.9 % on gf180mcuD). The wiring's capacitance is the
+  extraction's, which the symmetry test compares where a group asks for the same
+  coupling or the module for parasitic symmetry.
+- 10 % is a tolerance of Ledare's own, and what supports it is what today's
+  blocks measure, which leaves it a narrow margin, and none for some wiring that
+  is unalike. Wiring that a picture mirrors or repeats unit for unit measures 0
+  % for the mirrored pairs and up to 8.46 % for a ratioed current mirror's
+  sources. Wiring that a pin or a feed on one side, or an array, puts unalike
+  falls short from 11.2 % up: the current mirror's gates, fed from M1 along one
+  bus, 11.2 to 21.7 %, the low-offset OTA's load's gates on gf180mcuD, 13.9 %,
+  the gf180mcuD OTA's load, whose vdd pin is on M3's side, 15.9 and 46.9 %
+  (`ota_fast` and `ota`), and the arrays' and the folded cascode's bias groups'
+  14.1 to 48.9 %. But some unalike wiring passes: the mirror bank's gates on
+  sky130A, fed from one side, 8.75 %, and the low-offset OTA's load's gates on
+  sky130A, 9.84 %. The figure itself is the lower end of GF180MCU's 5.3 item 2,
+  "increase the minimum line and space values by 10% to 20%", a rule about
+  widening least widths, where the number comes from, not its evidence. The rule
+  names the figure as Ledare's.
+- A placed block's group is compared by its own module's nets, so that its
+  shortfall is the block's where its cell by itself falls as short ("A placed
+  block's groups are measured in the parent, ..."): the CDAC's in the DAC
+  comparator is the CDAC's.
+- The check builds the networks of the shared nets of the groups that ask for
+  the rule, and a cell whose nets the electromigration check can't read, as a
+  MIM's top plate over no bottom plate, has the report say why rather than
+  measure. The modules that it reads, electromigration's
+  signoff/electromigration/shapes.py, signoff/electromigration/mesh.py,
+  signoff/electromigration/network.py and signoff/electromigration/entering.py,
+  are a library of their own, `:network`, so that the matching check holds no
+  simulator.
 
-As intents are part of a module's content, the intent renames every
-module with a moderate or a precise group, whose simulations rerun, the
-cost that the user accepted for `NoMimAbove`, `NonMinimumSize` and
-`SameWell`. On today's blocks the CDAC's top plates (48.9 and 46.3 %),
-the current DAC's gates on ibias (23.8 and 22.9 %, and on gf180mcuD its
-sources on vss, 22.4 %), the folded cascode's three bias groups (18.8,
-34.1 and 17.1 %), the mirror bank's gates on gf180mcuD (42.7 %), the
-current mirror's gates (11.2 to 21.7 %, in every variant), the gf180mcuD
-OTA's load (46.9 and 15.9 %) and the low-offset OTA's load's gates on
+As intents are part of a module's content, the intent renames every module with
+a moderate or a precise group, whose simulations rerun, the cost that the user
+accepted for `NoMimAbove`, `NonMinimumSize` and `SameWell`. On today's blocks
+the CDAC's top plates (48.9 and 46.3 %), the current DAC's gates on ibias (23.8
+and 22.9 %, and on gf180mcuD its sources on vss, 22.4 %), the folded cascode's
+three bias groups (18.8, 34.1 and 17.1 %), the mirror bank's gates on gf180mcuD
+(42.7 %), the current mirror's gates (11.2 to 21.7 %, in every variant), the
+gf180mcuD OTA's load (46.9 and 15.9 %) and the low-offset OTA's load's gates on
 gf180mcuD (13.9 %) fall short, which they list, each with why.
 
-Gates are compared, the user's decision, as the wiring's resistance
-matters while a gate charges, though no DC current crosses it, and a block
-that can't meet the rule on a gate's net lists it, with why. No other
-check of a group holds a net that its gates share: `ParasiticSymmetry`
-compares mirror images only, and a module opts into it;
-`EqualCouplingPerUnit`, precise only, measures the drains' capacitance to
-the shared net; `WiringDropMatch` is DC, at which the gates come out
-alike. *Rejected:* the gates left out, or compared only where a group
-states a dynamic need (MP.6 would then hold for no gate); the mean of a
-member's units (it passes a member whose units are wired one near and one
-far, though their current takes the near one); every region's contacts
-joined (a tap row's diffusion would carry a rail's current ideally); a
-region's contacts joined where several units enter it (a bar of poly that
-gates two members would make them one node, whatever their metal); on a
-bar of poly, each finger at the bar's contacts nearest its channel, as on
-diffusion (it takes the bar's poly for no conductor, so that a finger's
-wiring follows how many of the bar's contacts are nearest it, which on
-sky130A, where a contact on poly is most of a gate's wiring, put the
-current mirror's fingers 41 and 55 ohms a finger apart at 4 contacts and
-3, and it hides a finger far along a bar from every contact); the
-diffusion meshed too (the models hold its resistance); the poly meshed or
-not by group, not for a group of resistors whose models hold their heads
-(a resistor on a transistor group's net then entered at its body's edge,
-its head's poly wiring common to the members, and a resistor group's poly
-beyond its heads joined its heads, no wiring); a net that the network
-can't follow left out (a member could drop out of the comparison and
-pass); the same metal's intent (metal over the gates is MP.5's
-surroundings, not a connection; one intent carrying two rules, as
-decisions 18 and 20 of proposals/done/signoff.md refuse); the drops'
-intent, `WIRING_DROP_MATCH` (an electrical intent, which the symmetry test
-holds from the extraction at a DC state's currents, weighs no gate and
-needs a DC state, where MP.6 asks for the geometry; and one intent would
-carry two rules of two tests); minimal groups too (the bias and tail
-mirrors whose mismatch is a small part of their block's error, as for
-MP.9); the wires' widths and lengths compared layer by layer (attributing
-a net's shapes to a member's connection has no answer where the members
-share a strip or a mesh, and a resistance weighs each layer's widths and
-lengths as the circuit sees them); the junction of the members' paths for
-the node (it moves with the rest of the net's wiring, and a pin, which a
-parent joins, is where the drops take the node too); the other devices'
-terminals for the node on a net with a pin (a supply's other devices,
-beside a member, would be its node); a figure from the drops' mismatch
-(the rule has no current to weigh a resistance by, which the drops do);
-comparing a member's units' wiring with each other (MP.6 asks it of
-identical nodes of the pair); no figure, the wiring alike (a ratioed
-group's units can't be).
+Gates are compared, the user's decision, as the wiring's resistance matters
+while a gate charges, though no DC current crosses it, and a block that can't
+meet the rule on a gate's net lists it, with why. No other check of a group
+holds a net that its gates share: `ParasiticSymmetry` compares mirror images
+only, and a module opts into it; `EqualCouplingPerUnit`, precise only, measures
+the drains' capacitance to the shared net; `WiringDropMatch` is DC, at which the
+gates come out alike. *Rejected:* the gates left out, or compared only where a
+group states a dynamic need (MP.6 would then hold for no gate); the mean of a
+member's units (it passes a member whose units are wired one near and one far,
+though their current takes the near one); every region's contacts joined (a tap
+row's diffusion would carry a rail's current ideally); a region's contacts
+joined where several units enter it (a bar of poly that gates two members would
+make them one node, whatever their metal); on a bar of poly, each finger at the
+bar's contacts nearest its channel, as on diffusion (it takes the bar's poly for
+no conductor, so that a finger's wiring follows how many of the bar's contacts
+are nearest it, which on sky130A, where a contact on poly is most of a gate's
+wiring, put the current mirror's fingers 41 and 55 ohms a finger apart at 4
+contacts and 3, and it hides a finger far along a bar from every contact); the
+diffusion meshed too (the models hold its resistance); the poly meshed or not by
+group, not for a group of resistors whose models hold their heads (a resistor on
+a transistor group's net then entered at its body's edge, its head's poly wiring
+common to the members, and a resistor group's poly beyond its heads joined its
+heads, no wiring); a net that the network can't follow left out (a member could
+drop out of the comparison and pass); the same metal's intent (metal over the
+gates is MP.5's surroundings, not a connection; one intent carrying two rules,
+as decisions 18 and 20 of proposals/done/signoff.md refuse); the drops' intent,
+`WIRING_DROP_MATCH` (an electrical intent, which the symmetry test holds from
+the extraction at a DC state's currents, weighs no gate and needs a DC state,
+where MP.6 asks for the geometry; and one intent would carry two rules of two
+tests); minimal groups too (the bias and tail mirrors whose mismatch is a small
+part of their block's error, as for MP.9); the wires' widths and lengths
+compared layer by layer (attributing a net's shapes to a member's connection has
+no answer where the members share a strip or a mesh, and a resistance weighs
+each layer's widths and lengths as the circuit sees them); the junction of the
+members' paths for the node (it moves with the rest of the net's wiring, and a
+pin, which a parent joins, is where the drops take the node too); the other
+devices' terminals for the node on a net with a pin (a supply's other devices,
+beside a member, would be its node); a figure from the drops' mismatch (the rule
+has no current to weigh a resistance by, which the drops do); comparing a
+member's units' wiring with each other (MP.6 asks it of identical nodes of the
+pair); no figure, the wiring alike (a ratioed group's units can't be).
 
-**A precise group asks for no unrelated conductors, GF180MCU's MP.10: no
-other net's metal, poly or diffusion over or under its gates, strips and
-plates, but 1 % of their area, `NO_UNRELATED_CONDUCTORS`
-(`NoUnrelatedConductors`), which `NO_UNRELATED_METAL` became (G4 of
-proposals/done/pdk_rules.md).** GF180MCU's MP.10 reads "There shall not be
-any unrelated (not as a direct part of the device or its direct
-connection) conductors (metal, poly or salicided diffusion), over or under
-the matched pair devices", and its 5.4 item 3 the same of "the precision
-matching components (resistors, capacitors and transistors)". The rule,
-"no unrelated conductors", reads every conductor of another net than the
-member's terminals' over or under each unit: the metals, a MIM's top
-plate, poly, and diffusion and taps of a net, as a channel's diffusion and
-a resistor's body have none; a plate's on every one, those under its
-bottom plate too, where the same metal reads those above it alone. Its
-value and tolerance are as before. Over a channel, another net's poly or
-diffusion is no finger that fingers.py recognises, so the report fails
-there, as for any channel that isn't a device's. The enum keeps its
-number, so the rename renames no module; the listings and words name the
-rule anew. On today's blocks it finds nothing that the metal over the
-gates didn't: no poly or diffusion over or under a group's unit, and
-nothing under a capacitor's bottom plates, on either PDK. *Rejected:* an
-intent of its own for poly, diffusion and what lies under (MP.10 is one
-condition, which no group would ask for in part, and a metal over a gate
-would fall short of two rules); the old name for the wider rule (a rule
-named for metal that a poly or a diffusion fails); every preset (MP.10's
-"precision matching components" are precise groups, as 5.4 item 3's are).
+**A precise group asks for no unrelated conductors, GF180MCU's MP.10: no other
+net's metal, poly or diffusion over or under its gates, strips and plates, but 1
+% of their area, `NO_UNRELATED_CONDUCTORS` (`NoUnrelatedConductors`), which
+`NO_UNRELATED_METAL` became (G4 of proposals/done/pdk_rules.md).** GF180MCU's
+MP.10 reads "There shall not be any unrelated (not as a direct part of the
+device or its direct connection) conductors (metal, poly or salicided
+diffusion), over or under the matched pair devices", and its 5.4 item 3 the same
+of "the precision matching components (resistors, capacitors and transistors)".
+The rule, "no unrelated conductors", reads every conductor of another net than
+the member's terminals' over or under each unit: the metals, a MIM's top plate,
+poly, and diffusion and taps of a net, as a channel's diffusion and a resistor's
+body have none; a plate's on every one, those under its bottom plate too, where
+the same metal reads those above it alone. Its value and tolerance are as
+before. Over a channel, another net's poly or diffusion is no finger that
+fingers.py recognises, so the report fails there, as for any channel that isn't
+a device's. The enum keeps its number, so the rename renames no module; the
+listings and words name the rule anew. On today's blocks it finds nothing that
+the metal over the gates didn't: no poly or diffusion over or under a group's
+unit, and nothing under a capacitor's bottom plates, on either PDK. *Rejected:*
+an intent of its own for poly, diffusion and what lies under (MP.10 is one
+condition, which no group would ask for in part, and a metal over a gate would
+fall short of two rules); the old name for the wider rule (a rule named for
+metal that a poly or a diffusion fails); every preset (MP.10's "precision
+matching components" are precise groups, as 5.4 item 3's are).
 
-**Every matched group asks for the same contact positions, GF180MCU's
-DFM.10, in every preset: each member's contacts stand in its sources, and
-in its drains, as every other member's do, their number equal and their
-places within 10 nm, compared as whole distributions per unit.**
-`SAME_CONTACT_POSITIONS` (`SameContactPositions`), a geometric intent of
-its own, held by intent on every PDK. GF180MCU's 5.2 DFM.10 says of
-identical devices that "T2 to T3 matching is better than that to T1, T1
-will have higher drain resistance due to contact at the active corner", a
-guideline that no deck codes. G20's contact coverage holds DMF.4's widest
-stretch without a contact on every source and drain, but no figure that a
-region of every width can meet holds a corner contact on a narrow one: at
-MP.9's least width, 0.44 um, a corner contact leaves 0.15 um, within 0.305
-um (pdks_and_tools.md, "gf180mcuD's contact coverage is Ledare's rough
-estimate ..."). DFM.10 asks for the members alike, not for a figure, so
-the rule compares them. On each side of each finger's channel that
-diffusion with a net touches (`contact_places`), a source or a drain by
-the finger's source side (`Finger.source`), or either where they are one
-net: the number of its contacts; along the gate over the channel's width,
-the offset of their span from the width's middle, the same for mirror
-images, whose resistance is the same, and the widest stretch that no
-contact reaches; and across it, the nearest contact's distance from the
-gate and the farthest one's, so that a column more or less beyond the
-nearest tells. A side without a contact counts as none, at its region's
-far end. Each member's sources are compared with every other member's
-sources, and its drains with their drains, each quantity as a
-distribution: each member's values sorted, a value standing for its share,
-compared on every interval between the breakpoints of any member's
-(`_distributions_apart`), so that a ratioed group compares per unit. The
-numbers of contacts must be equal; the value is the largest difference of
-their places, of any quantity, and the rule passes at 10 nm or less
-(`CONTACTS_NM`), two steps of both PDKs' 5 nm grid, the common centroid's
-tolerance, as the rows draw every member's contacts alike. A corner
-contact at MP.9's least width, CO.4's 0.07 um from the region's end,
+**Every matched group asks for the same contact positions, GF180MCU's DFM.10, in
+every preset: each member's contacts stand in its sources, and in its drains, as
+every other member's do, their number equal and their places within 10 nm,
+compared as whole distributions per unit.** `SAME_CONTACT_POSITIONS`
+(`SameContactPositions`), a geometric intent of its own, held by intent on every
+PDK. GF180MCU's 5.2 DFM.10 says of identical devices that "T2 to T3 matching is
+better than that to T1, T1 will have higher drain resistance due to contact at
+the active corner", a guideline that no deck codes. G20's contact coverage holds
+DMF.4's widest stretch without a contact on every source and drain, but no
+figure that a region of every width can meet holds a corner contact on a narrow
+one: at MP.9's least width, 0.44 um, a corner contact leaves 0.15 um, within
+0.305 um (pdks_and_tools.md, "gf180mcuD's contact coverage is Ledare's rough
+estimate ..."). DFM.10 asks for the members alike, not for a figure, so the rule
+compares them. On each side of each finger's channel that diffusion with a net
+touches (`contact_places`), a source or a drain by the finger's source side
+(`Finger.source`), or either where they are one net: the number of its contacts;
+along the gate over the channel's width, the offset of their span from the
+width's middle, the same for mirror images, whose resistance is the same, and
+the widest stretch that no contact reaches; and across it, the nearest contact's
+distance from the gate and the farthest one's, so that a column more or less
+beyond the nearest tells. A side without a contact counts as none, at its
+region's far end. Each member's sources are compared with every other member's
+sources, and its drains with their drains, each quantity as a distribution: each
+member's values sorted, a value standing for its share, compared on every
+interval between the breakpoints of any member's (`_distributions_apart`), so
+that a ratioed group compares per unit. The numbers of contacts must be equal;
+the value is the largest difference of their places, of any quantity, and the
+rule passes at 10 nm or less (`CONTACTS_NM`), two steps of both PDKs' 5 nm grid,
+the common centroid's tolerance, as the rows draw every member's contacts alike.
+A corner contact at MP.9's least width, CO.4's 0.07 um from the region's end,
 stands 40 nm from a centred one's place on gf180mcuD, and about 85 nm on
-sky130A's least diffusion, 0.42 um, with its 0.17 um licon. Measured on
-main before it was held, every side taken together: all 124 matched
-transistor groups of both PDKs' layouts, 67 on gf180mcuD and 57 on
-sky130A, differed by 0 nm on each quantity; moving one member's own
-contacts 40 nm along their gate, in a copy of the StrongARM's cell, showed
-40 nm on M7/M8 and on M1/M2. Held as it is, every block's matching test
-passes. No other rule holds a matched transistor group's contacts' number:
-G17's is a tap row's, and the matched cuts hold each cut's metal. Minimal
-asks for it, and with it every preset, as MP.13's same well, since every
-layout meets it and DFM.10 asks it of any identical devices; the matching
-test holds it as "same contact positions", last, as the intent's number
-orders a group's rules. A strip and a plate have no source or drain beside
-a gate, so the rule doesn't apply to them, saying why ("A group of
-resistors or of capacitors is measured by the same rules, ..."). It reads
-the cut layers whose `below` names the sources' and drains' diffusion, the
+sky130A's least diffusion, 0.42 um, with its 0.17 um licon. Measured on main
+before it was held, every side taken together: all 124 matched transistor groups
+of both PDKs' layouts, 67 on gf180mcuD and 57 on sky130A, differed by 0 nm on
+each quantity; moving one member's own contacts 40 nm along their gate, in a
+copy of the StrongARM's cell, showed 40 nm on M7/M8 and on M1/M2. Held as it is,
+every block's matching test passes. No other rule holds a matched transistor
+group's contacts' number: G17's is a tap row's, and the matched cuts hold each
+cut's metal. Minimal asks for it, and with it every preset, as MP.13's same
+well, since every layout meets it and DFM.10 asks it of any identical devices;
+the matching test holds it as "same contact positions", last, as the intent's
+number orders a group's rules. A strip and a plate have no source or drain
+beside a gate, so the rule doesn't apply to them, saying why ("A group of
+resistors or of capacitors is measured by the same rules, ..."). It reads the
+cut layers whose `below` names the sources' and drains' diffusion, the
 descriptor's, which the report loads where a group asks for the rule.
 gf180mcuD's sign-off file names it among its matching guideline rules, by
 DFM.10's prose key in the DRC package's ledger. As intents are part of a
-module's content, the intent renames every module with a matched group,
-whose simulations rerun. *Rejected:* every side of a member taken together
-(M1's source centred and drain 40 nm off, M2's the other way round, read
-alike, though their drains differ, DFM.10's case); the members' sides
-sampled at the most sides' quantiles (MA's two drains 0 and 40 nm off
-centre and MB's three 0, 40 and 40 nm read alike, though a share of MB's
-that MA lacks is off centre); places alone (two columns of contacts
-against three, the nearest in place, read alike, though their number and
-resistance differ); the members' means (one corner contact among a
-member's four sides moved its mean by a quarter of its offset: a 40 nm
-shift of the StrongARM's M7's own contacts, most of its sides shared,
-moved its mean by 10 nm, the tolerance); each member's worst side alone
-(the same shift showed nothing, as M7's and M8's worst sides stand as far
-off centre where they share diffusion with wider devices); a figure of
-Ledare's for a contact's distance from the region's middle (DFM.10
-compares devices, and a figure that every region meets would pass a corner
-contact, as G20's does); a relative tolerance, as the diffusion lengths' 2
-% (2 % of an 8 um finger is 160 nm, where a corner contact differs by 40
-nm); moderate and up alone (it would leave minimal groups unheld, where
-DFM.10 asks it of any identical devices).
+module's content, the intent renames every module with a matched group, whose
+simulations rerun. *Rejected:* every side of a member taken together (M1's
+source centred and drain 40 nm off, M2's the other way round, read alike, though
+their drains differ, DFM.10's case); the members' sides sampled at the most
+sides' quantiles (MA's two drains 0 and 40 nm off centre and MB's three 0, 40
+and 40 nm read alike, though a share of MB's that MA lacks is off centre);
+places alone (two columns of contacts against three, the nearest in place, read
+alike, though their number and resistance differ); the members' means (one
+corner contact among a member's four sides moved its mean by a quarter of its
+offset: a 40 nm shift of the StrongARM's M7's own contacts, most of its sides
+shared, moved its mean by 10 nm, the tolerance); each member's worst side alone
+(the same shift showed nothing, as M7's and M8's worst sides stand as far off
+centre where they share diffusion with wider devices); a figure of Ledare's for
+a contact's distance from the region's middle (DFM.10 compares devices, and a
+figure that every region meets would pass a corner contact, as G20's does); a
+relative tolerance, as the diffusion lengths' 2 % (2 % of an 8 um finger is 160
+nm, where a corner contact differs by 40 nm); moderate and up alone (it would
+leave minimal groups unheld, where DFM.10 asks it of any identical devices).
 
-**A group of resistors or of capacitors is measured by the same rules,
-from its units, a resistor's strips and a capacitor's top plates, which
-the check recognises in the drawn cell by the PDK's layouts of them; a
-rule that guards against what its kind doesn't have passes, saying why,
-and the block can't list it (G5 of proposals/done/pdk_rules.md).**
-GF180MCU's
-10.6.1 names capacitors and resistors among matched pairs, and its 10.6.2,
-MP.1 to MP.13, and G.MIMTM hold them as transistors. The blocks' groups of
-passives ask for the intents' properties already, which name what a layout
-does, not how a transistor does it, so no block-facing API changes.
-passive_shapes.py recognises a strip, a body of a resistor layout without
-a net with heads of one net each on two opposite ends, and a top plate
-over bottom plates of one net, for the matching test and the
-electromigration check alike; signoff/passive_units.py gives each its
-device, pooling dummies of one net and size. The rules read units where
-they read fingers, the same metal over a plate on the conductors above it
-alone
-and its no unrelated conductors on every one over or under it, the same
-well, MP.13's, a strip's body where it reads a channel ("Every matched
-group asks for the same well, ..."), and the same wiring, MP.6's, from a
-strip's heads and a plate ("A matched group from moderate up asks for the
-same wiring, ..."). Of what a unit is: unit
-devices, one size and a strip's heads of the same cuts, MP.1; gate
+**A group of resistors or of capacitors is measured by the same rules, from its
+units, a resistor's strips and a capacitor's top plates, which the check
+recognises in the drawn cell by the PDK's layouts of them; a rule that guards
+against what its kind doesn't have passes, saying why, and the block can't list
+it (G5 of proposals/done/pdk_rules.md).** GF180MCU's 10.6.1 names capacitors and
+resistors among matched pairs, and its 10.6.2, MP.1 to MP.13, and G.MIMTM hold
+them as transistors. The blocks' groups of passives ask for the intents'
+properties already, which name what a layout does, not how a transistor does it,
+so no block-facing API changes. passive_shapes.py recognises a strip, a body of
+a resistor layout without a net with heads of one net each on two opposite ends,
+and a top plate over bottom plates of one net, for the matching test and the
+electromigration check alike; signoff/passive_units.py gives each its device,
+pooling dummies of one net and size. The rules read units where they read
+fingers, the same metal over a plate on the conductors above it alone and its no
+unrelated conductors on every one over or under it, the same well, MP.13's, a
+strip's body where it reads a channel ("Every matched group asks for the same
+well, ..."), and the same wiring, MP.6's, from a strip's heads and a plate ("A
+matched group from moderate up asks for the same wiring, ..."). Of what a unit
+is: unit devices, one size and a strip's heads of the same cuts, MP.1; gate
 direction, every strip's current one way; current direction, each member's
-fraction of strips with its terminal a first alike, a schematic naming, as
-a transistor's source is (GF180MCU's own sample alternates a resistor's
-strips, which this allows); dummies, an identical unit, aligned, beside
-each long side of a strip and each side of a plate, as near as the group's
-widest gap between its own facing units, across its current, or, where
-none faces another, on any side, a reach of Ledare's own; compactness,
-another device's strip, plate or finger in the array, for a group of
-transistors too, as MP.11 asks of every device. The same diffusion lengths
-and well edges don't apply to a strip of the gate's conductor, by its
-layout's head layer, nor to a plate, nor the gate and current directions,
-the same well or no MIM above to a plate; a group of strips of another
-conductor that asks for them isn't checked, as no rule measures them on a
-strip. Every tolerance is the transistors' own. MP.6's and MP.12's drops
-and coupling are the symmetry test's (G29), and MP.6's wiring the same
-wiring's. *Rejected:* intents of their
-own for passives (block-facing API, for properties that the existing ones
-name); the drawing code's account of what it drew (the check would trust
-the code that it checks); recognisers of their own in matching and in the
-electromigration check (two readings of one drawing, which disagreed on a
-strip's heads); the layers in the check's code (a bottom plate is `m4` on
+fraction of strips with its terminal a first alike, a schematic naming, as a
+transistor's source is (GF180MCU's own sample alternates a resistor's strips,
+which this allows); dummies, an identical unit, aligned, beside each long side
+of a strip and each side of a plate, as near as the group's widest gap between
+its own facing units, across its current, or, where none faces another, on any
+side, a reach of Ledare's own; compactness, another device's strip, plate or
+finger in the array, for a group of transistors too, as MP.11 asks of every
+device. The same diffusion lengths and well edges don't apply to a strip of the
+gate's conductor, by its layout's head layer, nor to a plate, nor the gate and
+current directions, the same well or no MIM above to a plate; a group of strips
+of another conductor that asks for them isn't checked, as no rule measures them
+on a strip. Every tolerance is the transistors' own. MP.6's and MP.12's drops
+and coupling are the symmetry test's (G29), and MP.6's wiring the same wiring's.
+*Rejected:* intents of their own for passives (block-facing API, for properties
+that the existing ones name); the drawing code's account of what it drew (the
+check would trust the code that it checks); recognisers of their own in matching
+and in the electromigration check (two readings of one drawing, which disagreed
+on a strip's heads); the layers in the check's code (a bottom plate is `m4` on
 gf180mcuD and `m3` on sky130A, which the descriptor states); recognising
-passives in a circuit that has none (nothing to count, and a stray shape
-would fail it); leaving a rule that doesn't apply out of the report, or
-reporting it unmeasured (a reader couldn't tell it from one that the group
-doesn't ask for, or from a missing figure, and a listing of it would get
-the wrong error); applicability by the device's kind alone (a diffusion
-resistor would pass the diffusion's rules); MP.13 as one body net in the
-circuit's validation (a guideline as a refusal that reads the schematic,
-not the drawn cell, which a strip across a well's edge would pass); each
-strip's current one way in every member (it refuses GF180MCU's own
-sample); a reach of the dummies from a figure (no source gives one).
+passives in a circuit that has none (nothing to count, and a stray shape would
+fail it); leaving a rule that doesn't apply out of the report, or reporting it
+unmeasured (a reader couldn't tell it from one that the group doesn't ask for,
+or from a missing figure, and a listing of it would get the wrong error);
+applicability by the device's kind alone (a diffusion resistor would pass the
+diffusion's rules); MP.13 as one body net in the circuit's validation (a
+guideline as a refusal that reads the schematic, not the drawn cell, which a
+strip across a well's edge would pass); each strip's current one way in every
+member (it refuses GF180MCU's own sample); a reach of the dummies from a figure
+(no source gives one).
 
 ## The electromigration test
 
-**A layout's wires and cuts are held to the PDK's electromigration limits
-by a check per block and PDK, at the DC states and over the periods of the
-activities that its spec declares, at every MOSFET corner with every
-passive corner and each supply that its use states.**
-Its action, `:<block>_<pdk>_electromigration_report`
-(ic/ledare/signoff/electromigration), which `_layout_checks` in ledare.bzl
-makes beside the symmetry and matching checks for every block with a
-layout, with its test, `:<block>_<pdk>_electromigration`, reads the cells and the
-circuit that the layout action drew (LedareLayoutInfo), and each DC
-state's and each activity's device currents (specs.md, "Hooks, DC states
-and activities") from a pool of its own,
-`name_<pdk>_electromigration_simulations` (`electromigration_simulations`
-in ic/ledare/spec/simulation.bzl), which its program plans from the
-circuit and the use, not the drawn cells, as the currents are theirs, so
-that a layout that draws the same circuit otherwise simulates nothing
-again: a DC state in two stages, the operating point with the schematic
-under test, then each device held at its terminals' voltages
-(signoff/symmetry/operating_point.py), and an activity in one, its
-transient (below), as cached actions keyed by their requests. Rules write
-the action's arguments and the test's from LedareBlockInfo and
-LedareLayoutInfo, as the symmetry check's. It isn't a case of the spec: it changes nothing that a
-spec measures, and its shortfall isn't one of `postlayout`. It simulates each state at the use's junction temperature and
-each supply that the use states, at every combination of a MOSFET corner
-and a passive corner (specs.md, "A use states where its chip runs for its
-lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only; ..."):
-`corners() * passive_corners()`, the typical ones first, a bench of the
-pool each for the DC states and one for the activities (`conditions_of`,
-`catalog`). The use's supplies are simulated as it states them, never
-capped as a test's are (`use_supplies`; specs.md, "A supply that a test
-states is capped at the highest that the PDK's voltage figures allow,
-..."). It takes, wire by wire, the worst of every state and activity
-at every condition, as wear follows the largest current that a block
-sustains, which the corners and the supply move, and not alike for every
-net: the MOSFET corners a transistor's, the passive corners a resistor's,
-the voltage divider's 1.24 times as much at low resistances
-(proposals/done/electromigration.md, steps 3 and 8). A circuit without the
-PDK's resistors and capacitors is simulated once for its five passive
-corners (netlists_and_simulation.md, "A circuit without the PDK's
-resistors and capacitors ..."), at a DC state or over an activity, and a
-state at a condition whose currents into a net's metal repeat an earlier
-one's, as at every passive corner of such a block, is solved once, and
-the earlier one named. Its
-ElectromigrationReport
-(signoff/electromigration/electromigration_report.proto) has, for each net
-that carries current, 1 pA or more (less is leakage), its largest current;
-for each layer of its metal, its worst cross-section against the limit,
-with its length (the wire's width), place and the drawn shapes that it
-crosses, and for each cut layer its worst cut, each with the state, the
-condition, the set of resistances, the exit and the figure (below) that
-put the most of its limit through it; and every wire and cut over its
-limit (below). The layer's worst location and each over-limit wire's
-worst cross-section are the first in network order within `_ROUNDING`
-of the largest figure; a tie across the limit keeps an over-limit
-location, so rounding never hides a failure.
-Where several put as much through it within rounding, it
-names the earliest in the order that the check takes them: the sets of
-resistances, typical first, then the exits, then the conditions, the
-typical MOSFET corner first, each with the typical passive corner first,
-and the use's supplies in its order, then the states, in the spec's
-order, and the activities and their figures; so a current that the
-MOSFET corners don't vary, as a resistor's, names the typical MOSFET
-corner, and one that the passive corners don't, as a transistor's, the
-typical passive corner, which the condition's description leaves unsaid.
-The report also says, for each DC state that holds an input of a
-differential pair above its mirror image (specs.md, "A block with a
-differential pair at its inputs declares its steered states, ..."), how
-the pair splits its current: of the current through the drains of the
-pair's MOSFETs, in a block on its axis too, the share through those on
-the input held high, at the condition where it is the most even, for
-people, held to no threshold, which would be a framework constant, so
-that a reviewer sees that the state steers.
-*Rejected:* a case of the spec (as above); drawing the layout
-again, as the matching test once did (the folded cascode's takes 363 s);
-the symmetry test's nominal operating point at 27 °C (the limits are the
-use's temperature's, and the currents change with it); the typical
-corner and the nominal supply alone, as step 2 simulated them (they miss
-shortfalls that other conditions find; proposals/done/electromigration.md,
-step 3); the corners that move a block's currents most, as tt, ff and ss
-(which corners count is the PDK's models', not the check's: a use can't
-choose its die's corner); typical resistors and capacitors at every
-MOSFET corner, as steps 3 and 4 simulated them (the voltage divider's
-worst wire at 1.60 of its limit where low resistances put it at 1.99, and
-its resistors' heads' contacts within their limit where they fall short);
-the passive corners whose resistances differ on a PDK, as GF180MCU's
-"hh" and "hl" don't (the check would choose corners for the PDK, and
-SKY130's "hh" and "hl" differ in its metals' resistances, though not in
-its poly resistors'); one bench whose measurements take the corner
-and the supply as arguments (a bench is at one condition, whose PDK
+**A layout's wires and cuts are held to the PDK's electromigration limits by a
+check per block and PDK, at the DC states and over the periods of the activities
+that its spec declares, at every MOSFET corner with every passive corner and
+each supply that its use states.** Its action,
+`:<block>_<pdk>_electromigration_report` (ic/ledare/signoff/electromigration),
+which `_layout_checks` in ledare.bzl makes beside the symmetry and matching
+checks for every block with a layout, with its test,
+`:<block>_<pdk>_electromigration`, reads the cells and the circuit that the
+layout action drew (LedareLayoutInfo), and each DC state's and each activity's
+device currents (specs.md, "Hooks, DC states and activities") from a pool of its
+own, `name_<pdk>_electromigration_simulations` (`electromigration_simulations`
+in ic/ledare/spec/simulation.bzl), which its program plans from the circuit and
+the use, not the drawn cells, as the currents are theirs, so that a layout that
+draws the same circuit otherwise simulates nothing again: a DC state in two
+stages, the operating point with the schematic under test, then each device held
+at its terminals' voltages (signoff/symmetry/operating_point.py), and an
+activity in one, its transient (below), as cached actions keyed by their
+requests. Rules write the action's arguments and the test's from LedareBlockInfo
+and LedareLayoutInfo, as the symmetry check's. It isn't a case of the spec: it
+changes nothing that a spec measures, and its shortfall isn't one of
+`postlayout`. It simulates each state at the use's junction temperature and each
+supply that the use states, at every combination of a MOSFET corner and a
+passive corner (specs.md, "A use states where its chip runs for its lifetime,
+..."; pdks_and_tools.md, "Corners vary MOSFETs only; ..."):
+`corners() * passive_corners()`, the typical ones first, a bench of the pool
+each for the DC states and one for the activities (`conditions_of`, `catalog`).
+The use's supplies are simulated as it states them, never capped as a test's are
+(`use_supplies`; specs.md, "A supply that a test states is capped at the highest
+that the PDK's voltage figures allow, ..."). It takes, wire by wire, the worst
+of every state and activity at every condition, as wear follows the largest
+current that a block sustains, which the corners and the supply move, and not
+alike for every net: the MOSFET corners a transistor's, the passive corners a
+resistor's, the voltage divider's 1.24 times as much at low resistances
+(proposals/done/electromigration.md, steps 3 and 8). A circuit without the PDK's
+resistors and capacitors is simulated once for its five passive corners
+(netlists_and_simulation.md, "A circuit without the PDK's resistors and
+capacitors ..."), at a DC state or over an activity, and a state at a condition
+whose currents into a net's metal repeat an earlier one's, as at every passive
+corner of such a block, is solved once, and the earlier one named. Its
+ElectromigrationReport (signoff/electromigration/electromigration_report.proto)
+has, for each net that carries current, 1 pA or more (less is leakage), its
+largest current; for each layer of its metal, its worst cross-section against
+the limit, with its length (the wire's width), place and the drawn shapes that
+it crosses, and for each cut layer its worst cut, each with the state, the
+condition, the set of resistances, the exit and the figure (below) that put the
+most of its limit through it; and every wire and cut over its limit (below). The
+layer's worst location and each over-limit wire's worst cross-section are the
+first in network order within `_ROUNDING` of the largest figure; a tie across
+the limit keeps an over-limit location, so rounding never hides a failure. Where
+several put as much through it within rounding, it names the earliest in the
+order that the check takes them: the sets of resistances, typical first, then
+the exits, then the conditions, the typical MOSFET corner first, each with the
+typical passive corner first, and the use's supplies in its order, then the
+states, in the spec's order, and the activities and their figures; so a current
+that the MOSFET corners don't vary, as a resistor's, names the typical MOSFET
+corner, and one that the passive corners don't, as a transistor's, the typical
+passive corner, which the condition's description leaves unsaid. The report also
+says, for each DC state that holds an input of a differential pair above its
+mirror image (specs.md, "A block with a differential pair at its inputs declares
+its steered states, ..."), how the pair splits its current: of the current
+through the drains of the pair's MOSFETs, in a block on its axis too, the share
+through those on the input held high, at the condition where it is the most
+even, for people, held to no threshold, which would be a framework constant, so
+that a reviewer sees that the state steers. *Rejected:* a case of the spec (as
+above); drawing the layout again, as the matching test once did (the folded
+cascode's takes 363 s); the symmetry test's nominal operating point at 27 °C
+(the limits are the use's temperature's, and the currents change with it); the
+typical corner and the nominal supply alone, as step 2 simulated them (they miss
+shortfalls that other conditions find; proposals/done/electromigration.md, step
+3); the corners that move a block's currents most, as tt, ff and ss (which
+corners count is the PDK's models', not the check's: a use can't choose its
+die's corner); typical resistors and capacitors at every MOSFET corner, as steps
+3 and 4 simulated them (the voltage divider's worst wire at 1.60 of its limit
+where low resistances put it at 1.99, and its resistors' heads' contacts within
+their limit where they fall short); the passive corners whose resistances differ
+on a PDK, as GF180MCU's "hh" and "hl" don't (the check would choose corners for
+the PDK, and SKY130's "hh" and "hl" differ in its metals' resistances, though
+not in its poly resistors'); one bench whose measurements take the corner and
+the supply as arguments (a bench is at one condition, whose PDK
 `preparation.local` simulates with).
 
-**The limits and the resistances are the PDK descriptor's, as its sources
-give them.** They are the figures of its answer to the electromigration
-hazard, `Pdk.signoff.electromigration` (pdk.proto; pdks_and_tools.md,
-"Every PDK answers every hazard of `Signoff`: ..."), not in
-`layout`, as no layout generator reads them, `ElectromigrationRules`: a
-column of limits per temperature that a source tabulates, each wire's
-average current per µm of drawn width and each cut's per cut,
-unidirectional and bidirectional; the wires and cuts
-that no source limits (`unlimited`, reported with their worst values);
-and every conductor's resistance per square and every cut's per cut,
-typical and at the extraction's high and low corners, a contact's by the
-conductor below it and, on diffusion or a tap, by its implant. An entry
-that names a conductor or an implant applies to it, one that leaves it
-empty to every other. A use's temperature takes the column of the
-coolest tabulated temperature at or above it, and one hotter than every
-column fails, never extrapolated (`Tech.limit_column`). gf180mcuD's are
-its design manual's tables 14.3 and 14.4 at 85, 110 and 125 °C, its
-`capm` unlimited and its MIM vias Via4's; the resistances, both PDKs',
-are their Magic tech files' (style ngspice), but for sky130A's MIM top
-plate, which the tech file gives none, and for which the descriptor takes
-RSCAPM, "MiM top plate sheet resistance", 5.8 Ω a square, 4.8 to 6.8, of
-SkyWater's device details (google/skywater-pdk,
-docs/rules/device-details/cap_mim/cap_mim-table0.rst), as its comment
-says; GF180MCU's low variants give
-every cut 0 Ω, no bound, so its cuts' low value is their typical;
-sky130A's limits are the next entry's. Where a source leaves out a
-column above its hottest, or a layer that it names `unlimited`, Ledare's
-estimates fill them (pdks_and_tools.md, "A check's figure that the PDK
-leaves out is filled from Ledare's estimate ..."), and the report names
-each limit that is an estimate's (`estimated`, each layer's `estimate`).
-Every descriptor gives limits, which tech_test.py requires, and the test
-fails, naming the PDK, on one that gives none, rather than reporting
-every block on it unchecked, a quiet default that the strict opt-out
-(below) exists to avoid.
-tech_test.py checks every descriptor for a limit of every wire and cut
-that isn't unlimited, in every column, each column's figures given alike
-by kind of layer, and a resistance of each, and pins the sources'
-figures. *Rejected:* the limits in `LayoutRules`
-(no layout code draws by them); one figure per limit derated by the
-manual's formula (it gives only thin metal's columns, and holds below
-110 °C); reading Magic's tech file when the check runs (the test would
-need the PDK's files); borrowing a neighbouring layer's resistance for
-sky130A's plate (the foundry gives its own); a PDK without limits
-leaving its blocks unchecked (nothing at a target would say that the
-check is off).
+**The limits and the resistances are the PDK descriptor's, as its sources give
+them.** They are the figures of its answer to the electromigration hazard,
+`Pdk.signoff.electromigration` (pdk.proto; pdks_and_tools.md, "Every PDK answers
+every hazard of `Signoff`: ..."), not in `layout`, as no layout generator reads
+them, `ElectromigrationRules`: a column of limits per temperature that a source
+tabulates, each wire's average current per µm of drawn width and each cut's per
+cut, unidirectional and bidirectional; the wires and cuts that no source limits
+(`unlimited`, reported with their worst values); and every conductor's
+resistance per square and every cut's per cut, typical and at the extraction's
+high and low corners, a contact's by the conductor below it and, on diffusion or
+a tap, by its implant. An entry that names a conductor or an implant applies to
+it, one that leaves it empty to every other. A use's temperature takes the
+column of the coolest tabulated temperature at or above it, and one hotter than
+every column fails, never extrapolated (`Tech.limit_column`). gf180mcuD's are
+its design manual's tables 14.3 and 14.4 at 85, 110 and 125 °C, its `capm`
+unlimited and its MIM vias Via4's; the resistances, both PDKs', are their Magic
+tech files' (style ngspice), but for sky130A's MIM top plate, which the tech
+file gives none, and for which the descriptor takes RSCAPM, "MiM top plate sheet
+resistance", 5.8 Ω a square, 4.8 to 6.8, of SkyWater's device details
+(google/skywater-pdk, docs/rules/device-details/cap_mim/cap_mim-table0.rst), as
+its comment says; GF180MCU's low variants give every cut 0 Ω, no bound, so its
+cuts' low value is their typical; sky130A's limits are the next entry's. Where a
+source leaves out a column above its hottest, or a layer that it names
+`unlimited`, Ledare's estimates fill them (pdks_and_tools.md, "A check's figure
+that the PDK leaves out is filled from Ledare's estimate ..."), and the report
+names each limit that is an estimate's (`estimated`, each layer's `estimate`).
+Every descriptor gives limits, which tech_test.py requires, and the test fails,
+naming the PDK, on one that gives none, rather than reporting every block on it
+unchecked, a quiet default that the strict opt-out (below) exists to avoid.
+tech_test.py checks every descriptor for a limit of every wire and cut that
+isn't unlimited, in every column, each column's figures given alike by kind of
+layer, and a resistance of each, and pins the sources' figures. *Rejected:* the
+limits in `LayoutRules` (no layout code draws by them); one figure per limit
+derated by the manual's formula (it gives only thin metal's columns, and holds
+below 110 °C); reading Magic's tech file when the check runs (the test would
+need the PDK's files); borrowing a neighbouring layer's resistance for sky130A's
+plate (the foundry gives its own); a PDK without limits leaving its blocks
+unchecked (nothing at a target would say that the check is off).
 
-**SKY130's limits are its standard cells' tech LEF's, read per cut, at
-90 °C; above it, and of its licon, they are Ledare's rough estimates
-(decided by the user: proposals/done/estimates.md, decision 9).**
-SkyWater publishes none, so sky130A's descriptor takes
-`sky130_fd_sc_hd__nom.tlef`'s (at the commit that the pinned PDK's
-nodeinfo.json names), of undocumented origin, as its comment says: each
-metal's average current per µm and its RMS, and each cut's average per
-cut, as the file's comments read it ("mA per via") and GF180MCU's
-standard cells' LEF writes its manual's figure per via, though the LEF
-format reads a cut's per µm² of its area, which would let a `via1` carry
-a sixtieth of what a least-width `met1` may. Its one column, 90 °C,
-covers no hotter use; it gives no bidirectional figure (0); `li`, its
-contacts and `capm` are unlimited; and the MIM vias have via3's figure,
-as they are drawn on its layer. sky130A's estimates
-(sky130A_estimates.txtpb) add a column at 125 °C, each figure of the 90 °C
-one times 0.374, the ratio between the two temperatures of GF180MCU's
-derating of its own limits (drm_14_2: "I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}",
-Ea "an assumed value of 0.7eV", n = 2, "below 110 deg C"), used beyond the
-range that its manual gives it (`estimated_electromigration_at_125c`),
-which the pool's planning reads; and licon's figure, GF180MCU's COMP
-contact per contact at its coolest column at or above each of sky130A's,
-0.28 mA at 90 °C and 0.18 mA at 125 °C
-(`estimated_licon_electromigration`), for every licon, on diffusion, a tap
-or poly, as decision 9 takes it; GF180MCU holds its contact on poly lower,
+**SKY130's limits are its standard cells' tech LEF's, read per cut, at 90 °C;
+above it, and of its licon, they are Ledare's rough estimates (decided by the
+user: proposals/done/estimates.md, decision 9).** SkyWater publishes none, so
+sky130A's descriptor takes `sky130_fd_sc_hd__nom.tlef`'s (at the commit that the
+pinned PDK's nodeinfo.json names), of undocumented origin, as its comment says:
+each metal's average current per µm and its RMS, and each cut's average per cut,
+as the file's comments read it ("mA per via") and GF180MCU's standard cells' LEF
+writes its manual's figure per via, though the LEF format reads a cut's per µm²
+of its area, which would let a `via1` carry a sixtieth of what a least-width
+`met1` may. Its one column, 90 °C, covers no hotter use; it gives no
+bidirectional figure (0); `li`, its contacts and `capm` are unlimited; and the
+MIM vias have via3's figure, as they are drawn on its layer. sky130A's estimates
+(sky130A_estimates.txtpb) add a column at 125 °C, each figure of the 90 °C one
+times 0.374, the ratio between the two temperatures of GF180MCU's derating of
+its own limits (drm_14_2: "I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}", Ea "an assumed
+value of 0.7eV", n = 2, "below 110 deg C"), used beyond the range that its
+manual gives it (`estimated_electromigration_at_125c`), which the pool's
+planning reads; and licon's figure, GF180MCU's COMP contact per contact at its
+coolest column at or above each of sky130A's, 0.28 mA at 90 °C and 0.18 mA at
+125 °C (`estimated_licon_electromigration`), for every licon, on diffusion, a
+tap or poly, as decision 9 takes it; GF180MCU holds its contact on poly lower,
 0.21 mA at 110 °C and 0.14 mA at 125 °C, against which the resistor-load
-preamplifier's heads' contacts, 0.135 mA at its use's 90 °C, would be at
-0.64 (the coordinator's call on !345 records it, and takes decision 9 as
-written). Neither gives a bidirectional figure, which would loosen the
-check's reading of each direction against the steady limit. `li` and
-`capm` stay unlimited: no source found gives either a figure. The uses on
-sky130A state 90 °C, but for the inverter's, which states 125 °C, so that
-one block exercises the column (specs.md, "A use states where its chip
-runs for its lifetime, ..."). *Rejected*
+preamplifier's heads' contacts, 0.135 mA at its use's 90 °C, would be at 0.64
+(the coordinator's call on !345 records it, and takes decision 9 as written).
+Neither gives a bidirectional figure, which would loosen the check's reading of
+each direction against the steady limit. `li` and `capm` stay unlimited: no
+source found gives either a figure. The uses on sky130A state 90 °C, but for the
+inverter's, which states 125 °C, so that one block exercises the column
+(specs.md, "A use states where its chip runs for its lifetime, ..."). *Rejected*
 (proposals/done/electromigration.md, decision 3, and
 proposals/done/estimates.md, decision 9): IHP's limits at 105 °C (another
 process's figures, at a cooler temperature than the column's); Shine and
-d'Heurle's 0.6 eV for Al and Al-Cu in GF180MCU's formula (a derating of
-0.43, looser than GF180MCU's own assumption); Tim Edwards' estimates
-(`met1` to `met5` alone, which the LEF limits, with no cuts and no
-temperature); the cuts per µm² (as above); no limits until SkyWater
-publishes some (every block unchecked).
+d'Heurle's 0.6 eV for Al and Al-Cu in GF180MCU's formula (a derating of 0.43,
+looser than GF180MCU's own assumption); Tim Edwards' estimates (`met1` to `met5`
+alone, which the LEF limits, with no cuts and no temperature); the cuts per µm²
+(as above); no limits until SkyWater publishes some (every block unchecked).
 
-**Each net's current is split over a mesh of its drawn metal, and a wire
-is held to its limit at its cross-sections.** The limits are an average
-current per µm of drawn width, linear in the width, so what the check
-holds to a metal's limit is the current through a whole cross-section of
-a net's metal on a layer over the section's width: for a straight wire,
-its current over its width. Each piece of a net's metal on each layer,
-its shapes there that overlap or share a stretch of edge, is meshed on
-its own edges and its cuts', the grid lines through each of its shapes'
-edges and each edge of a cut that joins it to another layer, so that no
-cell straddles an edge, each piece of metal counts once however the
-shapes were drawn, each cut covers whole cells, and metal placed level
-with it adds no line; the intervals between lines are split so that no
-cell is longer, either way, than the layer's least width (where the
-descriptor gives none, as for gf180mcuD's `capm` alone, the narrowest of
-the net's shapes there, every piece's, so that a plate isn't meshed
-coarser than the layer's narrow shapes), and each cell more than 3 times
-as long as wide is split along its length (`MESH_SIZE`, `MESH_ASPECT`).
-It is a finite-volume network: each cell a node, neighbours joined by the
-layer's resistance per square times the distance between their centres
-over the length of their shared edge. A cross-section is a maximal span
-of the union along a grid line, x or y constant, crossing it from edge to
-edge; its figure is the current through the span over its length; each
-line's spans are taken in both directions, and a wire's own
-cross-sections are the spans across it, which carry its current. The
-worst of each net and layer is reported with the drawn shapes that it
-crosses and where, as a wire with its width; a wire over its limit is a
-straight run of metal over it, the cross-sections on one axis whose spans
-overlap with unbroken metal between them, at its worst, so that a rail is
-one wire however its shapes were drawn and wherever stubs join it, and an
-L's arms are two.
-The current density at a point isn't checked. Halved, the bounds move
-each of today's blocks' worst figures by at most 0.015 of its limit, and
-those at 0.1 of it or more by up to 2.7 %, mostly up, 14 of 473 by more
-than 1 %, with two cuts by default (!325; framework_feedback.md). A
-figure far below its limit can be a small difference of large currents,
-as a pad's sideways current between stacked cuts, and needn't settle,
-though it moves little against the limit, below 0.1 of it by at most
-0.0022 (measure_test's inverter's `vss` `m2`, 0.02 of its limit, moves by
-up to 5.3 % at a halving where its via1s' currents move by 0.05 %). Two
-shapes of a net's metal that overlap only at a corner fail the test where
-the diagonal across their overlap is narrower than either shape's least
-side: staggered along both axes, they leave the union two concave corners
-facing each other across the overlap, and the metal narrows to the
-diagonal between them, which no cross-section crosses (two 1.5 µm wires
-that overlap 0.3 µm by 0.3 µm would read as 1.5 µm wide where they are
-0.42 µm), and which DRC bounds only at the least width; another shape
-that fills a corner doesn't change it. A cut or a contact joins the cells
-under it, as one node, its edges grid lines, as on the metal's edges
-alone a cell that stuck out past a cut joined the metal beyond it, and
-one that straddled two cuts' corners joined the cuts past the metal
-between them: at the preamplifier's `vss` landing on gf180mcuD, where two
-via1s and two via2s alternate corner to corner on an `m2` pad, the pad
-read under 1e-12 mA per µm where it carries 0.16 of its limit. Each
-compact array of cuts, no longer than the widest conductor that it joins
-is wide, is one resistor whose cuts share its current, and each other
-cut, as a finger's row of contacts, its own; cuts are held to their limit
-per cut. Diffusion, taps and poly join nothing, as no DC current flows
-through a gate: a contact on one is a node of its own, where its share of
-what enters the shape's region (touching shapes of its net, diffusion and
-taps together) enters, by its cuts; the poly checks alone mesh poly, in
-networks of their own ("The current in a layout's poly is held to the
-PDK's figure per µm of a run's width, ..."). Current enters at each MOSFET
-finger's source and drain, the device's shared equally by its fingers
-(fingers.py), and at each resistor strip's heads; a resistor that draws
-current where the cell has none of its strips fails, as a strip that no
-resistor has does.
-What enters a region that no contact joins to metal, as series devices
-share, adds up to nothing at each state, within 0.1 % of the sum of the
-sizes of the devices' currents into it at that state, and so does what
-enters a piece of a net's metal that no pin leads out of, or the test
-fails: a numerical check that the simulated currents balance
-(`KCL_TOLERANCE`), not a design limit. What enters a net is taken by
-region, each region's share at the nodes of its contacts or plates
-(`Feeds`), not as a vector over every node for each state. A sparse LU
-factorization of each piece of a net's network, with an exit at 0 V, one
-for its DC states and its activities alike, gives its nodes' potentials,
-from which a sparse readout gives each cut's and cross-section's current,
-not every face's, at the descriptor's typical, high and low resistances,
-the worst kept, as loops split a current by the ratios that the process
-varies (the folded cascode's supplies;
-proposals/done/electromigration.md, "What it would find today"); with the
-current leaving at each pin alone, at its middle and at either end of its
-shape, as far in as half its width, and at every pin joined at its
-middle, as a parent may join a strap anywhere and needn't join every pin.
-Each is a point, the cells that hold it joined, not every cell under the
-pin, which would short a strap that a pin covers, and a pin whose middle
-or ends aren't over its net's metal fails. A net without a pin draws what
-it is fed. A later state, set or exit names the worst only where its
-current is larger beyond rounding, so that in a tree the typical set is
-named. A cell that places others is measured flat (below).
-*Rejected:* one grid for a net's metal on a layer, as before (every
-shape's edges crossed every piece, so that a child's figures moved with
-where its siblings stood: measure_test's oriented child's `vss` `m2`,
-0.0148 mA per µm alone, read 0.0144 to 0.0152 level with its sibling); a
-cut over every cell that it overlaps, on the metal's edges alone, as
-before (the currents that it hid, above; the authored double tail's
-`outn` `m1` on sky130A moved by 12.6 % at a halving); a cut's conductance
-shared by the cells under it by their areas, through a node of its own or
-between the cells below and above that overlap under it, as a contact's
-resistance spreads over its area (a pin's end over a cut is then a point
-in the metal, which the cut's cells no longer join: the voltage divider's
-`vin` `m1` on gf180mcuD, whose pin covers a resistor's head's contacts,
-moved by 49.9 % at a halving); half the least width as the bound (on one
-grid for a layer, halved again, the folded cascode's `vss` `m1` still
-moved by 1.7 %); each rectangle whole, as a chain of resistors along its
-longer side, as the proposal's probe built them (overlapping shapes
-become parallel wires and halve the current: the Miller OTA's `vdd`
-track, a strip drawn over two pads, read 0.99 of its limit where it
-carries 1.98); a shape cut where one as wide or wider covers it across
-(it misses offset overlaps, which neither covers across); the union split
-into slabs along a fixed axis (orientation-dependent: horizontal and
-vertical slabs differed by 17.5 % on the power switch's `vdd` `m1`, whose
-1.5 µm rail vertical slabs chop between the straps that cross it, and
-11.4 % on the Miller OTA's `x` `m1`, where they leave a 0.23 µm slab
-beside two 15 nm slivers of an offset shape); the axis chosen per
-connected region (a region with wide wires both ways is chopped one
-way); cutting under wider shapes and then splitting what still overlaps
-(two special rules for two failure modes); the current density at a
-point (at a wire's inside corner it peaks higher the finer the mesh,
-which the limits don't mean); measuring a corner overlap's diagonal (no
-layout draws one, and refusing it costs a block nothing); a wire as the
-shapes that a cross-section crosses (a rail that stubs join read as
-many, the Miller OTA's `vdd` `m1` as 21);
-Kirchhoff's law over a tree alone (the folded cascode's supplies have
-loops); Magic's `extresist` (its resistors have no widths, and it merges
-them); a poly shape as one node joining its contacts, as the probe made
-it (it could short two pieces of metal through a gate at 0 Ω); every
-face's current for every state, and what enters at each state as a
-vector over every node (the current DAC's check took 59 s and 1107 MB on
-sky130A, against 22 s and 431 MB);
-superposition over exits, one factorization for a piece at a set of
-resistances (exact where an exit is one node, not as plain where every
-pin is joined; factoring is 7 % of the folded cascode's time).
+**Each net's current is split over a mesh of its drawn metal, and a wire is held
+to its limit at its cross-sections.** The limits are an average current per µm
+of drawn width, linear in the width, so what the check holds to a metal's limit
+is the current through a whole cross-section of a net's metal on a layer over
+the section's width: for a straight wire, its current over its width. Each piece
+of a net's metal on each layer, its shapes there that overlap or share a stretch
+of edge, is meshed on its own edges and its cuts', the grid lines through each
+of its shapes' edges and each edge of a cut that joins it to another layer, so
+that no cell straddles an edge, each piece of metal counts once however the
+shapes were drawn, each cut covers whole cells, and metal placed level with it
+adds no line; the intervals between lines are split so that no cell is longer,
+either way, than the layer's least width (where the descriptor gives none, as
+for gf180mcuD's `capm` alone, the narrowest of the net's shapes there, every
+piece's, so that a plate isn't meshed coarser than the layer's narrow shapes),
+and each cell more than 3 times as long as wide is split along its length
+(`MESH_SIZE`, `MESH_ASPECT`). It is a finite-volume network: each cell a node,
+neighbours joined by the layer's resistance per square times the distance
+between their centres over the length of their shared edge. A cross-section is a
+maximal span of the union along a grid line, x or y constant, crossing it from
+edge to edge; its figure is the current through the span over its length; each
+line's spans are taken in both directions, and a wire's own cross-sections are
+the spans across it, which carry its current. The worst of each net and layer is
+reported with the drawn shapes that it crosses and where, as a wire with its
+width; a wire over its limit is a straight run of metal over it, the
+cross-sections on one axis whose spans overlap with unbroken metal between them,
+at its worst, so that a rail is one wire however its shapes were drawn and
+wherever stubs join it, and an L's arms are two. The current density at a point
+isn't checked. Halved, the bounds move each of today's blocks' worst figures by
+at most 0.015 of its limit, and those at 0.1 of it or more by up to 2.7 %,
+mostly up, 14 of 473 by more than 1 %, with two cuts by default (!325;
+framework_feedback.md). A figure far below its limit can be a small difference
+of large currents, as a pad's sideways current between stacked cuts, and needn't
+settle, though it moves little against the limit, below 0.1 of it by at most
+0.0022 (measure_test's inverter's `vss` `m2`, 0.02 of its limit, moves by up to
+5.3 % at a halving where its via1s' currents move by 0.05 %). Two shapes of a
+net's metal that overlap only at a corner fail the test where the diagonal
+across their overlap is narrower than either shape's least side: staggered along
+both axes, they leave the union two concave corners facing each other across the
+overlap, and the metal narrows to the diagonal between them, which no
+cross-section crosses (two 1.5 µm wires that overlap 0.3 µm by 0.3 µm would read
+as 1.5 µm wide where they are 0.42 µm), and which DRC bounds only at the least
+width; another shape that fills a corner doesn't change it. A cut or a contact
+joins the cells under it, as one node, its edges grid lines, as on the metal's
+edges alone a cell that stuck out past a cut joined the metal beyond it, and one
+that straddled two cuts' corners joined the cuts past the metal between them: at
+the preamplifier's `vss` landing on gf180mcuD, where two via1s and two via2s
+alternate corner to corner on an `m2` pad, the pad read under 1e-12 mA per µm
+where it carries 0.16 of its limit. Each compact array of cuts, no longer than
+the widest conductor that it joins is wide, is one resistor whose cuts share its
+current, and each other cut, as a finger's row of contacts, its own; cuts are
+held to their limit per cut. Diffusion, taps and poly join nothing, as no DC
+current flows through a gate: a contact on one is a node of its own, where its
+share of what enters the shape's region (touching shapes of its net, diffusion
+and taps together) enters, by its cuts; the poly checks alone mesh poly, in
+networks of their own ("The current in a layout's poly is held to the PDK's
+figure per µm of a run's width, ..."). Current enters at each MOSFET finger's
+source and drain, the device's shared equally by its fingers (fingers.py), and
+at each resistor strip's heads; a resistor that draws current where the cell has
+none of its strips fails, as a strip that no resistor has does. What enters a
+region that no contact joins to metal, as series devices share, adds up to
+nothing at each state, within 0.1 % of the sum of the sizes of the devices'
+currents into it at that state, and so does what enters a piece of a net's metal
+that no pin leads out of, or the test fails: a numerical check that the
+simulated currents balance (`KCL_TOLERANCE`), not a design limit. What enters a
+net is taken by region, each region's share at the nodes of its contacts or
+plates (`Feeds`), not as a vector over every node for each state. A sparse LU
+factorization of each piece of a net's network, with an exit at 0 V, one for its
+DC states and its activities alike, gives its nodes' potentials, from which a
+sparse readout gives each cut's and cross-section's current, not every face's,
+at the descriptor's typical, high and low resistances, the worst kept, as loops
+split a current by the ratios that the process varies (the folded cascode's
+supplies; proposals/done/electromigration.md, "What it would find today"); with
+the current leaving at each pin alone, at its middle and at either end of its
+shape, as far in as half its width, and at every pin joined at its middle, as a
+parent may join a strap anywhere and needn't join every pin. Each is a point,
+the cells that hold it joined, not every cell under the pin, which would short a
+strap that a pin covers, and a pin whose middle or ends aren't over its net's
+metal fails. A net without a pin draws what it is fed. A later state, set or
+exit names the worst only where its current is larger beyond rounding, so that
+in a tree the typical set is named. A cell that places others is measured flat
+(below). *Rejected:* one grid for a net's metal on a layer, as before (every
+shape's edges crossed every piece, so that a child's figures moved with where
+its siblings stood: measure_test's oriented child's `vss` `m2`, 0.0148 mA per µm
+alone, read 0.0144 to 0.0152 level with its sibling); a cut over every cell that
+it overlaps, on the metal's edges alone, as before (the currents that it hid,
+above; the authored double tail's `outn` `m1` on sky130A moved by 12.6 % at a
+halving); a cut's conductance shared by the cells under it by their areas,
+through a node of its own or between the cells below and above that overlap
+under it, as a contact's resistance spreads over its area (a pin's end over a
+cut is then a point in the metal, which the cut's cells no longer join: the
+voltage divider's `vin` `m1` on gf180mcuD, whose pin covers a resistor's head's
+contacts, moved by 49.9 % at a halving); half the least width as the bound (on
+one grid for a layer, halved again, the folded cascode's `vss` `m1` still moved
+by 1.7 %); each rectangle whole, as a chain of resistors along its longer side,
+as the proposal's probe built them (overlapping shapes become parallel wires and
+halve the current: the Miller OTA's `vdd` track, a strip drawn over two pads,
+read 0.99 of its limit where it carries 1.98); a shape cut where one as wide or
+wider covers it across (it misses offset overlaps, which neither covers across);
+the union split into slabs along a fixed axis (orientation-dependent: horizontal
+and vertical slabs differed by 17.5 % on the power switch's `vdd` `m1`, whose
+1.5 µm rail vertical slabs chop between the straps that cross it, and 11.4 % on
+the Miller OTA's `x` `m1`, where they leave a 0.23 µm slab beside two 15 nm
+slivers of an offset shape); the axis chosen per connected region (a region with
+wide wires both ways is chopped one way); cutting under wider shapes and then
+splitting what still overlaps (two special rules for two failure modes); the
+current density at a point (at a wire's inside corner it peaks higher the finer
+the mesh, which the limits don't mean); measuring a corner overlap's diagonal
+(no layout draws one, and refusing it costs a block nothing); a wire as the
+shapes that a cross-section crosses (a rail that stubs join read as many, the
+Miller OTA's `vdd` `m1` as 21); Kirchhoff's law over a tree alone (the folded
+cascode's supplies have loops); Magic's `extresist` (its resistors have no
+widths, and it merges them); a poly shape as one node joining its contacts, as
+the probe made it (it could short two pieces of metal through a gate at 0 Ω);
+every face's current for every state, and what enters at each state as a vector
+over every node (the current DAC's check took 59 s and 1107 MB on sky130A,
+against 22 s and 431 MB); superposition over exits, one factorization for a
+piece at a set of resistances (exact where an exit is one node, not as plain
+where every pin is joined; factoring is 7 % of the folded cascode's time).
 
-**A switching block's wires are held over the period that each
-activity's transient ends with, through a 0 V source at each terminal of
-its devices, placed in the testbench.** An activity (specs.md, "Hooks, DC
-states and activities") is a testbench that places the block once,
-driven as its use drives it without pause, the transient that simulates
-it and its period: the check simulates a copy of the testbench with the
-block's devices, at every level of its hierarchy, placed in it instead,
-each terminal joined to its net through a 0 V source
-(`operating_point.metered`), whose current ngspice saves, as it saves
+**A switching block's wires are held over the period that each activity's
+transient ends with, through a 0 V source at each terminal of its devices,
+placed in the testbench.** An activity (specs.md, "Hooks, DC states and
+activities") is a testbench that places the block once, driven as its use drives
+it without pause, the transient that simulates it and its period: the check
+simulates a copy of the testbench with the block's devices, at every level of
+its hierarchy, placed in it instead, each terminal joined to its net through a 0
+V source (`operating_point.metered`), whose current ngspice saves, as it saves
 every source of a testbench, and takes each terminal's current over the
-transient's last period, interpolated at its start
-(`Waveforms.over`). A device's every terminal is placed, as over a
-period its gate and bulk carry what charges its capacitances, on the
-comparators a quarter to two fifths of what the drains carry: a MOSFET's
-gate current enters the poly over its fingers' channels, and its bulk's
-the tap of its bulk's net nearest each finger (`_nearest_tap`), as the
-well carries it least far there and the check has no network of the
-well's resistance; a resistor's body's, the tap nearest each strip; a
-bulk whose net has no tap in the cell leaves through the substrate, past
-the cell's wires; a capacitor's, its plates where they face each other
-(below). The network is linear, so one solution per region where current
-enters, for each set of resistances and exit, gives every cross-section's
-and cut's current at every time as the regions' currents weighted, and
-each of the figures that the next entry holds is exact for currents
-linear between the transient's times (`over_period`): the time averages
-over every condition's period by one product, and the rest a period at a
-time, a block of rows at a time, whose currents stay in the processor's
-caches (`over_periods`); what a net carries is reported as the average
-over the period of the larger of what its regions let in and what they
-draw, which counts current that flows between its regions, as a bulk's
-back to its tap, beside what its pins carry. An activity's
-currents balance, within
-`KCL_TOLERANCE`, at each time of the period, where no pin leads out, as
-a DC state's do.
-*Rejected:* ngspice's `savecurrents` (a BSIM4 device's channel current
-alone, without its charge currents) and `.probe` (devices at the top
-level only), each device's terminal voltages replayed as piecewise
-linear sources, the operating point's way extended (the charge currents
-would follow the interpolation between time points)
-(proposals/done/electromigration.md, "Over a period of activity"); the
-average over every period but the first, or a start that the activity
-states (the last is the furthest from the initial operating point, and
-the spec states how many come before it by the transient's stop time); a
-device's gate and bulk currents left out, as at DC (an internal net that
-joins drains to gates, a latch's, wouldn't balance, and the comparators'
-supplies would lose the junctions' charge); each bulk's current shared by
-every tap of its net (a far tap would carry what the near one does);
-every condition's currents over its period in one product, a block of
-rows at a time (its build was stopped after about 900 s on the folded
-cascode, at a load near 45, where main's took 158 s; likely, as each
-block read every condition's currents from memory again); the figures a
-period at a time over every row at once (2.1 s against 0.49 s on the
-folded cascode's largest call, likely as each of its temporaries was a
-fresh allocation the size of every row's currents).
+transient's last period, interpolated at its start (`Waveforms.over`). A
+device's every terminal is placed, as over a period its gate and bulk carry what
+charges its capacitances, on the comparators a quarter to two fifths of what the
+drains carry: a MOSFET's gate current enters the poly over its fingers'
+channels, and its bulk's the tap of its bulk's net nearest each finger
+(`_nearest_tap`), as the well carries it least far there and the check has no
+network of the well's resistance; a resistor's body's, the tap nearest each
+strip; a bulk whose net has no tap in the cell leaves through the substrate,
+past the cell's wires; a capacitor's, its plates where they face each other
+(below). The network is linear, so one solution per region where current enters,
+for each set of resistances and exit, gives every cross-section's and cut's
+current at every time as the regions' currents weighted, and each of the figures
+that the next entry holds is exact for currents linear between the transient's
+times (`over_period`): the time averages over every condition's period by one
+product, and the rest a period at a time, a block of rows at a time, whose
+currents stay in the processor's caches (`over_periods`); what a net carries is
+reported as the average over the period of the larger of what its regions let in
+and what they draw, which counts current that flows between its regions, as a
+bulk's back to its tap, beside what its pins carry. An activity's currents
+balance, within `KCL_TOLERANCE`, at each time of the period, where no pin leads
+out, as a DC state's do. *Rejected:* ngspice's `savecurrents` (a BSIM4 device's
+channel current alone, without its charge currents) and `.probe` (devices at the
+top level only), each device's terminal voltages replayed as piecewise linear
+sources, the operating point's way extended (the charge currents would follow
+the interpolation between time points) (proposals/done/electromigration.md,
+"Over a period of activity"); the average over every period but the first, or a
+start that the activity states (the last is the furthest from the initial
+operating point, and the spec states how many come before it by the transient's
+stop time); a device's gate and bulk currents left out, as at DC (an internal
+net that joins drains to gates, a latch's, wouldn't balance, and the
+comparators' supplies would lose the junctions' charge); each bulk's current
+shared by every tap of its net (a far tap would carry what the near one does);
+every condition's currents over its period in one product, a block of rows at a
+time (its build was stopped after about 900 s on the folded cascode, at a load
+near 45, where main's took 158 s; likely, as each block read every condition's
+currents from memory again); the figures a period at a time over every row at
+once (2.1 s against 0.49 s on the folded cascode's largest call, likely as each
+of its temporaries was a fresh allocation the size of every row's currents).
 
-**A current that reverses is held as the PDK's source holds it, by the
-figures that the descriptor gives; on SKY130, which gives no
-bidirectional figure, each direction's average to the steady limit and
-the RMS to the RMS limit (decided by the user).** Every wire and cut of
-an activity is held to the unidirectional limit, of a steady current, by
-its time average's size, as a DC state's current is (`FIGURES`,
-"average"); where the descriptor gives a bidirectional limit, as
-GF180MCU's design manual does (14.2: a current "averaged over one
-direction with the higher peak current", the other neglected), to it by
-its average in the direction with the higher peak ("bidirectional"); else
-by each direction's average to the unidirectional limit ("each
-direction"), the conservative bound where there is no reversing figure,
-as SKY130's tech LEF gives none; and where the descriptor gives an RMS
-limit, as SKY130's LEF does for its metals (`ACCURRENTDENSITY RMS`), its
-RMS current to it ("rms"). The report names the figure nearest its
-limit. On GF180MCU a current pulsed always one way is held by its time
-average to the unidirectional limit, as the manual defines it; one that
-reverses is held to the bidirectional limit by the higher peak's
-direction, and to the unidirectional limit by its time average too, so
-that a current that reverses little isn't loosened to the bidirectional
-limit by a glitch the other way: for a current that never reverses the
-bidirectional check is the looser, and for one that reverses evenly the
-average is near nothing. Between them it is stricter than the manual's
-rule read literally, by up to the two limits' ratio, 1.5: a strap at
-+1 mA half the period and −0.1 mA the other half is held at 1.68 of the
-unidirectional limit by its time average, where the bidirectional one
-would hold it at 1.25 (signoff/electromigration/measure_test.py). GF180MCU
-gives no RMS figure, and neither source a peak one. A figure is read
-through `Tech.reversing_limit`, which raises where the descriptor gives
-none (0),
-and asked of through `Tech.gives`, so that a missing figure can't pass
-for a limit, and the
-rule is the descriptor's figures, not a case for a PDK. *Rejected:* a
+**A current that reverses is held as the PDK's source holds it, by the figures
+that the descriptor gives; on SKY130, which gives no bidirectional figure, each
+direction's average to the steady limit and the RMS to the RMS limit (decided by
+the user).** Every wire and cut of an activity is held to the unidirectional
+limit, of a steady current, by its time average's size, as a DC state's current
+is (`FIGURES`, "average"); where the descriptor gives a bidirectional limit, as
+GF180MCU's design manual does (14.2: a current "averaged over one direction with
+the higher peak current", the other neglected), to it by its average in the
+direction with the higher peak ("bidirectional"); else by each direction's
+average to the unidirectional limit ("each direction"), the conservative bound
+where there is no reversing figure, as SKY130's tech LEF gives none; and where
+the descriptor gives an RMS limit, as SKY130's LEF does for its metals
+(`ACCURRENTDENSITY RMS`), its RMS current to it ("rms"). The report names the
+figure nearest its limit. On GF180MCU a current pulsed always one way is held by
+its time average to the unidirectional limit, as the manual defines it; one that
+reverses is held to the bidirectional limit by the higher peak's direction, and
+to the unidirectional limit by its time average too, so that a current that
+reverses little isn't loosened to the bidirectional limit by a glitch the other
+way: for a current that never reverses the bidirectional check is the looser,
+and for one that reverses evenly the average is near nothing. Between them it is
+stricter than the manual's rule read literally, by up to the two limits' ratio,
+1.5: a strap at +1 mA half the period and −0.1 mA the other half is held at 1.68
+of the unidirectional limit by its time average, where the bidirectional one
+would hold it at 1.25 (signoff/electromigration/measure_test.py). GF180MCU gives
+no RMS figure, and neither source a peak one. A figure is read through
+`Tech.reversing_limit`, which raises where the descriptor gives none (0), and
+asked of through `Tech.gives`, so that a missing figure can't pass for a limit,
+and the rule is the descriptor's figures, not a case for a PDK. *Rejected:* a
 bidirectional figure for SKY130 derived from GF180MCU's ratio of its
-bidirectional to its steady figures (another process's ratio, which no
-source of SKY130's gives); only the RMS on SKY130 (its average limit
-holds a current that reverses rarely, whose RMS is small); a threshold
-that classifies a current as reversing, as the bidirectional check
-alone would need (a constant that no source gives, and every
-transient's current reverses by a little).
+bidirectional to its steady figures (another process's ratio, which no source of
+SKY130's gives); only the RMS on SKY130 (its average limit holds a current that
+reverses rarely, whose RMS is small); a threshold that classifies a current as
+reversing, as the bidirectional check alone would need (a constant that no
+source gives, and every transient's current reverses by a little).
 
-**A capacitor's current enters its plates where they face each other,
-shared by their areas.** A MIM capacitor's displacement current crosses
-its dielectric, so the check lets each terminal's current into the cells
-of its plate's mesh over the top plate's area, each by its area there:
-the top plate's (terminal a), a shape of a net on the top plate's layer
-of the PDK's capacitor rules, and the bottom plate's (terminal b), the
-shapes of a net on its layer that the top plate overlaps, under it, a
-face of its own under each top plate, so that two capacitors that share
-a bottom plate let each its current in under its own top plates
-(`plates`, a `Face` each). A device of several multipliers shares its
-current by its top plates' areas, and several on the same nets share
-theirs alike, as resistors share their strips. The plates' metal then
-carries it to their cuts and pins, the bottom plate's held to its metal's
-limit and the top plate's reported, as no source limits it. A capacitor
-that draws current where the cell has none of its plates fails, as a
-resistor without strips does. A resistor or a capacitor that draws less
-than 1 pA at every time draws none, where it has its strips or its
-plates too, as the check reads "draws current" for that refusal
-(`FLOOR`): at a DC state a capacitor carries only the simulator's
-rounding, and a resistor in series with one, as the Miller OTA's nulling
-resistor, femtoamperes. Placed, the Miller OTA's compensation
-capacitor's rounding, about 0.1 pA on sky130A, differs at each of its
-corners, and moved `out`'s `m3` by 2.7e-9 of itself, past the rounding
-within which the report names the earliest condition, so that it named
-a passive corner rather than the typical one; with the floor, its
-figures are step 8's within 2e-13 of themselves. *Rejected:* its current
-at its plates' cuts, as a resistor's at its heads' contacts (the CDAC's
-units, `passives.capacitor_unit`, reach their bottom plates with a wire
-on the plate's own metal, no cut, and the bottom plate's metal would
-carry nothing); refusing a capacitor that draws current, as step 5 did
-(the DAC comparator and its CDAC would be refused once it has a spec);
-every passive's current placed however small (the rounding above); the
-floor for capacitors alone (a resistor's femtoamperes are as much
-rounding, and the refusal reads both alike); the floor for every device
-(a MOSFET's leakage is placed today, and every block's figures would
-move by it).
+**A capacitor's current enters its plates where they face each other, shared by
+their areas.** A MIM capacitor's displacement current crosses its dielectric, so
+the check lets each terminal's current into the cells of its plate's mesh over
+the top plate's area, each by its area there: the top plate's (terminal a), a
+shape of a net on the top plate's layer of the PDK's capacitor rules, and the
+bottom plate's (terminal b), the shapes of a net on its layer that the top plate
+overlaps, under it, a face of its own under each top plate, so that two
+capacitors that share a bottom plate let each its current in under its own top
+plates (`plates`, a `Face` each). A device of several multipliers shares its
+current by its top plates' areas, and several on the same nets share theirs
+alike, as resistors share their strips. The plates' metal then carries it to
+their cuts and pins, the bottom plate's held to its metal's limit and the top
+plate's reported, as no source limits it. A capacitor that draws current where
+the cell has none of its plates fails, as a resistor without strips does. A
+resistor or a capacitor that draws less than 1 pA at every time draws none,
+where it has its strips or its plates too, as the check reads "draws current"
+for that refusal (`FLOOR`): at a DC state a capacitor carries only the
+simulator's rounding, and a resistor in series with one, as the Miller OTA's
+nulling resistor, femtoamperes. Placed, the Miller OTA's compensation
+capacitor's rounding, about 0.1 pA on sky130A, differs at each of its corners,
+and moved `out`'s `m3` by 2.7e-9 of itself, past the rounding within which the
+report names the earliest condition, so that it named a passive corner rather
+than the typical one; with the floor, its figures are step 8's within 2e-13 of
+themselves. *Rejected:* its current at its plates' cuts, as a resistor's at its
+heads' contacts (the CDAC's units, `passives.capacitor_unit`, reach their bottom
+plates with a wire on the plate's own metal, no cut, and the bottom plate's
+metal would carry nothing); refusing a capacitor that draws current, as step 5
+did (the DAC comparator and its CDAC would be refused once it has a spec); every
+passive's current placed however small (the rounding above); the floor for
+capacitors alone (a resistor's femtoamperes are as much rounding, and the
+refusal reads both alike); the floor for every device (a MOSFET's leakage is
+placed today, and every block's figures would move by it).
 
-**A diode's current enters its own diffusion, as its drawing says whose
-it is, and its other terminal's the tap that ties the substrate or the
-well under it.** The cathode of an N+ diode in the substrate, the anode
-of a P+ diode in an n-well, enters at a diffusion that its cell draws, of
-its size and on its net, under its class's marker and in its class's
-implant, outside every n-well or in one as its junction is; the
-substrate's or the well's terminal at the tap nearest it of that
-substrate, outside every n-well, or of that well, whose net must be the
-diode's other terminal's. Diodes of one class, size and pair of nets in
-one cell share their diffusions by area, as they are in parallel there,
-and no others: complementary protection diodes on one signal, an N+ and
-a P+ diode of one size, which share GF180MCU's DIODE_MK, are told apart
-by their implants, and two P+ diodes to two wells by their wells' taps
-(signoff/electromigration/entering_test.py). One that draws current where
-the cell has none of its diffusions fails, as a capacitor without plates
-does. *Rejected:* matching by net, size and marker alone (it gave one
-diode's current to
-another's diffusion, so that the contacts and wiring of the one that
-carries the most saw too little); refusing a diode that draws current
-(its junction's displacement current in an activity is real, and every
-activity of a block with one would fail); a diode's whole current at its
-tap alone (the diffusion's contacts and metal carry it).
+**A diode's current enters its own diffusion, as its drawing says whose it is,
+and its other terminal's the tap that ties the substrate or the well under it.**
+The cathode of an N+ diode in the substrate, the anode of a P+ diode in an
+n-well, enters at a diffusion that its cell draws, of its size and on its net,
+under its class's marker and in its class's implant, outside every n-well or in
+one as its junction is; the substrate's or the well's terminal at the tap
+nearest it of that substrate, outside every n-well, or of that well, whose net
+must be the diode's other terminal's. Diodes of one class, size and pair of nets
+in one cell share their diffusions by area, as they are in parallel there, and
+no others: complementary protection diodes on one signal, an N+ and a P+ diode
+of one size, which share GF180MCU's DIODE_MK, are told apart by their implants,
+and two P+ diodes to two wells by their wells' taps
+(signoff/electromigration/entering_test.py). One that draws current where the
+cell has none of its diffusions fails, as a capacitor without plates does.
+*Rejected:* matching by net, size and marker alone (it gave one diode's current
+to another's diffusion, so that the contacts and wiring of the one that carries
+the most saw too little); refusing a diode that draws current (its junction's
+displacement current in an activity is real, and every activity of a block with
+one would fail); a diode's whole current at its tap alone (the diffusion's
+contacts and metal carry it).
 
 **A block of blocks is measured flat, its children's wires carrying its
-currents, and every shortfall that it finds is its own, in a child's
-cell too.** The check takes the cell with the cells placed in it, at
-every level, as one (`Flat`): every shape where it is in the cell
-(`Cell.flat`), on its net as the cell names it, a child's port by the net
-that its instance joins it to and its other nets by their path,
-"X1/mid", as the matching test names them (`cell.Nets`); the cell's own
-pins, where a parent joins it, not its children's; and each device of
-the circuit at every level, named as its flat netlist names it,
-"XX1.M1", where the activity's and the DC states' currents come from
-(signoff/symmetry/operating_point.py meters every level). So the parent's
-states and activities drive the whole, and its children's wires carry the
-currents that it puts through them, which their own tests, at their own
-uses,
-don't: the buffer's first stage drives the second's input rather than
-the inverter's 10 fF. A cell drawn elsewhere, whose shapes the check
-doesn't know, fails it. Every wire and cut over its limit counts against
-the parent, which lists it in its `known_violations`, wherever it lies,
-as decision 6 holds a listed shortfall to a bound that the block states
-(proposals/done/electromigration.md): the parent's test has no figure of the
-child's own to compare its own with, so a shortfall excused as the
-child's could grow past what the child's own test finds, unseen. The
-report says whose a wire is, for a reader: the instance one level down
-whose cell holds every shape that a cross-section crosses, or every cut
-of an array (`WireCurrent.instance`, with its net as that cell names it,
-`instance_net`), and, where that instance is a child placed at its
-parameters whose own target lists that net and layer too, the child's
-target (`inner`): the action names the child placed at its parameters
-whose cell holds it (`child`, from the parent's children, `--child`), and
-the test marks it where that child's own target lists the net and layer
-(`--known-child`, by the child's target), from the parent's
-LedareBlockInfo; it doesn't check that the cell placed is the one that
-the child's own test measures, which the matching test does. No child
-lists a shortfall today, so the reading changes no verdict. *Rejected:*
-a block of blocks reported as unchecked, as steps 2 to 5 did (its wires,
-which carry its children's currents, would go unchecked, and a block of
-blocks with a DC state could never pass: its opt-out is refused, and
-`known_violations` can't list what isn't measured); a shortfall in a
-child's cell the child's where its own target lists it within its
-`at_most` (a parent could drive a child's listed
-wire past the child's own figure, up to its bound, unseen, the growth
-that decision 6 rejects); a shortfall the child's, as the matching
-test's rule reads it, only where the child's own test finds it by as
-much, its own figure no less than the parent's (it waited for the
-check's report to be a build output, which a parent's test could read,
-as it is since proposals/done/signoff.md's step 2c; no step has built the
-reading yet; framework_feedback.md); each child measured
-alone with the currents that the parent puts through its ports (the
-parent's wires over and between its children would go unchecked, and a
-child's cell isn't a cell with pins where the parent joins it).
+currents, and every shortfall that it finds is its own, in a child's cell too.**
+The check takes the cell with the cells placed in it, at every level, as one
+(`Flat`): every shape where it is in the cell (`Cell.flat`), on its net as the
+cell names it, a child's port by the net that its instance joins it to and its
+other nets by their path, "X1/mid", as the matching test names them
+(`cell.Nets`); the cell's own pins, where a parent joins it, not its children's;
+and each device of the circuit at every level, named as its flat netlist names
+it, "XX1.M1", where the activity's and the DC states' currents come from
+(signoff/symmetry/operating_point.py meters every level). So the parent's states
+and activities drive the whole, and its children's wires carry the currents that
+it puts through them, which their own tests, at their own uses, don't: the
+buffer's first stage drives the second's input rather than the inverter's 10 fF.
+A cell drawn elsewhere, whose shapes the check doesn't know, fails it. Every
+wire and cut over its limit counts against the parent, which lists it in its
+`known_violations`, wherever it lies, as decision 6 holds a listed shortfall to
+a bound that the block states (proposals/done/electromigration.md): the parent's
+test has no figure of the child's own to compare its own with, so a shortfall
+excused as the child's could grow past what the child's own test finds, unseen.
+The report says whose a wire is, for a reader: the instance one level down whose
+cell holds every shape that a cross-section crosses, or every cut of an array
+(`WireCurrent.instance`, with its net as that cell names it, `instance_net`),
+and, where that instance is a child placed at its parameters whose own target
+lists that net and layer too, the child's target (`inner`): the action names the
+child placed at its parameters whose cell holds it (`child`, from the parent's
+children, `--child`), and the test marks it where that child's own target lists
+the net and layer (`--known-child`, by the child's target), from the parent's
+LedareBlockInfo; it doesn't check that the cell placed is the one that the
+child's own test measures, which the matching test does. No child lists a
+shortfall today, so the reading changes no verdict. *Rejected:* a block of
+blocks reported as unchecked, as steps 2 to 5 did (its wires, which carry its
+children's currents, would go unchecked, and a block of blocks with a DC state
+could never pass: its opt-out is refused, and `known_violations` can't list what
+isn't measured); a shortfall in a child's cell the child's where its own target
+lists it within its `at_most` (a parent could drive a child's listed wire past
+the child's own figure, up to its bound, unseen, the growth that decision 6
+rejects); a shortfall the child's, as the matching test's rule reads it, only
+where the child's own test finds it by as much, its own figure no less than the
+parent's (it waited for the check's report to be a build output, which a
+parent's test could read, as it is since proposals/done/signoff.md's step 2c; no
+step has built the reading yet; framework_feedback.md); each child measured
+alone with the currents that the parent puts through its ports (the parent's
+wires over and between its children would go unchecked, and a child's cell isn't
+a cell with pins where the parent joins it).
 
-**Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst
-ratio accepted; a target whose block has nothing to read names the check
-in `unchecked`.** In the form of every check's listing ("A check's
-accepted shortfalls are entries of `known_violations`, ..."):
-`known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3":
-{"at_most": 2.8, "why": "..."}}}}` in `ledare_block` and
-`ledare_variant`, the item a net and a layer as the test's failures name
-them, which reach the test, never the check's action, as
-`--known=electromigration|vdd: m3|2.8|...`: the test fails on a wire over
-its limit on a net and layer that no entry lists, on a listed one whose
-worst exceeds `at_most`, on one that no longer falls short, and on one
-that names no net that carries current or no layer of it, or a layer
-without a limit; it isn't tagged manual, so a block's other nets stay
-checked, and a second wire of a listed layer passes within the bound,
-named in the report. An item is `<net>: <layer>`, `at_most` a number
-above 1 and `why` isn't blank, or the BUILD file fails to load.
-`unchecked = {"electromigration": "why"}` says that the check has nothing
-to read: the test requires it where nothing declares a DC state or an
-activity, a spec that refuses both or a block without a spec (as the
-symmetry test requires `drops` there where a group asks for them), and
-refuses it where the spec
-declares either, so that it can't go stale; with it the test reports
-"unchecked: <why>". A block without a spec lists it too, as the rule is
-that an opt-out names the check, with a reason, wherever the check has
-nothing to read. It is the target's, the same on every PDK, and a
-variant's own, as each is a use; a check both listed and unchecked fails
-to load. Where the target doesn't opt out, the test checks too, before
-what the action measured, that a spec whose block has a differential pair
-at its inputs marks the hooks that hold each input above the other, or
-says why its use holds neither (`steering_problem`, which the action runs
-and records as the report's `steering`; specs.md, "A block with a
-differential pair at its inputs declares its steered states, ..."), and
-fails, saying what to add, otherwise. The test holds the opt-out to what
-the report records of the spec (`declared`, `no_operating_point`,
-`no_activity`), and needs none of the block's code. The targets that opt
-out today and the blocks that list shortfalls are in the proposal's steps
-2 to 4 and 8 and the blocks' READMEs. *Rejected:* a report that fails
-nothing (a wire that wears out is a design error, and a report alone
+**Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst ratio
+accepted; a target whose block has nothing to read names the check in
+`unchecked`.** In the form of every check's listing ("A check's accepted
+shortfalls are entries of `known_violations`, ..."):
+`known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 2.8, "why": "..."}}}}`
+in `ledare_block` and `ledare_variant`, the item a net and a layer as the test's
+failures name them, which reach the test, never the check's action, as
+`--known=electromigration|vdd: m3|2.8|...`: the test fails on a wire over its
+limit on a net and layer that no entry lists, on a listed one whose worst
+exceeds `at_most`, on one that no longer falls short, and on one that names no
+net that carries current or no layer of it, or a layer without a limit; it isn't
+tagged manual, so a block's other nets stay checked, and a second wire of a
+listed layer passes within the bound, named in the report. An item is
+`<net>: <layer>`, `at_most` a number above 1 and `why` isn't blank, or the BUILD
+file fails to load. `unchecked = {"electromigration": "why"}` says that the
+check has nothing to read: the test requires it where nothing declares a DC
+state or an activity, a spec that refuses both or a block without a spec (as the
+symmetry test requires `drops` there where a group asks for them), and refuses
+it where the spec declares either, so that it can't go stale; with it the test
+reports "unchecked: <why>". A block without a spec lists it too, as the rule is
+that an opt-out names the check, with a reason, wherever the check has nothing
+to read. It is the target's, the same on every PDK, and a variant's own, as each
+is a use; a check both listed and unchecked fails to load. Where the target
+doesn't opt out, the test checks too, before what the action measured, that a
+spec whose block has a differential pair at its inputs marks the hooks that hold
+each input above the other, or says why its use holds neither
+(`steering_problem`, which the action runs and records as the report's
+`steering`; specs.md, "A block with a differential pair at its inputs declares
+its steered states, ..."), and fails, saying what to add, otherwise. The test
+holds the opt-out to what the report records of the spec (`declared`,
+`no_operating_point`, `no_activity`), and needs none of the block's code. The
+targets that opt out today and the blocks that list shortfalls are in the
+proposal's steps 2 to 4 and 8 and the blocks' READMEs. *Rejected:* a report that
+fails nothing (a wire that wears out is a design error, and a report alone
 rewards no width); entries without a bound (a listed shortfall could grow
-unseen); the spec's refusals alone as the opt-out (nothing there says
-that the check is off); an opt-out keyed by PDK (one string repeated, or
-inconsistent); the opt-out in the spec (it can't tell one use from
-another); no test for a block without a spec (its BUILD file would say
-nothing of the check that it misses); attributes of the check's own,
-`known_overcurrents` by net, then layer, and `no_electromigration_check`,
-as they were (a form per check; above).
+unseen); the spec's refusals alone as the opt-out (nothing there says that the
+check is off); an opt-out keyed by PDK (one string repeated, or inconsistent);
+the opt-out in the spec (it can't tell one use from another); no test for a
+block without a spec (its BUILD file would say nothing of the check that it
+misses); attributes of the check's own, `known_overcurrents` by net, then layer,
+and `no_electromigration_check`, as they were (a form per check; above).
 
-**The check is a package of modules, each one part of it, each importing
-only modules before it in the order that its
-`signoff/electromigration/__init__.py` lists.** A part goes in the module
-whose idea it is, and no module imports one that comes after it, so that
-each is tested on its own, in `<module>_test.py`, on fixtures of Ledare's
-own (signoff/electromigration/testing.py). A name that another module uses
-is public, and one that only its own uses is private. The command line,
-signoff/electromigration/main.py, the report action's and the planner's
-main module, is a library apart, so that the check's library needs no
+**The check is a package of modules, each one part of it, each importing only
+modules before it in the order that its `signoff/electromigration/__init__.py`
+lists.** A part goes in the module whose idea it is, and no module imports one
+that comes after it, so that each is tested on its own, in `<module>_test.py`,
+on fixtures of Ledare's own (signoff/electromigration/testing.py). A name that
+another module uses is public, and one that only its own uses is private. The
+command line, signoff/electromigration/main.py, the report action's and the
+planner's main module, is a library apart, so that the check's library needs no
 runfiles, and `python -m` runs no module that
 `signoff/electromigration/__init__.py` imports; so is the test's verdict,
 signoff/electromigration/report.py, which the test's program,
-ic/ledare/signoff/reading.py, imports and no action's does ("No action's
-program contains a test's judging code").
-`signoff/electromigration/__init__.py` re-exports what code outside the
-package uses, the sweep's `measure_layout` and `simulated`, so that it
-names the check rather than the module that defines each, and
-the package's own modules and tests import each name from its module.
-*Rejected:* one module (3236 lines, its tests 2120, the end-to-end tests
-the only tests of most parts); a library per module (Ledare's packages,
-as rows' and pictures', are a library each, and no caller takes one
-module without the others); every public name re-exported, as pictures'
-`__init__.py` does for blocks (a list to keep in step, for callers that
-are Ledare's own).
+ic/ledare/signoff/reading.py, imports and no action's does ("No action's program
+contains a test's judging code"). `signoff/electromigration/__init__.py`
+re-exports what code outside the package uses, the sweep's `measure_layout` and
+`simulated`, so that it names the check rather than the module that defines
+each, and the package's own modules and tests import each name from its module.
+*Rejected:* one module (3236 lines, its tests 2120, the end-to-end tests the
+only tests of most parts); a library per module (Ledare's packages, as rows' and
+pictures', are a library each, and no caller takes one module without the
+others); every public name re-exported, as pictures' `__init__.py` does for
+blocks (a list to keep in step, for callers that are Ledare's own).
 
 ## The voltage check
 
-**A block's devices are held to the PDK's voltage figures at its use's
-supplies: the highest supply that the use states against every class of
-its devices, and each device's terminals at each DC state that its spec
-declares and at every time of each of its activities' periods, at every
-condition of the electromigration check's pool, a transient by the
-figures that hold DC unless the block gives its own for the class
-("A block may hold its devices' transients to a figure of its own,
-...").** Its
-action, `:<block>_<pdk>_voltages_report` (ic/ledare/signoff/
-voltages/voltages.py; its program signoff/voltages/voltages_main.py),
-which `_layout_checks` in ledare.bzl makes for every block with a layout,
-with its test,
-`:<block>_<pdk>_voltages`, reads the circuit that the layout action drew
-and the PDK's answer to the hazard (pdks_and_tools.md, "A PDK's voltage
-figures are each class's and polarity's, ..."), in three parts
-(proposals/done/signoff.md, "Safe operating voltages", decisions 3, 7 and 11):
-- the use's highest supply, which bounds every DC terminal voltage of a
-  block that its bench drives from its supplies, as no DC node of a
-  circuit of MOSFETs, resistors and capacitors leaves the span of its
-  sources: held to the least of each class's figures that it bounds, all
-  but the bodies' forward bias, of the classes that the circuit's devices
-  name, an item a class, `core: supply`, with no simulation;
-- every device of the circuit, at every level, a placed block's by the
-  path of its instances (`X1:M3`, as every item names a device: "A
-  check's accepted shortfalls are entries of `known_violations`, ..."),
-  at each DC state and condition: its gate to its
-  source, drain and body, its drain to its source, each body junction's
-  forward and reverse bias, and a resistor's or a capacitor's across it,
-  and a diode's from its anode to its cathode, `V_AC`, by its class's
-  figure (SKY130's 5.0 V where its models are valid; GF180MCU's manual
-  gives a junction none), each a magnitude, each's worst, the earliest
+**A block's devices are held to the PDK's voltage figures at its use's supplies:
+the highest supply that the use states against every class of its devices, and
+each device's terminals at each DC state that its spec declares and at every
+time of each of its activities' periods, at every condition of the
+electromigration check's pool, a transient by the figures that hold DC unless
+the block gives its own for the class ("A block may hold its devices' transients
+to a figure of its own, ...").** Its action, `:<block>_<pdk>_voltages_report`
+(ic/ledare/signoff/ voltages/voltages.py; its program
+signoff/voltages/voltages_main.py), which `_layout_checks` in ledare.bzl makes
+for every block with a layout, with its test, `:<block>_<pdk>_voltages`, reads
+the circuit that the layout action drew and the PDK's answer to the hazard
+(pdks_and_tools.md, "A PDK's voltage figures are each class's and polarity's,
+..."), in three parts (proposals/done/signoff.md, "Safe operating voltages",
+decisions 3, 7 and 11):
+
+- the use's highest supply, which bounds every DC terminal voltage of a block
+  that its bench drives from its supplies, as no DC node of a circuit of
+  MOSFETs, resistors and capacitors leaves the span of its sources: held to the
+  least of each class's figures that it bounds, all but the bodies' forward
+  bias, of the classes that the circuit's devices name, an item a class,
+  `core: supply`, with no simulation;
+- every device of the circuit, at every level, a placed block's by the path of
+  its instances (`X1:M3`, as every item names a device: "A check's accepted
+  shortfalls are entries of `known_violations`, ..."), at each DC state and
+  condition: its gate to its source, drain and body, its drain to its source,
+  each body junction's forward and reverse bias, and a resistor's or a
+  capacitor's across it, and a diode's from its anode to its cathode, `V_AC`, by
+  its class's figure (SKY130's 5.0 V where its models are valid; GF180MCU's
+  manual gives a junction none), each a magnitude, each's worst, the earliest
   where several are as bad, an item a device and a quantity, `M3: V_GS`,
   `R1: V_AB`, `D1: V_AC`;
-- every device alike at every time of the period that each activity's
-  transient ends with, which the electromigration check holds its wires
-  over, at each condition: each quantity's worst over every time, where
-  and how far into the period, held to the figure that holds it at DC
-  (decision 7: GF180MCU's manual allows an excursion beyond its DC maximum
-  only at a duty cycle that it doesn't quantify, and outside SKY130's
-  ranges a result means nothing at a time as at DC), and, of one over it,
-  the longest time in a period that it stays past it, in the report's
-  `transients`, an item named as at DC; a block may hold a class's
-  transients to its own figure, a peak and a time past the DC figure,
+- every device alike at every time of the period that each activity's transient
+  ends with, which the electromigration check holds its wires over, at each
+  condition: each quantity's worst over every time, where and how far into the
+  period, held to the figure that holds it at DC (decision 7: GF180MCU's manual
+  allows an excursion beyond its DC maximum only at a duty cycle that it doesn't
+  quantify, and outside SKY130's ranges a result means nothing at a time as at
+  DC), and, of one over it, the longest time in a period that it stays past it,
+  in the report's `transients`, an item named as at DC; a block may hold a
+  class's transients to its own figure, a peak and a time past the DC figure,
   with why (below).
 
-The parts read the use's supplies as it states them: the pool simulates
-them uncapped (`use_supplies`), where a test's above a figure are capped
-(specs.md, "A supply that a test states is capped at the highest that the
-PDK's voltage figures allow, ..."), so that a use beyond a figure fails,
-or lists its shortfall.
+The parts read the use's supplies as it states them: the pool simulates them
+uncapped (`use_supplies`), where a test's above a figure are capped (specs.md,
+"A supply that a test states is capped at the highest that the PDK's voltage
+figures allow, ..."), so that a use beyond a figure fails, or lists its
+shortfall.
 
-A value meets its figure within the tolerance of the analysis that gave
-it (signoff/holding.py's `tolerance`): the held devices' `Op` converges
-each node to ngspice's reltol, 1e-6 for an `Op`, of its voltage, and its
-vntol, 1 µV, and each quantity is the difference of two terminals'
-voltages, V1
-and V2, each with that error, so a value at most reltol × (|V1| + |V2|) +
-2 vntol over the figure, at each state, meets it: 5.6 µV for a gate at
-3.63 V over a source at 0. reltol is read strictly from the option that
-the `Op`'s command says (tolerances.py's `STATIC_RELTOL`), so that a change
-of the `Op`'s tolerance moves it, and vntol is ngspice's default
-(`VNTOL`), which a test of simulator.py checks that no deck and no PDK's
-`spiceinit` sets; part 1's supply, which bounds the states' differences,
-is held as a node at it against ground. A transient's time points are
-held by the same rule within the transient's own reltol, 1e-3, read
-strictly from the option that `Tran`'s command says (`TRANSIENT_RELTOL`),
-each within its own: a quantity is over its figure where it is beyond it
-by more than its tolerance at any time, which needn't be the time where it
-is worst, and a DC state is a series of one time, so that one function
-holds both (signoff/voltages/voltages.py's `_findings`): 3.6 mV for a gate
-at 3.63 V over a source at 0. A node exactly at a supply that meets a
-figure, gf180mcuD's 3.63 V across a gate, meets it. *Rejected:* a fixed
-tolerance chosen by
-hand (a framework constant that no analysis gives, which a change of the
-analyses' tolerance would leave behind); the tolerance at the worst time
-alone (a lower value at a node nearer 0, whose tolerance is less, could
-exceed its figure unseen). A figure of 0 V, sky130A's 5 V devices' forward
-bias, and Ledare's estimate of gf180mcuD's thick-oxide devices', makes a
-value over it infinitely over, which no `at_most` accepts. A figure that
-the descriptor answers unchecked has its worst reported with the reason,
-and no item that a block can list, unless Ledare estimates it, as
-sky130A's |V_GB|, by each class's V_GS figure, and gf180mcuD's forward
-bias and poly resistors' voltage, by SKY130's ranges, which then holds
-each device, named as Ledare's rough estimate; the use's highest supply is
-held to the PDK's figures alone, as the cap of a test's supplies is
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
-from Ledare's estimate ..."). A shortfall fails the test unless the
-target's `known_violations` lists for `voltages` the node that
-puts it over its figure and the cause, or, where no node does, its item,
-with the worst ratio that it accepts ("A finding keeps every node that may
-put it where it is worst, ..."; `CHECKS` marks it a check of a layout, as
-only `_layout_checks` makes it; a `schematic_only` sweep runs its check,
-its program's `measure`, without a layout, and reads no listing: specs.md,
-"A sweep has two sign-off columns, ..."); a parent's
-devices are measured flat, a child's among them, and the parent lists what
-falls short of them, as its states are its own. A target whose spec
-declares no DC state and no activity, or that has no spec, states no
-lifetime, and names `voltages` in its `unchecked`, which the test requires
-there and refuses elsewhere, as the electromigration test does its own.
-The test judges an activity's items as it does a DC state's, an item held
-by its worst at either (`judged`), and where it fails, prints what the
-target would list to accept every item, in a switching block's
-`_EXCURSIONS` form, ready to paste (`to_list`; "A switching block lists
-each node that its activities kick past a rail, ..."). The schematic's
-voltages, not the layout's: at DC the wiring, passive too, moves a node
-only by its drop,
-within the supplies' bound; in a transient the schematic has its devices'
-capacitances and its capacitors but not the wiring's, which waits for a
-block whose wiring couples a node near a figure (proposals/done/signoff.md,
-"The schematic's voltages, not the layout's").
-*Rejected:* simulations of its own (each DC state simulated twice, its
-requests the pool's but for what it saves); the check in the
-electromigration check's action (one program for two checks, an edit of
-either rerunning both, and a report with another check's items); the
-extracted layout's voltages (simulations of their own for every layout
-and a sweep's every variant, as their results would depend on the
-layout); the signed ranges that SKY130 states (a switch whose gate is
-below its source, or a MOSFET whose drain and source swap, is outside
-"0 to 1.95 V", where its models still hold: proposals/done/signoff.md); part 1
-alone (it can't bound the forward bias, nor a bench that drives an input
+A value meets its figure within the tolerance of the analysis that gave it
+(signoff/holding.py's `tolerance`): the held devices' `Op` converges each node
+to ngspice's reltol, 1e-6 for an `Op`, of its voltage, and its vntol, 1 µV, and
+each quantity is the difference of two terminals' voltages, V1 and V2, each with
+that error, so a value at most reltol × (|V1| + |V2|) + 2 vntol over the figure,
+at each state, meets it: 5.6 µV for a gate at 3.63 V over a source at 0. reltol
+is read strictly from the option that the `Op`'s command says (tolerances.py's
+`STATIC_RELTOL`), so that a change of the `Op`'s tolerance moves it, and vntol
+is ngspice's default (`VNTOL`), which a test of simulator.py checks that no deck
+and no PDK's `spiceinit` sets; part 1's supply, which bounds the states'
+differences, is held as a node at it against ground. A transient's time points
+are held by the same rule within the transient's own reltol, 1e-3, read strictly
+from the option that `Tran`'s command says (`TRANSIENT_RELTOL`), each within its
+own: a quantity is over its figure where it is beyond it by more than its
+tolerance at any time, which needn't be the time where it is worst, and a DC
+state is a series of one time, so that one function holds both
+(signoff/voltages/voltages.py's `_findings`): 3.6 mV for a gate at 3.63 V over a
+source at 0. A node exactly at a supply that meets a figure, gf180mcuD's 3.63 V
+across a gate, meets it. *Rejected:* a fixed tolerance chosen by hand (a
+framework constant that no analysis gives, which a change of the analyses'
+tolerance would leave behind); the tolerance at the worst time alone (a lower
+value at a node nearer 0, whose tolerance is less, could exceed its figure
+unseen). A figure of 0 V, sky130A's 5 V devices' forward bias, and Ledare's
+estimate of gf180mcuD's thick-oxide devices', makes a value over it infinitely
+over, which no `at_most` accepts. A figure that the descriptor answers unchecked
+has its worst reported with the reason, and no item that a block can list,
+unless Ledare estimates it, as sky130A's |V_GB|, by each class's V_GS figure,
+and gf180mcuD's forward bias and poly resistors' voltage, by SKY130's ranges,
+which then holds each device, named as Ledare's rough estimate; the use's
+highest supply is held to the PDK's figures alone, as the cap of a test's
+supplies is (pdks_and_tools.md, "A check's figure that the PDK leaves out is
+filled from Ledare's estimate ..."). A shortfall fails the test unless the
+target's `known_violations` lists for `voltages` the node that puts it over its
+figure and the cause, or, where no node does, its item, with the worst ratio
+that it accepts ("A finding keeps every node that may put it where it is worst,
+..."; `CHECKS` marks it a check of a layout, as only `_layout_checks` makes it;
+a `schematic_only` sweep runs its check, its program's `measure`, without a
+layout, and reads no listing: specs.md, "A sweep has two sign-off columns,
+..."); a parent's devices are measured flat, a child's among them, and the
+parent lists what falls short of them, as its states are its own. A target whose
+spec declares no DC state and no activity, or that has no spec, states no
+lifetime, and names `voltages` in its `unchecked`, which the test requires there
+and refuses elsewhere, as the electromigration test does its own. The test
+judges an activity's items as it does a DC state's, an item held by its worst at
+either (`judged`), and where it fails, prints what the target would list to
+accept every item, in a switching block's `_EXCURSIONS` form, ready to paste
+(`to_list`; "A switching block lists each node that its activities kick past a
+rail, ..."). The schematic's voltages, not the layout's: at DC the wiring,
+passive too, moves a node only by its drop, within the supplies' bound; in a
+transient the schematic has its devices' capacitances and its capacitors but not
+the wiring's, which waits for a block whose wiring couples a node near a figure
+(proposals/done/signoff.md, "The schematic's voltages, not the layout's").
+*Rejected:* simulations of its own (each DC state simulated twice, its requests
+the pool's but for what it saves); the check in the electromigration check's
+action (one program for two checks, an edit of either rerunning both, and a
+report with another check's items); the extracted layout's voltages (simulations
+of their own for every layout and a sweep's every variant, as their results
+would depend on the layout); the signed ranges that SKY130 states (a switch
+whose gate is below its source, or a MOSFET whose drain and source swap, is
+outside "0 to 1.95 V", where its models still hold: proposals/done/signoff.md);
+part 1 alone (it can't bound the forward bias, nor a bench that drives an input
 beyond the supplies); ngspice's own check and CVC (proposals/done/signoff.md,
-"Safe operating voltages"); an activity's first periods, from the
-initial operating point, held too (they start from a state that the use
-never holds, which the electromigration check leaves out for the same
-reason; "A switching block's wires are held over the period that each
-activity's transient ends with, ...").
+"Safe operating voltages"); an activity's first periods, from the initial
+operating point, held too (they start from a state that the use never holds,
+which the electromigration check leaves out for the same reason; "A switching
+block's wires are held over the period that each activity's transient ends with,
+...").
 
-**A block's statements of its forward-biased junctions are held to the
-voltage check's simulations, on a PDK that marks such a diffusion: a
-stated junction past its forward-bias figure is the block's, a stated
-one that no condition puts past it is a shortfall unless known_violations
-says what evidence the bench lacks, and an unstated one past it fails,
-which no entry waives (G7 of proposals/done/pdk_rules.md).** GF180MCU's
-14.3 asks that a diffusion that a circuit forward-biases "must be marked"
-and ringed, which a block states (`ForwardBiased`; rows.md, "A stated
-forward-biased junction's diffusion is marked ..."). The measurement
-(ic/ledare/signoff/voltages/voltages.py) records the statements of the
-block's modules, a placed block's by its instance's path, where the
-descriptor names the marker (`VoltagesReport.forward_biased`,
-`latchup_marked`). The reader holds them after the target's own figures
-and its overrides of estimates (signoff/voltages/voltages_reading.py,
-`held_statements`, at the end of `own_figures`), so that one figure
-decides both whether a junction needs its statement and whether a
-statement is stale:
-- a finding of a stated junction over its figure is the block's, `over`
-  unset and its statement's reason on it (`stated`), as the layout marks
-  and rings it, which is what the rule asks;
-- a stated junction that no finding, at a DC state or over an activity,
-  puts over its figure is stale (`stale_forward_bias`): the bench gives
-  no evidence of the forward bias that the block states, so the test
-  fails it unless known_violations lists its item with the evidence that
-  the bench lacks (a pad's drive that no bench applies), and the
-  sign-off table rates the line not OK, the summary lists it with what
-  the entry says, and a sweep's entries() name it;
+**A block's statements of its forward-biased junctions are held to the voltage
+check's simulations, on a PDK that marks such a diffusion: a stated junction
+past its forward-bias figure is the block's, a stated one that no condition puts
+past it is a shortfall unless known_violations says what evidence the bench
+lacks, and an unstated one past it fails, which no entry waives (G7 of
+proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a diffusion that a
+circuit forward-biases "must be marked" and ringed, which a block states
+(`ForwardBiased`; rows.md, "A stated forward-biased junction's diffusion is
+marked ..."). The measurement (ic/ledare/signoff/voltages/voltages.py) records
+the statements of the block's modules, a placed block's by its instance's path,
+where the descriptor names the marker (`VoltagesReport.forward_biased`,
+`latchup_marked`). The reader holds them after the target's own figures and its
+overrides of estimates (signoff/voltages/voltages_reading.py, `held_statements`,
+at the end of `own_figures`), so that one figure decides both whether a junction
+needs its statement and whether a statement is stale:
+
+- a finding of a stated junction over its figure is the block's, `over` unset
+  and its statement's reason on it (`stated`), as the layout marks and rings it,
+  which is what the rule asks;
+- a stated junction that no finding, at a DC state or over an activity, puts
+  over its figure is stale (`stale_forward_bias`): the bench gives no evidence
+  of the forward bias that the block states, so the test fails it unless
+  known_violations lists its item with the evidence that the bench lacks (a
+  pad's drive that no bench applies), and the sign-off table rates the line not
+  OK, the summary lists it with what the entry says, and a sweep's entries()
+  name it;
 - a junction past its figure that the block doesn't state fails whatever
-  known_violations lists, its message saying how to state it: 14.3's
-  "must" leaves the block nothing to accept, and the target can't
-  decline the forward-bias estimate. What the failure suggests to list
-  (`to_list`) is its statement, `ForwardBiased(device, terminal, "<why>")`
-  under a header of its own, a placed block's device in its own module,
-  never a node's entry or an item's, which the test would refuse
-  (`needs_statement`).
-The figure is Ledare's estimate on gf180mcuD (estimates.md, step 4), or
-the block's own in its place (`estimate_overrides`), with why: the
-figure says where a junction conducts, so the block's own figure, from
-its own evidence of where its junctions conduct, sets which are
-forward-biased, past which the statement is needed and short of which
-it is stale; it waives nothing. On sky130A, which has no such marker,
-the figure is the models' valid range, which a statement doesn't lift,
-and the check holds no statement. The buck stage states MN's drain,
-which its activity forward-biases at 2.28 of its figure on gf180mcuD, and
-lists the forward bias on sky130A; no other block's simulations
-forward-bias a junction past the figure on gf180mcuD, where the
-inverter's and inverter_x3's PMOS overshoots on sky130A stay its known
-violations. `buck_stage_forward_bias_test` (ic/framework_tests) holds the
-buck stage's report with its statement, without it and with a stale one
-added. voltages_test reads a placed block's statements;
-voltages_reading_test holds them through an override, fails a stale one
-unless listed, and an unstated one whatever is listed, and refuses the
-estimate's decline.
-*Rejected:* a hazard of its own in the sign-off action (it reads no
-simulation, and the voltage check already finds each junction past its
-figure); holding the statements in the measurement (an override of the
-estimate, which the reader applies, would move the figure after the
-statement was judged); an entry of known_violations that accepts an
-unstated junction past its figure (the rule asks for the marker and the
-ring, which only the statement draws); a stale statement as a guideline
-(a statement that the bench doesn't bear out draws a marker and a ring
-that the circuit may not need, which its author resolves, removing it or
-saying what the bench lacks).
+  known_violations lists, its message saying how to state it: 14.3's "must"
+  leaves the block nothing to accept, and the target can't decline the
+  forward-bias estimate. What the failure suggests to list (`to_list`) is its
+  statement, `ForwardBiased(device, terminal, "<why>")` under a header of its
+  own, a placed block's device in its own module, never a node's entry or an
+  item's, which the test would refuse (`needs_statement`). The figure is
+  Ledare's estimate on gf180mcuD (estimates.md, step 4), or the block's own in
+  its place (`estimate_overrides`), with why: the figure says where a junction
+  conducts, so the block's own figure, from its own evidence of where its
+  junctions conduct, sets which are forward-biased, past which the statement is
+  needed and short of which it is stale; it waives nothing. On sky130A, which
+  has no such marker, the figure is the models' valid range, which a statement
+  doesn't lift, and the check holds no statement. The buck stage states MN's
+  drain, which its activity forward-biases at 2.28 of its figure on gf180mcuD,
+  and lists the forward bias on sky130A; no other block's simulations
+  forward-bias a junction past the figure on gf180mcuD, where the inverter's and
+  inverter_x3's PMOS overshoots on sky130A stay its known violations.
+  `buck_stage_forward_bias_test` (ic/framework_tests) holds the buck stage's
+  report with its statement, without it and with a stale one added.
+  voltages_test reads a placed block's statements; voltages_reading_test holds
+  them through an override, fails a stale one unless listed, and an unstated one
+  whatever is listed, and refuses the estimate's decline. *Rejected:* a hazard
+  of its own in the sign-off action (it reads no simulation, and the voltage
+  check already finds each junction past its figure); holding the statements in
+  the measurement (an override of the estimate, which the reader applies, would
+  move the figure after the statement was judged); an entry of known_violations
+  that accepts an unstated junction past its figure (the rule asks for the
+  marker and the ring, which only the statement draws); a stale statement as a
+  guideline (a statement that the bench doesn't bear out draws a marker and a
+  ring that the circuit may not need, which its author resolves, removing it or
+  saying what the bench lacks).
 
-**A block may hold its devices' transients to a figure of its own, a
-peak and a duty cycle by device class, with why, in place of the figures
-that hold them at DC, which the check measures and the test holds them
-to, and whose default stays the DC figure (decided by the user, amending
-proposals/done/signoff.md's decision 7).** `transient_figures = {"<pdk>":
-{"<class>": {"peak": 1.05, "duty": 0.05, "why": "..."}}}`, on
-`ledare_block` and `ledare_variant`, each the target's own, a parent's
-holding its children's devices flat, as their checks do: `peak`, above 1,
-the most that a value may be as a ratio to the figure that holds it at
-DC, and `duty`, above 0 and below 1, the most of a period that it may stay
-past that figure, by PDK, as a figure is one PDK's. The user agreed that
-a block may give its own figure, with why; that the default stays the DC
-figure, as no published number gives a framework-wide one; that it holds
-on both PDKs, a sky130A block's reason saying what it rests on, the
-models used a little past their validated range, briefly; that it is a
-peak and a duty cycle, each measured, so that the check verifies the
-block's claim rather than taking it, as TDDB depends on the time at the
-voltage; and that a junction's forward bias, another hazard with its own
-figure, stays held as before. So a figure holds every quantity whose
-figure is a most, a gate's to each other terminal, the drain to the
-source, a junction's reverse bias and a resistor's or a capacitor's
-across it, those that Ledare's estimates hold too, as sky130A's |V_GB|,
-and never the forward bias, by its class, a ratio covering each
-quantity's figure, so that the reason is one per class and PDK. The
-action measures what the test holds a figure to, from the waveforms that
-it reads already, every time of the period that each activity's
-transient ends with (`entering.period`, ngspice's own times, as `Tran`
-asks for no interpolation): of each finding over its figure over a
-period, its value beyond its tolerance (`beyond_v`) and the longest time
-in a period, over the activities and conditions, at which its value is
-beyond its figure by more than its tolerance, linear between the times,
-its excursions summed (signoff/voltages/voltages.py's `time_past`; the
-report's `past`), which is the time when the exact value is past the
-figure, by the rule that makes a time over it, so that a rail that is the
-figure, as
-gf180mcuD's 3.63 V at 1.1 of the supply, counts none (!380 measured what
-the opposite bound would count); a finding within its figure keeps
-neither, so that a block without one writes the report that it wrote, and
-no request of the pool changes. The figure reaches the voltage test, the
-sign-off table and the block's sweep
+**A block may hold its devices' transients to a figure of its own, a peak and a
+duty cycle by device class, with why, in place of the figures that hold them at
+DC, which the check measures and the test holds them to, and whose default stays
+the DC figure (decided by the user, amending proposals/done/signoff.md's
+decision 7).**
+`transient_figures = {"<pdk>": {"<class>": {"peak": 1.05, "duty": 0.05, "why": "..."}}}`,
+on `ledare_block` and `ledare_variant`, each the target's own, a parent's
+holding its children's devices flat, as their checks do: `peak`, above 1, the
+most that a value may be as a ratio to the figure that holds it at DC, and
+`duty`, above 0 and below 1, the most of a period that it may stay past that
+figure, by PDK, as a figure is one PDK's. The user agreed that a block may give
+its own figure, with why; that the default stays the DC figure, as no published
+number gives a framework-wide one; that it holds on both PDKs, a sky130A block's
+reason saying what it rests on, the models used a little past their validated
+range, briefly; that it is a peak and a duty cycle, each measured, so that the
+check verifies the block's claim rather than taking it, as TDDB depends on the
+time at the voltage; and that a junction's forward bias, another hazard with its
+own figure, stays held as before. So a figure holds every quantity whose figure
+is a most, a gate's to each other terminal, the drain to the source, a
+junction's reverse bias and a resistor's or a capacitor's across it, those that
+Ledare's estimates hold too, as sky130A's |V_GB|, and never the forward bias, by
+its class, a ratio covering each quantity's figure, so that the reason is one
+per class and PDK. The action measures what the test holds a figure to, from the
+waveforms that it reads already, every time of the period that each activity's
+transient ends with (`entering.period`, ngspice's own times, as `Tran` asks for
+no interpolation): of each finding over its figure over a period, its value
+beyond its tolerance (`beyond_v`) and the longest time in a period, over the
+activities and conditions, at which its value is beyond its figure by more than
+its tolerance, linear between the times, its excursions summed
+(signoff/voltages/voltages.py's `time_past`; the report's `past`), which is the
+time when the exact value is past the figure, by the rule that makes a time over
+it, so that a rail that is the figure, as gf180mcuD's 3.63 V at 1.1 of the
+supply, counts none (!380 measured what the opposite bound would count); a
+finding within its figure keeps neither, so that a block without one writes the
+report that it wrote, and no request of the pool changes. The figure reaches the
+voltage test, the sign-off table and the block's sweep
 (`--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`, listing.bzl's
-`transient_figure_arguments`), never the check's action, so that an edit
-of a figure reruns them alone. The test holds each finding of the class
-over its figure over a period to it
-(signoff/voltages/voltages_reading.py's `own_figures`): it meets it where
-its value beyond its tolerance is at most `peak` times its DC figure and
-its time past that figure at most
-`duty` of a period, and then needs no entry of `known_violations`, so that
-a node's entry that covered it alone is stale; one that doesn't meet it
-stays over, and is listed as one at DC is ("A switching block lists each
-node that its activities kick past a rail, ..."). The figure doesn't hold
-an item whose figure the block gives its own in place of Ledare's
-estimate of (`estimate_overrides`), which is held to that, as the action
-measured its time past the estimate's figure; the class's other items it
-holds. A figure is refused where no item of its class is over its DC
-figure over the periods, or where none that it holds meets it, as nothing
-in the block rests on it; the BUILD file fails to load on a figure in a
-block without a layout, on a process that the block lacks, and on a peak
-or a duty out of its range or a blank why. Where the test fails, it
-prints the least figure for each class that would hold every one of its
-items over its DC figure, those that the block's figure meets among
-them, but those that an override of an estimate holds, which no such
-figure would, a peak as an `at_most` stands two tolerances above the
-worst ratio and a duty a point of a period above the longest time past,
-rounded up to a whole percent, a point above how far holding the logic
-blocks' items to three tolerances in place of one moved their times past
-(!380), or, where that duty reaches a whole period, that no figure holds
+`transient_figure_arguments`), never the check's action, so that an edit of a
+figure reruns them alone. The test holds each finding of the class over its
+figure over a period to it (signoff/voltages/voltages_reading.py's
+`own_figures`): it meets it where its value beyond its tolerance is at most
+`peak` times its DC figure and its time past that figure at most `duty` of a
+period, and then needs no entry of `known_violations`, so that a node's entry
+that covered it alone is stale; one that doesn't meet it stays over, and is
+listed as one at DC is ("A switching block lists each node that its activities
+kick past a rail, ..."). The figure doesn't hold an item whose figure the block
+gives its own in place of Ledare's estimate of (`estimate_overrides`), which is
+held to that, as the action measured its time past the estimate's figure; the
+class's other items it holds. A figure is refused where no item of its class is
+over its DC figure over the periods, or where none that it holds meets it, as
+nothing in the block rests on it; the BUILD file fails to load on a figure in a
+block without a layout, on a process that the block lacks, and on a peak or a
+duty out of its range or a blank why. Where the test fails, it prints the least
+figure for each class that would hold every one of its items over its DC figure,
+those that the block's figure meets among them, but those that an override of an
+estimate holds, which no such figure would, a peak as an `at_most` stands two
+tolerances above the worst ratio and a duty a point of a period above the
+longest time past, rounded up to a whole percent, a point above how far holding
+the logic blocks' items to three tolerances in place of one moved their times
+past (!380), or, where that duty reaches a whole period, that no figure holds
 them. *Rejected:*
-- a figure in `known_violations`' `voltages`, "core: transients" (an entry
-  is an accepted shortfall, which rates the line Not OK);
-- the default presented as Ledare's estimate of a transient's figure
-  (every line of a block with an activity would read "against Ledare's
-  rough estimate", the heading counting each, for figures that are the
-  PDK's own);
-- `estimate_overrides` reused (an estimate in a file of Ledare's of what
-  the PDK does publish, its DC figure, and "an estimate loosens no figure
-  that Ledare holds");
-- the figure in the use's requirements (it is the author's call on the
-  devices' life, not the use's, and an edit of a requirement reruns the
-  pool's planning);
-- volts by class (gf180mcuD's thick oxide has a 6 V gate and a 6.6 V
-  V_DS, so that one figure would be below one of its DC figures) or by
-  class and quantity (up to six numbers a class for one reason);
-- a time past the figure within the tolerance, the opposite bound (it
-  measures the rail, above), or the duty held within a tolerance of its
-  own (the time already counts only what is certainly past);
-- an item past the block's figure refused, rather than listed (a class's
-  one figure would then rise to its worst item, where a comparator may
-  hold most of its nodes to a figure and list one that stays past its
-  rail);
-- a figure refused when the BUILD file loads for a class whose voltage
-  figures the block also overrides an estimate of (it refused the whole
-  class for one estimate's items, even an estimate that the figure never
-  holds, as the forward bias's, !380's review);
+
+- a figure in `known_violations`' `voltages`, "core: transients" (an entry is an
+  accepted shortfall, which rates the line Not OK);
+- the default presented as Ledare's estimate of a transient's figure (every line
+  of a block with an activity would read "against Ledare's rough estimate", the
+  heading counting each, for figures that are the PDK's own);
+- `estimate_overrides` reused (an estimate in a file of Ledare's of what the PDK
+  does publish, its DC figure, and "an estimate loosens no figure that Ledare
+  holds");
+- the figure in the use's requirements (it is the author's call on the devices'
+  life, not the use's, and an edit of a requirement reruns the pool's planning);
+- volts by class (gf180mcuD's thick oxide has a 6 V gate and a 6.6 V V_DS, so
+  that one figure would be below one of its DC figures) or by class and quantity
+  (up to six numbers a class for one reason);
+- a time past the figure within the tolerance, the opposite bound (it measures
+  the rail, above), or the duty held within a tolerance of its own (the time
+  already counts only what is certainly past);
+- an item past the block's figure refused, rather than listed (a class's one
+  figure would then rise to its worst item, where a comparator may hold most of
+  its nodes to a figure and list one that stays past its rail);
+- a figure refused when the BUILD file loads for a class whose voltage figures
+  the block also overrides an estimate of (it refused the whole class for one
+  estimate's items, even an estimate that the figure never holds, as the forward
+  bias's, !380's review);
 - the forward bias by the same figure (the user's: it is another hazard).
 
-**The voltage check reads the electromigration check's simulations,
-whose benches keep the terminals' voltages, with no request changed by
-what they keep.** The pool's last stage at a DC state holds each device at its
-terminals' voltages, by a source on a net of its own, `n<k>_<terminal>`
-(signoff/symmetry/operating_point.py's `held_devices`), which its
-operating point saves, so the bench, `_DcTerminals`
+**The voltage check reads the electromigration check's simulations, whose
+benches keep the terminals' voltages, with no request changed by what they
+keep.** The pool's last stage at a DC state holds each device at its terminals'
+voltages, by a source on a net of its own, `n<k>_<terminal>`
+(signoff/symmetry/operating_point.py's `held_devices`), which its operating
+point saves, so the bench, `_DcTerminals`
 (ic/ledare/signoff/electromigration/simulation.py), keeps each terminal's
-voltage beside its current
-(`DcTerminalsState.voltages`, `operating_point.read_voltages`), and the
-voltage check's action reads them from the pool's results (`voltages`),
-planning nothing. Its requests are what they were, so the pool's solver
-actions stay cached: on gf180mcuD, whose uses' supplies are unchanged,
-every one was a cache hit when the bench began to keep the voltages
-(!282). The activities' bench, `_ActivityTerminals`, keeps each terminal's
-voltage over the period beside its current (`ActivityTerminals`,
-`VoltageWaveforms`), read from the net of its 0 V source on the device's
-side, `metered<k>_<terminal>` (`operating_point.metered_voltages`), which
-the transient saves as a net of the testbench, at the times of its
-currents (`entering.period`). The action holds the pool's library
-alone, the electromigration package's `:simulation`, none of that
-check's network or report ("A report is in a file that only its readers
-load"). *Rejected:* the voltages read from the stage's results by the
-voltage check's code, by the nets that the bench names (two readers of
-one bench's simulations, which the pool's own code would no longer
-describe); a pool of the voltage check's own (each DC state simulated
-twice); the whole electromigration package in the voltage check's
-program (an edit of its networks would rerun every voltage report, and
-the action would load ElectromigrationReport).
+voltage beside its current (`DcTerminalsState.voltages`,
+`operating_point.read_voltages`), and the voltage check's action reads them from
+the pool's results (`voltages`), planning nothing. Its requests are what they
+were, so the pool's solver actions stay cached: on gf180mcuD, whose uses'
+supplies are unchanged, every one was a cache hit when the bench began to keep
+the voltages (!282). The activities' bench, `_ActivityTerminals`, keeps each
+terminal's voltage over the period beside its current (`ActivityTerminals`,
+`VoltageWaveforms`), read from the net of its 0 V source on the device's side,
+`metered<k>_<terminal>` (`operating_point.metered_voltages`), which the
+transient saves as a net of the testbench, at the times of its currents
+(`entering.period`). The action holds the pool's library alone, the
+electromigration package's `:simulation`, none of that check's network or report
+("A report is in a file that only its readers load"). *Rejected:* the voltages
+read from the stage's results by the voltage check's code, by the nets that the
+bench names (two readers of one bench's simulations, which the pool's own code
+would no longer describe); a pool of the voltage check's own (each DC state
+simulated twice); the whole electromigration package in the voltage check's
+program (an edit of its networks would rerun every voltage report, and the
+action would load ElectromigrationReport).
 
-**A switching block lists each node that its activities kick past a rail,
-with an `at_most` for each cause of its items, each the largest over them
-of its ratio and two of its tolerances, from a constant in its
-BUILD.bazel, with its cause's reason.** The user decided that the
-comparators list their excursions on their ideal clock edges
-(proposals/done/signoff.md, decision 7 and step 7b), and, on 2026-10-30, that
-the excursions are listed per node that puts items over their figures,
-with a bound for each cause ("A finding keeps every node that may put it
-where it is worst, ..."), rather than per item, a device and a quantity,
-as 7b listed them: 189 entries were too much data for saying that a block
-falls short, where 17 nodes on each PDK put them there. The margin, the
-constant and the shared file of reasons, ic/blocks/voltages.bzl, are
-choices of steps 7b and 7c. An item that the block's own figure for its
-class's transients holds and that meets it is no longer over, and needs
-no entry; a node's entry that then covers nothing is stale, as the test
-fails it ("A block may hold its devices' transients to a figure of its
-own, ..."), and one past that figure is listed here. A switching block
-states `_EXCURSIONS`, by PDK, each node and, for each cause of the items
-over their figures that it covers, "PMOS forward bias" or "NMOS forward
-bias" (a junction's forward bias, by its device's polarity: "A finding
-keeps every node that may put it where it is worst, ...") or "overshoot"
-(any other quantity), an `at_most`: the largest over those items of each
-one's ratio and two of its tolerances as fractions of its figure, rounded
-up to a hundredth (signoff/voltages/voltages_reading.py's `margin`,
-`at_most` and `entry_at_most`). Two tolerances, as two solutions of the
-transient, the one that an entry lists and a later one, may each sit a
-tolerance from the
-exact value, on either side, so that convergence fails no test, and a
-change of the block or of its bench that moves an item further fails it.
-Each item's own tolerance, as quantities differ: a forward bias is the
-difference of two nodes near the supply, whose tolerance is 0.04 of
-SKY130's 0.1 V figure, and 0.074 of the same 0.1 V, Ledare's estimate,
-at gf180mcuD's 3.63 V, where a node kicked past a rail from one at the
-other is held within about 0.001 of its figure. The tolerance is bounded
-from the value, reltol × (value + 2 × supply) + 2 vntol at the use's
-highest supply: exact where the node nearer ground stands at the supply,
-as a PMOS's well at vdd does under its drain or source kicked above it,
-and above it where the nodes straddle ground, or the one nearer ground is
-within a supply of it, which holds for every item listed. An item
-measured at a DC state and over a period stands each one's margin above
-its ratio there (`entry_at_most`), so that the transient's margin holds
-where a DC state is the worst. The voltage test's failure prints what to
-list in that form, a small cover of the items by their nodes for each
-cause (`cover`). `voltages_reading.entries` selects those entries and the
-individual items that no node covers, including infinite ratios that no
-listing accepts; the pasteable listing and the sweep's shortfall count
-both read that selection. `excursions` of ic/blocks/voltages.bzl makes
-each node's cause an entry of `known_violations`' `voltages`, `fn:
-overshoot`, with the reason of its PDK and cause, each worst at the use's
-highest supply (a PMOS's forward bias, the node a PMOS's drain or source
-kicked above its well; an overshoot, the node kicked past a rail through
-the overlap capacitance of the gates that switch it), a cause's reason on
-a PDK written with the first block that lists it there, which measured it,
-and kept once none does, as voltages_test.bzl holds it, and the stimulus
-that it depends on: the logic blocks' inputs from gates (specs.md, "A
-logic block's activity drives its input from gates, ..."), the
-comparators' ideal clock edges, until a use states what drives their
-clocks, which add items when a gate drives them, so that the comparators'
-entries are no bound. A stimulus whose nodes something else puts past a
-rail has reasons of its own for its causes: the buck stage's gates,
-driven apart with dead times ("dead times"), whose `lx` an NMOS's body
-diode clamps below vss as an inductor's current commutates through it,
-which puts the PMOS on it past its figures by the diode's drop. An item that no node puts over its figure is listed
-by its item, a device and a quantity, with a why of the author's, in
-`known_violations` beside the constant. A constant in the block's
-BUILD.bazel, as every listing is, so that its edit reruns its tests alone,
-and the reasons in one .bzl, as they are the same for every block of a PDK
-and cause.
-*Rejected:* an entry per item, as 7b listed them (189 entries for 17 nodes
-on each PDK, which the user found too much data); an entry per event, a
-node at a time (a node's events at the mirror-image activities' times
-would be entries apart); the reasons written out in each block's
-BUILD.bazel (five copies of three reasons); `at_most` the ratio rounded up
-alone (it left from 0 to 0.01 above a ratio, 33 of 7b's 189 entries less
-than 0.001, at least 47 less than their own tolerances and 93 less than
-this bound, which solver noise would fail); one margin for every quantity,
-0.005 (a forward bias's tolerance is eight times that); the tolerance from
-the two terminals' voltages (only where the bound's assumption fails would
-the margin change, which no listed item does); both PDKs' reasons for an
-NMOS's forward bias written before a block lists one, mirroring the PMOS's
-(a reason that no listed item measured: the first block that lists a cause
-on a PDK measures what its reason says, where the node stands and against
-which figure); listing the comparators' excursions only once their clocks
-are driven from a gate (no use states that driver, and the check would
-stay unjudged for them until one does).
+**A switching block lists each node that its activities kick past a rail, with
+an `at_most` for each cause of its items, each the largest over them of its
+ratio and two of its tolerances, from a constant in its BUILD.bazel, with its
+cause's reason.** The user decided that the comparators list their excursions on
+their ideal clock edges (proposals/done/signoff.md, decision 7 and step 7b),
+and, on 2026-10-30, that the excursions are listed per node that puts items over
+their figures, with a bound for each cause ("A finding keeps every node that may
+put it where it is worst, ..."), rather than per item, a device and a quantity,
+as 7b listed them: 189 entries were too much data for saying that a block falls
+short, where 17 nodes on each PDK put them there. The margin, the constant and
+the shared file of reasons, ic/blocks/voltages.bzl, are choices of steps 7b and
+7c. An item that the block's own figure for its class's transients holds and
+that meets it is no longer over, and needs no entry; a node's entry that then
+covers nothing is stale, as the test fails it ("A block may hold its devices'
+transients to a figure of its own, ..."), and one past that figure is listed
+here. A switching block states `_EXCURSIONS`, by PDK, each node and, for each
+cause of the items over their figures that it covers, "PMOS forward bias" or
+"NMOS forward bias" (a junction's forward bias, by its device's polarity: "A
+finding keeps every node that may put it where it is worst, ...") or "overshoot"
+(any other quantity), an `at_most`: the largest over those items of each one's
+ratio and two of its tolerances as fractions of its figure, rounded up to a
+hundredth (signoff/voltages/voltages_reading.py's `margin`, `at_most` and
+`entry_at_most`). Two tolerances, as two solutions of the transient, the one
+that an entry lists and a later one, may each sit a tolerance from the exact
+value, on either side, so that convergence fails no test, and a change of the
+block or of its bench that moves an item further fails it. Each item's own
+tolerance, as quantities differ: a forward bias is the difference of two nodes
+near the supply, whose tolerance is 0.04 of SKY130's 0.1 V figure, and 0.074 of
+the same 0.1 V, Ledare's estimate, at gf180mcuD's 3.63 V, where a node kicked
+past a rail from one at the other is held within about 0.001 of its figure. The
+tolerance is bounded from the value, reltol × (value + 2 × supply) + 2 vntol at
+the use's highest supply: exact where the node nearer ground stands at the
+supply, as a PMOS's well at vdd does under its drain or source kicked above it,
+and above it where the nodes straddle ground, or the one nearer ground is within
+a supply of it, which holds for every item listed. An item measured at a DC
+state and over a period stands each one's margin above its ratio there
+(`entry_at_most`), so that the transient's margin holds where a DC state is the
+worst. The voltage test's failure prints what to list in that form, a small
+cover of the items by their nodes for each cause (`cover`).
+`voltages_reading.entries` selects those entries and the individual items that
+no node covers, including infinite ratios that no listing accepts; the pasteable
+listing and the sweep's shortfall count both read that selection. `excursions`
+of ic/blocks/voltages.bzl makes each node's cause an entry of
+`known_violations`' `voltages`, `fn: overshoot`, with the reason of its PDK and
+cause, each worst at the use's highest supply (a PMOS's forward bias, the node a
+PMOS's drain or source kicked above its well; an overshoot, the node kicked past
+a rail through the overlap capacitance of the gates that switch it), a cause's
+reason on a PDK written with the first block that lists it there, which measured
+it, and kept once none does, as voltages_test.bzl holds it, and the stimulus
+that it depends on: the logic blocks' inputs from gates (specs.md, "A logic
+block's activity drives its input from gates, ..."), the comparators' ideal
+clock edges, until a use states what drives their clocks, which add items when a
+gate drives them, so that the comparators' entries are no bound. A stimulus
+whose nodes something else puts past a rail has reasons of its own for its
+causes: the buck stage's gates, driven apart with dead times ("dead times"),
+whose `lx` an NMOS's body diode clamps below vss as an inductor's current
+commutates through it, which puts the PMOS on it past its figures by the diode's
+drop. An item that no node puts over its figure is listed by its item, a device
+and a quantity, with a why of the author's, in `known_violations` beside the
+constant. A constant in the block's BUILD.bazel, as every listing is, so that
+its edit reruns its tests alone, and the reasons in one .bzl, as they are the
+same for every block of a PDK and cause. *Rejected:* an entry per item, as 7b
+listed them (189 entries for 17 nodes on each PDK, which the user found too much
+data); an entry per event, a node at a time (a node's events at the mirror-image
+activities' times would be entries apart); the reasons written out in each
+block's BUILD.bazel (five copies of three reasons); `at_most` the ratio rounded
+up alone (it left from 0 to 0.01 above a ratio, 33 of 7b's 189 entries less than
+0.001, at least 47 less than their own tolerances and 93 less than this bound,
+which solver noise would fail); one margin for every quantity, 0.005 (a forward
+bias's tolerance is eight times that); the tolerance from the two terminals'
+voltages (only where the bound's assumption fails would the margin change, which
+no listed item does); both PDKs' reasons for an NMOS's forward bias written
+before a block lists one, mirroring the PMOS's (a reason that no listed item
+measured: the first block that lists a cause on a PDK measures what its reason
+says, where the node stands and against which figure); listing the comparators'
+excursions only once their clocks are driven from a gate (no use states that
+driver, and the check would stay unjudged for them until one does).
 
-**A finding keeps every node that may put it where it is worst, and the
-test lets a listed node cover it within their tolerances, by a bound for
-the cause that puts it there, so that what a block lists depends on
-nothing that the solver's noise chooses.** Each device's finding, at a DC
-state and over a period alike, keeps its causes (`causes`, `VoltageCause`;
-signoff/voltages/voltages.py's `_causes`): at every time of every DC state
-or activity and condition where the quantity is as bad as its worst,
-within both values' tolerances at the analysis's reltol, the net of each
-of its two terminals
-that stands beyond the supplies, above the condition's vdd or below 0 V,
-by more than its tolerance, as a node kicked past a rail does, and, where
+**A finding keeps every node that may put it where it is worst, and the test
+lets a listed node cover it within their tolerances, by a bound for the cause
+that puts it there, so that what a block lists depends on nothing that the
+solver's noise chooses.** Each device's finding, at a DC state and over a period
+alike, keeps its causes (`causes`, `VoltageCause`;
+signoff/voltages/voltages.py's `_causes`): at every time of every DC state or
+activity and condition where the quantity is as bad as its worst, within both
+values' tolerances at the analysis's reltol, the net of each of its two
+terminals that stands beyond the supplies, above the condition's vdd or below 0
+V, by more than its tolerance, as a node kicked past a rail does, and, where
 both do, is as far beyond as the other within both's tolerances
-(`causing_terminals`); each with the most that it stood beyond its rail at
-those times and its voltage there, by name; none where neither terminal is
-beyond the supplies, as they then span the quantity, nor for a class's
-supply. So at most two causes a finding, its terminals' nets: the data is
-bounded. The node is named in the block's terms, by the outermost module
-that has the net (`placed`), in `items.device`'s form: a net of the
-block's own module, a port's among them, by its name, `fn`, and one inside
-a placed block that no port carries out by the path of its instances,
-`X1:mid`, so that a node has one name whichever devices it joins, as a
-device has in every check's items. The test
-(signoff/voltages/voltages_reading.py, "No action's program contains a
-test's judging code") holds an item over its figure by its worst
-(`judged`): a node covers it where the node is among
-the causes of the item's findings that are as bad as its worst within
-both's tolerances, at a DC state or over a period, and as far beyond its
-rail as the furthest of them, within both's tolerances (`coverage`), so
-that a finding at a DC state that no node puts there and one over a period
-nearly as bad that a node does don't trade the item between its node and
-its own entry on the solver's noise. A node's entry bounds one cause
-(decided by the user on 2026-10-30): `fn: PMOS forward bias`, `fn: NMOS
-forward bias`, `fn: overshoot`, by the item's quantity and, of a
-junction's forward bias, its device's polarity, which the report keeps
-(`cause`, by the finding's `kind`), as a forward bias and an overshoot at
-one node are different hazards with different margins, a junction
-forward-biased to 3.3 times SKY130's 0.1 V where a node kicked past a rail
-puts a quantity at 1.15 of its 1.95 V, so that one bound would hide the
-smaller under the larger; and a PMOS's forward bias and an NMOS's are
-held to different figures, 0.1 V and 0.3 V on SKY130 and in Ledare's
-estimates of gf180mcuD's, so that one entry for both, at a node that is a
-PMOS's drain and an NMOS's, as a logic gate's output is, accepted an
-NMOS's junction to three times the voltage of a PMOS's, under a reason
-that names a PMOS's (!341's review; the polarity named at the user's
-request, !391). The item is accepted by the entry of a node that
-covers it for its cause, whose `at_most` its ratio is within, or, where no
-node puts it there, by its item's entry; it fails where no such entry is
-listed or it is beyond each that is, a node's entry fails where its node
-puts no item over its figure by its cause, and an item's entry fails where
-a node puts the item there. Mirror images are why a node covers within the
-tolerances: the double tail's M7: V_GD, between its two outputs, is as
-far, to a few picovolts, in the mirror-image activities that kick `outp`
-and `outn`, so either node covers it, where the worst alone would name
-whichever the solver puts the further. The test's summary groups the items
-over their figures by the nodes that cover them, `outn or outp` where
+(`causing_terminals`); each with the most that it stood beyond its rail at those
+times and its voltage there, by name; none where neither terminal is beyond the
+supplies, as they then span the quantity, nor for a class's supply. So at most
+two causes a finding, its terminals' nets: the data is bounded. The node is
+named in the block's terms, by the outermost module that has the net (`placed`),
+in `items.device`'s form: a net of the block's own module, a port's among them,
+by its name, `fn`, and one inside a placed block that no port carries out by the
+path of its instances, `X1:mid`, so that a node has one name whichever devices
+it joins, as a device has in every check's items. The test
+(signoff/voltages/voltages_reading.py, "No action's program contains a test's
+judging code") holds an item over its figure by its worst (`judged`): a node
+covers it where the node is among the causes of the item's findings that are as
+bad as its worst within both's tolerances, at a DC state or over a period, and
+as far beyond its rail as the furthest of them, within both's tolerances
+(`coverage`), so that a finding at a DC state that no node puts there and one
+over a period nearly as bad that a node does don't trade the item between its
+node and its own entry on the solver's noise. A node's entry bounds one cause
+(decided by the user on 2026-10-30): `fn: PMOS forward bias`,
+`fn: NMOS forward bias`, `fn: overshoot`, by the item's quantity and, of a
+junction's forward bias, its device's polarity, which the report keeps (`cause`,
+by the finding's `kind`), as a forward bias and an overshoot at one node are
+different hazards with different margins, a junction forward-biased to 3.3 times
+SKY130's 0.1 V where a node kicked past a rail puts a quantity at 1.15 of its
+1.95 V, so that one bound would hide the smaller under the larger; and a PMOS's
+forward bias and an NMOS's are held to different figures, 0.1 V and 0.3 V on
+SKY130 and in Ledare's estimates of gf180mcuD's, so that one entry for both, at
+a node that is a PMOS's drain and an NMOS's, as a logic gate's output is,
+accepted an NMOS's junction to three times the voltage of a PMOS's, under a
+reason that names a PMOS's (!341's review; the polarity named at the user's
+request, !391). The item is accepted by the entry of a node that covers it for
+its cause, whose `at_most` its ratio is within, or, where no node puts it there,
+by its item's entry; it fails where no such entry is listed or it is beyond each
+that is, a node's entry fails where its node puts no item over its figure by its
+cause, and an item's entry fails where a node puts the item there. Mirror images
+are why a node covers within the tolerances: the double tail's M7: V_GD, between
+its two outputs, is as far, to a few picovolts, in the mirror-image activities
+that kick `outp` and `outn`, so either node covers it, where the worst alone
+would name whichever the solver puts the further. The test's summary groups the
+items over their figures by the nodes that cover them, `outn or outp` where
 several do, then by where and when each is worst, and the printer offers a
-deterministic small cover for each cause: the node that covers the most of
-its items not yet covered, the first by name of those that cover as many,
-until each is. *Rejected:*
-- one bound per node, the largest over its items whatever their causes
-  (the user's rejection: it hid an overshoot at 1.15 under a forward bias
-  at 3.28 at the double tail's `tail2`, which could grow to three times
-  its figure unseen);
+deterministic small cover for each cause: the node that covers the most of its
+items not yet covered, the first by name of those that cover as many, until each
+is. *Rejected:*
+
+- one bound per node, the largest over its items whatever their causes (the
+  user's rejection: it hid an overshoot at 1.15 under a forward bias at 3.28 at
+  the double tail's `tail2`, which could grow to three times its figure unseen);
 - one "forward bias" for both polarities, as !341 left it (above);
-- "a PMOS's forward bias", framework_feedback.md's proposal (it reads as
-  prose in the test's failure, "by a PMOS's forward bias", but as a key,
-  `mid: a PMOS's forward bias`, in a block's constant and the sign-off
-  table, an article and a possessive beside `overshoot`, which has
-  neither);
-- "forward bias" kept, with the polarity in a field of the entry (a node
-  has one key for a cause, so that it couldn't list both polarities, and
-  `known_violations`' entries would hold a field of one check's beside
-  `why` and `at_most`);
-- the cause named by the device's class too, as Ledare's estimates name
-  their figures, `core: pmos` (": " parts a node from its cause, and a
-  class adds nothing that a block could list: a thick-oxide junction's
-  0 V figure, on both PDKs, makes any forward bias infinitely over, which
-  no `at_most` accepts);
-- "pmos forward bias", in lower case, as the report's `kind` and the
-  estimates' figures spell a polarity (people read the key, in a block's
-  constant, the test's failure and the sign-off table, beside its reason,
-  and the docs, the reasons and the tables write "PMOS");
-- breaking a tie between mirror images by an order, the earliest activity
-  where values within the tolerance are as bad (the user rejected a
-  tie-break: the report keeps the data, and the test applies the
-  tolerance);
-- the report choosing one node, the worst's (a node that the solver's
-  noise chooses, which a change that moves no ratio past its entry would
-  move);
-- the item's worst finding alone covering it (a finding at a DC state and
-  one over a period as bad would choose by the noise whether a node or the
-  item is listed);
-- every reading's node kept, near the worst or not (a node far from the
-  worst covers nothing, and the data would grow with the readings);
-- the node by the net's name in the device's own module (a node with a
-  name in each module that it passes through, a port's in each);
-- the causes found by the test (it would need the circuit and every
-  terminal's voltage, which the action has);
-- the terminal that swings most over the period (a node that switches from
-  rail to rail swings the supply, and needn't be the one past it).
+- "a PMOS's forward bias", framework_feedback.md's proposal (it reads as prose
+  in the test's failure, "by a PMOS's forward bias", but as a key,
+  `mid: a PMOS's forward bias`, in a block's constant and the sign-off table, an
+  article and a possessive beside `overshoot`, which has neither);
+- "forward bias" kept, with the polarity in a field of the entry (a node has one
+  key for a cause, so that it couldn't list both polarities, and
+  `known_violations`' entries would hold a field of one check's beside `why` and
+  `at_most`);
+- the cause named by the device's class too, as Ledare's estimates name their
+  figures, `core: pmos` (": " parts a node from its cause, and a class adds
+  nothing that a block could list: a thick-oxide junction's 0 V figure, on both
+  PDKs, makes any forward bias infinitely over, which no `at_most` accepts);
+- "pmos forward bias", in lower case, as the report's `kind` and the estimates'
+  figures spell a polarity (people read the key, in a block's constant, the
+  test's failure and the sign-off table, beside its reason, and the docs, the
+  reasons and the tables write "PMOS");
+- breaking a tie between mirror images by an order, the earliest activity where
+  values within the tolerance are as bad (the user rejected a tie-break: the
+  report keeps the data, and the test applies the tolerance);
+- the report choosing one node, the worst's (a node that the solver's noise
+  chooses, which a change that moves no ratio past its entry would move);
+- the item's worst finding alone covering it (a finding at a DC state and one
+  over a period as bad would choose by the noise whether a node or the item is
+  listed);
+- every reading's node kept, near the worst or not (a node far from the worst
+  covers nothing, and the data would grow with the readings);
+- the node by the net's name in the device's own module (a node with a name in
+  each module that it passes through, a port's in each);
+- the causes found by the test (it would need the circuit and every terminal's
+  voltage, which the action has);
+- the terminal that swings most over the period (a node that switches from rail
+  to rail swings the supply, and needn't be the one past it).
 
 ## The resistor current check
 
-**A block's resistors are held to the PDK's current figure per µm of
-their width at the DC states of the electromigration check's pool, at
-every condition of it; their peaks over the activities are reported
-unchecked.** Its action, `:<block>_<pdk>_resistor_currents_report`
+**A block's resistors are held to the PDK's current figure per µm of their width
+at the DC states of the electromigration check's pool, at every condition of it;
+their peaks over the activities are reported unchecked.** Its action,
+`:<block>_<pdk>_resistor_currents_report`
 (ic/ledare/signoff/resistor_currents/resistor_currents.py; its program
-signoff/resistor_currents/resistor_currents_main.py), which
-`_layout_checks` makes for every block with a layout beside the voltage
-check's, with its test, `:<block>_<pdk>_resistor_currents`, reads the
-circuit that the layout
-action drew, the PDK's answer to the hazard (pdks_and_tools.md, "A PDK's
-resistor current figures are each resistor class's, ...") and the pool's
-results, simulating nothing (proposals/done/signoff.md, "Resistor current
-density"):
-- a resistor's current is the larger magnitude of its two ends' currents,
-  which differ by what leaves through its body, as the pool's DC bench
-  keeps the current into each terminal of each device, a placed block's
-  among them, flat;
-- its width is each strip's times their number (`multiplier`), as they
-  carry its current side by side;
-- each resistor's worst over the DC states and conditions, every MOSFET
-  corner with every passive corner, which matters here, as a resistor at
-  its low corner draws more, held to its class's figure within the
-  operating point's reltol of itself (signoff/holding.py's `tolerance`),
-  an item a resistor, `R1`, `X1:R1` (signoff/items.py, as every check
-  names a device), with `at_most`;
-- over the activities, each resistor's peak, the highest of an average,
-  an RMS and a peak, reported with why no figure holds it: neither PDK's
-  source says which its figure is.
+signoff/resistor_currents/resistor_currents_main.py), which `_layout_checks`
+makes for every block with a layout beside the voltage check's, with its test,
+`:<block>_<pdk>_resistor_currents`, reads the circuit that the layout action
+drew, the PDK's answer to the hazard (pdks_and_tools.md, "A PDK's resistor
+current figures are each resistor class's, ...") and the pool's results,
+simulating nothing (proposals/done/signoff.md, "Resistor current density"):
 
-A block without a resistor reports none and passes, and refuses an
-opt-out ("The checks that read the electromigration check's pool, ...");
-one with a resistor opts out as of the voltage check, where nothing
-declares a DC state or an activity, and is refused it elsewhere, so a
-target with a resistor that opts out of that check opts out of this
-one. *Rejected:* the electromigration check's network (a resistor's
-current is its own, which no network splits, and the network's limits
-are metals' and cuts'); holding a transient to the
-DC figure, as the voltages are (decision 7 holds a model's range at every
-time point, but a current density's figure is an average, an RMS or a
-peak, and its source doesn't say which); simulations of its own, or the
-check in the voltage check's action (one program for two checks, an edit
-of either rerunning both, and a report with another check's items: "A
-check that reads the electromigration check's simulations writes a
-report of its own, ...").
+- a resistor's current is the larger magnitude of its two ends' currents, which
+  differ by what leaves through its body, as the pool's DC bench keeps the
+  current into each terminal of each device, a placed block's among them, flat;
+- its width is each strip's times their number (`multiplier`), as they carry its
+  current side by side;
+- each resistor's worst over the DC states and conditions, every MOSFET corner
+  with every passive corner, which matters here, as a resistor at its low corner
+  draws more, held to its class's figure within the operating point's reltol of
+  itself (signoff/holding.py's `tolerance`), an item a resistor, `R1`, `X1:R1`
+  (signoff/items.py, as every check names a device), with `at_most`;
+- over the activities, each resistor's peak, the highest of an average, an RMS
+  and a peak, reported with why no figure holds it: neither PDK's source says
+  which its figure is.
+
+A block without a resistor reports none and passes, and refuses an opt-out ("The
+checks that read the electromigration check's pool, ..."); one with a resistor
+opts out as of the voltage check, where nothing declares a DC state or an
+activity, and is refused it elsewhere, so a target with a resistor that opts out
+of that check opts out of this one. *Rejected:* the electromigration check's
+network (a resistor's current is its own, which no network splits, and the
+network's limits are metals' and cuts'); holding a transient to the DC figure,
+as the voltages are (decision 7 holds a model's range at every time point, but a
+current density's figure is an average, an RMS or a peak, and its source doesn't
+say which); simulations of its own, or the check in the voltage check's action
+(one program for two checks, an edit of either rerunning both, and a report with
+another check's items: "A check that reads the electromigration check's
+simulations writes a report of its own, ...").
 
 **The current that a PDK prefers in a resistor is a hazard of its own,
-`preferred_resistor_currents`, a guideline beside `resistor_currents`'
-figure, which the resistor current check's code holds in an action and a
-test of their own (proposed with !306, and the user approved it with
-!306 on 2026-10-31; step 8b-3 of proposals/done/signoff.md, SKY130's
-"preferred use ≤ 100 µA/µm" of res_high_po, which the proposal's
-catalogue held in `resistor_currents`, marked a guideline; its decision
-5).** The reasons: the catalogue marks a guideline by its answer (`guideline`),
-so the preferred figure as a second figure of `resistor_currents` would need
-a guideline mark of its own beside each figure; the table's one line of
-the check would be rated on two figures of two kinds, a resistor over the
-model's range reading as one over the guideline; and the listing would
-need a second `at_most` in an entry, or a second item form, `R1:
-preferred`, which `CHECKS` and the test would tell from `R1`. As a hazard
-of its own, gf180mcuD's absent guideline is its unchecked answer, which
-the sign-off table doesn't list, the table rates the guideline on a line
-of its own on sky130A, and a resistor is listed as `R1`. Its answer is a
-`ResistorCurrents` of its own, marked `guideline`, of a kind of its own
-(pdks_and_tools.md, "A PDK's resistor current figures are each resistor
-class's, ..."). Its action,
+`preferred_resistor_currents`, a guideline beside `resistor_currents`' figure,
+which the resistor current check's code holds in an action and a test of their
+own (proposed with !306, and the user approved it with !306 on 2026-10-31; step
+8b-3 of proposals/done/signoff.md, SKY130's "preferred use ≤ 100 µA/µm" of
+res_high_po, which the proposal's catalogue held in `resistor_currents`, marked
+a guideline; its decision 5).** The reasons: the catalogue marks a guideline by
+its answer (`guideline`), so the preferred figure as a second figure of
+`resistor_currents` would need a guideline mark of its own beside each figure;
+the table's one line of the check would be rated on two figures of two kinds, a
+resistor over the model's range reading as one over the guideline; and the
+listing would need a second `at_most` in an entry, or a second item form,
+`R1: preferred`, which `CHECKS` and the test would tell from `R1`. As a hazard
+of its own, gf180mcuD's absent guideline is its unchecked answer, which the
+sign-off table doesn't list, the table rates the guideline on a line of its own
+on sky130A, and a resistor is listed as `R1`. Its answer is a `ResistorCurrents`
+of its own, marked `guideline`, of a kind of its own (pdks_and_tools.md, "A
+PDK's resistor current figures are each resistor class's, ..."). Its action,
 `:<block>_<pdk>_preferred_resistor_currents_report`, runs
 signoff/resistor_currents/resistor_currents_main.py given its hazard
-(signoff/resistor_currents/preferred_resistor_currents_main.py), so it
-measures as the figure's does, at the same DC states and conditions, with
-the peaks over the activities unchecked, and writes a
-`ResistorCurrentsReport` marked a
-guideline (`guideline`); its test,
-`:<block>_<pdk>_preferred_resistor_currents`, judges it by
-signoff/resistor_currents/resistor_currents_reading.py's verdict under its
-own key. A resistor over it fails as over a rule unless the block lists
-it, `R1` with `at_most` of the guideline's figure, a trade-off, as no
-foundry rejects a guideline;
-the sign-off table's line, "Preferred resistor currents", after the
-figure's, says that it is one. Its opt-out is a key of its own, which a
-target that opts out of `resistor_currents` names too, as each check of
-the pool has its own. gf180mcuD answers it unchecked. It costs each
-layout an action and a test more, each reading the pool in seconds.
-*Rejected* (with !306): a second figure of each
-class in `ResistorCurrentFigure`, held by the same check (above); the
-guideline's findings in the resistor current check's report and test,
-two keys of one action, as the symmetry test's drops (that report would
-hold two answers' sources, kinds and findings, where every other check of
-the pool reports one hazard's, to save an action of seconds per layout);
-a message of its own (the same quantity in the same form).
+(signoff/resistor_currents/preferred_resistor_currents_main.py), so it measures
+as the figure's does, at the same DC states and conditions, with the peaks over
+the activities unchecked, and writes a `ResistorCurrentsReport` marked a
+guideline (`guideline`); its test, `:<block>_<pdk>_preferred_resistor_currents`,
+judges it by signoff/resistor_currents/resistor_currents_reading.py's verdict
+under its own key. A resistor over it fails as over a rule unless the block
+lists it, `R1` with `at_most` of the guideline's figure, a trade-off, as no
+foundry rejects a guideline; the sign-off table's line, "Preferred resistor
+currents", after the figure's, says that it is one. Its opt-out is a key of its
+own, which a target that opts out of `resistor_currents` names too, as each
+check of the pool has its own. gf180mcuD answers it unchecked. It costs each
+layout an action and a test more, each reading the pool in seconds. *Rejected*
+(with !306): a second figure of each class in `ResistorCurrentFigure`, held by
+the same check (above); the guideline's findings in the resistor current check's
+report and test, two keys of one action, as the symmetry test's drops (that
+report would hold two answers' sources, kinds and findings, where every other
+check of the pool reports one hazard's, to save an action of seconds per
+layout); a message of its own (the same quantity in the same form).
 
 ## The poly checks
 
-**The current in a layout's poly is held to the PDK's figure per µm of a
-run's width by a check of its own beside the resistor current check, with
-poly meshed as metal is in each net's network of the electromigration
-check's code, at the DC states of that check's pool, at every condition of
-it; the activities are reported unchecked.** Its action,
-`:<block>_<pdk>_poly_currents_report`
+**The current in a layout's poly is held to the PDK's figure per µm of a run's
+width by a check of its own beside the resistor current check, with poly meshed
+as metal is in each net's network of the electromigration check's code, at the
+DC states of that check's pool, at every condition of it; the activities are
+reported unchecked.** Its action, `:<block>_<pdk>_poly_currents_report`
 (ic/ledare/signoff/poly_currents/poly_currents.py; its program
 signoff/poly_currents/poly_currents_main.py), with its test,
-`:<block>_<pdk>_poly_currents`, reads the cells and the circuit that the
-layout action drew, the PDK's answer to the hazard and its poly's
-resistance (pdks_and_tools.md, "A
-PDK's poly figures are a most current per µm of a run's width and a least
-width of a run whose DC drop is critical, ...") and the pool's results,
-simulating nothing (ic/ledare/signoff/electromigration/poly.py, a library
-apart from the electromigration package's, which the electromigration
-check's program doesn't contain, so that an edit of it reruns the poly
-checks alone):
+`:<block>_<pdk>_poly_currents`, reads the cells and the circuit that the layout
+action drew, the PDK's answer to the hazard and its poly's resistance
+(pdks_and_tools.md, "A PDK's poly figures are a most current per µm of a run's
+width and a least width of a run whose DC drop is critical, ...") and the pool's
+results, simulating nothing (ic/ledare/signoff/electromigration/poly.py, a
+library apart from the electromigration package's, which the electromigration
+check's program doesn't contain, so that an edit of it reruns the poly checks
+alone):
+
 - poly is a wire of the network, meshed at the layer's least width, at the
   catalogue's resistance per square of poly, typical, high and low
-  (`Signoff.poly_resistance`), its contacts cuts between it and the metal
-  above, so that a run of poly carries what flows through it however it is
-  drawn: a resistor's head its strip's current, a run that is the one link
-  between two pieces of a net's metal what one leads out through the
-  other, and one beside metal its share of the metal's current by their
-  resistances, the most at the low ones;
-- a gate's current enters the poly over its finger's channel, and a
-  resistor's each head of poly at the edge where its body meets it, a face
-  of its own each, as a capacitor's enters its plates;
-- each cross-section of poly's worst current over the DC states, the
-  conditions, the sets of resistances and the exits, as the
-  electromigration check takes a wire's; a run is a straight run of its
-  cross-sections (`worst.wires`), which carries a DC current where 1 pA or
-  more crosses it, as that check reads "carries current"; a head's
-  cross-sections along it carry the current that runs sideways to its
-  contacts, a run of their own, as wide as the head is long;
-- each net's worst run against the figure, within the operating point's
-  reltol of itself (signoff/holding.py's `tolerance`), an item a net,
-  `vdd`, `X1/mid`, with `at_most`, as the resistor current check holds a
-  resistor.
+  (`Signoff.poly_resistance`), its contacts cuts between it and the metal above,
+  so that a run of poly carries what flows through it however it is drawn: a
+  resistor's head its strip's current, a run that is the one link between two
+  pieces of a net's metal what one leads out through the other, and one beside
+  metal its share of the metal's current by their resistances, the most at the
+  low ones;
+- a gate's current enters the poly over its finger's channel, and a resistor's
+  each head of poly at the edge where its body meets it, a face of its own each,
+  as a capacitor's enters its plates;
+- each cross-section of poly's worst current over the DC states, the conditions,
+  the sets of resistances and the exits, as the electromigration check takes a
+  wire's; a run is a straight run of its cross-sections (`worst.wires`), which
+  carries a DC current where 1 pA or more crosses it, as that check reads
+  "carries current"; a head's cross-sections along it carry the current that
+  runs sideways to its contacts, a run of their own, as wide as the head is
+  long;
+- each net's worst run against the figure, within the operating point's reltol
+  of itself (signoff/holding.py's `tolerance`), an item a net, `vdd`, `X1/mid`,
+  with `at_most`, as the resistor current check holds a resistor.
 
-GF180MCU's PL.10 states its figure in HRES.11's form, without a
-temperature, and doesn't say whether it is an average, an RMS or a peak,
-so the check reads the DC states alone, as the resistor current check
-holds those, and a gate's current over an activity is its charge, which
-reverses. SkyWater publishes no figure of poly, so sky130A is held to
-PL.10's by Ledare's rough estimate (`estimated_poly_currents`). Its
-opt-out is the resistor current check's, required, of a cell with poly,
-where nothing declares a DC state or an activity; a cell without poly
-reads nothing, and refuses it. The electromigration check's own network
-still joins nothing through poly: none of its limits holds poly, and
-meshing every gate would add to every block's networks and move its
-figures where poly joins metal at two places, for no figure of its own.
-*Rejected:* poly a wire of the electromigration check's network, held by
-its limits (PL.10 is no figure of GF180MCU's electromigration tables,
-14.2, and states no temperature, so that a figure in each column of the
-descriptor's limits would claim one; and the descriptor's answer is the
-pool's planner's, which may not load the sign-off file, "A sign-off answer
-is in a file that only its readers load, ..."); a check of the circuit
-alone, as the resistor current check is (a run of poly's current isn't a
-device's: a jumper's is the metal's that it joins); poly's resistance in
+GF180MCU's PL.10 states its figure in HRES.11's form, without a temperature, and
+doesn't say whether it is an average, an RMS or a peak, so the check reads the
+DC states alone, as the resistor current check holds those, and a gate's current
+over an activity is its charge, which reverses. SkyWater publishes no figure of
+poly, so sky130A is held to PL.10's by Ledare's rough estimate
+(`estimated_poly_currents`). Its opt-out is the resistor current check's,
+required, of a cell with poly, where nothing declares a DC state or an activity;
+a cell without poly reads nothing, and refuses it. The electromigration check's
+own network still joins nothing through poly: none of its limits holds poly, and
+meshing every gate would add to every block's networks and move its figures
+where poly joins metal at two places, for no figure of its own. *Rejected:* poly
+a wire of the electromigration check's network, held by its limits (PL.10 is no
+figure of GF180MCU's electromigration tables, 14.2, and states no temperature,
+so that a figure in each column of the descriptor's limits would claim one; and
+the descriptor's answer is the pool's planner's, which may not load the sign-off
+file, "A sign-off answer is in a file that only its readers load, ..."); a check
+of the circuit alone, as the resistor current check is (a run of poly's current
+isn't a device's: a jumper's is the metal's that it joins); poly's resistance in
 the descriptor's electromigration resistances (no program that draws or
-simulates reads it, and an edit of the descriptor reruns every layout);
-holding an activity's time average to the figure (the source doesn't say
-that its figure is one); signoff/electromigration/poly.py in the
-electromigration package's library, as it was (an edit of the poly checks'
-network reran every block's electromigration check).
+simulates reads it, and an edit of the descriptor reruns every layout); holding
+an activity's time average to the figure (the source doesn't say that its figure
+is one); signoff/electromigration/poly.py in the electromigration package's
+library, as it was (an edit of the poly checks' network reran every block's
+electromigration check).
 
-**A run of poly narrower than a width whose DC drop is at a figure or
-above is a guideline of its own, `narrow_poly`, beside `poly_currents`'
-figure, which the same code holds in an action and a test of their own;
-where the PDK names neither figure, Ledare's rough estimates give them:
-twice the poly layer's least width, after MP.9's "2 or 3X", and 1 mV, a
-tenth of a small matched pair's random offset.** GF180MCU's 5.3 item 4:
-"Narrow polysilicon and diffusion lines are particularly susceptible to
-localized increases in sheet resistance in a salicide process. In
-applications where DC voltage drops are critical, avoid using narrow poly2
-or diffusion lines." It names no width and no drop, so gf180mcuD answers
-the hazard by its figures with both unchecked, and Ledare's rough
-estimates fill them (`estimated_narrow_poly` and
+**A run of poly narrower than a width whose DC drop is at a figure or above is a
+guideline of its own, `narrow_poly`, beside `poly_currents`' figure, which the
+same code holds in an action and a test of their own; where the PDK names
+neither figure, Ledare's rough estimates give them: twice the poly layer's least
+width, after MP.9's "2 or 3X", and 1 mV, a tenth of a small matched pair's
+random offset.** GF180MCU's 5.3 item 4: "Narrow polysilicon and diffusion lines
+are particularly susceptible to localized increases in sheet resistance in a
+salicide process. In applications where DC voltage drops are critical, avoid
+using narrow poly2 or diffusion lines." It names no width and no drop, so
+gf180mcuD answers the hazard by its figures with both unchecked, and Ledare's
+rough estimates fill them (`estimated_narrow_poly` and
 `estimated_narrow_poly_drop`, pdks_and_tools.md, "A PDK's poly figures are
-..."). A run's DC drop is the spread along it of the mean potentials on
-either side of its cross-sections, from the network's solved potentials,
-its worst over the DC states, the conditions, the sets of resistances and
-the exits (signoff/electromigration/poly.py's `Run`). A run whose drop is
-at the figure or above is critical, and each net's narrowest critical run
-is held against the width, a least, whose ratio the sign-off table gives
-as the width's to the
+..."). A run's DC drop is the spread along it of the mean potentials on either
+side of its cross-sections, from the network's solved potentials, its worst over
+the DC states, the conditions, the sets of resistances and the exits
+(signoff/electromigration/poly.py's `Run`). A run whose drop is at the figure or
+above is critical, and each net's narrowest critical run is held against the
+width, a least, whose ratio the sign-off table gives as the width's to the
 figure, below 1 where it falls short. So a resistor's head that carries a
-fraction of a mA to contacts some tenths of a µm away, or a jumper that
-carries a supply's current, is held, and a gate strap beside metal of its
-net, whose share of the metal's current drops what the metal drops,
-microvolts, is not. 1 mV is a tenth of a small matched pair's random
-offset, about 10 mV, the share of a pair's random spread by which the
-symmetry test lets its members' drops differ (DROPS_FRACTION, "The
-symmetry test compares the members of matched groups, by their wiring
-..."); a rule of thumb, as no block states which of its drops are
-critical: a larger pair's offset, down to about 1 mV, would give 0.1 mV,
-and 1 mV, the upper end, flags the fewest runs. A transistor's diffusion
-carries its finger's current alone in the rows, so the check holds poly.
-Its reasons are the preferred resistor current's ("The current that a PDK
-prefers in a resistor is a hazard of its own, ..."): the catalogue marks a
-guideline by its answer, and the table rates each on a line of its own.
-Its action, `:<block>_<pdk>_narrow_poly_report`, runs
+fraction of a mA to contacts some tenths of a µm away, or a jumper that carries
+a supply's current, is held, and a gate strap beside metal of its net, whose
+share of the metal's current drops what the metal drops, microvolts, is not. 1
+mV is a tenth of a small matched pair's random offset, about 10 mV, the share of
+a pair's random spread by which the symmetry test lets its members' drops differ
+(DROPS_FRACTION, "The symmetry test compares the members of matched groups, by
+their wiring ..."); a rule of thumb, as no block states which of its drops are
+critical: a larger pair's offset, down to about 1 mV, would give 0.1 mV, and 1
+mV, the upper end, flags the fewest runs. A transistor's diffusion carries its
+finger's current alone in the rows, so the check holds poly. Its reasons are the
+preferred resistor current's ("The current that a PDK prefers in a resistor is a
+hazard of its own, ..."): the catalogue marks a guideline by its answer, and the
+table rates each on a line of its own. Its action,
+`:<block>_<pdk>_narrow_poly_report`, runs
 signoff/poly_currents/poly_currents_main.py given its hazard and Ledare's
 estimates of its figures (signoff/narrow_poly_main.py), and writes a
-`PolyCurrentsReport` marked a guideline, with the estimates (`estimated`);
-its test, `:<block>_<pdk>_narrow_poly`, judges it by
-signoff/poly_currents/poly_currents_reading.py's verdict under its own
-key, with what the block declines or overrides of either estimate, the
-width a multiple of the least width and the drop in
-mV, as the estimates'. A run narrower whose drop is critical fails as over
-a rule unless the block lists its net, a trade-off. sky130A answers it
-unchecked, as SkyWater's published rules state no such guideline, and
-Ledare's rough estimates fill it from GF180MCU's, as they fill LU.7's,
-LU.9's and LU.10's. *Rejected:* every run that carries a DC current, 1 pA
-or more, as the check first held (a gate's leakage carries that, so a gate
-strap at the least width beside metal fell short for no drop, and on a PDK
-whose gates leak more every finger narrower than the width would); a run's
-share of the current between its ends (a share is no drop: a long strap
-with a small share of a large current drops more than a short one with all
-of a small one, and the guideline is of drops); the width as a second
-figure of `poly_currents` (a guideline mark of its own, and a second item
-form); the drops that matter to the circuit, as the symmetry test compares
-matched devices' (no block states which of its drops are critical, and the
-guideline's hazard, a narrow line's local increase in resistance, is
-nothing that Ledare simulates models: the check holds a run's own drop, at
-the catalogue's resistance, as its exposure to that increase); MP.9's 3
-(its upper end, where the matching test reads its lower).
+`PolyCurrentsReport` marked a guideline, with the estimates (`estimated`); its
+test, `:<block>_<pdk>_narrow_poly`, judges it by
+signoff/poly_currents/poly_currents_reading.py's verdict under its own key, with
+what the block declines or overrides of either estimate, the width a multiple of
+the least width and the drop in mV, as the estimates'. A run narrower whose drop
+is critical fails as over a rule unless the block lists its net, a trade-off.
+sky130A answers it unchecked, as SkyWater's published rules state no such
+guideline, and Ledare's rough estimates fill it from GF180MCU's, as they fill
+LU.7's, LU.9's and LU.10's. *Rejected:* every run that carries a DC current, 1
+pA or more, as the check first held (a gate's leakage carries that, so a gate
+strap at the least width beside metal fell short for no drop, and on a PDK whose
+gates leak more every finger narrower than the width would); a run's share of
+the current between its ends (a share is no drop: a long strap with a small
+share of a large current drops more than a short one with all of a small one,
+and the guideline is of drops); the width as a second figure of `poly_currents`
+(a guideline mark of its own, and a second item form); the drops that matter to
+the circuit, as the symmetry test compares matched devices' (no block states
+which of its drops are critical, and the guideline's hazard, a narrow line's
+local increase in resistance, is nothing that Ledare simulates models: the check
+holds a run's own drop, at the catalogue's resistance, as its exposure to that
+increase); MP.9's 3 (its upper end, where the matching test reads its lower).
 
 ## The high-voltage wells' check
 
 **A well on a net above the PDK's voltage, at the DC states and over the
-activities' periods at the supply that the PDK's rule states, is covered
-by the PDK's marker.** Its action,
-`:<block>_<pdk>_high_voltage_wells_report`
+activities' periods at the supply that the PDK's rule states, is covered by the
+PDK's marker.** Its action, `:<block>_<pdk>_high_voltage_wells_report`
 (ic/ledare/signoff/high_voltage_wells/high_voltage_wells.py; its program
 signoff/high_voltage_wells/high_voltage_wells_main.py), with its test,
-`:<block>_<pdk>_high_voltage_wells`, reads the cells and the circuit that
-the layout action drew, the PDK's rule (pdks_and_tools.md, "A PDK's
-high-voltage wells' rule is a well layer, a voltage, a marker, ...")
-and the pool's results:
-- a well is the touching shapes of the rule's layer in the cell, flat, on
-  the net of the taps in it, as connectivity.py ties a well to its taps,
-  named as the cell names it (`Nets`: `vdd`, a placed block's other nets
-  `X1/mid`), which is the item, without `at_most`; a well that no tap
-  ties, or two nets tie, is the report's error;
-- a net's voltage is any of its devices' terminals' at a DC state, as the
-  pool holds each device at its terminals' voltages, or over an
-  activity's period, as its activity benches keep them, and its highest
-  over the conditions at the rule's supply, every MOSFET corner with
-  every passive corner, is held to the rule's within the tolerance of the
-  analysis that gave it;
-- a net above it falls short where a well on it isn't covered by the
-  marker's shapes.
+`:<block>_<pdk>_high_voltage_wells`, reads the cells and the circuit that the
+layout action drew, the PDK's rule (pdks_and_tools.md, "A PDK's high-voltage
+wells' rule is a well layer, a voltage, a marker, ...") and the pool's results:
 
-The supply is the rule's, as its source names its voltage (decided by
-the user, 2026-10-30): SKY130's note, "All nwell connected to voltages
-greater than 1.8V must be enclosed by hvi", names a supply's domain, its
-nominal: its 1.8 V wells sit at 1.95 V at the use's 1.083 of the supply,
-which no reading of the note means (Magic approximates it by the 5 V
-diffusion in a well, and the note tags 1.8 V nets under hvi `lv_net`). A
-use that states no condition at the rule's supply is an error. A block
-that declares activities and no DC state, as switching blocks do, has its
-wells read over their periods. Its opt-out is the voltage check's, of a
-cell with an n-well; a cell without one reads nothing, and refuses it.
-*Rejected:* the use's highest supply (every SKY130 n-well on a 1.8 V
-supply would fall short at 1.95 V); the supply in the check's code (the
-rule's source names it, so a PDK states it); a net's voltage scaled by
-its condition's supply (a bench's input that the supply doesn't scale
-would read wrong); the DC states alone (a block that declares none would
-have its wells unmeasured, and the pool keeps the periods' voltages); a
-well's net from the PMOS bodies in it (the marker covers the drawn well,
-and its taps tie it); a deck's answer, by Magic's approximation (it sees
-devices, not a net's voltage, and its rules have no names to answer by:
-pdks_and_tools.md).
+- a well is the touching shapes of the rule's layer in the cell, flat, on the
+  net of the taps in it, as connectivity.py ties a well to its taps, named as
+  the cell names it (`Nets`: `vdd`, a placed block's other nets `X1/mid`), which
+  is the item, without `at_most`; a well that no tap ties, or two nets tie, is
+  the report's error;
+- a net's voltage is any of its devices' terminals' at a DC state, as the pool
+  holds each device at its terminals' voltages, or over an activity's period, as
+  its activity benches keep them, and its highest over the conditions at the
+  rule's supply, every MOSFET corner with every passive corner, is held to the
+  rule's within the tolerance of the analysis that gave it;
+- a net above it falls short where a well on it isn't covered by the marker's
+  shapes.
+
+The supply is the rule's, as its source names its voltage (decided by the user,
+2026-10-30): SKY130's note, "All nwell connected to voltages greater than 1.8V
+must be enclosed by hvi", names a supply's domain, its nominal: its 1.8 V wells
+sit at 1.95 V at the use's 1.083 of the supply, which no reading of the note
+means (Magic approximates it by the 5 V diffusion in a well, and the note tags
+1.8 V nets under hvi `lv_net`). A use that states no condition at the rule's
+supply is an error. A block that declares activities and no DC state, as
+switching blocks do, has its wells read over their periods. Its opt-out is the
+voltage check's, of a cell with an n-well; a cell without one reads nothing, and
+refuses it. *Rejected:* the use's highest supply (every SKY130 n-well on a 1.8 V
+supply would fall short at 1.95 V); the supply in the check's code (the rule's
+source names it, so a PDK states it); a net's voltage scaled by its condition's
+supply (a bench's input that the supply doesn't scale would read wrong); the DC
+states alone (a block that declares none would have its wells unmeasured, and
+the pool keeps the periods' voltages); a well's net from the PMOS bodies in it
+(the marker covers the drawn well, and its taps tie it); a deck's answer, by
+Magic's approximation (it sees devices, not a net's voltage, and its rules have
+no names to answer by: pdks_and_tools.md).
 
 ## The hot carrier check
 
-**A MOSFET at its class's least channel length that conducts at a high
-|V_DS|, an NMOS at it that does so each way, and one at it that the block
-states aging-critical fall short of a guideline, `hot_carriers`, at
-Ledare's rough estimates.** GF180MCU's 14.1.4.1 a reads "Use
-minimum-channel FETs only when necessary", e "Longer than minimum
-channel length should be used in circuits where NMOSFETs are used in
-bi-directional mode", and b asks it "For applications where stability of
-linear region drive current or Tran conductance of an NMOSFET is
-critical and the very same NMOSFET is subjected to high drain-to-source
+**A MOSFET at its class's least channel length that conducts at a high |V_DS|,
+an NMOS at it that does so each way, and one at it that the block states
+aging-critical fall short of a guideline, `hot_carriers`, at Ledare's rough
+estimates.** GF180MCU's 14.1.4.1 a reads "Use minimum-channel FETs only when
+necessary", e "Longer than minimum channel length should be used in circuits
+where NMOSFETs are used in bi-directional mode", and b asks it "For applications
+where stability of linear region drive current or Tran conductance of an NMOSFET
+is critical and the very same NMOSFET is subjected to high drain-to-source
 voltage", with no figure of any; SkyWater states no such guideline
 (proposals/done/pdk_rules.md, G21 and its decision 8). A block lists a
 shortfall, declines an estimate or overrides it, with why. The check is a
-screen, not a prediction of aging: it reads the static drain current, not
-the substrate current that measures hot carriers. Its action,
+screen, not a prediction of aging: it reads the static drain current, not the
+substrate current that measures hot carriers. Its action,
 `:<block>_<pdk>_hot_carriers_report`
 (ic/ledare/signoff/hot_carriers/hot_carriers.py; its program
 signoff/hot_carriers/hot_carriers_main.py), with its test,
-`:<block>_<pdk>_hot_carriers`
-(signoff/hot_carriers/hot_carriers_reading.py):
-- It reads each MOSFET of every level, flat, as the voltage check holds
-  them, at every condition of the electromigration check's pool: at each
-  DC state, its drain's and its source's currents and voltages from that
-  pool ("The voltage check reads the electromigration check's
-  simulations, ..."); over each activity's period, the current through
-  its channel and its terminals' voltages from a pool of the check's own,
-  `:<block>_<pdk>_hot_carriers_simulations` (signoff/channels.py, planned
-  by its program as the electromigration check's plans its own, a rule of
-  simulation.bzl's, `channel_simulations`): the same transient of the
-  metered testbench at the same conditions, with
-  `.options savecurrents_bsim4` added to its deck, by which ngspice saves
-  each BSIM4 device's currents beside what the deck saves (src/frontend/
-  inp.c, `inp_savecurrents`).
-- A device is at the least length where its length is the descriptor's
-  least of its class and polarity (`min_length_nm`); the report counts
-  the longer, which it doesn't hold.
-- A block without a MOSFET has nothing at risk: it reads nothing and
-  passes, with a spec or without one, and refuses an opt-out ("The
-  checks that read the electromigration check's pool, ...").
-- Over a period, the current through the channel is the device's static
-  drain current, `@m...[id]`: of both PDKs' BSIM4 models (level 54,
-  version 4.5, ngspice's BSIM4v5), the instance's `cd`, which the load
-  sets once, to `cdrain`, the drain current of the model's static
-  equations, by its fingers and its multiple, apart from the junctions',
-  GIDL's, the substrate's and the charges' currents that it stamps
-  beside it (b4v5.c, b4v5ask.c, b4v5ld.c). It is a magnitude, which the
-  model takes with the drain and the source swapped where V_DS is
-  negative, so it is signed by V_DS. A probe of the cycling inverter on
-  both PDKs found it under 1 nA where the drain's terminal carried up to
-  240 µA, its capacitances' current alone, as a test holds. At a DC
-  state, where no charge flows and ngspice writes no device's current, it
-  is the terminals' current through the channel, what enters at the drain
-  or the source and leaves at the other, the lesser of the two
-  (`through`). It counts where it runs from the higher terminal to the
-  lower, its V_DS beyond the analysis's tolerance.
-- It conducts at 100 nA a square of its channel, its width over its
-  length, or more (`estimated_hot_carriers_current`): the current at which
-  the constant-current method reads a threshold (Ortiz-Conde et al.,
-  2002), so that a device below its threshold, whose hot carriers fall off
-  with its current, doesn't.
-- 14.1.4.1 a, `M3: V_DS`: the most |V_DS|, beyond its tolerance, at which
-  the device conducts, either way, against half of its class's most, the
-  descriptor's `drain_source` figure (`estimated_hot_carriers`), a rule of
-  thumb: the damage falls off exponentially with the channel's field at
-  the drain (the lucky-electron model), and GF180MCU qualifies a device
-  at its most.
-- 14.1.4.1 e, `M3: bidirectional`, of an NMOS alone: the lesser of the
-  most |V_DS| at which it conducts each way, against the same figure, so
-  that it falls short where it conducts at a high V_DS from its drain to
-  its source and back, as a pass gate does, which 14.1.4 names the worse:
-  "When source and drain are exchanged, as in a pass gate, the
-  degradation is more severe".
-- 14.1.4.1 b, `M3: aging-critical`, of a device that a module states
-  aging-critical (schematics.md, "A block states as
-  `AgingCritical(device)` ..."), named by its path: a's measure against
-  a's figures, a finding of its own, so that a block that lists a's
-  shortfall where the least length is necessary still answers for the
-  device with a reason about its stability. A stated PMOS is held too,
-  no harder than a holds every MOSFET at its least length. A block that
-  states none has no b finding, and its line says "No device stated
-  aging-critical", as the speed-critical fanout's says of its nets.
-- The report keeps each way's frontier of each device, the most |V_DS| at
-  each current through it, so that the test holds the device to a block's
-  own floor, as to its own fraction, from the report alone (`as_taken`); a
-  block's figure, as its listing, reaches the test and the sign-off table,
-  never the action.
-- A guideline on both PDKs (`GUIDELINE_CHECKS` in ic/ledare/listing.bzl),
-  so a block lists a shortfall in `guideline_declines`, `M3: V_DS` with
-  `at_most`, its ratio and two of its tolerances rounded up to a
-  hundredth, as the test's failure prints it, a trade-off that a finished
-  block accepts, rated Not OK; or declines an estimate, which leaves every
-  finding unjudged, as each rests on both, or gives its own figure, each
-  with why, where the least length is necessary, the guideline's own
-  condition.
+`:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.py):
 
-The pool of channels adds a transient of each activity at each
-condition, which no other check simulates: 990 solver actions over the
-blocks' layouts on both PDKs, 803 s of action time, on 2026-11-05, and no
-existing simulation reran, as no request of another pool changed (an
-execution log of the hot carrier reports' build). A sweep simulates them
-in process beside `em`'s pool. At these figures the logic gates'
-least-length devices conduct at 1.01 to 1.06 of their most |V_DS|, the
-comparators' at 0.68 to 1.02 and the amplifiers' biased ones at 0.45 to
-0.68, and no NMOS conducts back at more than 0.03 of it, each at a node
+- It reads each MOSFET of every level, flat, as the voltage check holds them, at
+  every condition of the electromigration check's pool: at each DC state, its
+  drain's and its source's currents and voltages from that pool ("The voltage
+  check reads the electromigration check's simulations, ..."); over each
+  activity's period, the current through its channel and its terminals' voltages
+  from a pool of the check's own, `:<block>_<pdk>_hot_carriers_simulations`
+  (signoff/channels.py, planned by its program as the electromigration check's
+  plans its own, a rule of simulation.bzl's, `channel_simulations`): the same
+  transient of the metered testbench at the same conditions, with
+  `.options savecurrents_bsim4` added to its deck, by which ngspice saves each
+  BSIM4 device's currents beside what the deck saves (src/frontend/ inp.c,
+  `inp_savecurrents`).
+- A device is at the least length where its length is the descriptor's least of
+  its class and polarity (`min_length_nm`); the report counts the longer, which
+  it doesn't hold.
+- A block without a MOSFET has nothing at risk: it reads nothing and passes,
+  with a spec or without one, and refuses an opt-out ("The checks that read the
+  electromigration check's pool, ...").
+- Over a period, the current through the channel is the device's static drain
+  current, `@m...[id]`: of both PDKs' BSIM4 models (level 54, version 4.5,
+  ngspice's BSIM4v5), the instance's `cd`, which the load sets once, to
+  `cdrain`, the drain current of the model's static equations, by its fingers
+  and its multiple, apart from the junctions', GIDL's, the substrate's and the
+  charges' currents that it stamps beside it (b4v5.c, b4v5ask.c, b4v5ld.c). It
+  is a magnitude, which the model takes with the drain and the source swapped
+  where V_DS is negative, so it is signed by V_DS. A probe of the cycling
+  inverter on both PDKs found it under 1 nA where the drain's terminal carried
+  up to 240 µA, its capacitances' current alone, as a test holds. At a DC state,
+  where no charge flows and ngspice writes no device's current, it is the
+  terminals' current through the channel, what enters at the drain or the source
+  and leaves at the other, the lesser of the two (`through`). It counts where it
+  runs from the higher terminal to the lower, its V_DS beyond the analysis's
+  tolerance.
+- It conducts at 100 nA a square of its channel, its width over its length, or
+  more (`estimated_hot_carriers_current`): the current at which the
+  constant-current method reads a threshold (Ortiz-Conde et al., 2002), so that
+  a device below its threshold, whose hot carriers fall off with its current,
+  doesn't.
+- 14.1.4.1 a, `M3: V_DS`: the most |V_DS|, beyond its tolerance, at which the
+  device conducts, either way, against half of its class's most, the
+  descriptor's `drain_source` figure (`estimated_hot_carriers`), a rule of
+  thumb: the damage falls off exponentially with the channel's field at the
+  drain (the lucky-electron model), and GF180MCU qualifies a device at its most.
+- 14.1.4.1 e, `M3: bidirectional`, of an NMOS alone: the lesser of the most
+  |V_DS| at which it conducts each way, against the same figure, so that it
+  falls short where it conducts at a high V_DS from its drain to its source and
+  back, as a pass gate does, which 14.1.4 names the worse: "When source and
+  drain are exchanged, as in a pass gate, the degradation is more severe".
+- 14.1.4.1 b, `M3: aging-critical`, of a device that a module states
+  aging-critical (schematics.md, "A block states as `AgingCritical(device)`
+  ..."), named by its path: a's measure against a's figures, a finding of its
+  own, so that a block that lists a's shortfall where the least length is
+  necessary still answers for the device with a reason about its stability. A
+  stated PMOS is held too, no harder than a holds every MOSFET at its least
+  length. A block that states none has no b finding, and its line says "No
+  device stated aging-critical", as the speed-critical fanout's says of its
+  nets.
+- The report keeps each way's frontier of each device, the most |V_DS| at each
+  current through it, so that the test holds the device to a block's own floor,
+  as to its own fraction, from the report alone (`as_taken`); a block's figure,
+  as its listing, reaches the test and the sign-off table, never the action.
+- A guideline on both PDKs (`GUIDELINE_CHECKS` in ic/ledare/listing.bzl), so a
+  block lists a shortfall in `guideline_declines`, `M3: V_DS` with `at_most`,
+  its ratio and two of its tolerances rounded up to a hundredth, as the test's
+  failure prints it, a trade-off that a finished block accepts, rated Not OK; or
+  declines an estimate, which leaves every finding unjudged, as each rests on
+  both, or gives its own figure, each with why, where the least length is
+  necessary, the guideline's own condition.
+
+The pool of channels adds a transient of each activity at each condition, which
+no other check simulates: 990 solver actions over the blocks' layouts on both
+PDKs, 803 s of action time, on 2026-11-05, and no existing simulation reran, as
+no request of another pool changed (an execution log of the hot carrier reports'
+build). A sweep simulates them in process beside `em`'s pool. At these figures
+the logic gates' least-length devices conduct at 1.01 to 1.06 of their most
+|V_DS|, the comparators' at 0.68 to 1.02 and the amplifiers' biased ones at 0.45
+to 0.68, and no NMOS conducts back at more than 0.03 of it, each at a node
 kicked past a rail. Where a block's own sources give a reason for a least
-length, its entry quotes it; elsewhere it says that the least length is
-as drawn, not yet weighed (ic/blocks/hot_carriers.bzl). The buck stage
-states its MN and the power switch its MP, each in its linear region at
-a spec's limit on its drop; both pass b (their READMEs). *Rejected:*
-- for e, the current floor alone (it made 19 NMOS of the blocks on the
-  two PDKs bidirectional, their variants aside, the logic gates' and the
-  comparators' latches', each reversing at a few tens of mV past a rail,
-  none a pass gate);
-- over a period, the terminals' currents, the lesser of the drain's and
-  the source's where one enters and the other leaves, as the check first
-  read them (an off device whose drain and source carry its capacitances'
-  currents read as conducting, and a conducting one whose source charges
-  a capacitance read as off, as two tests show);
-- `id` saved by the simulator's probes (every planner and report program
-  carries simulator.py, which an edit reruns, and a probe would name each
-  PDK's device inside its cell, `m0` or `msky130_fd_pr__nfet_01v8`, which
-  the option finds by the metered instance alone);
-- the electromigration check's activity requests saving it too (every
-  pool's activities would simulate again, on every branch that rebases
-  onto it);
-- ngspice's plain `savecurrents` (it saves `is`, `ig` and `ib` too, which
-  a BSIM4 device hasn't, so that the deck's write fails where nothing
-  fills them, as of the transient figures' tests' transistor);
-- the nominal supply's share of the most, 1/1.1 on gf180mcuD, as the
-  fraction (it would flag a switching device above the nominal supply
-  alone and pass every biased one, where a search takes the least length
-  for its area);
-- 1 pA, as the electromigration check reads "carries current" (an off
-  device's leakage at a high V_DS would conduct);
-- a time past the figure, as 14.1.4's "the fraction of time a FET
-  conducts" suggests (no figure ties a fraction of time to a lifetime, and
-  the worst time is the strictest reading, as the voltage check's);
-- a hazard for each guideline (two actions and two tests a layout, and
-  every opt-out twice, for one device's findings from one pool's
-  readings), or b a line of its own (a second line of the same devices,
-  conditions and figures, where the one line names the stated devices);
+length, its entry quotes it; elsewhere it says that the least length is as
+drawn, not yet weighed (ic/blocks/hot_carriers.bzl). The buck stage states its
+MN and the power switch its MP, each in its linear region at a spec's limit on
+its drop; both pass b (their READMEs). *Rejected:*
+
+- for e, the current floor alone (it made 19 NMOS of the blocks on the two PDKs
+  bidirectional, their variants aside, the logic gates' and the comparators'
+  latches', each reversing at a few tens of mV past a rail, none a pass gate);
+- over a period, the terminals' currents, the lesser of the drain's and the
+  source's where one enters and the other leaves, as the check first read them
+  (an off device whose drain and source carry its capacitances' currents read as
+  conducting, and a conducting one whose source charges a capacitance read as
+  off, as two tests show);
+- `id` saved by the simulator's probes (every planner and report program carries
+  simulator.py, which an edit reruns, and a probe would name each PDK's device
+  inside its cell, `m0` or `msky130_fd_pr__nfet_01v8`, which the option finds by
+  the metered instance alone);
+- the electromigration check's activity requests saving it too (every pool's
+  activities would simulate again, on every branch that rebases onto it);
+- ngspice's plain `savecurrents` (it saves `is`, `ig` and `ib` too, which a
+  BSIM4 device hasn't, so that the deck's write fails where nothing fills them,
+  as of the transient figures' tests' transistor);
+- the nominal supply's share of the most, 1/1.1 on gf180mcuD, as the fraction
+  (it would flag a switching device above the nominal supply alone and pass
+  every biased one, where a search takes the least length for its area);
+- 1 pA, as the electromigration check reads "carries current" (an off device's
+  leakage at a high V_DS would conduct);
+- a time past the figure, as 14.1.4's "the fraction of time a FET conducts"
+  suggests (no figure ties a fraction of time to a lifetime, and the worst time
+  is the strictest reading, as the voltage check's);
+- a hazard for each guideline (two actions and two tests a layout, and every
+  opt-out twice, for one device's findings from one pool's readings), or b a
+  line of its own (a second line of the same devices, conditions and figures,
+  where the one line names the stated devices);
 - for b, its most |V_DS| whatever its current (14.1.4.1 b is among the
-  hot-carrier guidelines, and their damage needs a current through the
-  channel at a high field: the measure flagged a device that stands off
-  across the supply, as the buck stage's MN does while MP conducts);
-- for b, its finding in place of a's for a stated device (a's decline,
-  where the least length is necessary, would answer for b too);
+  hot-carrier guidelines, and their damage needs a current through the channel
+  at a high field: the measure flagged a device that stands off across the
+  supply, as the buck stage's MN does while MP conducts);
+- for b, its finding in place of a's for a stated device (a's decline, where the
+  least length is necessary, would answer for b too);
 - the check in the voltage check's action ("A check that reads the
   electromigration check's simulations writes a report of its own, ...").
 
 ## The diode bias check
 
-**Each diode of a block, at every level, is reverse-biased at the DC
-states and over the activities' periods: its anode at most the forward
-bias that the voltage check allows its junction above its cathode, a
-rule on both PDKs, `diode_bias`, whose shortfall no block lists and
-whose estimated figure a block may override but not decline.** GF180MCU's
-ANT.16 asks that an antenna diode be "connected in a reverse bias mode",
-and 5.4 item 2, a guideline, repeats it, "so that diode does not get
-forward biased in normal operation"; SkyWater's EGAR condition credits an
-AntennaDiode, "a reverse biased diode whose leakage current will
-discharge the interconnect area" (proposals/done/pdk_rules.md, G15). The
-bias is the condition of the credit that the antenna decks give a diode's
-area, so a forward-biased diode credited against a ratio is a shortfall of
-the antenna rule, not a trade-off (the independent review of G15's check,
-2026-11-06). Its action, `:<block>_<pdk>_diode_bias_report`
+**Each diode of a block, at every level, is reverse-biased at the DC states and
+over the activities' periods: its anode at most the forward bias that the
+voltage check allows its junction above its cathode, a rule on both PDKs,
+`diode_bias`, whose shortfall no block lists and whose estimated figure a block
+may override but not decline.** GF180MCU's ANT.16 asks that an antenna diode be
+"connected in a reverse bias mode", and 5.4 item 2, a guideline, repeats it, "so
+that diode does not get forward biased in normal operation"; SkyWater's EGAR
+condition credits an AntennaDiode, "a reverse biased diode whose leakage current
+will discharge the interconnect area" (proposals/done/pdk_rules.md, G15). The
+bias is the condition of the credit that the antenna decks give a diode's area,
+so a forward-biased diode credited against a ratio is a shortfall of the antenna
+rule, not a trade-off (the independent review of G15's check, 2026-11-06). Its
+action, `:<block>_<pdk>_diode_bias_report`
 (ic/ledare/signoff/diode_bias/diode_bias.py; its program
 signoff/diode_bias/diode_bias_main.py), with its test,
 `:<block>_<pdk>_diode_bias` (signoff/diode_bias/diode_bias_reading.py):
-- It reads each diode's anode and cathode, flat, as the voltage check
-  holds a device ("The voltage check reads the electromigration check's
-  simulations, ..."), at each DC state and at every time of each
-  activity's period, at every condition of that pool, whose benches keep
-  every device's terminals' voltages: it adds no simulation and changes
-  no request (a test simulates the protected inverter in process).
-- Its forward bias is its anode's voltage less its cathode's, 0 where
-  reverse-biased, held within the tolerance of the analysis that gave it,
-  as the voltage check holds a body's junction; its worst, with the state
-  or the activity, the condition and the time into the period, names it,
-  `D1`, `X1:D1`, and a failure the rule, `ANT.16` or `AntennaDiode`.
-- Its figure is the voltage check's, filled from Ledare's estimates as
-  that check fills it: a diode is the junction of a MOSFET's source or
-  drain with its body, N+ in the substrate an NMOS's, P+ in an n-well a
-  PMOS's, of the class that the descriptor names (pdks_and_tools.md, "A
-  diode class names the MOSFET class whose junction its own is, ..."):
-  SkyWater's own on sky130A, its models' V_BS ranges, 0.3 V and 0.1 V;
-  Ledare's rough estimate on gf180mcuD, `estimated_forward_bias`, the
-  same figures.
-- A rule: a diode over its figure fails the test, and an entry for the
-  check is refused, at the BUILD file and by the test. The margin is an
-  estimate, the requirement isn't: a block gives its own figure in place
-  of the estimate's, with why, in `estimate_overrides`, which holds its
-  diodes as its MOSFETs of that junction; a decline of the estimate,
-  where it holds a diode, fails the diode bias test, which tells the
-  block to override instead. Whether an override or a decline holds
-  nothing in the block is the voltage test's to say, which counts the
-  block's diodes of each junction beside its MOSFETs
-  (`VoltagesReport.junction_diodes`), so that a block whose diodes alone
-  rest on a figure may give its own.
-- It opts out, as of the voltage check, where its spec declares nothing.
-  A block without a diode has nothing at risk: it reads nothing and
-  passes, without an opt-out, which is refused, as of every check of
-  the pool ("The checks that read the electromigration check's pool,
-  ...").
 
-*Rejected:* a guideline, which a block declines in `guideline_declines`
-(a diode credited against an antenna ratio could stay forward-biased by
-0.5 V, accepted, while the deck credits its area: ANT.16's bias is part
-of its rule, and the EGAR credit is an AntennaDiode's, reverse-biased by
-the rules' definition); a rule on gf180mcuD alone, a guideline on
-sky130A (SkyWater's rules state the diode's bias in the definition of the
-diode that they credit, so its credit rests on it as ANT.16's does); an
-entry in `known_violations` that marks the block unfinished (an accepted
-shortfall would still credit the diode); a figure of the check's own, as
-a diode's turn-on voltage (the voltage check holds the same junction at
-its figures, and the user asked for those on 2026-11-06); the diodes in
-the voltage check's action, beside their |V_AC| ("A check that reads the
-electromigration check's simulations writes a report of its own, ...");
-the stale decline or override left to the MOSFETs' count (a block whose
-diodes alone rest on a figure couldn't give its own); an opt-out of
-every block without a diode (it would say nothing that its circuit
-doesn't).
+- It reads each diode's anode and cathode, flat, as the voltage check holds a
+  device ("The voltage check reads the electromigration check's simulations,
+  ..."), at each DC state and at every time of each activity's period, at every
+  condition of that pool, whose benches keep every device's terminals' voltages:
+  it adds no simulation and changes no request (a test simulates the protected
+  inverter in process).
+- Its forward bias is its anode's voltage less its cathode's, 0 where
+  reverse-biased, held within the tolerance of the analysis that gave it, as the
+  voltage check holds a body's junction; its worst, with the state or the
+  activity, the condition and the time into the period, names it, `D1`, `X1:D1`,
+  and a failure the rule, `ANT.16` or `AntennaDiode`.
+- Its figure is the voltage check's, filled from Ledare's estimates as that
+  check fills it: a diode is the junction of a MOSFET's source or drain with its
+  body, N+ in the substrate an NMOS's, P+ in an n-well a PMOS's, of the class
+  that the descriptor names (pdks_and_tools.md, "A diode class names the MOSFET
+  class whose junction its own is, ..."): SkyWater's own on sky130A, its models'
+  V_BS ranges, 0.3 V and 0.1 V; Ledare's rough estimate on gf180mcuD,
+  `estimated_forward_bias`, the same figures.
+- A rule: a diode over its figure fails the test, and an entry for the check is
+  refused, at the BUILD file and by the test. The margin is an estimate, the
+  requirement isn't: a block gives its own figure in place of the estimate's,
+  with why, in `estimate_overrides`, which holds its diodes as its MOSFETs of
+  that junction; a decline of the estimate, where it holds a diode, fails the
+  diode bias test, which tells the block to override instead. Whether an
+  override or a decline holds nothing in the block is the voltage test's to say,
+  which counts the block's diodes of each junction beside its MOSFETs
+  (`VoltagesReport.junction_diodes`), so that a block whose diodes alone rest on
+  a figure may give its own.
+- It opts out, as of the voltage check, where its spec declares nothing. A block
+  without a diode has nothing at risk: it reads nothing and passes, without an
+  opt-out, which is refused, as of every check of the pool ("The checks that
+  read the electromigration check's pool, ...").
+
+*Rejected:* a guideline, which a block declines in `guideline_declines` (a diode
+credited against an antenna ratio could stay forward-biased by 0.5 V, accepted,
+while the deck credits its area: ANT.16's bias is part of its rule, and the EGAR
+credit is an AntennaDiode's, reverse-biased by the rules' definition); a rule on
+gf180mcuD alone, a guideline on sky130A (SkyWater's rules state the diode's bias
+in the definition of the diode that they credit, so its credit rests on it as
+ANT.16's does); an entry in `known_violations` that marks the block unfinished
+(an accepted shortfall would still credit the diode); a figure of the check's
+own, as a diode's turn-on voltage (the voltage check holds the same junction at
+its figures, and the user asked for those on 2026-11-06); the diodes in the
+voltage check's action, beside their |V_AC| ("A check that reads the
+electromigration check's simulations writes a report of its own, ..."); the
+stale decline or override left to the MOSFETs' count (a block whose diodes alone
+rest on a figure couldn't give its own); an opt-out of every block without a
+diode (it would say nothing that its circuit doesn't).
 
 ## Floating conductors
 
 **No conductor floats: `finish` rejects a piece of a net that reaches no
-device's terminal and no pin.** A piece is a net's shapes that touch on a
-layer or that its cuts join, within the net (`connectivity.floating`). A
-terminal is a gate (poly over a channel), a source or drain (diffusion
-with a net), a tap, a resistor's head (its layer touching the resistor's
-body) or a capacitor's plate: a top plate over metal of its bottom
-plate's layer, or that metal under it, so that a stray `capm` floats as
-x.22 says. A pin is one of the cell's, or of a cell drawn elsewhere that
-it places, which stands for what that cell holds. Such a piece connects
-nothing, and collects charge in processing that nothing drains, on any
-process: SKY130's x.22 forbids it of IP ("interconnects with no path to
-poly, difftap or metal pins", flagged RC), and the only shapes meant to
-float are fill, which Ledare doesn't draw. So it needs no figure from a
-PDK and takes no entry in a block's lists: it is an invariant on every
-PDK, as a short or an open is, and fails where the mistake is made,
-naming the net, the piece's layers and where it is in µm, in
-milliseconds.
-- **Each cell is checked with what it places, flat**, as its shorts and
-  opens are. A child's own pin ends no piece in its parent: a child's
-  piece that only its pin ends, as a stub of a port that reaches none of
-  its devices, passes in the child and is the parent's to connect, and
-  the parent's problem names the pin that a floating piece holds.
-- **A short joins no piece to another net's terminal**: pieces are
-  within a net, so a wire that touches another net's is reported both as
-  the short and as floating, where it reaches nothing of its own.
-- **It is reported with the shorts and opens**, not after them: a stray
-  piece of a net that reaches the rest of it nowhere is an open and
-  floats, and the second names the piece.
+device's terminal and no pin.** A piece is a net's shapes that touch on a layer
+or that its cuts join, within the net (`connectivity.floating`). A terminal is a
+gate (poly over a channel), a source or drain (diffusion with a net), a tap, a
+resistor's head (its layer touching the resistor's body) or a capacitor's plate:
+a top plate over metal of its bottom plate's layer, or that metal under it, so
+that a stray `capm` floats as x.22 says. A pin is one of the cell's, or of a
+cell drawn elsewhere that it places, which stands for what that cell holds. Such
+a piece connects nothing, and collects charge in processing that nothing drains,
+on any process: SKY130's x.22 forbids it of IP ("interconnects with no path to
+poly, difftap or metal pins", flagged RC), and the only shapes meant to float
+are fill, which Ledare doesn't draw. So it needs no figure from a PDK and takes
+no entry in a block's lists: it is an invariant on every PDK, as a short or an
+open is, and fails where the mistake is made, naming the net, the piece's layers
+and where it is in µm, in milliseconds.
 
-*Rejected:* SKY130's KLayout deck's `floating_met` (it covers met1 to
-met5 only, and judges by vias rather than nets, so a metal joined by a
-via to another floating piece passes; and GF180MCU's deck has none); a
-check after layout, in the sign-off test (DRC and LVS would run on the
-layout first, and a piece that connects nothing is a mistake of drawing
-that `finish` names where it is made); labels that exempt a piece, as
-SKY130's `*_float` and `*_tie` (no block draws a shape meant to float,
-and a child's piece that its parent connects reaches the child's pin);
-the child's own pins as terminals in its parent (a parent's wire to a
-pin that reaches nothing in the child would pass); any shape on a top
+- **Each cell is checked with what it places, flat**, as its shorts and opens
+  are. A child's own pin ends no piece in its parent: a child's piece that only
+  its pin ends, as a stub of a port that reaches none of its devices, passes in
+  the child and is the parent's to connect, and the parent's problem names the
+  pin that a floating piece holds.
+- **A short joins no piece to another net's terminal**: pieces are within a net,
+  so a wire that touches another net's is reported both as the short and as
+  floating, where it reaches nothing of its own.
+- **It is reported with the shorts and opens**, not after them: a stray piece of
+  a net that reaches the rest of it nowhere is an open and floats, and the
+  second names the piece.
+
+*Rejected:* SKY130's KLayout deck's `floating_met` (it covers met1 to met5 only,
+and judges by vias rather than nets, so a metal joined by a via to another
+floating piece passes; and GF180MCU's deck has none); a check after layout, in
+the sign-off test (DRC and LVS would run on the layout first, and a piece that
+connects nothing is a mistake of drawing that `finish` names where it is made);
+labels that exempt a piece, as SKY130's `*_float` and `*_tie` (no block draws a
+shape meant to float, and a child's piece that its parent connects reaches the
+child's pin); the child's own pins as terminals in its parent (a parent's wire
+to a pin that reaches nothing in the child would pass); any shape on a top
 plate's layer as a terminal (a stray one would pass).
 
 ## The sign-off report
 
-**A sign-off report's findings are flat, each with its hazard, source
-and guideline; a check that holds a figure reports its worst item even
-within the figure, and a check of a rule reports a value, a limit and a
-ratio of 0.** `SignoffReport` (ic/ledare/signoff/report.proto) is
-what the checks of the hazards of a descriptor's catalogue that read the
-cell and the circuit alone write as proposals/done/signoff.md's steps build
-them (5a, 8a, 8b's guidelines of the drawn cell), and what its sign-off
-table reads (2e) beside the reports of the checks that read simulations
-(below): every
-`SignoffFinding`, and each hazard that
-the descriptor answers as unchecked, with its reason (`UncheckedHazard`,
-from the descriptor alone: `ic/ledare/signoff/report.py`). A
-finding is what "The generic checks" lists: the hazard, the item as a
-block would list it (`M3: V_GS`, `vdd: m3`), its place in the cell where
-the check reads one, the worst value, the figure that holds it and their
-ratio, the state and the condition where simulated, the figure's
-source and whether it is a guideline, and what chose the figure among
-the source's where it depends on the item (`context`, in words: the tap
-distance's space to an n-well, which `well_space_um` gives as a number),
-and, since 8b, whether the figure is the least that the value may be
-rather than the most (`at_least`, the tap contacts'), where the ratio is
-the figure's to the value, so that above 1 falls short for every figure,
-as the test and every `at_most` read it, and at 1 too unless the value may
-equal its least (`may_equal`, since 8c: the matched cuts' "minimum"
-enclosure may, the tap contacts' "more than 3%" may not). A
-check that can't measure the cell says why in the report's `errors`, by
-hazard, which fail the test (fingers that can't be recognised, which the
-tap distance names its items by). A check that holds a figure
-reports each item that falls short and, where none does, its worst, so
-that the table can say how near the block came ("worst 0.88 of its
-limit"); a check of a rule that states no figure, as the well bias, has
-value, limit and ratio 0, and its every finding falls short. Each check
-that ran without error is in the report's `checked` (since 8a), so that a
-check of a rule that finds nothing reads as passed, not as not run, and
-the sign-off test says so, with the descriptor's source ("well_bias: none
-falls short"); and each of Ledare's estimates that a check held is in its
-`estimated`, in words, with how many items it held, each finding naming
-the estimate whose figure or rule held it (`estimate`), the tap contacts
-reporting every region where their figure is an estimate
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
-from Ledare's estimate ..."). The table needed nothing more of the reports
-when it was built (2e): what the block lists, and why, is its
-LedareBlockInfo's, which the table reads beside the reports, as the tests
-do; what a check left out, and why, its report says already (a layer that
-no source limits, a figure that the PDK leaves unchecked, a hook that the
-spec refuses, the transients' resistor currents); and the voltages' kind
-is `VoltagesReport.kind` ("The sign-off table ...", below). A field is
-added with the step whose line first needs it. *Rejected:* findings
-grouped by hazard, a worst and those over, as `ElectromigrationReport`'s
-layers have them (the same with a message more, and each check would fill
-two places); findings that fall short only (the table couldn't say how
-near a block came); a figure of 1 for a rule's check (a ratio that no
-figure gives).
+**A sign-off report's findings are flat, each with its hazard, source and
+guideline; a check that holds a figure reports its worst item even within the
+figure, and a check of a rule reports a value, a limit and a ratio of 0.**
+`SignoffReport` (ic/ledare/signoff/report.proto) is what the checks of the
+hazards of a descriptor's catalogue that read the cell and the circuit alone
+write as proposals/done/signoff.md's steps build them (5a, 8a, 8b's guidelines
+of the drawn cell), and what its sign-off table reads (2e) beside the reports of
+the checks that read simulations (below): every `SignoffFinding`, and each
+hazard that the descriptor answers as unchecked, with its reason
+(`UncheckedHazard`, from the descriptor alone: `ic/ledare/signoff/report.py`). A
+finding is what "The generic checks" lists: the hazard, the item as a block
+would list it (`M3: V_GS`, `vdd: m3`), its place in the cell where the check
+reads one, the worst value, the figure that holds it and their ratio, the state
+and the condition where simulated, the figure's source and whether it is a
+guideline, and what chose the figure among the source's where it depends on the
+item (`context`, in words: the tap distance's space to an n-well, which
+`well_space_um` gives as a number), and, since 8b, whether the figure is the
+least that the value may be rather than the most (`at_least`, the tap
+contacts'), where the ratio is the figure's to the value, so that above 1 falls
+short for every figure, as the test and every `at_most` read it, and at 1 too
+unless the value may equal its least (`may_equal`, since 8c: the matched cuts'
+"minimum" enclosure may, the tap contacts' "more than 3%" may not). A check that
+can't measure the cell says why in the report's `errors`, by hazard, which fail
+the test (fingers that can't be recognised, which the tap distance names its
+items by). A check that holds a figure reports each item that falls short and,
+where none does, its worst, so that the table can say how near the block came
+("worst 0.88 of its limit"); a check of a rule that states no figure, as the
+well bias, has value, limit and ratio 0, and its every finding falls short. Each
+check that ran without error is in the report's `checked` (since 8a), so that a
+check of a rule that finds nothing reads as passed, not as not run, and the
+sign-off test says so, with the descriptor's source ("well_bias: none falls
+short"); and each of Ledare's estimates that a check held is in its `estimated`,
+in words, with how many items it held, each finding naming the estimate whose
+figure or rule held it (`estimate`), the tap contacts reporting every region
+where their figure is an estimate (pdks_and_tools.md, "A check's figure that the
+PDK leaves out is filled from Ledare's estimate ..."). The table needed nothing
+more of the reports when it was built (2e): what the block lists, and why, is
+its LedareBlockInfo's, which the table reads beside the reports, as the tests
+do; what a check left out, and why, its report says already (a layer that no
+source limits, a figure that the PDK leaves unchecked, a hook that the spec
+refuses, the transients' resistor currents); and the voltages' kind is
+`VoltagesReport.kind` ("The sign-off table ...", below). A field is added with
+the step whose line first needs it. *Rejected:* findings grouped by hazard, a
+worst and those over, as `ElectromigrationReport`'s layers have them (the same
+with a message more, and each check would fill two places); findings that fall
+short only (the table couldn't say how near a block came); a figure of 1 for a
+rule's check (a ratio that no figure gives).
 
-**A check that reads the electromigration check's simulations writes a
-report of its own, with every item that it measured: the voltage check's,
-the resistor currents', their guideline's, the high-voltage wells', the
-poly checks' and the hot carrier check's.**
-`VoltagesReport` (ic/ledare/signoff/voltages/voltages_report.proto) holds
-its findings, `VoltageFinding`, of
-`SignoffFinding`'s shape for its quantities (the item as a block lists
-it, the worst value, the figure and their ratio, where: the state or the
-activity, the condition and, in an activity, how far into its period; and
-the nodes that may put it there, with how far beyond their rails),
-each class's against the supply and each device's every quantity at the
-DC states and over the activities' periods, within its figure too, so
-that its test tells a listed item that no longer falls short from one
-that names nothing measured, as the electromigration report's every
-net's layers do; and what ran and what it left out: the figures' kind and
-source, the conditions, the use's highest supply, the DC states and the
-activities read, a figure that the descriptor leaves unchecked with its
-reason, or, where Ledare estimates it, the estimate (`estimated`, and
-each finding's `estimate`, with its value beyond its tolerance,
-`beyond_v`, by which a test holds it to a block's own figure), and what
-the spec declares and refuses, and how many of the PDK's devices the
-block has (`device_count`), by which the test holds the target's
-opt-out; each report of its form counts what its check holds.
-`ResistorCurrentsReport` and `HighVoltageWellsReport`
+**A check that reads the electromigration check's simulations writes a report of
+its own, with every item that it measured: the voltage check's, the resistor
+currents', their guideline's, the high-voltage wells', the poly checks' and the
+hot carrier check's.** `VoltagesReport`
+(ic/ledare/signoff/voltages/voltages_report.proto) holds its findings,
+`VoltageFinding`, of `SignoffFinding`'s shape for its quantities (the item as a
+block lists it, the worst value, the figure and their ratio, where: the state or
+the activity, the condition and, in an activity, how far into its period; and
+the nodes that may put it there, with how far beyond their rails), each class's
+against the supply and each device's every quantity at the DC states and over
+the activities' periods, within its figure too, so that its test tells a listed
+item that no longer falls short from one that names nothing measured, as the
+electromigration report's every net's layers do; and what ran and what it left
+out: the figures' kind and source, the conditions, the use's highest supply, the
+DC states and the activities read, a figure that the descriptor leaves unchecked
+with its reason, or, where Ledare estimates it, the estimate (`estimated`, and
+each finding's `estimate`, with its value beyond its tolerance, `beyond_v`, by
+which a test holds it to a block's own figure), and what the spec declares and
+refuses, and how many of the PDK's devices the block has (`device_count`), by
+which the test holds the target's opt-out; each report of its form counts what
+its check holds. `ResistorCurrentsReport` and `HighVoltageWellsReport`
 (signoff/resistor_currents/resistor_currents_report.proto,
-signoff/high_voltage_wells/high_voltage_wells_report.proto) are of its
-form, each with every resistor or every net that a well is on, within its
-figure or rule too, the first the guideline's report too, which says
-that it is one (`guideline`). `PolyCurrentsReport`
-(signoff/poly_currents/poly_currents_report.proto) is of the same form
-too, both poly checks' report, with every net whose poly carries a DC
-current, each by its worst run, and the poly resistances at which the
-check meshed it. `HotCarriersReport`
-(signoff/hot_carriers/hot_carriers_report.proto) is of the form too, with
-every MOSFET at its class's least length, and how many are longer.
-*Rejected:* its findings in `SignoffReport` (an
-edit of that report by a step that builds another check, 5a's or 8's, would rerun
-every voltage action, and what the voltage test reads beside its
-findings is this check's alone: "A report is in a file that only its
-readers load"); the items that fall short and the worst alone (a listed
-item within its figure would read as one that names nothing).
+signoff/high_voltage_wells/high_voltage_wells_report.proto) are of its form,
+each with every resistor or every net that a well is on, within its figure or
+rule too, the first the guideline's report too, which says that it is one
+(`guideline`). `PolyCurrentsReport`
+(signoff/poly_currents/poly_currents_report.proto) is of the same form too, both
+poly checks' report, with every net whose poly carries a DC current, each by its
+worst run, and the poly resistances at which the check meshed it.
+`HotCarriersReport` (signoff/hot_carriers/hot_carriers_report.proto) is of the
+form too, with every MOSFET at its class's least length, and how many are
+longer. *Rejected:* its findings in `SignoffReport` (an edit of that report by a
+step that builds another check, 5a's or 8's, would rerun every voltage action,
+and what the voltage test reads beside its findings is this check's alone: "A
+report is in a file that only its readers load"); the items that fall short and
+the worst alone (a listed item within its figure would read as one that names
+nothing).
 
 ## The sign-off table
 
-**G13's check reads the finished cell apart from the width pass, and a
-DMF.5 finding on a generated landing needs the blocker that the end-pad
-pass measured there.** G13's check (`relaxed_rules.room_findings`) finds
-each least-width metal line of a cell that the finished cell leaves below
-the relaxed figure although it has room for the whole of it, measured as
-the pass measures room but without its pairing or matching. A line
-without room is no finding: GF180MCU 5.3 item 2 asks for the relaxation
-where density is not limited. Every finding is Not OK in Guidelines:
-covered by the block's `least_widths` statement, `Accepts least_widths
-(count): <why>`; or by a decline of `G13` pinned to the findings' count
-by layer (`guideline_declines`), `Accepts guideline_declines (count):
-<why>`; or explained by the outcome that the pass recorded for the line
-(its mirror image or its matched group had no room for the same
-addition, a facing line wanted the same room, ...), with that reason.
-One that none covers or explains fails the block's DRC test: the pass
-left the line without saying why. The line names the figure as Ledare's
-reading of the low end of GF180MCU 5.3 item 2's 10 % to 20 %. The check
-finds each cut whose metal stays short of the relaxed enclosure, and
-each gate end cap left at the least, with room for the figure, in the
-same way (`enclosure_findings`, `end_cap_findings`; layout_library.md,
-"G13 lengthens a gate's end cap ..."), each kind on a Guidelines line
-of its own, covered by `least_enclosures` or `least_end_caps`, or
-explained by the pass's outcome, and a decline pinned by kind and layer
-(`G13_enclosure_m1`, `G13_end_cap_poly`). It finds each pair of two
-nets' metal nearer than Ledare's relaxed space in the same way
-(`space_findings`, kind `space`; layout_library.md, "The layout draws
-two nets' metal at Ledare's relaxed space ..."), each covered by
-`least_spaces` or explained as a via's second cut that fits only at the
-least space, under "Relaxed metal space". The DFM.2
-deck still checks parallel minimum-pitch runs; where the full figure
-doesn't fit, one grid step can clear that reading. A DMF.5 finding on a
-landing that Ledare generated is Not OK with the blocker that G13's
-end-pad pass recorded at its cut, and doesn't fail the block: room that
-doesn't allow a pad, the guideline's own condition, a notch beside more
-of its net that the same-net fill can't close, with why
-(layout_library.md, "G13 fills with a net's metal the notch ..."), or
-the pad left out to keep a mirrored pair or a matched group alike, or
-two neighbouring pads that wanted the same room, each named; one at a
-cut where the pass recorded no blocker, or drew the pad, or found the
-end already covered, fails, as a difference between Ledare's reading of
-DMF.5 and the deck's. A `no_end_pads` statement's cuts show as `Accepts
-no_end_pads (count): <why>`, a pad that a `no_notch_fill` statement
-keeps out as `Accepts no_notch_fill (count): <why>`, and a block's own
-landing needs its decline. *Rejected:*
-treating the PDK's recommendation as a hard DRC rule (it allows density
-trade-offs), a silent opt-out (hides the circuit cost), calling a
-blocked line a width failure (the condition is "where room allows"),
-comparing the pass with itself run without the block's
-statements (finds no line that the pass skips by its own pairing), and
-passing every generated DMF.5 finding (hides a difference between
-Ledare's reading and the deck's).
+**G13's check reads the finished cell apart from the width pass, and a DMF.5
+finding on a generated landing needs the blocker that the end-pad pass measured
+there.** G13's check (`relaxed_rules.room_findings`) finds each least-width
+metal line of a cell that the finished cell leaves below the relaxed figure
+although it has room for the whole of it, measured as the pass measures room but
+without its pairing or matching. A line without room is no finding: GF180MCU 5.3
+item 2 asks for the relaxation where density is not limited. Every finding is
+Not OK in Guidelines: covered by the block's `least_widths` statement,
+`Accepts least_widths (count): <why>`; or by a decline of `G13` pinned to the
+findings' count by layer (`guideline_declines`),
+`Accepts guideline_declines (count): <why>`; or explained by the outcome that
+the pass recorded for the line (its mirror image or its matched group had no
+room for the same addition, a facing line wanted the same room, ...), with that
+reason. One that none covers or explains fails the block's DRC test: the pass
+left the line without saying why. The line names the figure as Ledare's reading
+of the low end of GF180MCU 5.3 item 2's 10 % to 20 %. The check finds each cut
+whose metal stays short of the relaxed enclosure, and each gate end cap left at
+the least, with room for the figure, in the same way (`enclosure_findings`,
+`end_cap_findings`; layout_library.md, "G13 lengthens a gate's end cap ..."),
+each kind on a Guidelines line of its own, covered by `least_enclosures` or
+`least_end_caps`, or explained by the pass's outcome, and a decline pinned by
+kind and layer (`G13_enclosure_m1`, `G13_end_cap_poly`). It finds each pair of
+two nets' metal nearer than Ledare's relaxed space in the same way
+(`space_findings`, kind `space`; layout_library.md, "The layout draws two nets'
+metal at Ledare's relaxed space ..."), each covered by `least_spaces` or
+explained as a via's second cut that fits only at the least space, under
+"Relaxed metal space". The DFM.2 deck still checks parallel minimum-pitch runs;
+where the full figure doesn't fit, one grid step can clear that reading. A DMF.5
+finding on a landing that Ledare generated is Not OK with the blocker that G13's
+end-pad pass recorded at its cut, and doesn't fail the block: room that doesn't
+allow a pad, the guideline's own condition, a notch beside more of its net that
+the same-net fill can't close, with why (layout_library.md, "G13 fills with a
+net's metal the notch ..."), or the pad left out to keep a mirrored pair or a
+matched group alike, or two neighbouring pads that wanted the same room, each
+named; one at a cut where the pass recorded no blocker, or drew the pad, or
+found the end already covered, fails, as a difference between Ledare's reading
+of DMF.5 and the deck's. A `no_end_pads` statement's cuts show as
+`Accepts no_end_pads (count): <why>`, a pad that a `no_notch_fill` statement
+keeps out as `Accepts no_notch_fill (count): <why>`, and a block's own landing
+needs its decline. *Rejected:* treating the PDK's recommendation as a hard DRC
+rule (it allows density trade-offs), a silent opt-out (hides the circuit cost),
+calling a blocked line a width failure (the condition is "where room allows"),
+comparing the pass with itself run without the block's statements (finds no line
+that the pass skips by its own pairing), and passing every generated DMF.5
+finding (hides a difference between Ledare's reading and the deck's).
 
-**Each process has separate Rules and Guidelines parts; guideline
-findings are on by default and a block declines one by ID, with a reason
-and a pin of each output's finding count.** The DRC line counts mandatory
-rule violations alone. The Guidelines part names each guideline's
-purposes and rates a declined finding Not OK with its reason. A moved
-or new finding appears in the rendered table; a new finding count
-invalidates the decline. A framework reason applies only
-where recorded provenance shows Ledare generated the landing; a raw
-`Layout.add` landing belongs to the block. This follows the user's
-2026-11-03 choice:
+**Each process has separate Rules and Guidelines parts; guideline findings are
+on by default and a block declines one by ID, with a reason and a pin of each
+output's finding count.** The DRC line counts mandatory rule violations alone.
+The Guidelines part names each guideline's purposes and rates a declined finding
+Not OK with its reason. A moved or new finding appears in the rendered table; a
+new finding count invalidates the decline. A framework reason applies only where
+recorded provenance shows Ledare generated the landing; a raw `Layout.add`
+landing belongs to the block. This follows the user's 2026-11-03 choice:
 
-> I like the option 2 (on by default) approach. What would make this even
-> better than how Ledare works today is to place the guideline-level
-> checks separately from the hard rules in the sign-off list. That way,
-> a bypassed "Not OK" for a rule vs a guideline is more easy to tell apart
+> I like the option 2 (on by default) approach. What would make this even better
+> than how Ledare works today is to place the guideline-level checks separately
+> from the hard rules in the sign-off list. That way, a bypassed "Not OK" for a
+> rule vs a guideline is more easy to tell apart
 
-The matched-cut guidelines retain decision 15's scope: Ledare judges
-CO.6iii and Vn.3iii/Vn.4iii on matched devices' cuts, counts the deck's
-findings outside it, and checks that the two judges agree on shared
-cuts. The user said on 2026-11-03:
+The matched-cut guidelines retain decision 15's scope: Ledare judges CO.6iii and
+Vn.3iii/Vn.4iii on matched devices' cuts, counts the deck's findings outside it,
+and checks that the two judges agree on shared cuts. The user said on
+2026-11-03:
 
-> I think Ledare's intents is a nice way to scope guidelines, especially
-> in the matching case, we should keep it, and perhaps use it more if
-> there are instances where it makes sense.
+> I think Ledare's intents is a nice way to scope guidelines, especially in the
+> matching case, we should keep it, and perhaps use it more if there are
+> instances where it makes sense.
 
-The matching check keeps the symmetry, drops and Ledare's own matching
-figures required by intent in Rules. Its MP.1–MP.13 figures, MP.9 size
-and GF180MCU's G.MIM/G.MIMTM no-MIM item have guideline bases and go
-in Guidelines, still scoped by matching intent. A disagreement between
-the deck and `signoff/matched_cuts/matched_cuts.py` fails and cannot be
-declined. SKY130's rough estimates of GF180MCU's LU.7, LU.9 and LU.10
-guidelines, and gf180mcuD's, of GF180MCU's own DMF.4, are also in
-Guidelines, labelled as Ledare's estimates.
-Preferred resistor current,
-contact coverage and redundant cuts keep their guideline basis.
-The separate `guideline_declines` BUILD attribute holds accepted
-guideline findings; `known_violations` holds rules. The output and
-count pin lets a reviewer read changed places in the rendered table.
-*Rejected:* a hash of places, which breaks on unrelated moves and
-schematic edits and prints no readable difference; an ID alone, which
-would accept unseen new findings. SH.9, DFM.10, G.MIM/G.MIMTM and
-SKY130's precision-resistor keep-out were considered for new intent
-scopes. Their words do not limit them to a matched pair, or the existing
-check already uses intent; a new scope changes no current finding.
+The matching check keeps the symmetry, drops and Ledare's own matching figures
+required by intent in Rules. Its MP.1–MP.13 figures, MP.9 size and GF180MCU's
+G.MIM/G.MIMTM no-MIM item have guideline bases and go in Guidelines, still
+scoped by matching intent. A disagreement between the deck and
+`signoff/matched_cuts/matched_cuts.py` fails and cannot be declined. SKY130's
+rough estimates of GF180MCU's LU.7, LU.9 and LU.10 guidelines, and gf180mcuD's,
+of GF180MCU's own DMF.4, are also in Guidelines, labelled as Ledare's estimates.
+Preferred resistor current, contact coverage and redundant cuts keep their
+guideline basis. The separate `guideline_declines` BUILD attribute holds
+accepted guideline findings; `known_violations` holds rules. The output and
+count pin lets a reviewer read changed places in the rendered table. *Rejected:*
+a hash of places, which breaks on unrelated moves and schematic edits and prints
+no readable difference; an ID alone, which would accept unseen new findings.
+SH.9, DFM.10, G.MIM/G.MIMTM and SKY130's precision-resistor keep-out were
+considered for new intent scopes. Their words do not limit them to a matched
+pair, or the existing check already uses intent; a new scope changes no current
+finding.
 
-*Rejected:* report-only guidelines, which leave option 2 unenforced;
-declining every guideline in every block, which hides real choices in
-boilerplate; one mixed list, which hides whether a bypassed Not OK is a
-rule or guideline.
+*Rejected:* report-only guidelines, which leave option 2 unenforced; declining
+every guideline in every block, which hides real choices in boilerplate; one
+mixed list, which hides whether a bypassed Not OK is a rule or guideline.
 
-**The sign-off table names guideline checks in words in Check and puts
-their published IDs with the deck in What checked it.** The words are
-the DRC package's title of the guideline's outputs, such as "Diffusion
-resistor width" for `DF.1b`, which its ledger gives each output of its
-guideline deck and its report carries; they describe the package's
-actual reading. An output without a title uses its report description.
-*Rejected:* an ID as the check's name, which asks the reader to look up
-what was checked before they can understand its rating; the titles in
-the table's code, keyed by PDK (a PDK's data in Ledare's Python, apart
-from the package that documents the readings, which pdks_and_tools.md's
-"Ledare's Python names no PDK, ..." refuses).
+**The sign-off table names guideline checks in words in Check and puts their
+published IDs with the deck in What checked it.** The words are the DRC
+package's title of the guideline's outputs, such as "Diffusion resistor width"
+for `DF.1b`, which its ledger gives each output of its guideline deck and its
+report carries; they describe the package's actual reading. An output without a
+title uses its report description. *Rejected:* an ID as the check's name, which
+asks the reader to look up what was checked before they can understand its
+rating; the titles in the table's code, keyed by PDK (a PDK's data in Ledare's
+Python, apart from the package that documents the readings, which
+pdks_and_tools.md's "Ledare's Python names no PDK, ..." refuses).
 
-**Ledare renders every block's and variant's sign-off table, of every
-check's report on each of its processes, by what it lists, through a
-binary that depends on the reports; no table is in the source tree, nor a
-test that holds one there (proposals/done/signoff.md, step 2e and decision
-9, which the user changed on 2026-11-05).** `ledare_block` and
-`ledare_variant` make `name_signoff_table` (`_signoff_table`,
-ic/ledare/ledare.bzl) for every target, Ledare's fixtures too, which
-prints the table, or writes it where its `--output` says, and its
-launcher, `name_signoff_table_launcher`, by which
-`//ic/ledare/tables:render` writes it as `name_signoff.md` at the
-target's package in a directory ("The renderer discovers the tables'
-launchers by tag ..."). The binary runs
-ic/ledare/signoff/table.py on a file of arguments that a rule
-writes from the target's LedareBlockInfo (its label, whether it has a
-layout and a spec, its `unchecked` and, on each process, its
-`known_violations`), from `CHECKS` (the checks whose listed shortfall
-marks a block unfinished) and from every report that its checks' actions
-wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
-checks', the matching, symmetry and electromigration checks', the voltage,
-resistor current, high-voltage wells', poly and hot carrier checks', and
-the spec's before and after layout; and the circuit that the layout drew,
-by which the guidelines that only a spec's limit holds find the blocks
-that they are of ("A guideline of the PDK's that only a limit of the
-block's spec can hold ..."). The program loads each process's whole
-catalogue (`signoff.load`), for the source of the figures that a check holds where
-its report doesn't carry it (the electromigration limits'), and which
-hazards nothing checks, with why. It judges each report with its test's
-own verdict, the functions that the test calls:
-signoff/answers_reading.py's, DRC's by key (`drc_problems`), as DRC and
-each hazard that a deck answers have a line each, and the sign-off
-checks'; signoff/reading.py's, the symmetry check's;
+**Ledare renders every block's and variant's sign-off table, of every check's
+report on each of its processes, by what it lists, through a binary that depends
+on the reports; no table is in the source tree, nor a test that holds one there
+(proposals/done/signoff.md, step 2e and decision 9, which the user changed on
+2026-11-05).** `ledare_block` and `ledare_variant` make `name_signoff_table`
+(`_signoff_table`, ic/ledare/ledare.bzl) for every target, Ledare's fixtures
+too, which prints the table, or writes it where its `--output` says, and its
+launcher, `name_signoff_table_launcher`, by which `//ic/ledare/tables:render`
+writes it as `name_signoff.md` at the target's package in a directory ("The
+renderer discovers the tables' launchers by tag ..."). The binary runs
+ic/ledare/signoff/table.py on a file of arguments that a rule writes from the
+target's LedareBlockInfo (its label, whether it has a layout and a spec, its
+`unchecked` and, on each process, its `known_violations`), from `CHECKS` (the
+checks whose listed shortfall marks a block unfinished) and from every report
+that its checks' actions wrote: DRC's, with the KLayout report among its files,
+LVS's, the sign-off checks', the matching, symmetry and electromigration
+checks', the voltage, resistor current, high-voltage wells', poly and hot
+carrier checks', and the spec's before and after layout; and the circuit that
+the layout drew, by which the guidelines that only a spec's limit holds find the
+blocks that they are of ("A guideline of the PDK's that only a limit of the
+block's spec can hold ..."). The program loads each process's whole catalogue
+(`signoff.load`), for the source of the figures that a check holds where its
+report doesn't carry it (the electromigration limits'), and which hazards
+nothing checks, with why. It judges each report with its test's own verdict, the
+functions that the test calls: signoff/answers_reading.py's, DRC's by key
+(`drc_problems`), as DRC and each hazard that a deck answers have a line each,
+and the sign-off checks'; signoff/reading.py's, the symmetry check's;
 signoff/matching/matching_reading.py's; the electromigration package's
-signoff/electromigration/report.py's; the pool checks' readers'; and the
-spec's reading.py's. So a line says what the test decides, and a check
-that fails says what fails it, in its test's words; a hazard that the PDK
-answers as unchecked shows
-its test's failure too, a listing of it among them, rather than no line;
-and the block's own opt-out reads as the block's ("Unchecked, as its
-BUILD.bazel lists: ..."), apart from what the PDK leaves unchecked, which
-isn't listed (below). So what the block lists reaches tests alone, as "A
-check's action measures, and its test judges by what the block lists" has
-it, and an edit of a listing reruns the block's tests; and a report is
-read as its action wrote it, never from `bazel-testlogs`. From decision
-9, of 2026-10-30, each table was a file in its package, which a test held
-to the reports, until the user decided on 2026-11-05 that they leave the
-source tree: "it causes conflicts between MRs which triggers rebases
-upon rebases, recalculating the signoffs quadratically to the number of
-open MRs". The
-checks cost little (in a full test run, the 52 sign-off tables' checks
-took 77 s of 10,096 s of tests), but a table moved with most changes to
-its block or to Ledare, so open merge requests that moved one conflicted,
-and each rebase built its reports again. An agent renders the tables when
-it judges it useful, as before and after a change, to say in its merge
-request's description what the change moved of a block's sign-off,
-figures or area; it is no rule of a change, as the specs' and the checks'
-tests are there to catch what must not pass. A case of the table that no
-block has, as a block without a layout, is held by a fixture's test of
-the lines of its tables that the case is about (`rendered_table_test`,
-ic/ledare/tables/tables.bzl), never of its whole table; a block's tables
-have no test. *Rejected:* - the tables in the source tree, each
-held by a test, as decision 9 had them (the conflicts above); - the
-tables posted to the merge request as a comment (the user rejected it); -
-a `--base <commit>` option that renders the tables at another commit too
-(agents know their git setups, which vary between users, and render
-before and after themselves); - each fixture's whole table pinned by its
-test (every change of the table's words or a fixture's figures would move
-it, as the files did); - an action that renders the table (the action
-would read the listing and hold the tests' verdicts, both the tests'
-alone: "No action's program contains a test's judging code"); - a table
-for the blocks that publish a qualification table alone (decision 9 is
-every block's and variant's, and since the tables left the source tree
-every block and variant with a spec has a qualification table too:
-specs.md, "A block's qualification table is rendered from its reports,
-..."); - tables for `ic/blocks` alone (the macro would tell a fixture from
-a block by its package or an attribute, where the fixtures' tests render
-what no block has, as above); - the tests' own summaries (they name the
-cell by its content hash, and places and values that every change moves);
-- a path of its own for each table, `signoff/<name>.md` in a package with
-more than one, as the source tree had them (`signoff_table`; in a
-directory of tables alone, `<name>_signoff.md` at the package reads as
-plainly).
+signoff/electromigration/report.py's; the pool checks' readers'; and the spec's
+reading.py's. So a line says what the test decides, and a check that fails says
+what fails it, in its test's words; a hazard that the PDK answers as unchecked
+shows its test's failure too, a listing of it among them, rather than no line;
+and the block's own opt-out reads as the block's ("Unchecked, as its BUILD.bazel
+lists: ..."), apart from what the PDK leaves unchecked, which isn't listed
+(below). So what the block lists reaches tests alone, as "A check's action
+measures, and its test judges by what the block lists" has it, and an edit of a
+listing reruns the block's tests; and a report is read as its action wrote it,
+never from `bazel-testlogs`. From decision 9, of 2026-10-30, each table was a
+file in its package, which a test held to the reports, until the user decided on
+2026-11-05 that they leave the source tree: "it causes conflicts between MRs
+which triggers rebases upon rebases, recalculating the signoffs quadratically to
+the number of open MRs". The checks cost little (in a full test run, the 52
+sign-off tables' checks took 77 s of 10,096 s of tests), but a table moved with
+most changes to its block or to Ledare, so open merge requests that moved one
+conflicted, and each rebase built its reports again. An agent renders the tables
+when it judges it useful, as before and after a change, to say in its merge
+request's description what the change moved of a block's sign-off, figures or
+area; it is no rule of a change, as the specs' and the checks' tests are there
+to catch what must not pass. A case of the table that no block has, as a block
+without a layout, is held by a fixture's test of the lines of its tables that
+the case is about (`rendered_table_test`, ic/ledare/tables/tables.bzl), never of
+its whole table; a block's tables have no test. *Rejected:* - the tables in the
+source tree, each held by a test, as decision 9 had them (the conflicts above);
+\- the tables posted to the merge request as a comment (the user rejected it); -
+a `--base <commit>` option that renders the tables at another commit too (agents
+know their git setups, which vary between users, and render before and after
+themselves); - each fixture's whole table pinned by its test (every change of
+the table's words or a fixture's figures would move it, as the files did); - an
+action that renders the table (the action would read the listing and hold the
+tests' verdicts, both the tests' alone: "No action's program contains a test's
+judging code"); - a table for the blocks that publish a qualification table
+alone (decision 9 is every block's and variant's, and since the tables left the
+source tree every block and variant with a spec has a qualification table too:
+specs.md, "A block's qualification table is rendered from its reports, ..."); -
+tables for `ic/blocks` alone (the macro would tell a fixture from a block by its
+package or an attribute, where the fixtures' tests render what no block has, as
+above); - the tests' own summaries (they name the cell by its content hash, and
+places and values that every change moves);
 
-**The renderer discovers the tables' launchers by tag within the caller's
-target patterns, builds their current reports before writing any table,
-and writes the tables into a directory that it is given, new or empty, at
-each target's package.** `//ic/ledare/tables:render` builds the
-launchers (`ledare_table` in ic/ledare/tables/tables.bzl, tagged
-`ledare_table` and not `manual`, so that `bazel build //...` builds each),
-each with its writer's default arguments and report runfiles, then runs
-every one directly: one that fails stops none of the others, and the
-renderer writes and lists the tables that rendered, names each launcher
-that failed and exits non-zero. It
-defaults to `//...`; a project target can set `--default-pattern`, which
-explicit patterns replace. The `//ic/blocks:tables` target configures
-this for this repository's example blocks, whose areas
-(`//ic/blocks:area_table`) a launcher of the same kind renders with them.
-The successful build's events identify the launchers, including on cache
-hits; no output directory is scanned for old reports. It builds them with
-`--build_runfile_links` and runs them from bazel-bin (pdks_and_tools.md,
-"Bazel builds no runfiles trees ..."). *Rejected:* a framework tool in
-`ic/blocks` or restricted to its package, a second list of blocks and
-variants to maintain, a Bazel invocation per table, or writing some
-tables before discovering that another report failed to build; stopping
-at the first launcher that fails (it hid the others' failures); writing
-into the source tree (above); a directory that holds files
-already (a table from another run would read as this one's).
+- a path of its own for each table, `signoff/<name>.md` in a package with more
+  than one, as the source tree had them (`signoff_table`; in a directory of
+  tables alone, `<name>_signoff.md` at the package reads as plainly).
 
-**A line of the sign-off table is rated OK, Not OK, Unchecked or
-Unsupported, what Ledare can't check yet in the block, and says in a few
-words what came of its check and what checked the block, its worst ratio
-to two significant figures naming every item at it, and nothing that a
-run or a small change moves; a line that the PDK can't support in the
-block isn't listed or counted, nor has what is the chip's a line.** Its
-columns are "Check | Result | What checked it", the check rated after
-its name, "DRC: OK", as the user decided on 2026-10-30
-(proposals/done/signoff.md, decision 9): OK where the check identified no
-issue; Not OK where it identified one, also one that the block accepts
-in its BUILD.bazel, including cuts its parameters state remain single
-("The redundant cuts hold every connection to two cuts ..."), whose result
-says what it accepts and why, or that leaves the block unfinished;
-Unchecked where the block leaves the line unchecked, as it could change:
-what its BUILD.bazel's `unchecked` lists,
-the spec's tests that its spec checks leave out (`unsimulated`; specs.md,
-"A target may leave its spec's tests of Monte Carlo samples ..."), a
-block without a spec or without a layout, and a guideline that only a
-limit of its spec can hold where the spec states none ("A guideline of
-the PDK's that only a limit of the block's spec can hold ..."); and
-Unsupported where Ledare
-can't check the line yet in what the block has, what it has no rules
-for yet: of the matching test, a matched group of instances; of the
-symmetry check and the drops, a group of capacitors, resistors or
-instances, and a group whose members are in parallel, on the same nets,
-which the extracted netlist can't tell apart; and a hazard that the
-PDK's descriptor, which is Ledare's,
-doesn't answer, which `DescriptorTest` refuses. A line that the PDK
-doesn't support checking in what the block has, a hazard that the PDK
-answers unchecked, a line checked in part where no source gives a figure
-for anything that it measured, and the report's own reason that a check
-had nothing to read, which a passing test leaves only to the PDK's, is
-Unlisted, which the table neither lists nor counts. Neither is Not OK.
-A hazard answered unchecked until the step of proposals/done/signoff.md
-that builds its check, as the PDKs' sign-off files allow, would be
-Ledare's gap, but its line would be Unlisted with the PDK's, as an answer
-doesn't
-say whose reason it is: the first hazard so answered needs a mark of
-whose reason it is (framework_feedback.md, "A report's `unchecked`
-doesn't say whose reason it is"). The sign-off files' convention doesn't
-say so, as an edit of either file, a comment too, reruns every layout's
-sign-off, matching, resistor current, high-voltage wells', poly and hot
-carrier report actions on its PDK. What is the chip's
-(proposals/done/signoff.md, "What is the chip's") has no line: the table's
-introduction names it, "pads, ESD, I/O latch-up, the seal ring, fill and
-density, and die corners, which no block's check settles". A device that
-the block chose, as the voltage
-divider's poly resistor, for which GF180MCU gives no voltage, or the
-cdac's capacitors,
-isn't an opt-out: the block has it for what it does, and the PDK or
-Ledare doesn't support checking it, so its line is Unlisted or
-Unsupported. The user decided on 2026-10-31 (!309), as more sign-off
-checks, some of them PDK-specific, were added, not to list what the PDK
-doesn't support: "When I read the signoff checks document for a GF180MCU
-block, there is very little value in seeing that a check was not done
-because it can't be done because the PDK doesn't support it"; and then
-to list Ledare's gaps: "maybe it would be useful to list Ledare
-functionality gaps in the signoff docs too. That could be something that
-a block author wants to know about. Showing them as unsupported could be
-helpful". Ledare's gaps are kept in layout_coverage.md and
-framework_feedback.md too, where the user tracks them ("Gaps in Ledare I
-think are better kept in the docs I use to keep track of functionality
-gaps, such as layout_coverage.md or framework_feedback.md"), and the
-table's introduction names layout_coverage.md and says that the PDK's
-and the chip's checks aren't listed, so that a reader doesn't take its
-lines for every check that sign-off asks. Each part's heading counts
-the block's three ratings first, in the user's order, OK, Unchecked,
-Not OK, then the Unsupported
-lines after a semicolon, each only where a line is of it, as the user
-asked on !305 ("I would prefer if the ones with a count of zero would
-not be listed"): "gf180mcuD rules: 11 OK, 1 Unchecked, 2 Not OK" and
-"sky130A guidelines: 12 OK; 3 Unsupported". No line of the chip's, as
-it is neither the block's
-gap nor Ledare's, and the count after a semicolon, as !305 had it, were
-proposed with !309, for the user to confirm. `lines`
-(ic/ledare/signoff/table.py) rates every line and drops the
-Unlisted ones as it returns them, in one place, so that the rule is one
-line of code and each check's rating stays what its tests pin. A line
-checked in part, as the voltages with a quantity that no figure holds,
-is rated on what was checked, and Unlisted where that is nothing, but
-Unchecked where the block's BUILD.bazel leaves the rest out, as the Spec
-line of a target that leaves its Monte Carlo or gradients unsimulated,
-which the legend says. A line unchecked through the block and through the
-PDK or Ledare too is rated by whether the block could change it:
-Unchecked, as the resistor currents of a spec that refuses DC states,
-which a DC state would hold, though no figure holds its activities'
-currents; Unlisted, as a hazard that the PDK answers unchecked, which the
-block's `unchecked` names too.
-A line that the PDK and Ledare both leave unchecked is rated by which of
-them would have to change for it to be checked: Unsupported where
-Ledare would, whether or not the PDK would too; Unlisted where the PDK
-alone would. A failing test's line, and a listing of a hazard that the
-PDK answers unchecked, are Not OK whatever else the line is, so listed.
-A check with nothing at risk in the block, no matched group, no
-resistor, no well, identifies no issue: OK. So does a check of the
-electromigration check's pool where the block has none of what it holds,
-with a spec or without one ("No MOSFET", "No poly"), as the MOS
-capacitors' gate area's "No MOSFET wired as a capacitor": the check runs
-on every layout, and its line says that nothing is at risk, what checked
-it the count that found so ("Circuit inventory: no MOSFET", "Flattened
-layout: no poly"), not the hazard's source, whose figure held nothing.
-A guideline that only a limit of the spec can hold has no line in a
-block without what it is of ("A guideline of the PDK's that only a limit
-of the block's spec can hold ..."), as no check of Ledare's runs there:
-its line would rate a limit of what the block doesn't have. A placed
-block's shortfall that its own block's test checks and lists is an issue
-of the parent's cell too: Not OK. Each process has a line for DRC, LVS,
-matching, symmetry and the drops, for each hazard of its catalogue in the
-catalogue's order, and for the spec, but those rated Unlisted, as a
-hazard that the PDK answers unchecked is, unless the block lists it or
-its test fails, where it is Not OK; a check's named by its key, the
-drops' of their own as they are a check of their own ("The symmetry test
-reads `symmetry` and `drops`, ..."). So no process is left
-without a line: DRC's, or, of a block without a layout, the line that
-says so, and the spec's are never Unlisted. What
-checked it: the decks with their options, a hazard's deck on its own line,
-the figures' source and their kind where it isn't a rule's (model validity,
-a guideline), and the DC states, the activities and the conditions read.
-What came of it: a check that passed says so ("No violations", "Every
-rule met", "None falls short"); a check that holds a figure gives its
-worst ratio and the items at it, those that its test holds over their
-figures first (within the analysis's tolerance, so that an item at its
-figure exactly comes after them), each in natural order, M9 before M10,
-the first three and how many more where there are more than four; where
-an item is over, the worst is the most of those that are, and an item
-above its figure that meets it within that tolerance isn't named beside
-them, so that a Not OK line names what falls short; where none is, such
-an item at the worst says that it meets its figure within the tolerance
-of the analysis that gave it (!341); what the block lists, by why, each
-item with the `at_most` that it accepts, a node and its cause where the
-block lists that (step 7c), and, of every check, that listing it marks the
-block unfinished where it does; what the check left out, and why (a layer
-that no source limits, a quantity that the PDK gives no figure for, a hook
-that the spec refuses, the supplies that the spec's tests state above the
-cap, and, since 8b, what the PDK's answers say that DRC's decks as they
-run and the matching test's rules leave out of its sources,
-`Signoff.left_out`, a sentence each, "Density isn't checked: its rules are
-a die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's
-matching line, where a group was checked: pdks_and_tools.md, "What a check
-leaves out of a PDK's sources is the PDK's answer, ...", and, since 8b-4,
-the non-minimum size from each PDK's `matching` answer, on a separate
-Matched pair size guideline line, with its source on gf180mcuD and
-Ledare's rough estimate on sky130A: "A
-PDK's matched sizes are a multiple of each device class's least L and W,
-..."); a figure that is a least, the tap contacts', as the worst value's
-ratio to it, below 1 where it falls short and at 1 too ("Worst 1.1 of at
-least 3 %"), and a bound that the block accepts of it in the same terms
-("at least 0.89 of the figure"); and, for a block without a layout, one
-line that its layout's checks don't apply. A passing line gives no place,
-no worst item's value, state or condition, no count of what was compared,
-and not the cell's name, whose content hash every change of the circuit
-moves; a failing line gives its test's words, which do. So a change that
-moves a ratio by less than its second figure leaves the table as it was,
-unless the ratio sits at a rounding boundary, which a small change
-crosses, moving the ratio and the items at it; two mirror images that
-round alike are both named, whichever the solver puts ahead, and two that
-straddle a boundary are not, as proposals/done/signoff.md's step 7c found
-of its mirror nodes. *Rejected:*
-- the worst item alone, as the tests print it (which of two mirror images
-  that round alike is worst is the solver's noise, so the file would
-  change with a change of the bench or the simulator that moves neither);
-- the worst over every item, over its figure or not (gf180mcuD's
-  inverter's Voltages line, Not OK for its listed overshoot, named a
-  forward bias at 1.07 of Ledare's 0.1 V, which meets it within the
-  transient's 7.4 mV, in place of the eight items that fall short: !341's
-  review);
-- the worst item's value, place, state and condition (each moves with a
-  change of the layout or the bench that leaves the ratio as it was);
-- every item with its ratio (a table of each check's findings, which the
-  test's outputs already hold, where decision 9 asks for a line per
-  check);
-- the drops on the symmetry line, as the proposal's abridged example has
-  them (the drops are a check of their own, with an opt-out of their own,
-  which the line would mix with the parasitics');
-- an accepted issue rated OK (a reader would read the block's trade-off,
-  or its unfinished state, as a pass), and an unchecked or unsupported
-  line rated Not OK (the user: "unchecked should not result in a 'Not OK'
-  rating");
-- the PDK's lines listed, Unsupported, each process's heading counting
-  them after a semicolon, "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported",
-  as !305 had it (the user saw "very little value" in them, and they grow
-  with each check that one PDK answers and the other answers unchecked,
-  a line in every table of that process);
-- the PDK's lines listed, but not counted (the user asked "not list or
-  count the unsupported checks at all");
-- the PDK's lines in a section of their own at the end of each process
-  (the same lines, moved: they are alike in every table of the process,
-  and the PDK's sign-off file, `<pdk>_signoff.txtpb`, gives each
-  hazard that it answers unchecked once, with why);
-- Ledare's gaps unlisted too, as !309 first had it (the user: "maybe it
-  would be useful to list Ledare functionality gaps in the signoff docs
-  too. That could be something that a block author wants to know
-  about"), or kept in layout_coverage.md and framework_feedback.md alone,
-  as the user said first;
-- a line of the chip's, listed Unsupported, or rated and dropped, as !309
-  first had it (it is neither the block's gap nor Ledare's, and alike in
-  every table, and the introduction names it, where a dropped line said
-  it nowhere);
-- one Unchecked for what the block leaves unchecked and what no block
-  can check, as the table first had it (a reader judging the block
-  couldn't tell an opt-out that the block could undo from what every
-  block on the process shares, and the heading mixed their counts);
-- a check of the pool's whose subject the block lacks rated Unlisted (a
-  check that ran and found nothing at risk would read as one that the PDK
-  or Ledare can't run), or Unchecked, as its opt-out read before (an
-  opt-out that the block could undo, where nothing in it is at risk);
-- a device that the block chose rated Unchecked, as the block could
-  choose another (it isn't an opt-out: the block has the device for what
-  it does, and the check that the PDK or Ledare lacks would lack it in
-  any block that has one);
-- "Unimplemented" for what isn't the block's (it would say that Ledare
-  will build what the PDK doesn't publish, where what it doesn't publish
-  is no check of Ledare's to build: Ledare estimates it apart, and never
-  presents a figure that it chose as the PDK's, decisions.md);
-- every rating with its count, a 0 too, so that every heading reads
-  alike, as the heading first had it, which the user changed;
-- what checked it before the result, as the proposal first had it (the
-  result matters more to the table's reader).
+**The renderer discovers the tables' launchers by tag within the caller's target
+patterns, builds their current reports before writing any table, and writes the
+tables into a directory that it is given, new or empty, at each target's
+package.** `//ic/ledare/tables:render` builds the launchers (`ledare_table` in
+ic/ledare/tables/tables.bzl, tagged `ledare_table` and not `manual`, so that
+`bazel build //...` builds each), each with its writer's default arguments and
+report runfiles, then runs every one directly: one that fails stops none of the
+others, and the renderer writes and lists the tables that rendered, names each
+launcher that failed and exits non-zero. It defaults to `//...`; a project
+target can set `--default-pattern`, which explicit patterns replace. The
+`//ic/blocks:tables` target configures this for this repository's example
+blocks, whose areas (`//ic/blocks:area_table`) a launcher of the same kind
+renders with them. The successful build's events identify the launchers,
+including on cache hits; no output directory is scanned for old reports. It
+builds them with `--build_runfile_links` and runs them from bazel-bin
+(pdks_and_tools.md, "Bazel builds no runfiles trees ..."). *Rejected:* a
+framework tool in `ic/blocks` or restricted to its package, a second list of
+blocks and variants to maintain, a Bazel invocation per table, or writing some
+tables before discovering that another report failed to build; stopping at the
+first launcher that fails (it hid the others' failures); writing into the source
+tree (above); a directory that holds files already (a table from another run
+would read as this one's).
 
-**The spec's line names what its results rest on that the PDK doesn't
-publish, after its rating, in the words of how far to trust it, "Spec: OK,
-with Ledare's estimated resistor mismatch", and what the block declines or
-gives its own figure for, "without Ledare's estimated resistor mismatch",
-"with the block's own resistor mismatch, in place of Ledare's estimate";
-and in its result what each varies, by how much, from what, why and in
-which tests, and the block's reason (proposals/done/estimates.md, "The
-sign-off table").** It reads the spec's reports' `chosen` before and after
-layout (specs.md, "A spec check's report names the mismatches of Ledare's
-choosing ..."): each of Ledare's estimates, and each mismatch that Ledare
-reads from the PDK's documented matching, "with the `mim` mismatch that
-Ledare reads from the PDK's documented matching", as the CDAC's on
-gf180mcuD; and the reasons from the block's BUILD.bazel, which the reports
-don't carry (`--declined-estimate`, `--estimate-override`), as an
-opt-out's reason reaches its line. Each figure that the block gives is a
-clause of its own after the rating, after a semicolon, so that "in place
-of" names that one alone. Its rating is the spec's, as against the PDK's
-own figures (proposals/done/estimates.md, decision 4), so that a reader of
-one line sees that it isn't the foundry's sign-off, and the heading's
-counts stay the ratings'; a line that a decline or an override fails, as
-nothing rests on it, says after its rating what it would have rested on
-all the same. Then, said of the run that it is of, what each run's netlist
-rests on or leaves out, as the spec check records it
-(`SpecReport.resting`, ic/ledare/spec/runner.py, `record_resting`): after
-layout, where the extraction counts transistors whose nrd or nrs differs
-from the wide-contact reading alone, as its netlist marks, "with Ledare's
-rough estimate of the diffusion's resistance where a source's or a drain's
-contacts don't span its width, in 6 of its 6 transistors, adding at most
-4.0 mΩ a terminal", or "in its transistor" of one: the extraction's nrs
-and nrd, which combine BSIM4's two geometry forms by a model of Ledare's
-measured against no figure, with the PDK's rsh ("A transistor's nrs and
-nrd are Ledare's estimate in BSIM4's geometry forms, ..."), and the most
-that the estimate adds to a terminal beyond that reading, as the mark
-gives it, to two significant figures in mΩ or Ω; nothing where each
+**A line of the sign-off table is rated OK, Not OK, Unchecked or Unsupported,
+what Ledare can't check yet in the block, and says in a few words what came of
+its check and what checked the block, its worst ratio to two significant figures
+naming every item at it, and nothing that a run or a small change moves; a line
+that the PDK can't support in the block isn't listed or counted, nor has what is
+the chip's a line.** Its columns are "Check | Result | What checked it", the
+check rated after its name, "DRC: OK", as the user decided on 2026-10-30
+(proposals/done/signoff.md, decision 9): OK where the check identified no issue;
+Not OK where it identified one, also one that the block accepts in its
+BUILD.bazel, including cuts its parameters state remain single ("The redundant
+cuts hold every connection to two cuts ..."), whose result says what it accepts
+and why, or that leaves the block unfinished; Unchecked where the block leaves
+the line unchecked, as it could change: what its BUILD.bazel's `unchecked`
+lists, the spec's tests that its spec checks leave out (`unsimulated`; specs.md,
+"A target may leave its spec's tests of Monte Carlo samples ..."), a block
+without a spec or without a layout, and a guideline that only a limit of its
+spec can hold where the spec states none ("A guideline of the PDK's that only a
+limit of the block's spec can hold ..."); and Unsupported where Ledare can't
+check the line yet in what the block has, what it has no rules for yet: of the
+matching test, a matched group of instances; of the symmetry check and the
+drops, a group of capacitors, resistors or instances, and a group whose members
+are in parallel, on the same nets, which the extracted netlist can't tell apart;
+and a hazard that the PDK's descriptor, which is Ledare's, doesn't answer, which
+`DescriptorTest` refuses. A line that the PDK doesn't support checking in what
+the block has, a hazard that the PDK answers unchecked, a line checked in part
+where no source gives a figure for anything that it measured, and the report's
+own reason that a check had nothing to read, which a passing test leaves only to
+the PDK's, is Unlisted, which the table neither lists nor counts. Neither is Not
+OK. A hazard answered unchecked until the step of proposals/done/signoff.md that
+builds its check, as the PDKs' sign-off files allow, would be Ledare's gap, but
+its line would be Unlisted with the PDK's, as an answer doesn't say whose reason
+it is: the first hazard so answered needs a mark of whose reason it is
+(framework_feedback.md, "A report's `unchecked` doesn't say whose reason it
+is"). The sign-off files' convention doesn't say so, as an edit of either file,
+a comment too, reruns every layout's sign-off, matching, resistor current,
+high-voltage wells', poly and hot carrier report actions on its PDK. What is the
+chip's (proposals/done/signoff.md, "What is the chip's") has no line: the
+table's introduction names it, "pads, ESD, I/O latch-up, the seal ring, fill and
+density, and die corners, which no block's check settles". A device that the
+block chose, as the voltage divider's poly resistor, for which GF180MCU gives no
+voltage, or the cdac's capacitors, isn't an opt-out: the block has it for what
+it does, and the PDK or Ledare doesn't support checking it, so its line is
+Unlisted or Unsupported. The user decided on 2026-10-31 (!309), as more sign-off
+checks, some of them PDK-specific, were added, not to list what the PDK doesn't
+support: "When I read the signoff checks document for a GF180MCU block, there is
+very little value in seeing that a check was not done because it can't be done
+because the PDK doesn't support it"; and then to list Ledare's gaps: "maybe it
+would be useful to list Ledare functionality gaps in the signoff docs too. That
+could be something that a block author wants to know about. Showing them as
+unsupported could be helpful". Ledare's gaps are kept in layout_coverage.md and
+framework_feedback.md too, where the user tracks them ("Gaps in Ledare I think
+are better kept in the docs I use to keep track of functionality gaps, such as
+layout_coverage.md or framework_feedback.md"), and the table's introduction
+names layout_coverage.md and says that the PDK's and the chip's checks aren't
+listed, so that a reader doesn't take its lines for every check that sign-off
+asks. Each part's heading counts the block's three ratings first, in the user's
+order, OK, Unchecked, Not OK, then the Unsupported lines after a semicolon, each
+only where a line is of it, as the user asked on !305 ("I would prefer if the
+ones with a count of zero would not be listed"): "gf180mcuD rules: 11 OK, 1
+Unchecked, 2 Not OK" and "sky130A guidelines: 12 OK; 3 Unsupported". No line of
+the chip's, as it is neither the block's gap nor Ledare's, and the count after a
+semicolon, as !305 had it, were proposed with !309, for the user to confirm.
+`lines` (ic/ledare/signoff/table.py) rates every line and drops the Unlisted
+ones as it returns them, in one place, so that the rule is one line of code and
+each check's rating stays what its tests pin. A line checked in part, as the
+voltages with a quantity that no figure holds, is rated on what was checked, and
+Unlisted where that is nothing, but Unchecked where the block's BUILD.bazel
+leaves the rest out, as the Spec line of a target that leaves its Monte Carlo or
+gradients unsimulated, which the legend says. A line unchecked through the block
+and through the PDK or Ledare too is rated by whether the block could change it:
+Unchecked, as the resistor currents of a spec that refuses DC states, which a DC
+state would hold, though no figure holds its activities' currents; Unlisted, as
+a hazard that the PDK answers unchecked, which the block's `unchecked` names
+too. A line that the PDK and Ledare both leave unchecked is rated by which of
+them would have to change for it to be checked: Unsupported where Ledare would,
+whether or not the PDK would too; Unlisted where the PDK alone would. A failing
+test's line, and a listing of a hazard that the PDK answers unchecked, are Not
+OK whatever else the line is, so listed. A check with nothing at risk in the
+block, no matched group, no resistor, no well, identifies no issue: OK. So does
+a check of the electromigration check's pool where the block has none of what it
+holds, with a spec or without one ("No MOSFET", "No poly"), as the MOS
+capacitors' gate area's "No MOSFET wired as a capacitor": the check runs on
+every layout, and its line says that nothing is at risk, what checked it the
+count that found so ("Circuit inventory: no MOSFET", "Flattened layout: no
+poly"), not the hazard's source, whose figure held nothing. A guideline that
+only a limit of the spec can hold has no line in a block without what it is of
+("A guideline of the PDK's that only a limit of the block's spec can hold ..."),
+as no check of Ledare's runs there: its line would rate a limit of what the
+block doesn't have. A placed block's shortfall that its own block's test checks
+and lists is an issue of the parent's cell too: Not OK. Each process has a line
+for DRC, LVS, matching, symmetry and the drops, for each hazard of its catalogue
+in the catalogue's order, and for the spec, but those rated Unlisted, as a
+hazard that the PDK answers unchecked is, unless the block lists it or its test
+fails, where it is Not OK; a check's named by its key, the drops' of their own
+as they are a check of their own ("The symmetry test reads `symmetry` and
+`drops`, ..."). So no process is left without a line: DRC's, or, of a block
+without a layout, the line that says so, and the spec's are never Unlisted. What
+checked it: the decks with their options, a hazard's deck on its own line, the
+figures' source and their kind where it isn't a rule's (model validity, a
+guideline), and the DC states, the activities and the conditions read. What came
+of it: a check that passed says so ("No violations", "Every rule met", "None
+falls short"); a check that holds a figure gives its worst ratio and the items
+at it, those that its test holds over their figures first (within the analysis's
+tolerance, so that an item at its figure exactly comes after them), each in
+natural order, M9 before M10, the first three and how many more where there are
+more than four; where an item is over, the worst is the most of those that are,
+and an item above its figure that meets it within that tolerance isn't named
+beside them, so that a Not OK line names what falls short; where none is, such
+an item at the worst says that it meets its figure within the tolerance of the
+analysis that gave it (!341); what the block lists, by why, each item with the
+`at_most` that it accepts, a node and its cause where the block lists that (step
+7c), and, of every check, that listing it marks the block unfinished where it
+does; what the check left out, and why (a layer that no source limits, a
+quantity that the PDK gives no figure for, a hook that the spec refuses, the
+supplies that the spec's tests state above the cap, and, since 8b, what the
+PDK's answers say that DRC's decks as they run and the matching test's rules
+leave out of its sources, `Signoff.left_out`, a sentence each, "Density isn't
+checked: its rules are a die's, ..." on the DRC line, "MP.6 is held in part:
+..." on gf180mcuD's matching line, where a group was checked: pdks_and_tools.md,
+"What a check leaves out of a PDK's sources is the PDK's answer, ...", and,
+since 8b-4, the non-minimum size from each PDK's `matching` answer, on a
+separate Matched pair size guideline line, with its source on gf180mcuD and
+Ledare's rough estimate on sky130A: "A PDK's matched sizes are a multiple of
+each device class's least L and W, ..."); a figure that is a least, the tap
+contacts', as the worst value's ratio to it, below 1 where it falls short and at
+1 too ("Worst 1.1 of at least 3 %"), and a bound that the block accepts of it in
+the same terms ("at least 0.89 of the figure"); and, for a block without a
+layout, one line that its layout's checks don't apply. A passing line gives no
+place, no worst item's value, state or condition, no count of what was compared,
+and not the cell's name, whose content hash every change of the circuit moves; a
+failing line gives its test's words, which do. So a change that moves a ratio by
+less than its second figure leaves the table as it was, unless the ratio sits at
+a rounding boundary, which a small change crosses, moving the ratio and the
+items at it; two mirror images that round alike are both named, whichever the
+solver puts ahead, and two that straddle a boundary are not, as
+proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
+
+- the worst item alone, as the tests print it (which of two mirror images that
+  round alike is worst is the solver's noise, so the file would change with a
+  change of the bench or the simulator that moves neither);
+- the worst over every item, over its figure or not (gf180mcuD's inverter's
+  Voltages line, Not OK for its listed overshoot, named a forward bias at 1.07
+  of Ledare's 0.1 V, which meets it within the transient's 7.4 mV, in place of
+  the eight items that fall short: !341's review);
+- the worst item's value, place, state and condition (each moves with a change
+  of the layout or the bench that leaves the ratio as it was);
+- every item with its ratio (a table of each check's findings, which the test's
+  outputs already hold, where decision 9 asks for a line per check);
+- the drops on the symmetry line, as the proposal's abridged example has them
+  (the drops are a check of their own, with an opt-out of their own, which the
+  line would mix with the parasitics');
+- an accepted issue rated OK (a reader would read the block's trade-off, or its
+  unfinished state, as a pass), and an unchecked or unsupported line rated Not
+  OK (the user: "unchecked should not result in a 'Not OK' rating");
+- the PDK's lines listed, Unsupported, each process's heading counting them
+  after a semicolon, "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported", as !305 had it
+  (the user saw "very little value" in them, and they grow with each check that
+  one PDK answers and the other answers unchecked, a line in every table of that
+  process);
+- the PDK's lines listed, but not counted (the user asked "not list or count the
+  unsupported checks at all");
+- the PDK's lines in a section of their own at the end of each process (the same
+  lines, moved: they are alike in every table of the process, and the PDK's
+  sign-off file, `<pdk>_signoff.txtpb`, gives each hazard that it answers
+  unchecked once, with why);
+- Ledare's gaps unlisted too, as !309 first had it (the user: "maybe it would be
+  useful to list Ledare functionality gaps in the signoff docs too. That could
+  be something that a block author wants to know about"), or kept in
+  layout_coverage.md and framework_feedback.md alone, as the user said first;
+- a line of the chip's, listed Unsupported, or rated and dropped, as !309 first
+  had it (it is neither the block's gap nor Ledare's, and alike in every table,
+  and the introduction names it, where a dropped line said it nowhere);
+- one Unchecked for what the block leaves unchecked and what no block can check,
+  as the table first had it (a reader judging the block couldn't tell an opt-out
+  that the block could undo from what every block on the process shares, and the
+  heading mixed their counts);
+- a check of the pool's whose subject the block lacks rated Unlisted (a check
+  that ran and found nothing at risk would read as one that the PDK or Ledare
+  can't run), or Unchecked, as its opt-out read before (an opt-out that the
+  block could undo, where nothing in it is at risk);
+- a device that the block chose rated Unchecked, as the block could choose
+  another (it isn't an opt-out: the block has the device for what it does, and
+  the check that the PDK or Ledare lacks would lack it in any block that has
+  one);
+- "Unimplemented" for what isn't the block's (it would say that Ledare will
+  build what the PDK doesn't publish, where what it doesn't publish is no check
+  of Ledare's to build: Ledare estimates it apart, and never presents a figure
+  that it chose as the PDK's, decisions.md);
+- every rating with its count, a 0 too, so that every heading reads alike, as
+  the heading first had it, which the user changed;
+- what checked it before the result, as the proposal first had it (the result
+  matters more to the table's reader).
+
+**The spec's line names what its results rest on that the PDK doesn't publish,
+after its rating, in the words of how far to trust it, "Spec: OK, with Ledare's
+estimated resistor mismatch", and what the block declines or gives its own
+figure for, "without Ledare's estimated resistor mismatch", "with the block's
+own resistor mismatch, in place of Ledare's estimate"; and in its result what
+each varies, by how much, from what, why and in which tests, and the block's
+reason (proposals/done/estimates.md, "The sign-off table").** It reads the
+spec's reports' `chosen` before and after layout (specs.md, "A spec check's
+report names the mismatches of Ledare's choosing ..."): each of Ledare's
+estimates, and each mismatch that Ledare reads from the PDK's documented
+matching, "with the `mim` mismatch that Ledare reads from the PDK's documented
+matching", as the CDAC's on gf180mcuD; and the reasons from the block's
+BUILD.bazel, which the reports don't carry (`--declined-estimate`,
+`--estimate-override`), as an opt-out's reason reaches its line. Each figure
+that the block gives is a clause of its own after the rating, after a semicolon,
+so that "in place of" names that one alone. Its rating is the spec's, as against
+the PDK's own figures (proposals/done/estimates.md, decision 4), so that a
+reader of one line sees that it isn't the foundry's sign-off, and the heading's
+counts stay the ratings'; a line that a decline or an override fails, as nothing
+rests on it, says after its rating what it would have rested on all the same.
+Then, said of the run that it is of, what each run's netlist rests on or leaves
+out, as the spec check records it (`SpecReport.resting`,
+ic/ledare/spec/runner.py, `record_resting`): after layout, where the extraction
+counts transistors whose nrd or nrs differs from the wide-contact reading alone,
+as its netlist marks, "with Ledare's rough estimate of the diffusion's
+resistance where a source's or a drain's contacts don't span its width, in 6 of
+its 6 transistors, adding at most 4.0 mΩ a terminal", or "in its transistor" of
+one: the extraction's nrs and nrd, which combine BSIM4's two geometry forms by a
+model of Ledare's measured against no figure, with the PDK's rsh ("A
+transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry forms, ..."),
+and the most that the estimate adds to a terminal beyond that reading, as the
+mark gives it, to two significant figures in mΩ or Ω; nothing where each
 transistor's squares are the reading's; and before layout, of one with
-transistors on a PDK whose models have the stress of the diffusion's
-length, as its descriptor says (`Simulation.diffusion_stress`), "without
-the PDK's stress from the diffusion's length", which a schematic's netlist
-leaves out (netlists_and_simulation.md, "A schematic's netlist gives its
-MOSFETs no sa or sb, ..."), so that a reader who compares the results
-before and after layout on sky130A isn't surprised by the few percent that
-it moves: "Spec: OK, before layout, without the PDK's stress from the
-diffusion's length; after layout, with Ledare's rough estimate of the
-diffusion's resistance where a source's or a drain's contacts don't span
-its width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal".
-Where Ledare estimates the stress, on gf180mcuD (pdks_and_tools.md,
-"gf180mcuD's diffusion's stress is Ledare's rough estimate, ..."), it is
-an estimate's, so after layout, of one with transistors, "with Ledare's
-rough estimate of the diffusion's stress, from SKY130's coefficients", or
-what the block declines or gives in its place, "without Ledare's roughly
-estimated diffusion's stress", "with the block's own diffusion's stress,
-0.5 times the coefficients, in place of Ledare's estimate", and before
-layout "without Ledare's rough estimate of the diffusion's stress", which
-a schematic's netlist leaves out too, but where the block declines it. A
-run's words follow its heading once, joined by "and": "after layout, with
-Ledare's rough estimate of the diffusion's resistance ..., adding at most
-55 mΩ a terminal and with Ledare's rough estimate of the diffusion's
-stress, from SKY130's coefficients". On sky130A the stress after layout is
-the PDK's own model, and each finger's sa and sb, as the nrs and nrd
-counted to the nearest contact before, a reading of the drawn layout, as
-the extraction's others are, so neither has words; the spreading along a
-stretch that no contact reaches, through the diffusion's depth, is no
-reading but a model, so it has, where it moves a transistor's squares.
-Neither is against a figure, so the heading counts neither. *Rejected:*
-the words without the estimate's size, on every block with transistors, as
-first built, or only where some transistor's squares differ from the
-reading (every contacted side of today's layouts differs, so neither tells
-a block whose terminals the estimate adds 3 mΩ from one that it adds 0.5
-Ω); the words only above a bound in ohms (a bound of Ledare's choosing
-would decide for the reader what resistance matters, and at 1 Ω today's
-layouts would name it on none, so no reader would see it); the words only
-where a figure moves against a second run after layout on the wide-contact
-reading (it would double the simulations after layout, for what the size
-lets a reader judge); the words in the result alone (a reader who scans
-the ratings wouldn't see them); a rating of its own (a result that rests
-on an estimate is held as any other); the nrs and nrd as an estimate of
-<pdk>_estimates.txtpb, which a block could decline (the extraction's
-program would read the blocks' listings, and declined, the nrs and nrd
-would fall back on a reading that counts a corner contact as a column);
-the stress before layout unsaid (a reader comparing the two would see a
-shift that nothing names).
+transistors on a PDK whose models have the stress of the diffusion's length, as
+its descriptor says (`Simulation.diffusion_stress`), "without the PDK's stress
+from the diffusion's length", which a schematic's netlist leaves out
+(netlists_and_simulation.md, "A schematic's netlist gives its MOSFETs no sa or
+sb, ..."), so that a reader who compares the results before and after layout on
+sky130A isn't surprised by the few percent that it moves: "Spec: OK, before
+layout, without the PDK's stress from the diffusion's length; after layout, with
+Ledare's rough estimate of the diffusion's resistance where a source's or a
+drain's contacts don't span its width, in 6 of its 6 transistors, adding at most
+4.0 mΩ a terminal". Where Ledare estimates the stress, on gf180mcuD
+(pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough estimate,
+..."), it is an estimate's, so after layout, of one with transistors, "with
+Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients",
+or what the block declines or gives in its place, "without Ledare's roughly
+estimated diffusion's stress", "with the block's own diffusion's stress, 0.5
+times the coefficients, in place of Ledare's estimate", and before layout
+"without Ledare's rough estimate of the diffusion's stress", which a schematic's
+netlist leaves out too, but where the block declines it. A run's words follow
+its heading once, joined by "and": "after layout, with Ledare's rough estimate
+of the diffusion's resistance ..., adding at most 55 mΩ a terminal and with
+Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients".
+On sky130A the stress after layout is the PDK's own model, and each finger's sa
+and sb, as the nrs and nrd counted to the nearest contact before, a reading of
+the drawn layout, as the extraction's others are, so neither has words; the
+spreading along a stretch that no contact reaches, through the diffusion's
+depth, is no reading but a model, so it has, where it moves a transistor's
+squares. Neither is against a figure, so the heading counts neither. *Rejected:*
+the words without the estimate's size, on every block with transistors, as first
+built, or only where some transistor's squares differ from the reading (every
+contacted side of today's layouts differs, so neither tells a block whose
+terminals the estimate adds 3 mΩ from one that it adds 0.5 Ω); the words only
+above a bound in ohms (a bound of Ledare's choosing would decide for the reader
+what resistance matters, and at 1 Ω today's layouts would name it on none, so no
+reader would see it); the words only where a figure moves against a second run
+after layout on the wide-contact reading (it would double the simulations after
+layout, for what the size lets a reader judge); the words in the result alone (a
+reader who scans the ratings wouldn't see them); a rating of its own (a result
+that rests on an estimate is held as any other); the nrs and nrd as an estimate
+of <pdk>\_estimates.txtpb, which a block could decline (the extraction's program
+would read the blocks' listings, and declined, the nrs and nrd would fall back
+on a reading that counts a corner contact as a column); the stress before layout
+unsaid (a reader comparing the two would see a shift that nothing names).
 
-**A line whose check holds one of Ledare's estimates of a check's figure
-is listed and rated by its check against the estimate, "Well bias: OK,
-against Ledare's rough estimate", or, of a part of the line, "Voltages:
-Not OK, V_GB against Ledare's rough estimate", what checked it the
-estimate, its basis's kind and source and why the PDK has none; declined,
-it is Unchecked, with the block's reason; overridden, it is rated against
-the block's own figure, "against the block's own figure, in place of
-Ledare's estimate", with both figures and the reason; and each process's
-heading counts the lines against Ledare's estimates within OK and Not OK
-(proposals/done/estimates.md, "The sign-off table").** A hazard that the
-PDK answers unchecked and Ledare estimates is no longer Unlisted, as the
-table fills the catalogue from the estimates as the checks' programs do
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
-from Ledare's estimate ..."), and its line reads the report's
-`estimated` and each item's `estimate`, and judges what the block takes
-of each estimate as its test does, the reasons and figures from the
-block's BUILD.bazel. The electromigration line names the part of its
-limits that each estimate gives, a column, "Electromigration: OK, the
-125 °C limits against Ledare's rough estimate", or a layer's figure,
-"`contact` against Ledare's rough estimate"; a decline of a layer's
-figure leaves that layer unchecked, the line Unchecked, and one of a
-column that the pool's planning reads leaves the use uncovered, whose
-error fails the line, as the test's does. A line that an estimate held
-nothing of, as the
-well bias of a block of capacitors alone, is rated as one with nothing
-at risk, OK, and isn't counted against the estimate. A Not OK line is
-rated and counted against an estimate only where an item that it held
-falls short: one that is Not OK for the PDK's figures or Ledare's own
-rules alone, its estimate's items meeting it, is rated plainly Not OK,
-and its result says what the estimate held, "...; every group that it
-holds meets it" (the coordinator's call on !337). The heading counts
-"sky130A rules: 15 OK (2 against Ledare's estimates), 2 Not OK (1 against
-Ledare's estimate)", the ratings' counts unchanged, and the introduction
-says, where a line is against an estimate, that such a line is held to a
-figure that the PDK doesn't publish, which Ledare chose, and isn't the
-foundry's sign-off. *Rejected:* a rating of its own, "OK (estimated)"
-(a shortfall against an estimate is a shortfall, decision 4, and the
-words after the rating say what it rests on, as the spec line's do); a
-Not OK line against every estimate that its check held (a group's
-missing dummies would read as the estimate's shortfall); the
-lines against estimates counted apart, after a semicolon, as the
-Unsupported ones are (they are the block's OK and Not OK, whose counts a
-reader adds); the spec lines that rest on a mismatch estimate counted too
-(their words are of a model's data, which every Monte Carlo result of the
-PDK rests on, and the count is of check figures held to a figure that the
-PDK doesn't publish).
+**A line whose check holds one of Ledare's estimates of a check's figure is
+listed and rated by its check against the estimate, "Well bias: OK, against
+Ledare's rough estimate", or, of a part of the line, "Voltages: Not OK, V_GB
+against Ledare's rough estimate", what checked it the estimate, its basis's kind
+and source and why the PDK has none; declined, it is Unchecked, with the block's
+reason; overridden, it is rated against the block's own figure, "against the
+block's own figure, in place of Ledare's estimate", with both figures and the
+reason; and each process's heading counts the lines against Ledare's estimates
+within OK and Not OK (proposals/done/estimates.md, "The sign-off table").** A
+hazard that the PDK answers unchecked and Ledare estimates is no longer
+Unlisted, as the table fills the catalogue from the estimates as the checks'
+programs do (pdks_and_tools.md, "A check's figure that the PDK leaves out is
+filled from Ledare's estimate ..."), and its line reads the report's `estimated`
+and each item's `estimate`, and judges what the block takes of each estimate as
+its test does, the reasons and figures from the block's BUILD.bazel. The
+electromigration line names the part of its limits that each estimate gives, a
+column, "Electromigration: OK, the 125 °C limits against Ledare's rough
+estimate", or a layer's figure, "`contact` against Ledare's rough estimate"; a
+decline of a layer's figure leaves that layer unchecked, the line Unchecked, and
+one of a column that the pool's planning reads leaves the use uncovered, whose
+error fails the line, as the test's does. A line that an estimate held nothing
+of, as the well bias of a block of capacitors alone, is rated as one with
+nothing at risk, OK, and isn't counted against the estimate. A Not OK line is
+rated and counted against an estimate only where an item that it held falls
+short: one that is Not OK for the PDK's figures or Ledare's own rules alone, its
+estimate's items meeting it, is rated plainly Not OK, and its result says what
+the estimate held, "...; every group that it holds meets it" (the coordinator's
+call on !337). The heading counts "sky130A rules: 15 OK (2 against Ledare's
+estimates), 2 Not OK (1 against Ledare's estimate)", the ratings' counts
+unchanged, and the introduction says, where a line is against an estimate, that
+such a line is held to a figure that the PDK doesn't publish, which Ledare
+chose, and isn't the foundry's sign-off. *Rejected:* a rating of its own, "OK
+(estimated)" (a shortfall against an estimate is a shortfall, decision 4, and
+the words after the rating say what it rests on, as the spec line's do); a Not
+OK line against every estimate that its check held (a group's missing dummies
+would read as the estimate's shortfall); the lines against estimates counted
+apart, after a semicolon, as the Unsupported ones are (they are the block's OK
+and Not OK, whose counts a reader adds); the spec lines that rest on a mismatch
+estimate counted too (their words are of a model's data, which every Monte Carlo
+result of the PDK rests on, and the count is of check figures held to a figure
+that the PDK doesn't publish).
 
-**A Voltages line whose transients the block's own figure for a class
-holds is rated against it, "Voltages: OK, transients against the block's
-own figure", says apart what the figure holds, with the figure and the
-block's reason, and is counted in its process's heading, "11 OK (1 with
-transients against the block's own figure)" (the coordinator's call on
-!380).** The figure is the block's judgment in place of a PDK's figure, as
-an estimate is Ledare's, so the words follow the rating as an estimate's
-do ("A line whose check holds one of Ledare's estimates of a check's
-figure ..."): an OK line rests on it where it holds an item, and a Not OK
-line only where an item that it holds falls short, a line Not OK for a
-forward bias that the figure doesn't hold reading plainly Not OK, its
-result saying that the figure's items are within it. Its result gives,
-apart from the worst of what the DC figures hold, how many items the
-figure holds within it, the figure, their worst ratio to the DC figure and
-their longest time past it, each naming its items, and why the block gives
-it, as its BUILD.bazel says; an item past it, which the block lists, is
-named so; and what checked it says that the class's transients are held by
-the block's own figure, in place of the figures that hold them at DC. The
-introduction says, where a line rests on one, that it holds the items to a
-peak and a time past the DC figure that the block's BUILD.bazel gives, the
-block's judgment, not the foundry's or the PDK's figure. *Rejected:* the
-line uncounted, as the block's own figure in place of an estimate is (a
-line that the PDK's own figure would rate Not OK reads OK on the block's
-claim, which a reader of the heading should see); a count "against the
-block's own figure" (an override of an estimate's line reads so too, which
-isn't counted, !380's review); counting both kinds (the introduction of
-every table with a line against an estimate, which says what its headings
-count, would change); a rating of its own (the figure holds the items as a
-figure does, and the words say whose it is).
+**A Voltages line whose transients the block's own figure for a class holds is
+rated against it, "Voltages: OK, transients against the block's own figure",
+says apart what the figure holds, with the figure and the block's reason, and is
+counted in its process's heading, "11 OK (1 with transients against the block's
+own figure)" (the coordinator's call on !380).** The figure is the block's
+judgment in place of a PDK's figure, as an estimate is Ledare's, so the words
+follow the rating as an estimate's do ("A line whose check holds one of Ledare's
+estimates of a check's figure ..."): an OK line rests on it where it holds an
+item, and a Not OK line only where an item that it holds falls short, a line Not
+OK for a forward bias that the figure doesn't hold reading plainly Not OK, its
+result saying that the figure's items are within it. Its result gives, apart
+from the worst of what the DC figures hold, how many items the figure holds
+within it, the figure, their worst ratio to the DC figure and their longest time
+past it, each naming its items, and why the block gives it, as its BUILD.bazel
+says; an item past it, which the block lists, is named so; and what checked it
+says that the class's transients are held by the block's own figure, in place of
+the figures that hold them at DC. The introduction says, where a line rests on
+one, that it holds the items to a peak and a time past the DC figure that the
+block's BUILD.bazel gives, the block's judgment, not the foundry's or the PDK's
+figure. *Rejected:* the line uncounted, as the block's own figure in place of an
+estimate is (a line that the PDK's own figure would rate Not OK reads OK on the
+block's claim, which a reader of the heading should see); a count "against the
+block's own figure" (an override of an estimate's line reads so too, which isn't
+counted, !380's review); counting both kinds (the introduction of every table
+with a line against an estimate, which says what its headings count, would
+change); a rating of its own (the figure holds the items as a figure does, and
+the words say whose it is).
 
-**A guideline of the PDK's that only a limit of the block's spec can hold,
-as what it is for is what the block's use requires, has a line in the
-Guidelines part of every block with a layout that has what the guideline
-is of: OK where its spec states a limit that holds it, as `expect`'s
-`holds` says, never by its label, naming it, and the limit is met
-wherever it holds, evaluated without an error of its test; Not OK where
-that limit falls short, its test errs or the spec states `holds` at only
-some of its evaluations; and Unchecked where the spec states none, its
-result saying what it could state, where a stage doesn't evaluate it,
-or where the block has no spec, leaves the tests that would state one
-unsimulated, or declines the estimate of Ledare's that the limit rests
-on (proposals/done/pdk_rules.md, G28).** Unchecked, not Not OK, as the
-block could state one, as "A line of the sign-off table is rated ..."
-rates what the block leaves unchecked, and as the user decided that
-"unchecked should not result in a 'Not OK' rating". The line rates what
-the spec states, as its reports before and after layout record it, and
-checks nothing of the layout's geometry. The PDK's sign-off file names
-each guideline,
-`spec_held_guidelines`, with its title, its source, its ledger entry and
-the ledger's purposes, which the line names, and what holds it,
-`SpecHeldGuideline.holds`, of Ledare's kinds, `Holds` (holds.proto),
-which a spec states and Ledare's code reads, so that the code
-names no PDK; a PDK whose sources give none, as sky130A's don't, has no
-line of them. The table tells which blocks a guideline is of from the
-circuit that the layout drew, `name_<pdk>_circuit.binpb`, which its
-arguments give it as `circuit`: a block without a layout has no line of
-them, as its Layout line says that the checks of a layout don't apply. The
-spec says which of its limits holds a guideline with the limit, from
-Ledare's kinds, as the voltage divider's:
+**A guideline of the PDK's that only a limit of the block's spec can hold, as
+what it is for is what the block's use requires, has a line in the Guidelines
+part of every block with a layout that has what the guideline is of: OK where
+its spec states a limit that holds it, as `expect`'s `holds` says, never by its
+label, naming it, and the limit is met wherever it holds, evaluated without an
+error of its test; Not OK where that limit falls short, its test errs or the
+spec states `holds` at only some of its evaluations; and Unchecked where the
+spec states none, its result saying what it could state, where a stage doesn't
+evaluate it, or where the block has no spec, leaves the tests that would state
+one unsimulated, or declines the estimate of Ledare's that the limit rests on
+(proposals/done/pdk_rules.md, G28).** Unchecked, not Not OK, as the block could
+state one, as "A line of the sign-off table is rated ..." rates what the block
+leaves unchecked, and as the user decided that "unchecked should not result in a
+'Not OK' rating". The line rates what the spec states, as its reports before and
+after layout record it, and checks nothing of the layout's geometry. The PDK's
+sign-off file names each guideline, `spec_held_guidelines`, with its title, its
+source, its ledger entry and the ledger's purposes, which the line names, and
+what holds it, `SpecHeldGuideline.holds`, of Ledare's kinds, `Holds`
+(holds.proto), which a spec states and Ledare's code reads, so that the code
+names no PDK; a PDK whose sources give none, as sky130A's don't, has no line of
+them. The table tells which blocks a guideline is of from the circuit that the
+layout drew, `name_<pdk>_circuit.binpb`, which its arguments give it as
+`circuit`: a block without a layout has no line of them, as its Layout line says
+that the checks of a layout don't apply. The spec says which of its limits holds
+a guideline with the limit, from Ledare's kinds, as the voltage divider's:
 
 ```python
 expect(3 * sigma(ratios) / target, "ratio_3sigma",
        holds=RESISTOR_SIZE).at_most(self.requirements.max_ratio_3sigma)
 ```
 
-as only the spec knows what its quantities depend on. Its measurements
-record it (`Measurement.holds`), by which the table finds the limit,
-never by its label, which keeps naming what the limit measures, as
-`ratio_3sigma` does, or its cost, as the power switch's `drop_budget`
-does (specs.md, "A block's costs are found by their labels"), which
-states `holds=SUPPLY_WIRING` too, so that both guidelines read alike.
-`expect` refuses a kind on a value that can't hold it, where the spec
-knows what the value is, so that the table trusts what a report records;
-on a spread scaled by a negative number, as by a negative target, and on a
-drop stated from the load's side, either of which would pass any upper
-bound however large (the writer takes `abs`, and states a drop positive,
-from the supply's side, its port above the load's); and on a limit without
-an upper bound (`at_least`). A spread's sign is structural, as `sigma`
-isn't negative: its scalings track it (`Estimate.negated`), never its
-value, which rounds. A drop's is its value's, and one below zero by no
-more than the simulator's noise, twice ngspice's vntol in a difference of
-two nodes, 2 uV (tolerances.py's `VNTOL`, the default, as no deck sets
-it), is a drop of zero, as a solver may give one at -1e-7 V: only one
-further below is refused. The guideline is held by the limit's upper
-bound, of `at_most`, `between` or the `within` helpers, as a budget's; a
-lower bound is the spec's own. A limit holds a guideline only where its
-spec states `holds` at every one of its evaluations, before and after
-layout and at every condition: one that states it at only some fails the
-line, saying when, as one stage's or condition's statement would otherwise
-cover another's pass. The table holds a limit's tests complete at every
-stage at which it holds, as the spec's test holds them: an error of one, a
-test that raised or made no expectation at a condition, fails the line,
-where a pass at another stage or condition would hide it, and a stage that
-doesn't evaluate the limit, with no error, leaves the line Unchecked. Each
-kind:
+as only the spec knows what its quantities depend on. Its measurements record it
+(`Measurement.holds`), by which the table finds the limit, never by its label,
+which keeps naming what the limit measures, as `ratio_3sigma` does, or its cost,
+as the power switch's `drop_budget` does (specs.md, "A block's costs are found
+by their labels"), which states `holds=SUPPLY_WIRING` too, so that both
+guidelines read alike. `expect` refuses a kind on a value that can't hold it,
+where the spec knows what the value is, so that the table trusts what a report
+records; on a spread scaled by a negative number, as by a negative target, and
+on a drop stated from the load's side, either of which would pass any upper
+bound however large (the writer takes `abs`, and states a drop positive, from
+the supply's side, its port above the load's); and on a limit without an upper
+bound (`at_least`). A spread's sign is structural, as `sigma` isn't negative:
+its scalings track it (`Estimate.negated`), never its value, which rounds. A
+drop's is its value's, and one below zero by no more than the simulator's noise,
+twice ngspice's vntol in a difference of two nodes, 2 uV (tolerances.py's
+`VNTOL`, the default, as no deck sets it), is a drop of zero, as a solver may
+give one at -1e-7 V: only one further below is refused. The guideline is held by
+the limit's upper bound, of `at_most`, `between` or the `within` helpers, as a
+budget's; a lower bound is the spec's own. A limit holds a guideline only where
+its spec states `holds` at every one of its evaluations, before and after layout
+and at every condition: one that states it at only some fails the line, saying
+when, as one stage's or condition's statement would otherwise cover another's
+pass. The table holds a limit's tests complete at every stage at which it holds,
+as the spec's test holds them: an error of one, a test that raised or made no
+expectation at a condition, fails the line, where a pass at another stage or
+condition would hide it, and a stage that doesn't evaluate the limit, with no
+error, leaves the line Unchecked. Each kind:
 
-- `RESISTOR_SIZE`, of GF180MCU's 5.4 item 4, "For better resistor
-  accuracy, it is better to use wider and longer resistors": in a block
-  with a resistor, at any level, a limit that states
-  `holds=RESISTOR_SIZE`, by which the spec says that the spread that it
-  bounds is the one that its resistors' mismatch gives what its use
-  requires, as the voltage divider's ratio, whose bound is a standard
-  deviation's and whose test's samples vary a class of its resistors:
+- `RESISTOR_SIZE`, of GF180MCU's 5.4 item 4, "For better resistor accuracy, it
+  is better to use wider and longer resistors": in a block with a resistor, at
+  any level, a limit that states `holds=RESISTOR_SIZE`, by which the spec says
+  that the spread that it bounds is the one that its resistors' mismatch gives
+  what its use requires, as the voltage divider's ratio, whose bound is a
+  standard deviation's and whose test's samples vary a class of its resistors:
   those that the reports' `chosen` names where Ledare deals the class's
-  mismatch, and every Monte Carlo test where the PDK's models draw it
-  (the descriptor's `mismatch_cells`). A resistor's spread falls as its
-  area grows, so such a limit prices a resistor's size, where a search
-  would otherwise take the least. `expect` refuses it on what isn't a
-  spread's bound (`Estimate.spread`, which `sigma` sets and its scalings
-  keep), a mean, a shifted statistic or a plain value, so that a mean
-  never reaches a report so, and the table carries no quantiles of the
-  statistics. Samples that vary a resistor don't show that a statistic of
-  them bounds its accuracy, as the Miller OTA's offset, whose
-  zero-nulling resistor carries no DC current, so a statistic that
-  doesn't state it holds nothing, and the line says what the spec could
-  state. The line names what the limit rests on that the PDK doesn't
-  publish, after its rating, as the spec line does ("with Ledare's
-  estimated resistor mismatch"). A class that no Monte Carlo test's
-  samples vary is unheld, as in a spec without such tests, the RC
-  low-pass's, whose reports' `chosen` names no estimate that no test
-  deals. Every resistor class of both PDKs has a mismatch, the models' or
-  Ledare's estimate, so a spec can state a limit of each.
-- `SUPPLY_WIRING`, of GF180MCU's 5.3 item 7, "Use top-metal as power
-  supply, ground, and bus signal and global interconnect since it has the
-  lowest resistivity": in a block with a port of supply or ground, a limit
-  after layout that states `holds=SUPPLY_WIRING`, on the drop that the
-  use's current makes from port to port, which the extraction's
-  resistance of every net adds to, as the power switch's `drop_budget`.
-  `expect` refuses it on a value in another unit than V, a sanity check
-  of the unit alone: that the value is a drop of a supply or ground at
-  the use's current, its wiring included, is the writer's assertion. That
-  a limit holds after layout is the table's to read, as one test states
-  it before and after. The electromigration check holds the same wires'
-  currents on its own line, and a bus's and global wiring are the chip's.
-  A spec states such a drop only from port to port today, as of a supply
-  that a block passes on; no bench measures a drop within a net's wiring,
-  from a port to the devices, and a form of spec for it is no part of
-  this step, so most blocks' lines are Unchecked, saying so.
+  mismatch, and every Monte Carlo test where the PDK's models draw it (the
+  descriptor's `mismatch_cells`). A resistor's spread falls as its area grows,
+  so such a limit prices a resistor's size, where a search would otherwise take
+  the least. `expect` refuses it on what isn't a spread's bound
+  (`Estimate.spread`, which `sigma` sets and its scalings keep), a mean, a
+  shifted statistic or a plain value, so that a mean never reaches a report so,
+  and the table carries no quantiles of the statistics. Samples that vary a
+  resistor don't show that a statistic of them bounds its accuracy, as the
+  Miller OTA's offset, whose zero-nulling resistor carries no DC current, so a
+  statistic that doesn't state it holds nothing, and the line says what the spec
+  could state. The line names what the limit rests on that the PDK doesn't
+  publish, after its rating, as the spec line does ("with Ledare's estimated
+  resistor mismatch"). A class that no Monte Carlo test's samples vary is
+  unheld, as in a spec without such tests, the RC low-pass's, whose reports'
+  `chosen` names no estimate that no test deals. Every resistor class of both
+  PDKs has a mismatch, the models' or Ledare's estimate, so a spec can state a
+  limit of each.
+- `SUPPLY_WIRING`, of GF180MCU's 5.3 item 7, "Use top-metal as power supply,
+  ground, and bus signal and global interconnect since it has the lowest
+  resistivity": in a block with a port of supply or ground, a limit after layout
+  that states `holds=SUPPLY_WIRING`, on the drop that the use's current makes
+  from port to port, which the extraction's resistance of every net adds to, as
+  the power switch's `drop_budget`. `expect` refuses it on a value in another
+  unit than V, a sanity check of the unit alone: that the value is a drop of a
+  supply or ground at the use's current, its wiring included, is the writer's
+  assertion. That a limit holds after layout is the table's to read, as one test
+  states it before and after. The electromigration check holds the same wires'
+  currents on its own line, and a bus's and global wiring are the chip's. A spec
+  states such a drop only from port to port today, as of a supply that a block
+  passes on; no bench measures a drop within a net's wiring, from a port to the
+  devices, and a form of spec for it is no part of this step, so most blocks'
+  lines are Unchecked, saying so.
 
-*Rejected:* - Not OK where the spec states no limit (the user, above); -
-the role carried by a label, `resistor_spread` and `drop_budget`, as
-!425 built it, `expect` refusing the first on what isn't a spread (no
-block writer would know or remember to name a mismatch statistic so, a
-role's name in place of the quantity's, which displaced the name that
-described the measurement, `ratio_3sigma`; the user, rejecting it); a
-field of the spec's report that names the limits (the spec would state
-the role apart from the limit, where `expect` records it with each
-measurement); - of 5.3 item 7, any limit after layout, as the extraction
-gives every net its resistance (every block's line would be OK, holding a
-supply's wiring no more than any wire's), the symmetry test's drops (a
-matched group's equal drops, a check of the layout, not of a supply's),
-and a check of the layers that the supplies run on (a check of geometry,
-and the top metal's use is mostly the chip's); - of 5.4 item 4, every
-Monte Carlo limit of a block with a resistor, whatever its samples vary
-(a test whose samples leave the resistors at nominal holds nothing of
-them, and one that varies them may bound what they don't move, as the
-Miller OTA's offset, which this step first rated OK, until its review),
-a mean that states it (it bounds no spread), the table telling a
-spread's bound from a mean's by its ratio to its estimate, the
-chi-square's of its samples (a heuristic, which would put scipy's
-quantiles in the table, where the spec knows the kind when the block
-states it), and a least width and length of Ledare's (a check of
-geometry, on a figure that the use's accuracy sets, not a source); - the
-guidelines in the table's code (a PDK's data in Ledare's Python,
-pdks_and_tools.md, "Ledare's Python names no PDK"), in the rules index
-(read by its test alone, proposals/done/pdk_rules.md, "Where the answers
-live") or as a hazard of `Signoff` (a hazard is a check's, answered by
-its figures, a deck or as unchecked on every PDK, where these are no
-check's, and a PDK without them would answer unchecked a hazard that its
-sources don't have); - the kinds as a PDK's own, in its sign-off file (a
-spec, block code, states them, and names no PDK); - the block's
-resistors and ports from a check's report (none lists every device and
-port whatever the spec declares, the resistor currents' only at DC
-states, and a field of the sign-off report would rerun every layout's
-sign-off action to carry what the circuit has).
-
+*Rejected:* - Not OK where the spec states no limit (the user, above); - the
+role carried by a label, `resistor_spread` and `drop_budget`, as !425 built it,
+`expect` refusing the first on what isn't a spread (no block writer would know
+or remember to name a mismatch statistic so, a role's name in place of the
+quantity's, which displaced the name that described the measurement,
+`ratio_3sigma`; the user, rejecting it); a field of the spec's report that names
+the limits (the spec would state the role apart from the limit, where `expect`
+records it with each measurement); - of 5.3 item 7, any limit after layout, as
+the extraction gives every net its resistance (every block's line would be OK,
+holding a supply's wiring no more than any wire's), the symmetry test's drops (a
+matched group's equal drops, a check of the layout, not of a supply's), and a
+check of the layers that the supplies run on (a check of geometry, and the top
+metal's use is mostly the chip's); - of 5.4 item 4, every Monte Carlo limit of a
+block with a resistor, whatever its samples vary (a test whose samples leave the
+resistors at nominal holds nothing of them, and one that varies them may bound
+what they don't move, as the Miller OTA's offset, which this step first rated
+OK, until its review), a mean that states it (it bounds no spread), the table
+telling a spread's bound from a mean's by its ratio to its estimate, the
+chi-square's of its samples (a heuristic, which would put scipy's quantiles in
+the table, where the spec knows the kind when the block states it), and a least
+width and length of Ledare's (a check of geometry, on a figure that the use's
+accuracy sets, not a source); - the guidelines in the table's code (a PDK's data
+in Ledare's Python, pdks_and_tools.md, "Ledare's Python names no PDK"), in the
+rules index (read by its test alone, proposals/done/pdk_rules.md, "Where the
+answers live") or as a hazard of `Signoff` (a hazard is a check's, answered by
+its figures, a deck or as unchecked on every PDK, where these are no check's,
+and a PDK without them would answer unchecked a hazard that its sources don't
+have); - the kinds as a PDK's own, in its sign-off file (a spec, block code,
+states them, and names no PDK); - the block's resistors and ports from a check's
+report (none lists every device and port whatever the spec declares, the
+resistor currents' only at DC states, and a field of the sign-off report would
+rerun every layout's sign-off action to carry what the circuit has).
 
 ## The tap distance
 
 **The tap distance is the furthest point's: each point of a transistor's
-diffusion to the nearest contact of a tap of its region, Euclidean,
-around n-wells, held to the least that the PDK's rules allow at its space
-to an n-well.** ic/ledare/layout/taps/taps.py measures it, the module
-that the rows call as they place taps (rows.md, "A row's taps hold it
-within its devices' tap distance ...") and the sign-off check holds a
-finished cell to, so that both hold one rule (proposals/done/signoff.md,
-"Latch-up: the tap distance by its context"):
-- From each point, the furthest, as GF180MCU's LU.3 and LU.4 bound "every
-  point of the boundary", which its deck's DF.13 and DF.14 don't (they
-  keep a diffusion that touches its taps grown by the distance, so a long
-  run with one end near its tap passes). Every point of the diffusion,
-  its inside too, which taps around it leave further than its boundary.
+diffusion to the nearest contact of a tap of its region, Euclidean, around
+n-wells, held to the least that the PDK's rules allow at its space to an
+n-well.** ic/ledare/layout/taps/taps.py measures it, the module that the rows
+call as they place taps (rows.md, "A row's taps hold it within its devices' tap
+distance ...") and the sign-off check holds a finished cell to, so that both
+hold one rule (proposals/done/signoff.md, "Latch-up: the tap distance by its
+context"):
+
+- From each point, the furthest, as GF180MCU's LU.3 and LU.4 bound "every point
+  of the boundary", which its deck's DF.13 and DF.14 don't (they keep a
+  diffusion that touches its taps grown by the distance, so a long run with one
+  end near its tap passes). Every point of the diffusion, its inside too, which
+  taps around it leave further than its boundary.
 - To the nearest contact of a tap of its region: an n-well's own taps for
   diffusion in it, the union of the n-well shapes that touch, or the
-  substrate's, outside every well, for diffusion there, whatever their
-  nets, as a region is one conductor; a tap, `tap` under `pplus` outside
-  wells or under `nplus` in one. Euclidean, where Magic grows a tap by
-  squares, from its contacts, where DF.13 and LU name the tap's space.
-- Around n-wells: the shortest path that enters no well, or leaves none
-  of its own, as Magic grows its taps (`and-not nwell`) and the rows take
-  only taps that no well separates, where DF.14 grows a tap through a
-  well; wells that touch are one, the edge that they share inside them. A
-  shortest path bends only at the corners of the wells' outline that jut
-  into its region, the union's convex corners for a path around it, its
-  concave ones for a path in it, so a point's distance is the least of a
-  straight one to a contact that it sees and of one to such a corner that
-  it sees plus that corner's own, which Dijkstra's algorithm gives each
-  corner once.
+  substrate's, outside every well, for diffusion there, whatever their nets, as
+  a region is one conductor; a tap, `tap` under `pplus` outside wells or under
+  `nplus` in one. Euclidean, where Magic grows a tap by squares, from its
+  contacts, where DF.13 and LU name the tap's space.
+- Around n-wells: the shortest path that enters no well, or leaves none of its
+  own, as Magic grows its taps (`and-not nwell`) and the rows take only taps
+  that no well separates, where DF.14 grows a tap through a well; wells that
+  touch are one, the edge that they share inside them. A shortest path bends
+  only at the corners of the wells' outline that jut into its region, the
+  union's convex corners for a path around it, its concave ones for a path in
+  it, so a point's distance is the least of a straight one to a contact that it
+  sees and of one to such a corner that it sees plus that corner's own, which
+  Dijkstra's algorithm gives each corner once.
 - The furthest point by branch and bound: a square of the diffusion is no
-  further than its middle's distance and half its diagonal, nor than the
-  least, over the targets that the whole diffusion sees, of a target's
-  distance from the square's furthest corner (a distance to a rectangle,
-  or to a point and on, is convex); squares that can't hold a point
-  further than the furthest found, by more than 5 nm, a grid step, are
-  dropped, the others halved. The figure is the most that a dropped
-  square could hold: no point is further, and the furthest is within 5 nm
-  of it.
+  further than its middle's distance and half its diagonal, nor than the least,
+  over the targets that the whole diffusion sees, of a target's distance from
+  the square's furthest corner (a distance to a rectangle, or to a point and on,
+  is convex); squares that can't hold a point further than the furthest found,
+  by more than 5 nm, a grid step, are dropped, the others halved. The figure is
+  the most that a dropped square could hold: no point is further, and the
+  furthest is within 5 nm of it.
 
-So the reading is Ledare's conservative one, the same on every PDK. A
-row takes a few milliseconds, so the rows call it each time they are
-placed. The corners' bound is what makes it so: along a row's far edge,
-between a tap row's contacts, lie a hundred points about as far, and
-the half diagonal keeps each square around them until it is a few
-nanometres wide, where a corner's distance, nearly flat along the edge,
-drops it at a few hundred; with the half diagonal alone and a 1 nm
-tolerance, a layout of the current DAC's took the rows seconds, and
-framework tests that draw many timed out.
-*Rejected:* the probe's geodesic on a 0.1 um raster of the cell (it
-over-reads by up to 2.75 % and a pixel, and its millions of pixels would
-take the rows seconds each time they are placed); the nearest point, as
-the deck codes DF.13 and DF.14 (a long run with one end near its tap
-passes); the rows' own measure, from the middle of a tap row to a row's
-far edge (it reads more than the furthest point's distance where taps
-stand on both sides, and measures no tap that isn't a row); a grid of
-points with the distance's change bounded between them (a fine one for a
-grid step's precision is millions of points a layout, where the search
-evaluates a few thousand); the boundary alone, LU's words (taps around a
-diffusion leave its inside further, which no reading of latch-up allows);
-a figure of a point found, below the furthest by up to the tolerance
-(the rows and the check would hold a layout to less than the rule).
+So the reading is Ledare's conservative one, the same on every PDK. A row takes
+a few milliseconds, so the rows call it each time they are placed. The corners'
+bound is what makes it so: along a row's far edge, between a tap row's contacts,
+lie a hundred points about as far, and the half diagonal keeps each square
+around them until it is a few nanometres wide, where a corner's distance, nearly
+flat along the edge, drops it at a few hundred; with the half diagonal alone and
+a 1 nm tolerance, a layout of the current DAC's took the rows seconds, and
+framework tests that draw many timed out. *Rejected:* the probe's geodesic on a
+0.1 um raster of the cell (it over-reads by up to 2.75 % and a pixel, and its
+millions of pixels would take the rows seconds each time they are placed); the
+nearest point, as the deck codes DF.13 and DF.14 (a long run with one end near
+its tap passes); the rows' own measure, from the middle of a tap row to a row's
+far edge (it reads more than the furthest point's distance where taps stand on
+both sides, and measures no tap that isn't a row); a grid of points with the
+distance's change bounded between them (a fine one for a grid step's precision
+is millions of points a layout, where the search evaluates a few thousand); the
+boundary alone, LU's words (taps around a diffusion leave its inside further,
+which no reading of latch-up allows); a figure of a point found, below the
+furthest by up to the tolerance (the rows and the check would hold a layout to
+less than the rule).
 
-**y is the least space from an n-well to n-type diffusion outside
-n-wells within the stepped rule's reach of the diffusion, each piece
-whole, in a square around it.** LU.3 and LU.4 define y "within 50um from"
-the diffusion as "Minimum NWELL to (NCOMP outside Nwell) space": of any
-pair there, not the diffusion's own. The reach is the rule's, in the
-descriptor (`TapRule.well_space_within_nm`, 50 um on gf180mcuD), which
-`DescriptorTest` requires of a rule of several steps, and `Tech.tap_distance`
-asks the module's y within it of each such rule; a rule of one step asks
-none, so sky130A's findings state no y. n-type diffusion is `diff` and
-`tap` under `nplus`; a piece counts where any of it is within the reach
-either way, as a deck grows a shape by squares, and its space to every
-well is its whole piece's. So the reading finds a pair as near as the
-deck's would, or nearer, never further: a diffusion beside the pair is
-held to the step of its least. None there is math.inf, which each rule's
-last step holds.
-*Rejected:* the diffusion's own space to a well, the probe's (an NMOS run
-3 um from a well, 40 um from another run 0.7 um from one, would be held
-to 20 um where LU.3 holds it to 15); the pieces clipped to the window, as
-a deck might (a piece's nearest point to a well can be outside it, so the
-clipped space is further, which isn't conservative); the reach as a
-constant of Ledare's (it is GF180MCU's figure, which another PDK's rule
-may state otherwise, and Ledare chooses no figure that a PDK doesn't
-publish).
+**y is the least space from an n-well to n-type diffusion outside n-wells within
+the stepped rule's reach of the diffusion, each piece whole, in a square around
+it.** LU.3 and LU.4 define y "within 50um from" the diffusion as "Minimum NWELL
+to (NCOMP outside Nwell) space": of any pair there, not the diffusion's own. The
+reach is the rule's, in the descriptor (`TapRule.well_space_within_nm`, 50 um on
+gf180mcuD), which `DescriptorTest` requires of a rule of several steps, and
+`Tech.tap_distance` asks the module's y within it of each such rule; a rule of
+one step asks none, so sky130A's findings state no y. n-type diffusion is `diff`
+and `tap` under `nplus`; a piece counts where any of it is within the reach
+either way, as a deck grows a shape by squares, and its space to every well is
+its whole piece's. So the reading finds a pair as near as the deck's would, or
+nearer, never further: a diffusion beside the pair is held to the step of its
+least. None there is math.inf, which each rule's last step holds. *Rejected:*
+the diffusion's own space to a well, the probe's (an NMOS run 3 um from a well,
+40 um from another run 0.7 um from one, would be held to 20 um where LU.3 holds
+it to 15); the pieces clipped to the window, as a deck might (a piece's nearest
+point to a well can be outside it, so the clipped space is further, which isn't
+conservative); the reach as a constant of Ledare's (it is GF180MCU's figure,
+which another PDK's rule may state otherwise, and Ledare chooses no figure that
+a PDK doesn't publish).
 
-**The sign-off checks that read the cell or the circuit are one action a
-layout, `name_<pdk>_signoff_report`, and the sign-off test,
-`name_<pdk>_signoff`, judges its report by the device that falls short,
-with the worst ratio that the block accepts where the check holds a
-figure.** The action (`layout_signoff`, ic/ledare/signoff/main.py)
-reads the cells and the circuit that the layout action drew, flat, so that
-every tap counts, a resistor row's and `substrate_tap` among them, and
-writes the SignoffReport ("A sign-off report's findings are flat, ..."):
-of the tap distance, each device whose diffusion is further than the rules
-allow, worst first, or the one that comes nearest, each the worst of the
-runs of its fingers (`fingers.Finger.diffusion`), which the fingers that
-share one share; of the well bias, which reads the circuit alone, each
-device whose body breaks its rule ("The well bias is held on the circuit,
-..."); and, since 8b, of the tap contacts and of the contact coverage,
-each region and each net's layer that falls short, or the nearest ("The
-tap contacts are held per region, ...", "The contact coverage reads each
-net's runs without a cut, ..."), and of the redundant cuts, each net's
-cut layer with a connection by one cut, but those that the block states
-keep single cuts, which it lists apart ("The redundant cuts hold every
-connection to two cuts ..."), and, since 8c, of the matched cuts, each
-matched device's cut layer that the metal over it encloses by less than
-the PDK's figure ("The matched cuts hold each matched device's contacts
-..."), and, since G27 of proposals/done/pdk_rules.md, of the device sizes,
-which read the circuit alone, each device whose sizes its class doesn't
-allow ("A device's sizes are held to what its class allows, ...").
-Its program is Ledare's, the same for every block, with every PDK's
-descriptor, as DRC's package runner carries every PDK's configuration;
-it holds no judging code, not the catalogue that the DRC test judges by:
-signoff/report.py and signoff/catalogue.py both find the hazards through a
-library of their own, `:hazards`. The test, signoff/answers_reading.py's
-`signoff`, reads `known_violations` under each hazard's key: - an item of
-the tap distance or the well bias is a device as the failure prints it, in
-the form of every item that names a device
-("A check's accepted shortfalls are entries of `known_violations`, ..."):
-"M3", or a dummy that a cell reports, "dummy1"; "X1:M3" of a placed block.
-listing.bzl checks it by the rule that the voltage check's items share
-(`_device_problem`). One of the tap contacts is a region, "substrate" or
-an n-well by the first of its devices, "n-well of M7" (`_region_item`),
-and one of the contact coverage a net and a layer, "vdd: diff", "vss: li",
-as the electromigration check's (`_net_and_layer`), and one of the
-redundant cuts a net and a cut's layer, "vdd: mcon", alike, and one of the
-matched cuts a device and a cut's layer, "M1: contact"
-(`_device_and_cut`). Its entry states `at_most` where the check holds a
-PDK's figure, the tap distance's, the tap contacts', the contact
-coverage's and the matched cuts', and none of the well bias or the
-redundant cuts, rules; - none takes an opt-out: a cell without a
-transistor, or for the well bias a resistor, or for the contact coverage
-diffusion or the conductor that it holds, or for the redundant cuts the
-cuts that it holds, or for the matched cuts a matched device, has nothing
-that they hold, and its report no finding of it; - a listed shortfall of
-the tap distance marks the block unfinished, as DRC's does ("A block that
-lists what a foundry or its use rejects is unfinished, ..."): LU.3 and
-LU.4 are GF180MCU's rules, which its deck doesn't code and a foundry
-rejects all the same (decided by the user, !283); one of the well bias,
-the tap contacts, the contact coverage, the redundant cuts or the matched
-cuts, guidelines that no foundry rejects, is a trade-off that a finished
-block may accept, with why ("The well bias is held on the circuit, ...");
-- what kept a check from measuring the cell is in the report's `errors`,
-by hazard, which fail the test: of the tap distance, the tap contacts and
-the matched cuts, fingers that can't be recognised, as the matching
-report's do; of the well bias, a module of SPICE text.
+**The sign-off checks that read the cell or the circuit are one action a layout,
+`name_<pdk>_signoff_report`, and the sign-off test, `name_<pdk>_signoff`, judges
+its report by the device that falls short, with the worst ratio that the block
+accepts where the check holds a figure.** The action (`layout_signoff`,
+ic/ledare/signoff/main.py) reads the cells and the circuit that the layout
+action drew, flat, so that every tap counts, a resistor row's and
+`substrate_tap` among them, and writes the SignoffReport ("A sign-off report's
+findings are flat, ..."): of the tap distance, each device whose diffusion is
+further than the rules allow, worst first, or the one that comes nearest, each
+the worst of the runs of its fingers (`fingers.Finger.diffusion`), which the
+fingers that share one share; of the well bias, which reads the circuit alone,
+each device whose body breaks its rule ("The well bias is held on the circuit,
+..."); and, since 8b, of the tap contacts and of the contact coverage, each
+region and each net's layer that falls short, or the nearest ("The tap contacts
+are held per region, ...", "The contact coverage reads each net's runs without a
+cut, ..."), and of the redundant cuts, each net's cut layer with a connection by
+one cut, but those that the block states keep single cuts, which it lists apart
+("The redundant cuts hold every connection to two cuts ..."), and, since 8c, of
+the matched cuts, each matched device's cut layer that the metal over it
+encloses by less than the PDK's figure ("The matched cuts hold each matched
+device's contacts ..."), and, since G27 of proposals/done/pdk_rules.md, of the
+device sizes, which read the circuit alone, each device whose sizes its class
+doesn't allow ("A device's sizes are held to what its class allows, ..."). Its
+program is Ledare's, the same for every block, with every PDK's descriptor, as
+DRC's package runner carries every PDK's configuration; it holds no judging
+code, not the catalogue that the DRC test judges by: signoff/report.py and
+signoff/catalogue.py both find the hazards through a library of their own,
+`:hazards`. The test, signoff/answers_reading.py's `signoff`, reads
+`known_violations` under each hazard's key: - an item of the tap distance or the
+well bias is a device as the failure prints it, in the form of every item that
+names a device ("A check's accepted shortfalls are entries of
+`known_violations`, ..."): "M3", or a dummy that a cell reports, "dummy1";
+"X1:M3" of a placed block. listing.bzl checks it by the rule that the voltage
+check's items share (`_device_problem`). One of the tap contacts is a region,
+"substrate" or an n-well by the first of its devices, "n-well of M7"
+(`_region_item`), and one of the contact coverage a net and a layer, "vdd:
+diff", "vss: li", as the electromigration check's (`_net_and_layer`), and one of
+the redundant cuts a net and a cut's layer, "vdd: mcon", alike, and one of the
+matched cuts a device and a cut's layer, "M1: contact" (`_device_and_cut`). Its
+entry states `at_most` where the check holds a PDK's figure, the tap distance's,
+the tap contacts', the contact coverage's and the matched cuts', and none of the
+well bias or the redundant cuts, rules; - none takes an opt-out: a cell without
+a transistor, or for the well bias a resistor, or for the contact coverage
+diffusion or the conductor that it holds, or for the redundant cuts the cuts
+that it holds, or for the matched cuts a matched device, has nothing that they
+hold, and its report no finding of it; - a listed shortfall of the tap distance
+marks the block unfinished, as DRC's does ("A block that lists what a foundry or
+its use rejects is unfinished, ..."): LU.3 and LU.4 are GF180MCU's rules, which
+its deck doesn't code and a foundry rejects all the same (decided by the user,
+!283); one of the well bias, the tap contacts, the contact coverage, the
+redundant cuts or the matched cuts, guidelines that no foundry rejects, is a
+trade-off that a finished block may accept, with why ("The well bias is held on
+the circuit, ...");
 
-A parent lists a shortfall in its children's cells as its own: the taps
-and wells beside a child's rows are its parent's too, so its figure there
-can differ from the child's own.
-*Rejected:* the check in the layout action, or in `finish` (a figure
-falls short where a block may accept it, which only a test judges; and the
-layout would fail where its other checks could run); a program per block,
-as the matching check's (it imports no block's code); a child's own
-listing read by its parent (`--known-child`), as the electromigration test
-reads it (a parent's figure can differ); the device by its run's place in
-the cell (an author lists what the failure names and knows: the device).
+- what kept a check from measuring the cell is in the report's `errors`, by
+  hazard, which fail the test: of the tap distance, the tap contacts and the
+  matched cuts, fingers that can't be recognised, as the matching report's do;
+  of the well bias, a module of SPICE text.
 
+A parent lists a shortfall in its children's cells as its own: the taps and
+wells beside a child's rows are its parent's too, so its figure there can differ
+from the child's own. *Rejected:* the check in the layout action, or in `finish`
+(a figure falls short where a block may accept it, which only a test judges; and
+the layout would fail where its other checks could run); a program per block, as
+the matching check's (it imports no block's code); a child's own listing read by
+its parent (`--known-child`), as the electromigration test reads it (a parent's
+figure can differ); the device by its run's place in the cell (an author lists
+what the failure names and knows: the device).
 
 ## The well bias
 
-**The well bias is held on the circuit, flat, by the roles of the block's
-ports: every PMOS's body, an n-well, on a net of a `SUPPLY` port of the
-block's own module, and every NMOS's and resistor's body, the substrate,
-on a net of a `GROUND` port's, and a diode's by its class's junction; a
-device whose body isn't breaks the rule, named by its path.** GF180MCU's
-LU.9 and LU.10 put n-well taps on the highest potential and the substrate
-on the lowest, guidelines that its deck doesn't code (drm_16), which the
-PDK's answer names (pdks_and_tools.md, "A PDK's well bias is its rules by
-their names, ..."); proposals/done/signoff.md's decision 6 checks them in
-this static form rather than leaving them as words.
-ic/ledare/signoff/well_bias/well_bias.py, in the sign-off checks' action
-("The sign-off checks that read the cell or the circuit are one action a
-layout, ..."):
-- Reads the circuit alone. Ledare draws no isolated p-well, and a
-  resistor's body is the substrate under it (`ResistorLayout`), so a
-  body's device says which region it is: a diode's by its class's
-  junction, the n-well of P+ diffusion in one, its cathode, and the
-  substrate of N+ diffusion in it, its anode, as its tap ties them, so
-  that a P+ diode reverse-biased from the ground to an internal bias net
-  keeps its n-well below the supply, and falls short; LVS holds the
-  drawn wells and taps to the circuit's bodies; and a `schematic_only`
-  sweep, which draws nothing, can run it (proposals/done/signoff.md,
-  decision 8). Resistors' bodies count, beyond the proposal's words,
-  which name the NMOS's, and diodes': LU.10
-  is the substrate's, whatever stands on it, and a block of resistors
-  alone, as a voltage divider is, has no NMOS whose body would say where
-  its substrate is. The dummies that a cell reports, which the circuit
-  lacks, stand in rows whose devices' well or substrate they share. As
-  the action is a layout's, a block without a layout has no test of it:
-  its bodies are held where a parent places it.
-- Flat: the block's module and the modules that it places, each body on
-  its net as the block's own module connects it. A child's body on its
-  own `vdd` is held where its parent joins that port, so a parent that
-  feeds a child's supply port from a net of its own finds it, though the
-  child's own test passes; a body on a net of the child's own breaks the
-  rule wherever the child is placed, as in the child's own test.
-- A parent lists its children's devices that break the rule as its own,
-  a body on a net of a child's own too, which the child lists already:
-  a parent accepts each trade-off that it ships, in its own listing,
-  where a reader of the parent, and its sign-off table, find every one,
-  as the tap distance and the electromigration check have a parent list
-  what they find in its children's cells.
-- By role, with no simulation: `SUPPLY` is the highest potential and
-  `GROUND` the lowest, whatever their voltages. An n-well on either of
-  two supplies passes, as LU.9 asks for "respective most highest
-  Potential" and LU.10 for "their respective lowest potential", each
-  domain's own (the design manual, 14.3.1). So a port's role is a claim
-  that a check reads: a port that carries a supply is declared
-  `supply(...)`. Kept so, each n-well-to-substrate junction is
-  reverse-biased at DC, which pdks_and_tools.md's "A row of
+**The well bias is held on the circuit, flat, by the roles of the block's ports:
+every PMOS's body, an n-well, on a net of a `SUPPLY` port of the block's own
+module, and every NMOS's and resistor's body, the substrate, on a net of a
+`GROUND` port's, and a diode's by its class's junction; a device whose body
+isn't breaks the rule, named by its path.** GF180MCU's LU.9 and LU.10 put n-well
+taps on the highest potential and the substrate on the lowest, guidelines that
+its deck doesn't code (drm_16), which the PDK's answer names (pdks_and_tools.md,
+"A PDK's well bias is its rules by their names, ...");
+proposals/done/signoff.md's decision 6 checks them in this static form rather
+than leaving them as words. ic/ledare/signoff/well_bias/well_bias.py, in the
+sign-off checks' action ("The sign-off checks that read the cell or the circuit
+are one action a layout, ..."):
+
+- Reads the circuit alone. Ledare draws no isolated p-well, and a resistor's
+  body is the substrate under it (`ResistorLayout`), so a body's device says
+  which region it is: a diode's by its class's junction, the n-well of P+
+  diffusion in one, its cathode, and the substrate of N+ diffusion in it, its
+  anode, as its tap ties them, so that a P+ diode reverse-biased from the ground
+  to an internal bias net keeps its n-well below the supply, and falls short;
+  LVS holds the drawn wells and taps to the circuit's bodies; and a
+  `schematic_only` sweep, which draws nothing, can run it
+  (proposals/done/signoff.md, decision 8). Resistors' bodies count, beyond the
+  proposal's words, which name the NMOS's, and diodes': LU.10 is the
+  substrate's, whatever stands on it, and a block of resistors alone, as a
+  voltage divider is, has no NMOS whose body would say where its substrate is.
+  The dummies that a cell reports, which the circuit lacks, stand in rows whose
+  devices' well or substrate they share. As the action is a layout's, a block
+  without a layout has no test of it: its bodies are held where a parent places
+  it.
+- Flat: the block's module and the modules that it places, each body on its net
+  as the block's own module connects it. A child's body on its own `vdd` is held
+  where its parent joins that port, so a parent that feeds a child's supply port
+  from a net of its own finds it, though the child's own test passes; a body on
+  a net of the child's own breaks the rule wherever the child is placed, as in
+  the child's own test.
+- A parent lists its children's devices that break the rule as its own, a body
+  on a net of a child's own too, which the child lists already: a parent accepts
+  each trade-off that it ships, in its own listing, where a reader of the
+  parent, and its sign-off table, find every one, as the tap distance and the
+  electromigration check have a parent list what they find in its children's
+  cells.
+- By role, with no simulation: `SUPPLY` is the highest potential and `GROUND`
+  the lowest, whatever their voltages. An n-well on either of two supplies
+  passes, as LU.9 asks for "respective most highest Potential" and LU.10 for
+  "their respective lowest potential", each domain's own (the design manual,
+  14.3.1). So a port's role is a claim that a check reads: a port that carries a
+  supply is declared `supply(...)`. Kept so, each n-well-to-substrate junction
+  is reverse-biased at DC, which pdks_and_tools.md's "A row of
   proposals/done/signoff.md's ..." gives the well bias for.
-- **A second ring is held so too, its net to a `SUPPLY` port's for an
-  n-well's taps and a `GROUND` port's for the substrate's, through the
-  parents that place its cell (decided in G7's review, 2026-11-06,
-  pending the user's audit).** A second ring around a stated
-  forward-biased junction's (rows.md, "A ring may surround one ring of
-  the other region's taps, ...") ties an n-well, around an NMOS's ring,
-  or the substrate, around a PMOS's, that no device's body names, so
-  the bodies never see it: IO.1 (a2) asks its n-well ring "connected to
-  the most positive supply", and IO.3 (a2) its substrate ring "to the
-  lowest potential", what LU.9 and LU.10 ask of every well, held as
-  they are, by the ports' roles. The rings are the cell's (cell.proto's
-  `GuardRing.around`), so `ring_findings` reads them from the cells, each
-  on its net as the block's module connects it, a child's ring on its
-  own port where its parent joins it (`second_rings`). Its item is the
-  ring by the path of its cell ("X1:second"), and its finding a rule's,
-  as the I/O rules are, whatever LU.9's answer says, so a listed one
-  marks the block unfinished. well_bias_test holds a second ring on a
-  signal, on the other role's port and on no port, and a child's on its
-  supply that its parent joins to a signal. *Rejected:* the net's
-  simulated voltage, from the voltage check's pool, against the
-  highest supply's (the ports' roles state the potentials that the
-  rules name, as below for the bodies, and that check reads no cell, so
-  it would need an action of its own reading both, for a rule that a
-  port's role answers); a net that is some transistor's bulk, as the
-  rows' checks read a tap (`checking` allows a second ring's net to be
-  none's, as an NMOS block's vdd may be).
-- Its findings are a rule's ("A sign-off report's findings are flat,
-  ..."), its `context` saying where the body is and which rule asks for
-  what: "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY
-  port's net".
-- A module of SPICE text is its error, which fails the test: the check
-  can't see the bodies behind it, and no manufacturable module places
-  one.
-- Its item is a device by its path, in the form of every item that names
-  a device, "M1", "X1:M1", without `at_most`: it measures one thing of a
-  device, its body's net, so the device names it whole. It takes no
-  opt-out: a circuit without a transistor or a resistor has no body, and
-  its report no finding.
-- A listed shortfall is a trade-off that a finished block accepts, with
-  why: only what a foundry or the block's use rejects marks a block
-  unfinished ("A block that lists what a foundry or its use rejects is
-  unfinished, ..."), and no foundry rejects a guideline, as LU.9 and LU.10
-  are (drm_16), whose letter a block may break on purpose, as a
-  source-tied pair's well breaks LU.9's (layout_coverage.md, "Separate
-  wells"). The tap distance's LU.3 and LU.4, which GF180MCU's deck doesn't
-  code either, are rules, so a listed shortfall of it marks the block
-  unfinished (proposals/done/signoff.md, decision 12).
+- **A second ring is held so too, its net to a `SUPPLY` port's for an n-well's
+  taps and a `GROUND` port's for the substrate's, through the parents that place
+  its cell (decided in G7's review, 2026-11-06, pending the user's audit).** A
+  second ring around a stated forward-biased junction's (rows.md, "A ring may
+  surround one ring of the other region's taps, ...") ties an n-well, around an
+  NMOS's ring, or the substrate, around a PMOS's, that no device's body names,
+  so the bodies never see it: IO.1 (a2) asks its n-well ring "connected to the
+  most positive supply", and IO.3 (a2) its substrate ring "to the lowest
+  potential", what LU.9 and LU.10 ask of every well, held as they are, by the
+  ports' roles. The rings are the cell's (cell.proto's `GuardRing.around`), so
+  `ring_findings` reads them from the cells, each on its net as the block's
+  module connects it, a child's ring on its own port where its parent joins it
+  (`second_rings`). Its item is the ring by the path of its cell ("X1:second"),
+  and its finding a rule's, as the I/O rules are, whatever LU.9's answer says,
+  so a listed one marks the block unfinished. well_bias_test holds a second ring
+  on a signal, on the other role's port and on no port, and a child's on its
+  supply that its parent joins to a signal. *Rejected:* the net's simulated
+  voltage, from the voltage check's pool, against the highest supply's (the
+  ports' roles state the potentials that the rules name, as below for the
+  bodies, and that check reads no cell, so it would need an action of its own
+  reading both, for a rule that a port's role answers); a net that is some
+  transistor's bulk, as the rows' checks read a tap (`checking` allows a second
+  ring's net to be none's, as an NMOS block's vdd may be).
+- Its findings are a rule's ("A sign-off report's findings are flat, ..."), its
+  `context` saying where the body is and which rule asks for what: "its body, an
+  n-well, on tail, no port; LU.9 asks for a SUPPLY port's net".
+- A module of SPICE text is its error, which fails the test: the check can't see
+  the bodies behind it, and no manufacturable module places one.
+- Its item is a device by its path, in the form of every item that names a
+  device, "M1", "X1:M1", without `at_most`: it measures one thing of a device,
+  its body's net, so the device names it whole. It takes no opt-out: a circuit
+  without a transistor or a resistor has no body, and its report no finding.
+- A listed shortfall is a trade-off that a finished block accepts, with why:
+  only what a foundry or the block's use rejects marks a block unfinished ("A
+  block that lists what a foundry or its use rejects is unfinished, ..."), and
+  no foundry rejects a guideline, as LU.9 and LU.10 are (drm_16), whose letter a
+  block may break on purpose, as a source-tied pair's well breaks LU.9's
+  (layout_coverage.md, "Separate wells"). The tap distance's LU.3 and LU.4,
+  which GF180MCU's deck doesn't code either, are rules, so a listed shortfall of
+  it marks the block unfinished (proposals/done/signoff.md, decision 12).
 
-*Rejected:* the drawn wells and their taps' nets read from the cell
-(what LVS holds to the circuit already, and a schematic-only sweep would
-have nothing to read); the block's own module alone, its children's
-bodies left to their own tests (a child's supply fed from a parent's net
-that is no supply would pass both); a child's own entry read by its
-parent, as the electromigration test reads `--known-child`, for a body
-on a net of the child's own, which only the child decides (the parent's
-listing would no longer hold every trade-off that it ships, and the
-action would have to name the child target that placed each instance,
-as the electromigration action's `--child` does, for a parent's
-`why` that the child's states already); the highest and lowest
-potentials by the voltages simulated at the DC states (a check that
-reads simulations, in the voltage check's report; the ports' roles state
-the potentials that the rules name before any simulation, and a well
-tied below its supply is what LU.9 names, whatever its voltage); NMOS
-bodies alone, as the proposal's words list them (a resistor's body is the
-substrate too, and a block of resistors alone would hold its substrate to
-nothing); an item of a device and its terminal, "M1: body" (a quantity
-where there is only one); a module of SPICE text passed, as the floating
-gates' check passes what it can't see behind one
-(ic/ledare/circuit/floating.py: a body on a wrong net behind it would
-pass unseen); a listed shortfall marking the block unfinished (no
-foundry rejects an uncoded guideline, and a block breaks its letter on
-purpose, with why).
-
+*Rejected:* the drawn wells and their taps' nets read from the cell (what LVS
+holds to the circuit already, and a schematic-only sweep would have nothing to
+read); the block's own module alone, its children's bodies left to their own
+tests (a child's supply fed from a parent's net that is no supply would pass
+both); a child's own entry read by its parent, as the electromigration test
+reads `--known-child`, for a body on a net of the child's own, which only the
+child decides (the parent's listing would no longer hold every trade-off that it
+ships, and the action would have to name the child target that placed each
+instance, as the electromigration action's `--child` does, for a parent's `why`
+that the child's states already); the highest and lowest potentials by the
+voltages simulated at the DC states (a check that reads simulations, in the
+voltage check's report; the ports' roles state the potentials that the rules
+name before any simulation, and a well tied below its supply is what LU.9 names,
+whatever its voltage); NMOS bodies alone, as the proposal's words list them (a
+resistor's body is the substrate too, and a block of resistors alone would hold
+its substrate to nothing); an item of a device and its terminal, "M1: body" (a
+quantity where there is only one); a module of SPICE text passed, as the
+floating gates' check passes what it can't see behind one
+(ic/ledare/circuit/floating.py: a body on a wrong net behind it would pass
+unseen); a listed shortfall marking the block unfinished (no foundry rejects an
+uncoded guideline, and a block breaks its letter on purpose, with why).
 
 ## The device sizes
 
-**A device's sizes are held to what its class allows, from the circuit,
-flat: each transistor's finger width and length within a bin of its
-cell's models, which a build step extracts from the PDK's model files as
-its simulations load them, and each resistor's and capacitor's width,
-length and area within the sizes that the PDK publishes for its class,
-or, for a size of which it publishes no figure, its generator's limit; a
-device that its class doesn't allow breaks the rule, named by its path,
-and a listed one marks the block unfinished.** The first part of G27 of
-proposals/done/pdk_rules.md, which drc_package.md's decision 3 makes
-Ledare's. ic/ledare/signoff/device_sizes/device_sizes.py, in the sign-off
-checks' action ("The sign-off checks that read the cell or the circuit
-are one action a layout, ..."):
-- Reads the circuit alone, as the well bias does: the layout draws each
-  device at the circuit's sizes, which LVS holds the extracted ones to;
-  a `schematic_only` sweep runs it too, before any layout. By the class
-  that the circuit names, so every class that a block uses, where the
-  package's deck holds seven classes' rectangular gates by their layers
-  (poly.X.1).
-- A transistor by each finger, as ngspice bins it: sky130A's netlists
-  write each finger as a device, and gf180mcuD's have ngspice divide `w`
-  by `nf` (HSPICE compatibility). The PDKs' conformance suite simulates
-  two fingers at the widest bin and one finger past it, where ngspice
-  finds no model.
-- The bins are those that the simulations load, never a copy in the
-  repository: `pdk_model_bins` (ic/ledare/pdk/model_bins_extraction.py)
-  follows the descriptor's includes and each corner's sections through
-  Ledare's copy of the models, `<pdk>_models`, which the simulations
-  include, reading its cards as sections.py does, and takes each cell's
-  bins as ngspice keeps them: within 1 nm of either end, but, in HSPICE
-  or Spectre compatibility, below the most for the cell's subcircuit's
-  own models, which ngspice prunes first (its subckt.c), as SKY130's
-  are. What it can't take so fails the build: bins that differ between
-  corners, a setup or an instance that bins a transistor by all its
-  fingers (`wnflag`), PSpice compatibility, a file included by `.inchs`
-  or `.incpslt` (pdks_and_tools.md, "A PDK's device sizes are each
-  class's, ...").
-- Its findings are a rule's ("A sign-off report's findings are flat,
-  ..."), as a bin is a rectangle of two sizes and their union need not
-  be one: no ratio, the `context` saying which sizes its class doesn't
-  allow and what it does: "its width, 40 um, is above the most that mim
-  allows, 30 um"; of a transistor, the sizes that the bins hold, where
-  their union is a rectangle, and else the nearest bin's. Its item is a
-  device by its path, without `at_most`. It takes no opt-out: a circuit
-  without devices has no finding.
-- A module of SPICE text, a device of a class that the answer doesn't
-  name and a transistor whose cell has no bins are its errors, which fail
-  the test, as what it can't see would pass unseen.
-- A listed shortfall marks the block unfinished: a transistor outside its
-  bins is one for which ngspice selects no model, and a passive outside
-  its class's sizes one that the PDK's published rules refuse, or, for a
-  size of which they give no figure, its generator, whose limit is then
-  the PDK's statement and holds as theirs do, with no waiver
-  (pdks_and_tools.md, "A PDK's device sizes are each class's, ...",
-  which the user decided on !398). A rule is held in the form that it is
-  published, an area as an area, as the deck that codes it holds it: a
-  gf180mcuD MIM of 50 by 200 µm meets MIMTM.8b's 10000 µm², which its
+**A device's sizes are held to what its class allows, from the circuit, flat:
+each transistor's finger width and length within a bin of its cell's models,
+which a build step extracts from the PDK's model files as its simulations load
+them, and each resistor's and capacitor's width, length and area within the
+sizes that the PDK publishes for its class, or, for a size of which it publishes
+no figure, its generator's limit; a device that its class doesn't allow breaks
+the rule, named by its path, and a listed one marks the block unfinished.** The
+first part of G27 of proposals/done/pdk_rules.md, which drc_package.md's
+decision 3 makes Ledare's. ic/ledare/signoff/device_sizes/device_sizes.py, in
+the sign-off checks' action ("The sign-off checks that read the cell or the
+circuit are one action a layout, ..."):
+
+- Reads the circuit alone, as the well bias does: the layout draws each device
+  at the circuit's sizes, which LVS holds the extracted ones to; a
+  `schematic_only` sweep runs it too, before any layout. By the class that the
+  circuit names, so every class that a block uses, where the package's deck
+  holds seven classes' rectangular gates by their layers (poly.X.1).
+- A transistor by each finger, as ngspice bins it: sky130A's netlists write each
+  finger as a device, and gf180mcuD's have ngspice divide `w` by `nf` (HSPICE
+  compatibility). The PDKs' conformance suite simulates two fingers at the
+  widest bin and one finger past it, where ngspice finds no model.
+- The bins are those that the simulations load, never a copy in the repository:
+  `pdk_model_bins` (ic/ledare/pdk/model_bins_extraction.py) follows the
+  descriptor's includes and each corner's sections through Ledare's copy of the
+  models, `<pdk>_models`, which the simulations include, reading its cards as
+  sections.py does, and takes each cell's bins as ngspice keeps them: within 1
+  nm of either end, but, in HSPICE or Spectre compatibility, below the most for
+  the cell's subcircuit's own models, which ngspice prunes first (its subckt.c),
+  as SKY130's are. What it can't take so fails the build: bins that differ
+  between corners, a setup or an instance that bins a transistor by all its
+  fingers (`wnflag`), PSpice compatibility, a file included by `.inchs` or
+  `.incpslt` (pdks_and_tools.md, "A PDK's device sizes are each class's, ...").
+- Its findings are a rule's ("A sign-off report's findings are flat, ..."), as a
+  bin is a rectangle of two sizes and their union need not be one: no ratio, the
+  `context` saying which sizes its class doesn't allow and what it does: "its
+  width, 40 um, is above the most that mim allows, 30 um"; of a transistor, the
+  sizes that the bins hold, where their union is a rectangle, and else the
+  nearest bin's. Its item is a device by its path, without `at_most`. It takes
+  no opt-out: a circuit without devices has no finding.
+- A module of SPICE text, a device of a class that the answer doesn't name and a
+  transistor whose cell has no bins are its errors, which fail the test, as what
+  it can't see would pass unseen.
+- A listed shortfall marks the block unfinished: a transistor outside its bins
+  is one for which ngspice selects no model, and a passive outside its class's
+  sizes one that the PDK's published rules refuse, or, for a size of which they
+  give no figure, its generator, whose limit is then the PDK's statement and
+  holds as theirs do, with no waiver (pdks_and_tools.md, "A PDK's device sizes
+  are each class's, ...", which the user decided on !398). A rule is held in the
+  form that it is published, an area as an area, as the deck that codes it holds
+  it: a gf180mcuD MIM of 50 by 200 µm meets MIMTM.8b's 10000 µm², which its
   generator's 100 µm a side would refuse.
 
-*Rejected:* the drawn devices read from the cell (what LVS holds to the
-circuit already, and a schematic-only sweep would have nothing to read;
-a deck that reads layers misses a gate that isn't a rectangle); the
-descriptor's constructors (pdk.py) refusing them, as they refuse sizes
-below the least (a source's sizes are what checks read, in the sign-off
-file, which no program that draws loads, and a circuit built otherwise
-would pass); the bins written into the repository, or into the sign-off
-file (a copy that a PDK update leaves stale); each corner's bins held
-apart (both PDKs' agree, and the build fails where they don't); the whole
-width held to the bins (ngspice bins a finger); a ratio to the nearest
-end of a bin (no single figure bounds two sizes jointly); a listed
-shortfall as a trade-off (a transistor for which ngspice selects no model
-simulates nothing, and a passive that its source refuses is no device of
-its class); a generator's limits held where a published rule bounds the
-size too, or never (pdks_and_tools.md, "A PDK's device sizes are each
-class's, ...").
-
+*Rejected:* the drawn devices read from the cell (what LVS holds to the circuit
+already, and a schematic-only sweep would have nothing to read; a deck that
+reads layers misses a gate that isn't a rectangle); the descriptor's
+constructors (pdk.py) refusing them, as they refuse sizes below the least (a
+source's sizes are what checks read, in the sign-off file, which no program that
+draws loads, and a circuit built otherwise would pass); the bins written into
+the repository, or into the sign-off file (a copy that a PDK update leaves
+stale); each corner's bins held apart (both PDKs' agree, and the build fails
+where they don't); the whole width held to the bins (ngspice bins a finger); a
+ratio to the nearest end of a bin (no single figure bounds two sizes jointly); a
+listed shortfall as a trade-off (a transistor for which ngspice selects no model
+simulates nothing, and a passive that its source refuses is no device of its
+class); a generator's limits held where a published rule bounds the size too, or
+never (pdks_and_tools.md, "A PDK's device sizes are each class's, ...").
 
 ## The tap contacts, the contact coverage, the redundant cuts and the matched cuts
 
 **The tap contacts are held per region: each n-well's taps' contacts, the
 n-wells that touch as one, against the area of the channels in it, and the
-substrate's taps' contacts against the channels outside n-wells, a channel
-every poly over diffusion, a dummy's too (decided by the user, 2026-10-30).**
-GF180MCU's LU.7 asks that the "total equivalent contact area to the
-channel area generating substrate current (Poly2 intersecting COMP)" be
-more than 3 %, a guideline that its deck doesn't code (drm_16), which the
-PDK's answer gives (pdks_and_tools.md, "A PDK's tap contacts figure is a
-least fraction of the channels' area, ..."). ic/ledare/signoff/
-tap_contacts/tap_contacts.py, in the sign-off checks' action ("The
-sign-off checks
-that read the cell or the circuit are one action a layout, ..."), reads the
-cell flat, as the tap distance does, so that every tap counts, its
-children's too:
-- a region and the contacts on its taps are layout/taps/taps.py's
-  (`Drawing`,
-  `Distances.region`), so that the two checks of the taps read them one
-  way; a channel is a finger's (`fingers.Finger.channel`);
-- the current that a region's channels generate is collected by its own
-  taps: a PMOS's in its n-well by the well's taps, an NMOS's in the
-  substrate by the substrate's, so a region is held to its own;
+substrate's taps' contacts against the channels outside n-wells, a channel every
+poly over diffusion, a dummy's too (decided by the user, 2026-10-30).**
+GF180MCU's LU.7 asks that the "total equivalent contact area to the channel area
+generating substrate current (Poly2 intersecting COMP)" be more than 3 %, a
+guideline that its deck doesn't code (drm_16), which the PDK's answer gives
+(pdks_and_tools.md, "A PDK's tap contacts figure is a least fraction of the
+channels' area, ..."). ic/ledare/signoff/ tap_contacts/tap_contacts.py, in the
+sign-off checks' action ("The sign-off checks that read the cell or the circuit
+are one action a layout, ..."), reads the cell flat, as the tap distance does,
+so that every tap counts, its children's too:
+
+- a region and the contacts on its taps are layout/taps/taps.py's (`Drawing`,
+  `Distances.region`), so that the two checks of the taps read them one way; a
+  channel is a finger's (`fingers.Finger.channel`);
+- the current that a region's channels generate is collected by its own taps: a
+  PMOS's in its n-well by the well's taps, an NMOS's in the substrate by the
+  substrate's, so a region is held to its own;
 - a region's value is its contacts' area as a percentage of its channels',
-  against the figure, which it must exceed, LU.7's "more than 3%": its
-  finding's ratio is the figure's to the value
-  (`SignoffFinding.at_least`), above 1 where it falls short, as every
-  figure's is, and at 1 too (signoff/answers_reading.py's `falls_short`),
-  infinite for a region with channels and no tap, and an entry's `at_most`
-  bounds that ratio; the test prints the value's ratio to the figure too,
-  and the sign-off table that one alone ("Worst 1.1 of at least 3 %"), as
-  its ratios are the worst value's to its figure, and an accepted bound as
-  the least of it ("at least 0.89 of the figure");
-- an item is a region, "substrate" or an n-well by the first of the
-  devices in it in the order of their names' letters and numbers, as the
-  tap distance names a device ("n-well of M7", "n-well of XC:M3"), and,
-  where several n-wells' first device is one, as a device's fingers in two
-  wells can be, by its place among them from the bottom left too ("n-well
-  of M7 (2 of 2)"), so that the test, which keys findings by their items,
-  can't lose one; a listed shortfall is a trade-off, as the guideline is
-  no rule.
+  against the figure, which it must exceed, LU.7's "more than 3%": its finding's
+  ratio is the figure's to the value (`SignoffFinding.at_least`), above 1 where
+  it falls short, as every figure's is, and at 1 too
+  (signoff/answers_reading.py's `falls_short`), infinite for a region with
+  channels and no tap, and an entry's `at_most` bounds that ratio; the test
+  prints the value's ratio to the figure too, and the sign-off table that one
+  alone ("Worst 1.1 of at least 3 %"), as its ratios are the worst value's to
+  its figure, and an accepted bound as the least of it ("at least 0.89 of the
+  figure");
+- an item is a region, "substrate" or an n-well by the first of the devices in
+  it in the order of their names' letters and numbers, as the tap distance names
+  a device ("n-well of M7", "n-well of XC:M3"), and, where several n-wells'
+  first device is one, as a device's fingers in two wells can be, by its place
+  among them from the bottom left too ("n-well of M7 (2 of 2)"), so that the
+  test, which keys findings by their items, can't lose one; a listed shortfall
+  is a trade-off, as the guideline is no rule.
 
 The probe of proposals/done/signoff.md's step 8b found every gf180mcuD layout
-above 3 % in each region but the Miller OTA's second stage, M7's well,
-80 contacts against 144 µm² of channel, 2.69 %, which a third well tap
-row draws (decided by the user, 2026-10-30; blocks.md, the Miller OTA's
-entry). *Rejected:* the whole cell, every tap's contacts against every
-channel, as LU.7's "Total" may read (a well's taps don't collect the
-substrate's current, so a block of many substrate taps would pass with an
-n-well that has one; every block passes it); a channel by the devices'
-schematic sizes (what is drawn is what generates the current, and the
-guideline counts poly over diffusion, a dummy's too); the channels within
-the tap distance of each tap (a reach that LU.7 doesn't state, which the
-tap distance holds already); a figure that is a most, the channels' area
-over the contacts', 33 times (a figure that GF180MCU doesn't publish).
+above 3 % in each region but the Miller OTA's second stage, M7's well, 80
+contacts against 144 µm² of channel, 2.69 %, which a third well tap row draws
+(decided by the user, 2026-10-30; blocks.md, the Miller OTA's entry).
+*Rejected:* the whole cell, every tap's contacts against every channel, as
+LU.7's "Total" may read (a well's taps don't collect the substrate's current, so
+a block of many substrate taps would pass with an n-well that has one; every
+block passes it); a channel by the devices' schematic sizes (what is drawn is
+what generates the current, and the guideline counts poly over diffusion, a
+dummy's too); the channels within the tap distance of each tap (a reach that
+LU.7 doesn't state, which the tap distance holds already); a figure that is a
+most, the channels' area over the contacts', 33 times (a figure that GF180MCU
+doesn't publish).
 
-**The contact coverage reads each net's runs without a cut: a stretch of a
-shape along its axis that no cut reaches, on into each shape of the net
-that it touches where no cut reaches the touch, a source or drain's run by
-its length along its gate, a conductor's that the PDK names by its
-squares, each piece over its shape's width.** SKY130's licon.12, "Max
-SD width without licon", 5.7 µm, and li.2, "Max ratio of length to width
-of LI without licon or mcon", 10, are flagged NC, "not checked by DRC",
-which the PDK's answer gives (pdks_and_tools.md, "A PDK's contact
-coverage is the widest diffusion without a contact and the most squares of
-each conductor that it names without a cut, ...").
-ic/ledare/signoff/contact_coverage/contact_coverage.py, in the sign-off
-checks' action, reads the
-cell flat:
-- a source or drain is a `diff` shape with a net, as cell.proto has a
-  channel without one, its axis along the side that a channel touches, or
-  its longer side where none does, its cuts those that reach diffusion (a
-  cut whose `below` names `diff`);
-- a conductor's shape's axis is its longer side, its cuts those to it from
-  below or above (licon and mcon of li), each piece's squares its length
-  over the shape's shorter side;
-- a run is a graph of the stretches between cuts, or from an end to the
-  nearest, joined where two shapes of the net touch away from any cut
-  (`runs`), and its figure the longest of its shortest paths: so an L of
-  li whose arms are 8 and 9 squares, one mcon at its start, is 15 squares
-  from it, where each arm alone is within 10, as !301's review found the
-  check, per shape, missed; a shape that no cut reaches is wholly a run;
-- an item is a net and its layer, "vdd: diff", "vss: li", the net as the
-  cell names it, a placed block's port by its parent's net (`cell.Nets`),
-  as the electromigration check names its items, each the worst of its
-  runs; each figure's items that fall short are findings, or its worst.
+**The contact coverage reads each net's runs without a cut: a stretch of a shape
+along its axis that no cut reaches, on into each shape of the net that it
+touches where no cut reaches the touch, a source or drain's run by its length
+along its gate, a conductor's that the PDK names by its squares, each piece over
+its shape's width.** SKY130's licon.12, "Max SD width without licon", 5.7 µm,
+and li.2, "Max ratio of length to width of LI without licon or mcon", 10, are
+flagged NC, "not checked by DRC", which the PDK's answer gives
+(pdks_and_tools.md, "A PDK's contact coverage is the widest diffusion without a
+contact and the most squares of each conductor that it names without a cut,
+..."). ic/ledare/signoff/contact_coverage/contact_coverage.py, in the sign-off
+checks' action, reads the cell flat:
 
-The probe found every sky130A layout within both by far: the rows contact
-every source and drain along its whole width, the worst stretch 0.225 µm,
-0.04 of 5.7 µm, and draw li only over cuts, the worst 1.5 squares, 0.15
-of 10, by shape and by run alike. On gf180mcuD the check holds the
-sources and drains alone, to Ledare's estimate of DMF.4, 0.305 µm
-(pdks_and_tools.md, "gf180mcuD's contact coverage is Ledare's rough
-estimate in DMF.4's form, ..."), and reports every net's diffusion, as a
-check does where an estimate holds its figure, so that a block's own
-figure in its place holds each. Measured before it, the rows' column of
-contacts left 755 of the 843 sources and drains of the 29 gf180mcuD
-layouts at CO.2a's 0.25 µm, between two contacts, and 88 at their
-column's ends, 0.275 to 0.29 µm, none of them long enough for another
-contact: every layout meets it, the folded cascode's at worst, 0.95 of
-it. *Rejected:* each shape alone, as 8b-1
-first measured (a chain of shapes without cuts passes however long it
-runs, the review's L); a run's length over the merged piece's least width
-(a narrow neck would multiply every piece's squares); a source or drain without any contact alone, as "without licon"
-may read (a contact at one end of a wide source leaves the rest of it as
-far from one); the old KLayout deck's licon.12, every diffusion wider than
-5.7 µm beside a gate whatever its contacts (sky130A.lydrc, which reads no
-contact, and isn't the deck that Ledare runs).
+- a source or drain is a `diff` shape with a net, as cell.proto has a channel
+  without one, its axis along the side that a channel touches, or its longer
+  side where none does, its cuts those that reach diffusion (a cut whose `below`
+  names `diff`);
+- a conductor's shape's axis is its longer side, its cuts those to it from below
+  or above (licon and mcon of li), each piece's squares its length over the
+  shape's shorter side;
+- a run is a graph of the stretches between cuts, or from an end to the nearest,
+  joined where two shapes of the net touch away from any cut (`runs`), and its
+  figure the longest of its shortest paths: so an L of li whose arms are 8 and 9
+  squares, one mcon at its start, is 15 squares from it, where each arm alone is
+  within 10, as !301's review found the check, per shape, missed; a shape that
+  no cut reaches is wholly a run;
+- an item is a net and its layer, "vdd: diff", "vss: li", the net as the cell
+  names it, a placed block's port by its parent's net (`cell.Nets`), as the
+  electromigration check names its items, each the worst of its runs; each
+  figure's items that fall short are findings, or its worst.
 
-**The redundant cuts hold every connection to two cuts: a connection by
-one cut breaks the rule whether or not a second would fit, and on a net
-that the block states keeps single cuts (`single_cuts`), or drawn by a
-via of the routing that its statement names (`at`), it is a shortfall
-that the block accepts only with a `guideline_declines` entry for each
-net and layer, pinned to its exact count. The report lists it apart;
-the sign-off table rates Not OK, naming it with its reason and its vias
-(two cuts by default, with a stated opt-out, decided by the user,
-2026-10-31,
-proposals/done/signoff.md's decision 19; Not OK as decision 9 rates every
-accepted shortfall; the statement's name and form,
-the author's calls, pending the user's review; the vias by name agreed
-with the user, 2026-11-01, and their cuts recorded in the cell, the
-author's call, pending the user's review).** x.18, flagged RR,
-"Recommended rule at any IP level", reads: "Use redundant mcon, via,
-via2, via3 and via4"; "Locations where
-additional vias/contacts can be added to existing single vias/contacts
-will be identified by this rule"; "Single via under areaid.core and
-areaid.standarc are excluded from the single via check", markers that
-Ledare draws neither of. GF180MCU's contact and via pages advise the same
-without a rule, 7.12's note 2, "For better yield and reliability try to
-avoid single contacts on any layer", and 7.14's note 3, of vias. Neither
-states a figure; each PDK's answer names the cuts that it holds
-(pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it names,
-..."). The user held every connection to two by default, on both PDKs:
-"'trying to avoid single contacts' is likely to not actually happen if the
-framework happily lets you do a single via with no complaint anywhere. The
-framework can still allow single vias for space constrained blocks, if you
-use an opt-out and a suitable technique/routing annotation." So the
-lowering and the rows' gate heads draw two cuts by default
-(authored_routing.md, "The lowering makes room for a second cut at every
-via ..."; rows.md, "A gate's head holds two cuts at least, ..."), a
-block's direct drawing as its author draws it (layout_library.md, "Direct
-drawing draws one cut unless it asks for more, ..."), and the statement is
-the opt-out, made in the open where space or a spec forbids the second cut
-(routing.md, "Single cuts").
-ic/ledare/signoff/redundant_cuts/redundant_cuts.py,
-in the sign-off checks' action, reads the cell flat:
-- a connection is a piece of the cut's conductor below and one of its
-  conductor above, each the layer's shapes of one net that touch, with the
-  cuts between them (`cut_room.connections`, by which the lowering finds
-  the vias that make one alone); one by a single cut is held;
-- a single cut on a net that the cell that holds it states keeps single
-  cuts, as the cell records its statements (`Cell.single_cuts`), is a
-  shortfall that `guideline_declines` accepts by item and exact count:
-  the report lists it apart, by item,
-  with how many and the reason (`SignoffReport.stated`), and the sign-off
-  table rates the line Not OK and names it among what the block accepts,
-  "Accepts `vdd: via1` (2): ...", as the matching's and the voltages'
-  lines name theirs ("A line of the sign-off table is rated OK, Not OK,
-  ..."), so that the trade-off is read where the block's sign-off is. The
-  statement stays in the parameters because it tells the lowering and
-  the rows not to make room; its acceptance is in `guideline_declines`;
-- of a statement that names the vias that keep one cut (`at`), only a
-  single cut that one of them drew is: the lowering, which knows the
-  owner of each shape that it draws, records each named via's cuts in the
-  cell with the via's name (`Cell.named_cuts`), and the check, which reads
-  the cell and not the routing, accepts those alone, the report listing
-  the vias (`StatedSingleCuts.at`) and the table naming each, "Accepts
-  `f1: via2` (1, at `via.E.sink1+3`), ...: ...", where any other
-  single cut on the statement's nets breaks the rule;
-- an item is a net and the cut's layer, "vdd: mcon", as the contact
-  coverage names its items, at its first such connection from the bottom
-  left, with how many it has; a finding has no value, as the rule states
-  no figure, and a listed one is a trade-off, as both are recommendations.
+The probe found every sky130A layout within both by far: the rows contact every
+source and drain along its whole width, the worst stretch 0.225 µm, 0.04 of 5.7
+µm, and draw li only over cuts, the worst 1.5 squares, 0.15 of 10, by shape and
+by run alike. On gf180mcuD the check holds the sources and drains alone, to
+Ledare's estimate of DMF.4, 0.305 µm (pdks_and_tools.md, "gf180mcuD's contact
+coverage is Ledare's rough estimate in DMF.4's form, ..."), and reports every
+net's diffusion, as a check does where an estimate holds its figure, so that a
+block's own figure in its place holds each. Measured before it, the rows' column
+of contacts left 755 of the 843 sources and drains of the 29 gf180mcuD layouts
+at CO.2a's 0.25 µm, between two contacts, and 88 at their column's ends, 0.275
+to 0.29 µm, none of them long enough for another contact: every layout meets it,
+the folded cascode's at worst, 0.95 of it. *Rejected:* each shape alone, as 8b-1
+first measured (a chain of shapes without cuts passes however long it runs, the
+review's L); a run's length over the merged piece's least width (a narrow neck
+would multiply every piece's squares); a source or drain without any contact
+alone, as "without licon" may read (a contact at one end of a wide source leaves
+the rest of it as far from one); the old KLayout deck's licon.12, every
+diffusion wider than 5.7 µm beside a gate whatever its contacts (sky130A.lydrc,
+which reads no contact, and isn't the deck that Ledare runs).
+
+**The redundant cuts hold every connection to two cuts: a connection by one cut
+breaks the rule whether or not a second would fit, and on a net that the block
+states keeps single cuts (`single_cuts`), or drawn by a via of the routing that
+its statement names (`at`), it is a shortfall that the block accepts only with a
+`guideline_declines` entry for each net and layer, pinned to its exact count.
+The report lists it apart; the sign-off table rates Not OK, naming it with its
+reason and its vias (two cuts by default, with a stated opt-out, decided by the
+user, 2026-10-31, proposals/done/signoff.md's decision 19; Not OK as decision 9
+rates every accepted shortfall; the statement's name and form, the author's
+calls, pending the user's review; the vias by name agreed with the user,
+2026-11-01, and their cuts recorded in the cell, the author's call, pending the
+user's review).** x.18, flagged RR, "Recommended rule at any IP level", reads:
+"Use redundant mcon, via, via2, via3 and via4"; "Locations where additional
+vias/contacts can be added to existing single vias/contacts will be identified
+by this rule"; "Single via under areaid.core and areaid.standarc are excluded
+from the single via check", markers that Ledare draws neither of. GF180MCU's
+contact and via pages advise the same without a rule, 7.12's note 2, "For better
+yield and reliability try to avoid single contacts on any layer", and 7.14's
+note 3, of vias. Neither states a figure; each PDK's answer names the cuts that
+it holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it names,
+..."). The user held every connection to two by default, on both PDKs: "'trying
+to avoid single contacts' is likely to not actually happen if the framework
+happily lets you do a single via with no complaint anywhere. The framework can
+still allow single vias for space constrained blocks, if you use an opt-out and
+a suitable technique/routing annotation." So the lowering and the rows' gate
+heads draw two cuts by default (authored_routing.md, "The lowering makes room
+for a second cut at every via ..."; rows.md, "A gate's head holds two cuts at
+least, ..."), a block's direct drawing as its author draws it
+(layout_library.md, "Direct drawing draws one cut unless it asks for more,
+..."), and the statement is the opt-out, made in the open where space or a spec
+forbids the second cut (routing.md, "Single cuts").
+ic/ledare/signoff/redundant_cuts/redundant_cuts.py, in the sign-off checks'
+action, reads the cell flat:
+
+- a connection is a piece of the cut's conductor below and one of its conductor
+  above, each the layer's shapes of one net that touch, with the cuts between
+  them (`cut_room.connections`, by which the lowering finds the vias that make
+  one alone); one by a single cut is held;
+- a single cut on a net that the cell that holds it states keeps single cuts, as
+  the cell records its statements (`Cell.single_cuts`), is a shortfall that
+  `guideline_declines` accepts by item and exact count: the report lists it
+  apart, by item, with how many and the reason (`SignoffReport.stated`), and the
+  sign-off table rates the line Not OK and names it among what the block
+  accepts, "Accepts `vdd: via1` (2): ...", as the matching's and the voltages'
+  lines name theirs ("A line of the sign-off table is rated OK, Not OK, ..."),
+  so that the trade-off is read where the block's sign-off is. The statement
+  stays in the parameters because it tells the lowering and the rows not to make
+  room; its acceptance is in `guideline_declines`;
+- of a statement that names the vias that keep one cut (`at`), only a single cut
+  that one of them drew is: the lowering, which knows the owner of each shape
+  that it draws, records each named via's cuts in the cell with the via's name
+  (`Cell.named_cuts`), and the check, which reads the cell and not the routing,
+  accepts those alone, the report listing the vias (`StatedSingleCuts.at`) and
+  the table naming each, "Accepts `f1: via2` (1, at `via.E.sink1+3`), ...: ...",
+  where any other single cut on the statement's nets breaks the rule;
+- an item is a net and the cut's layer, "vdd: mcon", as the contact coverage
+  names its items, at its first such connection from the bottom left, with how
+  many it has; a finding has no value, as the rule states no figure, and a
+  listed one is a trade-off, as both are recommendations.
 
 A statement takes no maximum count: its single cuts are counted where
-`guideline_declines` accepts them, whose `at_most` the sign-off checks'
-test holds exactly (`signoff_problems`, signoff/answers_reading.py),
-failing on a stated item that it doesn't list or whose count differs, so
-that a new single cut on a stated net is a change of the BUILD file that
-review
-reads, and the rendered table shows where the cuts are; a count in the
-statement would be one more figure per PDK and variant, as the statement
-is the layout's, which draws both. What the
-stricter reading cost each layout, with the nets that each block states,
-is the merge request's (!325). *Rejected:* "a second cut fits", each
-connection by one cut held where its shapes have room for two, as the
-check read from !303 to !317 (a block's single vias drew no complaint
-wherever the routing left no room, which was 2,523 of the layouts' cuts,
-almost every routing via: the user's argument above); "fits" redefined,
-the pads grown into free space with nothing moved (it would still pass
-every via whose neighbours leave no free space, the same complaint unmade,
-where making room moves what the lowering may move); direct drawing
-doubled by default (its author draws it to control every shape, so the API
-makes two cuts one argument and the check holds the result, as the user
-decided); a maximum count in the statement (above); listing the single
-cuts under `known_violations` alone (the lowering and the rows would still
-make room on the listed nets, which the statement tells them not to). For
-the record of the named vias' cuts: an owner on every shape of the cell
-(a field of every shape for one check); a via's point and layers, the
-check finding its cuts there (another via's cut may stand within its
-pads); a marker layer or a label in the GDS (what DRC, LVS and the
-golden hashes read, for what the check can read from the cell's data);
-the check reading the routing (no check's action reads it, and the cell
-is what the sign-off judges).
+`guideline_declines` accepts them, whose `at_most` the sign-off checks' test
+holds exactly (`signoff_problems`, signoff/answers_reading.py), failing on a
+stated item that it doesn't list or whose count differs, so that a new single
+cut on a stated net is a change of the BUILD file that review reads, and the
+rendered table shows where the cuts are; a count in the statement would be one
+more figure per PDK and variant, as the statement is the layout's, which draws
+both. What the stricter reading cost each layout, with the nets that each block
+states, is the merge request's (!325). *Rejected:* "a second cut fits", each
+connection by one cut held where its shapes have room for two, as the check read
+from !303 to !317 (a block's single vias drew no complaint wherever the routing
+left no room, which was 2,523 of the layouts' cuts, almost every routing via:
+the user's argument above); "fits" redefined, the pads grown into free space
+with nothing moved (it would still pass every via whose neighbours leave no free
+space, the same complaint unmade, where making room moves what the lowering may
+move); direct drawing doubled by default (its author draws it to control every
+shape, so the API makes two cuts one argument and the check holds the result, as
+the user decided); a maximum count in the statement (above); listing the single
+cuts under `known_violations` alone (the lowering and the rows would still make
+room on the listed nets, which the statement tells them not to). For the record
+of the named vias' cuts: an owner on every shape of the cell (a field of every
+shape for one check); a via's point and layers, the check finding its cuts there
+(another via's cut may stand within its pads); a marker layer or a label in the
+GDS (what DRC, LVS and the golden hashes read, for what the check can read from
+the cell's data); the check reading the routing (no check's action reads it, and
+the cell is what the sign-off judges).
 
-**The matched cuts hold each matched device's contacts, the cuts of the
-straps over them up to "m1", and its first vias, every cut on the "m1" of
-its net that joins those, to the metal that the PDK asks for on every
-side: a transistor's on its sources, drains and gates, a resistor's on its
-heads; not a group's capacitors or instances, nor the vias above the first
-(decided by the user, 2026-10-30, proposals/done/signoff.md's decision 15
-and its step 8c; the first vias asked for on 2026-10-31, "do the first via
-rule because I think it's valuable to have all of GF180's guidelines
-encoded", every via1 on the joined "m1" decided by the user on 2026-10-31,
-built in !317; SKY130's mcons since proposals/done/pdk_rules.md's G22); a
-block declines them with a statement and why (`no_matched_enclosures`),
-which its sign-off accepts, Not OK.** GF180MCU's CO.6iii, "Minimum Metal1
-overlap of contact on all sides for minimum contact resistance variation
-(guideline)", and the third items of
-7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian on all sides for
-minimum Vian resistance variation (guideline)" and the same of Metal[n+1],
-0.12 um each, are now geometric outputs of the package's guideline deck.
-On gf180mcuD a matched device's cuts are its under Metal1 straps, and
-every Via1 on the Metal1 that joins them, so the PDK's answer gives
-CO.6iii's figure and Vn.3iii's and Vn.4iii's for Via1, by Metal1 and by
-Metal2 (pdks_and_tools.md, "A PDK's matched cuts are each cut of a matched
-device's, ..."). The user held them on matched devices, where a cut's
-resistance varying is mismatch, and had the rows and the lowering draw
-them there (rows.md, "A matched device's contacts are enclosed by the
-PDK's figure on every side, ..."; authored_routing.md, "A matched device's
+**The matched cuts hold each matched device's contacts, the cuts of the straps
+over them up to "m1", and its first vias, every cut on the "m1" of its net that
+joins those, to the metal that the PDK asks for on every side: a transistor's on
+its sources, drains and gates, a resistor's on its heads; not a group's
+capacitors or instances, nor the vias above the first (decided by the user,
+2026-10-30, proposals/done/signoff.md's decision 15 and its step 8c; the first
+vias asked for on 2026-10-31, "do the first via rule because I think it's
+valuable to have all of GF180's guidelines encoded", every via1 on the joined
+"m1" decided by the user on 2026-10-31, built in !317; SKY130's mcons since
+proposals/done/pdk_rules.md's G22); a block declines them with a statement and
+why (`no_matched_enclosures`), which its sign-off accepts, Not OK.** GF180MCU's
+CO.6iii, "Minimum Metal1 overlap of contact on all sides for minimum contact
+resistance variation (guideline)", and the third items of 7.14's Vn.3 and Vn.4,
+"Minimum Metaln overlap of Vian on all sides for minimum Vian resistance
+variation (guideline)" and the same of Metal[n+1], 0.12 um each, are now
+geometric outputs of the package's guideline deck. On gf180mcuD a matched
+device's cuts are its under Metal1 straps, and every Via1 on the Metal1 that
+joins them, so the PDK's answer gives CO.6iii's figure and Vn.3iii's and
+Vn.4iii's for Via1, by Metal1 and by Metal2 (pdks_and_tools.md, "A PDK's matched
+cuts are each cut of a matched device's, ..."). The user held them on matched
+devices, where a cut's resistance varying is mismatch, and had the rows and the
+lowering draw them there (rows.md, "A matched device's contacts are enclosed by
+the PDK's figure on every side, ..."; authored_routing.md, "A matched device's
 first vias, ..."), so that the blocks comply.
-ic/ledare/signoff/matched_cuts/matched_cuts.py, in the sign-off checks'
-action,
+ic/ledare/signoff/matched_cuts/matched_cuts.py, in the sign-off checks' action,
 reads the cell flat:
-- a matched device is a member of a matched group of its module, of any
-  level (`intents.matched_members`, which the rows read too): a MOSFET by
-  its fingers (`fingers.fingers`), and a PDK resistor by its strips, each a
-  body of a class that the PDK's layout draws and the heads that touch it,
-  on the device's two nets, the first device by name where several are on
-  them; a placed block's by its own module's groups, as the matching test
-  reads them. A device that isn't found is an error of the check's, as the
-  fingers' are: a matched resistor of such a class with no such strip, as
-  strips in series or a head on another net would leave it;
-- its cuts are the contacts that land on its sources' and drains'
-  diffusion (the `diff` shapes with a net that touch its channels), on its
-  gates' poly (the shapes of the gate's net joined to the poly over its
-  channels, its head) and on a resistor's heads, a region or a head that it
-  shares with another device too; the cuts between the straps over those
-  below "m1", where the rows' straps end (none on gf180mcuD, whose straps
-  are Metal1); and its first vias, the cuts on every "m1" shape of its net
-  that the "m1" over those joins, touching or overlapping, transitively
-  (`_Joined`): its strap or head, the routing's "m1" that leaves it, and a
-  tap row's rail that the routing joins it to, which other devices' metal
-  may join too, as a via there carries the device's current as one on its
-  strap does; a cut that several devices' metal joins is held once, for
-  the first matched device by name, transistors first, that the block
-  doesn't decline (below), each of them its owner, and one on "m1" that
-  joins it only through a higher metal isn't;
-- a cut's enclosure by a conductor that the answer names for its layer is
-  the least, over its four sides, of how far that conductor's shapes of its
-  net reach past the side along its whole length, as DRC measures an
-  enclosure by its edges, and a cut that they don't cover is enclosed by
-  none;
-- an item is a device and the cut's layer, "M1: contact", "M1: via1",
-  "X1:R2: contact", its value its cuts' least enclosure by any conductor
-  named for the layer, which must be at least the figure and may equal it
-  (`at_least`, `may_equal`), each item that falls short a finding, or the
-  nearest; a listed one is a trade-off, as the guideline is no rule.
 
-The gates' contacts carry no current at DC, but CO.6iii holds every
-contact, and the user decided for compliance over the area (step 8c):
-sources and drains alone, measured before, drew every layout but the
-preamplifier at less area, at most 1.6 % where the gates cost up to 5.8 %,
-and the StrongARM's spec after layout then fell short of its ceiling on
-the clock's coupling, 528 aF against 520. The first vias, measured before
-(!317): on the layouts of !310, all 616 that stand within the figure of a
-matched device's cut below, in 13 gf180mcuD layouts, fell short, at worst
-none of Metal1 past a side, a cut flush with a strap's or a head's edge,
-and 10 nm of Metal2, a track's or a pad's. Held as this entry reads them,
-every gf180mcuD layout draws, at most 6.6 % larger (the current DAC, and
-the mirror bank 6.5 %), none of its first via1s short
-(proposals/done/signoff.md, step 8c, gives each layout's cost and how many
-it holds). SKY130's criteria page asks the same of li over an mcon,
-TCONOVLP, 0.12 um "for reproducible contact resistance", a criterion that
-no deck codes, which proposals/done/pdk_rules.md's decision 10 had G22
-answer with the answer's reason. A matched device's straps are li and m1
-on sky130A, so its held cuts are its licons, the mcons between its straps
-and its first via1s, and sky130A's answer gives the mcons' li alone a
-figure, as no criterion or rule of SkyWater's asks more of the licons or
-the vias; a guideline, as the user decided on 2026-11-06, though the DRC
-package's ledger reads its kind as a rule's (pdks_and_tools.md, "A PDK's
-matched cuts are ..."). Measured first, on main's layouts: all 7,891 mcons
-of the matched devices of 22 sky130A layouts and variants stood flush with
-their li on a side, ct.4's 0, but the voltage divider's resistors', 10 nm
-inside their heads' li. Held so, every sky130A layout draws, none of its
-mcons short; the double tail's cell 12.6 % larger and the resistor
-preamplifier's 13.1 % after a picture edit, every other at most 2.6 %
-larger, and some smaller, as a strap's mcons stand inside its ends and its
-m1 with them (proposals/done/pdk_rules.md, G22). The check's findings are
-compared with no deck's there, as the sign-off file names no guideline of
-the package's deck for a figure that none codes
-(`PackageGuidelines.matched_cuts`), where gf180mcuD's name the deck's IDs.
+- a matched device is a member of a matched group of its module, of any level
+  (`intents.matched_members`, which the rows read too): a MOSFET by its fingers
+  (`fingers.fingers`), and a PDK resistor by its strips, each a body of a class
+  that the PDK's layout draws and the heads that touch it, on the device's two
+  nets, the first device by name where several are on them; a placed block's by
+  its own module's groups, as the matching test reads them. A device that isn't
+  found is an error of the check's, as the fingers' are: a matched resistor of
+  such a class with no such strip, as strips in series or a head on another net
+  would leave it;
+- its cuts are the contacts that land on its sources' and drains' diffusion (the
+  `diff` shapes with a net that touch its channels), on its gates' poly (the
+  shapes of the gate's net joined to the poly over its channels, its head) and
+  on a resistor's heads, a region or a head that it shares with another device
+  too; the cuts between the straps over those below "m1", where the rows' straps
+  end (none on gf180mcuD, whose straps are Metal1); and its first vias, the cuts
+  on every "m1" shape of its net that the "m1" over those joins, touching or
+  overlapping, transitively (`_Joined`): its strap or head, the routing's "m1"
+  that leaves it, and a tap row's rail that the routing joins it to, which other
+  devices' metal may join too, as a via there carries the device's current as
+  one on its strap does; a cut that several devices' metal joins is held once,
+  for the first matched device by name, transistors first, that the block
+  doesn't decline (below), each of them its owner, and one on "m1" that joins it
+  only through a higher metal isn't;
+- a cut's enclosure by a conductor that the answer names for its layer is the
+  least, over its four sides, of how far that conductor's shapes of its net
+  reach past the side along its whole length, as DRC measures an enclosure by
+  its edges, and a cut that they don't cover is enclosed by none;
+- an item is a device and the cut's layer, "M1: contact", "M1: via1", "X1:R2:
+  contact", its value its cuts' least enclosure by any conductor named for the
+  layer, which must be at least the figure and may equal it (`at_least`,
+  `may_equal`), each item that falls short a finding, or the nearest; a listed
+  one is a trade-off, as the guideline is no rule.
 
-A device that carries a net that its block states resistance-critical,
-its source or drain or a resistor's end on it, is held as a matched device
-is, its contacts and first vias, by the same figures, its items named as
-a matched device's (`intents.enclosed_as_matched`; schematics.md, "A
-block states its resistance-critical nets, ..."), and the rows and the
-resistors draw it so. A statement that declines the guideline names
-matched groups' devices alone.
+The gates' contacts carry no current at DC, but CO.6iii holds every contact, and
+the user decided for compliance over the area (step 8c): sources and drains
+alone, measured before, drew every layout but the preamplifier at less area, at
+most 1.6 % where the gates cost up to 5.8 %, and the StrongARM's spec after
+layout then fell short of its ceiling on the clock's coupling, 528 aF against
+520\. The first vias, measured before (!317): on the layouts of !310, all 616
+that stand within the figure of a matched device's cut below, in 13 gf180mcuD
+layouts, fell short, at worst none of Metal1 past a side, a cut flush with a
+strap's or a head's edge, and 10 nm of Metal2, a track's or a pad's. Held as
+this entry reads them, every gf180mcuD layout draws, at most 6.6 % larger (the
+current DAC, and the mirror bank 6.5 %), none of its first via1s short
+(proposals/done/signoff.md, step 8c, gives each layout's cost and how many it
+holds). SKY130's criteria page asks the same of li over an mcon, TCONOVLP, 0.12
+um "for reproducible contact resistance", a criterion that no deck codes, which
+proposals/done/pdk_rules.md's decision 10 had G22 answer with the answer's
+reason. A matched device's straps are li and m1 on sky130A, so its held cuts are
+its licons, the mcons between its straps and its first via1s, and sky130A's
+answer gives the mcons' li alone a figure, as no criterion or rule of SkyWater's
+asks more of the licons or the vias; a guideline, as the user decided on
+2026-11-06, though the DRC package's ledger reads its kind as a rule's
+(pdks_and_tools.md, "A PDK's matched cuts are ..."). Measured first, on main's
+layouts: all 7,891 mcons of the matched devices of 22 sky130A layouts and
+variants stood flush with their li on a side, ct.4's 0, but the voltage
+divider's resistors', 10 nm inside their heads' li. Held so, every sky130A
+layout draws, none of its mcons short; the double tail's cell 12.6 % larger and
+the resistor preamplifier's 13.1 % after a picture edit, every other at most 2.6
+% larger, and some smaller, as a strap's mcons stand inside its ends and its m1
+with them (proposals/done/pdk_rules.md, G22). The check's findings are compared
+with no deck's there, as the sign-off file names no guideline of the package's
+deck for a figure that none codes (`PackageGuidelines.matched_cuts`), where
+gf180mcuD's name the deck's IDs.
 
-A block declines the guideline where its spec or its picture stands in the
-way, with a statement and its reason, `no_matched_enclosures(devices,
-why=...)`, of named matched groups whole or of every matched device of its
-module, which its parameters state for a variant on a PDK
-(`ledare.NoMatchedEnclosures`, found by its type, as `ledare.SingleCuts`
-is). The user decided on 2026-11-06 that the guideline holds by default,
-that a block may decline it, a shortfall that its sign-off accepts,
-Not OK, "Accepts ...", and which blocks do, below; the statement's form
-follows single cuts' (blocks.md, "A block's parameters state the nets
-whose connections keep single cuts, ..."). The rows and the resistors draw
-those devices' cuts as any other device's, at the layers' own enclosures,
-before anything is drawn, which `Layout.state` holds, and the cell records
-it, so that a parent's check reads its child's statement as the child's.
-The check takes those devices' cuts as the block's stated answer, not as
-findings: a cut that the metal of several matched devices serves, as a
-rail that two groups' sources join, is waived only where the block
-declines every one of them, and else stays the first of them that keeps
-the guideline, so that a decline hides no other group's shortfall. Each
-statement is a record of its own (`SignoffReport.stated_matched_cuts`),
-with the path of the instances that place its cell, its devices and how
-many cuts that fall short it waives, each cut once, and a cut that two
-statements waive together in both, as removing either would leave it
-short. The sign-off table's line is Not OK, "Accepts no_matched_enclosures
-(193 cuts of 14 devices): ...", a sentence a statement, as G13's
-statements read. The sign-off test refuses each statement on its own that
+A device that carries a net that its block states resistance-critical, its
+source or drain or a resistor's end on it, is held as a matched device is, its
+contacts and first vias, by the same figures, its items named as a matched
+device's (`intents.enclosed_as_matched`; schematics.md, "A block states its
+resistance-critical nets, ..."), and the rows and the resistors draw it so. A
+statement that declines the guideline names matched groups' devices alone.
+
+A block declines the guideline where its spec or its picture stands in the way,
+with a statement and its reason, `no_matched_enclosures(devices, why=...)`, of
+named matched groups whole or of every matched device of its module, which its
+parameters state for a variant on a PDK (`ledare.NoMatchedEnclosures`, found by
+its type, as `ledare.SingleCuts` is). The user decided on 2026-11-06 that the
+guideline holds by default, that a block may decline it, a shortfall that its
+sign-off accepts, Not OK, "Accepts ...", and which blocks do, below; the
+statement's form follows single cuts' (blocks.md, "A block's parameters state
+the nets whose connections keep single cuts, ..."). The rows and the resistors
+draw those devices' cuts as any other device's, at the layers' own enclosures,
+before anything is drawn, which `Layout.state` holds, and the cell records it,
+so that a parent's check reads its child's statement as the child's. The check
+takes those devices' cuts as the block's stated answer, not as findings: a cut
+that the metal of several matched devices serves, as a rail that two groups'
+sources join, is waived only where the block declines every one of them, and
+else stays the first of them that keeps the guideline, so that a decline hides
+no other group's shortfall. Each statement is a record of its own
+(`SignoffReport.stated_matched_cuts`), with the path of the instances that place
+its cell, its devices and how many cuts that fall short it waives, each cut
+once, and a cut that two statements waive together in both, as removing either
+would leave it short. The sign-off table's line is Not OK, "Accepts
+no_matched_enclosures (193 cuts of 14 devices): ...", a sentence a statement, as
+G13's statements read. The sign-off test refuses each statement on its own that
 waives no cut, its devices' cuts within the figure without it, or also a
-device's that keeps the guideline, or none named, so that two with one
-reason, or two placed blocks', can't hide a stale one; and a group named
-in part, a device that isn't matched, a block with no matched transistor
-or resistor, or a statement on a PDK that holds no figure fails as the
-layout draws. The double tail and its authored construction decline it on
-sky130A, as their decision time and energy fall short after layout with
-the figure, and the StrongARM's four tracks, whose threshold scan finds no
-threshold (their READMEs, "Matched cuts").
-*Rejected:* the decline as entries of `guideline_declines` alone (they
-reach the tests and the table, never the layout action, which draws by
-the figure, and an item's `at_most` is a ratio to it, unbounded of a cut
-flush with its metal); with a pin of each item's count there, as
-`single_cuts`' are pinned (a count that every drawing change moves, for
-what the statement already says with its reason); a statement in the
-layout code (a variant on a PDK differs from its block by its parameters,
-as the four tracks' crossing does); a statement of a device of a group
-alone (the group's members' cuts are drawn alike); a shared cut waived
-where the first of its devices declines (another group's shortfall at a
-cut that it shares, a rail's via, disappeared, as !432's review found);
-the records summed by their reason (a stale statement beside a live one
-with the same reason, or a child's beside another's, passed).
+device's that keeps the guideline, or none named, so that two with one reason,
+or two placed blocks', can't hide a stale one; and a group named in part, a
+device that isn't matched, a block with no matched transistor or resistor, or a
+statement on a PDK that holds no figure fails as the layout draws. The double
+tail and its authored construction decline it on sky130A, as their decision time
+and energy fall short after layout with the figure, and the StrongARM's four
+tracks, whose threshold scan finds no threshold (their READMEs, "Matched cuts").
+*Rejected:* the decline as entries of `guideline_declines` alone (they reach the
+tests and the table, never the layout action, which draws by the figure, and an
+item's `at_most` is a ratio to it, unbounded of a cut flush with its metal);
+with a pin of each item's count there, as `single_cuts`' are pinned (a count
+that every drawing change moves, for what the statement already says with its
+reason); a statement in the layout code (a variant on a PDK differs from its
+block by its parameters, as the four tracks' crossing does); a statement of a
+device of a group alone (the group's members' cuts are drawn alike); a shared
+cut waived where the first of its devices declines (another group's shortfall at
+a cut that it shares, a rail's via, disappeared, as !432's review found); the
+records summed by their reason (a stale statement beside a live one with the
+same reason, or a child's beside another's, passed).
 
-*Rejected:* every cut of
-every device, drawn so by the descriptor's enclosures (the user's decision
-15: 8 of 25 layouts needed a picture edit, for what is resistance
-variation); every gf180mcuD target listing it (one reason for every block,
-which is Ledare's); sources and drains alone (above: not compliant,
+*Rejected:* every cut of every device, drawn so by the descriptor's enclosures
+(the user's decision 15: 8 of 25 layouts needed a picture edit, for what is
+resistance variation); every gf180mcuD target listing it (one reason for every
+block, which is Ledare's); sources and drains alone (above: not compliant,
 CO.6iii holds every contact); transistors alone (a matched resistor's head
-contacts are in series with it, the guideline's case); a group's
-capacitors (a capacitance doesn't depend on its plates' cuts' resistance)
-and instances (a child draws its devices whatever its parent's groups say,
-"A child's layout never depends on its parent"), as the matching test
-holds none of their rules yet; the narrow reading, the via1s within the
-PDK's figure of a cut below, where the rows draw the strap or head, as
-!317 first held them (634 first via1s, which left 410 that this reading
-holds short and passed: a via that the routing moves off a strap passed at
-less area, and the current mirror's, which stand past its straps, held
-none); the landings of the accesses from a matched strap or head alone,
-the routing's "m1" and the rails left out (60 vias on tap rails that the
-routing joins to matched devices' sources were short, and the check would
-need a carve-out for them that the PDK doesn't make); the vias above the
-first, Via2 to Via4 (below, "A matched device's vias above its first
-via1s keep ..."); on sky130A, its licons' li and its vias' metal at
-TCONOVLP's figure (SkyWater asks it of an mcon alone); a figure that no
-deck codes left without a word in the sign-off file (a missing entry would
-pass unseen).
+contacts are in series with it, the guideline's case); a group's capacitors (a
+capacitance doesn't depend on its plates' cuts' resistance) and instances (a
+child draws its devices whatever its parent's groups say, "A child's layout
+never depends on its parent"), as the matching test holds none of their rules
+yet; the narrow reading, the via1s within the PDK's figure of a cut below, where
+the rows draw the strap or head, as !317 first held them (634 first via1s, which
+left 410 that this reading holds short and passed: a via that the routing moves
+off a strap passed at less area, and the current mirror's, which stand past its
+straps, held none); the landings of the accesses from a matched strap or head
+alone, the routing's "m1" and the rails left out (60 vias on tap rails that the
+routing joins to matched devices' sources were short, and the check would need a
+carve-out for them that the PDK doesn't make); the vias above the first, Via2 to
+Via4 (below, "A matched device's vias above its first via1s keep ..."); on
+sky130A, its licons' li and its vias' metal at TCONOVLP's figure (SkyWater asks
+it of an mcon alone); a figure that no deck codes left without a word in the
+sign-off file (a missing entry would pass unseen).
 
 **A matched device's vias above its first via1s keep their layers' own
-enclosures: GF180MCU's Vn.3iii and Vn.4iii are held at Via1 alone, Via2 to
-Via4 declined for their cost, measured.** proposals/done/pdk_rules.md's
-decision 4 named the reading, Via2 to Via4 on a matched device's nets,
-which carry its current as its first via1s do, and had G9 measure it
-before choosing: the descriptor's 0.12 um at Via2 to Via4 by both their
-metals, and the lowering drawing every via2 to via4 on a matched device's
-net by it, as it draws a first via, on every gf180mcuD layout (SKY130 asks
-nothing more of a via than x.18's second cut). Of main's layouts, 15 had
-937 such cuts, none within the figure. 7 of 30 no longer drew: the
-StrongARM, its four tracks and the DAC comparator, whose `inp` and `inn`
-pins, which the parameters state 0.56 um either side of the axis, no
-longer kept the m3 between them; the preamplifier, a picture's order on
-m3; the folded cascode, whose column of m2 vias no longer fit within the
-15 um latch-up distance; the mirror bank, whose `vss` shield around
-`ibias` stood far enough apart for another wire; and the Miller OTA, whose
-`width("out", 900)` found a piece of `out`'s m2 0.24 um wide beside its
-via2s at the figure: five needing a picture or parameter edit, two a fix
-of the lowering. Of the 23 that drew, the double tail grew 15.6 %, the
-current DAC 9.0 %, the authored double tail 6.9 % and the low-offset OTA
-5.6 %; the low-offset OTA's input pair then had 1.69 % of its gate area
-under unrelated m3, past the matching test's 1 %, and the current DAC's
-`vss` lost the second cut of 8 via1 connections. The cuts that it would
-hold stand above the first via1s, where a matched device's current has
-spread over the routing's many cuts in parallel, so that one cut's
-variation moves its path's resistance little, where a strap's contacts and
-first vias carry it through few. So the descriptor gives Via2 to Via4 no
-figure, the check holds the first vias alone, and the rules index answers
-Vn.3iii's and Vn.4iii's Via2 to Via4 on matched nets "No, by decision",
-naming this entry. Two known limitations of the lowering arise only with
-such a figure, and are left as they are, their causes not traced: the
-Miller OTA's piece of m2 narrower than its net's stated width beside via2s
-at the figure, and the current DAC's via1s that lost their second cut
-where the via2s above them took it. A change that gives a via above the
-first a figure fixes both first. *Rejected:* the reading, at the cost
-measured above; a statement by which a block asks for the figure on a
-net's upper vias (the resistance-critical nets' devices are drawn as a
-matched device's, to their first vias, schematics.md, "A block states its
-resistance-critical nets, ...", and no block's spec names a path whose
-upper vias' variation matters); every cut at the figure, as
+enclosures: GF180MCU's Vn.3iii and Vn.4iii are held at Via1 alone, Via2 to Via4
+declined for their cost, measured.** proposals/done/pdk_rules.md's decision 4
+named the reading, Via2 to Via4 on a matched device's nets, which carry its
+current as its first via1s do, and had G9 measure it before choosing: the
+descriptor's 0.12 um at Via2 to Via4 by both their metals, and the lowering
+drawing every via2 to via4 on a matched device's net by it, as it draws a first
+via, on every gf180mcuD layout (SKY130 asks nothing more of a via than x.18's
+second cut). Of main's layouts, 15 had 937 such cuts, none within the figure. 7
+of 30 no longer drew: the StrongARM, its four tracks and the DAC comparator,
+whose `inp` and `inn` pins, which the parameters state 0.56 um either side of
+the axis, no longer kept the m3 between them; the preamplifier, a picture's
+order on m3; the folded cascode, whose column of m2 vias no longer fit within
+the 15 um latch-up distance; the mirror bank, whose `vss` shield around `ibias`
+stood far enough apart for another wire; and the Miller OTA, whose
+`width("out", 900)` found a piece of `out`'s m2 0.24 um wide beside its via2s at
+the figure: five needing a picture or parameter edit, two a fix of the lowering.
+Of the 23 that drew, the double tail grew 15.6 %, the current DAC 9.0 %, the
+authored double tail 6.9 % and the low-offset OTA 5.6 %; the low-offset OTA's
+input pair then had 1.69 % of its gate area under unrelated m3, past the
+matching test's 1 %, and the current DAC's `vss` lost the second cut of 8 via1
+connections. The cuts that it would hold stand above the first via1s, where a
+matched device's current has spread over the routing's many cuts in parallel, so
+that one cut's variation moves its path's resistance little, where a strap's
+contacts and first vias carry it through few. So the descriptor gives Via2 to
+Via4 no figure, the check holds the first vias alone, and the rules index
+answers Vn.3iii's and Vn.4iii's Via2 to Via4 on matched nets "No, by decision",
+naming this entry. Two known limitations of the lowering arise only with such a
+figure, and are left as they are, their causes not traced: the Miller OTA's
+piece of m2 narrower than its net's stated width beside via2s at the figure, and
+the current DAC's via1s that lost their second cut where the via2s above them
+took it. A change that gives a via above the first a figure fixes both first.
+*Rejected:* the reading, at the cost measured above; a statement by which a
+block asks for the figure on a net's upper vias (the resistance-critical nets'
+devices are drawn as a matched device's, to their first vias, schematics.md, "A
+block states its resistance-critical nets, ...", and no block's spec names a
+path whose upper vias' variation matters); every cut at the figure, as
 proposals/done/signoff.md's step 8b's probe drew it (its decision 15).
 
 ## The butted taps
 
-**A device at a row's outer end whose source is on its body is held to a
-tap butted there, wherever the rows can butt one: the butted taps' check
-reads the block's own fingers and taps from the drawn cell, and the block
-declines a device that it leaves unbutted, with its own reason.**
-GF180MCU's LU.8, "Butted substrate contact to source is always the best
-for latch-up immunity wherever possible", and its 14.3.4 item 3, "Use
-butted source and substrate contacts as much as possible", are guidelines
-that its deck doesn't code (drm_16), without a figure.
-ic/ledare/signoff/butted_taps/butted_taps.py, in the sign-off checks'
-action,
-reads "wherever possible" as wherever the rows can butt a tap (rows.md, "A
-row states its butted taps, ..."): at a row's outer ends, a row being the
+**A device at a row's outer end whose source is on its body is held to a tap
+butted there, wherever the rows can butt one: the butted taps' check reads the
+block's own fingers and taps from the drawn cell, and the block declines a
+device that it leaves unbutted, with its own reason.** GF180MCU's LU.8, "Butted
+substrate contact to source is always the best for latch-up immunity wherever
+possible", and its 14.3.4 item 3, "Use butted source and substrate contacts as
+much as possible", are guidelines that its deck doesn't code (drm_16), without a
+figure. ic/ledare/signoff/butted_taps/butted_taps.py, in the sign-off checks'
+action, reads "wherever possible" as wherever the rows can butt a tap (rows.md,
+"A row states its butted taps, ..."): at a row's outer ends, a row being the
 block's own fingers whose channels overlap across it. It holds the device
-nearest each outer end, past any dummies, whose source, by the circuit, is
-on its body's net, whichever of its terminals stands there now, as the
-rows turn a butted row to put its sources at its outer ends: a mirrored
-row's devices of one finger, whose sources the rows share at the axis
-unbutted, are held at its outer ends, where butting turns them. A source
-between gates, or at a mirrored row's axis, the rows can't butt, and the
-check holds none there. Frames side by side in one band are read as one
-row, their inner ends not held. A device falls short where no tap on its
-body's net abuts the row's diffusion at its end; its finding names the
-device and its ends, with value, limit and ratio 0, as the well bias's
-does, and the block declines it in `guideline_declines` with its own
-reason, as any guideline's. It holds the block's own fingers, not its
-placed blocks', whose rows their own layouts draw and their own sign-off
-holds, as a child's layout never depends on its parent. `Layout.finish`
-holds the rows' taps to their statements (`techniques.unbutted`), each
-outside its end region's outer edge, so a device in a row stated butted
-never falls short here. gf180mcuD answers the hazard by its rule
-(`ButtedTaps.limits`), sky130A unchecked, as SkyWater's latch-up rules are
-under NDA; a rough estimate of GF180MCU's rule, as its LU.7's is on
-sky130A, would be no figure to hold, and the rows draw butted taps there
-all the same. G3 measured each block on gf180mcuD: the Miller OTA's load
-and driver, which butting cost nothing at the block's sizes, it butts; the
-others its blocks decline, each device with what butting cost where it
-drew, the cell's area or a matched group's rule (the double tail's latch,
-the preamplifier's load), or what stands in its way, a neighbouring row of
-its implant, a picture's shared columns, or the OTA's picture at one more
-finger of its load (ic/blocks/butted_taps.bzl).
-*Rejected:* holding every source on its body at an end of a run of
-diffusion, as it first did (a mirrored row's sources shared at the axis,
-which butting would turn outwards, went unheld, and a source at the axis,
-which the rows can't butt, was held); holding every source on its body, at
+nearest each outer end, past any dummies, whose source, by the circuit, is on
+its body's net, whichever of its terminals stands there now, as the rows turn a
+butted row to put its sources at its outer ends: a mirrored row's devices of one
+finger, whose sources the rows share at the axis unbutted, are held at its outer
+ends, where butting turns them. A source between gates, or at a mirrored row's
+axis, the rows can't butt, and the check holds none there. Frames side by side
+in one band are read as one row, their inner ends not held. A device falls short
+where no tap on its body's net abuts the row's diffusion at its end; its finding
+names the device and its ends, with value, limit and ratio 0, as the well bias's
+does, and the block declines it in `guideline_declines` with its own reason, as
+any guideline's. It holds the block's own fingers, not its placed blocks', whose
+rows their own layouts draw and their own sign-off holds, as a child's layout
+never depends on its parent. `Layout.finish` holds the rows' taps to their
+statements (`techniques.unbutted`), each outside its end region's outer edge, so
+a device in a row stated butted never falls short here. gf180mcuD answers the
+hazard by its rule (`ButtedTaps.limits`), sky130A unchecked, as SkyWater's
+latch-up rules are under NDA; a rough estimate of GF180MCU's rule, as its LU.7's
+is on sky130A, would be no figure to hold, and the rows draw butted taps there
+all the same. G3 measured each block on gf180mcuD: the Miller OTA's load and
+driver, which butting cost nothing at the block's sizes, it butts; the others
+its blocks decline, each device with what butting cost where it drew, the cell's
+area or a matched group's rule (the double tail's latch, the preamplifier's
+load), or what stands in its way, a neighbouring row of its implant, a picture's
+shared columns, or the OTA's picture at one more finger of its load
+(ic/blocks/butted_taps.bzl). *Rejected:* holding every source on its body at an
+end of a run of diffusion, as it first did (a mirrored row's sources shared at
+the axis, which butting would turn outwards, went unheld, and a source at the
+axis, which the rows can't butt, was held); holding every source on its body, at
 an end or not (a source between gates can't be butted); the placed blocks'
-sources too (a parent can't butt its child's rows, and the child's
-sign-off holds them); the finding where a row states nothing, rated
-Unchecked, as G28's are (the guideline asks for butting where the block
-could, and a block states why it doesn't); one reason for every block's
-declines (each block's constraint and cost are its own, and unchanged
-results of a spec say nothing of latch-up, which no simulation models);
-sky130A held to GF180MCU's rule as an estimate (no figure to estimate, and
-SkyWater's practice is unknown).
+sources too (a parent can't butt its child's rows, and the child's sign-off
+holds them); the finding where a row states nothing, rated Unchecked, as G28's
+are (the guideline asks for butting where the block could, and a block states
+why it doesn't); one reason for every block's declines (each block's constraint
+and cost are its own, and unchanged results of a spec say nothing of latch-up,
+which no simulation models); sky130A held to GF180MCU's rule as an estimate (no
+figure to estimate, and SkyWater's practice is unknown).
 
 ## The source's distance to its taps
 
-**A source off its body stands no further from the nearest tap of its
-region than the rows stack a tap row beside its row: the check reads the
-block's own fingers whose source and drain are off their body, and holds
-each finger's source to the least gap that the rows' stacking gives its
-row's devices and that tap as the rows build them, reading no metal of
-the cell, a guideline of gf180mcuD's (14.3.4 item 3) that a block
-declines with its reason, unchecked on sky130A.**
-GF180MCU's 14.3.4 item 3 asks to "Use butted source and substrate
-contacts as much as possible. If because of required body bias reason
-they cannot be butted then keep minimum distance between source active
-region and the substrate-tap active regions", a guideline without a
-figure, which its deck doesn't code (drm_16). Its first half is LU.8's,
-which the butted taps hold ("A device at a row's outer end ...", above).
-ic/ledare/signoff/source_taps/source_taps.py, in the sign-off checks'
-action,
+**A source off its body stands no further from the nearest tap of its region
+than the rows stack a tap row beside its row: the check reads the block's own
+fingers whose source and drain are off their body, and holds each finger's
+source to the least gap that the rows' stacking gives its row's devices and that
+tap as the rows build them, reading no metal of the cell, a guideline of
+gf180mcuD's (14.3.4 item 3) that a block declines with its reason, unchecked on
+sky130A.** GF180MCU's 14.3.4 item 3 asks to "Use butted source and substrate
+contacts as much as possible. If because of required body bias reason they
+cannot be butted then keep minimum distance between source active region and the
+substrate-tap active regions", a guideline without a figure, which its deck
+doesn't code (drm_16). Its first half is LU.8's, which the butted taps hold ("A
+device at a row's outer end ...", above).
+ic/ledare/signoff/source_taps/source_taps.py, in the sign-off checks' action,
 reads the second as:
+
 - a source that can't be butted: of a MOSFET of the block's own cell whose
-  source and drain are two nets, neither its body's, as a tap butted to
-  either would join it to the body; a source or a drain on the body is
-  the butted taps';
-- its active region: each finger's source's region of diffusion, across
-  the channel's width, from its gate to the next gate of its row in its
-  run, or to the run's end;
-- the substrate-tap active regions: the taps of its region, as the tap
-  distance reads a region (`tap` under p+ outside every n-well for a
-  finger outside them, under n+ in the n-wells that touch for one in
-  them), flat, a placed block's taps too, the nearest by the distance
-  between the rectangles;
-- the minimum distance: what the rows' stacking puts between the row's
-  diffusion and a tap row beside it with no gap asked for
-  (`stacking.least_gap`, the function that `native_offsets` stacks rows
-  by), of the rows as the rows draw them (`_Rows`), at the poly and
-  diffusion figures that the block states keep the PDK's least, which the
-  cell records (`least_rows`, `scoped`): the finger's row, the one of the
-  rows' transistor rows that the cell records as they finally stand
-  (cell.proto's `TransistorRow`) whose diffusion holds its channel, each
-  recorded row's fingers its own, as the rows draw it from its plan
-  (`building.build_mos`), its groups, flips, marks, dummies and butted
-  taps, turned as it stands, its heads on the nets that keep single cuts
-  one cut; and the tap, as the rows draw it where it stands in its cell:
-  a tap row that the cell records of the rows' tap rows (`TapRow`), of
-  its length (`mos.tap_row`), of its rows of contacts and its rail's
-  height, as a block may state a rail taller or a matched group's net ask
-  one; a guard ring's column, as the rows draw a ring's columns between
-  its net's tap rows that the cell records (`rings.Columns.drawn`); or a
-  butted tap, as its transistor row draws it from the plan that the cell
-  records; a placed block's tap drawn again in the block's own cell, held
-  to its drawing there, and placed in the top's by the block's
-  placement. A butted tap of the source's own row stands where the rows
-  butt it, against the row's diffusion, its least none; one of another
-  row, a placed block's or across a passive row, stands as the rows stack
-  its row, and on from that row's diffusion edge as far as the row draws
-  it. Turned so that the tap stands above the row: across it where the
-  tap stands beside the source's region, beyond its end along it where it
-  stands beside its end, across it where it stands at a corner. Each row
-  and tap so drawn again is held to what the cell drew there: the row's
-  diffusion, with every rectangle of diffusion that the cell draws joined
-  to it, along an edge alone too, so that no diffusion drawn against the
-  row escapes, its contacts within their bound, and the tap's diffusion,
-  exactly; and every other shape of either, on every layer that the
-  stacking reads, its poly, heads' pads, straps, rails and the tap's
-  contacts among them, within what the cell drew on its layer, as a shape
-  larger than the cell's could only raise the limit, and a smaller one
-  errs towards a finding, the safe side. Routing adds metal to the rows'
-  and takes none away, so the rows' metal lies within the cell's, as it
-  does on every block. The containment is of the cell's drawing on a
-  layer as a whole, whoever drew it, and so can't tell a rebuilt shape's
-  metal from routing's: a rail recorded taller than the rows drew it
-  would pass where routing on its net covers the extra, which only a
-  corrupted record or a recording bug could make, as the rows record what
-  they draw and no builder records otherwise. Where a row or a tap isn't
-  so held, the check reports that it can't measure the cell, naming the
-  row or the tap (`RebuildError`), never a limit of another geometry's;
-  so too a held finger whose channel no recorded row holds, and a nearest
-  tap that the rows didn't draw, a block's own `Layout.add` of a tap,
-  which the check can't draw again: an error that no decline lifts, so a
-  block whose held source stands nearest such a tap can't pass this
-  guideline. On from the row's diffusion edge to the source as far as the
-  source stands within the row as drawn again, so that a narrower
-  finger's limit is as much further as its source is. The distance alone
-  is measured of the cell, diffusion to diffusion, which routing doesn't
-  draw. Every block's held sources on both PDKs stand at their least or
-  beyond it, those that the rows stack beside a tap row at exactly it,
-  and every row and tap that the check draws again is held to the cell's.
-A source further than that falls short: a stated gap between the row and
-its taps, a routing channel, another row or a passive row between them, or
-its nearest tap beyond its row's end, whatever routing joins the row to
-the tap or widens the metal of either. The finding is the device's, by its
-worst finger, with the distance as its value, that source's least as its
-limit and their ratio, declined in `guideline_declines` with the block's
-reason. So the check holds what the rows can draw and the block chose, as
-the tap distance shares the rows' module of taps (layout/taps/taps.py):
-source_taps_test's NMOS and PMOS, their sources off their bodies, beside
-their tap rows at the stacking's gap, turned up and down, a row of fingers
-of two widths, a mirrored row of two gate nets, `MA MB | MB MA`, whose
-devices' rows alone stand the tap 0.455 um nearer on gf180mcuD, and two
-frames' rows turned opposite ways whose diffusion shares a band, a butted
-row, `MS / MH`, whose butted tap is MH's source's nearest, and a placed
-block's tap row or butted tap that is, pass on both PDKs, each source at
-exactly the least that the rows stack it; and fall short with 2 um asked
-for between each row and its taps, with a wire on the tap's net from a
-gate's head to the tap, as narrow as the head or as wide as the tap is
-long, an unmatched device's gates' head 20 nm further from its tap than
-the rows stack it with a wire on its gate's net leaving the head towards
-the tap, a tap of four rows of contacts taller than its row is long 20 nm
-further, a frame's row 20 nm further than its own row stacks beside the
-other frame's, and, through the sign-off action, a finger 2 um wide 5 nm
-further than the rows stack it with poly to diffusion at the PDK's least
-as its block states, and the placed block's tap row or butted tap 20 nm
-further; and a row whose contact the cell lost, whose recorded plan is
-turned over, or whose head's pad or strap the cell drew 10 nm short, a tap
-row whose rail the cell records 2 um taller than it drew it, a drain whose
-diffusion the block draws on 300 nm towards the tap, joined along an edge,
-a butted tap drawn 20 nm off its row, and rows without their records, are
-the check's error, naming the row or the tap.
-sky130A answers it unchecked: SkyWater's latch-up rules beyond the tap
-distance are under NDA.
-*Rejected:* each device's row alone where the cell records the row's plan
-(a mirrored row's heads, or neighbours' on other gate nets, reach further:
-the folded cascode's cascodes were held to 1.03 um where the rows stack
-1.385 um); the rows' figures, the descriptor's, whatever the block states
-(a block that keeps poly to diffusion at the PDK's least stacks a heads'
-side 10 nm nearer on gf180mcuD, which a source 5 nm further then hid in);
-a tap's way along by its longer side (a tap row of four rows of contacts
-over one finger is taller than long, and drawn the other way its array of
-contacts asked 0.235 um more); the rows by the bands that their fingers'
-channels share, before the rows that the cell records (two frames' rows
-that share a band were held to each other's plans, and neither to its own,
-the miller OTA's pair to 1.315 um where its row stacks 0.635 um); a row
-that the cell records no plan of held to its devices' rows (an estimate,
-short of the row's own where its heads reach further, and past it where
-separate rows share a band, so another row's limit); a source's place
-within its row by the diffusion that the cell draws joined to it (a drain
-that a block's `Layout.add` drew on towards the tap gave the source as
-much more allowance); the row's diffusion held exactly within its bound
-alone (diffusion drawn against the row, joined along an edge, escaped it);
-a butted tap as a tap that the rows didn't draw (a butted row's source
-nearest its own butted tap was an error that no decline lifts, though the
-rows drew it); a row or a tap drawn again unchecked, or checked on its
-diffusion and contacts alone (an unchecked reconstruction can silently
-supply another geometry's limit: a rail recorded taller than drawn, or a
-pad larger, raised it past a gap unseen); the PDK's least space between
-diffusion and a tap of the other implant (every row's gate poly, heads and
-straps stand between a source and a tap row beside it, so every source
-would fall short); the least over both sides of the row (a tap on its
-heads' side would fall short where only turning the row, a choice of its
-routing, puts one nearer); the furthest point of the source, as the tap
-distance measures (LU.3's and LU.4's bound, which `tap_distance` holds;
-item 3 asks for the least distance between two active regions); every
-source, on its body or off it (LU.8's butted taps hold the former); a
-figure of Ledare's for the distance (the guideline states none, and Ledare
-chooses no figure that a PDK doesn't publish); the rows' own record of the
-gap that they stacked (a tap row beyond another row, or a row that
-`Layout.add` or a child's taps stand beside, would go unheld); the drawn
-shapes of the row and the tap, each conductor over their contacts whole
-(routing that runs on from a strap or a pad, or joins the row to its tap,
-would grow the least by as far as it runs and pass any gap, and did: the
-current DAC's bit-b switches read 1.905 um where they read 0.975 um), or
-with the routing clipped out by windows of what the rows draw (each window
-left a shape in: a feed as wide as the tap is long entered its rail whole,
-3.645 um where the rows stack 1.255 um on gf180mcuD, and a wire leaving an
-unmatched head filled the matched pad's enclosure that the window allowed
-every device, 1.255 um for 1.14 um); the row's diffusion edge as every
-finger's (a narrower finger's source stands further from it by the widths'
-difference, which no tap row beside the row could close).
+  source and drain are two nets, neither its body's, as a tap butted to either
+  would join it to the body; a source or a drain on the body is the butted
+  taps';
+- its active region: each finger's source's region of diffusion, across the
+  channel's width, from its gate to the next gate of its row in its run, or to
+  the run's end;
+- the substrate-tap active regions: the taps of its region, as the tap distance
+  reads a region (`tap` under p+ outside every n-well for a finger outside them,
+  under n+ in the n-wells that touch for one in them), flat, a placed block's
+  taps too, the nearest by the distance between the rectangles;
+- the minimum distance: what the rows' stacking puts between the row's diffusion
+  and a tap row beside it with no gap asked for (`stacking.least_gap`, the
+  function that `native_offsets` stacks rows by), of the rows as the rows draw
+  them (`_Rows`), at the poly and diffusion figures that the block states keep
+  the PDK's least, which the cell records (`least_rows`, `scoped`): the finger's
+  row, the one of the rows' transistor rows that the cell records as they
+  finally stand (cell.proto's `TransistorRow`) whose diffusion holds its
+  channel, each recorded row's fingers its own, as the rows draw it from its
+  plan (`building.build_mos`), its groups, flips, marks, dummies and butted
+  taps, turned as it stands, its heads on the nets that keep single cuts one
+  cut; and the tap, as the rows draw it where it stands in its cell: a tap row
+  that the cell records of the rows' tap rows (`TapRow`), of its length
+  (`mos.tap_row`), of its rows of contacts and its rail's height, as a block may
+  state a rail taller or a matched group's net ask one; a guard ring's column,
+  as the rows draw a ring's columns between its net's tap rows that the cell
+  records (`rings.Columns.drawn`); or a butted tap, as its transistor row draws
+  it from the plan that the cell records; a placed block's tap drawn again in
+  the block's own cell, held to its drawing there, and placed in the top's by
+  the block's placement. A butted tap of the source's own row stands where the
+  rows butt it, against the row's diffusion, its least none; one of another row,
+  a placed block's or across a passive row, stands as the rows stack its row,
+  and on from that row's diffusion edge as far as the row draws it. Turned so
+  that the tap stands above the row: across it where the tap stands beside the
+  source's region, beyond its end along it where it stands beside its end,
+  across it where it stands at a corner. Each row and tap so drawn again is held
+  to what the cell drew there: the row's diffusion, with every rectangle of
+  diffusion that the cell draws joined to it, along an edge alone too, so that
+  no diffusion drawn against the row escapes, its contacts within their bound,
+  and the tap's diffusion, exactly; and every other shape of either, on every
+  layer that the stacking reads, its poly, heads' pads, straps, rails and the
+  tap's contacts among them, within what the cell drew on its layer, as a shape
+  larger than the cell's could only raise the limit, and a smaller one errs
+  towards a finding, the safe side. Routing adds metal to the rows' and takes
+  none away, so the rows' metal lies within the cell's, as it does on every
+  block. The containment is of the cell's drawing on a layer as a whole, whoever
+  drew it, and so can't tell a rebuilt shape's metal from routing's: a rail
+  recorded taller than the rows drew it would pass where routing on its net
+  covers the extra, which only a corrupted record or a recording bug could make,
+  as the rows record what they draw and no builder records otherwise. Where a
+  row or a tap isn't so held, the check reports that it can't measure the cell,
+  naming the row or the tap (`RebuildError`), never a limit of another
+  geometry's; so too a held finger whose channel no recorded row holds, and a
+  nearest tap that the rows didn't draw, a block's own `Layout.add` of a tap,
+  which the check can't draw again: an error that no decline lifts, so a block
+  whose held source stands nearest such a tap can't pass this guideline. On from
+  the row's diffusion edge to the source as far as the source stands within the
+  row as drawn again, so that a narrower finger's limit is as much further as
+  its source is. The distance alone is measured of the cell, diffusion to
+  diffusion, which routing doesn't draw. Every block's held sources on both PDKs
+  stand at their least or beyond it, those that the rows stack beside a tap row
+  at exactly it, and every row and tap that the check draws again is held to the
+  cell's. A source further than that falls short: a stated gap between the row
+  and its taps, a routing channel, another row or a passive row between them, or
+  its nearest tap beyond its row's end, whatever routing joins the row to the
+  tap or widens the metal of either. The finding is the device's, by its worst
+  finger, with the distance as its value, that source's least as its limit and
+  their ratio, declined in `guideline_declines` with the block's reason. So the
+  check holds what the rows can draw and the block chose, as the tap distance
+  shares the rows' module of taps (layout/taps/taps.py): source_taps_test's NMOS
+  and PMOS, their sources off their bodies, beside their tap rows at the
+  stacking's gap, turned up and down, a row of fingers of two widths, a mirrored
+  row of two gate nets, `MA MB | MB MA`, whose devices' rows alone stand the tap
+  0.455 um nearer on gf180mcuD, and two frames' rows turned opposite ways whose
+  diffusion shares a band, a butted row, `MS / MH`, whose butted tap is MH's
+  source's nearest, and a placed block's tap row or butted tap that is, pass on
+  both PDKs, each source at exactly the least that the rows stack it; and fall
+  short with 2 um asked for between each row and its taps, with a wire on the
+  tap's net from a gate's head to the tap, as narrow as the head or as wide as
+  the tap is long, an unmatched device's gates' head 20 nm further from its tap
+  than the rows stack it with a wire on its gate's net leaving the head towards
+  the tap, a tap of four rows of contacts taller than its row is long 20 nm
+  further, a frame's row 20 nm further than its own row stacks beside the other
+  frame's, and, through the sign-off action, a finger 2 um wide 5 nm further
+  than the rows stack it with poly to diffusion at the PDK's least as its block
+  states, and the placed block's tap row or butted tap 20 nm further; and a row
+  whose contact the cell lost, whose recorded plan is turned over, or whose
+  head's pad or strap the cell drew 10 nm short, a tap row whose rail the cell
+  records 2 um taller than it drew it, a drain whose diffusion the block draws
+  on 300 nm towards the tap, joined along an edge, a butted tap drawn 20 nm off
+  its row, and rows without their records, are the check's error, naming the row
+  or the tap. sky130A answers it unchecked: SkyWater's latch-up rules beyond the
+  tap distance are under NDA. *Rejected:* each device's row alone where the cell
+  records the row's plan (a mirrored row's heads, or neighbours' on other gate
+  nets, reach further: the folded cascode's cascodes were held to 1.03 um where
+  the rows stack 1.385 um); the rows' figures, the descriptor's, whatever the
+  block states (a block that keeps poly to diffusion at the PDK's least stacks a
+  heads' side 10 nm nearer on gf180mcuD, which a source 5 nm further then hid
+  in); a tap's way along by its longer side (a tap row of four rows of contacts
+  over one finger is taller than long, and drawn the other way its array of
+  contacts asked 0.235 um more); the rows by the bands that their fingers'
+  channels share, before the rows that the cell records (two frames' rows that
+  share a band were held to each other's plans, and neither to its own, the
+  miller OTA's pair to 1.315 um where its row stacks 0.635 um); a row that the
+  cell records no plan of held to its devices' rows (an estimate, short of the
+  row's own where its heads reach further, and past it where separate rows share
+  a band, so another row's limit); a source's place within its row by the
+  diffusion that the cell draws joined to it (a drain that a block's
+  `Layout.add` drew on towards the tap gave the source as much more allowance);
+  the row's diffusion held exactly within its bound alone (diffusion drawn
+  against the row, joined along an edge, escaped it); a butted tap as a tap that
+  the rows didn't draw (a butted row's source nearest its own butted tap was an
+  error that no decline lifts, though the rows drew it); a row or a tap drawn
+  again unchecked, or checked on its diffusion and contacts alone (an unchecked
+  reconstruction can silently supply another geometry's limit: a rail recorded
+  taller than drawn, or a pad larger, raised it past a gap unseen); the PDK's
+  least space between diffusion and a tap of the other implant (every row's gate
+  poly, heads and straps stand between a source and a tap row beside it, so
+  every source would fall short); the least over both sides of the row (a tap on
+  its heads' side would fall short where only turning the row, a choice of its
+  routing, puts one nearer); the furthest point of the source, as the tap
+  distance measures (LU.3's and LU.4's bound, which `tap_distance` holds; item 3
+  asks for the least distance between two active regions); every source, on its
+  body or off it (LU.8's butted taps hold the former); a figure of Ledare's for
+  the distance (the guideline states none, and Ledare chooses no figure that a
+  PDK doesn't publish); the rows' own record of the gap that they stacked (a tap
+  row beyond another row, or a row that `Layout.add` or a child's taps stand
+  beside, would go unheld); the drawn shapes of the row and the tap, each
+  conductor over their contacts whole (routing that runs on from a strap or a
+  pad, or joins the row to its tap, would grow the least by as far as it runs
+  and pass any gap, and did: the current DAC's bit-b switches read 1.905 um
+  where they read 0.975 um), or with the routing clipped out by windows of what
+  the rows draw (each window left a shape in: a feed as wide as the tap is long
+  entered its rail whole, 3.645 um where the rows stack 1.255 um on gf180mcuD,
+  and a wire leaving an unmatched head filled the matched pad's enclosure that
+  the window allowed every device, 1.255 um for 1.14 um); the row's diffusion
+  edge as every finger's (a narrower finger's source stands further from it by
+  the widths' difference, which no tap row beside the row could close).
 
 ## The guard rings
 
-**A guard ring's tap and its metal are each closed around the rows that
-it surrounds, its tap of their region's type: `Layout.finish` reads the
-ring's taps and `m1` on its net from the drawn cell, and holds each of
-its rows of transistors' diffusion within the taps, no gap even at a
-corner's point, and within the metal, each of its taps under its region's
-implant, outside n-wells or in one as its rows are.**
-GF180MCU's DFM.9 ranks a ring of taps best around a device, a guideline
-that its deck doesn't code (drm_16), and its IO.1(a2) asks for a "Non
-broken" guard ring, which a block states (rows.md, "A block states a guard
-ring around rows, ..."). `techniques.unringed` holds the drawn cell to the
-statement, as `unbutted` holds the rows' butted taps: of the taps on the
-ring's net within its bound, whoever drew them, those of its region's
-type, under p+ and outside every n-well for the substrate's and under n+
-in an n-well for a well's, none touching the other implant; then that no
-path from beyond them all reaches a row's diffusion without crossing them,
-a path between two that meet only at a corner's point being one; and the
-same of its `m1` on its net, on its own, as a ring whose metal is broken
-where its tap isn't stays connected around the rest of it, which
-connectivity alone would pass. A tap of another type is counted, and
-leaves the ring open of the right one. The checks that find the rows by
-their bands of diffusion and taps read the cell without the ring's
-columns, which span its rows (`techniques.without_columns`).
-techniques_test's rings, NMOS and PMOS, pass, and fall short with a column
-taken out, stopped short of a tap row, or drawn over with the other
-implant or an n-well, and with a column's metal beside the row taken out
-or cut below the ring's top tap, the cuts under it too, its tap closed.
-That a block rings its rows is its choice: DFM.9 orders layouts and
-avoids only a single tap, which the rows' tap rows, spanning the rows,
-never draw, so no check holds a row without a ring.
-*Rejected:* reading the ring from its declaration alone (a ring that
-routing or a shape drawn by hand broke would pass); paths between cells
-side by side only (they pass a ring whose pieces meet at a corner's
-point, which is no ring of diffusion); holding every device to a ring
-(DFM.9 asks for none, and a ring costs area that no spec rewards, as the
-blocks' measurements in proposals/done/pdk_rules.md, G6, show).
+**A guard ring's tap and its metal are each closed around the rows that it
+surrounds, its tap of their region's type: `Layout.finish` reads the ring's taps
+and `m1` on its net from the drawn cell, and holds each of its rows of
+transistors' diffusion within the taps, no gap even at a corner's point, and
+within the metal, each of its taps under its region's implant, outside n-wells
+or in one as its rows are.** GF180MCU's DFM.9 ranks a ring of taps best around a
+device, a guideline that its deck doesn't code (drm_16), and its IO.1(a2) asks
+for a "Non broken" guard ring, which a block states (rows.md, "A block states a
+guard ring around rows, ..."). `techniques.unringed` holds the drawn cell to the
+statement, as `unbutted` holds the rows' butted taps: of the taps on the ring's
+net within its bound, whoever drew them, those of its region's type, under p+
+and outside every n-well for the substrate's and under n+ in an n-well for a
+well's, none touching the other implant; then that no path from beyond them all
+reaches a row's diffusion without crossing them, a path between two that meet
+only at a corner's point being one; and the same of its `m1` on its net, on its
+own, as a ring whose metal is broken where its tap isn't stays connected around
+the rest of it, which connectivity alone would pass. A tap of another type is
+counted, and leaves the ring open of the right one. The checks that find the
+rows by their bands of diffusion and taps read the cell without the ring's
+columns, which span its rows (`techniques.without_columns`). techniques_test's
+rings, NMOS and PMOS, pass, and fall short with a column taken out, stopped
+short of a tap row, or drawn over with the other implant or an n-well, and with
+a column's metal beside the row taken out or cut below the ring's top tap, the
+cuts under it too, its tap closed. That a block rings its rows is its choice:
+DFM.9 orders layouts and avoids only a single tap, which the rows' tap rows,
+spanning the rows, never draw, so no check holds a row without a ring.
+*Rejected:* reading the ring from its declaration alone (a ring that routing or
+a shape drawn by hand broke would pass); paths between cells side by side only
+(they pass a ring whose pieces meet at a corner's point, which is no ring of
+diffusion); holding every device to a ring (DFM.9 asks for none, and a ring
+costs area that no spec rewards, as the blocks' measurements in
+proposals/done/pdk_rules.md, G6, show).
 
-**A stated guard ring holds as many contacts as fit in each of its sides,
-its metal closed and as wide as the finished cell leaves room for, and
-leaves no room beside it in the finished cell for another row of
-contacts: the guard rings' check reads the rings that the cell records, a
-guideline of gf180mcuD's (14.3.4 items 4 and 5), unchecked on sky130A,
-and holds no row without a ring.**
-GF180MCU's 14.3.4 item 4, "Maximize the number of contacts and metal width
-in all guard rings", and item 5, "Widen the widths of guard rings if found
-emptier space after the complete block layout", are guidelines without a
-figure, which its deck doesn't code (drm_16).
-ic/ledare/signoff/guard_rings/guard_rings.py, in the sign-off checks'
-action,
-reads them from the rings that `finish` records in the cell (cell.proto's
-`GuardRing`), as the action reads the cell, not the rows, as the
-redundant cuts' check reads the single cuts that a block states:
-- item 4: each side holds as many contacts as the descriptor's largest
-  array fits in it (`primitives.cuts`), a tap row's within its tap's
-  enclosure, a column's within it across and along it from a contact's
-  space beyond one of the ring's net's tap rows' contacts to a contact's
-  space short of the next's, which the rows' columns fill
-  (`rings.Columns.drawn`); where the PDK keeps a larger space in an array
-  (GF180MCU's CO.2b) and the column's rows are as many as an array counts,
-  at the array's space both ways and from the tap rows' contacts, with
-  which its own may form one array as the deck reads one
-  (`primitives.ring_space`); and the ring's `m1` on its net is closed
-  around its rows, which `finish` holds too ("A guard ring's tap and its
-  metal are each closed ...", above); and each side's metal, item 4's
-  other half, as wide as the finished cell leaves room for: no strip of
-  m1's least width beside it, outwards or inwards, as long as each stretch
-  of it, stands within the cell's extent and keeps m1's space from every
-  other net's m1, a side's metal being its stretches (`metal`): the ring's
-  net's m1, clipped to its tap's span, so that a feed of the ring's net
-  that runs on past the ring is no rail of it, sliced at its edges along
-  the side into the most stretches over each of which one band across, the
-  widest that overlaps the tap, covers it, each held with a strip as long
-  as it, a rail of sections at different heights or wider along part of it
-  so held stretch by stretch, every stretch, a widening, a jog and a feed
-  across the rail among them, a feed's band the feed's, held as any other,
-  which errs towards a finding; but where the ring's own other sides cross
-  the side, its columns over a tap row's span and its net's tap rows'
-  rails, as the cell records them, over a column's (`footprints`), whose
-  metal runs on across it; and a side with no m1 over its tap along part
-  of its span is a finding of its width that says so, never skipped. A
-  side's metal is its tap row's rail or its column's, whose heights the
-  routing sets and a block states (`rail_width`), so a ring drawn as the
-  rows draw it falls short wherever the stacking leaves the rails room, as
-  item 5's room is found only where the cell leaves it; the block widens
-  the rails or declines the side;
-- item 5: no side has room beside it, outwards or inwards, for another row
-  of contacts: a strip a contact and its space wide along it, within the
-  cell's extent, whose tap would keep the PDK's spaces from the cell's
-  other shapes, its implant's reach from any diffusion, an n-well's space,
-  or, of a well's ring, its n-well's enclosure, and whose `m1` its space
-  from other nets'. A ring that a lowering spread from its rows, or that
-  a cell's edge doesn't bound, falls short; the block widens it
-  (`contact_rows`) or declines it.
-An item is the ring and what falls short, "pair_ring: left contacts",
-"pair_ring: metal", "pair_ring: top width", "pair_ring: top room",
-declined in `guideline_declines` with the block's reason. A side's
-contacts' finding has its contacts as its value and those that fit as its
-least (`at_least`); the metal's, a width's and a room's, whose rules
-state no figure, value, limit and ratio 0, their context saying what.
-That a block rings its rows is its choice, so the check holds only the
-rings that it states: DFM.9 ranks a ring best of a device's taps and
-avoids only a single tap, which the rows' tap rows, spanning the rows,
-never draw, and a row without a ring is no finding, G6's reading of it,
-which the user kept (2026-11-06).
-sky130A answers it unchecked: SkyWater's rules name guard rings only for
-its BJTs, which the descriptor doesn't have, and its latch-up rules are
-under NDA. guard_rings_test's rings, as the rows draw them on both PDKs,
-fall short of their metal's width alone, and of nothing where another
-net's metal takes that room, even with a feed of the ring's net over a
-rail past the ring, other nets' metal beside its ends; and fall short
-with a column's contact taken out, a piece of its metal taken out, a gap
-within a ring 2 um wide, a closed rail of two sections at different
-heights joined by a jog, with room beside them, a closed rail of a low
-section, a high one and between them one along half the tap across both
-heights, the room beside it alone, a rail of m1's least width either side
-of a square widening three times as wide, the room beside the widening
-alone, and a rail off its tap along half its span, closed above it.
-*Rejected:* holding every device to a ring (every block would decline it,
-as G3's butted taps, for a ring that no spec rewards); widening a ring
-where the check finds room, by the lowering (a ring's rows of contacts are
-the block's statement, which a search explores, and the room is known only
-once the routing is drawn); the metal at the tap's width (the rails'
-heights are the routing's, as a block states them, and a wider rail moves
-the picture's landings); the metal's width unchecked, as a check of the
-room beside the rails would find every ring (item 5's check of the room
-beside a side finds only the sides that have it, and so does the width's);
-room of any width beside the metal (a strip narrower than m1's least width
-is no metal that a rail could add, and it would find every ring whose
-neighbours stand a grid step past their space); the longest m1 over a
-side's tap as its rail (a feed of the ring's net longer than the ring took
-its place, and other nets beside the feed's ends hid the rail's room);
-skipping a side that no one band spans (a closed rail jogged between two
-heights went unheld, whatever room it left); the band that spans the whole
-side alone, where one does (a stretch of the rail wider than it went
-unheld beside its wider edge); skipping a stretch whose band holds its
-neighbours' as a jog, whatever its length, or where it runs no further
-along than across (a closed rail's long section across both heights, and a
-square widening, went unheld, and the room beside each with it); reading
-the rings from the rows in the sign-off action (it reads the cell and the
-circuit alone).
+**A stated guard ring holds as many contacts as fit in each of its sides, its
+metal closed and as wide as the finished cell leaves room for, and leaves no
+room beside it in the finished cell for another row of contacts: the guard
+rings' check reads the rings that the cell records, a guideline of gf180mcuD's
+(14.3.4 items 4 and 5), unchecked on sky130A, and holds no row without a ring.**
+GF180MCU's 14.3.4 item 4, "Maximize the number of contacts and metal width in
+all guard rings", and item 5, "Widen the widths of guard rings if found emptier
+space after the complete block layout", are guidelines without a figure, which
+its deck doesn't code (drm_16). ic/ledare/signoff/guard_rings/guard_rings.py, in
+the sign-off checks' action, reads them from the rings that `finish` records in
+the cell (cell.proto's `GuardRing`), as the action reads the cell, not the rows,
+as the redundant cuts' check reads the single cuts that a block states:
 
-**A stated junction's second ring and the tap distance near it are held
-on the finished cell where the PDK gives their figures: `Layout.finish`
-refuses a stated junction in a row whose ring stands in no second ring,
-for each row that holds its fingers, a second ring narrower than its width
-on a side or whose contacts are no more than its ratio of its tap's area,
-a row's marked diffusion further from its own second ring than the space;
-and, on the assembled cell, flat, whoever states the junction, diffusion
-of the other polarity near a marked run whose furthest point is further
-than the near figure from its region's taps' contacts (G7 of
-proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased
-diffusion to "follow the I/O latchup rules", which its deck doesn't code
-(the DRC package's coverage, "gf180-no-io-latchup-checks"), so Ledare
-holds them, from the descriptor's figures (`LayoutRules.second_ring`)
-and the drawn cell (latchup.py), as the rings' rows draw them (rows.md,
-"A ring may surround one ring of the other region's taps, ..."). sky130A
-gives no figures, its latch-up rules being under NDA, so `finish` asks
-no second ring there. They are rules (the tables' "Rule"), which a block
-meets by its statements, so `finish` refuses what falls short, as it
-refuses a stated device outside a ring, and no entry of known_violations
-waives it; the second ring's net is the well bias's ("A second ring is
-held so too, ..."). `second_rings` reads the module's own rows: each row
-that holds a stated device's fingers, as a device split across rows
-stands in each row's ring, its marked runs in the row held to that row's
-second ring, each ring's width and contacts measured once. Each side's
-width is the widest strip along that edge of the ring's bound that its
-drawn taps cover whole (`_sides`); its contacts are those within its
-taps, against their union's area; its space is from the bound of the
-row's marked runs to the ring's hole on each side. `near_taps` reads the
-cell whole, its children's shapes where they stand and on its nets
-(`_flat`, as the intervening rows' check reads it), and the drawn marker
-for the marked runs, so that a child's marked run beside a parent's row,
-or a parent's beside a child's, which neither finds alone, is held where
-they meet, in every `finish` on a PDK that gives the figures; a marked
-run in an n-well is a PMOS's, outside one an NMOS's.
+- item 4: each side holds as many contacts as the descriptor's largest array
+  fits in it (`primitives.cuts`), a tap row's within its tap's enclosure, a
+  column's within it across and along it from a contact's space beyond one of
+  the ring's net's tap rows' contacts to a contact's space short of the next's,
+  which the rows' columns fill (`rings.Columns.drawn`); where the PDK keeps a
+  larger space in an array (GF180MCU's CO.2b) and the column's rows are as many
+  as an array counts, at the array's space both ways and from the tap rows'
+  contacts, with which its own may form one array as the deck reads one
+  (`primitives.ring_space`); and the ring's `m1` on its net is closed around its
+  rows, which `finish` holds too ("A guard ring's tap and its metal are each
+  closed ...", above); and each side's metal, item 4's other half, as wide as
+  the finished cell leaves room for: no strip of m1's least width beside it,
+  outwards or inwards, as long as each stretch of it, stands within the cell's
+  extent and keeps m1's space from every other net's m1, a side's metal being
+  its stretches (`metal`): the ring's net's m1, clipped to its tap's span, so
+  that a feed of the ring's net that runs on past the ring is no rail of it,
+  sliced at its edges along the side into the most stretches over each of which
+  one band across, the widest that overlaps the tap, covers it, each held with a
+  strip as long as it, a rail of sections at different heights or wider along
+  part of it so held stretch by stretch, every stretch, a widening, a jog and a
+  feed across the rail among them, a feed's band the feed's, held as any other,
+  which errs towards a finding; but where the ring's own other sides cross the
+  side, its columns over a tap row's span and its net's tap rows' rails, as the
+  cell records them, over a column's (`footprints`), whose metal runs on across
+  it; and a side with no m1 over its tap along part of its span is a finding of
+  its width that says so, never skipped. A side's metal is its tap row's rail or
+  its column's, whose heights the routing sets and a block states
+  (`rail_width`), so a ring drawn as the rows draw it falls short wherever the
+  stacking leaves the rails room, as item 5's room is found only where the cell
+  leaves it; the block widens the rails or declines the side;
+- item 5: no side has room beside it, outwards or inwards, for another row of
+  contacts: a strip a contact and its space wide along it, within the cell's
+  extent, whose tap would keep the PDK's spaces from the cell's other shapes,
+  its implant's reach from any diffusion, an n-well's space, or, of a well's
+  ring, its n-well's enclosure, and whose `m1` its space from other nets'. A
+  ring that a lowering spread from its rows, or that a cell's edge doesn't
+  bound, falls short; the block widens it (`contact_rows`) or declines it. An
+  item is the ring and what falls short, "pair_ring: left contacts", "pair_ring:
+  metal", "pair_ring: top width", "pair_ring: top room", declined in
+  `guideline_declines` with the block's reason. A side's contacts' finding has
+  its contacts as its value and those that fit as its least (`at_least`); the
+  metal's, a width's and a room's, whose rules state no figure, value, limit and
+  ratio 0, their context saying what. That a block rings its rows is its choice,
+  so the check holds only the rings that it states: DFM.9 ranks a ring best of a
+  device's taps and avoids only a single tap, which the rows' tap rows, spanning
+  the rows, never draw, and a row without a ring is no finding, G6's reading of
+  it, which the user kept (2026-11-06). sky130A answers it unchecked: SkyWater's
+  rules name guard rings only for its BJTs, which the descriptor doesn't have,
+  and its latch-up rules are under NDA. guard_rings_test's rings, as the rows
+  draw them on both PDKs, fall short of their metal's width alone, and of
+  nothing where another net's metal takes that room, even with a feed of the
+  ring's net over a rail past the ring, other nets' metal beside its ends; and
+  fall short with a column's contact taken out, a piece of its metal taken out,
+  a gap within a ring 2 um wide, a closed rail of two sections at different
+  heights joined by a jog, with room beside them, a closed rail of a low
+  section, a high one and between them one along half the tap across both
+  heights, the room beside it alone, a rail of m1's least width either side of a
+  square widening three times as wide, the room beside the widening alone, and a
+  rail off its tap along half its span, closed above it. *Rejected:* holding
+  every device to a ring (every block would decline it, as G3's butted taps, for
+  a ring that no spec rewards); widening a ring where the check finds room, by
+  the lowering (a ring's rows of contacts are the block's statement, which a
+  search explores, and the room is known only once the routing is drawn); the
+  metal at the tap's width (the rails' heights are the routing's, as a block
+  states them, and a wider rail moves the picture's landings); the metal's width
+  unchecked, as a check of the room beside the rails would find every ring (item
+  5's check of the room beside a side finds only the sides that have it, and so
+  does the width's); room of any width beside the metal (a strip narrower than
+  m1's least width is no metal that a rail could add, and it would find every
+  ring whose neighbours stand a grid step past their space); the longest m1 over
+  a side's tap as its rail (a feed of the ring's net longer than the ring took
+  its place, and other nets beside the feed's ends hid the rail's room);
+  skipping a side that no one band spans (a closed rail jogged between two
+  heights went unheld, whatever room it left); the band that spans the whole
+  side alone, where one does (a stretch of the rail wider than it went unheld
+  beside its wider edge); skipping a stretch whose band holds its neighbours' as
+  a jog, whatever its length, or where it runs no further along than across (a
+  closed rail's long section across both heights, and a square widening, went
+  unheld, and the room beside each with it); reading the rings from the rows in
+  the sign-off action (it reads the cell and the circuit alone).
+
+**A stated junction's second ring and the tap distance near it are held on the
+finished cell where the PDK gives their figures: `Layout.finish` refuses a
+stated junction in a row whose ring stands in no second ring, for each row that
+holds its fingers, a second ring narrower than its width on a side or whose
+contacts are no more than its ratio of its tap's area, a row's marked diffusion
+further from its own second ring than the space; and, on the assembled cell,
+flat, whoever states the junction, diffusion of the other polarity near a marked
+run whose furthest point is further than the near figure from its region's taps'
+contacts (G7 of proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks a
+forward-biased diffusion to "follow the I/O latchup rules", which its deck
+doesn't code (the DRC package's coverage, "gf180-no-io-latchup-checks"), so
+Ledare holds them, from the descriptor's figures (`LayoutRules.second_ring`) and
+the drawn cell (latchup.py), as the rings' rows draw them (rows.md, "A ring may
+surround one ring of the other region's taps, ..."). sky130A gives no figures,
+its latch-up rules being under NDA, so `finish` asks no second ring there. They
+are rules (the tables' "Rule"), which a block meets by its statements, so
+`finish` refuses what falls short, as it refuses a stated device outside a ring,
+and no entry of known_violations waives it; the second ring's net is the well
+bias's ("A second ring is held so too, ..."). `second_rings` reads the module's
+own rows: each row that holds a stated device's fingers, as a device split
+across rows stands in each row's ring, its marked runs in the row held to that
+row's second ring, each ring's width and contacts measured once. Each side's
+width is the widest strip along that edge of the ring's bound that its drawn
+taps cover whole (`_sides`); its contacts are those within its taps, against
+their union's area; its space is from the bound of the row's marked runs to the
+ring's hole on each side. `near_taps` reads the cell whole, its children's
+shapes where they stand and on its nets (`_flat`, as the intervening rows' check
+reads it), and the drawn marker for the marked runs, so that a child's marked
+run beside a parent's row, or a parent's beside a child's, which neither finds
+alone, is held where they meet, in every `finish` on a PDK that gives the
+figures; a marked run in an n-well is a PMOS's, outside one an NMOS's.
+
 - **IO.2 and IO.4 hold the second ring alone (decided in G7's review,
-  2026-11-06, pending the user's audit).** The tables call the second
-  rings guard rings, IO.1 (a2)'s "an Nwell guard ring (Non broken NCOMP
-  ring inside Nwelll)" and IO.3 (a2)'s "PCOMP guard ring outside Nwell",
-  and the rules below them give "Minimum recommended Nwell guard ring
-  width" and "Minimum recommended PCOMP guard ring width", where the
-  first rings are a "Psub tap" (IO.1 a1) and an "Nwell tap inside the
-  Nwell" (IO.3 a1). The text isn't wholly plain: 14.3.3 calls both
-  "N+/Nwell guard rings and optionally by P+ guard rings". The other
-  reading, both rings 2 um wide, would cost about 1.6 um a side more, a
-  first ring of one row of contacts being 0.36 um wide on gf180mcuD.
+  2026-11-06, pending the user's audit).** The tables call the second rings
+  guard rings, IO.1 (a2)'s "an Nwell guard ring (Non broken NCOMP ring inside
+  Nwelll)" and IO.3 (a2)'s "PCOMP guard ring outside Nwell", and the rules below
+  them give "Minimum recommended Nwell guard ring width" and "Minimum
+  recommended PCOMP guard ring width", where the first rings are a "Psub tap"
+  (IO.1 a1) and an "Nwell tap inside the Nwell" (IO.3 a1). The text isn't wholly
+  plain: 14.3.3 calls both "N+/Nwell guard rings and optionally by P+ guard
+  rings". The other reading, both rings 2 um wide, would cost about 1.6 um a
+  side more, a first ring of one row of contacts being 0.36 um wide on
+  gf180mcuD.
 - **IO.1 (b) and IO.3 (b) are measured as LU.4's tap distance is, to the
   furthest point (decided in G7's review, 2026-11-06, pending the user's
-  audit).** They are latch-up tap distances of the same family as LU.3
-  and LU.4, "Max Nwell tap distance to PCOMP inside Nwell" and "Max P
-  substrate tap distance to NCOMP outside Nwell", which one reading
-  serves: the furthest point of each run of diffusion within the near
-  figure's reach of a marked run, a rectangle's distance, from the
-  contacts of its region's taps, around n-wells (layout/taps/taps.py,
-  "The latch-up tap distance"). So a PMOS row within 15 um of a marked
-  NMOS holds every point within 2 um of an n-well tap's contacts, and a
-  row
-  of wide fingers needs a tap on both sides, which `finish`'s message
-  says: latchup_test's PMOS of a finger 2 um wide beside its second
-  ring, whose top tap was its only one, stood 3.36 um from it, and
-  passed with a tap row above it too. The buck stage is the first block
-  to meet it: its MP stands above the marked MN beyond the 15 um, MN's
-  drains' track between them (blocks.md, "Buck stage").
-latchup_test holds the rows' second ring at gf180mcuD's figures, and each
-figure that it falls short of, a ring in no second ring, a device split
-across two rings of which one stands in a second ring, the PMOS beside
-it, and, through `finish`, a marked child beside an inverter child and a
-parent's marked row beside one, each child passing alone; ring_cases'
-double rings pass `finish`, DRC and LVS.
-*Rejected:* the nearest point, as the deck codes DF.13 (it grows a tap by
-the distance and passes a diffusion that touches the grown tap anywhere,
-which a "Max ... distance" doesn't bound for a wide diffusion, as for LU.3
-and LU.4, above); a sign-off check of its own (its findings could be
-listed and accepted, where the rules ask the rings and a block meets them
-by its statements); the width from the rows' statement (a ring drawn over
-or broken by hand would pass).
+  audit).** They are latch-up tap distances of the same family as LU.3 and LU.4,
+  "Max Nwell tap distance to PCOMP inside Nwell" and "Max P substrate tap
+  distance to NCOMP outside Nwell", which one reading serves: the furthest point
+  of each run of diffusion within the near figure's reach of a marked run, a
+  rectangle's distance, from the contacts of its region's taps, around n-wells
+  (layout/taps/taps.py, "The latch-up tap distance"). So a PMOS row within 15 um
+  of a marked NMOS holds every point within 2 um of an n-well tap's contacts,
+  and a row of wide fingers needs a tap on both sides, which `finish`'s message
+  says: latchup_test's PMOS of a finger 2 um wide beside its second ring, whose
+  top tap was its only one, stood 3.36 um from it, and passed with a tap row
+  above it too. The buck stage is the first block to meet it: its MP stands
+  above the marked MN beyond the 15 um, MN's drains' track between them
+  (blocks.md, "Buck stage"). latchup_test holds the rows' second ring at
+  gf180mcuD's figures, and each figure that it falls short of, a ring in no
+  second ring, a device split across two rings of which one stands in a second
+  ring, the PMOS beside it, and, through `finish`, a marked child beside an
+  inverter child and a parent's marked row beside one, each child passing alone;
+  ring_cases' double rings pass `finish`, DRC and LVS. *Rejected:* the nearest
+  point, as the deck codes DF.13 (it grows a tap by the distance and passes a
+  diffusion that touches the grown tap anywhere, which a "Max ... distance"
+  doesn't bound for a wide diffusion, as for LU.3 and LU.4, above); a sign-off
+  check of its own (its findings could be listed and accepted, where the rules
+  ask the rings and a block meets them by its statements); the width from the
+  rows' statement (a ring drawn over or broken by hand would pass).
 
 ## The U-shaped diffusion
 
-**Every U of a block's own diffusion and taps is a finding of GF180MCU's
-SH.6, the shallow ones too, which the package's guideline deck leaves
-out: the check reads the outline of the block's own COMP, and a block
-declines each U by the devices on its floor, with its reason; sky130A
-answers it unchecked.** SH.6 asks for "No U-shaped COMP, especially when
-X <1.0um and/or Y<0.5um", a guideline. The DRC package's guideline deck
-reports a U whose two walls are at least as deep as its mouth is wide, so
-as not to read a short jog of an outline as a U, which leaves out a U
-whose widths differ by less than its mouth: about 0.48 um at the rows'
-narrowest mouth, a 0.28 um gate and poly's space to diffusion either
-side, which "Y<0.5um" names as especially bad. The rows draw a U wherever
-a group of fingers narrower than both its neighbours has a "~" on each
-side (rows.md, "A mark between two neighbours in a row's string states
-their diffusion: ..."), shallow where the widths differ little, as the
-StrongARM's dummy switches on gf180mcuD do; rectangles of `Layout.add`
-may draw one too.
-ic/ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py, in the
-sign-off checks' action, merges the block's own `diff` and `tap` into
-pieces, as a deck merges COMP, and finds each edge of a piece's outline
-between two concave corners, the U's floor, its walls of any depth; a
-hole's outline is no U's, as a ring is SH.7's, which the deck checks,
-and the outline of a piece around a hole is held as any other's. An item
-is the devices whose gates stand on the floor, joined by "/" in order of
-their names, "MD1", "M7/MD7", or, where none does, the nets of the
-diffusion there; the rule states no figure, so a finding has limit and
-ratio 0, its value how many Us its item names, which a decline pins as
-their exact count (`at_most`), as the redundant cuts' decline pins its
-single cuts', so that a U more under a declined item fails it, and its
-context the Us' mouths and walls. It holds the block's own shapes, as a
-placed block's are its own layout's. A deep U is the deck's finding too,
-which a block declines by its output's count; the check names its devices,
-which the count doesn't. u_shaped_diffusion_test's dummy switch between
-two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both PDKs, turned
-up and down, a step between two widths, a ring and an L draw none, a ring
-with a notch in its outline one, and a second U under a declined item
-fails the decline. sky130A answers it unchecked: no rule or guideline of
-SkyWater's names it.
-*Rejected:* the shallow Us alone (a deep U would be declined by the
-deck's count alone, without the devices on it); a depth or a mouth of
-Ledare's below which a U passes (SH.6's X and Y say where a U is worst,
-and bound none); reading the Us from the rows' marks (a U of `Layout.add`
-would go unheld, and the sign-off action reads the cell and the circuit
-alone); refusing the marks that draw a U (a dummy switch between two
-switches on its node needs them, rows.md); skipping a piece with a hole
-(the Us of a ring's outline would go unheld); an item's finding without
-its count (a decline of one U would accept any more under its item).
+**Every U of a block's own diffusion and taps is a finding of GF180MCU's SH.6,
+the shallow ones too, which the package's guideline deck leaves out: the check
+reads the outline of the block's own COMP, and a block declines each U by the
+devices on its floor, with its reason; sky130A answers it unchecked.** SH.6 asks
+for "No U-shaped COMP, especially when X \<1.0um and/or Y\<0.5um", a guideline.
+The DRC package's guideline deck reports a U whose two walls are at least as
+deep as its mouth is wide, so as not to read a short jog of an outline as a U,
+which leaves out a U whose widths differ by less than its mouth: about 0.48 um
+at the rows' narrowest mouth, a 0.28 um gate and poly's space to diffusion
+either side, which "Y\<0.5um" names as especially bad. The rows draw a U
+wherever a group of fingers narrower than both its neighbours has a "~" on each
+side (rows.md, "A mark between two neighbours in a row's string states their
+diffusion: ..."), shallow where the widths differ little, as the StrongARM's
+dummy switches on gf180mcuD do; rectangles of `Layout.add` may draw one too.
+ic/ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py, in the sign-off
+checks' action, merges the block's own `diff` and `tap` into pieces, as a deck
+merges COMP, and finds each edge of a piece's outline between two concave
+corners, the U's floor, its walls of any depth; a hole's outline is no U's, as a
+ring is SH.7's, which the deck checks, and the outline of a piece around a hole
+is held as any other's. An item is the devices whose gates stand on the floor,
+joined by "/" in order of their names, "MD1", "M7/MD7", or, where none does, the
+nets of the diffusion there; the rule states no figure, so a finding has limit
+and ratio 0, its value how many Us its item names, which a decline pins as their
+exact count (`at_most`), as the redundant cuts' decline pins its single cuts',
+so that a U more under a declined item fails it, and its context the Us' mouths
+and walls. It holds the block's own shapes, as a placed block's are its own
+layout's. A deep U is the deck's finding too, which a block declines by its
+output's count; the check names its devices, which the count doesn't.
+u_shaped_diffusion_test's dummy switch between two switches, "M1 ~ MD1 ~ M2",
+draws a U 0.5 um deep on both PDKs, turned up and down, a step between two
+widths, a ring and an L draw none, a ring with a notch in its outline one, and a
+second U under a declined item fails the decline. sky130A answers it unchecked:
+no rule or guideline of SkyWater's names it. *Rejected:* the shallow Us alone (a
+deep U would be declined by the deck's count alone, without the devices on it);
+a depth or a mouth of Ledare's below which a U passes (SH.6's X and Y say where
+a U is worst, and bound none); reading the Us from the rows' marks (a U of
+`Layout.add` would go unheld, and the sign-off action reads the cell and the
+circuit alone); refusing the marks that draw a U (a dummy switch between two
+switches on its node needs them, rows.md); skipping a piece with a hole (the Us
+of a ring's outline would go unheld); an item's finding without its count (a
+decline of one U would accept any more under its item).
 
 ## The MOS capacitors' gate area
 
-**A block's MOSFETs wired as capacitors, each with its drain and source
-on one net and its gate on another, are held together, their gate areas
-summed over the block and the blocks that it places, to one figure,
-Ledare's estimate on both PDKs; a guideline, whose shortfall a block
-lists, or whose estimate it declines or replaces, with why.** GF180MCU's
-5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by random
-process defects, avoid using large gate oxide areas as decoupling
-capacitors", with no figure of large, and SkyWater gives no such
-guideline (proposals/done/pdk_rules.md, G19).
-ic/ledare/signoff/mos_capacitors/mos_capacitors.py, in the sign-off
-checks'
+**A block's MOSFETs wired as capacitors, each with its drain and source on one
+net and its gate on another, are held together, their gate areas summed over the
+block and the blocks that it places, to one figure, Ledare's estimate on both
+PDKs; a guideline, whose shortfall a block lists, or whose estimate it declines
+or replaces, with why.** GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide
+integrity is driven by random process defects, avoid using large gate oxide
+areas as decoupling capacitors", with no figure of large, and SkyWater gives no
+such guideline (proposals/done/pdk_rules.md, G19).
+ic/ledare/signoff/mos_capacitors/mos_capacitors.py, in the sign-off checks'
 action:
-- The total, not each device: a random defect fails the oxide wherever
-  it lands, so the yield that the capacitors cost grows with their area
-  together, and a figure per device would pass the same area split into
-  devices in parallel. GF180MCU's bounds of one device don't answer it
-  for that reason: MIMTM.8b's single MIM, at most 100 x 100 µm², allows
-  MIMs in parallel, and a MOSFET's W and L against its class's model
-  bins (G27) bound a finger.
-- Drain and source on one net, the gate on another, whatever the body's
-  net: under the well bias's rules a body is on a rail, so a capacitor
-  between two other nets leaves its body there, and its oxide costs the
-  same. A device whose gate is on that net too holds nothing across its
-  oxide. A dummy switch, as the double tail's, counts: its oxide is a
-  capacitor's.
-- Every device class counts, thick oxide too: the guideline names thin
-  gate oxide, but no source read gives a thick gate a lower defect
-  density, so the check holds both alike, the stricter reading.
-- It reads the circuit, flat, as the well bias does ("The well bias is
-  held on the circuit, flat, ..."): a child's capacitors count in every
-  parent that places it, which lists their total as its own. With them,
-  the dummies that each module's cell draws (`Geometry.dummies`), each on
-  its module's nets with its gate on its bulk, which the action reads
-  from the library that it is given: a dummy whose source and drain are
-  on another net than its bulk is a capacitor in the silicon, though no
-  netlist has it. A `schematic_only` sweep, which draws no cell, runs it
-  on the netlists' devices alone. The blocks' sign-off tables put each
-  block's total at 3.6 µm² at most, of 10,000: resistor_preamp's on
-  sky130A, two dummies; the rest are dummy switches (2026-11-05).
-- Its figure is 10,000 µm² on both PDKs, Ledare's rough estimate
-  (`estimated_mos_capacitor_area`): a gate oxide's defect density of 0.1
-  a cm², which a thesis gives as present-day devices' requirement
-  (Bearda, KU Leuven and IMEC, 2001), at a yield loss of 1e-5, Ledare's
-  choice, so that a chip of a hundred blocks loses 0.1 % to their MOS
-  capacitors, by the Poisson yield, exp(-D0 A). A block whose use the
-  figure doesn't fit declines it or gives its own, with why
-  (pdks_and_tools.md, "Estimates").
-- Its one item is "MOS capacitors", with `at_most`, the worst ratio to the
-  figure that the block accepts. A circuit without one has no finding,
-  and nothing for a decline to rest on; it takes no opt-out.
-- A listed shortfall is a trade-off that a finished block accepts, as no
-  foundry rejects a guideline.
 
-*Rejected:* a figure per device (devices in parallel pass, at the same
-cost); "not possible", for want of the PDK's figure (a search would take
-a MOS capacitor of any area at no cost in yield, and a rule of thumb
-gives a basis: proposals/done/pdk_rules.md, "Where a PDK gives no
-figure"); MIMTM.8b's 100 x 100 µm² as the figure (another dielectric, and
-a bound of one device); drain, source and body on one net (under the well
-bias's rules, a rail's decoupling capacitor alone: a capacitor between two
-other nets would pass); the schematic's devices alone (a row's dummies on
-a signal net are capacitors that no netlist has); thin oxide alone (no
-source gives a thick gate a lower defect density).
+- The total, not each device: a random defect fails the oxide wherever it lands,
+  so the yield that the capacitors cost grows with their area together, and a
+  figure per device would pass the same area split into devices in parallel.
+  GF180MCU's bounds of one device don't answer it for that reason: MIMTM.8b's
+  single MIM, at most 100 x 100 µm², allows MIMs in parallel, and a MOSFET's W
+  and L against its class's model bins (G27) bound a finger.
+- Drain and source on one net, the gate on another, whatever the body's net:
+  under the well bias's rules a body is on a rail, so a capacitor between two
+  other nets leaves its body there, and its oxide costs the same. A device whose
+  gate is on that net too holds nothing across its oxide. A dummy switch, as the
+  double tail's, counts: its oxide is a capacitor's.
+- Every device class counts, thick oxide too: the guideline names thin gate
+  oxide, but no source read gives a thick gate a lower defect density, so the
+  check holds both alike, the stricter reading.
+- It reads the circuit, flat, as the well bias does ("The well bias is held on
+  the circuit, flat, ..."): a child's capacitors count in every parent that
+  places it, which lists their total as its own. With them, the dummies that
+  each module's cell draws (`Geometry.dummies`), each on its module's nets with
+  its gate on its bulk, which the action reads from the library that it is
+  given: a dummy whose source and drain are on another net than its bulk is a
+  capacitor in the silicon, though no netlist has it. A `schematic_only` sweep,
+  which draws no cell, runs it on the netlists' devices alone. The blocks'
+  sign-off tables put each block's total at 3.6 µm² at most, of 10,000:
+  resistor_preamp's on sky130A, two dummies; the rest are dummy switches
+  (2026-11-05).
+- Its figure is 10,000 µm² on both PDKs, Ledare's rough estimate
+  (`estimated_mos_capacitor_area`): a gate oxide's defect density of 0.1 a cm²,
+  which a thesis gives as present-day devices' requirement (Bearda, KU Leuven
+  and IMEC, 2001), at a yield loss of 1e-5, Ledare's choice, so that a chip of a
+  hundred blocks loses 0.1 % to their MOS capacitors, by the Poisson yield,
+  exp(-D0 A). A block whose use the figure doesn't fit declines it or gives its
+  own, with why (pdks_and_tools.md, "Estimates").
+- Its one item is "MOS capacitors", with `at_most`, the worst ratio to the
+  figure that the block accepts. A circuit without one has no finding, and
+  nothing for a decline to rest on; it takes no opt-out.
+- A listed shortfall is a trade-off that a finished block accepts, as no foundry
+  rejects a guideline.
+
+*Rejected:* a figure per device (devices in parallel pass, at the same cost);
+"not possible", for want of the PDK's figure (a search would take a MOS
+capacitor of any area at no cost in yield, and a rule of thumb gives a basis:
+proposals/done/pdk_rules.md, "Where a PDK gives no figure"); MIMTM.8b's 100 x
+100 µm² as the figure (another dielectric, and a bound of one device); drain,
+source and body on one net (under the well bias's rules, a rail's decoupling
+capacitor alone: a capacitor between two other nets would pass); the schematic's
+devices alone (a row's dummies on a signal net are capacitors that no netlist
+has); thin oxide alone (no source gives a thick gate a lower defect density).
 
 ## The speed-critical fanout
 
-**Each net that a block states speed-critical (`SpeedCritical`) is held
-to the PDK's figure of the devices whose gates it may drive, each device
-once, its placed blocks' through their ports: GF180MCU's 14.1.4.1 c's 10
-on gf180mcuD, and Ledare's estimate of it on sky130A; a guideline, whose
-shortfall a block declines, or whose estimate it declines or replaces,
-with why, and where it states no net, a line rated OK.** GF180MCU's
-14.1.4.1 c reads: "In the event of high fanout (>10), speed-critical
-circuits should preferably be partitioned so that each driver has
-smaller number of fanouts", among its guidelines on hot carriers
-(proposals/done/pdk_rules.md, G12). ic/ledare/signoff/
-speed_critical_fanout/speed_critical_fanout.py, in the sign-off checks'
-action:
-- The nets are the block's statement (schematics.md, "A block states
-  its speed-critical nets, ..."): which edges its use needs fast is the
-  block's to say, as which of its devices match is, and no rule of
-  Ledare's could tell it from the circuit.
-- A net's fanout is the devices whose gates are on it, a MOSFET of
-  several fingers, or a multiplier, counting once, as a logic gate's
-  input counts once however its transistors are drawn: the guideline's
-  "fanouts" are the inputs that a driver drives. A device whose source or
-  drain alone is on the net, a resistor or a capacitor, is none.
-- It counts through the hierarchy: a placed block whose port is on the
-  net adds the devices whose gates are on the port's net within it, at
-  every level, so that a net that drives its children's inputs counts
-  them, as the driver sees them. A placed block's own statement is held
-  within it, named by its path, `X1/clk`, as its own check holds it: a
-  child's intents stay its own (schematics.md, "Coupling
-  classifications use the typed intents API ..."), so a parent that
-  drives the same net harder states its own net. It reads the circuit,
-  as the well bias and the MOS capacitors do, and takes a module of
+**Each net that a block states speed-critical (`SpeedCritical`) is held to the
+PDK's figure of the devices whose gates it may drive, each device once, its
+placed blocks' through their ports: GF180MCU's 14.1.4.1 c's 10 on gf180mcuD, and
+Ledare's estimate of it on sky130A; a guideline, whose shortfall a block
+declines, or whose estimate it declines or replaces, with why, and where it
+states no net, a line rated OK.** GF180MCU's 14.1.4.1 c reads: "In the event of
+high fanout (>10), speed-critical circuits should preferably be partitioned so
+that each driver has smaller number of fanouts", among its guidelines on hot
+carriers (proposals/done/pdk_rules.md, G12). ic/ledare/signoff/
+speed_critical_fanout/speed_critical_fanout.py, in the sign-off checks' action:
+
+- The nets are the block's statement (schematics.md, "A block states its
+  speed-critical nets, ..."): which edges its use needs fast is the block's to
+  say, as which of its devices match is, and no rule of Ledare's could tell it
+  from the circuit.
+- A net's fanout is the devices whose gates are on it, a MOSFET of several
+  fingers, or a multiplier, counting once, as a logic gate's input counts once
+  however its transistors are drawn: the guideline's "fanouts" are the inputs
+  that a driver drives. A device whose source or drain alone is on the net, a
+  resistor or a capacitor, is none.
+- It counts through the hierarchy: a placed block whose port is on the net adds
+  the devices whose gates are on the port's net within it, at every level, so
+  that a net that drives its children's inputs counts them, as the driver sees
+  them. A placed block's own statement is held within it, named by its path,
+  `X1/clk`, as its own check holds it: a child's intents stay its own
+  (schematics.md, "Coupling classifications use the typed intents API ..."), so
+  a parent that drives the same net harder states its own net. It reads the
+  circuit, as the well bias and the MOS capacitors do, and takes a module of
   SPICE text for its error.
 - Its figure is the PDK's, read from its sign-off file
-  (`SpeedCriticalFanout.limits.at_most`), 10, GF180MCU's "(>10)": 10
-  meets it and 11 falls short. SkyWater gives no guideline on fanout nor
-  on hot carriers, so sky130A answers it unchecked and Ledare's rough
-  estimate holds it there, GF180MCU's figure, another PDK's rule
-  (`estimated_speed_critical_fanout`), as sky130A's tap contacts are held
-  by LU.7 and its narrow poly by GF180MCU's 5.3 item 4.
-- An item is a stated net, with `at_most`, the worst ratio to the figure
-  that the block accepts, in `guideline_declines`, as the check's basis
-  is a guideline, which no foundry rejects: a trade-off of a finished
-  block. Every stated net is a finding, within the figure or not, so
-  that the table's line gives the worst ratio.
-- A block that states no net has no stated net to check: no finding,
-  its line OK, "No net stated speed-critical", as a block without a
-  matched group has the matching test's, and nothing for a decline of
-  the estimate to rest on; it takes no opt-out. An undeclared clock that
-  drives twelve gates reads OK so: the check holds what the block
-  states, as the matching test holds the groups that it states, and the
-  line's words say that nothing was stated, so a reader sees the
-  difference from a net within the figure.
-- It counts the gates on the stated net itself, not through a resistor
-  or a conducting channel: a net that a resistor or a pass device
-  carries on to other gates is another net, which needs a statement of
-  its own.
+  (`SpeedCriticalFanout.limits.at_most`), 10, GF180MCU's "(>10)": 10 meets it
+  and 11 falls short. SkyWater gives no guideline on fanout nor on hot carriers,
+  so sky130A answers it unchecked and Ledare's rough estimate holds it there,
+  GF180MCU's figure, another PDK's rule (`estimated_speed_critical_fanout`), as
+  sky130A's tap contacts are held by LU.7 and its narrow poly by GF180MCU's 5.3
+  item 4.
+- An item is a stated net, with `at_most`, the worst ratio to the figure that
+  the block accepts, in `guideline_declines`, as the check's basis is a
+  guideline, which no foundry rejects: a trade-off of a finished block. Every
+  stated net is a finding, within the figure or not, so that the table's line
+  gives the worst ratio.
+- A block that states no net has no stated net to check: no finding, its line
+  OK, "No net stated speed-critical", as a block without a matched group has the
+  matching test's, and nothing for a decline of the estimate to rest on; it
+  takes no opt-out. An undeclared clock that drives twelve gates reads OK so:
+  the check holds what the block states, as the matching test holds the groups
+  that it states, and the line's words say that nothing was stated, so a reader
+  sees the difference from a net within the figure.
+- It counts the gates on the stated net itself, not through a resistor or a
+  conducting channel: a net that a resistor or a pass device carries on to other
+  gates is another net, which needs a statement of its own.
 
-*Rejected:* every clock port speed-critical by its role, as clock ports
-are aggressors (a block's clock may be slow, and a rule would decide for
-a block what only its use knows); each finger, or each copy, a fanout
-(the guideline counts a driver's fanouts, and a logic gate's input is
-one however wide); a parent's net counting its child's statement (a
-child's intents stay its own, and the child's own check holds it);
-"not possible", as the guideline asks for a judgement (the block's
-statement is that judgement: proposals/done/pdk_rules.md, "Where a PDK
-gives no figure"); sky130A unchecked, Unlisted, with no estimate (a block
-that states a net would go unheld on one PDK, where GF180MCU's figure
-gives a basis, as estimates.md's "Every gap with any basis gets an
-estimate" has it); a block without a statement Unchecked (it would rate
-every block that states no net as missing coverage, which changes the
-contract that the matching test and the other checks of a block's
-statements follow, each holding what is stated and rating a block that
-states nothing OK); Not OK (the user ruled it out for what isn't checked:
-"unchecked should not result in a 'Not OK' rating"); counting through
-resistors and channels (where a net ends would be a judgement of the
-check's, where the statement names the net whose driver is loaded).
+*Rejected:* every clock port speed-critical by its role, as clock ports are
+aggressors (a block's clock may be slow, and a rule would decide for a block
+what only its use knows); each finger, or each copy, a fanout (the guideline
+counts a driver's fanouts, and a logic gate's input is one however wide); a
+parent's net counting its child's statement (a child's intents stay its own, and
+the child's own check holds it); "not possible", as the guideline asks for a
+judgement (the block's statement is that judgement: proposals/done/pdk_rules.md,
+"Where a PDK gives no figure"); sky130A unchecked, Unlisted, with no estimate (a
+block that states a net would go unheld on one PDK, where GF180MCU's figure
+gives a basis, as estimates.md's "Every gap with any basis gets an estimate" has
+it); a block without a statement Unchecked (it would rate every block that
+states no net as missing coverage, which changes the contract that the matching
+test and the other checks of a block's statements follow, each holding what is
+stated and rating a block that states nothing OK); Not OK (the user ruled it out
+for what isn't checked: "unchecked should not result in a 'Not OK' rating");
+counting through resistors and channels (where a net ends would be a judgement
+of the check's, where the statement names the net whose driver is loaded).
 
 ## The routing over resistors
 
-**Another net's conductor over or under a resistor's body is held of
-every resistor of the classes that the PDK's answer names, matched or
-not, from the drawn cell, a rule with no figure (SKY130's rcx.rst, of
-every res_high_po, a guideline; GF180MCU, which asks it of matched
-resistors alone, answers it unchecked; G4 of proposals/done/pdk_rules.md),
-and the coupling beside a body, which neither extraction models, is
-left unmodelled.**
-SKY130's rcx.rst reads "Routing and placement of devices over or under
-Precision resistors (xhrpoly_X_X) should be avoided", as their coupling
-"is not included in layout RCX", and neither Magic's extraction nor
-Ledare's models it. A hazard of the catalogue, `routing_over_resistors`,
-which the PDK answers by the resistor classes that its source holds
-(`ResistorClasses`, signoff.proto), sky130A's `poly_high`, its
-res_high_po_0p35, as no class of Ledare's is another of res_high_po's
-widths; the check, signoff/resistor_routing/resistor_routing.py, runs in
-the sign-off checks' action and reads the cell flat, each strip's body as
-signoff/passive_units.py recognises it, as the matching test does, and
-every shape of a net on a layer that cuts join, a MIM's top plate, poly,
-and diffusion and taps,
-the conductors that GF180MCU's MP.10 names. A conductor on none of the
-resistor's terminals, a, b and its body, as the cell names them, over or
-under any of a body's area is a finding of its resistor, its ends on
-two nets or on one, as a dummy strip's, whose body couples to what
-crosses it all the same, an item as every check names a device ("R1",
-"X1:R1"), with how much of its worst strip and on which layers and
-nets. It accepts none: rcx.rst gives no
-figure, and any of a body under another net's wire is the routing that
-it asks to avoid, where the matching test's no unrelated conductors
-accepts 1 % of a matched device's area, a tolerance of its own. The
-finding is a guideline's, which a block declines with why
-(`guideline_declines`), as a trade-off. GF180MCU's MP.10 and 5.4 item 3
-ask it of matched resistors alone, which the matching test holds by the
-schematic's groups, so gf180mcuD answers it unchecked with that reason.
-On today's blocks no strip of either PDK has another net's conductor
-over or under it. What the check leaves, a body's coupling to what
-stands beside it, stays unmodelled, as no sky130A block's spec shows a
-need: the voltage divider's specs are DC; the low-pass filter's
-resistor and the Miller OTA's RZ each meet a capacitor of 0.8 or
-0.77 pF; and the resistor-load preamplifier's two loads face each other
-along one strip's 5.38 µm, 0.48 µm apart, at most about 0.2 fF by
-Magic's poly sidewall figure, where 1.9 fF more between its outputs
-cost 2 % of a bandwidth that has 6.5 % to spare. A basis exists if a
-block needs it: Magic's poly figures, and the res_high_po model's split
-of a body's capacitance half to each terminal. The DRC package's
-guideline deck reads the page's "xhrpoly_X_X" as the resistors under
-urpm, which Ledare doesn't draw, and
-leaves li and m1 out, as a shape's net is no deck's to know
-(PRECISION_ROUTING); the device details call res_high_po a precision
-resistor, which Ledare's check holds. *Rejected:* the matching test, by
-an intent (rcx.rst asks it of every res_high_po, which no group need
-name); the package's deck alone (it holds no res_high_po, and no metal
-that a resistor's own net's could be); 1 %, as the
-matching test's (a via's pad of another net over a strip, which the
-guideline asks to avoid, would pass); every resistor class on every PDK
-(GF180MCU asks it of none unmatched); holding it at the planning (the
-lowering keeps no via off a strip, proposals/framework_feedback.md,
-"The lowering keeps no via's pads off a matched strip", and a check is
-what holds a block's own shapes too); a reader of a body's coupling to
-what stands beside it now (no block's spec shows a need, and its
-extraction would be a proposal of its own, as estimates.md's decision 10
+**Another net's conductor over or under a resistor's body is held of every
+resistor of the classes that the PDK's answer names, matched or not, from the
+drawn cell, a rule with no figure (SKY130's rcx.rst, of every res_high_po, a
+guideline; GF180MCU, which asks it of matched resistors alone, answers it
+unchecked; G4 of proposals/done/pdk_rules.md), and the coupling beside a body,
+which neither extraction models, is left unmodelled.** SKY130's rcx.rst reads
+"Routing and placement of devices over or under Precision resistors
+(xhrpoly_X_X) should be avoided", as their coupling "is not included in layout
+RCX", and neither Magic's extraction nor Ledare's models it. A hazard of the
+catalogue, `routing_over_resistors`, which the PDK answers by the resistor
+classes that its source holds (`ResistorClasses`, signoff.proto), sky130A's
+`poly_high`, its res_high_po_0p35, as no class of Ledare's is another of
+res_high_po's widths; the check, signoff/resistor_routing/resistor_routing.py,
+runs in the sign-off checks' action and reads the cell flat, each strip's body
+as signoff/passive_units.py recognises it, as the matching test does, and every
+shape of a net on a layer that cuts join, a MIM's top plate, poly, and diffusion
+and taps, the conductors that GF180MCU's MP.10 names. A conductor on none of the
+resistor's terminals, a, b and its body, as the cell names them, over or under
+any of a body's area is a finding of its resistor, its ends on two nets or on
+one, as a dummy strip's, whose body couples to what crosses it all the same, an
+item as every check names a device ("R1", "X1:R1"), with how much of its worst
+strip and on which layers and nets. It accepts none: rcx.rst gives no figure,
+and any of a body under another net's wire is the routing that it asks to avoid,
+where the matching test's no unrelated conductors accepts 1 % of a matched
+device's area, a tolerance of its own. The finding is a guideline's, which a
+block declines with why (`guideline_declines`), as a trade-off. GF180MCU's MP.10
+and 5.4 item 3 ask it of matched resistors alone, which the matching test holds
+by the schematic's groups, so gf180mcuD answers it unchecked with that reason.
+On today's blocks no strip of either PDK has another net's conductor over or
+under it. What the check leaves, a body's coupling to what stands beside it,
+stays unmodelled, as no sky130A block's spec shows a need: the voltage divider's
+specs are DC; the low-pass filter's resistor and the Miller OTA's RZ each meet a
+capacitor of 0.8 or 0.77 pF; and the resistor-load preamplifier's two loads face
+each other along one strip's 5.38 µm, 0.48 µm apart, at most about 0.2 fF by
+Magic's poly sidewall figure, where 1.9 fF more between its outputs cost 2 % of
+a bandwidth that has 6.5 % to spare. A basis exists if a block needs it: Magic's
+poly figures, and the res_high_po model's split of a body's capacitance half to
+each terminal. The DRC package's guideline deck reads the page's "xhrpoly_X_X"
+as the resistors under urpm, which Ledare doesn't draw, and leaves li and m1
+out, as a shape's net is no deck's to know (PRECISION_ROUTING); the device
+details call res_high_po a precision resistor, which Ledare's check holds.
+*Rejected:* the matching test, by an intent (rcx.rst asks it of every
+res_high_po, which no group need name); the package's deck alone (it holds no
+res_high_po, and no metal that a resistor's own net's could be); 1 %, as the
+matching test's (a via's pad of another net over a strip, which the guideline
+asks to avoid, would pass); every resistor class on every PDK (GF180MCU asks it
+of none unmatched); holding it at the planning (the lowering keeps no via off a
+strip, proposals/framework_feedback.md, "The lowering keeps no via's pads off a
+matched strip", and a check is what holds a block's own shapes too); a reader of
+a body's coupling to what stands beside it now (no block's spec shows a need,
+and its extraction would be a proposal of its own, as estimates.md's decision 10
 decides of a reader that Ledare lacks).
 
 ## Deferred
 
-* **The guidelines with a figure that the sign-off checks don't hold
-  yet**: SKY130's preferred 100 µA per µm of a resistor's width.
+- **The guidelines with a figure that the sign-off checks don't hold yet**:
+  SKY130's preferred 100 µA per µm of a resistor's width.
   [proposals/done/signoff.md](../proposals/done/signoff.md)'s step 8b-3 builds
   it, as decided.
-* **Extracting large hierarchies cell by cell**, for blocks of blocks
-  too large to extract flat (see "Post-layout netlists of hierarchical
-  layouts are extracted flat").
+- **Extracting large hierarchies cell by cell**, for blocks of blocks too large
+  to extract flat (see "Post-layout netlists of hierarchical layouts are
+  extracted flat").
