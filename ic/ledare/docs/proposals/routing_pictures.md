@@ -1,17 +1,61 @@
-# Routing pictures (prototype)
+# Routing pictures
 
-Status: a prototype. The notation and four blocks' drawings were first worked
-out on paper, expanded by hand and checked against each block's
-`Routing.python()` listing. The sections from "Notation v0" to "Findings from
-the paper prototype" are that paper design. It is now implemented as a parser
-and an expansion into the routing IR, and the implemented pictures are in their
-blocks' `ic/blocks/<block>/<block>_layout.py`: the current mirror's, the
-inverter's, the OTA's, the mirror bank's, the StrongARM's, the double tail's and
-the preamplifier's. Where the implementation departs from the paper, a note
-marked **Implemented** says so, and
-[Implementation (prototype)](#implementation-prototype) gives the details. The
-notation as implemented, and the tools for reading and editing pictures, are in
-[pictures.md](../pictures.md).
+Status: implemented and adopted. Pictures are a block's default layout wherever
+they can state its routing; authored routing in Python complements what they
+cannot state. The parser, initial block migrations, tooling and composition work
+are complete. This proposal stays open for the remaining language, lowering and
+tooling gaps below.
+
+[pictures.md](../pictures.md) is the current notation and tool reference;
+[authored_routing.md](../decisions/authored_routing.md#routing-pictures) records
+the decisions. The paper drawings and prototype comparisons kept here explain
+the design's development. Their measurements describe the implementations at the
+time, rather than the blocks' current geometry, qualification or solve time.
+
+## Current status
+
+Completed:
+
+- **Parser and expansion:** ASCII and Unicode input, kept Unicode formatting,
+  stacks and overlays, expansion into the routing IR, point correspondences,
+  symmetry reports and checks against each PDK's native contacts.
+- **Lowering:** layer-aware orders, completion and turning of orders from the
+  separation proof, rows standing for their own layers, conflict reports and
+  room estimates, and derived `auto` / `at_least` gaps between rows and frames.
+- **Routing features:** edge pins and whole-column exports, rail extensions and
+  landings, collector-track landings, shared tracks for facing rows, ends held
+  by their images, widths with optional layers, spacing, shields and rows kept
+  clear. The numbered audit records the remaining limits of these features.
+- **Tools and evaluation:** `bazel run //:format`, picture checks, rulers,
+  column and line insertion/deletion, column moves/swaps, explain with PDK
+  comparisons and overlays, and agent read/edit/write tests. Framework tests
+  check the edits on the blocks' composed pictures and symmetry declarations.
+- **Composition and migration:** passive rows and frames side by side are
+  [agreed and built](done/composition.md), including the Miller OTA's pictures
+  (!229). The rows engine's routing was deleted in !230; native row placement
+  remains in `//ic/ledare/layout/rows:placement`.
+
+The layouts using pictures are in `ic/blocks/<block>/<block>_layout.py` for
+`current_mirror`, `inverter`, `ota`, `mirror_bank`, `strongarm`, `double_tail`,
+`preamp`, `power_switch`, `folded_cascode`, `current_dac`, `resistor_preamp`,
+`voltage_divider`, `miller_ota` and `buck_stage`; the low-offset OTA's are in
+`ic/blocks/ota/ota_low_offset_layout.py`. The double tail and voltage divider
+also keep authored constructions as examples and alternative techniques.
+
+The [gap audit](#what-the-rows-engine-draws-that-a-picture-cant) keeps its
+original numbers so references remain valid:
+
+| Gaps | Current status |
+| -- | -- |
+| 3–7, 9–10, 13–16 | Addressed. The audit keeps the implementation evidence. |
+| 1, 2, 12, 19, 21 | Built in part, with remaining limitations: ports, direct m1 rail joins, local spacing, frame-gap reporting/semantics and repeated lowering. |
+| 8, 17, 18, 20, 22 | Open: shared vias for offset contacts, parameter-dependent routes, same-net proofs, half-row collectors and orders against a row's own accesses/tracks. |
+| 11 | Supported limitation: a block may choose different picture text per PDK. No new notation is proposed. |
+
+Structural editing and fragment repetition for sweeps are
+[deferred by the user](framework_feedback.md#deferred). A separate cold-reading
+test that predicts rendered layouts has no completion recorded here; the agent
+reading tests are complete. [Next](#next) lists only outstanding work.
 
 ## Why
 
@@ -20,15 +64,17 @@ geometry lives in references between named objects (bundles, counterparts,
 orders), and a reader has to assemble those mentally. A picture should let a
 reader see how the block will be drawn.
 
-The picture is a pure front end to the routing IR. Each picture expands into
-`Design` calls (`bundle`, `collect`, `access`, `wire`, `group`, `transform`,
-`order`, `export`), so the solver and lowering don't change. Where a picture
-needs something the IR can't say, that becomes a proposal to extend the IR.
+The picture is a front end to the routing IR: `parse` reads it, `expand` makes
+`Design` calls and point correspondences on placed rows, and `draw` lowers the
+result. The IR and lowering have gained features as pictures needed them,
+including layer-aware orders, boundaries, whole-run exports and derived gaps.
 
-Each adopted block's `Routing.python()` listing is the oracle. A picture is
-right if its expansion matches the listing, up to naming.
+The original prototype used each adopted block's `Routing.python()` listing as
+its oracle, seeking the same construction up to naming. Exact reproduction is no
+longer a goal: layered orders compact some layouts. The blocks' golden,
+physical, matching and post-layout spec checks judge the layouts they now draw.
 
-The prototype should answer these questions:
+The prototype investigated these questions:
 
 - Can a whole block be drawn at a comfortable size, and how should larger blocks
   be split?
@@ -37,6 +83,11 @@ The prototype should answer these questions:
 - Can a human read the pictures, and can agents read, edit and write them?
 
 ## Notation v0
+
+This and the sections through "Findings from the paper prototype" keep the
+original paper design. They include superseded notation; notes marked
+**Implemented** explain departures, and [pictures.md](../pictures.md) specifies
+the current language.
 
 The picture shows the vertical order of rows and tracks, and the left-to-right
 order of things that face each other on a line. Positions mean nothing else:
@@ -177,9 +228,9 @@ The pictures exist mainly to be reviewed, so git keeps them in Unicode.
 - The parser accepts both forms.
 - A throwaway script prototyped the formatter and produced the pictures below.
 
-**Implemented:** the formatter is `Picture.formatted()`. It isn't part of
-`bazel run //:format` yet, so each block's test checks that its pictures are
-kept formatted.
+**Implemented:** the formatter is `Picture.formatted()`, integrated into
+`bazel run //:format`. The blocks also check that their pictures are kept
+formatted, since `bazel test` doesn't run `//:format.check`.
 
 The semantics are those of v0. Only the glyphs change.
 
@@ -702,7 +753,7 @@ Columns:
 
 ## Implementation (prototype)
 
-`ic/ledare/layout/routing/pictures/` turns pictures into routing:
+The implementation lives in `ic/ledare/layout/routing/pictures/`:
 
 - `picture.py`:
   - `parse()` reads the written ASCII, the kept Unicode, or a mix of the two.
@@ -715,9 +766,11 @@ Columns:
   - `draw()` lowers the result. It completes orders from the separation proof
     (rule 6) and returns the orders it added.
 
-The routing IR is unchanged. Each block keeps its authored layout and gains a
-picture layout beside it, `<block>_picture.py`, with tests. Line counts don't
-include the column header.
+The following table records the first four-block prototype, which initially kept
+a `<block>_picture.py` beside each authored layout. Pictures now live in their
+`*_layout.py`, and the adoption list is in [Current status](#current-status).
+Line counts don't include the column header; geometry comparisons are from that
+prototype, before later compaction and changes to the blocks.
 
 | Block | Pictures | Result compared with the authored layout |
 | -- | -- | -- |
@@ -770,16 +823,16 @@ These rules emerged while matching the authored layouts:
    anything else faces the tap row.
 
 5. **A collector is one track,** including where its labels split the line, and
-   it reaches as far as its labels do. Removing this rule changes 9 of the
-   bank's 180 generated orders and none of the four blocks' geometry. No test
-   guards it yet.
+   it reaches as far as its labels do. In the prototype, removing this rule
+   changed 9 of the bank's 180 generated orders and none of the four blocks'
+   geometry. The parser/formatter and edit tests now check what collectors face.
 
 6. **Completion from the proof.** Columns aren't to scale, so two vias drawn
    diagonally apart can be physically close. When the lowering's separation
    proof names a pair that no order relates, `draw()` adds the order the picture
-   states between them (line order, or left to right) and lowers again. Only the
-   double tail needs such orders. Its test pins them, and the other blocks'
-   tests assert that `draw()` adds none:
+   states between them (line order, or left to right) and lowers again, batching
+   the missing pairs for each pass. Framework tests pin the completed orders. In
+   the original four-block prototype, only the double tail needed them:
 
    | Double tail | Generated orders | Added by `draw()` |
    | -- | -- | -- |
@@ -815,8 +868,8 @@ stays symmetric and only the report notes the difference. Ports on unpaired
 nets, such as supplies, aren't compared. Runs aren't compared either; their ends
 are.
 
-On the three blocks with a symmetry, the check reports exactly the known
-asymmetry, and their tests assert it:
+On the prototype's three blocks with a symmetry, the check reported the known
+asymmetry, which their tests pinned:
 
 - the OTA's diode connection and `@out`;
 - the double tail's m4 crossing (now, with its one crossing kept, its vias on
@@ -917,6 +970,11 @@ reported.
 
 ### Findings
 
+These are the prototype's findings and measurements. Later work changed the
+blocks and the lowering; gap 21 records further performance work, and the
+current solver is described in
+[authored_routing.md](../decisions/authored_routing.md#the-lowering).
+
 1. **A picture can reproduce an authored layout exactly.** Three of the four
    blocks do, the bank on one PDK. Where the results differ, the difference
    comes only from which orders are stated. The authored code often relies on
@@ -962,7 +1020,7 @@ reported.
 
    Exact reproduction isn't on offer this way, and the compaction is small, but
    orders on every layer gain nothing in return, so pictures generate only
-   layered orders (decision 3).
+   layered orders (see [Decisions](#decisions)).
 
 3. **Count-generic patterns move coordinate logic into the framework.** Examples
    are the mirror's diode connection and the OTA's middle spine. The block's
@@ -1007,12 +1065,10 @@ reported.
    about half; after the matrix change alone, HiGHS (already C++) did most of
    what remained.
 
-5. **Not done:**
-
-   - a formatter wired into `bazel run //:format`;
-   - layer-aware orders;
-   - exact reproduction of the double tail;
-   - the agent read, edit and write tests.
+5. **Follow-ups from the prototype:** formatter integration, layer-aware orders
+   and agent read/edit/write tests are complete. Layer-aware orders compact the
+   layouts rather than reproduce the double tail's authored geometry exactly;
+   exact reproduction is no longer an objective.
 
 ### Agent tests
 
@@ -1043,16 +1099,17 @@ reference:
 - how the symmetry check finds an element's image, and that it compares only
   ports on renamed nets.
 
-The ruler now prints a window of columns, which the column swap wanted. Two
-findings remain:
+The tooling findings have since been addressed:
 
-- **An overlay may draw over a base label.** The double tail's `┻` at `T` on
-  `low` stands on `outn.g ↑`'s arrow. It reads, since the overlay is drawn
-  apart, but a combined view would hide the label. Refusing it means moving `T`.
-- **No tool moves or swaps a column.** The swap had to redraw two channels by
-  hand. **Done:** `move-column` and `swap-columns` (see
-  [pictures.md](../pictures.md)); `swap-columns` makes the bank's swap, which
-  draws with DRC and LVS clean on both PDKs.
+- **Overlays may cover base labels.** This is supported: explain and the ruler
+  print an overlay's lines under the base lines they draw on, and explain notes
+  where an overlay covers text or metal without joining. It preserves both
+  readings rather than merging them into one line or refusing the overlap
+  ([Composing pictures](../pictures.md#composing-pictures)).
+- **Column moves and swaps are built.** The test's swap had to redraw two
+  channels by hand; `move-column` and `swap-columns` now perform these edits,
+  and the ruler can print a window of columns. `swap-columns` makes the bank's
+  swap, which draws with DRC and LVS clean on both PDKs.
 
 ### The StrongARM, ported by an agent
 
@@ -1122,43 +1179,18 @@ default layout. What it found missing:
 
 ### Decisions
 
-Three are decided and recorded:
+The implementation follows the decisions in
+[authored_routing.md](../decisions/authored_routing.md): block code imports the
+public pictures package, picture orders name the layers where their items face,
+and `draw` completes and turns orders from the lowering's proof. The reasons and
+rejected alternatives live there rather than in a second decision list here.
+Pictures are the default wherever they can draw a block's routing
+([All blocks](../decisions/blocks.md#all-blocks)).
 
-1. **`draw()` completes orders from the lowering's proof** (rule 6), in
-   [authored_routing.md](../decisions/authored_routing.md).
-2. **Block code may import `ic.ledare.layout.routing.pictures`,** named in
-   [decisions.md](../decisions.md)'s purity boundary, with the reason and the
-   rejected alternative in
-   [authored_routing.md](../decisions/authored_routing.md). Like the routing
-   package's, the check refuses a dotted path into a module
-   (`...pictures.picture`). It doesn't refuse a module imported by name from the
-   package (`from ...pictures import picture`).
-3. **A picture's orders separate their items only on the layers where they
-   face** (finding 2), in
-   [authored_routing.md](../decisions/authored_routing.md), with no setting for
-   orders on every layer. Every picture block lowers so on both PDKs, DRC and
-   LVS clean. The GF180MCU bank and double tail come out slightly more compact,
-   and the StrongARM most: its box 2.3 % smaller on GF180MCU and 5.3 % on
-   SKY130. The GF180MCU bank's picture no longer draws exactly what the authored
-   code draws. Of the blocks' default layouts, only the StrongARM's changes, its
-   picture since !129: its golden's boxes shrink by those 2.3 and 5.3 %, and its
-   tests pass as before. The mirror and the OTA draw the same; the double tail
-   defaulted to its authored layout until its picture became its layout, as the
-   bank's did (!147).
-   - Why: the picture knows where items face, and the authored code gets the
-     same effect through access bounds. Orders on every layer cost area and
-     state four times the rows, and gain nothing that a picture needs. They
-     don't always cost solve time: the SKY130 bank lowers 14 % faster with
-     layered orders, but the StrongARM, which completes one more order and so
-     lowers once more, about 12 % slower.
-   - Rejected: inferring the layers inside the lowering (it changes every
-     existing block's proofs, not only the pictures'); a setting for orders on
-     every layer; two vias that face on one layer facing on every metal they
-     share (see the decision).
-
-One is still a proposal:
-
-4. **The notation added while implementing** (above), on top of notation v1.
+The notation added during the prototype belongs to the implemented language
+documented in [pictures.md](../pictures.md). The current reference and area
+decisions include the later extensions too; the open proposals are identified in
+the gap audit below.
 
 ## What the rows engine draws that a picture can't
 
@@ -1286,22 +1318,6 @@ proposal is built.
   the picture on three, one for the sink row's and two for the input row's
   (ic/blocks/folded_cascode/folded_cascode_layout.py, between sink2 and quad1).
 
-- **Gap 11: One order on both PDKs.** The rows engine orders a stack's columns
-  and tracks by the contacts of each PDK, and a picture states one order: the
-  quad's gf180mcuD picture can't fit sky130A's contacts, so it has one picture
-  per PDK (the sky130A one draws on both, 2.4 µm wider on gf180mcuD).
-  *Proposal:* none in the notation: block code chooses a text per PDK, and
-  explain's comparison of the PDKs says where one means something else on
-  another. The low-offset OTA, whose quads' places hold one or two contacts of a
-  net on gf180mcuD and two to four on sky130A, draws one picture on both:
-  collectors, landings and an access per place of the quad's gates hold whatever
-  the sizes. Only its load's gate contacts, at ±6.85 µm on gf180mcuD and one on
-  the axis on sky130A, stand in another order against `x`'s column on each, so
-  its picture joins them with a diode connection (`x.sd+g`), where a landing of
-  the column on their track would need a text per PDK. A capacitor's terminals
-  are `m4` on SKY130 and `m5` on GF180MCU, and a via lands only on terminal a,
-  from above, so a picture that routes a capacitor is a text per PDK (!216).
-
 - **Gap 12: Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
   states orders, not distances. *Proposal:* a declaration,
   `apart(("clk",),   ("outp", "outn"), pitches=2)`, that becomes orders with a
@@ -1396,14 +1412,23 @@ proposal is built.
   them as it fills that notch; or an access's escape and its notch take the
   access's extent, so that `draw` orders them as drawn.
 
-- **Gap 19: Row gaps that the routing needs.** A picture is lowered onto rows
-  placed at the gaps that the layout states
-  (`Layout.place_rows(...,   gaps=[...])`), and the lowering never moves a row.
-  Where a channel is too small, it fails (no room, a lacking proven separation,
-  or contradictory constraints), and the author widens a gap and tries again:
-  the OTA's gaps came from a gap sweep (`routing_gaps_nm`), the preamplifier's
-  and the inverter's (200 nm on sky130A, 20 nm more on gf180mcuD) by trial. Each
-  declared variant's sizes would need the same tuning
+- **Gap 19: Row gaps that the routing needs.** **Built:** room estimates and
+  derived `auto` / `at_least` gaps between rows and frames, with images' row
+  gaps held equal under the picture's symmetry. The remaining limitations are
+  the reporting and semantics of gaps between frames: nothing identifies which
+  rule widened a gap, or warns that a pinned gap can narrow when changed row
+  heights reduce the clearance that the rules require (framework_feedback.md,
+  "Nothing says what set a gap between frames" and "Nothing says that the rules
+  set a pinned gap between frames, ..."). This entry keeps the two-step design
+  and adoption history below.
+
+  Originally, a picture was lowered onto rows placed at the gaps the layout
+  stated (`Layout.place_rows(...,   gaps=[...])`), and the lowering never moved
+  a row. Where a channel was too small, it failed (no room, a lacking proven
+  separation, or contradictory constraints), and the author widened a gap and
+  tried again: the OTA's gaps came from a gap sweep (`routing_gaps_nm`), the
+  preamplifier's and the inverter's (200 nm on sky130A, 20 nm more on gf180mcuD)
+  by trial. Each declared variant's sizes would need the same tuning
   (proposals/done/block_instances.md). *Proposal:* two steps, each keeping every
   row's order and its x. First, a lowering that fails for lack of room reports
   the least extra gap that would fit, by the pair of rows. Then the gaps become
@@ -1528,15 +1553,23 @@ proposal is built.
   side's track collects what the rows engine's does, at any finger count; a
   picture whose collectors cross the axis keeps the whole bundle.
 
-- **Gap 21: A large picture's lowering time.** The folded cascode's picture, 82
-  lines by 309 columns over fifteen rows, drew in 40 lowerings deriving its gaps
-  (`auto`), 178 s on a quiet machine, and in 10 at those gaps stated, 44 s,
-  where the rows engine drew the block in about a second. A lowering broke the
-  metric solve's ties with a solve for each of its 1,260 variables, proved apart
-  every pair of shapes, and checked its differences for a cycle in as many
-  passes over every edge as it has variables, wherever its orders contradicted.
-  **Done:** the rule-space cache (`Tech.spaces`, !190, 209 to 178 s), and the
-  lowering's own time (!200), every layout the same:
+- **Gap 21: A large picture's lowering time.** The timings below record !200 and
+  !205, before later changes to cuts, matching, G13 and the metric solver; they
+  are historical comparisons. The current metric solve uses HiGHS 1.11.0 through
+  highspy, starts each solve after the first from the point before it, and skips
+  tie-breaks fixed by paths of differences as well as equalities (!327;
+  [The lowering](../decisions/authored_routing.md#the-lowering)). Repeated
+  whole-graph lowering and individual clearance/tie-break solves remain costs.
+
+  The folded cascode's picture, 82 lines by 309 columns over fifteen rows, drew
+  in 40 lowerings deriving its gaps (`auto`), 178 s on a quiet machine, and in
+  10 at those gaps stated, 44 s, where the rows engine drew the block in about a
+  second. At that time, a lowering broke the metric solve's ties with a solve
+  for each of its 1,260 variables, proved apart every pair of shapes, and
+  checked its differences for a cycle in as many passes over every edge as it
+  has variables, wherever its orders contradicted. **Done:** the rule-space
+  cache (`Tech.spaces`, !190, 209 to 178 s), and the lowering's own time (!200),
+  every layout the same:
 
   - a tie-break that the rows settle isn't solved, and the others are solved
     over the variables not yet fixed (decisions/authored_routing.md, "The metric
@@ -1656,14 +1689,15 @@ proposal is built.
 
   - `draw` lowers the whole graph again for each pass of orders that it adds
     (`_completions`), and places the rows again where their room doesn't fit
-    (`_needs`): the folded cascode in 19 lowerings at `auto` and 10 at its gaps
-    stated, where before !205 the orders that `draw` added, stated from the
-    start, drew it in 2. Of the 40 orders that it adds, 32 are between diagonal
-    neighbours, which no rule of the expansion can tell from the many that never
-    come close.
-  - The clearance queries and tie-breaks that remain are HiGHS's own solves,
-    about 10 and 4 ms each through scipy: about 1.2 s of the 3 s of each of the
-    folded cascode's lowerings that prove their separations.
+    (`_needs`). At !205, 32 of the folded cascode's 40 added orders were between
+    diagonal neighbours, which the expansion couldn't distinguish from the many
+    that never came close. Keeping completions across new placements was
+    subsequently tried and rejected: it can draw a different layout from the
+    same gaps stated ("A gap between native rows is pinned, or at least a value,
+    ..." in the area decisions).
+  - The clearance queries and tie-breaks that remain are HiGHS's own solves, now
+    through highspy. The earlier SciPy call timings above do not describe the
+    current solver.
 
 - **Gap 22: A row's orders against the vias that its own contacts escape to.** A
   row faces what stands on the nearest line above it, and an item below it faces
@@ -1698,6 +1732,18 @@ proposal is built.
   them, is nearer a rule's fix. *Proposal:* none yet; evaluate the accesses
   alone first, then a statement for tracks over their own rows, each with the
   blocks' symmetry and matching tests and the spec after layout.
+
+### Supported limitations
+
+- **Gap 11: One order on both PDKs.** A picture states one order, and native
+  contacts can stand in another order on each PDK. Block code may choose a text
+  per PDK; explain compares their meanings and `draw` checks the claims against
+  each PDK's contacts. No new notation is proposed. The audit's quad had one
+  picture per PDK (the sky130A one drew on both, 2.4 µm wider on gf180mcuD). The
+  low-offset OTA instead uses collectors, landings and diode annotations to
+  absorb differences in counts and places in one picture. Capacitor terminals
+  also differ in metal (`m4` on SKY130, `m5` on GF180MCU), so the Miller OTA's
+  compensation routing uses a text per PDK.
 
 ### Addressed
 
@@ -1929,10 +1975,12 @@ proposal is built.
 - **Gap 16: Infeasible orders.** An infeasible lowering listed every row of the
   solve (about 150 lines for the latch) rather than a conflict. *Proposal:*
   report an irreducible infeasible subset. **Built:** it lists constraints that
-  can't all hold, each of them needed, with each element's line and column, what
-  each states in um and the sum that shows the contradiction (routing.md, "When
-  constraints contradict"); the double tail picture's size variants without room
-  for `vdd_top`'s landing give 4 lines.
+  can't all hold, with each element's line and column, what each states in um
+  and the sum that shows the contradiction. Where narrowing finishes, each
+  constraint is needed; where its budget runs out, the heading says so and gives
+  the subset reached (routing.md, "When constraints contradict"). The
+  prototype's double tail size variants without room for `vdd_top`'s landing
+  gave 4 lines.
 
 What a picture already draws of the plan's statements: rows and their turning
 (`place_rows`), dummies (native placement draws them, and exposes the gates that
@@ -1988,20 +2036,25 @@ lands on a collector's track where it stands").
 
 ### Gap 10: wire widths
 
-**The need.** No block's spec failed or visibly lost margin for its wiring's
-resistance: the folded cascode's supply current is 0.12 % lower after layout and
-the same with every wiring resistance shorted, the StrongARM's wider wires would
-save a few ps (its README, finding 7), and the current DAC's return network
-costs about 3 × 10⁻⁴ LSB of a 0.25 LSB limit. The folded cascode's least-width
-wires are a design error by electromigration (about 1.0 mA per µm of its supply
-columns on gf180mcuD, against the manual's 0.67 at 125 °C), but nothing in
-Ledare checks that (decisions/verification.md, Deferred), and its layout is the
-rows engine's. So a new block carries the feature, whose spec sees the reason:
-the power switch (ic/blocks/power_switch), a PMOS header that gates the SAR
-ADC's analog domain, about 1 mA, at a drop of at most 1 % of the supply over
-PVT. Its current flows through the picture's wires and the rail that its sources
-strap to, end to end, so their resistance and their vias' add to the drop, which
-the post-layout spec measures pin to pin.
+**The original need.** When widths were introduced, no existing block's spec
+failed or visibly lost margin for its wiring's resistance: the folded cascode's
+supply current was 0.12 % lower after layout and the same with every wiring
+resistance shorted, the StrongARM's wider wires would save a few ps (its README,
+finding 7), and the current DAC's return network costs about 3 × 10⁻⁴ LSB of a
+0.25 LSB limit. The folded cascode's least-width wires were a design error by
+electromigration (about 1.0 mA per µm of its supply columns on gf180mcuD,
+against the manual's 0.67 at 125 °C), but nothing in Ledare then checked that,
+and its layout was the rows engine's. The new block that carried the feature,
+whose spec saw the reason, was the power switch (ic/blocks/power_switch), a PMOS
+header that gates the SAR ADC's analog domain, about 1 mA, at a drop of at most
+1 % of the supply over PVT. Its current flows through the picture's wires and
+the rail that its sources strap to, end to end, so their resistance and their
+vias' add to the drop, which the post-layout spec measures pin to pin.
+
+**Current status:** net widths, optional `layers=`, arrays and rail heights are
+built. The folded cascode now draws from pictures and states its supply widths.
+[Electromigration checking](done/electromigration.md) is also built; it judges
+the drawn wiring independently of the post-layout spec.
 
 **The notation.** A designer sizes a path, a supply or a high-current branch, so
 a width is a statement on nets, beside the techniques:
@@ -2010,9 +2063,8 @@ a width is a statement on nets, beside the techniques:
 width(("vdd", "vvdd"), p_wire_width_nm)    # their wires from m2 up that wide
 ```
 
-The picture is unchanged, as it has no widths: the power switch's draws its
-tracks and columns as any other, and the statement sizes those of `vdd` and
-`vvdd`:
+The picture has no widths: the statement sizes the tracks and columns of `vdd`
+and `vvdd`. This was the power switch's picture when the feature was introduced:
 
 ```text
                     G           V               O
@@ -2038,10 +2090,10 @@ bottom                                              ↓
 - **Images alike.** `expand` refuses a width whose net's image under a symmetry
   declaration, drawn from `m2` up too, isn't stated as wide.
 - **Rails.** A tap row's rail is native placement's, which a picture doesn't
-  draw: `place_rows(..., rail_widths={name: nm})` states how tall placement
-  draws it, at least the least that holds a via's pad. The power switch's
-  sources strap to the rail between its rows, which carries the domain's current
-  to `vdd`'s column, so it states one.
+  draw: `tap("vdd", name="mid", rail_width=nm)` states how tall placement draws
+  it, at least the least that holds a via's pad. The power switch's sources
+  strap to the rail between its rows, which carries the domain's current to
+  `vdd`'s column, so it states one.
 
 **The lowering.**
 
@@ -2055,104 +2107,84 @@ bottom                                              ↓
   the largest array whose pads fit the narrowest of them, less the enclosures.
   GF180MCU keeps 0.36 µm between the cuts of an array of 4 × 4 or more (V\*.2b),
   which its descriptor now states.
-- **Pads and landings.** A contact's via has no array, as its escape in the
-  contact's lane is `m1` at its least; a landing on a rail fills the rail's
+- **Pads and landings.** A contact's via can hold multiple cuts within the rows'
+  metal and the segment that it joins (since !310); matched devices' first vias
+  also take their required enclosures. A landing on a rail fills the rail's
   height, and a landing on a track (`◆`) the track's width, along its column's.
-  **Implemented** since !310: a contact's via holds as many cuts as fit within
-  the rows' metal and the segment that it joins (decisions/authored_routing.md,
-  "A contact's via is as many cuts as fit ...").
-- **The metric solve** is unchanged. Where the wider wires need more room,
-  `auto` gaps widen to it (gap 19); where a gap is pinned, the constraints
-  contradict, and the conflict's lines name the widths and the rail's height.
-- A via that no stated width meets is drawn as before, so no other layout
-  changes.
+  The current rules are in
+  [Routing statements](../decisions/authored_routing.md#routing-statements).
+- **The metric solve** takes the stated widths as fixed sizes. Where the wider
+  wires need more room, `auto` gaps widen to it (gap 19); where a gap is pinned,
+  the constraints contradict, and the conflict's lines name the widths and the
+  rail's height.
+- **Redundant cuts** are now attempted even without a stated width: the lowering
+  makes room for two cuts unless a statement keeps single cuts, and keeps one
+  where recovery finds no room. The independent check reports any remaining
+  single-cut connections ([Single cuts](../routing.md#single-cuts)).
 
-**The evidence.** After layout, at `auto` gaps, the power switch's worst drop at
-the domain's current is 26.4 mV at least width and 13.1 mV with its 1.5 µm
-widths on sky130A, of the 16.2 mV that its spec allows, and 33.1 and 22.9 mV of
-29.7 on gf180mcuD: at least width it fails on both. On sky130A no size of the
-switch passes at least width, as the wiring alone takes more than the limit; on
-gf180mcuD a larger switch does, 300 µm, with less margin and more gate energy.
-Most of what the widths buy is the cuts, which are 3.4 to 4.5 Ω each: at 0.6 µm,
-where each junction is still one cut, it fails (23.7 and 31.7 mV), and from 1.0
-µm, 2 × 2 arrays, it passes (14.5 and 24.4 mV). Its README ("Widths") has the
-table.
+**The original evidence.** After layout, at `auto` gaps, the power switch's
+worst drop at the domain's current is 26.4 mV at least width and 13.1 mV with
+its 1.5 µm widths on sky130A, of the 16.2 mV that its spec allows, and 33.1 and
+22.9 mV of 29.7 on gf180mcuD: at least width it fails on both. On sky130A no
+size of the switch passes at least width, as the wiring alone takes more than
+the limit; on gf180mcuD a larger switch does, 300 µm, with less margin and more
+gate energy. Most of what the widths buy is the cuts, which are 3.4 to 4.5 Ω
+each: at 0.6 µm, where each junction is still one cut, it fails (23.7 and 31.7
+mV), and from 1.0 µm, 2 × 2 arrays, it passes (14.5 and 24.4 mV). Its README
+("Widths") has the table.
 
 **Rejected:** a width per layer (the audit's proposal: it widens every net's
 wires on the layer, costing every channel room and coupling for nets that carry
 nothing; a designer sizes a path); a mark per run in the text (a cell has no
 room for a number, columns aren't to scale, and an image would need it twice); a
 multiple of the least width (`m3`'s least is twice `m2`'s on sky130A); a width
-derived from a current and the PDK's electromigration limits (the lowering would
-choose, and the pinned PDKs carry none); "at least" a width. Since !260 a width
-may name its layers (`layers=`); a width over a region of the picture, some of a
-net's columns or rows, and a second width on a net's other layers were weighed
-on !272 and aren't built, as no block would gain from them but by 11 µm² on one
-and about 7 µm² on another; since !298 it may name a metal where a net has only
-its vias' pads (decisions/authored_routing.md, "A picture's width names the
-metals that it sizes (`layers=`), and a metal where a net has only its vias'
-pads; ..."). Electromigration checking comes after, as its own proposal
-(decisions/verification.md, Deferred).
+derived from a current and the PDK's electromigration limits (the layout states
+the width, and the electromigration check judges the result); "at least" a
+width. Since !260 a width may name its layers (`layers=`); a width over a region
+of the picture, some of a net's columns or rows, and a second width on a net's
+other layers were weighed on !272 and aren't built, as no block would gain from
+them but by 11 µm² on one and about 7 µm² on another; since !298 it may name a
+metal where a net has only its vias' pads (decisions/authored_routing.md, "A
+picture's width names the metals that it sizes (`layers=`), and a metal where a
+net has only its vias' pads; ...").
 
-## Composition (paper)
+## Composition
 
-Moved to [composition.md](done/composition.md), which designs gap 15: stacks of
-rows and passive rows beside each other in one picture, with the Miller OTA and
-the resistor-load preamplifier drawn on paper. Blocks of blocks compose by
+[composition.md](done/composition.md), gap 15's design, is agreed and built:
+passive rows and stacks of rows side by side in one picture, derived gaps,
+symmetry within a frame, the resistor-load preamplifier's and Miller OTA's
+pictures, and deletion of the rows engine's routing. Blocks of blocks compose by
 placement instead (layout.md, "Cells that abut their neighbours"); boxes for
 instances in a picture remain a sketch there.
 
-## Open questions
-
-- Glyphs: do `=`, `|`, `:` and `-` for layers read well, or is a layer letter on
-  every run clearer?
-- Brackets carry a lot of meaning for one character. Would it be clearer to
-  repeat the row name in the margin of every band line, so that a blank margin
-  means a channel line?
-- Where does the line between annotation and drawing fall?
-- Do channel labels need an explicit row (`pair.x.sd`) instead of the arrow
-  rule?
-- How are alternatives written, such as the OTA's trunk, branch and m4 outputs?
-  As separate pictures, or as one picture with swappable fragments? **Since:**
-  as overlays on one picture; the OTA now draws the trunk alone.
-
 ## Next
 
-The minimal parser is done (see
-[Implementation (prototype)](#implementation-prototype)). What remains:
+The completed milestones are in [Current status](#current-status). Outstanding
+work, without a priority order:
 
-1. **Layer-aware orders** in the IR (finding 2 of the implementation), then
-   exact reproduction of the bank on SKY130 and of the double tail. **Done, with
-   a different result:** they compact rather than reproduce.
-2. **Fewer generated orders,** for solve time (finding 4 of the implementation).
-   **Done differently:** the rows, not the orders, were the cost; see finding 4.
-3. **A reading test:** read the pictures cold and predict the renders.
-4. **Agent tests:** read, edit and write. **Done:** see
-   [Agent tests](#agent-tests).
-5. **Generative composition:** stamp the mirror bank's pair fragment from
-   Python. A picture draws one count of what it names, devices or the places of
-   a row's fingers, and six picture blocks refuse other counts, among them the
-   voltage divider, a picture for each of its targets' chains (!213). A notation
-   for the divider's chains (!215) was declined; the direction is a
-   picture-editing tool that repeats fragments, among other edits, which sweeps
-   would use (framework_feedback.md, "A picture can't be edited structurally,
-   ..."), deferred.
-6. **One block that hasn't been ported yet.** **Done:** the StrongARM; see
-   [The StrongARM, ported by an agent](#the-strongarm-ported-by-an-agent).
-7. **The formatter in `bazel run //:format`,** so kept pictures stay formatted
-   without a test per block. **Done:** `//:format` keeps them, and the tools in
-   [pictures.md](../pictures.md) read and edit them. The blocks keep their
-   tests, since `bazel test` doesn't run `//:format.check`.
-8. **What the rows engine draws that a picture can't** (the audit above): first
-   pins over the cell's height, and tracks and rows spaced only on the layers
-   where they meet (gaps 1, 4 and 5), which cost the ported cases the most, then
-   rails and landings (gap 2); vias under columns (gap 3) are fixed.
-9. **Deleting the rows engine's routing,** which no block's layout used since
-   the last that it routed, `miller_ota`, drew from pictures (!229);
-   `current_dac` and `resistor_preamp` did since !206 and !210. **Done** (!230):
-   native rows, the pictures and authored routing needed only the rows'
-   placement (`//ic/ledare/layout/rows:placement`), so the routing went whole,
-   and with it `//ic/ledare/layout/rows:boundary_test`, which checked the
-   pictures' and authored routing's imports until then (see "The rows' placement
-   is a package of its own, with a module per stage" in
-   [decisions/rows.md](../decisions/rows.md)).
+- **Routing expressiveness:** shared vias for close, offset contacts (gap 8),
+  parameter-dependent routes (17) and collectors of one side of a mirrored
+  bundle (20); the remaining port and direct m1 rail-join limits (1 and 2), and
+  spacing confined to part of a picture (12).
+- **Proofs and orders:** same-net shapes that `draw` cannot relate (18);
+  evaluate orders against a row's own accesses first, then an explicit technique
+  for tracks over their own rows (22), with the blocks' physical, symmetry,
+  matching and post-layout spec checks. The probes quoted in gap 22 have not had
+  those checks.
+- **Derived gaps and performance:** explain what sets gaps between frames and
+  when their pinned values are rule-limited (19); reduce repeated lowering
+  without changing what the same gaps stated draw, and the remaining metric
+  solve cost (21).
+- **Reading evaluation:** the agent read/edit/write tests are complete. The
+  separate proposal to read pictures cold and predict their renders has no
+  completion recorded here.
+- **Deferred tooling:** structural picture edits, including fragment repetition,
+  to vary counts and alternatives in sweeps. The direction and the user's
+  deferral are in [framework_feedback.md](framework_feedback.md#deferred). The
+  divider-specific chain notation (!215) was declined; it is not planned
+  language work.
+
+The original questions about glyphs, brackets, channel-label row selection and
+annotations are embodied in the current language and documented in
+[pictures.md](../pictures.md). Alternatives use composed pictures or separate
+pictures selected by parameters; structural editing of them remains deferred.
