@@ -1389,8 +1389,7 @@ signoff {
   # n-well-to-substrate figures, 10 V or more, are characterisation
   # minimums, not limits, far above the figures that these hold a device to.
   voltages {
-    source: "GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), "
-            "for the MIM capacitor"
+    source: "GF180MCU design manual, 14.1"
     limits {
       kind: RELIABILITY
       mosfets {
@@ -1497,7 +1496,10 @@ signoff {
         # 6.2(c), the 2 fF/um^2 MIM (option B's): "Max Operating voltage
         # across MIM Cap", 6.6 V (docs/analog/spice/elec_specs/tables_clear/
         # 6_Passive_Elements6.csv).
-        across { at_most { volts: 6.6 } }
+        across {
+          at_most { volts: 6.6 }
+          source: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+        }
       }
       # The diodes: neither the manual nor the electrical specifications
       # give a junction a voltage; 5's junction breakdown voltages are

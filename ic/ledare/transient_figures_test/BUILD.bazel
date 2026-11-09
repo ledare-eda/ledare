@@ -154,16 +154,16 @@ py_test(
 # The lines of its targets' tables that each case is about, as the
 # launchers render them (ic/ledare/tables/tables.bzl), rather than whole
 # tables in the source tree.
-# A block's own figure for a class's transients, which its Voltages line and
+# A block's own figure for a class's transients, which its Transients row and
 # heading count, and its reason whole.
 rendered_table_test(
     name = "kicked_signoff_table_test",
     lines = [
-        "## sky130A rules: 14 OK (2 against Ledare's estimates, 1 with transients against the block's own figure), 1 Unchecked",
+        "## sky130A rules: 17 OK (2 against Ledare's estimates, 1 with transients against the block's own figure), 1 Unchecked",
     ],
     parts = [
-        "| Voltages: OK, V_GB against Ledare's rough estimate; transients against the block's own figure | ",
-        "Its BUILD.bazel gives it in place of the DC figure: a test of a block's own figure for its transients, with $ and \\| and ' in its reason.",
+        "| Voltages: transients: OK, V_GB against Ledare's rough estimate; transients against the block's own figure | ",
+        "Its BUILD.bazel gives it in place of the DC figure: a test of a block's own figure for its transients, with $ and \\| and ' in its reason",
         "A line with transients against the block's own figure holds the items of a class of its devices that its activities put past the voltage figures that hold them at DC to a peak and a time past those figures in each period that its BUILD.bazel gives, with why, in their place: the block's judgment, not the foundry's or the PDK's figure; and a process's heading counts those lines within OK and Not OK.",
     ],
     path = "ic/ledare/transient_figures_test/kicked_signoff.md",

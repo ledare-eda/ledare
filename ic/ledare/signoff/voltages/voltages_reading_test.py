@@ -599,6 +599,14 @@ class TransientsTest(unittest.TestCase):
 
 
 class SummaryTest(unittest.TestCase):
+    def test_no_published_source_is_not_presented_as_a_pdk_limit(self) -> None:
+        report = _estimated()
+        report.source = ""
+        self.assertEqual(
+            voltages_reading.summary(report).splitlines()[0],
+            "Voltages of block on sky130A, no published PDK voltage figure",
+        )
+
     def test_what_it_says(self) -> None:
         report = _switching()
         lines = voltages_reading.summary(report).splitlines()
@@ -1134,6 +1142,20 @@ def _taken(*arguments: str) -> listing.Taken:
 
 class AsTakenTest(unittest.TestCase):
     """What a target takes of Ledare's estimates that held its devices."""
+
+    def test_an_invalid_override_retains_its_estimate_figure_and_quantity(self) -> None:
+        issues = voltages_reading.as_taken_issues(
+            _estimated(),
+            _taken(
+                "why=sky130A|estimated_gate_body_voltage|the same figure",
+                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.95",
+            ),
+        )
+        self.assertTrue(issues)
+        self.assertEqual(
+            {(i.estimate, i.figure, i.quantity) for i in issues},
+            {("estimated_gate_body_voltage", "core: nmos", "V_GB")},
+        )
 
     def _gate_body(
         self, report: voltages_report_pb2.VoltagesReport

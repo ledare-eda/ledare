@@ -49,8 +49,8 @@ capacitors, not the wiring's (proposals/done/signoff.md, "The schematic's
 voltages, not the layout's").
 
 The report (`VoltagesReport`, voltages_report.proto) says what ran: the
-figures' kind and source, the conditions, the use's highest supply, the DC
-states and the activities read, and every item measured, by its name in
+figures' kind and each finding's PDK sources, the conditions, the use's
+highest supply, the DC states and the activities read, and every item measured, by its name in
 `known_violations` (`item`), how many of the PDK's devices the block has,
 at every level: a device and a quantity, "M3: V_GS", a placed
 block's device by its instance's path, "X1:M3: V_GS" (`items.device`), or a
@@ -589,17 +589,22 @@ def held(
     figure: pdk_pb2.VoltageFigure,
     what: str,
     beyond_v: float,
+    source: str = "",
 ) -> None:
     """Holds `found`'s value to `figure`: its limit, their ratio and whether
     it is over it, where `beyond_v`, the most that the value is beyond its
     tolerance at any time, is beyond the limit (`holding.held`), or
-    why the source gives none. `what` names the figure in an error."""
+    why the source gives none. `what` names the figure in an error. A
+    published figure records its own source or the default `source`;
+    unchecked figures record no source."""
     answer = figure.WhichOneof("figure")
     if answer == "unchecked":
         found.unchecked = figure.unchecked.reason
         return
     if answer != "at_most":
         raise VoltagesError(f"the descriptor gives no figure of {what}, nor why")
+    if origin := figure.source or source:
+        found.sources.append(origin)
     holds = holding.held(found.volts, figure.at_most.volts, beyond_v)
     found.beyond_v = beyond_v
     found.limit_v = holds.limit
@@ -611,6 +616,7 @@ def supply_findings(
     limits: pdk_pb2.VoltageFigures,
     devices: Sequence[circuit_pb2.Device],
     supply_v: float,
+    source: str = "",
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Part 1: `supply_v`, the use's highest supply, against each class of
     `devices`, in the descriptor's order: the least of the figures that it
@@ -618,7 +624,8 @@ def supply_findings(
     part 2's states hold, and a passive's across it) of the kinds of device
     of the class that `devices` hold, and the quantities whose figure that
     is (`bound`); unchecked, with the reasons, where the descriptor gives
-    none of them."""
+    none of them. Its sources are those of the least figures alone, each
+    figure's own source or the default `source`."""
     # The kinds of device of each class, as the report names them, with the
     # circuit's, by the field of the class's figures and the class.
     used: dict[tuple[str | None, str], dict[str, circuit_devices.Kind]] = {}
@@ -673,6 +680,15 @@ def supply_findings(
                     f"class {name}",
                     supply_v - tolerance(STATIC_RELTOL, VOLTS, supply_v, 0.0),
                 )
+                finding.sources.extend(
+                    dict.fromkeys(
+                        f.source or source
+                        for _, f in bounded
+                        if f.HasField("at_most")
+                        and f.at_most.volts == least
+                        and (f.source or source)
+                    )
+                )
             found.append(finding)
     return found
 
@@ -684,6 +700,7 @@ def _findings(
     supplies: Mapping[str, float],
     reltol: float,
     timed: bool,
+    source: str = "",
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Each of `devices` (`placed`), whose terminals' voltages `readings`
     keys by its name in the block's flat netlist: each of its quantities'
@@ -698,7 +715,8 @@ def _findings(
     far into its period it is worst and, of one over its figure, the longest
     time in a period that it stays beyond it by more than its tolerance
     (`time_past`), as a fraction of the period, the earliest where several
-    are as long."""
+    are as long. A finding records its figure's own source or the default
+    `source`; the caller clears it where an estimate supplies the figure."""
     found: list[voltages_report_pb2.VoltageFinding] = []
     for device in devices:
         named = items.device(device.instances, device.device.name)
@@ -767,6 +785,7 @@ def _findings(
                 holding_figures[quantity],
                 f"class {finding.device_class}'s {quantity}",
                 beyond[quantity],
+                source,
             )
             if finding.over and quantity in past:
                 fraction, seconds, where = past[quantity]
@@ -787,6 +806,7 @@ def terminal_findings(
     devices: Sequence[Placed],
     states: Mapping[At, Voltages],
     supplies: Mapping[str, float],
+    source: str = "",
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Part 2: each of `devices`, as `_findings` takes them, each of its
     quantities' worst at `states`, its terminals' voltages at each DC state
@@ -809,6 +829,7 @@ def terminal_findings(
         supplies,
         STATIC_RELTOL,
         timed=False,
+        source=source,
     )
 
 
@@ -817,6 +838,7 @@ def transient_findings(
     devices: Sequence[Placed],
     periods: Mapping[At, VoltageWaveforms],
     supplies: Mapping[str, float],
+    source: str = "",
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Part 3: each of `devices`, as `_findings` takes them, each of its
     quantities' worst over every time of `periods`, its terminals' voltages
@@ -825,7 +847,9 @@ def transient_findings(
     how far into the period it is worst, the nodes that may put it there, at
     the supply of each condition, `supplies`, and, of one over its figure,
     how long it stays past it (`time_past`)."""
-    return _findings(limits, devices, periods, supplies, TRANSIENT_RELTOL, timed=True)
+    return _findings(
+        limits, devices, periods, supplies, TRANSIENT_RELTOL, timed=True, source=source
+    )
 
 
 # What the check reads of the pool at its conditions: each DC state's
@@ -941,6 +965,10 @@ def measure_target(
     own = pdk.descriptor.signoff.voltages
     answer = own if filled is None else filled.answers.voltages
     report.device_count = pool_measuring.count(package, DEVICES)
+    # Keep every estimate's quantity/class metadata even when no
+    # measurement can run, so a stale decline or override has a scope.
+    fills = filled.of(HAZARD) if filled is not None else []
+    report.estimated.extend(fill.words(0) for fill in fills)
     report.unchecked = pool_measuring.unchecked(
         report, spec, pdk.name, answer, target, report.device_count
     )
@@ -962,18 +990,20 @@ def measure_target(
         report.supply_v = max(condition.vdd for condition in conditions)
         devices = placed(spec.dut)
         report.supplies.extend(
-            supply_findings(own.limits, [d.device for d in devices], report.supply_v)
+            supply_findings(
+                own.limits, [d.device for d in devices], report.supply_v, own.source
+            )
         )
         report.states.extend(state.name for state in dc_states(spec_class))
         found = read(spec, conditions)
         supplies = {condition.describe(): condition.vdd for condition in conditions}
         if report.states:
             report.terminals.extend(
-                terminal_findings(limits, devices, found.states, supplies)
+                terminal_findings(limits, devices, found.states, supplies, own.source)
             )
         if report.activities:
             report.transients.extend(
-                transient_findings(limits, devices, found.periods, supplies)
+                transient_findings(limits, devices, found.periods, supplies, own.source)
             )
         measured = [*report.terminals, *report.transients]
         # On a PDK that marks a diffusion that its circuit may forward-bias
@@ -987,12 +1017,12 @@ def measure_target(
                 for name, why in sorted(forward_biased(spec.dut).items())
             )
         diodes = junction_diodes(pdk, devices)
-        for fill in filled.of(HAZARD) if filled is not None else []:
-            words = fill.words(held_by(fill, measured))
-            report.estimated.append(words)
+        for fill, words in zip(fills, report.estimated, strict=True):
+            words.held = held_by(fill, measured)
             for finding in measured:
                 if _holds(fill, finding):
                     finding.estimate = words.estimate
+                    finding.ClearField("sources")
             if fill.field == FORWARD_BIAS and diodes.get(fill.figure):
                 report.junction_diodes.add(
                     estimate=words.estimate,
@@ -1004,6 +1034,13 @@ def measure_target(
         # only those does a test hold again: to a block's own figure in the
         # estimate's place, or to its own figure for its class's transients
         # in place of the one that holds them at DC.
+        report.source = "; ".join(
+            dict.fromkeys(
+                source
+                for finding in [*report.supplies, *measured]
+                for source in finding.sources
+            )
+        )
         for finding in [*report.supplies, *measured]:
             if not finding.estimate and not finding.HasField("past"):
                 finding.ClearField("beyond_v")
@@ -1013,7 +1050,8 @@ def measure_target(
         del report.supplies[:]
         del report.terminals[:]
         del report.transients[:]
-        del report.estimated[:]
+        for estimate in report.estimated:
+            estimate.held = 0
         del report.junction_diodes[:]
         del report.forward_biased[:]
         report.error = str(error)

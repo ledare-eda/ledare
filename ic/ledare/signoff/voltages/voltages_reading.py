@@ -196,9 +196,31 @@ def given_figure(
     return taken.figures.get(finding.estimate, {}).get(figure_of(finding))
 
 
+@dataclass(frozen=True)
+class EstimateIssue:
+    """An invalid decline or override, scoped to its estimate and, where
+    known, class/polarity figure and quantity. No reader parses its words
+    to decide which voltage row it fails."""
+
+    estimate: str
+    message: str
+    figure: str = ""
+    quantity: str = ""
+
+
 def as_taken(
     report: voltages_report_pb2.VoltagesReport, taken: listing.Taken
 ) -> list[str]:
+    """Apply `taken`, as `as_taken_issues` does, with messages alone for
+    the check's test and other readers that judge the whole check."""
+    return list(
+        dict.fromkeys(issue.message for issue in as_taken_issues(report, taken))
+    )
+
+
+def as_taken_issues(
+    report: voltages_report_pb2.VoltagesReport, taken: listing.Taken
+) -> list[EstimateIssue]:
     """`report` as the target takes Ledare's estimates that held its devices
     (`VoltagesReport.estimated`), `taken`, and what is wrong with what it
     takes: an item whose estimate it declines is unchecked, with its
@@ -219,15 +241,23 @@ def as_taken(
         firmness[found.estimate] = found.firmness
     for diodes in report.junction_diodes:
         held[diodes.estimate] = held.get(diodes.estimate, 0) + diodes.diodes
-    problems = listing.stale(taken, held, CHECK, report.pdk)
+    problems = [
+        EstimateIssue(name, message)
+        for name in sorted({**taken.declined, **taken.overridden})
+        for message in listing.stale(taken.of((name,)), held, CHECK, report.pdk)
+    ]
     figures = {(e.estimate, e.figure) for e in report.estimated if e.held}
     figures |= {(d.estimate, d.figure) for d in report.junction_diodes if d.diodes}
     for name, given in sorted(taken.figures.items()):
         for figure in sorted(given):
             if name in held and (name, figure) not in figures:
                 problems.append(
-                    f"the target gives its own figure of {name}'s {figure!r} on "
-                    f"{report.pdk}, which held no item: remove it"
+                    EstimateIssue(
+                        name,
+                        f"the target gives its own figure of {name}'s {figure!r} on "
+                        f"{report.pdk}, which held no item: remove it",
+                        figure=figure,
+                    )
                 )
     for finding in [*report.terminals, *report.transients]:
         if not finding.estimate:
@@ -235,10 +265,15 @@ def as_taken(
         if finding.estimate in taken.declined:
             if report.latchup_marked and finding.quantity.startswith("forward "):
                 problems.append(
-                    f"the target declines {finding.estimate} on {report.pdk}, "
-                    "whose figure tells which junctions are forward-biased, "
-                    "which GF180MCU's 14.3 asks a block to state: give the "
-                    "figure of the block's own, with why, in its place"
+                    EstimateIssue(
+                        finding.estimate,
+                        f"the target declines {finding.estimate} on {report.pdk}, "
+                        "whose figure tells which junctions are forward-biased, "
+                        "which GF180MCU's 14.3 asks a block to state: give the "
+                        "figure of the block's own, with why, in its place",
+                        figure=figure_of(finding),
+                        quantity=finding.quantity,
+                    )
                 )
             finding.unchecked = declined(
                 firmness.get(finding.estimate, "Ledare's estimate"),
@@ -252,9 +287,14 @@ def as_taken(
             continue
         if math.isclose(figure, finding.limit_v, rel_tol=1e-9):
             problems.append(
-                f"the target gives {finding.estimate}'s own figure of "
-                f"{figure_of(finding)!r}, {_volts(figure)}, on {report.pdk}: a "
-                "block overrides an estimate with a figure of its own, or takes it"
+                EstimateIssue(
+                    finding.estimate,
+                    f"the target gives {finding.estimate}'s own figure of "
+                    f"{figure_of(finding)!r}, {_volts(figure)}, on {report.pdk}: a "
+                    "block overrides an estimate with a figure of its own, or takes it",
+                    figure=figure_of(finding),
+                    quantity=finding.quantity,
+                )
             )
         holds = holding.held(finding.volts, figure, finding.beyond_v)
         finding.limit_v, finding.ratio, finding.over = (
@@ -506,6 +546,15 @@ def known_problems(
     report: voltages_report_pb2.VoltagesReport,
     known: Mapping[str, listing.Entry],
 ) -> list[str]:
+    """What fails the report by what the target lists, marking its findings
+    as `known_issues` does; messages alone for the check's test."""
+    return [message for _, message in known_issues(report, known)]
+
+
+def known_issues(
+    report: voltages_report_pb2.VoltagesReport,
+    known: Mapping[str, listing.Entry],
+) -> list[tuple[str, str]]:
     """What fails `report` by what `known` lists, each item held by its worst
     at a DC state or over a period (`judged`), strict both ways:
     - an item over its figure is accepted by the entry of a node that covers
@@ -518,9 +567,15 @@ def known_problems(
     - an item's entry fails where the item is within its figure, has no
       figure, isn't measured, or has a node, whose entry is then what is
       listed.
-    Marks every finding of an item that an entry accepts, or that its own
+    Each issue retains the item or listed entry that it concerns, so the
+    sign-off table can place it on its quantity's row without reading the
+    message. Marks every finding of an item that an entry accepts, or that its own
     entry or an entry of a node that covers it names, with that entry."""
-    problems: list[str] = []
+    problems: list[tuple[str, str]] = []
+
+    def problem(item: str, message: str) -> None:
+        problems.append((item, message))
+
     found = {f.item: f for f in judged(report)}
     over = {item: f for item, f in found.items() if f.over}
     # The block's statements for which the simulations give no evidence
@@ -531,22 +586,24 @@ def known_problems(
         if item in known:
             statement.known = known[item].why
         else:
-            problems.append(
+            problem(
+                item,
                 f"{item} is stated forward-biased ({statement.why}), but no "
                 f"condition of the bench forward-biases it past its figure in "
                 f"{report.cell} on {report.pdk}: list the item in "
                 "known_violations with the evidence that the bench lacks, or "
-                "remove the statement (ForwardBiased)"
+                "remove the statement (ForwardBiased)",
             )
     # On a PDK that marks a forward-biased diffusion, a junction past its
     # figure must be stated, which no entry waives (GF180MCU's 14.3).
     for item, finding in sorted(over.items()):
         if needs_statement(report, finding):
-            problems.append(
+            problem(
+                item,
                 f"{item} is forward-biased past its figure, which GF180MCU's "
                 "14.3 asks a block to state (ForwardBiased), marking its "
                 "diffusion and ringing it, and which no entry of "
-                f"known_violations waives on {report.pdk}: {describe(finding)}"
+                f"known_violations waives on {report.pdk}: {describe(finding)}",
             )
     over = {item: f for item, f in over.items() if not needs_statement(report, f)}
     covers = coverage(report)
@@ -560,41 +617,47 @@ def known_problems(
             if not any(
                 node in nodes[item] and cause(f) == what for item, f in over.items()
             ):
-                problems.append(
+                problem(
+                    listed,
                     f"known_violations lists {listed}, but {node} puts no item "
                     f"over its figure by {what} in {report.cell} on "
-                    f"{report.pdk}: remove it from the list"
+                    f"{report.pdk}: remove it from the list",
                 )
             continue
         finding = found.get(listed)
         if finding is None:
-            problems.append(
+            problem(
+                listed,
                 f"known_violations lists {listed}, which the voltage check "
-                f"doesn't measure in {report.cell} on {report.pdk}"
+                f"doesn't measure in {report.cell} on {report.pdk}",
             )
             continue
         _mark(report, listed, listed, entry)
         if finding.unchecked:
-            problems.append(
+            problem(
+                listed,
                 f"known_violations lists {listed}, which no figure holds: "
-                f"{finding.unchecked}"
+                f"{finding.unchecked}",
             )
         elif not finding.over:
-            problems.append(
+            problem(
+                listed,
                 f"known_violations lists {listed}, which is "
-                f"{finding.ratio:.4g} of its figure: remove it from the list"
+                f"{finding.ratio:.4g} of its figure: remove it from the list",
             )
         elif nodes.get(listed):
-            problems.append(
+            problem(
+                listed,
                 f"known_violations lists {listed}, which {_or(nodes[listed])} "
                 "puts over its figure: list the node and its cause, "
-                f"{nodes[listed][0]}: {cause(finding)}, not the item"
+                f"{nodes[listed][0]}: {cause(finding)}, not the item",
             )
         elif entry.at_most is None or finding.ratio > entry.at_most:
-            problems.append(
+            problem(
+                listed,
                 f"{listed} is {finding.ratio:.4g} of its figure, more than the "
                 f"{entry.at_most or 0:g} that known_violations accepts: "
-                f"{describe(finding)}"
+                f"{describe(finding)}",
             )
     for item, finding in over.items():
         accepting = _accepting(finding, nodes[item], known)
@@ -608,22 +671,25 @@ def known_problems(
         elif entries:
             _mark(report, item, entries[0], known[entries[0]])
             most = max(known[name].at_most or 0.0 for name in entries)
-            problems.append(
+            problem(
+                item,
                 f"{item} is {finding.ratio:.4g} of its figure, more than the "
                 f"{most:g} that known_violations accepts of {_or(entries)}: "
-                f"{describe(finding)}"
+                f"{describe(finding)}",
             )
         elif nodes[item]:
-            problems.append(
+            problem(
+                item,
                 f"{item} is over its figure, which {_or(nodes[item])} puts there "
                 f"by {cause(finding)}, which known_violations doesn't list on "
-                f"{report.pdk}: {describe(finding)}"
+                f"{report.pdk}: {describe(finding)}",
             )
         elif item not in known:
-            problems.append(
+            problem(
+                item,
                 f"{item} is over its figure, which no node puts there and "
                 f"known_violations doesn't list on {report.pdk}: "
-                f"{describe(finding)}"
+                f"{describe(finding)}",
             )
     return problems
 
@@ -788,7 +854,11 @@ def summary(report: voltages_report_pb2.VoltagesReport) -> str:
         return f"{head}: unchecked: {report.unchecked}"
     if report.error:
         return f"{head}: not measured: {report.error}"
-    held = f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})"
+    held = (
+        f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})"
+        if report.source
+        else f"{head}, no published PDK voltage figure"
+    )
     if not report.device_count:
         return f"{held}\n  No device"
     states = ", ".join(report.states) or "none, as its spec declares none"

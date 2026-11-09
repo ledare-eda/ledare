@@ -194,6 +194,44 @@ class SupplyTest(unittest.TestCase):
     """Part 1: the use's highest supply against each class of the block's
     devices."""
 
+    def test_sources_follow_the_limiting_figures_and_passive_class(self) -> None:
+        limits = pdk_pb2.VoltageFigures()
+        limits.CopyFrom(_limits(GF180))
+        nmos = limits.mosfets[0].nmos
+        nmos.gate_body.source = "A separate gate-body rule"
+        nmos.drain_source.at_most.volts = 4.0
+        nmos.drain_source.source = "A looser drain rule"
+        core, capacitor = voltages.supply_findings(
+            limits, [NMOS, CAPACITOR], 3.3, "Default MOS rules"
+        )
+        self.assertEqual(
+            list(core.sources), ["Default MOS rules", "A separate gate-body rule"]
+        )
+        self.assertEqual(
+            list(capacitor.sources),
+            ["GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"],
+        )
+        found = voltages.terminal_findings(
+            limits,
+            [_top(NMOS), _top(CAPACITOR)],
+            {
+                At("biased", "tt"): {
+                    "M1": {"d": 1.0, "g": 1.0, "s": 0.0, "b": 0.0},
+                    "C1": {"a": 1.0, "b": 0.0},
+                }
+            },
+            {"tt": 3.3},
+            "Default MOS rules",
+        )
+        by_quantity = {f.item: f for f in found}
+        self.assertEqual(list(by_quantity["M1: V_GS"].sources), ["Default MOS rules"])
+        self.assertEqual(
+            list(by_quantity["M1: V_GB"].sources), ["A separate gate-body rule"]
+        )
+        self.assertEqual(list(by_quantity["M1: V_DS"].sources), ["A looser drain rule"])
+        self.assertEqual(list(by_quantity["M1: forward V_DB"].sources), [])
+        self.assertEqual(list(by_quantity["C1: V_AB"].sources), list(capacitor.sources))
+
     def test_every_kind_that_the_check_holds_has_its_classes_held(self) -> None:
         """Each kind of device that the check holds (`DEVICES`) names a field
         of the voltage figures, by which part 1 holds its classes, and each
@@ -773,6 +811,11 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(report.no_activity, "the inverter held midway, biased at DC")
         self.assertEqual(report.kind, pdk_pb2.VoltageFigures.RELIABILITY)
         self.assertIn("GF180MCU design manual, 14.1", report.source)
+        self.assertTrue(
+            all(
+                "6.2(c)" not in source for f in report.terminals for source in f.sources
+            )
+        )
         self.assertAlmostEqual(report.supply_v, 3.63)
         self.assertEqual(list(report.states), ["midway"])
         self.assertEqual(list(report.activities), [])
@@ -799,6 +842,19 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(over, [])
         gb = next(f for f in report.terminals if f.item == "MN: V_GB")
         self.assertEqual(gb.unchecked, "SkyWater's ranges give none")
+
+    def test_unmeasured_report_keeps_estimate_quantity_and_class_metadata(self) -> None:
+        estimated = check_estimates.load(
+            GF180, voltages_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
+        )
+        filled = check_estimates.filled(GF180.descriptor.signoff, estimated)
+        package = inverter_spec(pdk=GF180).dut.package
+        report = voltages.measure_target(package, GF180, None, "//t", _midway, filled)
+        self.assertTrue(report.unchecked)
+        self.assertTrue(report.estimated)
+        self.assertTrue(
+            all(e.field and e.figure and e.held == 0 for e in report.estimated)
+        )
 
     def test_an_estimate_holds_each_device_and_part_1_the_pdks_figures(
         self,

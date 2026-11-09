@@ -4840,73 +4840,99 @@ unsaid (a reader comparing the two would see a shift that nothing names).
 
 **A line whose check holds one of Ledare's estimates of a check's figure is
 listed and rated by its check against the estimate, "Well bias: OK, against
-Ledare's rough estimate", or, of a part of the line, "Voltages: Not OK, V_GB
-against Ledare's rough estimate", what checked it the estimate, its basis's kind
-and source and why the PDK has none; declined, it is Unchecked, with the block's
-reason; overridden, it is rated against the block's own figure, "against the
-block's own figure, in place of Ledare's estimate", with both figures and the
-reason; and each process's heading counts the lines against Ledare's estimates
-within OK and Not OK (proposals/done/estimates.md, "The sign-off table").** A
-hazard that the PDK answers unchecked and Ledare estimates is no longer
-Unlisted, as the table fills the catalogue from the estimates as the checks'
-programs do (pdks_and_tools.md, "A check's figure that the PDK leaves out is
-filled from Ledare's estimate ..."), and its line reads the report's `estimated`
-and each item's `estimate`, and judges what the block takes of each estimate as
-its test does, the reasons and figures from the block's BUILD.bazel. The
-electromigration line names the part of its limits that each estimate gives, a
-column, "Electromigration: OK, the 125 °C limits against Ledare's rough
-estimate", or a layer's figure, "`contact` against Ledare's rough estimate"; a
-decline of a layer's figure leaves that layer unchecked, the line Unchecked, and
-one of a column that the pool's planning reads leaves the use uncovered, whose
-error fails the line, as the test's does. A line that an estimate held nothing
-of, as the well bias of a block of capacitors alone, is rated as one with
-nothing at risk, OK, and isn't counted against the estimate. A Not OK line is
-rated and counted against an estimate only where an item that it held falls
-short: one that is Not OK for the PDK's figures or Ledare's own rules alone, its
-estimate's items meeting it, is rated plainly Not OK, and its result says what
-the estimate held, "...; every group that it holds meets it" (the coordinator's
-call on !337). The heading counts "sky130A rules: 15 OK (2 against Ledare's
-estimates), 2 Not OK (1 against Ledare's estimate)", the ratings' counts
-unchanged, and the introduction says, where a line is against an estimate, that
-such a line is held to a figure that the PDK doesn't publish, which Ledare
-chose, and isn't the foundry's sign-off. *Rejected:* a rating of its own, "OK
-(estimated)" (a shortfall against an estimate is a shortfall, decision 4, and
-the words after the rating say what it rests on, as the spec line's do); a Not
-OK line against every estimate that its check held (a group's missing dummies
-would read as the estimate's shortfall); the lines against estimates counted
-apart, after a semicolon, as the Unsupported ones are (they are the block's OK
-and Not OK, whose counts a reader adds); the spec lines that rest on a mismatch
-estimate counted too (their words are of a model's data, which every Monte Carlo
-result of the PDK rests on, and the count is of check figures held to a figure
-that the PDK doesn't publish).
+Ledare's rough estimate", or, of a part of the line, "Voltages: gate and
+channel: Not OK, V_GB against Ledare's rough estimate", what checked it the
+estimate, its basis's kind and source and why the PDK has none; declined, it is
+Unchecked, with the block's reason; overridden, it is rated against the block's
+own figure, "against the block's own figure, in place of Ledare's estimate",
+with both figures and the reason; and each process's heading counts the lines
+against Ledare's estimates within OK and Not OK (proposals/done/estimates.md,
+"The sign-off table").** A hazard that the PDK answers unchecked and Ledare
+estimates is no longer Unlisted, as the table fills the catalogue from the
+estimates as the checks' programs do (pdks_and_tools.md, "A check's figure that
+the PDK leaves out is filled from Ledare's estimate ..."), and its line reads
+the report's `estimated` and each item's `estimate`, and judges what the block
+takes of each estimate as its test does, the reasons and figures from the
+block's BUILD.bazel. The electromigration line names the part of its limits that
+each estimate gives, a column, "Electromigration: OK, the 125 °C limits against
+Ledare's rough estimate", or a layer's figure, "`contact` against Ledare's rough
+estimate"; a decline of a layer's figure leaves that layer unchecked, the line
+Unchecked, and one of a column that the pool's planning reads leaves the use
+uncovered, whose error fails the line, as the test's does. A line that an
+estimate held nothing of, as the well bias of a block of capacitors alone, is
+rated as one with nothing at risk, OK, and isn't counted against the estimate. A
+Not OK line is rated and counted against an estimate only where an item that it
+held falls short: one that is Not OK for the PDK's figures or Ledare's own rules
+alone, its estimate's items meeting it, is rated plainly Not OK, and its result
+says what the estimate held, "...; every group that it holds meets it" (the
+coordinator's call on !337). The heading counts "sky130A rules: 15 OK (2 against
+Ledare's estimates), 2 Not OK (1 against Ledare's estimate)", the ratings'
+counts unchanged, and the introduction says, where a line is against an
+estimate, that such a line is held to a figure that the PDK doesn't publish,
+which Ledare chose, and isn't the foundry's sign-off. *Rejected:* a rating of
+its own, "OK (estimated)" (a shortfall against an estimate is a shortfall,
+decision 4, and the words after the rating say what it rests on, as the spec
+line's do); a Not OK line against every estimate that its check held (a group's
+missing dummies would read as the estimate's shortfall); the lines against
+estimates counted apart, after a semicolon, as the Unsupported ones are (they
+are the block's OK and Not OK, whose counts a reader adds); the spec lines that
+rest on a mismatch estimate counted too (their words are of a model's data,
+which every Monte Carlo result of the PDK rests on, and the count is of check
+figures held to a figure that the PDK doesn't publish).
 
-**A Voltages line whose transients the block's own figure for a class holds is
-rated against it, "Voltages: OK, transients against the block's own figure",
-says apart what the figure holds, with the figure and the block's reason, and is
-counted in its process's heading, "11 OK (1 with transients against the block's
-own figure)" (the coordinator's call on !380).** The figure is the block's
-judgment in place of a PDK's figure, as an estimate is Ledare's, so the words
-follow the rating as an estimate's do ("A line whose check holds one of Ledare's
-estimates of a check's figure ..."): an OK line rests on it where it holds an
-item, and a Not OK line only where an item that it holds falls short, a line Not
-OK for a forward bias that the figure doesn't hold reading plainly Not OK, its
-result saying that the figure's items are within it. Its result gives, apart
-from the worst of what the DC figures hold, how many items the figure holds
-within it, the figure, their worst ratio to the DC figure and their longest time
-past it, each naming its items, and why the block gives it, as its BUILD.bazel
-says; an item past it, which the block lists, is named so; and what checked it
-says that the class's transients are held by the block's own figure, in place of
-the figures that hold them at DC. The introduction says, where a line rests on
-one, that it holds the items to a peak and a time past the DC figure that the
-block's BUILD.bazel gives, the block's judgment, not the foundry's or the PDK's
-figure. *Rejected:* the line uncounted, as the block's own figure in place of an
-estimate is (a line that the PDK's own figure would rate Not OK reads OK on the
-block's claim, which a reader of the heading should see); a count "against the
-block's own figure" (an override of an estimate's line reads so too, which isn't
-counted, !380's review); counting both kinds (the introduction of every table
-with a line against an estimate, which says what its headings count, would
-change); a rating of its own (the figure holds the items as a figure does, and
-the words say whose it is).
+**The voltage check has independent supply, gate and channel, junction, passive
+and block-owned transient rows, under the single `voltages` key.**
+`Voltages: supply` holds the use's highest supply against each class;
+`Voltages: gate and channel` holds V_GS, V_GD, V_GB and V_DS at the DC states
+and over the activities; `Voltages: junctions` holds forward and reverse V_SB
+and V_DB, and a diode's V_AC, with the block's marked and ringed statements and
+its accepted kicked nodes. `Voltages: passives` holds resistors' and capacitors'
+V_AB, including GF180MCU's MIM voltage from 6.2(c): a passive has no gate or
+channel. Only activity findings held by a block's own transient figure move to
+`Voltages: transients`; a quantity row can therefore be empty where every
+finding belongs there. Each row names its own figures' source, kind, estimates,
+findings and accepted entries, with their reasons. The measurement records each
+finding's PDK sources from its figures, using a figure's own source where it
+differs from the hazard's default; estimates keep their own sources separately.
+A row reads only its findings' sources, never the report's combined summary. An
+estimate error retains its estimate, class/polarity and quantity and fails only
+the rows that use them; metadata for unheld estimates is kept even when
+measurement cannot run. Only whole-check failures, such as an unusable
+simulation pool, are shared across applicable rows. A stale accepted entry
+beside an opt-out also fails only its quantity's row. Overrides name only the
+class figures that they replace on a row; another class using the original
+estimate still rests on it and is counted against it. DC states, activities and
+refusal notes name only the evidence that a row can hold: Transients carries no
+DC-state label or refusal. A stated forward-biased junction is said marked and
+ringed, never described as meeting its figure within simulation tolerance.
+Listing validation and node coverage remain whole, so a node accepted on two
+rows is not stale on either. A whole-check opt-out makes every applicable row
+Unchecked with its reason; the circuit inventory determines the rows where no
+measurement ran. Empty rows are Unlisted, dropped by `lines` with the other
+absent lines. Headings count rows, including each row against an estimate.
+*Rejected:* a mixed voltage line (one rating hides which quantity falls short);
+new check keys (would change blocks' listings); passive voltage on the gate row
+(misnames what was checked); rating a node's entry separately on each row (loses
+the whole check's coverage and staleness rules); parsing joined source or error
+text (its punctuation cannot identify which quantities and classes a source or
+error belongs to).
+
+**The Voltages: transients row rates the items held by the block's own figure
+for a class, says what it holds with the figure and reason, and counts once in
+its process's heading where its rating rests on it.** The row reads "Voltages:
+transients: OK, transients against the block's own figure", or Not OK where an
+item falls short of that figure. Its result names the items, their peak ratio to
+the DC figure, their longest time past it, the class's allowed peak and duty
+cycle, and why the block gives them, from its BUILD.bazel. What checked it names
+the DC figures' source and kind and the block's own figure in their place. A
+forward-bias shortfall belongs to Junctions and does not change this row's
+rating. An estimate held by both rows counts on each where its rating rests on
+it, as any estimate's figure does. The introduction says that the block's peak
+and time are its judgment, not the foundry's or the PDK's figure. *Rejected:*
+leaving the row uncounted (a reader cannot see that the block's claim permits
+the pass); counting overrides of estimates as block-owned transient figures
+(they are a different choice); a rating of its own (the figure holds the items
+as any figure does).
 
 **A guideline of the PDK's that only a limit of the block's spec can hold, as
 what it is for is what the block's use requires, has a line in the Guidelines

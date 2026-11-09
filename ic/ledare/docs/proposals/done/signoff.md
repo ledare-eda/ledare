@@ -2619,12 +2619,15 @@ user saw step 8b's probe of the guidelines, 18 the same day, on !301's review,
     ([What a block author meets](#what-a-block-author-meets)).
 
 09. **The sign-off table tells a reader who doesn't know Ledare's checks what
-    was checked**: a line per check that ran, in words, rather than every rule
-    ("Magic's full DRC deck: no violations"), with detail only where there is
-    more to say than that it passed, and a line for each hazard that nothing
-    checked, with the reason (but what the PDK can't support in the block, as
-    the user changed it on 2026-10-31, below). *Rejected:* listing every rule
-    that each deck checks, which that reader can't weigh either
+    was checked**: a line per check that ran, with independently rated voltage
+    rows by quantity under the same check key, as
+    [the sign-off table decision](../../decisions/verification.md#the-sign-off-table)
+    specifies, in words, rather than every rule ("Magic's full DRC deck: no
+    violations"), with detail only where there is more to say than that it
+    passed, and a line for each hazard that nothing checked, with the reason
+    (but what the PDK can't support in the block, as the user changed it on
+    2026-10-31, below). *Rejected:* listing every rule that each deck checks,
+    which that reader can't weigh either
     ([The sign-off table](#the-sign-off-table)). Decided by the user on
     reviewing 2e (!295), 2026-10-30:
 

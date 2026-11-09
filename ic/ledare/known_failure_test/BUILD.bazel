@@ -2185,11 +2185,11 @@ layout_action_test(
 rendered_table_test(
     name = "unfinished_signoff_table_test",
     lines = [
-        "## gf180mcuD rules: 7 OK, 3 Unchecked, 4 Not OK",
+        "## gf180mcuD rules: 7 OK, 5 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
         "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 1 square of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that it adds and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
-        "## sky130A rules: 12 OK, 3 Unchecked",
+        "## sky130A rules: 12 OK, 5 Unchecked",
     ],
     parts = [
         "Accepts `M1` (at most 1.3): a test of a listed tap distance: an n-well between the transistor and its tap. Listing it marks the block unfinished: no other block can use it",
@@ -2203,7 +2203,7 @@ rendered_table_test(
 rendered_table_test(
     name = "mismatched_signoff_table_test",
     lines = [
-        "## gf180mcuD rules: 8 OK, 4 Unchecked, 2 Not OK",
+        "## gf180mcuD rules: 8 OK, 6 Unchecked, 2 Not OK",
         "| Matching: Not OK | Every other rule met. Accepts `M2/M1: common centroid`: a test of known mismatches: the pair's halves side by side. Accepts `M2/M1: current direction`: the pair shares its source, between its halves. Accepts `M2/M1: dummies`: nothing beside the row's ends. Accepts `M2/M1: interdigitation`: the same as common centroid, with $ and \\| and ' in its reason | The geometric intents of `M1/M2` (precise) |",
         "| Symmetry: Not OK | Every other rule met. Accepts `M2/M1: same coupling`: side by side, the halves' drains couple unalike to the source they share | The same coupling of `M1/M2` |",
         "| Drops: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason too |  |",

@@ -2128,18 +2128,41 @@ without Ledare's rough estimate of the diffusion's stress; after layout, with
 ... and with Ledare's rough estimate of the diffusion's stress, from SKY130's
 coefficients". A line whose check holds one of Ledare's estimates of a check's
 figure is rated against it, "Well bias: OK, against Ledare's rough estimate", or
-in part, "Voltages: Not OK, V_GB against Ledare's rough estimate", Not OK so
-only where an item that the estimate holds falls short, and what checked it is
-the estimate, with why the PDK has none; declined, it is Unchecked, with the
-reason; overridden, "against the block's own figure, in place of Ledare's
-estimate", with both figures and the reason. A Voltages line whose transients
-the block's own figure for a class holds is rated against it, "Voltages: OK,
-transients against the block's own figure", Not OK so only where an item that it
-holds falls short, its result saying what the figure holds, with the figure and
-the reason. A heading counts the lines against Ledare's estimates, and those
-with transients against the block's own figure, within OK and Not OK, "sky130A
-rules: 15 OK (2 against Ledare's estimates, 1 with transients against the
-block's own figure), 2 Not OK (1 against Ledare's estimate)".
+in part, "Voltages: gate and channel: Not OK, V_GB against Ledare's rough
+estimate", Not OK so only where an item that the estimate holds falls short, and
+what checked it is the estimate, with why the PDK has none; declined, it is
+Unchecked, with the reason; overridden, "against the block's own figure, in
+place of Ledare's estimate", with both figures and the reason. The voltage check
+keeps the one `voltages` key in BUILD.bazel and renders separate rows:
+
+- `Voltages: supply`: the use's highest supply against each device class.
+- `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and
+  over the activities, against the PDK's figures, with V_GB against Ledare's
+  estimate on sky130A.
+- `Voltages: junctions`: forward and reverse V_SB and V_DB and a diode's V_AC,
+  the block's marked and ringed statements, and its accepted kicked nodes. On
+  gf180mcuD forward bias uses Ledare's estimate and reverse bias is unchecked.
+- `Voltages: passives`: a resistor's or capacitor's V_AB, including the MIM
+  capacitor's voltage, GF180MCU's electrical specification 6.2(c).
+- `Voltages: transients`: only findings held by the block's own figure for a
+  class's transients, with the items, peak, time past the DC figure and reason.
+  For example, "Voltages: transients: OK, transients against the block's own
+  figure".
+
+Each row has its own rating, source and kind of figure, estimates and accepted
+items. Its source column names only the PDK figures that held its own quantities
+and classes, with an estimate's source separately where it holds one. A bad
+estimate decline or override fails its affected rows; only a whole-check failure
+is shared by every applicable row. An override of one class leaves other classes
+rated against their original estimate. DC states and activities are named only
+where the row reads their findings; Transients carries no DC-state label or
+refusal. Findings held by a block's own transient figure belong only to
+Transients; an empty quantity row is absent, as are other Unlisted rows. A
+whole-check opt-out makes every applicable row Unchecked with its reason. A
+heading counts the lines against Ledare's estimates, and those with transients
+against the block's own figure, within OK and Not OK, "sky130A rules: 15 OK (2
+against Ledare's estimates, 1 with transients against the block's own figure), 2
+Not OK (1 against Ledare's estimate)".
 
 ## Rendering the tables
 

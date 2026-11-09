@@ -271,12 +271,19 @@ def _reports() -> table.Reports:
             supply_v=1.949,
             states=["midway"],
             supplies=[
-                terminal(item="core: supply", volts=1.949, limit_v=1.95, ratio=0.99949)
+                terminal(
+                    item="core: supply",
+                    volts=1.949,
+                    limit_v=1.95,
+                    ratio=0.99949,
+                    sources=["SkyWater's ranges"],
+                )
             ],
             terminals=[
                 terminal(
                     item="M1: reverse V_DB",
                     quantity="reverse V_DB",
+                    sources=["SkyWater's ranges"],
                     volts=1.949,
                     limit_v=1.95,
                     ratio=0.99949,
@@ -290,6 +297,7 @@ def _reports() -> table.Reports:
                 terminal(
                     item="M2: V_GS",
                     quantity="V_GS",
+                    sources=["SkyWater's ranges"],
                     volts=0.9,
                     limit_v=1.95,
                     ratio=0.46,
@@ -469,6 +477,20 @@ def _results(
     return {line.check: line for line in found}
 
 
+def _voltage_row(
+    report: voltages_report_pb2.VoltagesReport,
+    block: str,
+    listed: table.Listed,
+    part: str = "gate and channel",
+) -> table.Line:
+    """One of the voltage check's rows, including an Unlisted empty row."""
+    return next(
+        line
+        for line in table.voltages_lines(report, block, listed)
+        if line.check == f"Voltages: {part}"
+    )
+
+
 class RatioTest(unittest.TestCase):
     def test_two_significant_figures(self) -> None:
         for value, text in (
@@ -487,6 +509,410 @@ class RatioTest(unittest.TestCase):
 
 
 class LinesTest(unittest.TestCase):
+    def test_voltage_sources_belong_only_to_their_quantities(self) -> None:
+        reports = _estimated_reports()
+        assert reports.voltages is not None
+        report = reports.voltages
+        report.source = "a joined summary that no row should copy"
+        report.supplies[0].sources[:] = ["Supply rules"]
+        for finding in report.terminals:
+            finding.sources[:] = [
+                "Junction rules"
+                if finding.quantity.startswith("reverse ")
+                else "Gate rules"
+            ]
+        for finding in report.terminals:
+            if finding.estimate:
+                finding.sources[:] = ["not a PDK figure's source"]
+        report.terminals.add(
+            item="C1: V_AB",
+            quantity="V_AB",
+            kind="capacitor",
+            device_class="mim",
+            volts=1.0,
+            limit_v=6.6,
+            ratio=1 / 6.6,
+            sources=["MIM specifications, 6.2(c)"],
+        )
+        found = _results(reports)
+        for part, source in (
+            ("supply", "Supply rules"),
+            ("gate and channel", "Gate rules"),
+            ("junctions", "Junction rules"),
+            ("passives", "MIM specifications, 6.2(c)"),
+        ):
+            with self.subTest(part=part):
+                by = found[f"Voltages: {part}"].by
+                self.assertIn(source, by)
+                self.assertNotIn(report.source, by)
+                self.assertNotIn("not a PDK figure's source", by)
+                for other in (
+                    "Supply rules",
+                    "Gate rules",
+                    "Junction rules",
+                    "MIM specifications, 6.2(c)",
+                ):
+                    if other != source:
+                        self.assertNotIn(other, by)
+                self.assertEqual(
+                    "Ledare's rough estimate" in by, part == "gate and channel"
+                )
+
+    def test_an_estimate_error_fails_only_its_voltage_row(self) -> None:
+        reports = _estimated_reports()
+        assert reports.voltages is not None
+        listed = table.Listed(
+            taken=listing.Taken(
+                {},
+                {"estimated_gate_body_voltage": "the block's claim"},
+                {"estimated_gate_body_voltage": {"core: nmos": 1.95}},
+            )
+        )
+        found = {
+            line.check: line
+            for line in table.voltages_lines(reports.voltages, _BLOCK, listed)
+            if line.status != table.UNLISTED
+        }
+        gate = found.pop("Voltages: gate and channel")
+        self.assertEqual(gate.status, table.NOT_OK)
+        self.assertIn("own figure", gate.result)
+        for line in found.values():
+            self.assertEqual(line.status, table.OK)
+            self.assertNotIn("Fails:", line.result)
+
+    def test_an_estimate_error_shared_by_quantities_appears_once_on_its_row(
+        self,
+    ) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        listed = estimates.listed(voltages_estimates_listing.ESTIMATES)
+        (estimate,) = estimates.load(
+            pdk, ["estimated_forward_bias"], listed, estimates_pb2.PdkEstimate
+        )
+        filled = check_estimates.filled(pdk.descriptor.signoff, [estimate])
+        report = voltages_report_pb2.VoltagesReport(
+            pdk=pdk.name,
+            device_count=1,
+            declared=_DECLARED,
+            states=["midway"],
+            estimated=[
+                fill.words(2)
+                for fill in filled.of("voltages")
+                if (fill.figure, fill.field) == ("core: nmos", "forward_bias")
+            ],
+        )
+        for quantity in ("forward V_SB", "forward V_DB"):
+            report.terminals.add(
+                item=f"M1: {quantity}",
+                kind="nmos",
+                device_class="core",
+                quantity=quantity,
+                limit_v=0.3,
+                estimate="estimated_forward_bias",
+            )
+        line = _voltage_row(
+            report,
+            _BLOCK,
+            table.Listed(
+                taken=listing.Taken(
+                    {},
+                    {"estimated_forward_bias": "the block's claim"},
+                    {"estimated_forward_bias": {"core: nmos": 0.3}},
+                )
+            ),
+            "junctions",
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(
+            line.result,
+            "Fails: the target gives estimated_forward_bias's own figure of "
+            "'core: nmos', 0.3 V, on gf180mcuD: a block overrides an estimate "
+            "with a figure of its own, or takes it",
+        )
+
+    def test_a_whole_voltage_error_fails_every_applicable_row(self) -> None:
+        reports = _reports()
+        assert reports.voltages is not None
+        report = reports.voltages
+        report.error = "the simulation pool failed"
+        for name in ("supplies", "terminals", "transients"):
+            report.ClearField(name)
+        package = circuit_pb2.Package(top="toy")
+        module = package.modules.add(name="toy")
+        module.netlist.devices.add(name="M1").mosfet.SetInParent()
+        module.netlist.devices.add(name="C1").pdk_capacitor.SetInParent()
+        found = [
+            line
+            for line in table.voltages_lines(report, _BLOCK, table.Listed(), package)
+            if line.status != table.UNLISTED
+        ]
+        self.assertEqual(len(found), 4)
+        for line in found:
+            self.assertEqual(line.status, table.NOT_OK)
+            self.assertEqual(line.result, "Fails: the simulation pool failed")
+
+    def test_unheld_estimate_error_keeps_its_scope_without_measurements(self) -> None:
+        reports = _estimated_reports()
+        assert reports.voltages is not None
+        report = reports.voltages
+        report.ClearField("supplies")
+        report.ClearField("terminals")
+        report.ClearField("declared")
+        report.unchecked = "no hooks"
+        for estimate in report.estimated:
+            estimate.held = 0
+        listed = table.Listed(
+            unchecked=("voltages|no hooks",),
+            taken=listing.Taken({"estimated_gate_body_voltage": "declined"}, {}, {}),
+        )
+        found = {
+            line.check: line for line in table.voltages_lines(report, _BLOCK, listed)
+        }
+        self.assertEqual(found["Voltages: gate and channel"].status, table.NOT_OK)
+        self.assertEqual(found["Voltages: supply"].status, table.UNCHECKED)
+        self.assertEqual(found["Voltages: junctions"].status, table.UNCHECKED)
+
+    def test_a_stale_accepted_item_beside_an_opt_out_fails_its_row_only(self) -> None:
+        reports = _reports()
+        assert reports.voltages is not None
+        report = reports.voltages
+        report.ClearField("supplies")
+        report.ClearField("terminals")
+        report.ClearField("declared")
+        report.unchecked = "no hooks"
+        listed = table.Listed(
+            known=("voltages|M1: V_GB|1.1|not measured",),
+            unchecked=("voltages|no hooks",),
+        )
+        found = {
+            line.check: line for line in table.voltages_lines(report, _BLOCK, listed)
+        }
+        self.assertEqual(found["Voltages: gate and channel"].status, table.NOT_OK)
+        self.assertIn(
+            "which the check doesn't measure",
+            found["Voltages: gate and channel"].result,
+        )
+        self.assertEqual(found["Voltages: supply"].status, table.UNCHECKED)
+        self.assertEqual(found["Voltages: junctions"].status, table.UNCHECKED)
+
+    def test_voltage_transients_do_not_copy_dc_hooks_or_refusals(self) -> None:
+        reports = _reports()
+        assert reports.voltages is not None
+        report = reports.voltages
+        report.activities[:] = ["cycling"]
+        report.no_activity = ""
+        report.transients.add(
+            item="M3: V_DS",
+            quantity="V_DS",
+            device_class="core",
+            kind="nmos",
+            volts=2.1,
+            limit_v=1.95,
+            ratio=2.1 / 1.95,
+            beyond_v=2.096,
+            over=True,
+            time_s=1e-9,
+            past=voltages_report_pb2.TimePast(fraction=0.02),
+        )
+        figure = ("sky130A|core|1.1|0.05|brief excursion",)
+        found = _results(reports, transient_figures=figure)
+        transient = found["Voltages: transients"]
+        self.assertIn("activity cycling", transient.by)
+        self.assertNotIn("midway", transient.by)
+        self.assertNotIn("cycling", found["Voltages: gate and channel"].by)
+        self.assertNotIn("activity", found["Voltages: supply"].by)
+        report.no_operating_point = "switching only"
+        report.ClearField("terminals")
+        report.ClearField("states")
+        transient = _results(reports, transient_figures=figure)["Voltages: transients"]
+        self.assertNotIn("No DC state", transient.result)
+
+    def test_voltage_override_does_not_relabel_another_class_or_row(self) -> None:
+        reports = _estimated_reports()
+        assert reports.voltages is not None
+        report = reports.voltages
+        for estimate in report.estimated:
+            if estimate.figure == "core: pmos":
+                estimate.held = 1
+        report.transients.add(
+            item="M3: V_GB",
+            quantity="V_GB",
+            device_class="core",
+            kind="pmos",
+            volts=2.0,
+            limit_v=1.95,
+            ratio=2.0 / 1.95,
+            beyond_v=1.996,
+            over=True,
+            time_s=1e-9,
+            estimate="estimated_gate_body_voltage",
+            past=voltages_report_pb2.TimePast(fraction=0.02),
+        )
+        listed = table.Listed(
+            taken=listing.Taken(
+                {},
+                {"estimated_gate_body_voltage": "NMOS only"},
+                {"estimated_gate_body_voltage": {"core: nmos": 2.0}},
+            ),
+            transient_figures={"core": listing.TransientFigure(1.1, 0.05, "brief")},
+        )
+        found = {
+            line.check: line
+            for line in table.voltages_lines(report, _BLOCK, listed)
+            if line.status != table.UNLISTED
+        }
+        gate, transient = (
+            found["Voltages: gate and channel"],
+            found["Voltages: transients"],
+        )
+        self.assertIn("against the block's own figure", gate.resting)
+        self.assertIn("against Ledare's rough estimate", transient.resting)
+        self.assertNotIn("by the block's own figure, in place of Ledare", transient.by)
+        self.assertNotIn("NMOS only", transient.result)
+        self.assertNotIn("core: nmos", transient.result)
+        # A second class on the same quantity row keeps its original basis.
+        report.terminals.add(
+            item="M4: V_GB",
+            quantity="V_GB",
+            device_class="core",
+            kind="pmos",
+            volts=1.4,
+            limit_v=1.95,
+            ratio=1.4 / 1.95,
+            beyond_v=1.4,
+            estimate="estimated_gate_body_voltage",
+        )
+        gate = _voltage_row(report, _BLOCK, listed)
+        self.assertIn("against Ledare's rough estimate", gate.resting)
+        self.assertIn("against the block's own figure", gate.resting)
+        self.assertIn("`core: pmos` by Ledare's rough estimate", gate.by)
+        self.assertIn("`core: nmos` by the block's own figure", gate.by)
+
+    def test_voltage_rows_isolate_findings_and_accepted_nodes(self) -> None:
+        reports = _reports()
+        assert reports.voltages is not None
+        for quantity, kind, limit in (
+            ("V_DS", "nmos", 1.95),
+            ("reverse V_DB", "nmos", 1.95),
+            ("V_AB", "capacitor", 5.0),
+        ):
+            reports.voltages.transients.add(
+                item=f"D: {quantity}",
+                quantity=quantity,
+                kind=kind,
+                volts=limit * 1.02,
+                limit_v=limit,
+                ratio=1.02,
+                over=True,
+                causes=[
+                    voltages_report_pb2.VoltageCause(
+                        node="kicked", beyond_v=0.1, volts=2.0
+                    )
+                ],
+            )
+        known = ("voltages|kicked: overshoot|1.05|the switched node",)
+        found = _results(reports, known=known)
+        self.assertEqual(found["Voltages: supply"].status, table.OK)
+        self.assertNotIn("Accepts", found["Voltages: supply"].result)
+        for part in ("gate and channel", "junctions", "passives"):
+            line = found[f"Voltages: {part}"]
+            self.assertEqual(line.status, table.NOT_OK)
+            self.assertIn("Accepts `kicked: overshoot`", line.result)
+        self.assertNotIn("V_AB", found["Voltages: gate and channel"].by)
+        self.assertNotIn("transients", " ".join(found))
+        # Removing the acceptance fails only rows that hold its quantities.
+        failing = _results(reports)
+        self.assertEqual(failing["Voltages: supply"].status, table.OK)
+        for part in ("gate and channel", "junctions", "passives"):
+            self.assertTrue(failing[f"Voltages: {part}"].result.startswith("Fails: "))
+
+    def test_empty_voltage_rows_are_absent(self) -> None:
+        reports = _reports()
+        found = _results(reports)
+        self.assertNotIn("Voltages: passives", found)
+        self.assertNotIn("Voltages: transients", found)
+        assert reports.voltages is not None
+        reports.voltages.ClearField("supplies")
+        reports.voltages.ClearField("terminals")
+        reports.voltages.device_count = 0
+        self.assertFalse(
+            any(name.startswith("Voltages:") for name in _results(reports))
+        )
+
+    def test_voltage_opt_out_uses_the_circuit_inventory(self) -> None:
+        package = circuit_pb2.Package(top="parent")
+        parent = package.modules.add(name="parent")
+        parent.netlist.instances.add(name="X1", module="child")
+        child = package.modules.add(name="child")
+        child.netlist.devices.add(name="C1").pdk_capacitor.SetInParent()
+        report = voltages_report_pb2.VoltagesReport(
+            cell="parent", device_count=1, unchecked="no spec"
+        )
+        listed = table.Listed(unchecked=("voltages|no spec yet",))
+        found = [
+            line
+            for line in table.voltages_lines(report, _BLOCK, listed, package)
+            if line.status != table.UNLISTED
+        ]
+        self.assertEqual(
+            [line.check for line in found], ["Voltages: supply", "Voltages: passives"]
+        )
+        for line in found:
+            self.assertEqual(line.status, table.UNCHECKED)
+            self.assertIn("as its BUILD.bazel lists: no spec yet", line.result)
+        # Adding a transistor makes its two terminal rows applicable too.
+        child.netlist.devices.add(name="M1").mosfet.SetInParent()
+        found = [
+            line
+            for line in table.voltages_lines(report, _BLOCK, listed, package)
+            if line.status != table.UNLISTED
+        ]
+        self.assertEqual(len(found), 4)
+        self.assertTrue(all(line.status == table.UNCHECKED for line in found))
+
+    def test_voltage_rendering_does_not_mutate_its_report(self) -> None:
+        reports = _estimated_reports()
+        assert reports.voltages is not None
+        before = reports.voltages.SerializeToString()
+        listed = table.Listed(
+            taken=listing.Taken(
+                {},
+                {"estimated_gate_body_voltage": "the block's figure"},
+                {"estimated_gate_body_voltage": {"core: nmos": 2.0}},
+            )
+        )
+        first = table.voltages_lines(reports.voltages, _BLOCK, listed)
+        self.assertEqual(first, table.voltages_lines(reports.voltages, _BLOCK, listed))
+        self.assertEqual(before, reports.voltages.SerializeToString())
+
+    def test_voltage_estimates_are_counted_on_each_row_that_holds_them(self) -> None:
+        reports = _estimated_reports()
+        assert reports.voltages is not None
+        finding = reports.voltages.transients.add()
+        finding.CopyFrom(
+            next(f for f in reports.voltages.terminals if f.quantity == "V_GB")
+        )
+        finding.volts, finding.beyond_v, finding.ratio = 2.1, 2.096, 2.1 / 1.95
+        finding.over, finding.time_s = True, 1e-9
+        finding.past.fraction = 0.02
+        listed = table.Listed(
+            transient_figures={
+                "core": listing.TransientFigure(1.1, 0.05, "the block's claim")
+            }
+        )
+        found = [
+            line
+            for line in table.voltages_lines(reports.voltages, _BLOCK, listed)
+            if line.status != table.UNLISTED
+        ]
+        self.assertEqual(
+            sum("against Ledare's rough estimate" in line.resting for line in found), 2
+        )
+        self.assertIn(
+            "2 against Ledare's estimates, 1 with transients against "
+            "the block's own figure",
+            table.heading("a process", found),
+        )
+
     def test_a_block_that_passes(self) -> None:
         found = _results(_reports())
         self.assertEqual(
@@ -500,7 +926,9 @@ class LinesTest(unittest.TestCase):
                 # The catalogue's hazards, in its order.
                 "Antenna",
                 "Tap distance",
-                "Voltages",
+                "Voltages: supply",
+                "Voltages: gate and channel",
+                "Voltages: junctions",
                 "Resistor currents",
                 "Preferred resistor currents",
                 "High-voltage wells",
@@ -555,13 +983,14 @@ class LinesTest(unittest.TestCase):
         # name; the quantities that no figure holds, with the PDK's reason;
         # and what the spec refuses, with its reason.
         self.assertEqual(
-            found["Voltages"].result,
-            "Worst 1.0 of 1.95 V, `M1: reverse V_DB` and `core: supply`. `V_GB` "
+            found["Voltages: gate and channel"].result,
+            "Worst 0.46 of 1.95 V, `M2: V_GS`. `V_GB` "
             'unchecked: SkyWater\'s ranges give none. No activity: "biased at DC", '
             "as the spec says",
         )
         self.assertIn(
-            "(model validity, not limits for a device's life)", found["Voltages"].by
+            "(model validity, not limits for a device's life)",
+            found["Voltages: gate and channel"].by,
         )
         # Mirror images that the solver doesn't put exactly level.
         self.assertEqual(
@@ -591,7 +1020,7 @@ class LinesTest(unittest.TestCase):
             "DRC",
             "LVS",
             "Matching",
-            "Voltages",
+            "Voltages: gate and channel",
             "Tap distance",
             "Redundant cuts",
             "Matched cuts",
@@ -1171,10 +1600,10 @@ class LinesTest(unittest.TestCase):
         self.assertIn(
             "Worst 1.1 of 1.95 V, `M3: V_DS` and `M4: V_DS`. Accepts `M3: V_DS` and "
             "`M4: V_DS` (each at most 1.09): kicked past the rail",
-            found["Voltages"].result,
+            found["Voltages: gate and channel"].result,
         )
         # What the block accepts is an issue that its check identified.
-        for check in ("DRC", "Matching", "Voltages"):
+        for check in ("DRC", "Matching", "Voltages: gate and channel"):
             self.assertEqual(found[check].status, table.NOT_OK, check)
 
     def test_a_resistor_over_the_current_that_the_pdk_prefers(self) -> None:
@@ -1533,9 +1962,9 @@ class LinesTest(unittest.TestCase):
         assert voltages is not None
         voltages.unchecked = "sky130A answers it unchecked: no figures"
         self.assertEqual(
-            table.voltages_line(voltages, _BLOCK, table.Listed()),
+            _voltage_row(voltages, _BLOCK, table.Listed()),
             table.Line(
-                "Voltages",
+                "Voltages: gate and channel",
                 "",
                 "sky130A answers it unchecked: no figures",
                 table.UNLISTED,
@@ -1565,22 +1994,23 @@ class LinesTest(unittest.TestCase):
             beyond_v=0.5,
         )
         voltages.forward_biased.add(item="M2: forward V_SB", why="a pad's")
-        stated = table.voltages_line(voltages, _BLOCK, table.Listed())
+        stated = _voltage_row(voltages, _BLOCK, table.Listed(), "junctions")
         self.assertEqual(stated.status, table.OK, stated.result)
         self.assertIn(
             "`M2: forward V_SB` stated forward-biased, marked and ringed",
             stated.result,
         )
+        self.assertNotIn("tolerance", stated.result)
         voltages.forward_biased.add(item="M1: forward V_DB", why="a pad's")
-        stale = table.voltages_line(voltages, _BLOCK, table.Listed())
+        stale = _voltage_row(voltages, _BLOCK, table.Listed(), "junctions")
         self.assertEqual(stale.status, table.NOT_OK)
         self.assertTrue(
             stale.result.startswith("Fails: M1: forward V_DB is "), stale.result
         )
         self.assertIn("no condition of the bench forward-biases it", stale.result)
         known = ("voltages|M1: forward V_DB|1|no bench drives the pad",)
-        listed = table.voltages_line(
-            voltages, _BLOCK, table.Listed(known, (), _UNFINISHING)
+        listed = _voltage_row(
+            voltages, _BLOCK, table.Listed(known, (), _UNFINISHING), "junctions"
         )
         self.assertEqual(listed.status, table.NOT_OK)
         self.assertIn(
@@ -1681,12 +2111,16 @@ class LinesTest(unittest.TestCase):
                     "//t",
                     listed,
                 ),
-                table.voltages_line(
-                    voltages_report_pb2.VoltagesReport(
-                        cell=cell, pdk=pdk, source=source
-                    ),
-                    "//t",
-                    listed,
+                *(
+                    line
+                    for line in table.voltages_lines(
+                        voltages_report_pb2.VoltagesReport(
+                            cell=cell, pdk=pdk, source=source
+                        ),
+                        "//t",
+                        listed,
+                    )
+                    if line.status != table.UNLISTED
                 ),
                 table.diode_bias_line(
                     diode_bias_report_pb2.DiodeBiasReport(
@@ -1704,7 +2138,6 @@ class LinesTest(unittest.TestCase):
                 ("No resistors", table.OK, "Circuit inventory: no resistor"),
                 ("No `nwell`", table.OK, "Flattened layout: no `nwell`"),
                 ("No poly", table.OK, "Flattened layout: no poly"),
-                ("No device", table.OK, "Circuit inventory: no device"),
                 ("No diode", table.OK, "Circuit inventory: no diode"),
             ],
         )
@@ -2160,9 +2593,8 @@ class LinesTest(unittest.TestCase):
                     "voltages|M10: V_DS|1.05|kicked",
                     "voltages|M9: V_DS|1.05|kicked",
                 ),
-            )["Voltages"].result.startswith(
-                "Worst 1.0 of 1.95 V, `M9: V_DS`, `M10: V_DS`, `M1: reverse V_DB` "
-                "and `core: supply`"
+            )["Voltages: gate and channel"].result.startswith(
+                "Worst 1.0 of 1.95 V, `M9: V_DS` and `M10: V_DS`"
             )
         )
 
@@ -2189,13 +2621,12 @@ class LinesTest(unittest.TestCase):
             ratio=1.07,
             over=False,
         )
-        line = _results(reports, known=("voltages|M9: V_DS|1.05|kicked",))["Voltages"]
+        line = _results(reports, known=("voltages|M9: V_DS|1.05|kicked",))[
+            "Voltages: gate and channel"
+        ]
         self.assertEqual(line.status, table.NOT_OK)
         self.assertTrue(
-            line.result.startswith(
-                "Worst 1.0 of 1.95 V, `M9: V_DS`, `M1: reverse V_DB` and "
-                "`core: supply`. Accepts"
-            ),
+            line.result.startswith("Worst 1.0 of 1.95 V, `M9: V_DS`. Accepts"),
             line.result,
         )
         self.assertNotIn("forward V_DB", line.result)
@@ -2215,7 +2646,7 @@ class LinesTest(unittest.TestCase):
             ratio=1.07,
             over=False,
         )
-        line = _results(reports)["Voltages"]
+        line = _results(reports)["Voltages: junctions"]
         self.assertEqual(line.status, table.OK)
         self.assertTrue(
             line.result.startswith(
@@ -2225,11 +2656,11 @@ class LinesTest(unittest.TestCase):
             line.result,
         )
         within.volts, within.ratio = 0.1004, 1.004
-        line = _results(reports)["Voltages"]
+        line = _results(reports)["Voltages: junctions"]
         self.assertTrue(
             line.result.startswith(
-                "Worst 1.0 of their figures, `M1: reverse V_DB`, `M3: forward V_DB` "
-                "and `core: supply`; `M3: forward V_DB` meets it within the "
+                "Worst 1.0 of their figures, `M1: reverse V_DB` and `M3: forward V_DB`; "
+                "`M3: forward V_DB` meets it within the "
                 "tolerance of the analysis that gave it. "
             ),
             line.result,
@@ -2239,7 +2670,7 @@ class LinesTest(unittest.TestCase):
         over.CopyFrom(within)
         over.item, over.ratio, over.over = "M4: forward V_DB", 1.12, True
         line = _results(reports, known=("voltages|M4: forward V_DB|1.15|kicked",))[
-            "Voltages"
+            "Voltages: junctions"
         ]
         self.assertEqual(line.status, table.NOT_OK)
         self.assertTrue(
@@ -2273,7 +2704,7 @@ class LinesTest(unittest.TestCase):
         )
         self.assertIn(
             "Accepts `x: overshoot` (at most 1.09): kicked past the rail",
-            found["Voltages"].result,
+            found["Voltages: gate and channel"].result,
         )
 
     def test_transients_against_the_blocks_own_figure(self) -> None:
@@ -2320,7 +2751,7 @@ class LinesTest(unittest.TestCase):
             return reports
 
         found = _results(kicked(), transient_figures=figure)
-        line = found["Voltages"]
+        line = found["Voltages: transients"]
         self.assertEqual(
             (line.status, line.resting),
             (table.OK, "transients against the block's own figure"),
@@ -2352,21 +2783,28 @@ class LinesTest(unittest.TestCase):
         del alone.voltages.transients[1]
         self.assertIn(
             "Its activities put 1 item past 1.95 V,",
-            _results(alone, transient_figures=figure)["Voltages"].result,
+            _results(alone, transient_figures=figure)["Voltages: transients"].result,
         )
         # Without its figure, the same report fails, its items unlisted.
-        self.assertEqual(_results(kicked())["Voltages"].status, table.NOT_OK)
+        self.assertEqual(
+            _results(kicked())["Voltages: gate and channel"].status, table.NOT_OK
+        )
         listed = ("voltages|M5: forward V_DB|1.6|a forward bias",)
         found = _results(kicked(forward=True), known=listed, transient_figures=figure)
-        line = found["Voltages"]
-        self.assertEqual((line.status, line.resting), (table.NOT_OK, ""))
+        self.assertEqual(found["Voltages: junctions"].status, table.NOT_OK)
+        self.assertEqual(found["Voltages: junctions"].resting, "")
+        line = found["Voltages: transients"]
+        self.assertEqual(line.status, table.OK)
         self.assertIn("within the block's own figure", line.result)
-        self.assertNotIn("against", table.heading("sky130A", list(found.values())))
+        self.assertIn(
+            "1 with transients against the block's own figure",
+            table.heading("sky130A", list(found.values())),
+        )
         line = _results(
             kicked(longest=0.08, forward=True),
             known=(*listed, "voltages|M4: V_DS|1.03|longer"),
             transient_figures=figure,
-        )["Voltages"]
+        )["Voltages: transients"]
         self.assertEqual(
             (line.status, line.resting),
             (table.NOT_OK, "transients against the block's own figure"),
@@ -2501,13 +2939,14 @@ class EstimatesTest(unittest.TestCase):
             found["Tap contacts"].resting, "against Ledare's rough estimate"
         )
         self.assertEqual(
-            found["Voltages"].resting, "V_GB against Ledare's rough estimate"
+            found["Voltages: gate and channel"].resting,
+            "V_GB against Ledare's rough estimate",
         )
-        self.assertNotIn("unchecked", found["Voltages"].result)
+        self.assertNotIn("unchecked", found["Voltages: gate and channel"].result)
         self.assertIn(
             "; `V_GB` by Ledare's rough estimate, from another PDK's rule, GF180MCU's "
             "gate maximum to any node, and IHP's VGB_MAX, as SkyWater's ranges give none",
-            found["Voltages"].by,
+            found["Voltages: gate and channel"].by,
         )
         self.assertEqual(
             found["Matched pair size"].resting,
@@ -2520,7 +2959,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 24 OK (4 against Ledare's estimates)",
+            "## sky130A: 26 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:
@@ -2541,11 +2980,11 @@ class EstimatesTest(unittest.TestCase):
             found["Well bias"].by.startswith("Ledare's rough estimate, from")
         )
         found = self._lines(declined=("estimated_gate_body_voltage|a test's",))
-        self.assertEqual(found["Voltages"].status, table.UNCHECKED)
+        self.assertEqual(found["Voltages: gate and channel"].status, table.UNCHECKED)
         self.assertIn(
             "`V_GB` unchecked: Ledare's rough estimate declined, as its BUILD.bazel "
             "lists: a test's",
-            found["Voltages"].result,
+            found["Voltages: gate and channel"].result,
         )
 
     def test_the_speed_critical_fanout_against_ledare_s_estimate(self) -> None:
@@ -2619,8 +3058,8 @@ class EstimatesTest(unittest.TestCase):
             overridden=("sky130A|estimated_gate_body_voltage|a test's",),
             figures=("sky130A|estimated_gate_body_voltage|core: nmos|1.2",),
         )
-        self.assertEqual(found["Voltages"].status, table.NOT_OK)
-        self.assertIn("doesn't list", found["Voltages"].result)
+        self.assertEqual(found["Voltages: gate and channel"].status, table.NOT_OK)
+        self.assertIn("doesn't list", found["Voltages: gate and channel"].result)
 
     def test_an_errored_check_names_its_estimate(self) -> None:
         """A check that couldn't measure the cell fails its line, which
@@ -2844,7 +3283,7 @@ class TwoPdksTest(unittest.TestCase):
         reports = _reports()
         assert reports.voltages is not None and reports.matching is not None
         reports.voltages.pdk = reports.matching.pdk = "gf180mcuD"
-        voltages = table.voltages_line(reports.voltages, _BLOCK, listed)
+        voltages = _voltage_row(reports.voltages, _BLOCK, listed)
         self.assertNotIn("Fails", voltages.result)
         matching = table.matching_line(reports.matching, listed)
         self.assertEqual(matching.status, table.OK, matching)

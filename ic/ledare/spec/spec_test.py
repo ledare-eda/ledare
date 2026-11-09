@@ -159,6 +159,21 @@ class SupplyCapTest(unittest.TestCase):
     """A supply that a test states above the highest that the PDK's voltage
     figures allow its devices is capped there."""
 
+    def test_the_cap_names_only_its_limiting_figures_sources(self) -> None:
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(_sky130().descriptor)
+        answer = descriptor.signoff.voltages
+        answer.source = "Default supply rules"
+        nmos = answer.limits.mosfets[0].nmos
+        nmos.gate_body.at_most.volts = 1.95
+        nmos.gate_body.source = "Specific gate-body rule"
+        nmos.drain_source.at_most.volts = 4.0
+        nmos.drain_source.source = "Looser drain rule"
+        cap = supply_cap(pdk_lib.Pdk(descriptor), SUPPLY_CLASS)
+        assert cap is not None
+        self.assertEqual(cap.highest, 1.95)
+        self.assertEqual(cap.source, "Default supply rules; Specific gate-body rule")
+
     def test_pvt_on_sky130A_simulates_at_1_95_V(self) -> None:
         """1.1 of 1.8 V, 1.98 V, is beyond SKY130's models of its core
         devices, so it comes down to 1.95 V, 1.083 of nominal; 0.9 and 1.0
