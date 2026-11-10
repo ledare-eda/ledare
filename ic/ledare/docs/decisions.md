@@ -296,6 +296,11 @@ stated orders and moves only within the placement freedoms that the layout
 declares. A block adopts it once qualified against its unchanged spec.
 [Details](decisions/authored_routing.md#authored-routing).
 
+**The lowering's input, the IR and the statements, and its objective are a
+stable contract.** A block states what its specs need, as the lowering models no
+spec; where a change to the lowering hurts a block, the block states the choice
+that it needs. [Details](decisions/authored_routing.md#authored-routing).
+
 **A drawer places shapes at Ledare's drawn space and proves them legal at the
 PDK's least.** `Tech.drawn_space` is where shapes are placed: on gf180mcuD two
 nets' metal and the rows' poly to COMP stand at Ledare's relaxed figures,
