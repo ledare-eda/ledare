@@ -48,8 +48,9 @@ class KernelTest(unittest.TestCase):
 
     def test_execution_substitutes_paths_and_normalizes_outputs(self) -> None:
         """The kernel gives ngspice the deck with its placeholders
-        substituted, the caller's environment and the session's directory as
-        its HOME, and returns its plots without their volatile lines."""
+        substituted, the session's directory as `.`, where ngspice runs, the
+        caller's environment and the session's directory as its HOME, and
+        returns its plots without their volatile lines."""
         ngspice = self.stand_in(
             '#!/bin/sh\nset -e\ncp "$2" "$WHERE/deck"\n'
             'echo "$HOME $MODEL_FLAG" > "$WHERE/seen"\n'
@@ -73,7 +74,7 @@ class KernelTest(unittest.TestCase):
         self.assertEqual(flag, "value")
         self.assertEqual(
             (self.directory / "deck").read_text(),
-            f".include /models/model.spice\nwrite {home}/point.raw\n",
+            ".include /models/model.spice\nwrite ./point.raw\n",
         )
         self.assertFalse(Path(home).exists())
 

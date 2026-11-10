@@ -170,6 +170,16 @@ the text, and code that reads the PDKs' model text reads it with
 ic/ledare/sim/spice_cards.py, which follows ngspice's own reading.
 [Details](decisions/netlists_and_simulation.md#netlists).
 
+**What holds Ledare's estimate of each finger's stress is what ngspice
+simulated: each deck of a PDK whose subcircuits take its scale reads back every
+BSIM4 instance from ngspice's state after each seed's analyses, which a reader
+holds to the estimate and the netlist's counts; the checks of the text give
+early errors.** A change to a deck, the netlister's MOSFETs, the copies of the
+models, the kernel or ngspice keeps the read-back true of what the analyses
+simulated: nothing after it, or between the analyses, alters an instance.
+[Details](decisions/netlists_and_simulation.md#netlists), "Ledare's estimate of
+a PDK's diffusion's stress is written into ...".
+
 **Monte Carlo statistics are checked by their confidence bounds.** The common
 confidence level is 95 %. A statistic whose samples do not spread is refused
 because it measures no mismatch. A test holds a statistic to what it expects

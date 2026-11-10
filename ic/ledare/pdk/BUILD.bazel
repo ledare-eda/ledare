@@ -231,9 +231,16 @@ py_library(
         ":gf180mcuD_mismatch_models",
         ":gf180mcuD_models",
     ],
+    # And the coefficients of Ledare's estimates of each finger's stress,
+    # which the copies write into its subcircuits, and against which the
+    # read-back of what ngspice simulated holds each instance
+    # (ic/ledare/sim/readback.py).
     deps = [
         ":gf180mcuD_fill",
         ":gf180mcuD_verification",
+    ] + [
+        ":gf180mcuD_" + name + "_coefficients"
+        for name in estimates_of("gf180mcuD", "stress")
     ],
 )
 
@@ -666,6 +673,20 @@ py_binary(
     if name in estimates_of(pdk, "stress")
 ]
 
+# Of an estimate of a finger's stress, the library of its coefficients
+# alone, from which in-process simulation holds what ngspice simulated to it
+# (stress_estimates.coefficients), so that an edit of its words reruns none
+# of it.
+[
+    py_library(
+        name = pdk + "_" + name + "_coefficients",
+        data = [":" + pdk + "_" + name + "_coefficients.binpb"],
+    )
+    for name in ESTIMATES
+    for pdk in PDKS
+    if name in estimates_of(pdk, "stress")
+]
+
 py_binary(
     name = "estimate_part_tool",
     srcs = ["estimate_part.py"],
@@ -820,6 +841,7 @@ py_library(
         ":pdk",
         "//ic/ledare/sim:gradient",
         "//ic/ledare/sim:stress",
+        "@rules_python//python/runfiles",
     ],
 )
 

@@ -1,0 +1,122 @@
+Lets `show` print each name whole and each real value in 17 significant
+digits, which read back to the same double, after `set show_exact`.
+
+`show` prints the instances of the circuit's state, each with its model and
+the parameters that it is asked for, but cuts each device's and model's name
+to 21 characters (DEV_WIDTH) and prints each value in 6 significant digits
+(%.6g), so that no listing of every instance that ngspice built is whole and
+exact: `@<instance>[<parameter>]` and `print` are exact, but take names that
+a listing would give. With `show_exact` set, printstr_n and printstr_m print
+the names whole, and printvals and printvals_old each real value, and each
+part of a complex one, in 17 significant digits. Without it, nothing changes,
+to the byte: Ledare's read-back of what ngspice simulated of its estimate of
+each finger's stress lists every BSIM4 instance with it
+(ic/ledare/sim/readback.py).
+
+--- a/src/frontend/device.c
++++ b/src/frontend/device.c
+@@ -722,13 +722,24 @@
+ }
+ 
+ 
++/* With `set show_exact`, show prints each name whole and each real value
++   in 17 significant digits, which read back to the same double. */
++static bool
++show_exact(void)
++{
++    return cp_getvar("show_exact", CP_BOOL, NULL, 0);
++}
++
++
+ int
+ printstr_n(dgen *dg, IFparm *p, int i)
+ {
+     NG_IGNORE(p);
+     NG_IGNORE(i);
+ 
+-    if (dg->instance)
++    if (dg->instance && show_exact())
++        fprintf(cp_out, " %s", dg->instance->GENname);
++    else if (dg->instance)
+         fprintf(cp_out, " %*.*s", DEV_WIDTH, DEV_WIDTH, dg->instance->GENname);
+     else
+         fprintf(cp_out, " %*s", DEV_WIDTH, "<\?\?\?\?\?\?\?>");
+@@ -742,7 +753,9 @@
+     NG_IGNORE(p);
+     NG_IGNORE(i);
+ 
+-    if (dg->model)
++    if (dg->model && show_exact())
++        fprintf(cp_out, " %s", dg->model->GENmodName);
++    else if (dg->model)
+         fprintf(cp_out, " %*.*s", DEV_WIDTH, DEV_WIDTH, dg->model->GENmodName);
+     else
+         fprintf(cp_out, " %*s", DEV_WIDTH, "<\?\?\?\?\?\?\?>");
+@@ -974,13 +987,13 @@
+             fprintf(cp_out, " %d", val.v.vec.iVec[i]);
+             break;
+         case IF_REAL:
+-            fprintf(cp_out, " %.6g", val.v.vec.rVec[i]);
++            fprintf(cp_out, show_exact() ? " %.17g" : " %.6g", val.v.vec.rVec[i]);
+             break;
+         case IF_COMPLEX:
+             if (!(i % 2))
+-                fprintf(cp_out, " %.6g", val.v.vec.cVec[i / 2].real);
++                fprintf(cp_out, show_exact() ? " %.17g" : " %.6g", val.v.vec.cVec[i / 2].real);
+             else
+-                fprintf(cp_out, " %.6g", val.v.vec.cVec[i / 2].imag);
++                fprintf(cp_out, show_exact() ? " %.17g" : " %.6g", val.v.vec.cVec[i / 2].imag);
+             break;
+         case IF_STRING:
+             fprintf(cp_out, " %s", val.v.vec.sVec[i]);
+@@ -1000,13 +1013,13 @@
+             fprintf(cp_out, " %d", val.iValue);
+             break;
+         case IF_REAL:
+-            fprintf(cp_out, " %.6g", val.rValue);
++            fprintf(cp_out, show_exact() ? " %.17g" : " %.6g", val.rValue);
+             break;
+         case IF_COMPLEX:
+             if (i % 2)
+-                fprintf(cp_out, " %.6g", val.cValue.real);
++                fprintf(cp_out, show_exact() ? " %.17g" : " %.6g", val.cValue.real);
+             else
+-                fprintf(cp_out, " %.6g", val.cValue.imag);
++                fprintf(cp_out, show_exact() ? " %.17g" : " %.6g", val.cValue.imag);
+             break;
+         case IF_STRING:
+             fprintf(cp_out, " %s", val.sValue);
+@@ -1072,13 +1085,13 @@
+             fprintf(cp_out, " % *d", DEV_WIDTH, val.v.vec.iVec[i]);
+             break;
+         case IF_REAL:
+-            fprintf(cp_out, " % *.6g", DEV_WIDTH, val.v.vec.rVec[i]);
++            fprintf(cp_out, show_exact() ? " % *.17g" : " % *.6g", DEV_WIDTH, val.v.vec.rVec[i]);
+             break;
+         case IF_COMPLEX:
+             if (!(i % 2))
+-                fprintf(cp_out, " % *.6g", DEV_WIDTH, val.v.vec.cVec[i / 2].real);
++                fprintf(cp_out, show_exact() ? " % *.17g" : " % *.6g", DEV_WIDTH, val.v.vec.cVec[i / 2].real);
+             else
+-                fprintf(cp_out, " % *.6g", DEV_WIDTH, val.v.vec.cVec[i / 2].imag);
++                fprintf(cp_out, show_exact() ? " % *.17g" : " % *.6g", DEV_WIDTH, val.v.vec.cVec[i / 2].imag);
+             break;
+         case IF_STRING:
+             fprintf(cp_out, " %*.*s", DEV_WIDTH, DEV_WIDTH, val.v.vec.sVec[i]);
+@@ -1098,13 +1111,13 @@
+             fprintf(cp_out, " % *d", DEV_WIDTH, val.iValue);
+             break;
+         case IF_REAL:
+-            fprintf(cp_out, " % *.6g", DEV_WIDTH, val.rValue);
++            fprintf(cp_out, show_exact() ? " % *.17g" : " % *.6g", DEV_WIDTH, val.rValue);
+             break;
+         case IF_COMPLEX:
+             if (i % 2)
+-                fprintf(cp_out, " % *.6g", DEV_WIDTH, val.cValue.real);
++                fprintf(cp_out, show_exact() ? " % *.17g" : " % *.6g", DEV_WIDTH, val.cValue.real);
+             else
+-                fprintf(cp_out, " % *.6g", DEV_WIDTH, val.cValue.imag);
++                fprintf(cp_out, show_exact() ? " % *.17g" : " % *.6g", DEV_WIDTH, val.cValue.imag);
+             break;
+         case IF_STRING:
+             fprintf(cp_out, " %*.*s", DEV_WIDTH, DEV_WIDTH, val.sValue);

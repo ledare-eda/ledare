@@ -5,7 +5,10 @@ the exit status that says which failure it was. A stand-in for ngspice
 writes each case's plots and log. The digests and messages are what the
 Python kernel wrote and said for these cases: the commit that added the
 Rust kernel ran this test on both, comparing them. A change that means to
-write other bytes updates them, and reruns every simulation."""
+write other bytes updates them, and reruns every simulation. Beside them,
+what the Python kernel had none of: a text output, the session's directory
+as `.` in the deck, and the refusal of a session whose ngspice printed an
+error."""
 
 from __future__ import annotations
 
@@ -37,6 +40,24 @@ cat "$CASE/stdout"
 cat "$CASE/stderr" >&2
 exit "$(cat "$CASE/status")"
 """
+
+# As `_NGSPICE`, after it keeps the deck that it was given, as the kernel
+# wrote it, in the case's directory.
+_KEEPING = """#!/bin/sh
+cp "$2" "$CASE/deck"
+for plot in "$CASE"/plots/*; do
+    if [ -e "$plot" ]; then cp "$plot" .; fi
+done
+cat "$CASE/stdout"
+cat "$CASE/stderr" >&2
+exit "$(cat "$CASE/status")"
+"""
+
+# A read-back of ngspice's instances, as a text output holds one.
+_SHOWN = (
+    b"     device m.xdut.x0.m0\n      model nfet_03v3.9\n"
+    b"     delvto -0.018635401198551532\n      mulu0 1.0579297627554511\n"
+)
 
 # Execs its sleep, as //tools/ngspice's launcher execs ngspice.
 _SLEEPING = '#!/bin/sh\necho started\necho "and more" >&2\nexec sleep 60\n'
@@ -279,6 +300,143 @@ class KernelTest(unittest.TestCase):
                 self.assertEqual(found, _PYTHON.get(name), repr(found))
                 simulated = len(found) == 64 and set(found) <= set("0123456789abcdef")
                 self.assertEqual(status, 0 if simulated else 1)
+
+    def result(self) -> session_pb2.SessionResult:
+        """What the last session that `simulate` ran wrote."""
+        return session_pb2.SessionResult.FromString(
+            (self.directory / "result.binpb").read_bytes()
+        )
+
+    def test_a_text_output_is_returned_as_ngspice_wrote_it(self) -> None:
+        """A text output, which a command's output sent there writes, is
+        returned as it is, beside the plots, which keep the bytes that the
+        Python wrote; one that isn't UTF-8, or isn't there, fails its
+        session, and so does one with a plot prefix."""
+        ngspice = self.stand_in(_NGSPICE)
+        case = _Case({"0_0.raw": _plot(), "stress_1.show": _SHOWN})
+        environment = self.prepare("text", case)
+        request = _request(case)
+        request.outputs.add(name="stress_1.show", text=True)
+        request.deck += f"show m > {kernel.OUTPUT}/stress_1.show\n"
+        self.assertEqual(self.simulate(request, ngspice, environment, 60)[0], 0)
+        plot, shown = self.result().waveforms
+        self.assertEqual((shown.name, shown.raw), ("stress_1.show", _SHOWN))
+        # The plot as the pinned case's, which has no text output.
+        pinned = _CASES["operating point"]
+        environment = self.prepare("text alone", pinned)
+        self.simulate(_request(pinned), ngspice, environment, 60)
+        self.assertEqual(self.result().waveforms[0], plot)
+        for name, text, prefix, expected in (
+            (
+                "not UTF-8",
+                b"delvto \xff\n",
+                "",
+                "stress_1.show is not UTF-8 text:\nCircuit: * a bench",
+            ),
+            ("missing", None, "", "missing stress_1.show:\nCircuit: * a bench"),
+            (
+                "with a plot prefix",
+                _SHOWN,
+                "operating point",
+                "stress_1.show is a text output, which has no plot prefix",
+            ),
+        ):
+            with self.subTest(case=name):
+                plots = {"0_0.raw": _plot()}
+                if text is not None:
+                    plots["stress_1.show"] = text
+                environment = self.prepare(f"text {name}", _Case(plots))
+                del request.outputs[1:]
+                request.outputs.add(name="stress_1.show", plot_prefix=prefix, text=True)
+                self.assertEqual(
+                    self.simulate(request, ngspice, environment, 60), (1, expected)
+                )
+
+    def test_the_sessions_directory_is_written_as_dot(self) -> None:
+        """The deck that ngspice reads names the session's directory as
+        `.`, where ngspice runs, as ngspice lower-cases the path to which a
+        command's output is sent, and the result is the pinned one's."""
+        ngspice = self.stand_in(_KEEPING)
+        case = _CASES["operating point"]
+        environment = self.prepare("dot", case)
+        found = self.simulate(_request(case), ngspice, environment, 60)
+        self.assertEqual(found, (0, _PYTHON["operating point"]))
+        deck = (self.directory / "dot" / "deck").read_text()
+        self.assertEqual(
+            deck,
+            f'.include "{self.directory.resolve()}/models.spice"\nwrite ./0_0.raw\n',
+        )
+
+    def test_a_session_whose_ngspice_printed_an_error_fails(self) -> None:
+        """ngspice exits 0 after most errors in a `.control` script, and with
+        a deck that a `.title *ng_script` line makes a script, which runs its
+        own `.control` lines on another circuit and prints "no such command"
+        for each of its circuit's cards: a line that begins as ngspice's
+        messages of an error do, or that ends so, fails its session, naming
+        it; a warning doesn't, nor a table of nodes whose names begin with
+        "error", as the initial transient solution's of a node "error", and
+        the session's result is the pinned one's."""
+        ngspice = self.stand_in(_NGSPICE)
+        for name, stdout, stderr, line in (
+            (
+                "an error",
+                b"Error: no such vector delvto\n",
+                b"",
+                "Error: no such vector delvto",
+            ),
+            (
+                "an error on a line",
+                b"",
+                b"Error on line 3 or its substitute:\n",
+                "Error on line 3 or its substitute:",
+            ),
+            (
+                "an error in capitals",
+                b"  ERROR: can not handle\n",
+                b"",
+                "  ERROR: can not handle",
+            ),
+            (
+                "a card run as a command",
+                b"Circuit: * the other circuit\n",
+                b".param: no such command available in ngspice\n",
+                ".param: no such command available in ngspice",
+            ),
+        ):
+            with self.subTest(case=name):
+                case = _Case({"0_0.raw": _plot()}, stdout=stdout, stderr=stderr)
+                environment = self.prepare(name, case)
+                tail = (stdout + stderr).decode().removesuffix("\n")
+                self.assertEqual(
+                    self.simulate(_request(case), ngspice, environment, 60),
+                    (1, f"ngspice reported an error: {line}\n{tail}"),
+                )
+        for name, stdout in (
+            (
+                "a warning",
+                b"Warning: m=xx on .subckt line will override multiplier m hierarchy!\n",
+            ),
+            (
+                "gmin stepping",
+                b"Warning: Dynamic gmin stepping failed\nNote: True gmin stepping completed\n",
+            ),
+            (
+                "a node named error",
+                b"Initial Transient Solution\n--------------------------\n\n"
+                b"Node                                   Voltage\n"
+                b"----                                   -------\n"
+                b"error                                        1\n"
+                b"error_amp                                  0.5\n"
+                b"v1#branch                               -0.001\n",
+            ),
+        ):
+            with self.subTest(case=name):
+                case = _Case({"0_0.raw": _plot()}, stdout=stdout)
+                environment = self.prepare(name, case)
+                self.assertEqual(
+                    self.simulate(_request(case), ngspice, environment, 60),
+                    (0, _PYTHON["operating point"]),
+                )
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
         ngspice = self.stand_in(_SLEEPING)

@@ -36,6 +36,12 @@ block's own in its place, times the unit's value, so that the coefficient
 reaches only the requests of circuits that have the cell; where the block
 declines the estimate, it writes nothing, as for a dummy, so that the
 units keep their nominal values.
+
+Each value is written times `SIGN`, a parameter of the deck that each seed
+sets to 1, which leaves it as it is, to the bit, and that the read-back of
+what ngspice simulated sets to -1 to read the sample's circuit with every
+dealt value negated (ic/ledare/sim/readback.py), in one line rather than
+one a value.
 """
 
 from __future__ import annotations
@@ -48,6 +54,11 @@ from dataclasses import dataclass, field
 from statistics import NormalDist
 
 _NORMAL = NormalDist()
+
+# The deck's parameter that each dealt value is written times: 1, and -1 in
+# the read-back of a sample's circuit with every dealt value negated.
+# Multiplying by 1 changes no double, so a sample is what it was.
+SIGN = "ledare_sign"
 
 
 def unit(device: str, index: int, parameter: str) -> str:
@@ -122,16 +133,16 @@ class Dealer:
     added: set[str] = field(default_factory=set)
 
     def deal(self, units: Sequence[str], scale: float | None = None) -> str:
-        """The expression of an instance parameter that `units` vary:
-        "{ledare_mm_17}", or with `scale`, an estimate's coefficient,
-        "{3.47e-08*ledare_mm_17}"."""
+        """The expression of an instance parameter that `units` vary, times
+        `SIGN`: "{ledare_sign*ledare_mm_17}", or with `scale`, an estimate's
+        coefficient, "{ledare_sign*3.47e-08*ledare_mm_17}"."""
         if not units:
             raise ValueError("a draw needs at least one unit")
         draw = Draw(f"ledare_mm_{len(self.draws)}", tuple(units))
         self.draws.append(draw)
         if scale is None:
-            return "{" + draw.parameter + "}"
-        return "{" + f"{scale:.6g}*" + draw.parameter + "}"
+            return "{" + f"{SIGN}*" + draw.parameter + "}"
+        return "{" + f"{SIGN}*{scale:.6g}*" + draw.parameter + "}"
 
 
 @dataclass(frozen=True)

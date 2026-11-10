@@ -316,7 +316,12 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
     simulates an extracted MOSFET instance at another scale than the
     block's choice gives, 0 where it declines it, its own where it gives
     one, else 1, or without a scale, as the netlister wrote them
-    (`ChosenStress.scales`)."""
+    (`ChosenStress.scales`); and what ngspice simulated of it, as the
+    sessions read it back from ngspice's state (`read_back_*`,
+    ic/ledare/sim/readback.py), which decides: a session that read nothing
+    back, each problem that the read-backs found, a scale that ngspice's
+    delvto shows other than the choice's, and extracted fingers of which
+    ngspice shifted none."""
     found = []
     for stressed in report.stressed:
         given = 0.0 if stressed.declined else stressed.own_scale or 1.0
@@ -326,6 +331,36 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
                 f"the check's sessions on {report.pdk} simulate extracted MOSFETs at "
                 f"{stressed.estimate}'s scale {', '.join(f'{s:g}' for s in other)}, "
                 f"where the block's choice gives {given:g}"
+            )
+        unread = stressed.sessions - stressed.read_back_sessions
+        if unread:
+            found.append(
+                f"{unread} of the check's {stressed.sessions} sessions on "
+                f"{report.pdk} that simulate extracted MOSFETs read nothing back of "
+                f"what ngspice simulated of {stressed.estimate}, which is what holds "
+                "it (ic/ledare/sim/readback.py)"
+            )
+        found.extend(
+            f"ngspice didn't simulate {stressed.estimate} as the check's netlist "
+            f"on {report.pdk} states it: {problem}"
+            for problem in stressed.read_back_problems
+        )
+        shown = [s for s in stressed.read_back_scales if s != given]
+        if shown:
+            found.append(
+                f"ngspice simulated the check's extracted fingers on {report.pdk} at "
+                f"{stressed.estimate}'s scale {', '.join(f'{s:g}' for s in shown)}, "
+                f"where the block's choice gives {given:g}"
+            )
+        if (
+            stressed.read_back_sessions
+            and stressed.fingers
+            and not (stressed.read_back_fingers)
+        ):
+            found.append(
+                f"ngspice shifted none of the check's {stressed.fingers} extracted "
+                f"fingers on {report.pdk} by {stressed.estimate}: none has sa and sb "
+                "as ngspice has them"
             )
         if stressed.scaled != stressed.instances:
             found.append(

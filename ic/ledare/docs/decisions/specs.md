@@ -226,10 +226,14 @@ likewise (`SpecReport.stressed`, `record_stressed`), with how many of its
 fingers it shifts, or would, and what the block declines or scales of it, its
 scale in place of `own_percent_um`, and what the check's sessions simulated of
 it, as the netlister wrote them and the plan carries them
-(`record_netlisted_stress`), so that the spec test refuses a decline or a scale
-that no finger rests on, a scale of 1, the estimate's own, and a session that
-simulates an extracted MOSFET at another scale than the choice gives, and the
-spec test, a sweep's table and the sign-off table's spec line say each with its
+(`record_netlisted_stress`), and as ngspice simulated it, which each session
+read back from ngspice's state (`record_read_back`; netlists_and_simulation.md,
+"Ledare's estimate of a PDK's diffusion's stress is written into ..."), so that
+the spec test refuses a decline or a scale that no finger rests on, a scale of
+1, the estimate's own, a session that simulates an extracted MOSFET at another
+scale than the choice gives, a session that read nothing back, and a finger that
+ngspice simulated otherwise than the estimate gives at the choice, and the spec
+test, a sweep's table and the sign-off table's spec line say each with its
 reason (`describe_stressed`); a schematic's records none, as its fingers have no
 SA and SB. *Rejected* (decision 3): a sentence after the table alone (a reader
 of one row wouldn't see it); a column of each figure without the estimate (twice

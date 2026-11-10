@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import threading
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TypeVar
@@ -20,8 +20,9 @@ from python.runfiles import runfiles
 
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import stress_estimates
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim import kernel, rawfile, session_cache, session_pb2
+from ic.ledare.sim import kernel, rawfile, readback, session_cache, session_pb2, stress
 from ic.ledare.sim.mismatch import Estimated
 from ic.ledare.sim.simulator import Result, _ngspice, member_result
 from ic.ledare.spec import preparation_pb2
@@ -149,14 +150,53 @@ def _set_state(invocation: preparation_pb2.PreparedInvocation, state: Message) -
 
 
 def data_of(
-    invocation: preparation_pb2.PreparedInvocation, results: Results
+    invocation: preparation_pb2.PreparedInvocation,
+    results: Results,
+    cells: Callable[[], Mapping[str, stress.Coefficients]] | None = None,
 ) -> MeasurementData:
+    """The data of `invocation`'s last stage's sessions, which `results`
+    reads. Of a session whose deck read back what ngspice simulated of
+    Ledare's estimate of each finger's stress (`PreparedSession.read_back`),
+    it holds each instance to the estimate, by the coefficients that `cells`
+    gives (`Catalog.cells`), at the scale that the session's
+    netlist carries (`PreparedInvocation.stressed`), and ngspice's counts of
+    its instances to those that its netlist wrote (`PreparedSession.mosfets`
+    and `fingers`), and raises a `readback.ReadbackError` where ngspice
+    simulated it otherwise, naming the instance and what it had, so that no
+    measurement reads such a session."""
     sessions: list[tuple[Result, ...]] = []
     for session in invocation.sessions:
         raw = {
             wave.name: wave.raw
             for wave in results.read(session.digest, session.mismatch_models).waveforms
         }
+        if session.read_back:
+            if cells is None:
+                raise ValueError(
+                    f"{session.digest} read back what ngspice simulated, which "
+                    "no coefficients were given to check"
+                )
+            scales = {
+                scale
+                for stressed in invocation.stressed
+                if (stressed.digest, stressed.mismatch_models)
+                == (session.digest, session.mismatch_models)
+                for module in stressed.modules
+                for scale in module.scales
+            }
+            readback.raise_problems(
+                readback.checked(
+                    raw,
+                    session.read_back,
+                    [session.seed],
+                    session.mismatch_models,
+                    scales,
+                    cells(),
+                    mosfets=session.mosfets,
+                    fingers=session.fingers,
+                ),
+                f"{invocation.id}: session {session.digest}",
+            )
         if len(session.commands) != len(session.plot_prefixes):
             raise ValueError("invalid session analysis metadata")
         analyses = []
@@ -266,7 +306,9 @@ class Catalog:
         tests: Sequence[str] = (),
         *,
         estimated: Sequence[Estimated],
+        cells: Mapping[str, stress.Coefficients] | None = None,
     ) -> None:
+        self._cells = cells
         self.entries: list[Entry] = []
         self.arguments: dict[tuple[str, int], tuple[object, ...]] = {}
         identity = hashlib.sha256()
@@ -346,6 +388,7 @@ class Catalog:
         if not uses:
             raise ValueError("a declaration names at least one bench")
         catalog = cls.__new__(cls)
+        catalog._cells = None
         calls = [(used.bench, call) for used in uses for call in used.calls]
         catalog.entries = [
             Entry(f"bench/{index}", ("bench", 0), bench, call)
@@ -356,6 +399,20 @@ class Catalog:
             b"".join(_entry_identity(entry) for entry in catalog.entries)
         ).hexdigest()
         return catalog
+
+    @property
+    def cells(self) -> Mapping[str, stress.Coefficients]:
+        """The coefficients of Ledare's estimates of each finger's stress, by
+        the cell that they shift, against which the sessions that read back
+        what ngspice simulated are held (`data_of`): those that the catalog
+        was given, the estimates that a check loaded, or else its PDK's own,
+        from the libraries of their coefficients (`stress_estimates`)."""
+        if self._cells is None:
+            if not self.entries:
+                return {}
+            pdk = self.entries[0].bench.condition.pdk
+            self._cells = stress_estimates.coefficients(pdk)
+        return self._cells
 
     def validate(
         self, plan: preparation_pb2.Preparation, complete: bool = False
@@ -384,7 +441,7 @@ class Catalog:
                 if not hasattr(entry.bench, "_prepared"):
                     entry.bench._prepared = {}
                 entry.bench._prepared[entry.call.key(entry.bench)] = data_of(
-                    found[entry.id], results
+                    found[entry.id], results, lambda: self.cells
                 )
         return self.arguments[case]
 
@@ -449,7 +506,10 @@ def plan_stage(
             if method.advance is None:
                 raise ValueError(f"{entry.id}: unfinished measurement without advance")
             next_step = method.advance(
-                bench, data_of(invocation, results), *call.args, **call.kwargs
+                bench,
+                data_of(invocation, results, lambda: catalog.cells),
+                *call.args,
+                **call.kwargs,
             )
             if isinstance(next_step, Done):
                 _set_state(invocation, next_step.state)
@@ -488,12 +548,18 @@ def plan_stage(
                 shared=lowered.shared,
                 estimates=sorted(lowered.estimates),
                 added=sorted(lowered.added),
+                read_back=lowered.read_back,
+                mosfets=lowered.mosfets,
+                fingers=lowered.fingers,
             )
             # Kept across the stages, which replace `sessions`.
             if lowered.stressed:
                 invocation.stressed.add(
                     digest=digest,
                     mismatch_models=dealt,
+                    read_back=lowered.read_back,
+                    mosfets=lowered.mosfets,
+                    fingers=lowered.fingers,
                     modules=[
                         preparation_pb2.StressedModule(
                             module=found.module,

@@ -94,6 +94,37 @@ py_library(
     deps = ["//ic/ledare/circuit:external_spice"],
 )
 
+# What ngspice simulated of Ledare's estimate of each finger's stress, read
+# back from its state, and its check against `stress.shift`.
+py_library(
+    name = "readback",
+    srcs = ["readback.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_py_pb2",
+        ":stress",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "readback_test",
+    size = "small",
+    srcs = ["readback_test.py"],
+    deps = [
+        ":readback",
+        ":session_py_pb2",
+        ":stress",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:stress_estimates",
+    ],
+)
+
 py_test(
     name = "stress_test",
     size = "small",
@@ -181,6 +212,7 @@ py_library(
         ":mismatch",
         ":netlister",
         ":rawfile",
+        ":readback",
         ":session_cache",
         ":session_py_pb2",
         ":tolerances",
@@ -189,6 +221,7 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sections",
+        "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/schematic",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
@@ -261,6 +294,8 @@ py_test(
     deps = [
         ":gradient",
         ":kernel_lib",
+        ":readback",
+        ":session_py_pb2",
         ":simulator",
         ":tolerances",
         "//ic/ledare:parameters_py_pb2",
@@ -268,6 +303,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "@pypi//numpy",

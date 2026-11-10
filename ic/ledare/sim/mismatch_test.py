@@ -48,10 +48,14 @@ class MismatchTest(unittest.TestCase):
 
     def test_a_dealer_names_each_draw(self) -> None:
         dealer = Dealer()
-        self.assertEqual(dealer.deal(["M1#0:vth0"]), "{ledare_mm_0}")
-        self.assertEqual(dealer.deal(["M2#0:vth0"]), "{ledare_mm_1}")
+        self.assertEqual(dealer.deal(["M1#0:vth0"]), "{ledare_sign*ledare_mm_0}")
+        self.assertEqual(dealer.deal(["M2#0:vth0"]), "{ledare_sign*ledare_mm_1}")
         self.assertEqual(
-            [d.parameter for d in dealer.draws], ["ledare_mm_0", "ledare_mm_1"]
+            dealer.deal(["R1#0:r_rsh0"], 3.47e-08), "{ledare_sign*3.47e-08*ledare_mm_2}"
+        )
+        self.assertEqual(
+            [d.parameter for d in dealer.draws],
+            ["ledare_mm_0", "ledare_mm_1", "ledare_mm_2"],
         )
         with self.assertRaises(ValueError):
             dealer.deal([])

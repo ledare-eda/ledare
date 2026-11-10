@@ -396,13 +396,35 @@ def _pair_and_passives(
     capacitor_class = pdk.capacitor_class("mim")
     side = capacitor_class.descriptor.min_width_nm
     capacitor = capacitor_class.capacitor(w=side, l=side)
-    simulator = replace(condition._simulator, mismatch=dealt)
+    simulator = (
+        replace(condition._simulator, mismatch=True)
+        if dealt
+        else _drawn(condition._simulator)
+    )
     result = simulator.op(pair)
     found = {name: abs(result.scalar_i(f"V{name}")) for name in "AB"}
     result = simulator.op(pmos_pair)
     found |= {f"P{name}": abs(result.scalar_i(f"V{name}")) for name in "CD"}
     resistances, found["C"] = _passives(simulator, _dealt_resistors(pdk), capacitor)
     return found | resistances | {"seed": float(condition.sample)}
+
+
+def _drawn(simulator: simulation._Simulator) -> simulation._Simulator:
+    """`simulator` drawing a sample's mismatch by the PDK's models' own
+    agauss, in the netlist's order, not by Ledare's dealt values: on a PDK
+    whose subcircuits take the scale of Ledare's estimate of each finger's
+    stress, by its descriptor without it (`Simulation.stress_subcircuits`),
+    as no read-back of what ngspice simulated can tell those draws from the
+    stress, which these benches' schematic instances, without sa and sb,
+    take none of (ic/ledare/sim/readback.py). The models that it simulates
+    with are the PDK's, and its netlist the same."""
+    pdk = simulator.pdk
+    if pdk is None or not pdk.descriptor.simulation.HasField("stress_subcircuits"):
+        return replace(simulator, mismatch=False)
+    descriptor = pdk_pb2.Pdk()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.simulation.ClearField("stress_subcircuits")
+    return replace(simulator, mismatch=False, pdk=pdk_lib.Pdk(descriptor))
 
 
 @cache
@@ -1131,7 +1153,7 @@ class ConformanceTest(unittest.TestCase):
             c._simulator for c in (corners() * passive_corners()).resolve(pdk)
         ]
         # ngspice's draws, and Ledare's dealt mismatch.
-        simulators += [replace(sample._simulator, mismatch=False), sample._simulator]
+        simulators += [_drawn(sample._simulator), sample._simulator]
         self.assertEqual([s.mismatch_models for s in simulators], [False] * 26 + [True])
         simulation_ = pdk.descriptor.simulation
         ngspice, environment = simulation._ngspice()
@@ -1169,6 +1191,16 @@ class ConformanceTest(unittest.TestCase):
         results = map_conditions(
             simulated, [(k // 2, *case) for k, case in enumerate(cases)]
         )
+
+        def plots(k: int) -> list[session_pb2.Waveform]:
+            # Not the read-back of what ngspice simulated of Ledare's
+            # estimate of the stress (ic/ledare/sim/readback.py), whose
+            # copies' delvto adds the stress's 0 to the mismatch's draw
+            # times 0, which the PDK's libraries leave -0 where it draws
+            # below 0.
+            text = {o.name for o in cases[k][0].outputs if o.text}
+            return [w for w in results[k].waveforms if w.name not in text]
+
         for k, simulator in enumerate(simulators):
             with self.subTest(
                 corner=simulator.corner,
@@ -1176,7 +1208,7 @@ class ConformanceTest(unittest.TestCase):
                 seed=simulator.seed,
                 dealt=simulator.mismatch_models,
             ):
-                self.assertEqual(results[2 * k].waveforms, results[2 * k + 1].waveforms)
+                self.assertEqual(plots(2 * k), plots(2 * k + 1))
 
     def test_passive_multipliers_are_parallel_devices(self) -> None:
         capacitor_class = self.pdk.capacitor_class("mim")

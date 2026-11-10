@@ -45,11 +45,18 @@ from python.runfiles import runfiles
 from ic.ledare.circuit import canonical, circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, sections
+from ic.ledare.pdk import pdk_pb2, sections, stress_estimates
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim import kernel, netlister, rawfile, session_cache, session_pb2
+from ic.ledare.sim import (
+    kernel,
+    netlister,
+    rawfile,
+    readback,
+    session_cache,
+    session_pb2,
+)
 from ic.ledare.sim.gradient import Gradient, Place
-from ic.ledare.sim.mismatch import Dealer, Estimated, Unit
+from ic.ledare.sim.mismatch import SIGN, Dealer, Estimated, Unit
 from ic.ledare.sim.tolerances import DEFAULT_RELTOL_OPTION, STATIC_RELTOL_OPTION
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
@@ -451,13 +458,21 @@ class Lowered:
     them; and of every simulation, what its netlist's modules of SPICE text
     have of Ledare's estimate of each finger's stress, the scale on each of
     their MOSFETs' instances (`netlister.Stressed`), so that a spec's report
-    can say what its sessions simulated."""
+    can say what its sessions simulated; the name of the source by which it
+    reads back what ngspice simulated of it after each seed's analyses
+    (`readback.Source`), "" where it reads nothing back; and how many MOSFET
+    instances its netlist writes, each module's times the times that it is
+    placed, and of them, the fingers that the stress applies to
+    (`netlister.Mosfets`), to which the read-back holds ngspice's counts."""
 
     request: session_pb2.SessionRequest
     shared: int
     estimates: frozenset[str] = frozenset()
     added: frozenset[str] = frozenset()
     stressed: tuple[netlister.Stressed, ...] = ()
+    read_back: str = ""
+    mosfets: int = 0
+    fingers: int = 0
 
 
 @dataclass(frozen=True)
@@ -504,6 +519,26 @@ class _Simulator:
         them does (`PreparedSession.mismatch_models`)."""
         return self.mismatch and self.seed > 0 and self.pdk is not None
 
+    @property
+    def _readback(self) -> readback.Source | None:
+        """The source by which this simulator's decks read back what ngspice
+        simulated of Ledare's estimate of each finger's stress, on a PDK whose
+        subcircuits take its scale (`Simulation.stress_subcircuits`): the
+        run's (`readback.SOURCE`), without which such a deck is an error, as
+        the read-back is what holds the estimate; none on another PDK, as
+        sky130A's models take BSIM4's own stress."""
+        if self.pdk is None:
+            return None
+        if not self.pdk.descriptor.simulation.HasField("stress_subcircuits"):
+            return None
+        if readback.SOURCE is None:
+            raise SimulationError(
+                f"{self.pdk.name}'s subcircuits take the scale of Ledare's estimate "
+                "of each finger's stress, but no source reads back what ngspice "
+                "simulated of it (readback.SOURCE)"
+            )
+        return readback.SOURCE
+
     def _root(self) -> Path:
         assert self.pdk is not None
         if self.mismatch_models:
@@ -533,7 +568,7 @@ class _Simulator:
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
         root = self._root() if self.pdk is not None else Path(".")
-        shared, own, _ = self._deck(bench, analyses, directory, probes, root)
+        shared, own, _, _, _ = self._deck(bench, analyses, directory, probes, root)
         return shared + own
 
     def _deck(
@@ -544,17 +579,24 @@ class _Simulator:
         probes: Sequence[str],
         root: Path,
         stressed: list[netlister.Stressed] | None = None,
-    ) -> tuple[str, str, Dealer | None]:
+    ) -> tuple[str, str, Dealer | None, list[session_pb2.Output], netlister.Mosfets]:
         """The deck in two parts: the lines that a deck which `shares` its
         session shares with the decks of testbenches that differ from
         `bench` only in their own sources' DC values, which it writes at 0
         (`_structure`), up to what it saves; and the rest, which sets those
         values by `alter` and runs the analyses. "" and the whole deck for
         one that doesn't share. Then, for a sample that deals mismatch, what
-        dealt it, which keeps what of Ledare's choosing it dealt. It includes
+        dealt it, which keeps what of Ledare's choosing it dealt; and the
+        outputs of its read-backs of what ngspice simulated of Ledare's
+        estimate of each finger's stress (`_readback`), which each seed
+        writes after its analyses, in the deck's own lines, and of a sample
+        that deals mismatch, once more after it reads the circuit with every
+        dealt value negated (ic/ledare/sim/readback.py); and the MOSFET
+        instances that its netlist writes (`netlister.Mosfets`). It includes
         the models from `root`, the copy of the PDK's models that it
         simulates with (`_root`), or the kernel's placeholder for it."""
         shares = self.shares(analyses)
+        reading = self._readback
         package = _structure(bench) if shares else bench.package
         lines = [f"* ledare testbench {package.top}"]
         # KLU, which ngspice has but doesn't select (SPARSE is its default):
@@ -607,6 +649,19 @@ class _Simulator:
         if places is not None and bench.name in places:
             places[package.top] = places.pop(bench.name)
         dealer = Dealer() if self.mismatch_models else None
+        if reading is not None and dealer is None and self.pdk is not None:
+            # The models' own draws, in the delvto and mulu0 that carry the
+            # stress, which only a dealt sample's negated circuit separates.
+            given = self.pdk.descriptor.simulation.mismatch_params
+            if {(p.name, p.value) for p in given} & set(self.params):
+                raise SimulationError(
+                    f"on {self.pdk.name}, whose subcircuits take the scale of "
+                    "Ledare's estimate of each finger's stress, a sample's mismatch "
+                    "is dealt (mismatch=True), as the read-back of what ngspice "
+                    "simulated separates it from the stress so: its models' own "
+                    "draws it can't"
+                )
+        counted: list[netlister.Mosfets] = []
         circuit = netlister.circuit(
             package,
             descriptor,
@@ -617,8 +672,12 @@ class _Simulator:
             self.estimated,
             _stress_scales(bench),
             stressed,
+            counted,
         )
-        # Each device's random values, which each seed sets (below).
+        # Each device's random values, which each seed sets (below), each
+        # written times SIGN, which each seed sets to 1.
+        if dealer is not None:
+            lines.append(f".param {SIGN}=1")
         for draw in dealer.draws if dealer is not None else ():
             lines.append(f".param {draw.parameter}=0")
         lines.append("")
@@ -633,9 +692,12 @@ class _Simulator:
         # is the deck's own: each seed sets every device's values, which
         # mc_source reads the circuit with.
         shared = ""
+        read: list[session_pb2.Output] = []
         for seed in self._seeds:
             if seed:
                 lines.append(f"setseed {seed}")
+                if dealer is not None:
+                    lines.append(f"alterparam {SIGN}=1")
                 for draw in dealer.draws if dealer is not None else ():
                     lines.append(
                         f"alterparam {draw.parameter}={_number(draw.value(seed))}"
@@ -658,7 +720,23 @@ class _Simulator:
                     lines.extend(_source_commands(bench, analysis.sources))
                 lines.append(analysis.command())
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
-        return shared, "\n".join(lines) + "\n" + _END, dealer
+            if reading is not None:
+                # What ngspice simulated, after any command that could have
+                # altered it; of a sample that deals mismatch, then of its
+                # circuit with every dealt value negated, whose mean with the
+                # sample's is the stress alone. The next seed sets SIGN and
+                # every value again, and reads the circuit again.
+                assert self.pdk is not None
+                for tag in readback.tags(seed, dealer is not None):
+                    if tag != str(seed):
+                        lines.extend([f"alterparam {SIGN}=-1", "mc_source"])
+                    written = reading.written(
+                        tag, directory, package, self.pdk.descriptor
+                    )
+                    lines.append("destroy all")
+                    lines.extend(written.commands)
+                    read.extend(written.outputs)
+        return shared, "\n".join(lines) + "\n" + _END, dealer, read, counted[0]
 
     def run(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
@@ -729,7 +807,7 @@ class _Simulator:
         # in the copy's place, so that planning, which lowers every request,
         # needs no copy of the models, only the descriptor.
         stressed: list[netlister.Stressed] = []
-        shared, own, dealer = self._deck(
+        shared, own, dealer, read, mosfets = self._deck(
             bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS), stressed
         )
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
@@ -745,33 +823,58 @@ class _Simulator:
             deck=shared + own,
             spiceinit=spiceinit,
             outputs=[
-                session_pb2.Output(
-                    name=f"{seed}_{index}.raw", plot_prefix=a.plot_prefix
-                )
-                for seed in self._seeds
-                for index, a in enumerate(analyses)
+                *(
+                    session_pb2.Output(
+                        name=f"{seed}_{index}.raw", plot_prefix=a.plot_prefix
+                    )
+                    for seed in self._seeds
+                    for index, a in enumerate(analyses)
+                ),
+                *read,
             ],
         )
+        reading = self._readback
         return Lowered(
             request,
             len(shared),
             frozenset(dealer.estimates) if dealer is not None else frozenset(),
             frozenset(dealer.added) if dealer is not None else frozenset(),
             tuple(stressed),
+            reading.name if reading is not None else "",
+            mosfets.instances,
+            mosfets.fingers,
         )
 
     def _simulate(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]
     ) -> list[list[rawfile.Plot]]:
         ngspice, environment = _ngspice()
+        lowered = self.lowered(bench, analyses, probes)
         result = session_cache.execute(
-            self.request(bench, analyses, probes),
+            lowered.request,
             self._root() if self.pdk else Path("."),
             ngspice,
             environment,
             timeout=300,
         )
         waveforms = {wave.name: wave.raw for wave in result.waveforms}
+        if lowered.read_back:
+            # What ngspice simulated of Ledare's estimate of each finger's
+            # stress, at the scale that the netlist carries.
+            assert self.pdk is not None
+            readback.raise_problems(
+                readback.checked(
+                    waveforms,
+                    lowered.read_back,
+                    self._seeds,
+                    self.mismatch_models,
+                    {s for found in lowered.stressed for s in found.scales},
+                    stress_estimates.coefficients(self.pdk),
+                    mosfets=lowered.mosfets,
+                    fingers=lowered.fingers,
+                ),
+                f"{bench.name}'s session",
+            )
         return [
             [
                 rawfile.read(waveforms[f"{seed}_{index}.raw"])[0]

@@ -104,9 +104,11 @@ def _simulated(sessions: Path, results: Path) -> None:
         request = session_pb2.SessionRequest.FromString(path.read_bytes())
         result = session_pb2.SessionResult(request_digest=kernel.digest(request))
         for output in request.outputs:
+            # A read-back of ngspice's instances lists none: the circuit has
+            # no MOSFET.
             result.waveforms.add(
                 name=output.name,
-                raw=_RAW,
+                raw=b"" if output.text else _RAW,
             )
         (results / path.name).write_bytes(result.SerializeToString(deterministic=True))
 

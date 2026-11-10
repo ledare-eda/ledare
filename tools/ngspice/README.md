@@ -95,6 +95,23 @@ their mobility is as before, and so is their mismatch, which multiplies it by
 Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old code
 (2026-11-08), and no report of it was found on its bug tracker: not reported.
 
+[`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
+each real value in 17 significant digits, which read back to the same double,
+after `set show_exact`. `show` lists the instances of the circuit's state, each
+with its model and the parameters that it is asked for, but cuts each device's
+and model's name to 21 characters and prints each value in 6 significant digits,
+so that no command of ngspice's lists every instance that it built, whole and
+exact: `@<instance>[<parameter>]` and `print` are exact, but take names that
+only such a listing would give. Ledare reads back what ngspice simulated of its
+estimate of each finger's stress by it, every BSIM4 instance after each seed's
+analyses (ic/ledare/sim/readback.py), so that the list comes from ngspice's
+state rather than from Ledare's reading of the text. Without `show_exact`,
+`show` and `showmod` print what they printed before, to the byte (nine forms of
+them on four of Ledare's decks, 4.35 MB, were the same), and
+[`show_exact_test`](show_exact_test.py), which fails without the patch, pins
+`show`'s default output for its deck. It isn't upstream; it would make a good
+upstream option of `show`'s.
+
 ## Bumping the version
 
 1. Update the `ngspice` archive in `MODULE.bazel` (both URLs and `sha256`) and
@@ -108,3 +125,7 @@ Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old code
 4. Run ngspice's own decks under `tests/` through the new build and through an
    autotools build of the same release, and compare the output. For ngspice 47
    all 114 are identical.
+5. Run `//tools/ngspice:show_exact_test`. A release that changes `show`'s
+   default output fails it: check the difference against an unpatched build of
+   the release, and that Ledare's read-back still parses `show_exact`'s output
+   (ic/ledare/sim/readback.py, `shown`), before updating its `_DEFAULT`.

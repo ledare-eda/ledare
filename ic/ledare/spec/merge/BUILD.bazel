@@ -84,6 +84,7 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "//ic/ledare/sim:kernel_lib",

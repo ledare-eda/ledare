@@ -14,8 +14,9 @@ estimate of it, SKY130's coefficients against GF's own reference length
 ([gf180mcuD's stress, by Ledare's estimate](#gf180mcuds-stress-by-ledares-estimate)):
 the Miller OTA draws a dummy at each end of its rows there too, but the
 driver's, and passes, and the folded cascode lists seven figures after layout as
-shortfalls, as dummies left them short. Since a patch of ngspice's BSIM4 applies
-SKY130's stress to the mobility too
+shortfalls, as dummies left them short; what holds that estimate is what ngspice
+simulated of it, which every gf180mcuD session reads back from ngspice's state.
+Since a patch of ngspice's BSIM4 applies SKY130's stress to the mobility too
 ([ngspice's stress on the mobility](#ngspices-stress-on-the-mobility)), the
 inverter's NMOS is wider on sky130A, the unity-ratio mirror draws a dummy at
 each end of its row there, the resistor-load preamplifier's supply current takes
@@ -273,18 +274,30 @@ that its model's instance takes for its mismatch, scaled by an instance
 parameter, `ledare_stress` (ic/ledare/pdk/stress_models.py,
 ic/ledare/sim/stress.py), whose default, 0, serves a schematic's instances
 alone, as the netlister refuses an extracted instance without it. The copies
-match GF's lines strictly, so that a change of GF's models fails the build. It
-leaves out KVSAT's own factor on the saturation velocity, and the finger's
-charges and noise are those of the device so moved. The spec checks and the
-sweeps give the extracted block the scale that its choice gives, 1, 0 where it
-declines the estimate or its own, which the netlister writes on each finger
-after layout; before layout none, as on sky130A, and the Spec line says so:
-"before layout, without Ledare's rough estimate of the diffusion's stress; after
-layout, with ... and with Ledare's rough estimate of the diffusion's stress,
-from SKY130's coefficients". The decisions are in
-[decisions/](../../decisions/): "gf180mcuD's diffusion's stress is Ledare's
-rough estimate, ..." in pdks_and_tools.md, "Ledare's estimate of a PDK's
-diffusion's stress is written into the PDK's MOSFET subcircuits ..." in
+match GF's lines strictly, so that a change of GF's models fails the build.
+Those checks of the text give early, clear errors; what holds the estimate is
+what ngspice simulated of it. Every gf180mcuD deck reads back, after each seed's
+analyses, every BSIM4 instance that ngspice built, from its state, by ngspice's
+`show`, which a second patch of ngspice's makes print each name whole and each
+value exactly (tools/ngspice/show_exact.patch), and a Monte Carlo sample once
+more with every dealt value negated, by `ledare_sign`, as GF's subcircuits add
+each finger's mismatch to the same `delvto` and `mulu0`, so that the mean of the
+two is the stress alone. Each instance is held to the estimate for its own
+geometry at its block's scale, and ngspice's counts of instances and of the
+fingers that the stress applies to, to the netlist's; a session that ngspice
+simulated otherwise fails, and the spec test after layout holds what every
+stage's sessions read back to the block's choice (ic/ledare/sim/readback.py;
+netlists_and_simulation.md's entry above). It leaves out KVSAT's own factor on
+the saturation velocity, and the finger's charges and noise are those of the
+device so moved. The spec checks and the sweeps give the extracted block the
+scale that its choice gives, 1, 0 where it declines the estimate or its own,
+which the netlister writes on each finger after layout; before layout none, as
+on sky130A, and the Spec line says so: "before layout, without Ledare's rough
+estimate of the diffusion's stress; after layout, with ... and with Ledare's
+rough estimate of the diffusion's stress, from SKY130's coefficients". The
+decisions are in [decisions/](../../decisions/): "gf180mcuD's diffusion's stress
+is Ledare's rough estimate, ..." in pdks_and_tools.md, "Ledare's estimate of a
+PDK's diffusion's stress is written into the PDK's MOSFET subcircuits ..." in
 netlists_and_simulation.md, the Spec line's words in verification.md's "The
 spec's line names what its results rest on ...", and in blocks.md "Every row of
 the Miller OTA has a dummy at each end, ..." and "On gf180mcuD the folded
