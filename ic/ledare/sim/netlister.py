@@ -22,7 +22,7 @@ ic/ledare/sim/stress.py).
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -578,13 +578,15 @@ def _module_lines(
     path: str = "",
     stress_scale: float | None = None,
     stressed: list[Stressed] | None = None,
+    counted: dict[str, Mosfets] | None = None,
 ) -> list[str]:
     """The lines of `module`; with `fingers` and a `gradient`, the places
     of its MOSFETs' fingers, which it shifts; with `mismatch`, its devices'
     random values, by their identities, of which `path` is the module's
     instance's; with `stress_scale`, of a module of SPICE text, the scale of
     Ledare's estimate of each finger's stress on its MOSFETs' instances,
-    and what it writes of it appended to `stressed` (see `circuit`)."""
+    and what it writes of it appended to `stressed`; and the MOSFET
+    instances that it writes in `counted`, by its name (see `circuit`)."""
     prefix = f"{path}/" if path else ""
     if module.WhichOneof("body") == "external_spice":
         if top:
@@ -601,6 +603,8 @@ def _module_lines(
         cards = [list(card.words) for card in spice.cards]
         after: dict[int, list[str]] = {}
         _stress(module.name, spice, cards, pdk, stress_scale, stressed)
+        if counted is not None:
+            counted[module.name] = _counted(spice, pdk)
         if fingers is not None and gradient is not None:
             _shift(module.name, spice, cards, after, fingers, gradient)
         if mismatch is not None:
@@ -653,11 +657,14 @@ def _module_lines(
         [f"X{i.name}" for i in netlist.instances]
         + [spice_name(d, pdk) for d in netlist.devices]
     )
+    # A schematic's MOSFETs have no sa or sb, so the stress applies to none.
+    mosfets = 0
     for device in netlist.devices:
         identity = prefix + device.name
         if fingers is not None and gradient is not None and device.HasField("mosfet"):
             if pdk is None:
                 raise NetlistError(f"device {device.name} needs a PDK")
+            mosfets += len(by_device.get(device.name, []))
             lines += _finger_lines(
                 device,
                 net,
@@ -670,6 +677,7 @@ def _module_lines(
                 identity,
             )
             continue
+        mosfets += int(device.HasField("mosfet"))
         line = _device_line(device, net, pdk)
         units = _units(device)
         if mismatch is not None and units is not None:
@@ -682,6 +690,8 @@ def _module_lines(
             "have places"
         )
     _check_nets(module.name, net.values(), lines)
+    if counted is not None:
+        counted[module.name] = Mosfets(mosfets, 0)
     if not top:
         lines.append(f".ends {module.name}")
     return lines
@@ -739,6 +749,45 @@ class Stressed:
     instances: int
     scaled: int
     scales: frozenset[float]
+
+
+@dataclass(frozen=True)
+class Mosfets:
+    """The MOSFET instances that a netlist writes, each module's times the
+    times that the circuit places it, of each of which ngspice builds a
+    BSIM4 instance, and of them, the fingers that Ledare's estimate of each
+    finger's stress applies to, as the PDK's subcircuits take it: sa and sb
+    above 0, and nf 1 (`stress.lines`). The read-back of what ngspice
+    simulated holds its own counts to them (ic/ledare/sim/readback.py), so
+    that a finger whose sa and sb don't reach ngspice fails, though ngspice
+    then takes no stress for it, as its own geometry says."""
+
+    instances: int
+    fingers: int
+
+
+def _counted(spice: external_spice.Spice, pdk: pdk_pb2.Pdk | None) -> Mosfets:
+    """What `spice`'s cards write of `Mosfets`: each X card of a cell of
+    `pdk`'s MOSFET classes, and those of them whose sa and sb are above 0,
+    and whose nf, where it has one, is 1."""
+    cells = _class_cells(pdk) if pdk is not None else set()
+    instances = fingers = 0
+    for card in spice.cards:
+        if card.name[0] != "X" or card.cell.lower() not in cells:
+            continue
+        instances += 1
+        given = {
+            name: external_spice.number(card.parameters[name])
+            for name in ("sa", "sb", "nf")
+            if name in card.parameters
+        }
+        if (
+            given.get("sa", 0) > 0
+            and given.get("sb", 0) > 0
+            and given.get("nf", 1) == 1
+        ):
+            fingers += 1
+    return Mosfets(instances, fingers)
 
 
 def parsed(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> external_spice.Spice:
@@ -1088,6 +1137,7 @@ def circuit(
     estimated: Sequence[Estimated] = (),
     stress_scales: Mapping[str, float] | None = None,
     stressed: list[Stressed] | None = None,
+    counted: list[Mosfets] | None = None,
 ) -> str:
     """The SPICE text of a package's circuit: subcircuits, then the top module.
 
@@ -1131,6 +1181,9 @@ def circuit(
     parameters (ic/ledare/circuit/external_spice.py), which refuses
     anything else, and the netlister writes the cards that it parsed, with
     its rewrites, never the text as it is.
+
+    The MOSFET instances that the circuit has, each module's times the times
+    that it places the module, are appended to `counted` (`Mosfets`).
     """
     fingers: dict[str, list[Place]] = {}
     scales = dict(stress_scales or {})
@@ -1160,6 +1213,7 @@ def circuit(
     if top.kind != circuit_pb2.Module.TESTBENCH:
         raise NetlistError(f"top module {top.name} is not a testbench")
     lines: list[str] = []
+    each: dict[str, Mosfets] = {}
     for module in package.modules:
         if module.name != package.top:
             lines.extend(
@@ -1175,6 +1229,7 @@ def circuit(
                     path=paths.get(module.name, ""),
                     stress_scale=scales.pop(module.name, None),
                     stressed=stressed,
+                    counted=each,
                 )
             )
             lines.append("")
@@ -1193,9 +1248,35 @@ def circuit(
             fingers=fingers.get(top.name),
             gradient=gradient,
             mismatch=mismatch,
+            counted=each,
         )
     )
+    if counted is not None:
+        placed = _placements(package)
+        counted.append(
+            Mosfets(
+                sum(found.instances * placed[name] for name, found in each.items()),
+                sum(found.fingers * placed[name] for name, found in each.items()),
+            )
+        )
     return "\n".join(lines) + "\n"
+
+
+def _placements(package: circuit_pb2.Package) -> Counter[str]:
+    """How many times the circuit of `package` places each of its modules,
+    its top once: the number of its instances in the flattened circuit."""
+    modules = {module.name: module for module in package.modules}
+    placed: Counter[str] = Counter()
+
+    def place(name: str, times: int) -> None:
+        placed[name] += times
+        module = modules[name]
+        if module.WhichOneof("body") == "netlist":
+            for instance in module.netlist.instances:
+                place(instance.module, times)
+
+    place(package.top, 1)
+    return placed
 
 
 def subcircuits(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> str:

@@ -11,7 +11,11 @@ estimates.bzl), so that an estimate of another kind reruns none of them
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import functools
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from ic.ledare.pdk import estimate_part_pb2, estimates
 from ic.ledare.pdk import pdk as pdk_lib
@@ -59,3 +63,39 @@ def cells(
                 ),
             )
     return found
+
+
+def coefficients(
+    pdk: pdk_lib.Pdk, parts: Sequence[estimate_part_pb2.EstimatePart] | None = None
+) -> dict[str, stress.Coefficients]:
+    """The coefficients of each of `pdk`'s MOSFET cells that its estimates
+    of a finger's stress shift (`cells`), against which the read-back of
+    what ngspice simulated holds each instance (ic/ledare/sim/readback.py):
+    of `parts`, the estimates that a program loaded (`load`), or without,
+    of the parts that hold their coefficients alone, which the copies of
+    the models write into the PDK's subcircuits, from their libraries
+    (`//ic/ledare/pdk:<pdk>_<name>_coefficients`, on which the PDK's own
+    library depends), which must be in the runfiles."""
+    loaded = _coefficients(pdk.name) if parts is None else parts
+    stresses = {part.name: part.stress for part in loaded}
+    return {cell: found for cell, (_, found) in cells(pdk, stresses).items()}
+
+
+@functools.cache
+def _coefficients(name: str) -> tuple[estimate_part_pb2.EstimatePart, ...]:
+    found = []
+    files = runfiles.Create()
+    for estimate, listed in sorted(LISTED.items()):
+        if name not in listed.pdks:
+            continue
+        path = f"_main/ic/ledare/pdk/{name}_{estimate}_coefficients.binpb"
+        located = files.Rlocation(path) if files is not None else None
+        if located is None or not Path(located).exists():
+            raise FileNotFoundError(
+                f"{path} is not in the runfiles: depend on "
+                f"//ic/ledare/pdk:{name}_{estimate}_coefficients"
+            )
+        found.append(
+            estimate_part_pb2.EstimatePart.FromString(Path(located).read_bytes())
+        )
+    return tuple(found)

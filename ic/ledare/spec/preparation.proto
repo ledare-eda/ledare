@@ -40,6 +40,19 @@ message PreparedSession {
   // finger's stress is its invocation's (`PreparedInvocation.stressed`).
   reserved 9;
   reserved "stressed";
+  // The source by which its deck reads back what ngspice simulated of
+  // Ledare's estimate of each finger's stress after each seed's analyses
+  // (ic/ledare/sim/readback.py, `Source.name`), with which a reader parses
+  // what it wrote; "" where it reads nothing back.
+  string read_back = 10;
+  // How many MOSFET instances its netlist writes, each module's times the
+  // times that it is placed, and of them, the fingers that Ledare's estimate
+  // of each finger's stress applies to, sa and sb above 0 and nf 1
+  // (ic/ledare/sim/netlister.py, `Mosfets`), to which a reader holds
+  // ngspice's counts of what it read back, so that a finger whose geometry
+  // didn't reach ngspice fails.
+  uint32 mosfets = 11;
+  uint32 fingers = 12;
 }
 
 // A session that an invocation's stage simulated whose netlist's modules of
@@ -52,6 +65,13 @@ message StressedSession {
   string digest = 1;
   bool mismatch_models = 2;
   repeated StressedModule modules = 3;
+  // As `PreparedSession.read_back`, by which a spec's report holds what
+  // ngspice simulated, at every stage (ic/ledare/spec/runner.py,
+  // `record_read_back`).
+  string read_back = 4;
+  // As `PreparedSession.mosfets` and `fingers`.
+  uint32 mosfets = 5;
+  uint32 fingers = 6;
 }
 
 // A module of SPICE text in a session's netlist: its instances of the PDK's

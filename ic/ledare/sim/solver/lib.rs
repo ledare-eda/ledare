@@ -12,6 +12,11 @@
 //! declared in the order of their numbers), and the parts of a raw plot's
 //! header that the Python read with Python's semantics (`int`, `repr`,
 //! `splitlines`) are read with them here.
+//!
+//! Beside them, which the Python had none of: it returns a text output as
+//! it is, where it is UTF-8 (`Output.text`); and it fails a session whose
+//! ngspice printed an error, though it exited 0 and wrote its outputs
+//! (`reported_error`).
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -40,6 +45,18 @@ pub const MODELS: &str = "@LEDARE_MODELS@";
 /// The placeholder for the directory that a deck writes its outputs to
 /// (`kernel.OUTPUT`).
 pub const OUTPUT: &str = "@LEDARE_OUTPUT@";
+
+/// What the kernel puts in `OUTPUT`'s place: the session's directory, in
+/// which ngspice runs, as a relative path, as ngspice lower-cases the path
+/// to which a command's output is sent (`show ... > @LEDARE_OUTPUT@/x`), so
+/// that under a temporary directory whose path has a capital letter the
+/// file would be lost without a word.
+pub const WRITTEN_TO: &str = ".";
+
+/// The end of the line that ngspice prints for a line that it runs as a
+/// command and that is none, as a deck that a `.title *ng_script` line makes
+/// a script prints for each of its circuit's cards.
+const NO_SUCH_COMMAND: &str = "no such command available in ngspice";
 
 /// Why a session failed, which the kernel prints.
 #[derive(Debug, PartialEq, Eq)]
@@ -295,6 +312,55 @@ fn tail(log: &str) -> String {
     lines[lines.len().saturating_sub(40)..].join("\n")
 }
 
+/// The first line of `log` by which ngspice reported an error: one that
+/// begins, after its indentation, as ngspice's messages of an error do
+/// (`error_message`), or that ends with `NO_SUCH_COMMAND`. Its warnings, as
+/// "Warning: m=xx on .subckt line ...", which every session of GF180MCU's
+/// models prints, are none, and so is a line of its tables of nodes, as the
+/// initial transient solution's, which begins with a node's name, as
+/// "error" or "error_amp" can.
+pub fn reported_error(log: &str) -> Option<&str> {
+    log.lines()
+        .find(|line| error_message(line.trim_start()) || line.trim_end().ends_with(NO_SUCH_COMMAND))
+}
+
+/// Whether `line` begins as one of ngspice 47's messages of an error does,
+/// in its sources' forms: "error", in any case, then ": " or the line's end
+/// ("Error: no such vector", "ERROR: can not handle"), ", " ("ERROR,
+/// library file %s not found"), " - " ("ERROR - Unable to ..."), " ("
+/// ("Error (Factor) ..."), a bracketed or parenthesized name and ":"
+/// ("ERROR[%s]:", "Error(plotit.c--plotit):"), or one or two spaces and a
+/// word ("Error on line", "Error in", "ERROR parsing", "ERROR  while
+/// parsing"). A table of nodes pads a name to 30 characters and right-aligns
+/// its value in 15 (src/spicelib/analysis/dctran.c, "%-30s %15g"), so that
+/// a node "error" is followed by spaces and a number, and a longer name by
+/// a character of the name.
+fn error_message(line: &str) -> bool {
+    let Some(rest) = line
+        .get(..5)
+        .filter(|word| word.eq_ignore_ascii_case("error"))
+        .map(|_| &line[5..])
+    else {
+        return false;
+    };
+    let named = |open: char, close: char| {
+        rest.strip_prefix(open)
+            .and_then(|inner| inner.split_once(close))
+            .is_some_and(|(name, after)| !name.is_empty() && after.starts_with(':'))
+    };
+    let word = |after: &str| after.starts_with(|c: char| c.is_ascii_alphabetic());
+    rest == ":"
+        || rest.starts_with(": ")
+        || rest.starts_with(", ")
+        || rest.starts_with(" - ")
+        || rest.starts_with(" (")
+        || named('[', ']')
+        || named('(', ')')
+        || rest
+            .strip_prefix(' ')
+            .is_some_and(|after| word(after) || after.strip_prefix(' ').is_some_and(word))
+}
+
 /// Whether `name` is a basename, as Python's `Path(name).name == name`
 /// holds: no separator, and not ".", whose name is "".
 fn basename(name: &str) -> bool {
@@ -516,6 +582,16 @@ pub fn execute(
     if unique.len() != names.len() || !names.iter().all(|name| basename(name)) {
         return failed("simulation output names must be unique basenames");
     }
+    if let Some(output) = request
+        .outputs
+        .iter()
+        .find(|output| output.text && !output.plot_prefix.is_empty())
+    {
+        return failed(format!(
+            "{} is a text output, which has no plot prefix",
+            output.name
+        ));
+    }
     let failure = |what: &str, cause: io::Error| Error::Io(format!("{what}: {cause}"));
     let scratch = Scratch::create("ledare-sim-")
         .map_err(|cause| failure("can't create a directory", cause))?;
@@ -528,7 +604,7 @@ pub fn execute(
         request
             .deck
             .replace(MODELS, &text_of(&models))
-            .replace(OUTPUT, &text_of(directory)),
+            .replace(OUTPUT, WRITTEN_TO),
     )
     .map_err(|cause| failure("can't write the deck", cause))?;
     let spiceinit: String = request
@@ -548,9 +624,13 @@ pub fn execute(
             tail(&text(&written))
         )));
     };
-    let log = tail(&(text(&ran.stdout) + &text(&ran.stderr)));
+    let written = text(&ran.stdout) + &text(&ran.stderr);
+    let log = tail(&written);
     if !status.success() {
         return failed(format!("ngspice failed:\n{log}"));
+    }
+    if let Some(line) = reported_error(&written) {
+        return failed(format!("ngspice reported an error: {line}\n{log}"));
     }
     let mut result = SessionResult {
         request_digest: digest(request),
@@ -562,8 +642,15 @@ pub fn execute(
             return failed(format!("missing {}:\n{log}", output.name));
         }
         let data = fs::read(&path).map_err(|cause| failure(&output.name, cause))?;
-        let raw = normalize_raw(&data, &output.plot_prefix)
-            .map_err(|error| Error::Failed(format!("{}: {error}\n{log}", output.name)))?;
+        let raw = if output.text {
+            if std::str::from_utf8(&data).is_err() {
+                return failed(format!("{} is not UTF-8 text:\n{log}", output.name));
+            }
+            data
+        } else {
+            normalize_raw(&data, &output.plot_prefix)
+                .map_err(|error| Error::Failed(format!("{}: {error}\n{log}", output.name)))?
+        };
         result.waveforms.push(Waveform {
             name: output.name.clone(),
             raw,

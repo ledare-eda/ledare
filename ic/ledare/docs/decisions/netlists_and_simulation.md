@@ -117,8 +117,10 @@ layout's without its wiring, a third circuit that no requirement judges).
 **Ledare's estimate of a PDK's diffusion's stress is written into the PDK's
 MOSFET subcircuits in Ledare's copies of its models, and each extracted finger
 takes it at the scale that the netlister writes on its instance from the block's
-choice, after layout alone.** The descriptor names the section that wraps each
-MOSFET model in the subcircuit that the netlists call
+choice, after layout alone; what holds it is what ngspice simulated, read back
+from ngspice's state after each seed's analyses, and the netlister's guard and
+the copies' matching of the text give early errors.** The descriptor names the
+section that wraps each MOSFET model in the subcircuit that the netlists call
 (`Simulation.stress_subcircuits`), GF's `fets_mm`, which every MOSFET corner's
 section and `statistical` load, whose model's instance shifts its threshold by
 `delvto` and its mobility by `mulu0` for its mismatch. Both copies of the
@@ -174,19 +176,62 @@ measurement's later stages don't replace (`PreparedInvocation.stressed`), and
 the report keeps (`ChosenStress.scales`, `record_netlisted_stress`), and each
 block's spec test after layout holds it to the choice
 (`reading.estimate_problems`), so that the report says what the sessions
-simulated, at every stage, not what a reconstruction of them would. The scale is
-no part of the circuit, but a plan's identity takes the scales that a spec's
-block and its benches' blocks carry, so that a plan prepared at one scale is
-refused at another (ic/ledare/spec/preparation.py). A schematic's netlist gets
-none, as it gets no sa or sb (above). The symmetry check simulates the
-schematic's operating point on both PDKs
-(ic/ledare/signoff/symmetry/operating_point.py), so it takes neither PDK's
-stress. *Rejected:* the extracted module's text rewritten, each finger's gate
-through a source in series and its instance multiplier times the mobility's
-factor, as a gradient shifts a finger (the multiplier scaled the finger's
-charges and noise with its current, and each source added a node); the cards'
-own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on the
-subcircuit's instance (GF's subcircuits declare none, so ngspice ignores it,
+simulated, at every stage, not what a reconstruction of them would. Those checks
+of the text give early, clear errors; what holds the estimate is what ngspice
+simulated, which each deck of a PDK whose subcircuits take the scale reads back
+from ngspice's state after each seed's analyses, after any command that could
+alter it: every BSIM4 instance that ngspice built, by its flattened name, with
+its model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by
+ngspice's own listing of them, `show m`, which a patch of ngspice's makes print
+each name whole and each value exactly after `set show_exact`
+(tools/ngspice/README.md, "Patches"; `readback.Shown`,
+ic/ledare/sim/readback.py), so that the list is ngspice's, not Ledare's reading
+of the text, and of a Monte Carlo sample that deals mismatch, then its circuit
+with every dealt value negated (`ledare_sign`, the entry "Mismatch is dealt by
+device: ..."), as the subcircuits add each finger's mismatch to the same delvto
+and mulu0, so that the mean of the two is the stress alone, to rounding, by no
+mapping of names to fingers and no coefficient of the PDK's. A reader holds each
+instance to `stress.shift` for its own w, l, sa and sb at the scale that its
+session's netlist carries, (0, 1) where sa or sb isn't above 0 or nf isn't 1, as
+the subcircuit takes it, within 1e-14 of the size of the terms that give it, as
+ngspice passes each `.param` on as 16 digits of text, which put the buck stage's
+256 extracted fingers within 2.2e-16 of it; it refuses an instance that isn't
+BSIM4's or of a MOSFET class's cell's model, by the model's name without
+ngspice's bin suffix, and a session whose netlist carries several scales; it
+holds ngspice's count of BSIM4 instances, and of those that the stress applies
+to by their sa, sb and nf as ngspice has them, to the MOSFET instances and the
+fingers that the netlister wrote, each module's times the times that the deck
+places it (`netlister.Mosfets`, `PreparedSession.mosfets` and `fingers`), so
+that a finger whose sa and sb didn't reach ngspice, of which ngspice's own
+geometry takes no stress, fails; it refuses a value, a mean or a bound that
+isn't finite, as two near the largest double's overflow their mean and its
+bound, and inf > inf would pass them; and it records the scale that ngspice's
+delvto shows, in full: the session's where each finger's delvto is the
+estimate's at it, and none of a finger whose shift at scale 1 is within the
+bound of 0, which every scale gives, as at SA and SB of the reference's
+distance, or of other SA and SB whose OD is the reference's. A deck on such a
+PDK without a source of ngspice's instances is an error, and so is a sample that
+draws its mismatch by the models' own `agauss` rather than dealing it, which no
+read-back can tell from the stress. Planning, as it advances an adaptive
+measurement, and a measurement's reading fail a session that ngspice simulated
+otherwise (`preparation.data_of`), as in-process simulation does (`Simulator`),
+and the report records what every stage's sessions read back
+(`ChosenStress.read_back_*`, `record_read_back`), which the spec test after
+layout holds to the choice: a session that read nothing back, a problem, and a
+scale that ngspice's values show other than the choice's are refused, whatever
+the netlister wrote. sky130A's models take BSIM4's own stress in their cards and
+no scale, so its decks read nothing back. The scale is no part of the circuit,
+but a plan's identity takes the scales that a spec's block and its benches'
+blocks carry, so that a plan prepared at one scale is refused at another
+(ic/ledare/spec/preparation.py). A schematic's netlist gets none, as it gets no
+sa or sb (above). The symmetry check simulates the schematic's operating point
+on both PDKs (ic/ledare/signoff/symmetry/operating_point.py), so it takes
+neither PDK's stress. *Rejected:* the extracted module's text rewritten, each
+finger's gate through a source in series and its instance multiplier times the
+mobility's factor, as a gradient shifts a finger (the multiplier scaled the
+finger's charges and noise with its current, and each source added a node); the
+cards' own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on
+the subcircuit's instance (GF's subcircuits declare none, so ngspice ignores it,
 ic/ledare/pdk/conformance_test.py); a default scale for an extracted instance
 that no choice reaches, 1 or 0 (it would take an estimate that its block
 declines, or simulate GF's models without the estimate, whatever the block
@@ -195,7 +240,20 @@ block and the benches' attributes (a bench that rebuilt the block from its
 package would lose its scale, where the record still passed); the stress before
 layout from the drawn cell's fingers, where a gradient's places are found (each
 device would be written a finger at a time, a third circuit that no requirement
-judges, as above).
+judges, as above); the checks of the text as the guarantee (five review rounds
+each found text that ngspice simulated otherwise than they read it, and no check
+of text sees which models a session loaded: ngspice ignores an unknown parameter
+on a subcircuit's instance, so a session with GF's unmodified models would
+simulate no stress without a word); a sample read back with the mismatch switch
+off, or once at every dealt value 0 (its own circuit unread), or as s + A·z from
+reads at 0 and 1 (each instance mapped to its dealt values in the plan); the
+instances named by the netlister and read by `@`, their number held to
+`inventory`'s (no C, but the list would be Ledare's, a read-back of the buck
+stage's 256 fingers 37 kB of deck and 7 % of its time, and a Monte Carlo
+session's 83 %, where `show` takes one line and 1 % and 26 %); ngspice's
+`listing` (ngspice's deck, not its state, which a command comment's `alter`
+changes, and values in 16 digits); `show` unpatched (names cut to 21 characters,
+values to 6 digits).
 
 **Ledare writes the external SPICE that ngspice reads, from a strict grammar
 whose vocabulary is its producers', rather than passing a module's text
@@ -454,52 +512,57 @@ unnoticed. A sample's netlist gives each unit, a MOSFET's finger or one of a
 resistor's or capacitor's multiplier, a standard normal value from a hash of k
 and its identity: its device's path of instances from the testbench, its index
 and the parameter (`DUT/X1/M1#3:vth0`, ic/ledare/sim/mismatch.py), set by each
-seed of a session with `alterparam` before `mc_source`. After layout a finger's
-index is its rank among its device's fingers by where it is, y then x, as a
-gradient's netlist writes them, and a resistor's or a capacitor's its rank in
-the netlist, as the netlist gives no place of them (`Block.units`, places.py); a
-unit carries its schematic device's cell. A device's units are alike and in
-parallel, so their order matters to their own values only, not to the device's
-to first order. A schematic device is one instance, whose value is its units'
-sum over the square root of their number, which moves it as its units move its
-fingers, to first order, so that the same sample before and after layout differs
-by what the layout does. A module placed at several paths is written once per
-path; a dummy, no unit, takes the models' nominal values. Monte Carlo samples
-simulate in solver actions of their own, which depend on the copy, so that the
-others don't. Their sessions' plans name the models
-(`PreparedSession.mismatch_models`), not their requests: the kernel reads
-requests, and only planning, merging and readers need the models. So a result is
-named by its request's digest and its models, and a request that sessions
-simulate with both is simulated with each. Values are written to 12 significant
-digits, so that a machine's last bit of libm doesn't change a request. Each
-PDK's conformance test checks that a sample doesn't depend on ngspice's seed for
-any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor of each
-class and a capacitor as the PDK's models do (a capacitor whose mismatch it adds
-by its coefficient, a resistor whose mismatch Ledare estimates by the
-estimate's, and one whose mismatch it puts back by the PDK's own; the next two
-entries), and that a device of several fingers moves with its fingers written
-one at a time. *Rejected:* sorting the extracted netlist into a canonical order
-(a finger gained or lost moves every later device's draws); `alter` of each
-instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is in its
-model cards' vth0, toxe and voff, which no instance parameter reaches, and it
-names the PDKs' inner instances); a mismatch model of Ledare's from Pelgrom
-coefficients, at the gate and in `m`, for cells that the models vary (it would
-replace the PDKs' models, which sign off the spread; for one that they don't,
-see the next entry); copies of the models by hand (they drift from the pinned
-PDK, which the generated copy follows or fails on); one value for all of a
-device's fingers (each finger would vary as the whole device, not as its own
-area); the schematic's devices written a finger at a time in every sample, to
-share each finger's values exactly (the netlist would no longer be the
-schematic's, for a residual of 4 to 6 % of the spread, rms: the second order of
-SKY130's voff in each finger's own mismatch, and GF180MCU's models, which widen
-each instance by 0.1 µm, giving a device of several fingers a few percent more
-mismatch than its fingers apart); ranking a resistor's or capacitor's units by
-place (the extraction would need their points, and every extracted netlist would
-change); the copy for every request (every simulation would run again); a line
-of a Monte Carlo sample's deck that marks its models (what only planning reads,
-in what the solver reads, in a format that one function knows); a field of
-`SessionRequest` for them (a change to session.proto reruns every simulation: "A
-solver action runs the kernel alone, ...").
+seed of a session with `alterparam` before `mc_source`, each written times
+`ledare_sign`, which each seed sets to 1, which changes no double, and which the
+read-back of what ngspice simulated of the stress sets to -1, to read a sample's
+circuit with every dealt value negated in one line rather than one a value: on
+the folded cascode's samples, 7 kB of deck rather than 116 kB, with the samples'
+results the same to the bit. After layout a finger's index is its rank among its
+device's fingers by where it is, y then x, as a gradient's netlist writes them,
+and a resistor's or a capacitor's its rank in the netlist, as the netlist gives
+no place of them (`Block.units`, places.py); a unit carries its schematic
+device's cell. A device's units are alike and in parallel, so their order
+matters to their own values only, not to the device's to first order. A
+schematic device is one instance, whose value is its units' sum over the square
+root of their number, which moves it as its units move its fingers, to first
+order, so that the same sample before and after layout differs by what the
+layout does. A module placed at several paths is written once per path; a dummy,
+no unit, takes the models' nominal values. Monte Carlo samples simulate in
+solver actions of their own, which depend on the copy, so that the others don't.
+Their sessions' plans name the models (`PreparedSession.mismatch_models`), not
+their requests: the kernel reads requests, and only planning, merging and
+readers need the models. So a result is named by its request's digest and its
+models, and a request that sessions simulate with both is simulated with each.
+Values are written to 12 significant digits, so that a machine's last bit of
+libm doesn't change a request. Each PDK's conformance test checks that a sample
+doesn't depend on ngspice's seed for any class's cell, that the copy spreads
+NMOS and PMOS pairs, a resistor of each class and a capacitor as the PDK's
+models do (a capacitor whose mismatch it adds by its coefficient, a resistor
+whose mismatch Ledare estimates by the estimate's, and one whose mismatch it
+puts back by the PDK's own; the next two entries), and that a device of several
+fingers moves with its fingers written one at a time. *Rejected:* sorting the
+extracted netlist into a canonical order (a finger gained or lost moves every
+later device's draws); `alter` of each instance's `delvto` and `mulu0` with the
+switch off (SKY130's mismatch is in its model cards' vth0, toxe and voff, which
+no instance parameter reaches, and it names the PDKs' inner instances); a
+mismatch model of Ledare's from Pelgrom coefficients, at the gate and in `m`,
+for cells that the models vary (it would replace the PDKs' models, which sign
+off the spread; for one that they don't, see the next entry); copies of the
+models by hand (they drift from the pinned PDK, which the generated copy follows
+or fails on); one value for all of a device's fingers (each finger would vary as
+the whole device, not as its own area); the schematic's devices written a finger
+at a time in every sample, to share each finger's values exactly (the netlist
+would no longer be the schematic's, for a residual of 4 to 6 % of the spread,
+rms: the second order of SKY130's voff in each finger's own mismatch, and
+GF180MCU's models, which widen each instance by 0.1 µm, giving a device of
+several fingers a few percent more mismatch than its fingers apart); ranking a
+resistor's or capacitor's units by place (the extraction would need their
+points, and every extracted netlist would change); the copy for every request
+(every simulation would run again); a line of a Monte Carlo sample's deck that
+marks its models (what only planning reads, in what the solver reads, in a
+format that one function knows); a field of `SessionRequest` for them (a change
+to session.proto reruns every simulation: "A solver action runs the kernel
+alone, ...").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose coefficient
@@ -748,8 +811,27 @@ doesn't keep. Where the kernel's own I/O fails rather than the session (a full
 disk, too many open files, no temporary directory), it exits with another status
 of its own, which `execute` raises as `OSError`, as the Python kernel raised it,
 which session_cache doesn't keep either, so that it isn't raised to the run's
-other askers of the session as a failure of ngspice's is. Its build is
-reproducible, so that every machine's solver actions have one key: its bytes
+other askers of the session as a failure of ngspice's is. Beside the plots, it
+returns a text output, which a command's output sent there writes
+(`Output.text`), as it is, where it is UTF-8, as what ngspice reads back of its
+instances; it writes the session's directory in the deck as `.`, where ngspice
+runs, as ngspice lower-cases the path to which a command's output is sent, so
+that under a temporary directory whose path had a capital letter the file was
+lost without a word; and it fails a session whose ngspice printed a line that
+begins as ngspice 47's messages of an error do: "error", in any case, then a
+colon and a space or the line's end, a comma and a space, a spaced dash, a space
+and a parenthesis, a bracketed or parenthesized name and a colon, or one or two
+spaces and a word (lib.rs, `error_message`), or that ends with "no such command
+available in ngspice", though ngspice exited 0 and wrote its outputs, as it does
+after most errors in a `.control` script and for a deck that a
+`.title *ng_script` line makes a script, which runs its `.control` lines on
+another circuit; a warning fails nothing, as every session of GF180MCU's models
+prints one, nor a line of its tables of nodes, as the initial transient
+solution's, which begins with a node's name, "error" or "error_amp" as any
+other. Before the change none printed one: of the pools' 11,226 requests, every
+distinct circuit of gf180mcuD's, 2,229, and 640 of sky130A's 2,151 loaded, and
+the smallest request of each stage's directory, 444, simulated whole. Its build
+is reproducible, so that every machine's solver actions have one key: its bytes
 name no path of the build's. What the rest of Ledare needs to know about a
 session and the solver doesn't, such as its models, travels in its plan
 (`PreparedSession`, preparation.proto), which merging and readers read and no
@@ -769,7 +851,9 @@ for in-process callers (two implementations of one byte format, whose drift
 would make a sweep's results differ from the pool's); the kernel exec'ing
 ngspice, so that a deadline kills the process that the caller started (the
 kernel works after ngspice ends); a `genquery` of the kernel's `deps()` as the
-pin (it doesn't follow toolchains, and it holds rules that never reach the key).
+pin (it doesn't follow toolchains, and it holds rules that never reach the key);
+any line that begins with "error" as ngspice's error (a valid transient of a
+node "error" failed, by the initial solution's line of it).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, and every deck that may share one sets those

@@ -100,7 +100,9 @@ def _stressed(
     take Ledare's estimate of a finger's stress, as `runner.record_stressed`
     records it, declined or scaled, with what three sessions simulated of
     it, as `runner.record_netlisted_stress` records it: each of its MOSFET
-    instances at the scale that the choice gives."""
+    instances at the scale that the choice gives, and as each session read
+    it back from ngspice (`runner.record_read_back`): its fingers at that
+    scale."""
     report = spec_report_pb2.SpecReport(
         pdk="gf180mcuD", netlist=spec_report_pb2.SpecReport.EXTRACTED
     )
@@ -119,6 +121,10 @@ def _stressed(
         instances=3 * fingers,
         scaled=3 * fingers,
         scales=[0.0 if declined else own_scale or 1.0],
+        read_back_sessions=3,
+        read_back_instances=3 * fingers,
+        read_back_fingers=3 * fingers,
+        read_back_scales=[0.0 if declined else own_scale or 1.0] if fingers else [],
     )
     return report
 
@@ -201,6 +207,51 @@ class StressedTest(unittest.TestCase):
             ],
         )
         self.assertEqual(len(reading.estimate_problems(_stressed(0, own_scale=1))), 2)
+
+    def test_refuses_what_ngspice_simulated_otherwise_than_the_choice(
+        self,
+    ) -> None:
+        """A session that read nothing back, a problem that a read-back
+        found, a scale that ngspice's delvto shows other than the choice's,
+        and fingers of which ngspice shifted none are refused, each with
+        what the report records."""
+        unread = _stressed(6)
+        unread.stressed[0].read_back_sessions = 2
+        found = _stressed(6)
+        found.stressed[0].read_back_problems[:] = ["session 1: seed 0: x0: delvto 0"]
+        other = _stressed(6, declined=True)
+        other.stressed[0].read_back_scales[:] = [0.0, 1.0]
+        unshifted = _stressed(6)
+        unshifted.stressed[0].read_back_fingers = 0
+        unshifted.stressed[0].read_back_scales[:] = []
+        for report, problem in (
+            (
+                unread,
+                "1 of the check's 3 sessions on gf180mcuD that simulate extracted "
+                "MOSFETs read nothing back of what ngspice simulated of "
+                "estimated_diffusion_stress, which is what holds it "
+                "(ic/ledare/sim/readback.py)",
+            ),
+            (
+                found,
+                "ngspice didn't simulate estimated_diffusion_stress as the check's "
+                "netlist on gf180mcuD states it: session 1: seed 0: x0: delvto 0",
+            ),
+            (
+                other,
+                "ngspice simulated the check's extracted fingers on gf180mcuD at "
+                "estimated_diffusion_stress's scale 1, where the block's choice "
+                "gives 0",
+            ),
+            (
+                unshifted,
+                "ngspice shifted none of the check's 6 extracted fingers on "
+                "gf180mcuD by estimated_diffusion_stress: none has sa and sb as "
+                "ngspice has them",
+            ),
+        ):
+            with self.subTest(problem=problem):
+                self.assertEqual(reading.estimate_problems(report), [problem])
 
     def test_refuses_sessions_without_the_scale_that_the_choice_gives(
         self,

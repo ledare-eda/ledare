@@ -17,6 +17,7 @@ import numpy as np
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import stress_estimates
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
@@ -33,7 +34,7 @@ from ic.ledare.schematic.schematic import (
     supply,
     testbench,
 )
-from ic.ledare.sim import kernel
+from ic.ledare.sim import kernel, readback, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
     Ac,
@@ -522,6 +523,27 @@ class IdealCircuitTest(unittest.TestCase):
         value = float(np.interp(tau, result.x, np.real(result.v("out"))))
         self.assertAlmostEqual(value, 1 - math.exp(-1), delta=0.01)
 
+    def test_a_transient_of_nodes_named_error_is_no_error(self) -> None:
+        """ngspice prints the initial transient solution by its nodes'
+        names, each at the beginning of a line, which the kernel doesn't
+        take for its messages of an error (ic/ledare/sim/solver/lib.rs,
+        `reported_error`)."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("V1", parts.vsource(1.0), p="error", n=GROUND)
+        netlist.add("R1", parts.resistor(_R), a="error", b="error_amp")
+        netlist.add("C1", parts.capacitor(_C), a="error_amp", b=GROUND)
+        tau = _R * _C
+        result = _Simulator(None).tran(
+            netlist.build("errors", [ground(GROUND)]),
+            tau / 100,
+            5 * tau,
+            max_step_s=tau / 100,
+        )
+        np.testing.assert_allclose(np.real(result.v("error")), 1.0)
+        self.assertAlmostEqual(
+            float(np.real(result.v("error_amp"))[-1]), 1.0, delta=0.01
+        )
+
     def test_several_analyses_in_one_session(self) -> None:
         op, dc = _Simulator(None).run(_rc_bench(), [Op(), Dc("VIN", 0, 2, 0.5)])
         self.assertAlmostEqual(op.scalar_v("out"), 1.0)
@@ -958,7 +980,7 @@ class PdkCircuitTest(unittest.TestCase):
         for seed in (1, 2):
             with self.subTest(seed=seed):
                 simulator = _Simulator(
-                    pdk, params=params, seed=seed, session_seeds=(1, 2)
+                    pdk, params=params, seed=seed, session_seeds=(1, 2), mismatch=True
                 )
                 points = simulator.run(bench, analyses)
                 reference = points[0].scalar_i("reference")
@@ -981,7 +1003,9 @@ class PdkCircuitTest(unittest.TestCase):
                 )
                 # The same seed also has the same realization without the
                 # other seed or source updates in its session.
-                alone = _Simulator(pdk, params=params, seed=seed).op(bench)
+                alone = _Simulator(pdk, params=params, seed=seed, mismatch=True).op(
+                    bench
+                )
                 self.assertAlmostEqual(
                     reference, alone.scalar_i("reference"), delta=1e-12
                 )
@@ -990,6 +1014,221 @@ class PdkCircuitTest(unittest.TestCase):
                 )
         self.assertGreater(abs(references[0] - references[1]), 1e-10)
         self.assertEqual(bench.package.SerializeToString(), original)
+
+    def _pair(self, pdk: Pdk) -> Block:
+        """A testbench of two of `pdk`'s core NMOS, M_drain and M_reference."""
+        device = pdk.device_class("core").nmos(w=1000, l=500)
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("control", parts.vsource(1.0), p="gate", n=GROUND)
+        for name in ("drain", "reference"):
+            netlist.add(name, parts.vsource(1.65), p=name, n=GROUND)
+            netlist.add("M_" + name, device, d=name, g="gate", s=GROUND, b=GROUND)
+        return netlist.build("pair", [ground(GROUND)])
+
+    def _finger(self, pdk: Pdk) -> Block:
+        """A testbench that places a finger of `pdk`'s core NMOS, a module of
+        SPICE text with its sa and sb at the estimate's scale, twice, as an
+        extracted block is placed."""
+        cell = pdk.device_class("core").descriptor.nmos.cell
+        module = circuit_pb2.Module(
+            name="finger",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[
+                circuit_pb2.Port(name=port, direction=circuit_pb2.Port.INOUT)
+                for port in "dgsb"
+            ],
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="finger",
+                spice=".subckt finger d g s b\n"
+                f"X0 d g s b {cell} w=1e-06 l=5e-07 sa=9.4e-07 sb=3e-06\n"
+                ".ends finger\n",
+            ),
+        )
+        block = Block(
+            circuit_pb2.Package(top="finger", modules=[module]), stress_scale=1.0
+        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VD", parts.vsource(1.0), p="d", n=GROUND)
+        netlist.add("VG", parts.vsource(0.8), p="g", n=GROUND)
+        for name in ("A", "B"):
+            netlist.add(name, block, d="d", g="g", s=GROUND, b=GROUND)
+        return netlist.build("fingers", [ground(GROUND)])
+
+    def test_a_deck_reads_back_what_ngspice_simulated_of_the_stress(self) -> None:
+        """On a PDK whose subcircuits take the scale of Ledare's estimate of
+        each finger's stress, a deck reads back ngspice's instances by `show`
+        after each seed's analyses, in its own lines, after those that it
+        shares; a Monte Carlo sample that deals mismatch, then its circuit
+        with every dealt value negated, by `ledare_sign`, which each seed
+        sets to 1 and every dealt value is written times. Without a source
+        such a deck is an error; on sky130A, whose models take BSIM4's own
+        stress, it reads nothing back."""
+        pdk = pdk_lib.load("gf180mcuD")
+        bench = self._pair(pdk)
+        shared = _Simulator(pdk).lowered(bench, [Op()])
+        sample = _Simulator(pdk, seed=1, session_seeds=(1, 2), mismatch=True).lowered(
+            bench, [Op()]
+        )
+        other = _Simulator(pdk_lib.load("sky130A")).lowered(
+            self._pair(pdk_lib.load("sky130A")), [Op()]
+        )
+        self.assertEqual(
+            (shared.read_back, sample.read_back, other.read_back), ("show", "show", "")
+        )
+        self.assertEqual((shared.mosfets, shared.fingers), (2, 0))
+        own = shared.request.deck[shared.shared :]
+        self.assertIn(
+            "write @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset show_exact\n"
+            "show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n",
+            own,
+        )
+        self.assertEqual(
+            [(o.name, o.text) for o in shared.request.outputs],
+            [("0_0.raw", False), ("stress_0.show", True)],
+        )
+        deck = sample.request.deck
+        self.assertIn(".param ledare_sign=1\n.param ledare_mm_0=0\n", deck)
+        self.assertIn("mm_mis_k={ledare_sign*ledare_mm_0}", deck)
+        for seed in (1, 2):
+            self.assertIn(
+                f"setseed {seed}\nalterparam ledare_sign=1\nalterparam ledare_mm_0=",
+                deck,
+            )
+            self.assertIn(
+                f"> @LEDARE_OUTPUT@/stress_{seed}.show\nalterparam ledare_sign=-1\n"
+                "mc_source\ndestroy all\nset show_exact\nshow m : ",
+                deck,
+            )
+            self.assertIn(f"> @LEDARE_OUTPUT@/stress_{seed}n.show\n", deck)
+        self.assertEqual(
+            [o.name for o in sample.request.outputs],
+            [
+                "1_0.raw",
+                "2_0.raw",
+                "stress_1.show",
+                "stress_1n.show",
+                "stress_2.show",
+                "stress_2n.show",
+            ],
+        )
+        self.assertNotIn("stress_", other.request.deck)
+        with patch.object(readback, "SOURCE", None):
+            with self.assertRaisesRegex(
+                SimulationError, "no source reads back what ngspice simulated"
+            ):
+                _Simulator(pdk).lowered(bench, [Op()])
+            self.assertEqual(
+                _Simulator(pdk_lib.load("sky130A"))
+                .lowered(self._pair(pdk_lib.load("sky130A")), [Op()])
+                .read_back,
+                "",
+            )
+        # A module placed twice: its finger twice, with sa and sb.
+        placed = _Simulator(pdk).lowered(self._finger(pdk), [Op()])
+        self.assertEqual((placed.mosfets, placed.fingers), (2, 2))
+
+    def test_the_netlist_counts_its_mosfets_times_their_placements(self) -> None:
+        """A module that places the extracted finger twice and a schematic
+        MOSFET, placed twice, beside a MOSFET of the testbench's own: seven
+        MOSFET instances, of which the stress applies to the four extracted
+        fingers, as a schematic's MOSFETs have no sa or sb."""
+        pdk = pdk_lib.load("gf180mcuD")
+        finger = next(iter(self._finger(pdk).blocks.values()))
+        device = pdk.device_class("core").nmos(w=1000, l=500, fingers=2)
+        inner = Netlist()
+        for name in ("A", "B"):
+            inner.add(name, finger, d="d", g="g", s="s", b="b")
+        inner.add("M1", device, d="d", g="g", s="s", b="b")
+        pair = inner.build("pair", [inout(n) for n in "dgsb"])
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VD", parts.vsource(1.0), p="d", n=GROUND)
+        netlist.add("VG", parts.vsource(0.8), p="g", n=GROUND)
+        for name in ("P1", "P2"):
+            netlist.add(name, pair, d="d", g="g", s=GROUND, b=GROUND)
+        netlist.add("M0", device, d="d", g="g", s=GROUND, b=GROUND)
+        bench = netlist.build("pairs", [ground(GROUND)])
+        lowered = _Simulator(pdk).lowered(bench, [Op()])
+        self.assertEqual((lowered.mosfets, lowered.fingers), (7, 4))
+        # And as ngspice built them: the session passes its read-back.
+        self.assertLess(_Simulator(pdk).op(bench).scalar_i("VD"), -1e-6)
+
+    def test_a_session_is_held_to_what_ngspice_simulated(self) -> None:
+        """In process, a session's read-back is held to Ledare's estimate: a
+        schematic's instances, without sa and sb, take none; an extracted
+        finger's, placed twice, takes it at its block's scale; and a Monte
+        Carlo sample's circuit, whose mismatch is in the same delvto and
+        mulu0, is held by its mean with its circuit with every dealt value
+        negated. A session fails where ngspice simulated a finger otherwise
+        than the estimate gives, held to coefficients twice the copy's."""
+        pdk = pdk_lib.load("gf180mcuD")
+        bench = self._pair(pdk)
+        params = tuple(
+            (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
+        )
+        plain = _Simulator(pdk).op(bench).scalar_i("drain")
+        sampled = _Simulator(
+            pdk, params=params, seed=1, session_seeds=(1, 2), mismatch=True
+        )
+        drawn = sampled.op(bench).scalar_i("drain")
+        self.assertNotEqual(plain, drawn)
+        fingers = _Simulator(pdk).op(self._finger(pdk)).scalar_i("VD")
+        self.assertLess(fingers, -1e-6)
+        doubled = {
+            cell: replace(found, kvth0=2 * found.kvth0)
+            for cell, found in stress_estimates.coefficients(pdk).items()
+        }
+        with patch.object(stress_estimates, "coefficients", lambda _: doubled):
+            with self.assertRaisesRegex(
+                readback.ReadbackError,
+                r"seed 0: m.x[ab].x0.m0 \(nfet_03v3\.\d+\): delvto .* \(and 1 more\)",
+            ):
+                _Simulator(pdk, temperature_c=26.0).op(self._finger(pdk))
+
+    def test_a_finger_whose_sa_doesnt_reach_ngspice_fails(self) -> None:
+        """A deck whose finger loses its sa between the netlister and ngspice,
+        as a subcircuit that didn't pass it on would: ngspice then takes no
+        stress for the finger, as its own sa says, which its record passes,
+        but ngspice's count of the fingers that the stress applies to isn't
+        the netlist's, and the session fails."""
+        pdk = pdk_lib.load("gf180mcuD")
+        lowered = _Simulator(pdk).lowered(self._finger(pdk), [Op()])
+        self.assertEqual((lowered.mosfets, lowered.fingers), (2, 2))
+        request = session_pb2.SessionRequest()
+        request.CopyFrom(lowered.request)
+        self.assertEqual(request.deck.count(" sa=9.4e-07 "), 1)
+        request.deck = request.deck.replace(" sa=9.4e-07 ", " ")
+        ngspice, environment = _ngspice()
+        result = kernel.execute(
+            request, pdk_lib.models_root(pdk), ngspice, environment, timeout=300
+        )
+        outputs = {wave.name: wave.raw for wave in result.waveforms}
+        found = readback.checked(
+            outputs,
+            lowered.read_back,
+            [0],
+            False,
+            [1.0],
+            stress_estimates.coefficients(pdk),
+            mosfets=lowered.mosfets,
+            fingers=lowered.fingers,
+        )
+        self.assertEqual(
+            found.problems,
+            (
+                "seed 0: the stress applies to 0 of ngspice's instances, by their "
+                "sa, sb and nf, where the netlist writes 2 such fingers",
+            ),
+        )
+        # Its records alone pass: each finger as ngspice has it.
+        alone = readback.checked(
+            outputs,
+            lowered.read_back,
+            [0],
+            False,
+            [1.0],
+            stress_estimates.coefficients(pdk),
+        )
+        self.assertEqual((alone.problems, alone.instances, alone.fingers), ((), 2, 0))
 
     def test_inverter_transfer_on_both_pdks(self) -> None:
         for name in ("sky130A", "gf180mcuD"):
@@ -1034,9 +1273,13 @@ class PdkCircuitTest(unittest.TestCase):
         )
         for seed in (1, 2):
             result = _Simulator(
-                pdk, params=mismatch, seed=seed, session_seeds=(1, 2)
+                pdk, params=mismatch, seed=seed, session_seeds=(1, 2), mismatch=True
             ).op(bench)
             self.assertEqual(len(result.plot.vectors), 5, sorted(result.plot.vectors))
+        # Its models' own draws, which the read-back can't separate from the
+        # stress, are refused.
+        with self.assertRaisesRegex(SimulationError, "a sample's mismatch is dealt"):
+            _Simulator(pdk, params=mismatch, seed=1, session_seeds=(1, 2)).op(bench)
 
 
 if __name__ == "__main__":

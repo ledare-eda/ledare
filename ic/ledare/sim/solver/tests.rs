@@ -171,6 +171,7 @@ fn request(deck: &str) -> SessionRequest {
         outputs: vec![Output {
             name: "point.raw".to_string(),
             plot_prefix: "operating point".to_string(),
+            text: false,
         }],
     }
 }
@@ -219,10 +220,169 @@ fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
     assert_eq!(lines[3], "set ngbehavior=hsa");
     assert_eq!(
         fs::read_to_string(directory.join("deck")).unwrap(),
-        format!(".include /models/model.spice\nwrite {session}/point.raw\n")
+        // The session's directory as `.`, where ngspice runs.
+        ".include /models/model.spice\nwrite ./point.raw\n"
     );
     // The session's directory is gone.
     assert!(!Path::new(session).exists());
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn ngspice_reports_errors_by_their_lines_and_its_warnings_are_none() {
+    for (log, found) in [
+        (
+            "Circuit: * a bench\nError: no such device\n",
+            Some("Error: no such device"),
+        ),
+        (
+            "Error on line 1 or its substitute:\n",
+            Some("Error on line 1 or its substitute:"),
+        ),
+        ("  ERROR: can not handle\n", Some("  ERROR: can not handle")),
+        ("error: lower case\n", Some("error: lower case")),
+        ("Error:\n", Some("Error:")),
+        (
+            "ERROR, library file a.lib not found\n",
+            Some("ERROR, library file a.lib not found"),
+        ),
+        (
+            "ERROR - Unable to evaluate\n",
+            Some("ERROR - Unable to evaluate"),
+        ),
+        ("Error (Factor) singular\n", Some("Error (Factor) singular")),
+        (
+            "ERROR[hash_enum]:Null iterator pointer.\n",
+            Some("ERROR[hash_enum]:Null iterator pointer."),
+        ),
+        (
+            "Error(plotit.c--plotit): v: zero length vector\n",
+            Some("Error(plotit.c--plotit): v: zero length vector"),
+        ),
+        ("Error in routine\n", Some("Error in routine")),
+        ("ERROR  while parsing\n", Some("ERROR  while parsing")),
+        ("error reading file\n", Some("error reading file")),
+        (
+            ".param: no such command available in ngspice\n",
+            Some(".param: no such command available in ngspice"),
+        ),
+        (
+            "x1: no such command available in ngspice  \n",
+            Some("x1: no such command available in ngspice  "),
+        ),
+        (
+            "Warning: m=xx on .subckt line will override multiplier m hierarchy!\n",
+            None,
+        ),
+        (
+            "Warning: Dynamic gmin stepping failed\nNote: True gmin stepping completed\n",
+            None,
+        ),
+        (
+            "Note: Simulation executed from .control section\nngspice-47 done\n",
+            None,
+        ),
+        ("an error in the middle of a line\nerr\n", None),
+        // The initial transient solution's table of nodes, of nodes whose
+        // names begin with "error".
+        (
+            "Initial Transient Solution\n--------------------------\n\n\
+             Node                                   Voltage\n\
+             ----                                   -------\n\
+             error                                        1\n\
+             error_amp                                  0.5\n\
+             error[0]                                  -nan\n\
+             error(x)                                   inf\n\
+             error.out                                    0\n\
+             v1#branch                               -0.001\n\
+             error_of_a_name_of_thirty_chars 2\n",
+            None,
+        ),
+    ] {
+        assert_eq!(reported_error(log), found, "{log:?}");
+    }
+}
+
+/// `request(deck)` with one more output, a text one, `name`.
+fn with_text(deck: &str, name: &str, prefix: &str) -> SessionRequest {
+    let mut request = request(deck);
+    request.outputs.push(Output {
+        name: name.to_string(),
+        plot_prefix: prefix.to_string(),
+        text: true,
+    });
+    request
+}
+
+#[test]
+fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
+    // The stand-in writes the plot and the text that the case gives, and
+    // prints what it gives.
+    let (directory, ngspice) = stand_in(
+        "kernel-text",
+        "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n\
+         if [ -e \"$WHERE/text\" ]; then cp \"$WHERE/text\" readback.txt; fi\n\
+         cat \"$WHERE/printed\"\n",
+    );
+    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let deck = format!("show m > {OUTPUT}/readback.txt\n");
+    let shown =
+        "     device m.xdut.x0.m0\n      model nfet_03v3.9\n     delvto -0.018635401198551532\n";
+    fs::write(directory.join("text"), shown).unwrap();
+    fs::write(directory.join("printed"), "Note: done\n").unwrap();
+    let request = with_text(&deck, "readback.txt", "");
+    let result = execute(&request, &directory, &solver).unwrap();
+    assert_eq!(result.waveforms[1].name, "readback.txt");
+    assert_eq!(result.waveforms[1].raw, shown.as_bytes());
+    // A text output that isn't UTF-8, or that isn't there, fails its session.
+    fs::write(directory.join("text"), b"delvto \xff\n").unwrap();
+    assert_eq!(
+        execute(&request, &directory, &solver).unwrap_err(),
+        Error::Failed("readback.txt is not UTF-8 text:\nNote: done".to_string())
+    );
+    fs::remove_file(directory.join("text")).unwrap();
+    assert_eq!(
+        execute(&request, &directory, &solver).unwrap_err(),
+        Error::Failed("missing readback.txt:\nNote: done".to_string())
+    );
+    // A text output has no plot prefix.
+    assert_eq!(
+        execute(
+            &with_text(&deck, "readback.txt", "operating point"),
+            &directory,
+            &solver
+        )
+        .unwrap_err(),
+        Error::Failed("readback.txt is a text output, which has no plot prefix".to_string())
+    );
+    // A session whose ngspice printed an error fails, though it exited 0
+    // and wrote its outputs; its warnings are none.
+    fs::write(directory.join("text"), shown).unwrap();
+    for (printed, error) in [
+        ("x0: no such command available in ngspice\n", true),
+        ("Error: no such vector delvto\n", true),
+        ("Warning: Dynamic gmin stepping failed\n", false),
+    ] {
+        fs::write(directory.join("printed"), printed).unwrap();
+        let found = execute(&request, &directory, &solver);
+        if error {
+            let line = printed.trim_end();
+            assert_eq!(
+                found.unwrap_err(),
+                Error::Failed(format!("ngspice reported an error: {line}\n{line}"))
+            );
+        } else {
+            assert!(found.is_ok(), "{printed}");
+        }
+    }
     fs::remove_dir_all(&directory).unwrap();
 }
 

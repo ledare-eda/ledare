@@ -139,6 +139,20 @@ message ChosenStress {
   uint32 instances = 12;
   uint32 scaled = 13;
   repeated double scales = 14;
+  // What ngspice simulated of it, as each of those sessions read it back
+  // from ngspice's state after each seed's analyses
+  // (ic/ledare/sim/readback.py), which the spec test holds to the block's
+  // choice (ic/ledare/spec/reading.py, `estimate_problems`): how many of
+  // them read it back, how many BSIM4 instances they read, a sample's once,
+  // and how many of those took a stress, the scales that their delvto shows,
+  // in order, and the first of its problems, each naming the session, the
+  // instance and what ngspice had, and how many more there are
+  // (ic/ledare/spec/runner.py, `record_read_back`).
+  uint32 read_back_sessions = 15;
+  uint32 read_back_instances = 16;
+  uint32 read_back_fingers = 17;
+  repeated double read_back_scales = 18;
+  repeated string read_back_problems = 19;
 }
 
 // A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.

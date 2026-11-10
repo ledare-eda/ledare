@@ -882,6 +882,17 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
+def _stress_coefficients(pdk):
+    """The libraries of the coefficients of `pdk`'s stress estimates.
+
+    Against them a program that reads a pool's sessions holds what they
+    read back of what ngspice simulated of each finger's stress
+    (ic/ledare/sim/readback.py, `stress_estimates.coefficients`)."""
+    return [
+        "//ic/ledare/pdk:%s_%s_coefficients" % (pdk, estimate)
+        for estimate in estimates_of(pdk, "stress")
+    ]
+
 def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
     """A spec check's planner, simulations and reports, without its test.
 
@@ -3360,7 +3371,7 @@ def _layout_checks(name, block, schematic, pdk):
         deps = deps + [
             "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
             for estimate in estimates_of(pdk, "mismatch")
-        ],
+        ] + _stress_coefficients(pdk),
         tags = ["manual"],
         visibility = private,
     )
@@ -3468,7 +3479,7 @@ def _layout_checks(name, block, schematic, pdk):
                     estimate: True
                     for estimate in (estimates_read_by(pdk, check) if check in ESTIMATE_READERS else []) + estimates_planned(pdk)
                 })
-            ],
+            ] + _stress_coefficients(pdk),
             tags = ["manual"],
             visibility = private,
         )

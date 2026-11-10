@@ -120,7 +120,7 @@ from ic.ledare.pdk import estimates as estimates_lib
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.signoff.lvs import lvs_report_pb2
-from ic.ledare.sim import stress
+from ic.ledare.sim import readback, stress
 from ic.ledare.spec import measurement_pb2, preparation_pb2, spec_report_pb2
 from ic.ledare.spec import preparation as preparation_lib
 from ic.ledare.spec import spec as spec_lib
@@ -642,6 +642,79 @@ def record_netlisted_stress(
         chosen.scales.extend(sorted(scales))
 
 
+# How many of a check's problems of its read-backs its report keeps, the
+# rest counted, as each is a session's instance, of which a broken model
+# would give every one.
+_READ_BACK_PROBLEMS = 10
+
+
+def record_read_back(
+    report: spec_report_pb2.SpecReport,
+    plan: preparation_pb2.Preparation,
+    results: preparation_lib.Results,
+    cells: Mapping[str, stress.Coefficients],
+) -> None:
+    """Records in each of `report`'s estimates of a finger's stress
+    (`record_stressed`) what ngspice simulated of it, as each session of
+    every stage whose netlist has an extracted MOSFET instance
+    (`PreparedInvocation.stressed`) read it back from ngspice's state after
+    each seed's analyses (`StressedSession.read_back`,
+    ic/ledare/sim/readback.py), held to `cells`' coefficients at the scale
+    that its netlist carries, and ngspice's counts of its instances to those
+    that the netlist wrote (`StressedSession.mosfets` and `fingers`), which
+    the spec test holds to the block's
+    choice (`reading.estimate_problems`): how many distinct sessions read
+    it back, how many BSIM4 instances they read and how many of them took a
+    stress, the scales that their delvto shows, and each problem, naming the
+    session, the instance and what ngspice had. A session that read nothing
+    back counts in none, so that the spec test finds it. An adaptive
+    measurement's earlier stages count, as `record_netlisted_stress`'s do.
+    It records, and judges nothing. Each shard of a check records it alike,
+    from the whole plan."""
+    if not report.stressed:
+        return
+    seen: set[tuple[str, bool]] = set()
+    sessions = 0
+    found = readback.Checked()
+    for invocation in plan.invocations:
+        for session in invocation.stressed:
+            key = (session.digest, session.mismatch_models)
+            if key in seen or not session.read_back:
+                continue
+            seen.add(key)
+            sessions += 1
+            result = results.read(session.digest, session.mismatch_models)
+            outputs = {wave.name: wave.raw for wave in result.waveforms}
+            checked = readback.checked(
+                outputs,
+                session.read_back,
+                readback.seeds(outputs),
+                session.mismatch_models,
+                {scale for module in session.modules for scale in module.scales},
+                cells,
+                mosfets=session.mosfets,
+                fingers=session.fingers,
+            )
+            found += dataclasses.replace(
+                checked,
+                problems=tuple(
+                    f"session {session.digest}: {problem}"
+                    for problem in checked.problems
+                ),
+            )
+    kept = list(found.problems[:_READ_BACK_PROBLEMS])
+    if len(found.problems) > _READ_BACK_PROBLEMS:
+        kept.append(f"and {len(found.problems) - _READ_BACK_PROBLEMS} more")
+    for chosen in report.stressed:
+        chosen.read_back_sessions = sessions
+        chosen.read_back_instances = found.instances
+        chosen.read_back_fingers = found.fingers
+        del chosen.read_back_scales[:]
+        chosen.read_back_scales.extend(sorted(found.scales))
+        del chosen.read_back_problems[:]
+        chosen.read_back_problems.extend(kept)
+
+
 def mismatch_choices(
     estimated: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str],
@@ -752,6 +825,12 @@ class SpecRun:
         )
         record_resting(spec, report, stressed, declined, overrides)
         record_stressed(spec, report, stressed, declined, overrides)
+        # Against which the sessions that read back what ngspice simulated of
+        # Ledare's estimates of a finger's stress are held: without
+        # `stressed`, as of a schematic, whose fingers take none, those that
+        # the copies of the models write into the PDK's subcircuits, which
+        # ngspice simulates still.
+        self.cells = stress_estimates.coefficients(spec.pdk, stressed or None)
         self.estimated = tuple(estimated)
         self.declined = frozenset(declined)
         self.overrides = dict(overrides)
@@ -763,6 +842,7 @@ class SpecRun:
             estimated=estimates_lib.dealt(
                 spec.pdk, estimated, *mismatch_choices(estimated, declined, overrides)
             ),
+            cells=self.cells,
         )
         self.prepared = prepared
         self.results = results or preparation_lib.Results()
@@ -775,6 +855,7 @@ class SpecRun:
                 spec, report, prepared, self.estimated, self.declined, self.overrides
             )
             record_netlisted_stress(report, prepared)
+            record_read_back(report, prepared, self.results, self.cells)
 
     def close(self) -> None:
         if self._temporary is not None:
@@ -810,6 +891,7 @@ class SpecRun:
                     self.overrides,
                 )
                 record_netlisted_stress(self.report, self.prepared)
+                record_read_back(self.report, self.prepared, self.results, self.cells)
             except Exception as error:
                 self._prepare_error = error
                 self.close()
@@ -1330,6 +1412,7 @@ def main(argv: Sequence[str]) -> int:
             estimated=estimates_lib.dealt(
                 pdk, estimated, *mismatch_choices(estimated, declined, overrides)
             ),
+            cells=stress_estimates.coefficients(pdk, stressed),
         )
         previous = (
             preparation_pb2.Preparation.FromString(

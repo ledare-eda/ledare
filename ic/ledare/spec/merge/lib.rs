@@ -188,6 +188,7 @@ pub fn combined_request(members: &[(SessionRequest, u32)]) -> Result<SessionRequ
         outputs.extend(request.outputs.iter().map(|output| Output {
             name: format!("{member}{}", output.name),
             plot_prefix: output.plot_prefix.clone(),
+            text: output.text,
         }));
     }
     deck.push_str(END);

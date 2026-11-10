@@ -594,8 +594,8 @@ class NetlisterTest(unittest.TestCase):
         self.assertNotIn(".subckt inverter ", spice)
         self.assertIn(
             "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=2 "
-            "ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2 mm_nfactor={ledare_mm_0} "
-            "mm_toxe={ledare_mm_1} mm_voff={ledare_mm_2} mm_vth0={ledare_mm_3}\n",
+            "ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2 mm_nfactor={ledare_sign*ledare_mm_0} "
+            "mm_toxe={ledare_sign*ledare_mm_1} mm_voff={ledare_sign*ledare_mm_2} mm_vth0={ledare_sign*ledare_mm_3}\n",
             spice,
         )
         units = {draw.parameter: draw.units for draw in dealer.draws}
@@ -655,8 +655,8 @@ class NetlisterTest(unittest.TestCase):
         spice = netlister.circuit(package, pdk, dealer=dealer, units=units)
         self.assertIn(
             "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 "
-            "mm_nfactor={ledare_mm_0} mm_toxe={ledare_mm_1} mm_voff={ledare_mm_2} "
-            "mm_vth0={ledare_mm_3}\n",
+            "mm_nfactor={ledare_sign*ledare_mm_0} mm_toxe={ledare_sign*ledare_mm_1} mm_voff={ledare_sign*ledare_mm_2} "
+            "mm_vth0={ledare_sign*ledare_mm_3}\n",
             spice,
         )
         # A dummy, which is no unit, keeps the models' nominal values.
@@ -727,7 +727,7 @@ class NetlisterTest(unittest.TestCase):
         )
         self.assertIn(
             "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 "
-            "ledare_stress=1.0 mm_mis_k={ledare_mm_0} mm_mis_vth={ledare_mm_1}\n",
+            "ledare_stress=1.0 mm_mis_k={ledare_sign*ledare_mm_0} mm_mis_vth={ledare_sign*ledare_mm_1}\n",
             dealt,
         )
         gf180 = module.external_spice.spice
@@ -907,7 +907,7 @@ class NetlisterTest(unittest.TestCase):
         units = {"inverter": [Unit("X0", "C1", 0, "cap_mim_2f0fF")]}
         spice = netlister.circuit(package, pdk, dealer=dealer, units=units)
         # The mismatch that the copy of the models adds, of one unit.
-        self.assertIn("c_length=5e-06 mm_c_c0={ledare_mm_0} par=1\n", spice)
+        self.assertIn("c_length=5e-06 mm_c_c0={ledare_sign*ledare_mm_0} par=1\n", spice)
         self.assertEqual(dealer.draws[0].units, ("dut/C1#0:c_c0",))
         # A unit of a cell that the PDK doesn't list as varying is an error.
         quiet = pdk_pb2.Pdk()
@@ -940,7 +940,7 @@ class NetlisterTest(unittest.TestCase):
         module.netlist.devices.add(name="C", pdk_capacitor=capacitor)
         dealer = Dealer()
         spice = netlister.circuit(package, pdk, dealer=dealer)
-        self.assertIn(" m=4 mm_c_c0={ledare_mm_0} par=4\n", spice)
+        self.assertIn(" m=4 mm_c_c0={ledare_sign*ledare_mm_0} par=4\n", spice)
         self.assertEqual(
             dealer.draws[0].units, tuple(f"dut/C#{i}:c_c0" for i in range(4))
         )
@@ -973,7 +973,9 @@ class NetlisterTest(unittest.TestCase):
         )
         dealer = Dealer()
         spice = netlister.circuit(package, pdk, dealer=dealer, estimated=[estimated])
-        self.assertIn(" m=3 mm_r_rsh0={3.47e-08*ledare_mm_0} par=3\n", spice)
+        self.assertIn(
+            " m=3 mm_r_rsh0={ledare_sign*3.47e-08*ledare_mm_0} par=3\n", spice
+        )
         self.assertEqual(
             dealer.draws[0].units, tuple(f"dut/R#{i}:r_rsh0" for i in range(3))
         )
@@ -989,7 +991,7 @@ class NetlisterTest(unittest.TestCase):
         # The block's own figure in its place writes that figure.
         own = replace(estimated, scale=2.5e-8)
         self.assertIn(
-            " m=3 mm_r_rsh0={2.5e-08*ledare_mm_0} par=3\n",
+            " m=3 mm_r_rsh0={ledare_sign*2.5e-08*ledare_mm_0} par=3\n",
             netlister.circuit(package, pdk, dealer=Dealer(), estimated=[own]),
         )
 

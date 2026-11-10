@@ -2396,6 +2396,10 @@ class LinesTest(unittest.TestCase):
                 instances=6,
                 scaled=6,
                 scales=[0.0],
+                read_back_sessions=1,
+                read_back_instances=6,
+                read_back_fingers=6,
+                read_back_scales=[0.0],
             )
         listed = table.Listed(estimates={"estimated_diffusion_stress": "why | not"})
         line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
@@ -2415,6 +2419,7 @@ class LinesTest(unittest.TestCase):
             report.stressed[0].declined = False
             report.stressed[0].own_scale = 0.5
             report.stressed[0].scales[:] = [0.5]
+            report.stressed[0].read_back_scales[:] = [0.5]
         line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
         self.assertIn(
             "After layout its 6 extracted fingers take the block's own scale, 0.5 "
@@ -2426,12 +2431,14 @@ class LinesTest(unittest.TestCase):
         for report in reports.postlayout:
             report.stressed[0].own_scale = 1
             report.stressed[0].scales[:] = [1.0]
+            report.stressed[0].read_back_scales[:] = [1.0]
         line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn("which is Ledare's rough estimate's own scale", line.result)
         for report in reports.postlayout:
             report.stressed[0].own_scale = 0
             report.stressed[0].scales[:] = [0.0]
+            report.stressed[0].read_back_scales[:] = [0.0]
             report.stressed[0].declined = True
             report.stressed[0].fingers = 0
         line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)

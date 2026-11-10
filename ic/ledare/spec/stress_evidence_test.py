@@ -10,18 +10,24 @@ places the block at another scale than its choice gives runs, and its
 report shows it, which the spec test refuses; and so does an adaptive
 measurement whose first stage simulates another scale and whose last
 simulates the choice's, where its last stage's sessions alone would show
-the choice's."""
+the choice's. Each session reads back what ngspice simulated, every BSIM4
+instance that ngspice lists (ic/ledare/sim/readback.py), which the report
+records and the spec test holds to the choice: of each case, and of Monte
+Carlo samples, by their circuits' mean with every dealt value negated; a
+deck without a source of ngspice's instances, and a session whose fingers
+ngspice simulated otherwise than the estimate gives, are refused."""
 
 from __future__ import annotations
 
 import dataclasses
 import unittest
+from unittest.mock import patch
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
+from ic.ledare.pdk import estimate_part_pb2, stress_estimates
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import stress_estimates
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
     GROUND,
@@ -34,6 +40,8 @@ from ic.ledare.schematic.schematic import (
     supply,
 )
 from ic.ledare.signoff.lvs import lvs_report_pb2
+from ic.ledare.sim import readback
+from ic.ledare.sim.mismatch import Unit, Units
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec import measurement_pb2, reading, runner, spec_report_pb2
 from ic.ledare.spec.bench import (
@@ -45,7 +53,7 @@ from ic.ledare.spec.bench import (
     measurement,
 )
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 _ESTIMATE = "estimated_diffusion_stress"
 
@@ -170,6 +178,21 @@ class _Staged(
         expect(bench.staged(), "output", "V").at_least(0)
 
 
+class _Sampled(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of the stress's evidence",
+    no_activity="a fixture of the stress's evidence",
+):
+    def _bench(self, condition: Condition) -> _InverterBench:
+        return _InverterBench(self.dut, condition)
+
+    @spec(benches=(MonteCarlo((_bench, _InverterBench.output.call()), 3),))
+    def test_output(
+        self, condition: Condition, benches: BenchSamples[_InverterBench]
+    ) -> None:
+        expect(min(bench.output() for bench in benches), "output", "V").at_least(0)
+
+
 def _extracted(pdk: pdk_lib.Pdk) -> Block:
     """The inverter's extracted netlist, as LVS passed it: a finger of each
     polarity, each with its sa and sb."""
@@ -196,26 +219,36 @@ def _run(
     spec_class: type[Spec[NoParameters, NoRequirements]],
     declined: frozenset[str] = frozenset(),
     overrides: dict[str, float] = {},
+    source: readback.Source | None = readback.Shown(),
+    stressed: list[estimate_part_pb2.EstimatePart] | None = None,
 ) -> spec_report_pb2.SpecReport:
+    """Runs `spec_class`'s check of the extracted inverter, whose sessions
+    read back what ngspice simulated by `source`, and are held to
+    `stressed`, the estimates as the run loaded them, gf180mcuD's own by
+    default. Its fingers are a unit each of its devices, as its layout
+    would place them, which a Monte Carlo sample deals."""
     pdk = pdk_lib.load("gf180mcuD")
-    dut = _extracted(pdk)
+    core = pdk.device_class("core").descriptor
+    units = [Unit("X0", "MP", 0, core.pmos.cell), Unit("X1", "MN", 0, core.nmos.cell)]
+    dut = dataclasses.replace(_extracted(pdk), units=Units(lambda: units))
     report = spec_report_pb2.SpecReport(
         block="//test:inverter",
         pdk=pdk.name,
         module=dut.name,
         netlist=spec_report_pb2.SpecReport.EXTRACTED,
     )
-    return runner.run_spec(
-        spec_class,
-        dut,
-        pdk,
-        NoParameters(),
-        report,
-        estimated=(),
-        stressed=stress_estimates.load(pdk),
-        declined=declined,
-        overrides=overrides,
-    )
+    with patch.object(readback, "SOURCE", source):
+        return runner.run_spec(
+            spec_class,
+            dut,
+            pdk,
+            NoParameters(),
+            report,
+            estimated=(),
+            stressed=stress_estimates.load(pdk) if stressed is None else stressed,
+            declined=declined,
+            overrides=overrides,
+        )
 
 
 class StressEvidenceTest(unittest.TestCase):
@@ -224,6 +257,8 @@ class StressEvidenceTest(unittest.TestCase):
             ("taken", frozenset(), {}, 1.0),
             ("declined", frozenset({_ESTIMATE}), {}, 0.0),
             ("scaled", frozenset(), {_ESTIMATE: 0.5}, 0.5),
+            # Of no 12 digits, which the read-back shows as it is.
+            ("scaled to a third", frozenset(), {_ESTIMATE: 1 / 3}, 1 / 3),
         ]:
             with self.subTest(case=case):
                 report = _run(_Simulated, declined, overrides)
@@ -243,6 +278,17 @@ class StressEvidenceTest(unittest.TestCase):
                         list(stressed.scales),
                     ),
                     (1, 2, 2, [scale]),
+                )
+                # What ngspice simulated: both fingers, at the choice's scale.
+                self.assertEqual(
+                    (
+                        stressed.read_back_sessions,
+                        stressed.read_back_instances,
+                        stressed.read_back_fingers,
+                        list(stressed.read_back_scales),
+                        list(stressed.read_back_problems),
+                    ),
+                    (1, 2, 2, [scale], []),
                 )
                 self.assertEqual(reading.estimate_problems(report), [])
 
@@ -267,12 +313,16 @@ class StressEvidenceTest(unittest.TestCase):
         (stressed,) = report.stressed
         self.assertTrue(stressed.declined)
         self.assertEqual(list(stressed.scales), [1.0])
+        self.assertEqual(list(stressed.read_back_scales), [1.0])
         self.assertEqual(
             reading.estimate_problems(report),
             [
                 "the check's sessions on gf180mcuD simulate extracted MOSFETs at "
                 "estimated_diffusion_stress's scale 1, where the block's choice "
-                "gives 0"
+                "gives 0",
+                "ngspice simulated the check's extracted fingers on gf180mcuD at "
+                "estimated_diffusion_stress's scale 1, where the block's choice "
+                "gives 0",
             ],
         )
 
@@ -292,12 +342,101 @@ class StressEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(list(stressed.scales), [0.0, 1.0])
         self.assertEqual(
+            (stressed.read_back_sessions, list(stressed.read_back_scales)),
+            (2, [0.0, 1.0]),
+        )
+        self.assertEqual(
             reading.estimate_problems(report),
             [
                 "the check's sessions on gf180mcuD simulate extracted MOSFETs at "
                 "estimated_diffusion_stress's scale 0, where the block's choice "
-                "gives 1"
+                "gives 1",
+                "ngspice simulated the check's extracted fingers on gf180mcuD at "
+                "estimated_diffusion_stress's scale 0, where the block's choice "
+                "gives 1",
             ],
+        )
+
+    def test_monte_carlo_samples_are_read_back_by_their_negated_circuits(
+        self,
+    ) -> None:
+        """Three samples, in a session, each of whose fingers' mismatch is
+        in the delvto and mulu0 that carry the stress: each is read back,
+        and again with every dealt value negated, whose mean is the stress
+        alone, so that the spec test finds nothing."""
+        report = _run(_Sampled)
+        self.assertEqual(list(report.errors), [])
+        (stressed,) = report.stressed
+        self.assertEqual(
+            (
+                stressed.sessions,
+                stressed.read_back_sessions,
+                stressed.read_back_instances,
+                stressed.read_back_fingers,
+                list(stressed.read_back_scales),
+                list(stressed.read_back_problems),
+            ),
+            # The session's eight seeds (`monte_carlo_session`), of which
+            # the population takes three, two fingers each.
+            (1, 1, 16, 16, [1.0], []),
+        )
+        self.assertEqual(reading.estimate_problems(report), [])
+
+    def test_a_deck_without_a_source_of_ngspices_instances_is_refused(
+        self,
+    ) -> None:
+        """Without a source of ngspice's instances, a deck on gf180mcuD would
+        read nothing back of what ngspice simulated, which holds the
+        estimate: its check fails to prepare, saying why. (A report whose
+        sessions read nothing back is refused too: chosen_test.py.)"""
+        report = _run(_Simulated, source=None)
+        (error,) = report.errors
+        self.assertIn(
+            "gf180mcuD's subcircuits take the scale of Ledare's estimate of each "
+            "finger's stress, but no source reads back what ngspice simulated of "
+            "it (readback.SOURCE)",
+            error.message,
+        )
+
+    def test_fingers_that_ngspice_simulated_otherwise_are_refused(self) -> None:
+        """Held to coefficients twice those that Ledare's copies of the
+        models wrote into the subcircuits, as a run that loaded another
+        estimate than the copies took would hold them, ngspice's fingers
+        are found otherwise than they should be: the measurement that reads
+        the session fails, naming the finger, and the report keeps the
+        problems, which the spec test refuses."""
+        pdk = pdk_lib.load("gf180mcuD")
+        doubled = []
+        for part in stress_estimates.load(pdk):
+            twice = estimate_part_pb2.EstimatePart()
+            twice.CopyFrom(part)
+            for entry in twice.stress.classes:
+                entry.kvth0_v_m *= 2
+            doubled.append(twice)
+        report = _run(_Simulated, stressed=doubled)
+        (error,) = report.errors
+        self.assertIn("ReadbackError", error.message)
+        self.assertRegex(
+            error.message, r"seed 0: m.xdut.x[01].m0 \([np]fet_03v3\.\d+\): delvto "
+        )
+        (stressed,) = report.stressed
+        self.assertEqual(len(stressed.read_back_problems), 2)
+        self.assertEqual(list(stressed.read_back_scales), [0.5])
+        problems = reading.estimate_problems(report)
+        self.assertEqual(len(problems), 3)
+        for problem in problems[:2]:
+            self.assertTrue(
+                problem.startswith(
+                    "ngspice didn't simulate estimated_diffusion_stress as the "
+                    "check's netlist on gf180mcuD states it: session "
+                ),
+                problem,
+            )
+        self.assertEqual(
+            problems[2],
+            "ngspice simulated the check's extracted fingers on gf180mcuD at "
+            "estimated_diffusion_stress's scale 0.5, where the block's choice "
+            "gives 1",
         )
 
 

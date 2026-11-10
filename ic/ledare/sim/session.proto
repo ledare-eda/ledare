@@ -22,7 +22,11 @@ package ledare.sim;
 // that it generates, and which moves the binary's bytes.
 
 // The solver's complete instructions. Paths use the two literal placeholders
-// @LEDARE_MODELS@ and @LEDARE_OUTPUT@, resolved only by the execution kernel.
+// @LEDARE_MODELS@ and @LEDARE_OUTPUT@, resolved only by the execution kernel:
+// the models' directory, and the session's own, as `.`, where ngspice runs,
+// as ngspice lower-cases the path to which a command's output is sent
+// (`show ... > @LEDARE_OUTPUT@/x`), so that a session's directory under a
+// path with a capital letter would lose it.
 message SessionRequest {
   string deck = 1;
   repeated string spiceinit = 2;
@@ -31,11 +35,19 @@ message SessionRequest {
 
 message Output {
   string name = 1;
+  // Of a binary raw plot: the beginning of its plot's name, in lower case.
   string plot_prefix = 2;
+  // A text file, which a command's output sent there writes, which the
+  // kernel returns as it is, where it is UTF-8, as ngspice prints what it
+  // reads back of its instances (ic/ledare/sim/readback.py); its plot_prefix
+  // is "". Otherwise a binary raw plot, which the kernel validates and
+  // normalizes.
+  bool text = 3;
 }
 
 message Waveform {
   string name = 1;
+  // A raw plot's bytes, normalized, or a text output's, as ngspice wrote it.
   bytes raw = 2;
 }
 

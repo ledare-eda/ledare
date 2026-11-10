@@ -354,7 +354,19 @@ class StressSubcircuitsTest(unittest.TestCase):
         library.write_text("".join(shifted))
         for at in conditions:
             corner = "statistical" if at.pdk is not pdk else at.corner
-            currents = _currents(at, fingers) | _currents(
+            # One session a scale, as what ngspice simulated is read back at
+            # a session's one scale (ic/ledare/sim/readback.py).
+            currents: dict[str, float] = {}
+            for scale in sorted({f.stress_scale or 0.0 for _, f in fingers.values()}):
+                currents |= _currents(
+                    at,
+                    {
+                        name: found
+                        for name, found in fingers.items()
+                        if (found[1].stress_scale or 0.0) == scale
+                    },
+                )
+            currents |= _currents(
                 dataclasses.replace(
                     at,
                     pdk=_without_subcircuits(

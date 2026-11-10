@@ -14,6 +14,7 @@ fn request(deck: &str, spiceinit: &[&str], outputs: &[&str]) -> SessionRequest {
             .map(|name| Output {
                 name: name.to_string(),
                 plot_prefix: "op".to_string(),
+                text: false,
             })
             .collect(),
     }
@@ -111,6 +112,42 @@ fn a_session_holds_each_requests_own_lines_after_the_shared_ones() {
     assert_eq!(session.spiceinit, vec!["set x".to_string()]);
     let names: Vec<_> = session.outputs.iter().map(|o| o.name.as_str()).collect();
     assert_eq!(names, ["m0_0.raw", "m1_0.raw"]);
+}
+
+#[test]
+fn a_members_text_output_keeps_its_kind_under_its_members_name() {
+    // A read-back, which a command's output sent there writes, as each
+    // member's own lines write one (ic/ledare/sim/readback.py).
+    let mut member = request(
+        "* a\nalter v 1\nwrite @LEDARE_OUTPUT@/0.raw\nshow m > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n",
+        &[],
+        &["0.raw"],
+    );
+    member.outputs.push(Output {
+        name: "stress_0.show".to_string(),
+        plot_prefix: String::new(),
+        text: true,
+    });
+    let session = combined_request(&[(member.clone(), 4), (member, 4)]).unwrap();
+    assert!(
+        session
+            .deck
+            .contains("show m > @LEDARE_OUTPUT@/m1_stress_0.show\n")
+    );
+    let outputs: Vec<_> = session
+        .outputs
+        .iter()
+        .map(|o| (o.name.as_str(), o.text))
+        .collect();
+    assert_eq!(
+        outputs,
+        [
+            ("m0_0.raw", false),
+            ("m0_stress_0.show", true),
+            ("m1_0.raw", false),
+            ("m1_stress_0.show", true)
+        ]
+    );
 }
 
 #[test]

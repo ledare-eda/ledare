@@ -44,10 +44,15 @@ def _raw(value: float) -> bytes:
 
 
 def _result(request: Path) -> bytes:
-    """A result of the request in `request`, whose value is its seed's."""
+    """A result of the request in `request`, whose value is its seed's, and
+    whose read-backs of ngspice's instances list none, as `show` lists a
+    circuit without MOSFETs (ic/ledare/sim/readback.py)."""
     parsed = session_pb2.SessionRequest.FromString(request.read_bytes())
     result = session_pb2.SessionResult(request_digest=kernel.digest(parsed))
     for output in parsed.outputs:
+        if output.text:
+            result.waveforms.add(name=output.name, raw=b"")
+            continue
         seed = int(output.name.split("_")[0])
         result.waveforms.add(
             name=output.name,
@@ -56,15 +61,24 @@ def _result(request: Path) -> bytes:
     return result.SerializeToString(deterministic=True)
 
 
+def _analyses(request: session_pb2.SessionRequest) -> int:
+    """How many of `request`'s outputs are its analyses' plots, beside its
+    read-backs of ngspice's instances."""
+    return sum(not output.text for output in request.outputs)
+
+
 def _numbered(request: session_pb2.SessionRequest) -> session_pb2.SessionResult:
     """A result of `request` whose every output's value is the position of
-    its request in a session of several, from 1 ("m0_0_0.raw": 1), or 9."""
+    its request in a session of several, from 1 ("m0_0_0.raw": 1), or 9,
+    and whose read-backs list no instance, as `_result`'s."""
     return session_pb2.SessionResult(
         request_digest=kernel.digest(request),
         waveforms=[
             session_pb2.Waveform(
                 name=output.name,
-                raw=_raw(
+                raw=b""
+                if output.text
+                else _raw(
                     int(output.name[1:].split("_")[0]) + 1
                     if output.name.startswith("m")
                     else 9
@@ -536,7 +550,7 @@ class PreparationTest(unittest.TestCase):
             results[dealt] = directory
         read = prep.Results([results[False]], [results[True]])
         for invocation, value in zip(both.invocations, (2.0, 1.0)):
-            data = prep.data_of(invocation, read)
+            data = prep.data_of(invocation, read, lambda: {})
             self.assertEqual(data.sessions[0][0].scalar_v("value"), value)
         with self.assertRaisesRegex(ValueError, "with the models that deal mismatch"):
             prep.Results([results[False]]).read(digest, True)
@@ -608,7 +622,7 @@ class PreparationTest(unittest.TestCase):
             (results / path.name).write_bytes(simulated.SerializeToString())
         read = prep.Results([results], combined=merged.combined)
         for invocation, digest in zip(merged.invocations, digests):
-            data = prep.data_of(invocation, read)
+            data = prep.data_of(invocation, read, lambda: {})
             value = data.sessions[0][0].scalar_v("value")
             expected = (
                 list(session.members).index(digest) + 1
@@ -635,7 +649,7 @@ class PreparationTest(unittest.TestCase):
         ):
             plan, results = prep.local(catalog, self.root / "local")
         self.assertEqual(len(simulated), 2)
-        self.assertEqual(sorted(len(request.outputs) for request in simulated), [1, 3])
+        self.assertEqual(sorted(_analyses(request) for request in simulated), [1, 3])
         catalog.bind(("bench", 0), plan, results)
         members = sorted(
             invocation.sessions[0].digest for invocation in plan.invocations[:3]
@@ -654,7 +668,7 @@ class PreparationTest(unittest.TestCase):
         def execute(
             request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
         ) -> session_pb2.SessionResult:
-            if len(request.outputs) > 1:
+            if _analyses(request) > 1:
                 raise kernel.SimulationError("missing m1_0_0.raw")
             return _numbered(request)
 
@@ -698,7 +712,7 @@ class PreparationTest(unittest.TestCase):
             patch("ic.ledare.spec.preparation.kernel.execute", side_effect=execute),
         ):
             plan, results = prep.local(catalog, self.root / "local")
-        self.assertEqual([len(request.outputs) for request in simulated], [3])
+        self.assertEqual([_analyses(request) for request in simulated], [3])
         (session,) = plan.combined
         catalog.bind(("bench", 0), plan, results)
         for bench, invocation in zip(benches, plan.invocations):
@@ -912,7 +926,7 @@ class PreparationTest(unittest.TestCase):
                 waveforms=[
                     session_pb2.Waveform(
                         name=output.name,
-                        raw=_raw(1),
+                        raw=b"" if output.text else _raw(1),
                     )
                     for output in request.outputs
                 ],
@@ -953,7 +967,7 @@ class PreparationTest(unittest.TestCase):
                 waveforms=[
                     session_pb2.Waveform(
                         name=output.name,
-                        raw=_raw(1),
+                        raw=b"" if output.text else _raw(1),
                     )
                     for output in request.outputs
                 ],
@@ -997,7 +1011,7 @@ class PreparationTest(unittest.TestCase):
                 waveforms=[
                     session_pb2.Waveform(
                         name=output.name,
-                        raw=_raw(1),
+                        raw=b"" if output.text else _raw(1),
                     )
                     for output in request.outputs
                 ],
