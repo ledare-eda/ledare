@@ -48,7 +48,7 @@ from python.runfiles import runfiles
 from ic.ledare.circuit import circuit_pb2, external_spice
 from ic.ledare.circuit.external_spice import number
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import sections
+from ic.ledare.pdk import section_files
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground
 from ic.ledare.sim import netlister
@@ -184,7 +184,7 @@ def _models(pdk: pdk_lib.Pdk) -> str:
     files = [
         *simulation.includes,
         *(
-            sections.section_file(lib.file, lib.section)
+            section_files.section_file(lib.file, lib.section)
             for lib in [
                 *simulation.always,
                 *simulation.diodes,

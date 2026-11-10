@@ -9,7 +9,7 @@ from google.protobuf import text_format
 from google.protobuf.descriptor import FieldDescriptor
 
 from ic.ledare import units
-from ic.ledare.pdk import pdk, pdk_pb2, sections, signoff, signoff_pb2
+from ic.ledare.pdk import pdk, pdk_pb2, section_files, signoff, signoff_pb2
 from ic.ledare.pdk.mismatch_models import Restored
 from ic.ledare.spec import conditions
 
@@ -64,7 +64,7 @@ class DescriptorTest(unittest.TestCase):
                     libraries.extend(passives.libs)
             for root in (pdk.models_root(loaded), pdk.mismatch_root(loaded)):
                 for library in libraries:
-                    own = sections.section_file(library.file, library.section)
+                    own = section_files.section_file(library.file, library.section)
                     with self.subTest(pdk=name, file=own):
                         self.assertTrue((root / own).is_file())
                 for include in simulation.includes:

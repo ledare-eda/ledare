@@ -1,32 +1,25 @@
-"""Holds the reader of the PDKs' model text (ic/ledare/sim/spice_cards.py),
-as the copy of the models' matching of the subcircuits that it edits
-(`stress_models.transform`) and the copy's and the model bins' following
-of the includes (sections.py, model_bins_extraction.py) read with it, to
-ngspice itself. Of generated forms of a card, whichever they accept,
-ngspice must give the subcircuit's transistor the `delvto` and the `mulu0`
-that they expected, as ngspice prints them after an operating point, or
-simulate the transistor at the size of the files that they follow.
+"""Holds the stress copy's matching of the subcircuits that it edits
+(`stress_models.transform`), which reads their cards as ngspice's own reader
+reads them (ic/ledare/pdk/model_cards.py), to ngspice itself. Of generated
+forms of a subcircuit's cards, whichever the copy accepts, ngspice must give
+the subcircuit's transistor the `delvto` and the `mulu0` that it expected, as
+ngspice prints them after an operating point.
 
-- A subcircuit in GF's form (an instance of its model that gives it
-  `delvto` and `mulu0`), its .subckt card and its model's instance with
-  blanks or tabs around "=", their names in either case, and end-of-line
-  comments of each form, followed by continuations that would give the model another
-  `delvto` or `mulu0`, or the subcircuit another default scale, after
-  comment lines of each form; `delvto` given twice, braced or with blanks
-  in it; a card before the instance that two backslashes end; an
-  instance-like card that ngspice drops; the subcircuit's other cards
-  with end-of-line comments; a file included in the subcircuit, or a
-  library's section loaded in it, that would continue its model's instance;
-  a NUL or another control character in its cards; and a comment that
-  ngspice runs as a command, which sets its transistor's delvto. ngspice's
-  transistor of an instance at a scale,
-  and of one at the subcircuit's default, must have the descriptor's
-  `delvto` and `mulu0` with the estimate's shift and factor at that scale.
-- A library's section that includes a file, which holds `.option scale=2`,
-  where it stands, in a card that ngspice drops, after a card that two
-  backslashes end, continued, or spelled otherwise: where the copy and
-  the model bins' extraction take the section, ngspice must simulate the
-  subcircuit's transistor at the width of the files that they follow.
+A subcircuit in GF's form (an instance of its model that gives it `delvto`
+and `mulu0`), its .subckt card and its model's instance with blanks or tabs
+around "=", their names in either case, and end-of-line comments of each
+form, followed by continuations that would give the model another `delvto`
+or `mulu0`, or the subcircuit another default scale, after comment lines of
+each form; `delvto` given twice, braced or with blanks in it; a card before
+the instance that two backslashes end; an instance-like card that ngspice
+drops; the subcircuit's other cards with end-of-line comments; a file
+included in the subcircuit, or a library's section loaded in it, that would
+continue its model's instance; a NUL or another control character in its
+cards; a comment that ngspice runs as a command, which sets its transistor's
+delvto; and a `.title`, which ngspice reads as a comment in a library.
+ngspice's transistor of an instance at a scale, and of one at the
+subcircuit's default, must have the descriptor's `delvto` and `mulu0` with
+the estimate's shift and factor at that scale.
 """
 
 from __future__ import annotations
@@ -41,8 +34,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.pdk import estimate_part_pb2, pdk_pb2, sections, stress_models
-from ic.ledare.sim import spice_cards, stress
+from ic.ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2, stress_models
+from ic.ledare.sim import stress
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 # The comment lines and blank lines that a continuation crosses, or doesn't,
@@ -322,8 +315,9 @@ class SubcircuitNgspiceTest(unittest.TestCase):
             assert stressing is not None
             with self.subTest(form=label, lines=lines):
                 try:
-                    edited = stressing.stressed("lib.spice", text)
-                except stress_models.StressModelsError:
+                    reading = model_cards.read_text(text, "lib.spice", beside=_BESIDE)
+                    edited = stressing.stressed("lib.spice", reading)
+                except (stress_models.StressModelsError, model_cards.CardError):
                     refused += 1
                     continue
                 accepted.append(label)
@@ -358,79 +352,13 @@ class SubcircuitNgspiceTest(unittest.TestCase):
         for separator in ("; c", "  ; c", "\t; c", ";; c"):
             self.assertIn(f"header, then {separator!r}", accepted)
             self.assertIn(f"instance, then {separator!r}, '+ delvto=0.05'", accepted)
-        # It refuses a line that includes a file or a library's section, and a
-        # control character.
+        # It refuses a line that includes a file or a library's section, a
+        # control character and a command; and reads a `.title`, which ngspice
+        # reads as a comment in a file that a deck loads a section of.
         for label, _ in _subcircuit_forms():
-            if label.startswith(
-                ("include", "library", "NUL", "control", "command", "title")
-            ):
+            if label.startswith(("include", "library", "NUL", "control", "command")):
                 self.assertNotIn(label, accepted)
-
-
-# A library's section around an include of a file that scales every size by
-# 2, and a subcircuit of a transistor of the section's own model.
-_SCALED = ".option scale=2\n;c\n"
-_SECTION_SUBCIRCUIT = [
-    ".subckt nf d g s b w=1e-6 l=1e-6",
-    "m0 d g s b nf_model w=w l=l",
-    ".model nf_model nmos level=54 version=4.5",
-    ".ends nf",
-]
-_INCLUDES = {
-    "where it stands": ['.inc "scaled.spice"'],
-    "spelled otherwise": ['  .INCLUDE "scaled.spice"'],
-    "after a dropped card": [";c", '.inc "scaled.spice"'],
-    "in a dropped card": [";c \\\\", '.inc "scaled.spice"'],
-    "after a card that two backslashes end": [
-        ".param marker=1 \\\\",
-        '.inc "scaled.spice"',
-    ],
-    "continued by two backslashes": ['.inc "scaled.spice" \\\\', "* c"],
-    "continued": ['.inc "scaled.spice"', "+ x=1"],
-    "as .inchs": ['.inchs "scaled.spice"'],
-    "as .incpslt": ['.incpslt "scaled.spice"'],
-}
-
-
-class IncludeNgspiceTest(unittest.TestCase):
-    def test_the_copy_follows_the_includes_that_ngspice_expands(self) -> None:
-        accepted: list[str] = []
-        for label, lines in _INCLUDES.items():
-            text = "\n".join(
-                [".lib sec", ".param marker=1", *lines, ".param marker2=2"]
-                + [*_SECTION_SUBCIRCUIT, ".endl sec", ""]
-            )
-            with self.subTest(form=label, lines=lines):
-                try:
-                    library = sections.split(text, "lib.spice")
-                except sections.SectionError:
-                    continue
-                assert library is not None
-                # What the model bins' extraction follows of the section.
-                followed = [
-                    card
-                    for card in spice_cards.read(library.sections["sec"])
-                    if card.text.split()[0].lower() in (".include", ".inc")
-                ]
-                accepted.append(label)
-                with tempfile.TemporaryDirectory() as directory:
-                    (Path(directory) / "lib.spice").write_text(text)
-                    (Path(directory) / "scaled.spice").write_text(_SCALED)
-                    deck = (
-                        f'* includes\n.lib "{Path(directory) / "lib.spice"}" sec\n'
-                        "X0 d g 0 0 nf w=1e-6 l=1e-6\nVD d 0 1\nVG g 0 1\n"
-                        ".control\nset numdgt=12\nop\nprint @m.x0.m0[w]\n.endc\n.end\n"
-                    )
-                    status, output = _ngspice(deck, ["set ngbehavior=hsa"])
-                self.assertEqual(status, 0, output)
-                width = _printed(output, "@m.x0.m0[w]")
-                self.assertEqual(width, 2e-6 if followed else 1e-6, output)
-        print(
-            f"includes: {len(accepted)} forms accepted, {len(_INCLUDES) - len(accepted)} refused"
-        )
-        self.assertEqual(
-            accepted, ["where it stands", "spelled otherwise", "after a dropped card"]
-        )
+        self.assertIn("title", accepted)
 
 
 if __name__ == "__main__":

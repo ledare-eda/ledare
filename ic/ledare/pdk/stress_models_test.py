@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare.pdk import estimate_part_pb2, pdk_pb2, stress_models
+from ic.ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2, stress_models
 from ic.ledare.sim import stress
 
 _DELVTO = "mis_vth*sw"
@@ -74,6 +74,11 @@ def _estimate(*classes: tuple[str, str]) -> estimate_part_pb2.EstimatePart:
     return estimate
 
 
+# The files that a subcircuit's section includes: one of a card of its own,
+# and one whose first line would continue the card before the include.
+_BESIDE = {"plus.spice": "* plus\n.param plus=1\n", "more.spice": "+ delvto=0.05\n"}
+
+
 def _stressed(
     text: str,
     descriptor: pdk_pb2.Pdk | None = None,
@@ -83,7 +88,9 @@ def _stressed(
         descriptor or _descriptor(), [estimate or _estimate()]
     )
     assert stressing is not None
-    found = stressing.stressed("pdk/lib.spice", text)
+    found = stressing.stressed(
+        "pdk/lib.spice", model_cards.read_text(text, "lib.spice", beside=_BESIDE)
+    )
     assert found is not None
     stressing.check()
     return found
@@ -122,7 +129,9 @@ class StressModelsTest(unittest.TestCase):
     def test_other_files_are_not_the_library(self) -> None:
         stressing = stress_models.Stressing.of(_descriptor(), [_estimate()])
         assert stressing is not None
-        self.assertIsNone(stressing.stressed("pdk/other.spice", "anything"))
+        self.assertIsNone(
+            stressing.stressed("pdk/other.spice", model_cards.read_text("* other\n"))
+        )
         with self.assertRaisesRegex(stress_models.StressModelsError, "isn't a model"):
             stressing.check()
 
@@ -132,7 +141,6 @@ class StressModelsTest(unittest.TestCase):
             "defines section fets 0 times": _library(nf, pf, section="other"),
             "nf 0 times": _library(pf),
             "nf 2 times": _library(nf, nf, pf),
-            "has no .ends": _library(nf, pf).replace(".ends pf\n", ""),
             "ends other": _library(nf, pf).replace(".ends pf", ".ends other"),
             "doesn't declare sb": _library(
                 _subcircuit("nf", header=_HEADER.replace(" sb=0", "")), pf
@@ -173,12 +181,15 @@ class StressModelsTest(unittest.TestCase):
                 _subcircuit("nf", instance=_INSTANCE + " $ mulu0='1'"), pf
             ),
             # ngspice inserts an included file's cards before it joins
-            # continuations, so its first line could continue the instance.
+            # continuations, so its first line could continue the instance,
+            # or its cards define the subcircuit again; and a library's
+            # section, which would be loaded into it.
             "includes a file": _library(
                 _subcircuit("nf", instance=_INSTANCE + '\n.include "plus.spice"'), pf
             ),
-            "control character": _library(
-                _subcircuit("nf", header=_HEADER + "\x00"), pf
+            "loads a library's section": _library(
+                _subcircuit("nf", instance=_INSTANCE + "\n.lib 'lib.spice' typical"),
+                pf,
             ),
             "gives delvto='mis_vth'": _library(
                 _subcircuit("nf", instance=_INSTANCE.replace(_DELVTO, "mis_vth")), pf
@@ -194,6 +205,26 @@ class StressModelsTest(unittest.TestCase):
         for message, text in cases.items():
             with self.subTest(message=message):
                 with self.assertRaisesRegex(stress_models.StressModelsError, message):
+                    _stressed(text)
+        # What ngspice can't read, a subcircuit without its .ends, and what the
+        # reader refuses of any model file: a control character, and a
+        # continuation that an included file's line makes.
+        for message, text in (
+            ("Mismatch of .subckt", _library(nf, pf).replace(".ends pf\n", "")),
+            (
+                "control character",
+                _library(_subcircuit("nf", header=_HEADER + "\x00"), pf),
+            ),
+            (
+                "a line of another file continues",
+                _library(
+                    _subcircuit("nf", instance=_INSTANCE + '\n.include "more.spice"'),
+                    pf,
+                ),
+            ),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(model_cards.CardError, message):
                     _stressed(text)
 
     def test_an_estimate_that_differs_from_the_descriptor_fails(self) -> None:

@@ -166,8 +166,9 @@ whose vocabulary is its producers'** (ic/ledare/circuit/external_spice.py),
 rather than passing a module's text through: an allowlist of cards, of each
 cell's parameters, which the PDK's descriptor states, and of values. Code that
 reads an extracted netlist reads its parsed cards, parsed once where it reads
-the text, and code that reads the PDKs' model text reads it with
-ic/ledare/sim/spice_cards.py, which follows ngspice's own reading.
+the text, and code that reads the PDKs' model text reads the cards of ngspice's
+own reader, a program built from ngspice's source
+(ic/ledare/pdk/model_cards.py), never the text by rules of its own.
 [Details](decisions/netlists_and_simulation.md#netlists).
 
 **What holds Ledare's estimate of each finger's stress is what ngspice

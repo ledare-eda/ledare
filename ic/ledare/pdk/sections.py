@@ -6,31 +6,30 @@ includes, before it keeps the one section: SKY130's sky130.lib.spice has
 51 sections, each including the models of one corner, so loading its
 typical corner read them all. So Ledare's copies of a PDK's models
 (models.py) hold each section of every library in a file of its own,
-`section_file(library, section)`, beside its library, which a deck
+`section_file(library, section)` (section_files.py), beside its library, which a deck
 includes; and every `.lib` reference in their files, as GF180MCU's corner
 sections make to the sections that hold its devices' models, is an
 `.include` of the section's file. A section's file holds the section's
 lines as they are, between its `.lib <section>` and its `.endl`, and is in
 its library's directory, so that a path relative to the library is
-relative to it too: ngspice then reads the same lines as from `.lib`.
+relative to it too: ngspice then reads the same cards as from `.lib`, the
+includes' too, as it reads a section's lines, and an include's, as it reads
+any included file's (model_cards.py).
 
-What Ledare doesn't know to mean the same in a section's own file is an
-error, rather than a section that would simulate otherwise: within a
-section, any command but `.param`, `.include`, `.inc`, `.lib`, `.model`,
-`.subckt` and `.ends`, which are what the pinned PDKs' sections hold
-(element, continuation and comment lines are taken as they are); in a
-library, a line that begins with "@", where ngspice stops reading the
-file; a section defined within another, a `.endl` outside one, a section
-without its `.endl` and two sections of one name; a `.lib` line that is
-neither a definition nor a reference to a file by a relative path, as
-ngspice spells them, that is indented, that a continuation line extends or
-that continues another card, as ngspice reads its cards
-(ic/ledare/sim/spice_cards.py), across comment lines of any form; and a
-`.lib...` or `.endl...` command that isn't `.lib` or `.endl` (`.libsave`).
-And of every model file, a library or not, what the reader refuses of
-text whose includes it follows: among it, an include that isn't
-`.include`, `.inc` or `.lib`, or isn't a card of its own, where ngspice
-would include what the copy and the model bins' extraction don't follow.
+It reads the library's cards as ngspice reads them (model_cards.py), not
+its lines: a `.lib` card with one word after it defines a section, which
+the next `.endl` card ends, and one with two refers to a section of a
+library. What Ledare doesn't know to mean the same in a section's own file
+is an error, rather than a section that would simulate otherwise: within a
+section, a card of any command but `.param`, `.lib`, `.model`, `.subckt`
+and `.ends`, which are what the pinned PDKs' sections hold (an element, a
+comment or what an include reads mean the same in any file); a section
+defined within another, a `.endl` outside one, a section without its
+`.endl` and two sections of one name; a `.lib` card that is neither a
+definition nor a reference to a file by a relative path, as ngspice spells
+them, or that isn't one line of its own, without an end-of-line comment,
+as the split rewrites a reference's line whole; and a `.lib...` or
+`.endl...` command that isn't `.lib` or `.endl` (`.libsave`).
 """
 
 from __future__ import annotations
@@ -38,26 +37,19 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ic.ledare.sim import spice_cards
+from ic.ledare.pdk import model_cards
+from ic.ledare.pdk.section_files import section_file
 
 # What a section may hold: the commands of the pinned PDKs' sections. An
-# element (a device or a subcircuit's instance), a continuation or a
-# comment line means the same in any file.
-_COMMANDS = {".param", ".include", ".inc", ".lib", ".model", ".subckt", ".ends"}
+# element (a device or a subcircuit's instance), a comment, and what an
+# include reads, mean the same in any file.
+_COMMANDS = {".param", ".lib", ".model", ".subckt", ".ends"}
 # A section's name, as a file's name takes it.
 _NAME = re.compile(r"[A-Za-z0-9_.+-]+")
 
 
 class SectionError(ValueError):
     """A model library that Ledare can't split into its sections' files."""
-
-
-def section_file(library: str, section: str) -> str:
-    """The file that holds `section` of `library`, a path as the descriptor
-    or a `.lib` reference names the library, beside it. ngspice matches
-    sections' names regardless of case, so the file's name is in lower
-    case."""
-    return f"{library}.{section.lower()}.section"
 
 
 @dataclass(frozen=True)
@@ -105,126 +97,85 @@ def _operands(line: str, name: str) -> list[str]:
     return operands
 
 
-def _command(line: str) -> str:
-    """The command of `line`, in lower case, or "" for any other line."""
-    stripped = line.strip()
-    return stripped.split(None, 1)[0].lower() if stripped.startswith(".") else ""
+def _directive(
+    card: model_cards.Card, reading: model_cards.Reading, lines: list[str], name: str
+) -> str:
+    """The text of `card`, a `.lib` or `.endl` card of the library `name`,
+    whose lines are `lines`, as it stands: one line of the library, which
+    ngspice reads whole, without an end-of-line comment."""
+    line = card.lines[0]
+    if card.continued or not reading.own(line):
+        raise SectionError(
+            f"{name}: a continuation of a .lib or .endl line, or one of another "
+            f"file: {card.text}"
+        )
+    assert line.span is not None and line.written is not None
+    if lines[line.number - 1][line.span[1] :].strip(" \t\r"):
+        raise SectionError(
+            f"{name}: a .lib or .endl line with an end-of-line comment: "
+            f"{lines[line.number - 1]}"
+        )
+    return line.written
 
 
-def _lead(line: str) -> str:
-    """`line` from its first character after blanks and control characters,
-    where ngspice tells a comment and a continuation line from a card."""
-    return line.lstrip("".join(map(chr, range(33))))
-
-
-def _read(text: str, name: str) -> list[spice_cards.Card]:
-    """The cards of `text`, the model file `name`, which the reader follows
-    the includes of, or a SectionError where it refuses them."""
-    try:
-        return spice_cards.read(text)
-    except spice_cards.CardError as error:
-        raise SectionError(f"{name}: {error}") from None
-
-
-def split(text: str, name: str) -> Library | None:
-    """`text`, the model file `name`, split (see `Library`), or None if it
-    has no `.lib` line. Either way, its cards must be what the reader
-    reads (`_read`)."""
-    if not re.search(r"^\s*\.lib", text, re.IGNORECASE | re.MULTILINE):
-        _read(text, name)
-        return None
-    out: list[str] = []
-    sections: dict[str, list[str]] = {}
+def split(reading: model_cards.Reading, name: str) -> Library | None:
+    """The model file `name`, whose cards are `reading`'s, split (see
+    `Library`), or None if it has no `.lib` card."""
+    lines = reading.text.split("\n")
+    out = list(lines)
+    sections: dict[str, tuple[int, int]] = {}
     references: list[tuple[str, str]] = []
-    current: list[str] | None = None
-    # The lines that the split takes as .lib and .endl lines.
-    directives: set[int] = set()
-    lines = text.split("\n")
-    for index, line in enumerate(lines):
-        command = _command(line)
-        if _lead(line).startswith("@"):
+    # The section that the cards are in, by its name and its first line's
+    # index.
+    current: tuple[str, int] | None = None
+    for card in reading.cards:
+        command = card.command
+        if command.startswith((".lib", ".endl")) and command not in (".lib", ".endl"):
             raise SectionError(
-                f"{name}: a line that begins with @, where ngspice stops reading "
-                f"the library: {line}"
+                f"{name}: a command that Ledare doesn't know: {card.text}"
             )
-        if command in (".lib", ".endl"):
-            directives.add(index)
-        if command.startswith((".lib", ".endl")) and (
-            command not in (".lib", ".endl") or line[0].isspace()
-        ):
-            # ngspice reads neither an indented .lib nor a .libsave as Ledare would.
-            raise SectionError(f"{name}: a command that Ledare doesn't know: {line}")
         if command == ".endl":
+            _directive(card, reading, lines, name)
             if current is None:
-                raise SectionError(f"{name}: a .endl outside a section: {line}")
+                raise SectionError(f"{name}: a .endl outside a section: {card.text}")
+            section, start = current
+            sections[section] = (start, card.lines[0].number - 1)
             current = None
-        elif command == ".lib" and len(operands := _operands(line, name)) == 1:
-            section = operands[0].lower()
-            if current is not None:
-                raise SectionError(
-                    f"{name}: section {operands[0]} is defined within another"
-                )
-            if section in sections:
-                raise SectionError(f"{name}: two sections named {operands[0]}")
-            current = sections[section] = []
-        else:
-            if command == ".lib":
-                library, section = _operands(line, name)
+        elif command == ".lib":
+            written = _directive(card, reading, lines, name)
+            operands = _operands(written, name)
+            index = card.lines[0].number - 1
+            if len(operands) == 1:
+                section = operands[0].lower()
+                if current is not None:
+                    raise SectionError(
+                        f"{name}: section {operands[0]} is defined within another"
+                    )
+                if section in sections:
+                    raise SectionError(f"{name}: two sections named {operands[0]}")
+                current = (section, index + 1)
+                sections[section] = (index + 1, index + 1)
+            else:
+                library, section = operands
                 references.append((library, section))
-                ending = "\r" if line.endswith("\r") else ""
-                line = f'.include "{section_file(library, section)}"{ending}'
-            elif current is not None and command and command not in _COMMANDS:
-                raise SectionError(
-                    f"{name}: a section holds a line that Ledare doesn't know to "
-                    f"mean the same in the section's own file: {line}"
-                )
-            if current is not None:
-                current.append(line)
-        out.append(line)
-    _check_directives(text, name, lines, directives)
+                ending = "\r" if lines[index].endswith("\r") else ""
+                out[index] = f'.include "{section_file(library, section)}"{ending}'
+        elif (
+            current is not None and command.startswith(".") and command not in _COMMANDS
+        ):
+            raise SectionError(
+                f"{name}: a section holds a card that Ledare doesn't know to mean "
+                f"the same in the section's own file: {card.text}"
+            )
     if current is not None:
         raise SectionError(f"{name}: a section without its .endl")
+    if not sections and not references:
+        return None
     return Library(
         "\n".join(out),
-        {section: "\n".join(body) + "\n" for section, body in sections.items()},
+        {
+            section: "\n".join(out[start:end]) + "\n"
+            for section, (start, end) in sections.items()
+        },
         tuple(references),
     )
-
-
-def _check_directives(
-    text: str, name: str, lines: list[str], directives: set[int]
-) -> None:
-    """That each of `directives`, the lines of `text`, the library `name`,
-    that the split takes as .lib and .endl lines, is a card of its own as
-    ngspice reads them, which no continuation line extends."""
-    for card in _read(text, name):
-        if card.lines[0] not in directives:
-            continue
-        directives.discard(card.lines[0])
-        if card.continued:
-            raise SectionError(
-                f"{name}: a continuation of a .lib or .endl line: "
-                f"{lines[card.lines[1]]}"
-            )
-    if directives:
-        line = lines[min(directives)]
-        raise SectionError(
-            f"{name}: a .lib or .endl line that ngspice reads as part of another "
-            f"card: {line}"
-        )
-
-
-def included(card: str, name: str) -> str:
-    """The file that `.include` or `.inc` card `card` of file `name`
-    includes, as written, quoted or not. Raises a SectionError where it
-    names none."""
-    words = card.split(None, 1)
-    rest = words[1].strip() if len(words) > 1 else ""
-    if rest.startswith(("'", '"')):
-        end = rest.find(rest[0], 1)
-        rest = rest[1:end] if end > 0 else ""
-    elif rest:
-        rest = rest.split()[0]
-    if not rest:
-        raise SectionError(f"{name}: an include that names no file: {card}")
-    return rest

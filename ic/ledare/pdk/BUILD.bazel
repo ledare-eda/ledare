@@ -331,7 +331,7 @@ py_test(
         ":mismatch_models",
         ":pdk",
         ":pdk_py_pb2",
-        ":sections",
+        ":section_files",
         ":signoff",
         ":signoff_py_pb2",
         ":sky130A",
@@ -863,6 +863,7 @@ py_test(
         ":estimates_py_pb2",
         ":mismatch_estimates",
         ":mismatch_models",
+        ":model_cards",
         ":models_tool",
         ":pdk",
         ":pdk_py_pb2",
@@ -958,9 +959,10 @@ py_test(
     deps = [
         ":gf180mcuD_descriptor",
         ":gf180mcuD_estimated_diffusion_stress",
+        ":model_cards",
         ":pdk",
         ":pdk_py_pb2",
-        ":sections",
+        ":section_files",
         ":sky130A",
         ":stress_estimates",
         ":stress_models",
@@ -978,9 +980,8 @@ py_test(
 # it, on each PDK whose descriptor names subcircuits for it: every deck loads
 # them with it, a finger moves by it at its scale at every corner, and keeps
 # its mismatch (stress_subcircuits_test.py). Six simulations and 48 Monte
-# Carlo samples, and the cards of every file of both copies of both PDKs that
-# a deck includes, read once each, most of it SKY130's: 18 s in a run of many
-# tests.
+# Carlo samples, and the subcircuits' cards of every deck of both copies of
+# both PDKs, as ngspice reads them, most of it SKY130's.
 py_test(
     name = "stress_subcircuits_test",
     size = "medium",
@@ -988,9 +989,10 @@ py_test(
     deps = [
         ":gf180mcuD",
         ":gf180mcuD_estimated_diffusion_stress",
+        ":model_cards",
         ":pdk",
         ":pdk_py_pb2",
-        ":sections",
+        ":section_files",
         ":sky130A",
         ":stress_estimates",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -999,7 +1001,6 @@ py_test(
         "//ic/ledare/sim:mismatch",
         "//ic/ledare/sim:netlister",
         "//ic/ledare/sim:simulator",
-        "//ic/ledare/sim:spice_cards",
         "//ic/ledare/sim:stress",
         "//ic/ledare/spec",
     ],
@@ -1020,22 +1021,20 @@ py_test(
     ],
 )
 
-# The reader of the PDKs' model text (//ic/ledare/sim:spice_cards), as the
-# copy's matching of the subcircuits that it edits and the copy's and the
-# model bins' following of includes read with it, held to ngspice itself, of
-# generated forms of their cards (spice_cards_ngspice_test.py): of each form
-# that they accept, an operating point.
+# The stress copy's matching of the subcircuits that it edits, held to
+# ngspice itself, of generated forms of their cards
+# (stress_models_ngspice_test.py): of each form that it accepts, an operating
+# point.
 py_test(
-    name = "spice_cards_ngspice_test",
+    name = "stress_models_ngspice_test",
     size = "small",
-    srcs = ["spice_cards_ngspice_test.py"],
+    srcs = ["stress_models_ngspice_test.py"],
     data = ["//tools/ngspice"],
     deps = [
         ":estimate_part_py_pb2",
+        ":model_cards",
         ":pdk_py_pb2",
-        ":sections",
         ":stress_models",
-        "//ic/ledare/sim:spice_cards",
         "//ic/ledare/sim:stress",
         "@rules_python//python/runfiles",
     ],
@@ -1067,7 +1066,7 @@ py_test(
             ":model_bins",
             ":pdk",
             ":pdk_py_pb2",
-            ":sections",
+            ":section_files",
             ":stress_estimates",
             "//ic/ledare:parallel",
             "//ic/ledare:units",
@@ -1090,6 +1089,26 @@ py_test(
     for pdk in PDKS
 ]
 
+# The PDKs' model text as ngspice's own reader reads it (model_cards.py): the
+# card reader that the ngspice build makes (tools/ngspice/README.md, "The card
+# reader"), which the copies of the models and the model bins' extraction run.
+py_library(
+    name = "model_cards",
+    srcs = ["model_cards.py"],
+    data = ["@ngspice//:cards"],
+    deps = [
+        "//tools/ngspice:cards_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "model_cards_test",
+    size = "small",
+    srcs = ["model_cards_test.py"],
+    deps = [":model_cards"],
+)
+
 # Ledare's copies of the PDKs' models, which simulations include (models.py):
 # `<pdk>_models`, the PDK's models with each section of their libraries in a
 # file of its own (sections.py), and `<pdk>_mismatch_models`, which Monte
@@ -1102,17 +1121,31 @@ py_test(
 # (stress_models.py), so that an edit of a coefficient reruns every
 # simulation of the PDK. Solver actions take them as their models, without
 # descriptors, Python or layout tools.
+# The file that holds a library's section in the copies (section_files.py),
+# which the simulator names without the reading that splits the libraries.
+py_library(
+    name = "section_files",
+    srcs = ["section_files.py"],
+)
+
 py_library(
     name = "sections",
     srcs = ["sections.py"],
-    deps = ["//ic/ledare/sim:spice_cards"],
+    deps = [
+        ":model_cards",
+        ":section_files",
+    ],
 )
 
 py_test(
     name = "sections_test",
     size = "small",
     srcs = ["sections_test.py"],
-    deps = [":sections"],
+    deps = [
+        ":model_cards",
+        ":section_files",
+        ":sections",
+    ],
 )
 
 py_library(
@@ -1120,9 +1153,9 @@ py_library(
     srcs = ["mismatch_models.py"],
     deps = [
         ":estimate_part_py_pb2",
+        ":model_cards",
         ":pdk_py_pb2",
         "//ic/ledare/circuit",
-        "//ic/ledare/sim:spice_cards",
     ],
 )
 
@@ -1131,8 +1164,8 @@ py_library(
     srcs = ["stress_models.py"],
     deps = [
         ":estimate_part_py_pb2",
+        ":model_cards",
         ":pdk_py_pb2",
-        "//ic/ledare/sim:spice_cards",
         "//ic/ledare/sim:stress",
     ],
 )
@@ -1156,7 +1189,9 @@ py_binary(
     deps = [
         ":estimate_part_py_pb2",
         ":mismatch_models",
+        ":model_cards",
         ":pdk_py_pb2",
+        ":section_files",
         ":sections",
         ":stress_models",
         "//tools/python:protobuf",
@@ -1182,7 +1217,7 @@ py_test(
     srcs = ["models_test.py"],
     deps = [
         ":models_tool",
-        ":sections",
+        ":section_files",
     ],
 )
 
@@ -1246,9 +1281,9 @@ py_binary(
     main = "model_bins_extraction.py",
     deps = [
         ":model_bins_py_pb2",
+        ":model_cards",
         ":pdk_py_pb2",
-        ":sections",
-        "//ic/ledare/sim:spice_cards",
+        ":section_files",
         "//tools/python:protobuf",
     ],
 )
@@ -1263,9 +1298,9 @@ py_test(
         ":model_bins",
         ":model_bins_py_pb2",
         ":model_bins_tool",
+        ":model_cards",
         ":models_tool",
         ":pdk_py_pb2",
-        ":sections",
     ],
 )
 

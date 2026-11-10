@@ -185,6 +185,7 @@ http_archive(
     # See tools/ngspice/README.md, "Patches".
     patches = [
         "//tools/ngspice:bsim4_mulu0_stress.patch",
+        "//tools/ngspice:keep_lines.patch",
         "//tools/ngspice:show_exact.patch",
     ],
     sha256 = "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f",

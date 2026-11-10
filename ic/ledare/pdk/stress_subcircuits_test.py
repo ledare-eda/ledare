@@ -6,7 +6,7 @@ subcircuits that it is written into (`Simulation.stress_subcircuits`):
   passive corner, in either copy, loads each of its MOSFET classes'
   subcircuits once, from the section that the descriptor names, with the
   estimate, so that none loads the PDK's own, as ngspice reads the cards of
-  the files that it includes (ic/ledare/sim/spice_cards.py);
+  the files that it includes (ic/ledare/pdk/model_cards.py);
 - at every MOSFET corner of the descriptor's and at GF180MCU's
   "statistical", which loads the section too, a finger of each class and
   polarity whose diffusion runs the estimate's reference length moves by
@@ -35,7 +35,7 @@ estimate's scale."""
 from __future__ import annotations
 
 import dataclasses
-import functools
+import os
 import statistics
 import tempfile
 import unittest
@@ -43,11 +43,11 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.pdk import model_cards, pdk_pb2, section_files, stress_estimates
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, sections, stress_estimates
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground
-from ic.ledare.sim import spice_cards, stress
+from ic.ledare.sim import stress
 from ic.ledare.sim.mismatch import Unit, Units
 from ic.ledare.sim.netlister import NetlistError
 from ic.ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
@@ -61,33 +61,19 @@ _SHARE = 0.5
 _SAMPLES = 16
 
 
-@functools.cache
-def _cards(path: Path) -> list[spice_cards.Card]:
-    """The cards of the file `path`, as ngspice reads them, read once."""
-    text = path.read_bytes().decode("utf-8", errors="surrogateescape")
-    return spice_cards.read(text)
-
-
-def _included(root: Path, files: Sequence[str]) -> Iterator[Path]:
-    """Each file that a deck of `files`, relative to `root`, includes, each
-    once, and those that they include, relative to their own, as ngspice
-    reads their cards (spice_cards.py): each `.include` or `.inc`. A
-    reference to a library's section, which the copies make an include,
-    is an error."""
-    seen: set[Path] = set()
-    pending = [root / name for name in files]
-    while pending:
-        path = pending.pop()
-        if path in seen:
-            continue
-        seen.add(path)
-        yield path
-        for card in _cards(path):
-            command = card.text.split()[0].lower()
-            if command in (".include", ".inc"):
-                pending.append(path.parent / sections.included(card.text, str(path)))
-            elif command == ".lib" and len(card.text.split()) > 2:
-                raise AssertionError(f"{path} refers to a library: {card.text}")
+def _subcircuits(
+    root: Path, files: Sequence[str], behaviour: str | None
+) -> list[model_cards.Card]:
+    """The `.subckt` cards of a deck of `files`, relative to `root`, as
+    ngspice reads it, with the files that they include. A reference to a
+    library's section, which the copies make an include, is an error."""
+    cards = model_cards.read(
+        [root / name for name in files], behaviour, kinds=(".subckt", ".lib")
+    )
+    for card in cards:
+        if card.command == ".lib":
+            raise AssertionError(f"{card.where()} refers to a library: {card.text}")
+    return [card for card in cards if card.command == ".subckt"]
 
 
 def _decks(pdk: pdk_lib.Pdk) -> Iterator[tuple[str, list[str]]]:
@@ -108,7 +94,7 @@ def _decks(pdk: pdk_lib.Pdk) -> Iterator[tuple[str, list[str]]]:
                 [
                     *simulation.includes,
                     *(
-                        sections.section_file(lib.file, lib.section)
+                        section_files.section_file(lib.file, lib.section)
                         for lib in libraries
                     ),
                 ],
@@ -268,26 +254,31 @@ class StressSubcircuitsTest(unittest.TestCase):
             stated = simulation.stress_subcircuits
             for root in (pdk_lib.models_root(pdk), pdk_lib.mismatch_root(pdk)):
                 for deck, files in _decks(pdk):
-                    defined: dict[str, list[tuple[Path, spice_cards.Word | None]]] = {}
+                    defined: dict[str, list[tuple[Path, model_cards.Word | None]]] = {}
                     declares = []
-                    for path in _included(root, files):
-                        for card in _cards(path):
-                            words = card.text.split()
-                            if words[0].lower() != ".subckt":
-                                continue
-                            declared = spice_cards.element(card).parameters
-                            if stress.PARAMETER in declared:
-                                declares.append(words[1])
-                            if words[1].lower() in _cells(pdk):
-                                defined.setdefault(words[1].lower(), []).append(
-                                    (path, declared.get(stress.PARAMETER))
-                                )
+                    behaviour = model_cards.ngbehavior(simulation.spiceinit)
+                    for card in _subcircuits(root, files, behaviour):
+                        words = card.text.split()
+                        declared = model_cards.element(card.text).parameters
+                        if stress.PARAMETER in declared:
+                            declares.append(words[1])
+                        if words[1].lower() in _cells(pdk):
+                            defined.setdefault(words[1].lower(), []).append(
+                                (card.file, declared.get(stress.PARAMETER))
+                            )
                     with self.subTest(pdk=name, root=root.parent.name, deck=deck):
                         if not simulation.HasField("stress_subcircuits"):
                             self.assertEqual(declares, [])
                             continue
-                        own = root / sections.section_file(
-                            stated.section.file, stated.section.section
+                        own = Path(
+                            os.path.normpath(
+                                (
+                                    root
+                                    / section_files.section_file(
+                                        stated.section.file, stated.section.section
+                                    )
+                                ).absolute()
+                            )
                         )
                         self.assertEqual(set(defined), _cells(pdk))
                         for cell, found in defined.items():

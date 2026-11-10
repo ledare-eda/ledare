@@ -33,6 +33,7 @@ from ic.ledare.pdk import (
     hot_carriers_estimates_listing,
     matching_estimates_listing,
     mismatch_estimates,
+    model_cards,
     narrow_poly_estimates_listing,
     pdk_pb2,
     poly_currents_estimates_listing,
@@ -670,11 +671,16 @@ class EstimatesTest(unittest.TestCase):
                     self.assertGreater(form.coefficient_percent_um, 0)
                     self.assertTrue(form.parameter and form.parallel and form.area)
                     defined = 0
+                    behaviour = model_cards.ngbehavior(descriptor.simulation.spiceinit)
                     for path in files:
                         text = path.read_text(errors="replace")
-                        defined += len(_definitions(text, form.cell))
+                        found = len(_definitions(text, form.cell))
+                        defined += found
+                        if not found:
+                            continue
                         try:
-                            transform(text, {}, others=[form.cell])
+                            reading = model_cards.read_file(path, behaviour)
+                            transform(reading, {}, others=[form.cell])
                         except MismatchModelsError as error:
                             self.fail(f"{path.name}: {error}")
                     self.assertGreater(defined, 0, f"no model file defines {form.cell}")

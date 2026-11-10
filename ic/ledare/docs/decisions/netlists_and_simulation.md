@@ -137,17 +137,17 @@ multiplies `mulu0` into the mobility alone (tools/ngspice/README.md, "Patches"),
 so a finger's charges and noise are those of the device so moved; the estimate
 leaves out KVSAT's own factor on the saturation velocity, as neither gives it.
 The copy matches the PDK's cards strictly, as ngspice reads them (the entry
-"Ledare reads the PDKs' model text with one reader, ..."), and fails the build
-on any difference, a section, a subcircuit or its model's instance not found or
-found twice, a parameter that the expressions read not passed on as it is,
-`delvto` or `mulu0` not as the descriptor states them, or a `.subckt` card or a
-model's instance continued, across comment lines of any form and blank lines, or
-with an end-of-line comment, so that a change of the PDK's models stops the
-build rather than simulating the estimate otherwise. The descriptor names the
-section in the file that the corners' sections load it from, so that each deck
-loads the edited subcircuits, which a test holds of every deck that the
-descriptor makes in either copy (ic/ledare/pdk/stress_subcircuits_test.py). The
-copies read the estimate's coefficients alone
+"Ledare reads the PDKs' model text with ngspice's own reader, ..."), and fails
+the build on any difference, a section, a subcircuit or its model's instance not
+found or found twice, a parameter that the expressions read not passed on as it
+is, `delvto` or `mulu0` not as the descriptor states them, or a `.subckt` card
+or a model's instance continued, across comment lines of any form and blank
+lines, or with an end-of-line comment, so that a change of the PDK's models
+stops the build rather than simulating the estimate otherwise. The descriptor
+names the section in the file that the corners' sections load it from, so that
+each deck loads the edited subcircuits, which a test holds of every deck that
+the descriptor makes in either copy (ic/ledare/pdk/stress_subcircuits_test.py).
+The copies read the estimate's coefficients alone
 (`<pdk>_<name>_coefficients.binpb`), so an edit of its words reruns no
 simulation, and an edit of a coefficient reruns every simulation of the PDK,
 those before layout too, whose results it leaves as they were. The netlister
@@ -371,46 +371,49 @@ reading would then depend on the card's kind, for differences in the last bits
 that no check can see, and the extracted netlists' sums of capacitance would
 change in them).
 
-**Ledare reads the PDKs' model text with one reader, which follows ngspice's own
-reading and refuses what it can't read as ngspice would.** ngspice reads a text
-by its own rules (src/frontend/inpcom.c): a line that begins with ";" is a card
-until its continuation lines are joined to it, and then a comment, with them; a
-line that begins with "//" is a comment, which a continuation line after it
-crosses; a line that ends with two backslashes is continued by the next, even a
-comment line; spaces around a parameter's "=" are nothing; a parameter given
-twice takes its last value. ic/ledare/sim/spice_cards.py ports those rules, and
-the copies of the models' sections, their edits of the stress and of the
-mismatch, and the model bins' extraction read their cards there. Where it can't
-read a card unambiguously, a parameter given twice, a positional word after a
-parameter, parentheses, a comma, `params:` or a double quote on an element, a
-";" right after a quoted string, it refuses the card where its caller needs to
-know what ngspice simulates (`element`), rather than guessing; and the text,
-where ngspice would read past it or by other rules: a line that begins with "@",
-a `.control` section, a continuation of nothing, a last line that two
-backslashes continue, a carriage return within a line, every other ASCII control
-character but a tab, a line whose second character is "#", which ngspice runs as
-a command where its first is "*" or one that ngspice turns into "*" (inp.c,
-`inp_spsource`), and a `.title` or a `*ng_script` line, by which ngspice can
-read a deck as commands. ngspice expands an include (`.inc...`) or a library's
-section (`.lib...`) as it reads the line, before it joins continuations or drops
-comments (inpcom.c, `inp_read` and `expand_section_references`): where its
-caller must know every card, the section of the models that the copy edits and
-the definitions that the mismatch's copy deals, the reader refuses each such
-line; where it follows the includes, the copies and the model bins' extraction,
-of every model file, a library or not, it refuses one that isn't `.include`,
-`.inc` or `.lib`, or that a continuation or two backslashes join to another
-card, so that what they follow is what ngspice expands. A test holds its reading
-to ngspice's own, of generated forms of the edited subcircuit's cards and of a
-library section's includes (ic/ledare/pdk/spice_cards_ngspice_test.py).
-*Rejected:* each caller's own scanning of lines, which two reviews found to read
-a "//", `.title` or `.end` line as a card that ends the search for
-continuations, so that `+ delvto=...` after one reached ngspice past the copy's
-matching; a check of includes among the cards, which missed an include that two
-backslashes fold into a card that ngspice drops; refusing only a NUL, of the
-control characters (the whitelist is the one that needs no reading of each of
-ngspice's steps); a reader that takes what ngspice would take where it can read
-it, as the last of a parameter given twice (a card that relies on it is a
-mistake to report, not to simulate).
+**Ledare reads the PDKs' model text with ngspice's own reader, a program built
+from ngspice's source, and refuses what it doesn't expect as a card that it
+refuses, not by a model of ngspice's reading.** The copies of the models'
+sections, their edits of the stress and of the mismatch, and the model bins'
+extraction read their cards from the card reader, `@ngspice//:cards`
+(tools/ngspice/README.md, "The card reader"; ic/ledare/pdk/model_cards.py):
+`inp_read`, called as ngspice reads a file that a deck includes, at a call depth
+of 1, and its syntax checks, which stop before `inp_readall`'s rewrites, keep
+every card, and leave each `.lib` reference a card; with each card's lines, each
+with its file and its number, which a patch compiled into the reader alone keeps
+(tools/ngspice/keep_lines.patch). It reads at depth 1, rather than as a deck, so
+that the references that the copy rewrites stay cards: of the 857 model files of
+the pinned PDKs without `.lib` lines, its cards were ngspice's deck reading's,
+and of the 171 sections of their 7 libraries, ngspice's `.lib` loading's
+(2026-11-10). Ledare finds what ngspice kept of each line in the file, case
+aside, from the line's first character after blanks, so that an edit lands where
+ngspice reads it: of the PDKs' 1.78 million lines of cards, each was there (868
+up to an end-of-line comment). It refuses, as cards: a second character "#",
+which ngspice runs as a command where the first is "\*", or a later step that
+comments the card out would; `.control`, `*ng_script`, `.macro`; a continuation
+of nothing; a card of lines of two files; a line of a card that ngspice reads
+otherwise than as it stands (two backslashes, a carriage return within it,
+`.incpslt`'s rewrites) or that holds a control character; and, where a caller
+must know every card of a part of a file, a card of another file there, or a
+comment that ngspice made of another line, as of an include's. The include
+forms' test holds the cards to what ngspice simulates
+(tools/ngspice/cards_ngspice_test.py), and the stress forms' test the stress
+copy's edit (ic/ledare/pdk/stress_models_ngspice_test.py). A card's words are
+Ledare's own reading (`model_cards.element`), which ngspice splits in a later
+step, bounded by its refusals and by the read-back of what ngspice simulated of
+the stress copy's edit. *Rejected:* a port of ngspice's reading rules
+(ic/ledare/sim/spice_cards.py, until 2026-11): every review of !470 found
+another place where ngspice gives a meaning to text that the port took as inert
+(continuations across comments, an include folded into a dropped card, command
+comments, `.title *ng_script`, includes in ";" lines), so that it refused each
+case that was known and still rested on an imitation; ngspice's `listing`, which
+gives no card its file, numbers lines across the deck, shows ngspice's later
+rewrites and drops what no circuit uses; `inp_readall` with `comfile`, which
+reads a deck as commands, an end-of-line "$" a comment only before a blank, and
+expands no `.lib` reference; reading as a deck, which expands the `.lib`
+references and adds `.global gnd`; a second ngspice repository that the patch
+applies to, which would compile ngspice twice; and keeping the lines as
+ngspice's own cards, which took the reader of SKY130's library 1.76 GB.
 
 ## The simulator
 

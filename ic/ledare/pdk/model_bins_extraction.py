@@ -14,11 +14,12 @@ a PDK's file that it needs, ...").
 It reads what each simulation that the descriptor sets up includes: its
 `includes`, and the file of each of its `always` sections and of each
 MOSFET corner's sections with each of its passive corners'
-(`sections.section_file`), in which the copy has made every `.lib`
-reference an `.include`, and each file that they include, relative to
-the file that includes it, each card as ngspice reads it
-(ic/ledare/sim/spice_cards.py), which refuses an include that isn't a card
-of its own, where ngspice would include a file that it doesn't follow. Of each cell, it follows the instances of its
+(`section_files.section_file`), in which the copy has made every `.lib`
+reference an `.include`, as one deck that includes them in order, whose
+cards ngspice's own reader reads, with every file that they include
+(model_cards.py): of each simulation, the cards of the kinds that it
+reads, subcircuits', models', options' and the transistors and instances
+that subcircuits hold. Of each cell, it follows the instances of its
 subcircuit, where the models define one, to the transistor that it
 holds, and takes the bins of that transistor's model as ngspice does:
 each `.model` named the model's name, a "." and digits, that gives all
@@ -44,13 +45,13 @@ would have to hold by corner; a `scale` option other than the
 descriptor's unit of length, by which ngspice scales an instance's sizes
 before it bins them; a setup or a transistor that would have ngspice bin
 a transistor by the width of all its fingers; PSpice compatibility, in
-which ngspice reads a card's "$" otherwise; an include that isn't
-`.include` or `.inc`, as `.inchs` and `.incpslt`, whose file ngspice
-reads in a compatibility of its own, or that isn't a card of its own,
-which ngspice expands where it stands before it joins continuations or
-drops comments (the reader refuses both, ic/ledare/sim/spice_cards.py);
-a `.lib` or `.endl` card, which the copy keeps only in a library's own
-file; and a file outside the copy's root, or that isn't there. A bin's
+which ngspice rewrites cards in ways that it doesn't follow; a `.lib` or
+`.endl` card, which the copy keeps only in a library's own file, and any
+other card by which ngspice changes which models a simulation loads
+(`_UNFOLLOWED`: `.libsave`, `.if` and its branches, `.cmodel`); a card of
+a file outside the copy's root, and a file that the descriptor names that
+isn't there; and what the reader refuses, and ngspice can't read, of any
+model file, as an include of a file that isn't there. A bin's
 width is a finger's: the check holds each finger to it, as ngspice bins
 it where the netlist writes each finger as a device (`fingers_as_devices`)
 or divides an instance's `w` by its `nf` (`wnflag`, by default in HSPICE
@@ -62,7 +63,7 @@ suite simulates at the widest bin's edge
 from __future__ import annotations
 
 import argparse
-import posixpath
+import os
 import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
@@ -70,8 +71,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
 
-from ic.ledare.pdk import model_bins_pb2, pdk_pb2, sections
-from ic.ledare.sim import spice_cards
+from ic.ledare.pdk import model_bins_pb2, model_cards, pdk_pb2, section_files
 
 
 class BinsError(ValueError):
@@ -99,6 +99,19 @@ _NUMBER = re.compile(
 _TOLERANCE_NM = Decimal(1)
 # The bounds of a bin, as a model names them.
 _BOUNDS = ("lmin", "lmax", "wmin", "wmax")
+# The cards that the extraction reads, by how their text begins: the
+# subcircuits', the models' and the options', the transistors and the
+# subcircuits' instances that a subcircuit holds, and a library's section's,
+# which it refuses. The reader gives no other (model_cards.read).
+_KINDS = (".subckt", ".ends", ".model", ".option", ".lib", ".endl", "m", "x")
+# The cards by which ngspice changes which models a simulation loads, which the
+# extraction doesn't follow, by how their text begins, as ngspice tells them,
+# case aside: a library's section that `.lib` or `.libsave` loads, a branch of
+# `.if`, `.elseif` and `.else` that `.endif` ends, which ngspice keeps one of
+# (inp.c, `inp_dot_if`), and `.cmodel`, which ngspice makes a `.model` of
+# (inpcom.c). An include is expanded where it stands, and the reader refuses a
+# `.control` section and a `.macro` (model_cards.py).
+_UNFOLLOWED = (".lib", ".endl", ".if", ".else", ".endif", ".cmodel")
 
 
 def number(text: str) -> Decimal:
@@ -172,8 +185,7 @@ class _Unit:
     of each subcircuit, by its name, its instances; each of each model, by
     the subcircuit whose own model it is, or None outside any, and the
     model's name, as each subcircuit's models are its own, its bounds; each
-    definition with the file that it is first in. Also what it includes,
-    in order, by paths relative to the copy's root, and each `scale` and
+    definition with the file that it is first in. Also each `scale` and
     `wnflag` option. Names are in lower case."""
 
     subcircuits: dict[str, dict[tuple[_Instance, ...], str]] = field(
@@ -182,20 +194,8 @@ class _Unit:
     models: dict[tuple[str | None, str], dict[_Bounds, str]] = field(
         default_factory=dict
     )
-    includes: list[str] = field(default_factory=list)
     scales: list[Decimal] = field(default_factory=list)
     wnflags: list[Decimal] = field(default_factory=list)
-
-    def merge(self, other: _Unit) -> None:
-        """Adds `other`'s definitions and options to this one's."""
-        for name, defined in other.subcircuits.items():
-            for value, where in defined.items():
-                self.subcircuits.setdefault(name, {}).setdefault(value, where)
-        for key, bounds in other.models.items():
-            for value, where in bounds.items():
-                self.models.setdefault(key, {}).setdefault(value, where)
-        self.scales.extend(other.scales)
-        self.wnflags.extend(other.wnflags)
 
 
 def _one[T](defined: Mapping[T, str], name: str) -> T:
@@ -208,23 +208,29 @@ def _one[T](defined: Mapping[T, str], name: str) -> T:
     return value
 
 
-def _beside(path: str, name: str, where: str) -> str:
-    """`name`, which file `path` includes, as a path relative to the
-    copy's root: relative to `path`'s directory. Raises a BinsError where
-    it is outside the root."""
-    joined = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
-    if name.startswith(("/", "~")) or joined.startswith("../") or joined == "..":
-        raise BinsError(f"{where} includes {name}, which is outside the PDK's root")
-    return joined
-
-
-def parse(cards: Iterable[str], path: str) -> _Unit:
-    """What `cards`, of file `path` (`spice_cards.read`), define and
-    include."""
+def parse(cards: Iterable[model_cards.Card], root: Path) -> _Unit:
+    """What `cards`, of the files of the copy under `root` that a
+    simulation includes (`model_cards.read`), define. Raises a BinsError
+    where a card is of a file outside the root."""
     unit = _Unit()
     subcircuit: str | None = None
     instances: list[_Instance] = []
-    for card in cards:
+    path = ""
+    # Each file of the cards, relative to the root.
+    within: dict[Path, str] = {}
+    for found in cards:
+        if found.comment:
+            continue
+        for line in found.lines:
+            if line.file not in within:
+                if not line.file.is_relative_to(root):
+                    raise BinsError(
+                        f"a simulation includes {line.file}, which is outside the "
+                        "copy of the PDK's models"
+                    )
+                within[line.file] = line.file.relative_to(root).as_posix()
+        path = within[found.file]
+        card = found.text
         command = card.split(None, 1)[0].lower()
         words = card.split()
         if command in (".lib", ".endl"):
@@ -232,17 +238,16 @@ def parse(cards: Iterable[str], path: str) -> _Unit:
                 f"{path}: a {command} card, which the copy of the models keeps "
                 "only in a library's own file, which no simulation includes whole"
             )
-        if command in (".include", ".inc"):
-            try:
-                name = sections.included(card, path)
-            except sections.SectionError as error:
-                raise BinsError(str(error)) from error
-            unit.includes.append(_beside(path, name, path))
-        elif command in (".option", ".options"):
+        if command.startswith(_UNFOLLOWED):
+            raise BinsError(
+                f"{path}: a {command} card, by which ngspice changes which models "
+                f"a simulation loads, as the extraction doesn't follow: {card}"
+            )
+        if command in (".option", ".options"):
             named = _parameters(_tokens(card)[1:])
-            for option, found in (("scale", unit.scales), ("wnflag", unit.wnflags)):
+            for option, values in (("scale", unit.scales), ("wnflag", unit.wnflags)):
                 if option in named:
-                    found.append(_number(named[option], f"{path}: {option}"))
+                    values.append(_number(named[option], f"{path}: {option}"))
         elif command == ".subckt":
             if len(words) < 2:
                 raise BinsError(f"{path}: a .subckt without its name")
@@ -288,48 +293,29 @@ def parse(cards: Iterable[str], path: str) -> _Unit:
 
 
 class Reader:
-    """Ledare's copy of the PDK's models under `root`, each file parsed
-    once (`parse`), and what a simulation that includes some of them
-    defines."""
+    """Ledare's copy of the PDK's models under `root`, which ngspice reads
+    in the compatibility `behaviour`, and what a simulation that includes
+    some of its files defines."""
 
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self._units: dict[str, _Unit] = {}
-
-    def unit(self, path: str) -> _Unit:
-        """What file `path` defines and includes."""
-        if path not in self._units:
-            file = self.root / path
-            if not file.is_file():
-                raise BinsError(f"{path} isn't in the copy of the PDK's models")
-            text = file.read_bytes().decode("utf-8", errors="surrogateescape")
-            try:
-                found = spice_cards.read(text)
-            except spice_cards.CardError as error:
-                raise BinsError(f"{path}: {error}") from None
-            self._units[path] = parse(
-                [card.text for card in found if not card.dropped], path
-            )
-        return self._units[path]
+    def __init__(self, root: Path, behaviour: str | None) -> None:
+        self.root = Path(os.path.normpath(root.absolute()))
+        self.behaviour = behaviour
 
     def loaded(self, roots: Sequence[str]) -> _Unit:
-        """What a simulation that includes `roots`, in order, and what they
-        include, defines, its every file once."""
-        found = _Unit()
-        seen: set[str] = set()
-
-        def visit(path: str) -> None:
-            if path in seen:
-                return
-            seen.add(path)
-            unit = self.unit(path)
-            found.merge(unit)
-            for included in unit.includes:
-                visit(included)
-
-        for root in roots:
-            visit(root)
-        return found
+        """What a simulation that includes `roots`, in order, and what ngspice
+        reads of them, defines."""
+        paths = [self.root / path for path in roots]
+        for path in paths:
+            if not path.is_file():
+                raise BinsError(
+                    f"{path.relative_to(self.root).as_posix()} isn't in the copy of "
+                    "the PDK's models"
+                )
+        try:
+            cards = model_cards.read(paths, self.behaviour, kinds=_KINDS + _UNFOLLOWED)
+        except model_cards.CardError as error:
+            raise BinsError(str(error)) from None
+        return parse(cards, self.root)
 
 
 @dataclass(frozen=True)
@@ -409,13 +395,12 @@ class Behaviour:
         """`simulation`'s, which Ledare reads as ngspice does (inpcompat.c):
         "hs" or "spe" in `ngbehavior` selects compatibility, but "ps",
         PSpice's, cancels "hs" unless "spe" cancels it. Raises a BinsError
-        on PSpice compatibility, in which a card's "$" is no comment, which
-        `spice_cards.read` reads as one."""
-        behaviour = ""
+        on PSpice compatibility, in which ngspice reads a `.lib` reference
+        as an include and rewrites cards in ways that the extraction doesn't
+        follow (pspice_compat)."""
+        behaviour = model_cards.ngbehavior(simulation.spiceinit) or ""
         wnflag: Decimal | None = None
         for line in simulation.spiceinit:
-            if found := re.match(r"\s*set\s+ngbehavior\s*=\s*(\S+)", line):
-                behaviour = found.group(1)
             if found := re.match(r"\s*set\s+wnflag\s*=\s*(\S+)", line):
                 wnflag = _number(found.group(1), "spiceinit: wnflag")
         hspice, pspice = "hs" in behaviour, "ps" in behaviour
@@ -423,7 +408,8 @@ class Behaviour:
         if pspice and not spectre:
             raise BinsError(
                 f"ngbehavior={behaviour} selects ngspice's PSpice compatibility, "
-                "in which a card's $ is no comment, which Ledare reads as one"
+                "in which ngspice rewrites cards in ways that the extraction "
+                "doesn't follow"
             )
         return Behaviour(hspice or spectre, wnflag, simulation.fingers_as_devices)
 
@@ -499,7 +485,7 @@ def simulations(simulation: pdk_pb2.Simulation) -> list[tuple[str, list[str]]]:
     its MOSFET corner's and passive corner's."""
 
     def files(libs: Iterable[pdk_pb2.LibSection]) -> list[str]:
-        return [sections.section_file(lib.file, lib.section) for lib in libs]
+        return [section_files.section_file(lib.file, lib.section) for lib in libs]
 
     common = [*simulation.includes, *files(simulation.always)]
     found: list[tuple[str, list[str]]] = []
@@ -514,9 +500,9 @@ def simulations(simulation: pdk_pb2.Simulation) -> list[tuple[str, list[str]]]:
 def extract(descriptor: pdk_pb2.Pdk, models: Path) -> model_bins_pb2.ModelBins:
     """The bins of each MOSFET cell of `descriptor`'s device classes, in
     `models`, Ledare's copy of its models (the module's docstring)."""
-    reader = Reader(models)
     simulation = descriptor.simulation
     how = Behaviour.of(simulation)
+    reader = Reader(models, model_cards.ngbehavior(simulation.spiceinit))
     cells = sorted(
         {c.nmos.cell for c in descriptor.device_classes}
         | {c.pmos.cell for c in descriptor.device_classes}

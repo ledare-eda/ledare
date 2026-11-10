@@ -68,11 +68,13 @@ nowhere, or doesn't assign its area or declare its count of units, or uses
 that count, or draws a random number; an estimate of a cell that the
 descriptor lists as varying; a definition of any other cell that the
 descriptor's classes name (`extracted_cell` too) that draws a random
-number; and a definition of any of these cells that includes a file or a
-library's section, whose cards ngspice inserts into it before it joins
-continuations, so that they could draw what the copy doesn't see
-(ic/ledare/sim/spice_cards.py). models.py makes the copy, `--mismatch`,
-with `Dealing`.
+number; and a definition of any of these cells that includes a file or
+loads a library's section, whose cards ngspice inserts into it before it
+joins continuations, so that they could draw what the copy doesn't see. It
+reads each file's cards as ngspice's own reader reads them
+(model_cards.py), a definition from its `.subckt` card to its `.ends` card,
+and searches and rewrites what ngspice reads of each line of a card.
+models.py makes the copy, `--mismatch`, with `Dealing`.
 """
 
 from __future__ import annotations
@@ -83,15 +85,12 @@ from dataclasses import dataclass, field
 from typing import assert_never
 
 from ic.ledare.circuit import devices
-from ic.ledare.pdk import estimate_part_pb2, pdk_pb2
-from ic.ledare.sim import spice_cards
+from ic.ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
 # The functions of ngspice's expressions that draw random numbers.
 _RANDOM = re.compile(r"\b(agauss|gauss|aunif|unif|limit)\s*\(", re.IGNORECASE)
 _ASSIGNMENT = re.compile(r"([A-Za-z_]\w*)\s*=")
-_SUBCKT = re.compile(r"^\.subckt\s+(\S+)", re.IGNORECASE)
-_ENDS = re.compile(r"^\.ends\b", re.IGNORECASE)
 _PARAM = re.compile(r"^\.param\b", re.IGNORECASE)
 
 
@@ -210,9 +209,9 @@ _VALUE = re.compile(r"'[^']*'|\{[^{}]*\}|[^\s'{}$]+")
 @dataclass(frozen=True)
 class _Line:
     """A line of a model file, and the columns, from and to, of what ngspice
-    reads of it as a part of a card (ic/ledare/sim/spice_cards.py,
-    `code`), or None where it reads none of it, which the copy searches
-    and rewrites alone."""
+    reads of it as a part of a card that isn't a comment (`_lines`,
+    model_cards.Line.span), or None where it reads none of it, which the copy
+    searches and rewrites alone."""
 
     text: str
     span: tuple[int, int] | None
@@ -484,72 +483,103 @@ def _definition(
     raise MismatchModelsError(f"{cell}'s .subckt line is followed by no .param line")
 
 
+def _lines(reading: model_cards.Reading) -> list[_Line]:
+    """The lines of `reading`'s file, each with what ngspice reads of it as
+    a part of a card that isn't a comment."""
+    texts = reading.text.split("\n")
+    spans: list[tuple[int, int] | None] = [None] * len(texts)
+    for card in reading.cards:
+        if not card.comment:
+            for line in card.lines:
+                if reading.own(line):
+                    spans[line.number - 1] = line.span
+    return [_Line(text, span) for text, span in zip(texts, spans)]
+
+
+def _whole(reading: model_cards.Reading, start: int, end: int, cell: str) -> None:
+    """That the lines of `reading`'s file from index `start` to `end`, a
+    definition of `cell`, are of its own cards alone: no include, whose
+    cards ngspice inserts into the definition before it joins
+    continuations, so that they could draw what the copy doesn't see, no
+    card of another file, and no library's section."""
+    for card in reading.cards:
+        lines = [line for line in card.lines if start <= line.number - 1 < end]
+        if not lines or not any(reading.own(line) for line in lines):
+            continue
+        others = [line for line in card.lines if not reading.own(line)]
+        if card.include or others or card.command == ".lib":
+            line = (others or lines)[0]
+            raise MismatchModelsError(
+                f"a definition of {cell} includes a file, or loads a library's "
+                "section, whose cards ngspice inserts into it, which the copy "
+                f"doesn't see: {line.file}:{line.number}: {card.text}"
+            )
+
+
 def transform(
-    text: str,
+    reading: model_cards.Reading,
     cells: Mapping[str, Sequence[str]],
     others: Collection[str] = (),
     added: Mapping[str, Added | Restored] = {},
 ) -> tuple[str, dict[str, set[str]]]:
-    """`text` with the definitions of `cells` (cell to its random
-    parameters) dealt, those of the cells in `added` with that mismatch
+    """The text of `reading`'s file with the definitions of `cells` (cell
+    to its random parameters) dealt, those of the cells in `added` with that mismatch
     added or put back, and the parameters that it draws of each cell that
     it defines. A definition of one of `others`, the cells that the
     descriptor's classes name but doesn't list as varying, that draws a
     random number is an error: it would vary in the netlist's order."""
-    try:
-        spans = spice_cards.code(text)
-    except spice_cards.CardError as error:
-        raise MismatchModelsError(str(error)) from None
-    lines = [_Line(line, span) for line, span in zip(text.split("\n"), spans)]
+    lines = _lines(reading)
     out: list[_Line] = []
     defined: dict[str, set[str]] = {}
-    index = 0
     by_name = {cell.lower(): (cell, parameters) for cell, parameters in cells.items()}
     adding = {cell.lower(): mismatch for cell, mismatch in added.items()}
     unlisted = {cell.lower(): cell for cell in others}
-    while index < len(lines):
-        match = _SUBCKT.match(lines[index].code.strip())
-        name = match.group(1).lower() if match else ""
+    cards = [
+        card
+        for card in reading.cards
+        if not card.comment and reading.own(card.lines[0])
+    ]
+    # The index of the first line that isn't in `out` yet.
+    at = 0
+    for index, card in enumerate(cards):
+        start = card.lines[0].number - 1
+        words = card.text.split()
+        name = words[1].lower() if card.command == ".subckt" and len(words) > 1 else ""
         listed = by_name.get(name)
-        if listed is None and name not in unlisted:
-            out.append(lines[index])
-            index += 1
+        if start < at or (listed is None and name not in unlisted):
             continue
-        end = index + 1
-        while end < len(lines) and not _ENDS.match(lines[end].code.strip()):
-            end += 1
-        if end == len(lines):
-            raise MismatchModelsError(
-                f"{match.group(1) if match else ''}'s .subckt has no .ends"
-            )
-        try:
-            spice_cards.read(
-                "\n".join(line.text for line in lines[index:end]), includes=False
-            )
-        except spice_cards.CardError as error:
-            raise MismatchModelsError(
-                f"a definition of {match.group(1) if match else ''}: {error}"
-            ) from None
+        close = next(
+            (
+                cards[after].lines[0].number - 1
+                for after in range(index + 1, len(cards))
+                if cards[after].command == ".ends"
+            ),
+            None,
+        )
+        if close is None:
+            raise MismatchModelsError(f"{words[1]}'s .subckt has no .ends")
+        _whole(reading, start, close, words[1])
+        out += lines[at:start]
+        at = close
         if listed is None:
-            drawing = _random(lines[index:end])
+            drawing = _random(lines[start:close])
             if drawing is not None:
                 raise MismatchModelsError(
                     f"{unlisted[name]}, a cell of the descriptor's classes, draws a "
                     "random number, but the descriptor doesn't list it in "
                     f"mismatch_cells: {drawing.strip()}"
                 )
-            out += lines[index:end]
-            index = end
+            out += lines[start:close]
             continue
         cell, parameters = listed
         out += _definition(
-            lines[index:end],
+            lines[start:close],
             cell,
             parameters,
             defined.setdefault(cell, set()),
             adding.get(name),
         )
-        index = end
+    out += lines[at:]
     return "\n".join(line.text for line in out), defined
 
 
@@ -645,19 +675,14 @@ class Dealing:
         others = sorted(set(class_cells(descriptor)) - set(cells))
         return Dealing(cells, others, added)
 
-    def deal(self, text: str) -> str | None:
-        """`text`, a model file, with the definitions of the cells dealt
-        (see `transform`), or None if it defines none of the cells that the
-        descriptor names."""
-        named = [*self.cells, *self.others]
-        if not any(
-            re.search(rf"\.subckt\s+{re.escape(c)}\b", text, re.I) for c in named
-        ):
-            return None
-        dealt, found = transform(text, self.cells, self.others, self.added)
+    def deal(self, reading: model_cards.Reading) -> str | None:
+        """The text of `reading`'s file, a model file, with the definitions
+        of the cells dealt (see `transform`), or None where that changes
+        nothing."""
+        dealt, found = transform(reading, self.cells, self.others, self.added)
         for cell, parameters in found.items():
             self.drawn.setdefault(cell, set()).update(parameters)
-        return dealt
+        return dealt if dealt != reading.text else None
 
     def check(self) -> None:
         """That the files dealt define each cell that varies, and draw each

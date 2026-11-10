@@ -35,8 +35,14 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.pdk import (
+    model_cards,
+    pdk_pb2,
+    section_files,
+    stress_estimates,
+    stress_models,
+)
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, sections, stress_estimates, stress_models
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground
 from ic.ledare.sim import stress
@@ -74,7 +80,7 @@ def _definition(condition: Condition, cell: str) -> list[str]:
     ]
     root = pdk_lib.models_root(pdk)
     pending = [root / name for name in simulation.includes] + [
-        root / sections.section_file(lib.file, lib.section)
+        root / section_files.section_file(lib.file, lib.section)
         for lib in [*simulation.always, *corner.libs, *passives.libs]
     ]
     seen: set[Path] = set()
@@ -132,7 +138,7 @@ def _stressed(
         mulu0=_MULU0,
     )
     written = stress_models.transform(
-        library,
+        model_cards.read_text(library, "test.spice"),
         "test.spice",
         stated,
         {_CELL: coefficients},

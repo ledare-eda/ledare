@@ -5,19 +5,35 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.pdk import estimates_pb2, pdk_pb2
+from ic.ledare.pdk import estimates_pb2, mismatch_models, model_cards, pdk_pb2
 from ic.ledare.pdk.mismatch_models import (
     Added,
     Dealing,
     MismatchModelsError,
     Restored,
-    transform,
 )
+from ic.ledare.pdk.model_cards import CardError
 from ic.ledare.pdk.models import copy, main
+
+# A file that a definition includes, which draws.
+_BESIDE = {"draws.spice": ".param drawn='agauss(0,1,1)'\n"}
+
+
+def transform(
+    text: str,
+    cells: Mapping[str, Sequence[str]],
+    others: Collection[str] = (),
+    added: Mapping[str, Added | Restored] = {},
+) -> tuple[str, dict[str, set[str]]]:
+    """`text`, a model file, dealt, as the copy reads it, beside _BESIDE."""
+    reading = model_cards.read_text(text, beside=_BESIDE)
+    return mismatch_models.transform(reading, cells, others, added)
+
 
 # As SKY130 declares a MOSFET: its parameters on the .param line after the
 # .subckt line, and the mismatch in each bin's model card.
@@ -167,14 +183,23 @@ class TransformTest(unittest.TestCase):
         section's, into the definition before it joins continuations, so
         they could draw what the copy doesn't see: of a cell that varies and
         of one that must draw nothing, however the line spells it, also
-        where two backslashes fold it into a card that ngspice drops."""
+        where two backslashes fold an include into a card that ngspice
+        drops, whose last line then joins the included file's last card,
+        which the reader refuses. A `.lib` that two backslashes fold so is
+        part of the dropped card, as ngspice reads a file that a deck
+        includes before it loads any section, and so no reference."""
         for line in ('.include "draws.spice"', "  .INC draws.spice", ".lib x.spice tt"):
             for before in ("", ";c \\\\\n"):
                 text = _MIM.replace("c_cap 1 2", f"{before}{line}\nc_cap 1 2")
                 with self.subTest(line=line, before=before):
-                    with self.assertRaisesRegex(MismatchModelsError, "includes a file"):
+                    if line.startswith(".lib") and before:
                         transform(text, {"mim": []}, added={"mim": _ADDED})
-                    with self.assertRaisesRegex(MismatchModelsError, "includes a file"):
+                        continue
+                    refused = (MismatchModelsError, CardError)
+                    message = "includes a file|a line of another file"
+                    with self.assertRaisesRegex(refused, message):
+                        transform(text, {"mim": []}, added={"mim": _ADDED})
+                    with self.assertRaisesRegex(refused, message):
                         transform(text, {}, others=["mim"])
 
     def test_a_class_cell_that_draws_must_be_listed(self) -> None:
@@ -197,7 +222,7 @@ class TransformTest(unittest.TestCase):
         )
         # The comment is as it was.
         self.assertIn("* .param c_c0='c_cox*c_area'", text)
-        # The copy reads what ngspice reads of each line (spice_cards.py):
+        # The copy reads what ngspice reads of each line (model_cards.py):
         # an end-of-line comment stays after the value, and the definition's
         # declarations go before the .subckt line's; a comment line of any
         # form assigns nothing.

@@ -369,6 +369,61 @@ cc_binary(
 )
 
 # ---------------------------------------------------------------------------
+# The card reader
+# ---------------------------------------------------------------------------
+
+# ngspice's own reader of a deck's cards (//tools/ngspice:cards.c, README.md,
+# "The card reader"). It includes inpcom.c as text, compiled with
+# INP_KEEP_LINES (keep_lines.patch), to call its static reading steps, and
+# links the rest of libngspice, whose own inpcom object the linker leaves out,
+# as the reader's object defines every symbol of it. Linking libngspice whole,
+# with alwayslink or as a whole archive, would define those symbols twice and
+# fail the link; cards_test holds the reader to one inp_read.
+cc_library(
+    name = "inpcom_text",
+    textual_hdrs = ["src/frontend/inpcom.c"],
+)
+
+# The executable's own files, which define what libngspice reads of its front
+# end (its globals, SIMinit), with `main` renamed, so that the reader's is the
+# program's.
+cc_library(
+    name = "executable_files",
+    srcs = [
+        "src/conf.c",
+        "src/main.c",
+        "src/ngspice.c",
+    ],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+        "main=ngspice_main",
+    ],
+    deps = [
+        ":headers",
+        ":libngspice",
+    ],
+)
+
+cc_binary(
+    name = "cards",
+    srcs = ["@@//tools/ngspice:cards.c"],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":executable_files",
+        ":headers",
+        ":inpcom_text",
+        ":libngspice",
+    ],
+)
+
+# ---------------------------------------------------------------------------
 # XSPICE code models
 # ---------------------------------------------------------------------------
 

@@ -14,8 +14,8 @@ from pathlib import Path
 
 from ic.ledare.pdk import model_bins, model_bins_extraction, model_bins_pb2, pdk_pb2
 from ic.ledare.pdk.model_bins_extraction import BinsError
+from ic.ledare.pdk.model_cards import CardError
 from ic.ledare.pdk.models import copy
-from ic.ledare.pdk.sections import SectionError
 
 # A library of two corners, as SKY130's: each section includes a corner's
 # file, which includes the cells' models, whose subcircuit holds its bins.
@@ -292,15 +292,15 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(len(self._extract(_descriptor()).cells), 2)
 
     def test_pspice_compatibility_is_refused(self) -> None:
-        """In which ngspice reads a card's "$" as no comment; "ps" cancels
-        "hs" (inpcompat.c)."""
+        """In which ngspice rewrites cards in ways that the extraction
+        doesn't follow; "ps" cancels "hs" (inpcompat.c)."""
         for behaviour in ("ps", "hsps", "ltps"):
             with self.subTest(behaviour):
                 self.assertEqual(
                     self._refused(_descriptor(behaviour=behaviour)),
                     f"ngbehavior={behaviour} selects ngspice's PSpice "
-                    "compatibility, in which a card's $ is no comment, which Ledare "
-                    "reads as one",
+                    "compatibility, in which ngspice rewrites cards in ways that "
+                    "the extraction doesn't follow",
                 )
 
     def test_what_it_cant_take_as_ngspice_would_is_refused(self) -> None:
@@ -361,12 +361,6 @@ class ExtractTest(unittest.TestCase):
                 "two definitions of nfet that differ, in "
                 "test/libs.ref/models/spice/nfet.spice",
             ),
-            (
-                _NFET.replace(".ends nfet\n", ""),
-                "nfet.spice",
-                "test/libs.ref/models/spice/nfet.spice: subcircuit nfet without "
-                "its .ends",
-            ),
         ):
             with self.subTest(refused):
                 self.setUp()
@@ -388,9 +382,6 @@ class ExtractTest(unittest.TestCase):
         """Each the error of the file that holds it."""
         where = "test/libs.ref/models/spice/nfet.spice"
         for text, refused in (
-            (".include\n", f"{where}: an include that names no file: .include"),
-            (".subckt\n", f"{where}: a .subckt without its name"),
-            (".ends\n", f"{where}: a .ends outside a subcircuit"),
             (
                 ".subckt a\n.subckt b\n.ends\n.ends\n",
                 f"{where}: a subcircuit within a",
@@ -405,56 +396,89 @@ class ExtractTest(unittest.TestCase):
                 self.root.write("libs.ref/models/spice/nfet.spice", text + _NFET)
                 self.assertEqual(self._refused(), refused)
 
-    def test_an_include_that_the_reader_wouldnt_follow_is_refused(self) -> None:
+    def test_what_ngspice_cant_read_is_refused(self) -> None:
+        """By the copy, which reads every model file, with ngspice's error:
+        a subcircuit without its `.ends`, a `.ends` without its subcircuit,
+        and an include that names no file, or one that isn't there."""
+        for text, message in (
+            (".subckt\n" + _NFET, "Mismatch of .subckt ... .ends"),
+            (".ends\n" + _NFET, "Mismatch of .subckt ... .ends"),
+            (_NFET.replace(".ends nfet\n", ""), "Mismatch of .subckt ... .ends"),
+            (".include\n" + _NFET, ".include filename missing"),
+            ('.include "missing.spice"\n' + _NFET, "Could not find include file"),
+        ):
+            with self.subTest(message=message, text=text):
+                self.setUp()
+                self.root.write("libs.ref/models/spice/nfet.spice", text)
+                with self.assertRaisesRegex(CardError, message):
+                    self.root.copied()
+
+    def test_an_include_is_followed_where_ngspice_reads_it(self) -> None:
         """ngspice expands an include where it stands, as it reads the line,
-        before it joins continuations or drops comments: an include that two
-        backslashes fold into a card that ngspice drops, which would include
-        a file whose `.option scale` the bins' extraction wouldn't see, or
-        that isn't `.include` or `.inc`, as `.inchs` and `.incpslt`, whose
-        file ngspice reads in a compatibility of its own, is refused, in a
-        library's section and in a file of no library, by the copy
-        (sections.py) and by the bins' extraction of a copy that holds it
-        (ic/ledare/sim/spice_cards.py)."""
+        before it joins continuations or drops comments, also where two
+        backslashes fold it into a card that ngspice drops, and an `.inchs`
+        or an `.incpslt`: the extraction sees what it includes, here a scale
+        other than the descriptor's unit of length, in a library's section
+        and in a file of no library."""
         hidden = '.param marker=1\n;c \\\\\n.inc "hidden.spice"\n.param marker2=2\n'
-        for name, text, message in (
+        for name, text in (
             (
                 "libs.tech/ngspice/library.spice",
-                _LIBRARY.replace(".lib ff\n", f".lib ff\n{hidden}"),
-                "is a continuation line",
+                _LIBRARY.replace(".lib tt\n", f".lib tt\n{hidden}"),
             ),
-            (
-                "libs.ref/models/spice/nfet.spice",
-                hidden + _NFET,
-                "is a continuation line",
-            ),
-            ("libs.ref/models/spice/nfet.spice", ".inchs 'h.spice'\n" + _NFET, "spell"),
-            ("libs.ref/models/spice/nfet.spice", ".incpslt p.spice\n" + _NFET, "spell"),
+            ("libs.ref/models/spice/nfet.spice", hidden + _NFET),
+            ("libs.ref/models/spice/nfet.spice", ".inchs 'hidden.spice'\n" + _NFET),
+            ("libs.ref/models/spice/nfet.spice", ".incpslt 'hidden.spice'\n" + _NFET),
         ):
             with self.subTest(name=name, text=text):
                 self.setUp()
-                self.root.write(
-                    "libs.ref/models/spice/hidden.spice", ".option scale=2\n;c\n"
-                )
+                for at in ("libs.tech/ngspice", "libs.ref/models/spice"):
+                    self.root.write(f"{at}/hidden.spice", ".option scale=2\n;c\n")
                 self.root.write(name, text)
-                with self.assertRaisesRegex(SectionError, message):
-                    self.root.copied()
-        # A copy that holds one, which the copy wouldn't make.
+                self.assertIn("the models scale sizes by 2", self._refused())
+
+    def test_a_card_that_changes_which_models_load_is_refused(self) -> None:
+        """Of those by which ngspice changes which models a simulation loads,
+        any that the extraction doesn't follow, in any case: a library's
+        section that `.libsave` loads, which the copy refuses too (models_test),
+        here in a copy that holds one; `.if` and its branches, of which
+        ngspice keeps one; and `.cmodel`, which ngspice makes a `.model` of."""
+        where = "test/libs.ref/models/spice/nfet.spice"
+        for text, command in (
+            (".libsave 'other.spice' tt\n", ".libsave"),
+            (".IF (1)\n.model x nmos\n.ELSE\n.model y nmos\n.ENDIF\n", ".if"),
+            (".if (0)\n.elseif (1)\n.model x nmos\n.endif\n", ".if"),
+            (".cmodel nfet__model.9 nmos lmin=0 lmax=1 wmin=0 wmax=1\n", ".cmodel"),
+        ):
+            with self.subTest(command=command, text=text):
+                self.setUp()
+                output = self.root.copied()
+                nfet = output / _VARIANT / "libs.ref/models/spice/nfet.spice"
+                nfet.write_text(text + _NFET)
+                with self.assertRaises(BinsError) as raised:
+                    model_bins_extraction.extract(_descriptor(), output)
+                self.assertTrue(
+                    str(raised.exception).startswith(
+                        f"{where}: a {command} card, by which ngspice changes which "
+                        "models a simulation loads, as the extraction doesn't follow"
+                    ),
+                    raised.exception,
+                )
+        # `.if` and `.cmodel` pass the copy, which reads them as they are.
         self.setUp()
-        output = self.root.copied()
-        nfet = output / _VARIANT / "libs.ref/models/spice/nfet.spice"
-        nfet.write_text(hidden + _NFET)
-        with self.assertRaisesRegex(BinsError, "is a continuation line"):
-            model_bins_extraction.extract(_descriptor(), output)
+        self.root.write("libs.ref/models/spice/nfet.spice", ".if (1)\n.endif\n" + _NFET)
+        self.assertIn("a .if card", self._refused())
 
     def test_a_library_included_whole_is_refused(self) -> None:
         """The copy keeps a library's `.lib` and `.endl` in its own file,
         which ngspice reads by its sections alone."""
+        self.root.write("libs.tech/ngspice/whole.spice", ".lib x\n.endl x\n")
         self.root.write(
-            "libs.tech/ngspice/corners/tt.spice", '.include "../library.spice"\n'
+            "libs.tech/ngspice/corners/tt.spice", '.include "../whole.spice"\n'
         )
         self.assertEqual(
             self._refused(),
-            "test/libs.tech/ngspice/library.spice: a .lib card, which the copy of "
+            "test/libs.tech/ngspice/whole.spice: a .lib card, which the copy of "
             "the models keeps only in a library's own file, which no simulation "
             "includes whole",
         )
@@ -465,29 +489,20 @@ class ExtractTest(unittest.TestCase):
             "the descriptor sets up no simulation that loads the models",
         )
 
-    def test_a_file_outside_the_root_or_missing_is_refused(self) -> None:
-        corner = "test/libs.tech/ngspice/corners/tt.spice"
-        for included, refused in (
-            (
-                "/elsewhere.spice",
-                f"{corner} includes /elsewhere.spice, which is outside the PDK's root",
-            ),
-            (
-                "../../../../../elsewhere.spice",
-                f"{corner} includes ../../../../../elsewhere.spice, which is "
-                "outside the PDK's root",
-            ),
-            (
-                "missing.spice",
-                "test/libs.tech/ngspice/corners/missing.spice isn't in the copy of "
+    def test_a_file_outside_the_root_is_refused(self) -> None:
+        """Which ngspice reads, where the descriptor's sections are all in
+        the copy."""
+        with tempfile.TemporaryDirectory() as directory:
+            elsewhere = Path(directory) / "elsewhere.spice"
+            elsewhere.write_text(".model elsewhere nmos\n")
+            self.root.write(
+                "libs.tech/ngspice/corners/tt.spice", f'.include "{elsewhere}"\n'
+            )
+            self.assertEqual(
+                self._refused(),
+                f"a simulation includes {elsewhere}, which is outside the copy of "
                 "the PDK's models",
-            ),
-        ):
-            with self.subTest(refused):
-                self.root.write(
-                    "libs.tech/ngspice/corners/tt.spice", f'.include "{included}"\n'
-                )
-                self.assertEqual(self._refused(), refused)
+            )
 
     def test_a_section_that_the_copy_doesnt_hold_is_refused(self) -> None:
         self.assertEqual(

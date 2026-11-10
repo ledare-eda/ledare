@@ -1675,6 +1675,21 @@ for one hash); rules_rust_prost's crate repository (it has no SHA-256).
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
 
+**The PDKs' model text is read by ngspice's own reader, a program that the
+ngspice build makes from the same source, which Ledare's framework tools run.**
+The card reader (`@ngspice//:cards`, tools/ngspice/README.md) runs ngspice's
+reading of a deck, before its rewrites, and gives each card with its files'
+lines; the copies of the models and the model bins' extraction run it as a
+subprocess, as they would Magic or ngspice, and block code never does. It
+includes ngspice's `inpcom.c` and reads its cards, both internal, so a release
+of ngspice rebuilds it and runs its tests; its patch is compiled into it alone,
+and the simulator's binaries are the same with it and without it, so that it
+reruns no simulation. Why Ledare reads the text so, and what it refuses:
+[netlists_and_simulation.md](netlists_and_simulation.md), "Ledare reads the
+PDKs' model text with ngspice's own reader, ...". *Rejected:* a Python port of
+ngspice's reading rules; a second ngspice repository for the patch, which would
+compile ngspice twice.
+
 **netgen from a pinned conda package.** Fetched by Bazel, installed offline by a
 pinned micromamba. No container runtime needed. *Rejected:* Docker or rootless
 runc (needs user namespaces, large images); building netgen from source (not
