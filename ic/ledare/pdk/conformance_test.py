@@ -73,7 +73,7 @@ from ic.ledare.pdk import (
     mismatch_estimates,
     model_bins,
     pdk_pb2,
-    sections,
+    section_files,
     stress_estimates,
 )
 from ic.ledare.pdk import pdk as pdk_lib
@@ -784,7 +784,7 @@ class ConformanceTest(unittest.TestCase):
             lines = {
                 passive: "".join(
                     f'.include "{kernel.MODELS}/'
-                    f'{sections.section_file(s.file, s.section)}"\n'
+                    f'{section_files.section_file(s.file, s.section)}"\n'
                     for s in simulation.corner_sections(pdk, corner, passive)[1].libs
                 )
                 for passive in (TYPICAL_PASSIVE_CORNER, name)
@@ -1167,7 +1167,7 @@ class ConformanceTest(unittest.TestCase):
             library = session_pb2.SessionRequest()
             library.CopyFrom(request)
             for section in [*simulation_.always, *corner.libs, *passives.libs]:
-                own = sections.section_file(section.file, section.section)
+                own = section_files.section_file(section.file, section.section)
                 line = f'.include "{kernel.MODELS}/{own}"\n'
                 self.assertEqual(request.deck.count(line), 1, line)
                 library.deck = library.deck.replace(

@@ -112,6 +112,80 @@ them on four of Ledare's decks, 4.35 MB, were the same), and
 `show`'s default output for its deck. It isn't upstream; it would make a good
 upstream option of `show`'s.
 
+[`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
+each card, the lines that it was made of, each with its file and its number, and
+changes only the reader's bookkeeping, inside `#ifdef INP_KEEP_LINES`, which the
+reader alone defines: built without it, as the simulator is, `inpcom.c` compiles
+to the same object, and the target's and the exec configuration's ngspice
+binaries were the same, to the byte, with the patch and without it (2026-11-10),
+so that no simulation reruns for it. ngspice joins each card's continuation
+lines to it and frees them (`inp_stitch_continuation_lines`); with
+`INP_KEEP_LINES` it hands each to the reader as it joins it, and tells it when
+an included file's cards are in the deck, after which it may drop the lines of
+all but their last. It marks the two comments that it puts around an include's
+cards, with a `compmod` of -1, which no step of the reader's reading reads. It
+also fixes four line numbers that ngspice gets wrong, which only its messages
+read: the last card of each included file takes 1; each card of a library that
+`.lib` loads takes its index among the library's cards (GF180MCU's
+`.lib nfet_03v3_t`, on line 693 of sm141064.spice, comes out as 669); every line
+after a `.hdl` or `.biaschk` line takes one less for each; and the comment that
+marks an include takes the file and line of the card before it. The reader reads
+its deck as a file that a deck includes, which loads no library, so the second
+serves a reading of a deck at its own depth alone, which no reader of Ledare's
+does. They would make good upstream reports; not reported.
+
+## The card reader
+
+`@ngspice//:cards` ([`cards.c`](cards.c)) is ngspice's own reader of a deck's
+cards, which Ledare's copies of the PDKs' models and its extraction of their
+model bins read the PDKs' model text with (ic/ledare/pdk/model_cards.py), so
+that what they edit and read is what ngspice reads, rather than an imitation of
+its reading:
+
+```bash
+cards [--ngbehavior=<mode>] [--file=<path>]... [--kind=<prefix>]... <deck> <output>
+```
+
+It reads `<deck>` as ngspice reads a file that a deck includes: `inp_read`, at a
+call depth of 1, then `utf8_syntax_check` and `inp_check_syntax`, as
+`inp_readall` does before it rewrites a deck. So it reads each include where its
+line stands, strips end-of-line comments, joins continuation lines, and leaves a
+`.lib` reference a card, which ngspice expands only in a deck's own reading; it
+runs none of the rewrites that follow (`params:`, braces, `.func`, the unused
+subcircuits and models commented out), and keeps every card. It writes them to
+`<output>` as `Cards` ([`cards.proto`](cards.proto)), by an encoder of its own,
+protobuf's wire format of three messages, whose output `cards_test` holds to
+protobuf's: each card's text, each of its lines with its file, its number and
+what ngspice kept of it, and whether it is one of the two comments around an
+include's cards. `--file` chooses the cards that hold a line of the files that
+it names, which keeps, of a library read with every file that its sections
+include, the library's own cards' lines alone (SKY130's sky130.lib.spice takes
+370 MB, where ngspice's own reading takes 340); `--kind` the cards whose text
+begins with one of the prefixes, case aside.
+
+`inp_readall` itself can't be the entry: without `comfile` it runs every
+rewrite, and with it, it reads the deck as a command file, in which an
+end-of-line "$" is a comment only before a blank, and expands no `.lib`
+reference. Nor can `listing`, which gives no card its file, numbers lines across
+the deck, shows the rewrites, and drops what no circuit uses.
+
+It uses ngspice's internals: it includes `src/frontend/inpcom.c` as text, to
+call its static reading steps, and reads `struct card`. It links the rest of
+libngspice, whose own `inpcom` object the linker leaves out, as the reader's
+object defines every symbol of it; linking libngspice whole (`alwayslink`, or as
+a whole archive) would define them twice, and fail the link, and `cards_test`
+holds the binary to one `inp_read`. Of ngspice's executable it links `main.c`,
+`conf.c` and `ngspice.c`, with `main` renamed, for the globals that libngspice
+reads, and it starts the front end as ngspice's `main` does (`SIMinit`), which
+setting `ngbehavior` needs. So a new release can break it in ways that no
+compiler sees: see "Bumping the version".
+
+Its tests: `cards_test` (its lines and their numbers, include forms, comments,
+control characters, options, encoding, the link), `cards_ngspice_test` (its
+cards of nine forms of an include against what ngspice simulates) and
+`cards_pdks_test` (every model file of the pinned PDKs, each line of each card
+its file's own).
+
 ## Bumping the version
 
 1. Update the `ngspice` archive in `MODULE.bazel` (both URLs and `sha256`) and
@@ -125,7 +199,15 @@ upstream option of `show`'s.
 4. Run ngspice's own decks under `tests/` through the new build and through an
    autotools build of the same release, and compare the output. For ngspice 47
    all 114 are identical.
-5. Run `//tools/ngspice:show_exact_test`. A release that changes `show`'s
+5. Check that `keep_lines.patch` still applies, then rebuild the card reader and
+   run its tests, `bazel test //tools/ngspice/...`: `inpcom.c`'s reading steps,
+   `struct card` and the globals that `cards.c` sets may have changed with no
+   compiler's error. Check too that the simulator's binaries are the same with
+   the patch and without it (build `@ngspice//:ngspice` and an
+   exec-configuration user of it, as an `ngspice_sim`, each way, and compare
+   them), so that the patch reruns no simulation; and that ngspice still gets
+   the four line numbers wrong without it, or drop the fixes it no longer needs.
+6. Run `//tools/ngspice:show_exact_test`. A release that changes `show`'s
    default output fails it: check the difference against an unpatched build of
    the release, and that Ledare's read-back still parses `show_exact`'s output
    (ic/ledare/sim/readback.py, `shown`), before updating its `_DEFAULT`.

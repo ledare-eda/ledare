@@ -15,7 +15,14 @@ descriptor names (`Simulation.stress_subcircuits`), its coefficients from
 before the mismatch is dealt. A file without any of them is copied as it
 is.
 
-It fails to build if a library can't be split (sections.py), if a
+It reads each file's cards as ngspice's own reader reads them in the
+descriptor's compatibility (model_cards.py), with the PDK's own files that it
+includes, never one that the copy rewrites, so that the copy doesn't depend on
+the files' order, and reads again what it edited, to split it; it writes the
+copy's texts once every file is read. Every file is split, which refuses a
+library directive that Ledare doesn't know (`.libsave`). It fails to build if
+ngspice can't read a file or the reader refuses one (model_cards.py), if a
+library can't be split (sections.py), if a
 reference names a section that its library doesn't define, if two of
 its files would be one, a section's and a file of the PDK's or two
 sections' (section `a.b` of `lib.spice` and section `b` of
@@ -39,7 +46,13 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ic.ledare.pdk import estimate_part_pb2, pdk_pb2, sections
+from ic.ledare.pdk import (
+    estimate_part_pb2,
+    model_cards,
+    pdk_pb2,
+    section_files,
+    sections,
+)
 from ic.ledare.pdk.mismatch_models import Dealing
 from ic.ledare.pdk.stress_models import Stressing
 
@@ -70,14 +83,17 @@ def copy(
     named: Sequence[tuple[str, str]] = (),
     includes: Sequence[str] = (),
     stressing: Stressing | None = None,
+    behaviour: str | None = None,
 ) -> None:
     """Copies the PDK's root marker and the model files of `variant` under
     `root` to `output`, each library's sections also in files of their
     own, with `stressing` the estimate of the stress written into its
-    subcircuits and then with `dealing` the cells' mismatch dealt; and
-    checks that
-    each section that `named` names, as (its library, relative to `root`,
-    the section), and each file of `includes` is in the copy."""
+    subcircuits and then with `dealing` the cells' mismatch dealt, each
+    reading a file as ngspice reads it in the compatibility `behaviour`
+    (model_cards.py), its includes the PDK's own files; and checks that each
+    section that `named`
+    names, as (its library, relative to `root`, the section), and each
+    file of `includes` is in the copy."""
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / "PDK_ROOT", output / "PDK_ROOT")
     # Each library's sections, and each reference, as (the file that
@@ -92,36 +108,64 @@ def copy(
             raise ModelsError(f"{what} would be {name}, which is {written[name]}")
         written[name] = what
 
-    for path in model_files(root, variant):
-        name = path.relative_to(root).as_posix()
+    def write(target: Path, text: str) -> None:
+        target.write_bytes(text.encode("utf-8", errors="surrogateescape"))
+
+    names = [path.relative_to(root).as_posix() for path in model_files(root, variant)]
+    # Every file first, as the PDK has it, so that each reading below follows
+    # a file's includes into the PDK's own files, as ngspice reads the PDK,
+    # and never into one that the copy has rewritten, whatever the files'
+    # order: a file's edits are in its place only while its own text is read
+    # again, and what the copy writes is written once every file is read.
+    for name in names:
         claim(name, "a file of the PDK's")
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        text = path.read_bytes().decode("utf-8", errors="surrogateescape")
-        stressed = stressing.stressed(name, text) if stressing is not None else None
+        shutil.copyfile(root / name, target)
+    # What the copy writes in place of the PDK's text, by each file's path.
+    rewritten: dict[str, str] = {}
+    for name in names:
+        target = output / name
+        reading = model_cards.read_file(target, behaviour)
+        text = original = reading.text
+        # A file whose cards hold no library directive is read once: an edit
+        # writes none, so that its split is None before and after it.
+        directives = any(
+            card.command.startswith((".lib", ".endl")) for card in reading.cards
+        )
+        stressed = stressing.stressed(name, reading) if stressing is not None else None
         if stressed is not None:
             text = stressed
-        dealt = dealing.deal(text) if dealing is not None else None
-        library = sections.split(text if dealt is None else dealt, name)
-        if library is None:
-            if dealt is None and stressed is None:
-                shutil.copyfile(path, target)
-            elif dealt is None:
-                target.write_bytes(text.encode("utf-8", errors="surrogateescape"))
-            else:
-                target.write_bytes(dealt.encode("utf-8", errors="surrogateescape"))
+            write(target, text)
+            reading = model_cards.read_file(target, behaviour)
+        dealt = dealing.deal(reading) if dealing is not None else None
+        if dealt is not None:
+            text = dealt
+            write(target, text)
+            if directives:
+                reading = model_cards.read_file(target, behaviour)
+        # Every file, which refuses a library directive that it doesn't know,
+        # as `.libsave`.
+        split = sections.split(reading, name)
+        if text != original:
+            shutil.copyfile(root / name, target)
+        if split is None:
+            if text != original:
+                rewritten[name] = text
             continue
-        target.write_bytes(library.text.encode("utf-8", errors="surrogateescape"))
+        rewritten[name] = split.text
         directory = posixpath.dirname(name)
         references += [
             (name, posixpath.normpath(posixpath.join(directory, file)), section)
-            for file, section in library.references
+            for file, section in split.references
         ]
-        defined[name] = set(library.sections)
-        for section, body in library.sections.items():
-            own = sections.section_file(name, section)
+        defined[name] = set(split.sections)
+        for section, body in split.sections.items():
+            own = section_files.section_file(name, section)
             claim(own, f"section {section} of {name}")
-            (output / own).write_bytes(body.encode("utf-8", errors="surrogateescape"))
+            rewritten[own] = body
+    for name, text in rewritten.items():
+        write(output / name, text)
     if stressing is not None:
         stressing.check()
     if dealing is not None:
@@ -194,6 +238,7 @@ def main(argv: Sequence[str]) -> int:
         named,
         list(simulation.includes),
         Stressing.of(descriptor, stressed),
+        model_cards.ngbehavior(simulation.spiceinit),
     )
     return 0
 

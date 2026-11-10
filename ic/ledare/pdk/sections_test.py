@@ -3,8 +3,19 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping
 
-from ic.ledare.pdk.sections import SectionError, included, section_file, split
+from ic.ledare.pdk import model_cards, sections
+from ic.ledare.pdk.model_cards import CardError
+from ic.ledare.pdk.section_files import section_file
+from ic.ledare.pdk.sections import Library, SectionError
+
+
+def split(text: str, name: str, beside: Mapping[str, str] = {}) -> Library | None:
+    """`text`, the model file `name`, split, as the copy reads it: beside
+    `beside`, the files that it includes."""
+    return sections.split(model_cards.read_text(text, name, beside=beside), name)
+
 
 # As SKY130's library holds its corners: parameters, and the files of each
 # corner's models, by paths relative to the library.
@@ -40,12 +51,18 @@ c_cap 1 2 c='c_length*c_width'
 """
 
 
+# The files that _SKY130's sections include.
+_CORNERS = {"corners/tt.spice": ".param tt=1\n", "corners/ff.spice": ".param ff=1\n"}
+
+
 class SplitTest(unittest.TestCase):
     def test_a_file_without_sections_or_references_is_none(self) -> None:
-        self.assertIsNone(split(".include 'a.spice'\n.subckt x a\n.ends\n", "a"))
+        self.assertIsNone(
+            split(".include 'a.spice'\n.subckt x a\n.ends\n", "a", {"a.spice": ""})
+        )
 
     def test_each_section_holds_its_lines(self) -> None:
-        library = split(_SKY130, "lib.spice")
+        library = split(_SKY130, "lib.spice", _CORNERS)
         assert library is not None
         self.assertEqual(library.text, _SKY130)
         self.assertEqual(
@@ -106,7 +123,7 @@ class SplitTest(unittest.TestCase):
 
     def test_comment_lines_dont_end_a_lib_line(self) -> None:
         """ngspice joins a continuation line across comment lines, of each
-        form, and blank lines to the card before them (spice_cards.py)."""
+        form, and blank lines to the card before them."""
         for comment in ("* c", "$ c", "# c", "  $ c", "// c", "  // c", "", "  "):
             with self.subTest(comment=comment):
                 with self.assertRaisesRegex(SectionError, "continuation"):
@@ -115,50 +132,45 @@ class SplitTest(unittest.TestCase):
         assert library is not None
         self.assertEqual(library.sections["tt"], ".param x=1\n$ c\n+ y=2\n")
         # A line that ends with two backslashes is continued by the next,
-        # even a comment line.
-        with self.assertRaisesRegex(SectionError, "continuation"):
-            split(".lib tt\n.endl \\\\\n* c\n", "lib.spice")
-        with self.assertRaisesRegex(SectionError, "part of another card"):
-            split(".lib tt\n.param x=1 \\\\\n.endl\n", "lib.spice")
-
-    def test_an_at_line_in_a_library_is_an_error(self) -> None:
-        """ngspice stops reading a file at a line that begins with "@", so
-        the sections after one, which the split would keep, aren't there."""
-        for text in (".lib tt\n@\n.endl\n", ".lib tt\n.endl\n@ end\n.lib ff\n.endl\n"):
+        # even a comment line, which ngspice reads otherwise than as it
+        # stands, which the reader refuses.
+        for text in (".lib tt\n.endl \\\\\n* c\n", ".lib tt\n.param x=1 \\\\\n.endl\n"):
             with self.subTest(text=text):
-                with self.assertRaisesRegex(SectionError, "stops reading"):
+                with self.assertRaisesRegex(CardError, "otherwise than as it stands"):
                     split(text, "lib.spice")
 
-    def test_an_indented_lib_line_is_an_error(self) -> None:
-        with self.assertRaisesRegex(SectionError, "doesn't know"):
-            split("  .lib tt\n.endl\n", "lib.spice")
+    def test_what_follows_an_at_line_isnt_the_librarys(self) -> None:
+        """ngspice stops reading a file at a line that begins with "@", so
+        that a section that it ends has no `.endl`, and the sections after
+        one are none of the library's, as of the split."""
+        with self.assertRaisesRegex(SectionError, "without its .endl"):
+            split(".lib tt\n@\n.endl\n", "lib.spice")
+        library = split(".lib tt\n.endl\n@ end\n.lib ff\n.endl\n", "lib.spice")
+        assert library is not None
+        self.assertEqual(library.sections, {"tt": "\n"})
+
+    def test_an_indented_lib_line_is_a_lib_line(self) -> None:
+        """ngspice reads a line from its first character after blanks."""
+        library = split("  .lib tt\n.param x=1\n  .endl\n", "lib.spice")
+        assert library is not None
+        self.assertEqual(library.sections, {"tt": ".param x=1\n"})
 
     def test_a_section_holds_only_what_ledare_knows_to_move(self) -> None:
-        for line in (".option scale=1u", ".control", ".end", ".func f(x) x"):
+        for line in (".option scale=1u", ".func f(x) x"):
             with self.subTest(line=line):
                 with self.assertRaisesRegex(SectionError, "mean the same"):
                     split(f".lib tt\n{line}\n.endl\n", "lib.spice")
+        # A `.control` section, which the reader refuses, and an `.end`, which
+        # ngspice reads as a comment in a file that a deck includes.
+        with self.assertRaisesRegex(CardError, "a section of commands"):
+            split(".lib tt\n.control\n.endc\n.endl\n", "lib.spice")
+        library = split(".lib tt\n.end\n.endl\n", "lib.spice")
+        assert library is not None
+        self.assertEqual(library.sections, {"tt": ".end\n"})
         # Outside a section, Ledare takes what the file holds as it is.
         library = split(".option scale=1u\n.lib tt\n.endl\n", "lib.spice")
         assert library is not None
         self.assertEqual(library.sections, {"tt": "\n"})
-
-
-class IncludedTest(unittest.TestCase):
-    def test_the_file_that_an_include_names(self) -> None:
-        for card, name in (
-            ('.include "corners/tt.spice"', "corners/tt.spice"),
-            (".INC 'a b.spice'", "a b.spice"),
-            (".include models.spice", "models.spice"),
-        ):
-            with self.subTest(card):
-                self.assertEqual(included(card, "lib.spice"), name)
-        for card in (".include", ".include ''", '.inc "'):
-            with (
-                self.subTest(card),
-                self.assertRaisesRegex(SectionError, "names no file"),
-            ):
-                included(card, "lib.spice")
 
 
 if __name__ == "__main__":

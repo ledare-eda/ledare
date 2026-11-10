@@ -7,7 +7,8 @@ import unittest
 from pathlib import Path
 
 from ic.ledare.pdk.models import ModelsError, copy
-from ic.ledare.pdk.sections import section_file
+from ic.ledare.pdk.section_files import section_file
+from ic.ledare.pdk.sections import SectionError
 
 _LIBRARY = """\
 .lib tt
@@ -36,7 +37,8 @@ class CopyTest(unittest.TestCase):
         (self.root / "PDK_ROOT").write_text("")
         (self.spice / "lib.spice").write_text(_LIBRARY)
         (self.spice / "devices.spice").write_text(_DEVICES)
-        (self.spice / "corners" / "tt.spice").write_bytes(b"* tt\n\xff\n")
+        # Not UTF-8 in a comment, which ngspice reads only there.
+        (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
 
     def test_each_section_is_a_file_beside_its_library(self) -> None:
         copy(
@@ -62,8 +64,37 @@ class CopyTest(unittest.TestCase):
             '.include "devices.spice.nfet.section"\n', (spice / "lib.spice").read_text()
         )
         # Another file is copied as it is.
-        self.assertEqual((spice / "corners" / "tt.spice").read_bytes(), b"* tt\n\xff\n")
+        self.assertEqual((spice / "corners" / "tt.spice").read_bytes(), b"* tt \xff\n")
         self.assertTrue((self.output / "PDK_ROOT").is_file())
+
+    def test_a_library_directive_that_ledare_doesnt_know_is_an_error(self) -> None:
+        """Of every file, a library or not: `.libsave`, by which ngspice loads
+        a library's section, as `.lib` does, which the copy wouldn't make an
+        include of."""
+        (self.spice / "a.spice").write_text(
+            '.libsave "b.spice" tt\n.model nf.1 nmos level=54 lmin=1e-6 lmax=2e-6\n'
+        )
+        (self.spice / "b.spice").write_text(
+            ".lib tt\n.model nf.2 nmos level=54 lmin=2e-6 lmax=3e-6\n.endl tt\n"
+        )
+        with self.assertRaisesRegex(SectionError, "doesn't know: .libsave"):
+            copy(self.root, "pdk", self.output)
+
+    def test_the_copy_doesnt_depend_on_the_files_order(self) -> None:
+        """Each file is read as the PDK has the files that it includes: here
+        one that includes a library whose section's reference the copy
+        rewrites, which comes before it, into a section's file of a library
+        that comes after both."""
+        (self.spice / "a.spice").write_text('.lib "c.spice" tt\n')
+        (self.spice / "b.spice").write_text('.include "a.spice"\n')
+        (self.spice / "c.spice").write_text(".lib tt\n.param a=1\n.endl tt\n")
+        copy(self.root, "pdk", self.output)
+        spice = self.output / "pdk" / "libs.tech" / "ngspice"
+        self.assertEqual(
+            (spice / "a.spice").read_text(), '.include "c.spice.tt.section"\n'
+        )
+        self.assertEqual((spice / "b.spice").read_text(), '.include "a.spice"\n')
+        self.assertEqual((spice / "c.spice.tt.section").read_text(), ".param a=1\n")
 
     def test_a_reference_to_a_section_that_isnt_defined_is_an_error(self) -> None:
         (self.spice / "devices.spice").write_text(_DEVICES.replace("nfet", "pfet"))

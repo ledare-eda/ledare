@@ -37,28 +37,31 @@ and every corner's section that loads the section loads the estimate. The
 copy for Monte Carlo samples deals the mismatch of the edited text
 (mismatch_models.py), whose draws the edit leaves as they were.
 
-So that a change of the PDK's models stops the build rather than
-simulating the estimate otherwise, or not at all, these are errors: a
-library that the descriptor names that isn't a model file, or that doesn't
-define its section once; a section that doesn't define each class's cell's
-subcircuit once, or a subcircuit without its `.ends`; a section that
-includes a file or a library's section, whose cards ngspice inserts before
-it joins continuations, so that they could continue a card that the copy
-matched or define a class's subcircuit again (ic/ledare/sim/spice_cards.py),
-or that ngspice may read otherwise as a whole; a subcircuit whose
-.subckt line doesn't declare `w`, `l`, `sa`, `sb` and `nf`, which the
-estimate reads, or already declares a name that the estimate's lines
-assign; a .subckt card or a model's instance continued, as ngspice joins
-a continuation line to the card before it across comments and blank
-lines, or with an end-of-line comment; a subcircuit whose body doesn't
-hold one
-model's instance, the one line that begins with "m", or whose instance
-doesn't pass the subcircuit's `w`, `l`, `sa`, `sb` and `nf` to its model,
-or doesn't give `delvto` and `mulu0` once each, quoted, as the descriptor
-states them; an estimate without the coefficients of each class and
-polarity of the descriptor's, or with those of a class or polarity that it
-doesn't have; and more than one estimate, as the subcircuits take one
-scale. models.py writes the copies with `Stressing`.
+It reads the library's cards as ngspice's own reader reads them
+(model_cards.py), and rewrites the lines that the cards that it matches are
+made of. So that a change of the PDK's models stops the build rather than
+simulating the estimate otherwise, or not at all, these are errors, beside
+what the reader refuses of any model file: a library that the descriptor
+names that isn't a model file, or that doesn't define its section once; a
+section that doesn't define each class's cell's subcircuit once, or a
+subcircuit without its `.ends`; a section that includes a file or loads a
+library's section, whose cards ngspice inserts before it joins
+continuations, so that they could continue a card that the copy matched or
+define a class's subcircuit again; a subcircuit whose .subckt line doesn't
+declare `w`, `l`, `sa`, `sb` and `nf`, which the estimate reads, or already
+declares a name that the estimate's lines assign; a .subckt card or a
+model's instance continued, as ngspice joins a continuation line to the
+card before it across comments and blank lines, or with an end-of-line
+comment, whose card isn't the line that the copy rewrites; a card of the
+subcircuit whose words Ledare can't read (`model_cards.element`); a
+subcircuit whose body doesn't hold one model's instance, the one card that
+begins with "m", or whose instance doesn't pass the subcircuit's `w`, `l`,
+`sa`, `sb` and `nf` to its model, or doesn't give `delvto` and `mulu0` once
+each, quoted, as the descriptor states them; an estimate without the
+coefficients of each class and polarity of the descriptor's, or with those
+of a class or polarity that it doesn't have; and more than one estimate, as
+the subcircuits take one scale. models.py writes the copies with
+`Stressing`.
 """
 
 from __future__ import annotations
@@ -68,11 +71,9 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from ic.ledare.pdk import estimate_part_pb2, pdk_pb2
-from ic.ledare.sim import spice_cards, stress
+from ic.ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2
+from ic.ledare.sim import stress
 
-_LIB = re.compile(r"^\.lib\s+(\S+)\s*$", re.IGNORECASE)
-_ENDL = re.compile(r"^\.endl\b\s*(\S*)", re.IGNORECASE)
 # What the estimate's lines read of the subcircuit's parameters, which its
 # model's instance must pass on as they are.
 _READ = ("w", "l", "sa", "sb", "nf")
@@ -83,29 +84,28 @@ class StressModelsError(ValueError):
     states, which the copy can't write the estimate of the stress into."""
 
 
-def _command(card: spice_cards.Card) -> str:
-    """The first word of `card`, in lower case."""
-    return card.text.split()[0].lower()
-
-
 def _read(
-    card: spice_cards.Card, lines: list[str], cell: str, what: str
-) -> spice_cards.Element:
+    card: model_cards.Card, lines: list[str], cell: str, what: str
+) -> model_cards.Element:
     """`card`, which the copy rewrites, `what` of `cell`'s subcircuit, read
-    as ngspice reads it: one line, without an end-of-line comment."""
+    as its line stands: one line, without an end-of-line comment."""
     if card.continued:
         raise StressModelsError(
             f"{cell}'s {what} is continued, across comments and blank lines as "
-            f"ngspice joins it: {' / '.join(lines[i] for i in card.lines)}"
+            "ngspice joins it: "
+            + " / ".join(lines[line.number - 1] for line in card.lines)
         )
-    if card.commented:
+    (line,) = card.lines
+    assert line.span is not None and line.written is not None
+    whole = lines[line.number - 1]
+    if whole[line.span[1] :].strip(" \t\r"):
         raise StressModelsError(
             f"{cell}'s subcircuit has a line with an end-of-line comment, whose "
-            f"card isn't the line that the copy matches: {lines[card.lines[0]]}"
+            f"card isn't the line that the copy matches: {whole}"
         )
     try:
-        return spice_cards.element(card)
-    except spice_cards.CardError as error:
+        return model_cards.element(line.written)
+    except model_cards.CardError as error:
         raise StressModelsError(
             f"{cell}'s {what} is a card that ngspice may read otherwise than the "
             f"copy: {error}"
@@ -113,19 +113,20 @@ def _read(
 
 
 def _subcircuit(
-    found: list[spice_cards.Card],
+    found: list[model_cards.Card],
     lines: list[str],
     cell: str,
     coefficients: stress.Coefficients,
     stated: pdk_pb2.StressSubcircuits,
     length_unit_m: float,
 ) -> dict[int, list[str]]:
-    """The lines that replace each line, by its index in `lines`, of the
-    subcircuit of `cell`, whose cards are `found`, from its .subckt card to
-    the last before its .ends, as ngspice reads them, with the estimate of
-    `coefficients` (see the module's docstring)."""
+    """The lines that replace each line, by its index in `lines`, the
+    library's, of the subcircuit of `cell`, whose cards are `found`, from
+    its .subckt card to the last before its .ends, as ngspice reads them,
+    with the estimate of `coefficients` (see the module's docstring)."""
     header, *body = found
-    instances = [card for card in body if card.text[0] in "mM" and not card.dropped]
+    cards = [card for card in body if not card.comment]
+    instances = [card for card in cards if card.text[0] in "mM"]
     if len(instances) != 1:
         raise StressModelsError(
             f"{cell}'s subcircuit holds {len(instances)} models' instances, cards "
@@ -133,33 +134,32 @@ def _subcircuit(
         )
     (instance,) = instances
     # ngspice joins a continuation line to the card before it across
-    # comments and blank lines, of any of their forms (spice_cards.py), so
-    # that one could extend the .subckt card or the model's instance's past
-    # what the copy matched, as `+ mulu0=...` after a comment would give the
-    # model another mulu0; and a card with an end-of-line comment isn't the
-    # line that the copy rewrites. Other cards, as model cards, may be
-    # continued.
+    # comments and blank lines, of any of their forms, so that one could
+    # extend the .subckt card or the model's instance's past what the copy
+    # matched, as `+ mulu0=...` after a comment would give the model another
+    # mulu0; and a card with an end-of-line comment isn't the line that the
+    # copy rewrites. Other cards, as model cards, may be continued.
     declared = _read(header, lines, cell, ".subckt line").parameters
     model = _read(instance, lines, cell, "model's instance")
-    for card in body:
+    for card in cards:
         try:
-            spice_cards.words(card)
-        except spice_cards.CardError as error:
+            model_cards.words(card.text)
+        except model_cards.CardError as error:
             raise StressModelsError(
                 f"{cell}'s subcircuit has a card that ngspice may read otherwise "
                 f"than the copy: {error}"
             ) from None
+    top = header.lines[0].number - 1
     missing = [name for name in _READ if name not in declared]
     if missing:
         raise StressModelsError(
             f"{cell}'s .subckt line doesn't declare {', '.join(missing)}, which "
-            f"the estimate of the stress reads: {lines[header.lines[0]]}"
+            f"the estimate of the stress reads: {lines[top]}"
         )
     taken = sorted(
         {
             name.lower()
-            for card in found
-            if not card.dropped
+            for card in [header, *cards]
             for name in re.findall(rf"(?i)\b{stress.PARAMETER}\w*", card.text)
         }
     )
@@ -173,7 +173,8 @@ def _subcircuit(
         for name in _READ
         if name not in model.parameters or model.parameters[name].value.lower() != name
     ]
-    shown = lines[instance.lines[0]]
+    line = instance.lines[0].number - 1
+    shown = lines[line]
     if unpassed:
         raise StressModelsError(
             f"{cell}'s model's instance doesn't pass the subcircuit's "
@@ -193,8 +194,6 @@ def _subcircuit(
             )
         assert word is not None
         written[word.start] = f"{name}='({expected}){joined}'"
-    (top,) = header.lines
-    (line,) = instance.lines
     return {
         # The default serves a schematic's instances alone, whose sa and sb
         # are 0, so that the guard gives no shift at any scale: the
@@ -207,48 +206,70 @@ def _subcircuit(
     }
 
 
-def _section(text: str, name: str, section: str) -> tuple[int, int, list[str]]:
-    """The lines of `text`, the library `name`, and the indices of the
-    first line of `section`, after its `.lib`, and of its `.endl`."""
-    lines = text.split("\n")
+def _section(
+    reading: model_cards.Reading, name: str, section: str
+) -> list[model_cards.Card]:
+    """The cards of `section` of the library `name`, whose cards are
+    `reading`'s, between its `.lib` and its `.endl`, each of the library's
+    own: no include, no card of another file, and no `.lib` card, which
+    would load another section into it."""
+    cards = reading.cards
     starts = [
         index
-        for index, line in enumerate(lines)
-        if (match := _LIB.match(line.strip())) is not None
-        and match.group(1).strip("'\"").lower() == section.lower()
+        for index, card in enumerate(cards)
+        if card.command == ".lib"
+        and [word.strip("'\"").lower() for word in card.text.split()[1:]]
+        == [section.lower()]
     ]
     if len(starts) != 1:
         raise StressModelsError(
             f"{name} defines section {section} {len(starts)} times, not once"
         )
     (start,) = starts
-    for end in range(start + 1, len(lines)):
-        if _ENDL.match(lines[end].strip()):
-            return start + 1, end, lines
-        if _LIB.match(lines[end].strip()):
-            break
-    raise StressModelsError(f"{name}'s section {section} has no .endl")
+    end = next(
+        (
+            index
+            for index in range(start + 1, len(cards))
+            if cards[index].command == ".endl"
+        ),
+        None,
+    )
+    if end is None:
+        raise StressModelsError(f"{name}'s section {section} has no .endl")
+    for card in cards[start + 1 : end]:
+        if card.command == ".lib":
+            raise StressModelsError(
+                f"section {section} of {name} loads a library's section, or "
+                f"defines one, whose cards the copy doesn't see: {card.text}"
+            )
+        others = [line for line in card.lines if not reading.own(line)]
+        if card.include or others:
+            line = (others or list(card.lines))[0]
+            raise StressModelsError(
+                f"section {section} of {name} includes a file, whose cards ngspice "
+                "inserts before it joins continuations, so that they could "
+                "continue a card that the copy matched, or define a subcircuit "
+                f"again: {line.file}:{line.number}: {card.text}"
+            )
+    return cards[start + 1 : end]
 
 
 def transform(
-    text: str,
+    reading: model_cards.Reading,
     name: str,
     stated: pdk_pb2.StressSubcircuits,
     cells: Mapping[str, stress.Coefficients],
     length_unit_m: float,
 ) -> str:
-    """`text`, the library `name`, with the estimate written into the
-    subcircuit of each of `cells`, by its coefficients, in the section that
-    `stated` names, whose cards it reads as ngspice does (see the module's
-    docstring)."""
-    start, end, lines = _section(text, name, stated.section.section)
-    within = lines[start:end]
-    try:
-        found = spice_cards.read("\n".join(within), includes=False)
-    except spice_cards.CardError as error:
-        raise StressModelsError(
-            f"section {stated.section.section} of {name}: {error}"
-        ) from None
+    """The library `name`, whose cards are `reading`'s, with the estimate
+    written into the subcircuit of each of `cells`, by its coefficients, in
+    the section that `stated` names (see the module's docstring)."""
+    found = [
+        card
+        for card in _section(reading, name, stated.section.section)
+        if not card.comment
+    ]
+    lines = reading.text.split("\n")
     by_name = {cell.lower(): cell for cell in cells}
     counted: dict[str, int] = {}
     edits: dict[int, list[str]] = {}
@@ -256,7 +277,7 @@ def transform(
     while index < len(found):
         words = found[index].text.split()
         cell = by_name.get(words[1].lower()) if len(words) > 1 else None
-        if _command(found[index]) != ".subckt" or cell is None:
+        if found[index].command != ".subckt" or cell is None:
             index += 1
             continue
         counted[cell] = counted.get(cell, 0) + 1
@@ -264,11 +285,11 @@ def transform(
             (
                 at
                 for at in range(index + 1, len(found))
-                if _command(found[at]) in (".ends", ".subckt")
+                if found[at].command in (".ends", ".subckt")
             ),
             None,
         )
-        if close is None or _command(found[close]) != ".ends":
+        if close is None or found[close].command != ".ends":
             raise StressModelsError(f"{cell}'s subcircuit in {name} has no .ends")
         ended = found[close].text.split()[1:]
         if ended and ended[0].lower() != cell.lower():
@@ -276,7 +297,7 @@ def transform(
                 f"{cell}'s subcircuit in {name} ends {ended[0]}: {found[close].text}"
             )
         edits |= _subcircuit(
-            found[index:close], within, cell, cells[cell], stated, length_unit_m
+            found[index:close], lines, cell, cells[cell], stated, length_unit_m
         )
         index = close + 1
     wrong = {cell: counted.get(cell, 0) for cell in cells if counted.get(cell, 0) != 1}
@@ -289,10 +310,10 @@ def transform(
             + ", where each subcircuit of the descriptor's MOSFET classes is "
             "defined once"
         )
-    out = lines[:start]
-    for at, line in enumerate(within):
+    out: list[str] = []
+    for at, line in enumerate(lines):
         out += edits.get(at, [line])
-    return "\n".join(out + lines[end:])
+    return "\n".join(out)
 
 
 @dataclass
@@ -375,14 +396,15 @@ class Stressing:
             )
         return Stressing(stated, cells, simulation.length_unit_m)
 
-    def stressed(self, name: str, text: str) -> str | None:
-        """`text`, the model file `name`, relative to the PDK's root, with
-        the estimate written into its subcircuits (`transform`), or None
-        if it isn't the library that the descriptor names."""
+    def stressed(self, name: str, reading: model_cards.Reading) -> str | None:
+        """The model file `name`, relative to the PDK's root, whose cards
+        are `reading`'s, with the estimate written into its subcircuits
+        (`transform`), or None if it isn't the library that the descriptor
+        names."""
         if name != posixpath.normpath(self.stated.section.file):
             return None
         self.written = True
-        return transform(text, name, self.stated, self.cells, self.length_unit_m)
+        return transform(reading, name, self.stated, self.cells, self.length_unit_m)
 
     def check(self) -> None:
         """That a file of the models was the library that the descriptor

@@ -45,7 +45,7 @@ from python.runfiles import runfiles
 from ic.ledare.circuit import canonical, circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, sections, stress_estimates
+from ic.ledare.pdk import pdk_pb2, section_files, stress_estimates
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import (
     kernel,
@@ -639,7 +639,7 @@ class _Simulator:
                 *corner.libs,
                 *passives.libs,
             ]:
-                own = sections.section_file(section.file, section.section)
+                own = section_files.section_file(section.file, section.section)
                 lines.append(f'.include "{root / own}"')
         for name, value in self.params:
             lines.append(f".param {name}={value}")

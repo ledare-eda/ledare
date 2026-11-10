@@ -65,22 +65,6 @@ py_library(
     srcs = ["gradient.py"],
 )
 
-# A reader of the PDKs' model text as ngspice reads it into cards, for
-# Ledare's copies of the models and the model bins' extraction
-# (spice_cards.py). The tool that makes the copies takes it, so it has no
-# dependencies.
-py_library(
-    name = "spice_cards",
-    srcs = ["spice_cards.py"],
-)
-
-py_test(
-    name = "spice_cards_test",
-    size = "small",
-    srcs = ["spice_cards_test.py"],
-    deps = [":spice_cards"],
-)
-
 py_library(
     name = "mismatch",
     srcs = ["mismatch.py"],
@@ -220,7 +204,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sections",
+        "//ic/ledare/pdk:section_files",
         "//ic/ledare/pdk:stress_estimates",
         "//ic/ledare/schematic",
         "@pypi//numpy",
@@ -263,7 +247,7 @@ py_test(
         "//ic/ledare/circuit:external_spice",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sections",
+        "//ic/ledare/pdk:section_files",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
