@@ -33,7 +33,7 @@ from ic.ledare.layout.routing.lowering import (
     _Gate,
     _propagated,
     _ruled_out,
-    lower,
+    apply_lowering,
 )
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -402,7 +402,7 @@ def _lowered(
     ``stated``, lowered on the rows of ``_placed``, at ``pins``."""
     layout, _ = _placed(pdk_name)
     off = (core.SameMetal("off", ("M1", "M2"), coverage),) if stated else ()
-    lower(layout, replace(graph, same_metals=off), pins)
+    apply_lowering(layout, replace(graph, same_metals=off), pins)
     return layout
 
 

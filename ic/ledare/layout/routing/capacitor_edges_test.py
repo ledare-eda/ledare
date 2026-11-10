@@ -8,7 +8,8 @@ from unittest import mock
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
-from ic.ledare.layout.routing import Design, Unproven, lower
+from ic.ledare.layout.routing import Design, Unproven
+from ic.ledare.layout.routing.lowering import apply_lowering
 from ic.ledare.layout.spacing import obstacles_of, plate_obstacles, plate_problems
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, inout
@@ -185,10 +186,10 @@ class CapacitorEdgesTest(unittest.TestCase):
                     if y >= 0:
                         before = list(layout.cell.shapes)
                         with self.assertRaisesRegex(Unproven, "MIM top plate"):
-                            lower(layout, graph, pins)
+                            apply_lowering(layout, graph, pins)
                         self.assertEqual(layout.cell.shapes, before)
                     else:
-                        lower(layout, graph, pins)
+                        apply_lowering(layout, graph, pins)
                         self.assertEqual(
                             plate_problems(layout.tech, layout._drawn_shapes()), []
                         )
@@ -205,7 +206,7 @@ class CapacitorEdgesTest(unittest.TestCase):
         a, b = d.pin("a", source="a"), d.pin("b", source="b")
         wire = d.wire("across", a, b, layer="m1", direction="right")
         d.order("below", "bottom_to_top", [wire, d.obstacle("plate")], layers=["m1"])
-        lower(
+        apply_lowering(
             layout,
             d.finish().graph(),
             pins,
@@ -225,7 +226,7 @@ class CapacitorEdgesTest(unittest.TestCase):
         d = Design("enclosing")
         a, b = d.pin("a", source="a"), d.pin("b", source="b")
         d.wire("across", a, b, layer="m1", direction="right", width=12000)
-        lower(layout, d.finish().graph(), pins)
+        apply_lowering(layout, d.finish().graph(), pins)
         self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 
     def test_route_can_join_its_own_bottom_plate(self) -> None:
@@ -310,7 +311,7 @@ class CapacitorEdgesTest(unittest.TestCase):
             "ic.ledare.layout.routing.lowering.plate_obstacles",
             side_effect=AssertionError("unused"),
         ):
-            lower(layout, d.finish().graph(), pins)
+            apply_lowering(layout, d.finish().graph(), pins)
 
 
 if __name__ == "__main__":

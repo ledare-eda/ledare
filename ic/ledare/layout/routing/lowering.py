@@ -20,7 +20,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial, reduce
 from itertools import combinations, pairwise
 from math import gcd
@@ -32,7 +32,7 @@ from ic.ledare.circuit import symmetry
 from ic.ledare.layout import abutment, cut_room, primitives
 from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.geometry import Rect, covered, union_area
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, Routed, Snapshot
 from ic.ledare.layout.routing.constraints import Constraints, Difference
 from ic.ledare.layout.routing.graph import (
     AccessBound,
@@ -506,9 +506,13 @@ class DrawnGraph:
     constraints: int
     runs: tuple[tuple[str, tuple[str, ...]], ...] = ()
     access_bounds: tuple[AccessBound, ...] = ()
-    # The native rows that the lowering drew on: those of the layout, which
-    # it may have placed again, wider (Layout.native_rows).
+    # The native rows that the lowering drew on: those of the layout's
+    # snapshot, which it may have placed again, wider (Snapshot.widened).
     native: NativeRows | None = None
+    # What it drew, which its caller applies to the layout (Layout.apply):
+    # with the snapshot that it drew on, so no part of what the lowering
+    # drew to compare (its shapes and points are).
+    routed: Routed = field(kw_only=True, compare=False, repr=False)
 
 
 def straight_runs(
@@ -571,7 +575,7 @@ def straight_runs(
     return tuple(runs)
 
 
-def lower(
+def apply_lowering(
     layout: Layout,
     graph: Graph,
     pins: Mapping[str, Shape],
@@ -583,10 +587,47 @@ def lower(
     alike: Sequence[Sequence[int]] = (),
     turns: bool = False,
 ) -> DrawnGraph:
-    """Compile a selected segment graph against already placed native geometry.
+    """Lowers ``graph`` on a snapshot of ``layout`` and applies what it drew
+    to ``layout``: the caller's side of a lowering, for a caller that only
+    lowers and applies. ``lower`` is the lowering, a pure function that
+    draws nothing into the layout; this applies its result
+    (``Layout.apply``), which a caller that tries lowerings, or reads one
+    before applying it, does itself."""
+    drawn = lower(
+        layout.snapshot(),
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces,
+        widen=widen,
+        alike=alike,
+        turns=turns,
+    )
+    layout.apply(drawn.routed)
+    return drawn
 
-    No shapes are added until structure, window, order and modeled separation
-    checks pass. Modeled separation is conservative; final DRC and LVS are still required.
+
+def lower(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None = None,
+    object_layers: Mapping[str, Sequence[str]] | None = None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    *,
+    widen: bool = True,
+    alike: Sequence[Sequence[int]] = (),
+    turns: bool = False,
+) -> DrawnGraph:
+    """Compile a selected segment graph against already placed native
+    geometry, a snapshot of a layout (``Layout.snapshot``), drawing nothing
+    into the layout: the result says what it drew (``DrawnGraph.routed``),
+    which its caller applies (``Layout.apply``).
+
+    Its shapes are drawn only where structure, window, order and modeled
+    separation checks pass. Modeled separation is conservative; final DRC
+    and LVS are still required.
 
     ``object_layers`` gives the layers that some of the ``objects`` stand
     for, such as a native row's own (``NativeRows.object_layers``): an order
@@ -610,8 +651,8 @@ def lower(
     coordinates across the rows, with the room between the rows that they
     need too (``ConstraintError.room``): the least gaps at which they hold.
     Where those widen only gaps that place_rows was given as at least a
-    value (``at_least``, ``auto``), the layout places the rows again at
-    them (``Layout.native_rows``), and the lowering lowers again there,
+    value (``at_least``, ``auto``), the lowering places the rows again at
+    them on its snapshot (``Snapshot.widened``), and lowers again there,
     with what of ``pins`` and ``objects`` moves with a row moved with it;
     unless ``widen`` is False, as for ``draw``, which widens them itself.
     With ``turns``, as ``draw`` lowers, a caller that turns orders, a
@@ -622,7 +663,7 @@ def lower(
     moves with a row moves across with its frame too, every row's x kept
     within its frame, and the room gives the gaps between the frames
     beside each frame's rows'; where it widens only gaps that the layout
-    lets widen, between the frames too, the layout places every frame
+    lets widen, between the frames too, it places every frame
     again, those gaps the least between them, each frame as far from the
     one before as they or the rules between their shapes at their new
     heights ask, and the lowering lowers again there. Each set of ``alike``,
@@ -630,57 +671,55 @@ def lower(
     room, the error's as the one it widens by: a picture's gaps that its
     declarations keep each other's images (``draw``).
     """
-    _current(layout, pins, objects or {})
-    # A lowering that fails leaves the rows as they were given.
-    with layout._restoring_rows():
-        for _ in range(_WIDENINGS):
-            # The constraints, once made, for the room that they need.
-            made: list[_Made] = []
-            native = layout.native_rows
-            try:
-                return _lower_doubled(
-                    layout,
-                    graph,
-                    pins,
-                    objects,
-                    object_layers,
-                    made,
-                    object_spaces=object_spaces,
-                    alike=alike,
-                    turns=turns,
-                )
-            except ConstraintError as error:
-                conflict = error.conflict
-                if (
-                    not made
-                    or not made[0][0].pinned
-                    or conflict is None
-                    or native is None
-                ):
-                    raise
-                found = made[0]
-                fit = (
-                    _room(*found, native, conflict, hold=True, alike=alike)
-                    if widen and native.any_free
-                    else None
-                )
-                if fit is None or not fit.widens or fit.gaps is None:
-                    failed = ConstraintError.of(
-                        conflict, partial(_reported, found, native, conflict, alike)
-                    ).with_traceback(error.__traceback__)
-                    failed.second_cut = error.second_cut
-                    if widen and native.any_free:
-                        failed = failed.whatever_the_gaps()
-                    raise failed from None
-                moved = layout._widened(
-                    tuple(g.least for g in fit.gaps),
-                    tuple(g.least for g in fit.frames),
-                )
-                pins, objects = _moved(native, moved, pins, objects or {})
-        raise LayoutError(
-            f"{layout.schematic.name}: the rows were placed again {_WIDENINGS} times, "
-            "each further apart, and the constraints still need more room"
-        )
+    _current(snapshot, pins, objects or {})
+    for _ in range(_WIDENINGS):
+        native = snapshot.native_rows
+        try:
+            return _lower_doubled(
+                snapshot,
+                graph,
+                pins,
+                objects,
+                object_layers,
+                object_spaces=object_spaces,
+                alike=alike,
+                turns=turns,
+            )
+        except ConstraintError as error:
+            conflict = error.conflict
+            # The failed trial's constraints, for the room that they need.
+            found = error.made
+            if (
+                found is None
+                or not found[0].pinned
+                or conflict is None
+                or native is None
+            ):
+                raise
+            fit = (
+                _room(*found, native, conflict, hold=True, alike=alike)
+                if widen and native.any_free
+                else None
+            )
+            if fit is None or not fit.widens or fit.gaps is None:
+                failed = ConstraintError.of(
+                    conflict, partial(_reported, found, native, conflict, alike)
+                ).with_traceback(error.__traceback__)
+                failed.second_cut = error.second_cut
+                failed.made = found
+                if widen and native.any_free:
+                    failed = failed.whatever_the_gaps()
+                raise failed from None
+            snapshot = snapshot.widened(
+                tuple(g.least for g in fit.gaps),
+                tuple(g.least for g in fit.frames),
+            )
+            assert snapshot.native_rows is not None
+            pins, objects = _moved(native, snapshot.native_rows, pins, objects or {})
+    raise LayoutError(
+        f"{snapshot.schematic.name}: the rows were placed again {_WIDENINGS} times, "
+        "each further apart, and the constraints still need more room"
+    )
 
 
 # How many times a lowering places the rows again, wider, before it gives up.
@@ -688,30 +727,35 @@ _WIDENINGS = 8
 
 
 def _current(
-    layout: Layout, pins: Mapping[str, Shape], objects: Mapping[str, Rect]
+    snapshot: Snapshot, pins: Mapping[str, Shape], objects: Mapping[str, Rect]
 ) -> None:
     """Refuse pins and objects of the layout's native rows as they stood
     before a lowering placed them again, wider: what was drawn on them would
     stand where the rows aren't."""
-    native = layout.native_rows
+    native = snapshot.native_rows
     if native is None:
         return
     stale = [n for n, shape in pins.items() if native.pins.get(n, shape) != shape]
     stale += [n for n, rect in objects.items() if native.objects.get(n, rect) != rect]
     if stale:
         raise LayoutError(
-            f"{layout.schematic.name}: {stale[0]} is where a native row stood before "
+            f"{snapshot.schematic.name}: {stale[0]} is where a native row stood before "
             "a lowering placed the rows again, wider: take the pins and objects "
             "from layout.native_rows, as the rows stand now"
         )
 
 
 class _Built(Exception):
-    """A lowering's constraints are made (``_lower``'s ``build_only``)."""
+    """A lowering's constraints are made (``_lower``'s ``build_only``):
+    ``made``, for the room that they need."""
+
+    def __init__(self, made: _Made) -> None:
+        super().__init__()
+        self.made = made
 
 
 def room(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None = None,
@@ -729,28 +773,26 @@ def room(
     Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
     held equal: the gaps that a picture's declarations keep each other's
     images, so that the rows stand as their images do."""
-    native = layout.native_rows
+    native = snapshot.native_rows
     if native is None:
         return None
-    made: list[_Made] = []
     try:
         _lower(
-            layout,
+            snapshot,
             graph,
             pins,
             objects,
             object_layers,
-            made,
             object_spaces=object_spaces,
             build_only=True,
         )
-    except _Built:
-        pass
+    except _Built as built:
+        made = built.made
     except LayoutError:
         return None
-    if not made:
-        return None
-    return _lowest_room(*made[0], native, hold=True, alike=alike)
+    else:  # pragma: no cover - _lower raises _Built when build_only
+        raise AssertionError("a lowering that builds only drew")
+    return _lowest_room(*made, native, hold=True, alike=alike)
 
 
 # A difference that the lowering states, b >= a + distance (Constraints.add).
@@ -766,12 +808,11 @@ _Made = tuple[Constraints, int, _Bounds]
 
 
 def _lower(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
     object_layers: Mapping[str, Sequence[str]] | None,
-    made: list[_Made],
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     build_only: bool = False,
@@ -780,12 +821,15 @@ def _lower(
     clustered: _ClusterGaps | None = None,
     at_least: Collection[str] = (),
 ) -> DrawnGraph:
-    """``lower``, which puts its constraints in ``made`` once it has made
-    them, but for the accesses' bounds; and with ``build_only`` raises
-    _Built then, rather than solve them. The vias of ``doubled`` are two
-    cuts at least at each of their cuts that it names, side by side along
-    the axis that it gives, "x" or "y" (`_two_cuts`); every other via is one
-    cut, as ``_contact_cuts`` fills it after the solve. With ``dry`` it
+    """One lowering of ``lower``'s, on ``snapshot``: with
+    ``build_only``, it raises _Built with its constraints once it has made
+    them, but for the accesses' bounds, rather than solve them; a
+    ConstraintError that it raises after that carries them (``made``), for
+    the loops that read a failed lowering's constraints. The vias of
+    ``doubled`` are two cuts at least at each of their cuts that it names,
+    side by side along the axis that it gives, "x" or "y" (`_two_cuts`);
+    every other via is one cut, as ``_contact_cuts`` fills it after the
+    solve. With ``dry`` it
     raises _Dried once it has solved and placed the cuts, rather than draw
     them, with what it would draw (`_FirstPass`). The orders and the
     separation proof keep the gaps of ``clustered`` between the cuts of the
@@ -794,7 +838,7 @@ def _lower(
     what to solve again with."""
     doubled = doubled or {}
     clustered = clustered or {}
-    tech = layout.tech
+    tech = snapshot.tech
     objects = objects or {}
     object_layers = object_layers or {}
     object_spaces = object_spaces or {}
@@ -881,7 +925,7 @@ def _lower(
                     )
         if not layers[n.name] <= set(tech.metals):
             raise LayoutError(f"{n.name}: routing endpoints must be on metal")
-    graph, continued = _continuing(layout, graph, nodes, terminals)
+    graph, continued = _continuing(snapshot, graph, nodes, terminals)
     for s in graph.segments:
         if s.direction not in ("right", "left", "up", "down"):
             raise LayoutError(f"{s.name}: unknown direction {s.direction}")
@@ -936,13 +980,13 @@ def _lower(
                 f"{sorted(component)}: graph component needs terminals on exactly one named net, got {sorted(found)}"
             )
         nets.update(dict.fromkeys(component, next(iter(found))))
-    base_shapes = tuple(layout._drawn_shapes())
-    graph, stated, widened_by = _widths(layout, graph, nets, pins, base_shapes)
+    base_shapes = tuple(snapshot.shapes)
+    graph, stated, widened_by = _widths(snapshot, graph, nets, pins, base_shapes)
     runs = straight_runs(graph.segments, alias)
     tracks = _tracks(landings, runs, alias)
     rail_names = (
-        {r.rail.name for r in layout.native_rows.rows if r.rail}
-        if layout.native_rows is not None
+        {r.rail.name for r in snapshot.native_rows.rows if r.rail}
+        if snapshot.native_rows is not None
         else set()
     )
     rails = {
@@ -955,18 +999,18 @@ def _lower(
     for segment in graph.segments:
         for end in dict.fromkeys((alias[segment.start], alias[segment.end])):
             incident.setdefault(end, []).append(segment)
-    if graph.widths and layout.native_rows is not None:
+    if graph.widths and snapshot.native_rows is not None:
         # How tall each rail is, which a conflict between wide wires and a
         # rail says, as the rail's height is native placement's.
-        for r in layout.native_rows.rows:
+        for r in snapshot.native_rows.rows:
             if r.rail is not None:
                 widened_by[r.rail.obstacle] = f"{_um(r.rail.shape.rect.height)} um tall"
     native_area: set[tuple[str, str]] = set()
-    kept = _check_spacings(layout, graph, nets, pins, base_shapes)
+    kept = _check_spacings(snapshot, graph, nets, pins, base_shapes)
     spaced = _spaced(
         tech,
         graph.spacings,
-        [s for s in layout._stated if isinstance(s, LeastSpaces)],
+        [s for s in snapshot.stated if isinstance(s, LeastSpaces)],
     )
     # A via made two cuts that fit only at the least space stands there.
     spaced.at_least = frozenset(at_least)
@@ -992,7 +1036,7 @@ def _lower(
     # can't hold can ask how far apart the rows would have to be (_room);
     # and across, where frames stand side by side, with its frame's
     # ($frame.<name>), likewise.
-    placed = layout.native_rows
+    placed = snapshot.native_rows
     rows_at, pin_rows, object_rows, pin_frames, object_frames = _anchored(
         placed, graph, pins, objects
     )
@@ -1021,7 +1065,7 @@ def _lower(
     # or a via at its pin. Their first cut's pads enclose it as the PDK asks
     # for a matched device's cuts (GF180MCU's Vn.3iii and Vn.4iii), and so
     # do the cuts that ``_contact_cuts`` fills there.
-    around, within = _matched_vias(layout, graph, nodes, pins)
+    around, within = _matched_vias(snapshot, graph, nodes, pins)
     # The metals that each net's width leaves out (layers=), where its vias'
     # pads stay those of one cut.
     left_out = {
@@ -1379,7 +1423,7 @@ def _lower(
                 (name,),
             )
     for node, axis, value, reason in _anchors(
-        layout, graph, nodes, terminals, runs, continued
+        snapshot, graph, nodes, terminals, runs, continued
     ):
         variable = node + "." + axis
         # A wire that continues a rail starts at the rail's middle, which
@@ -1389,7 +1433,7 @@ def _lower(
         value -= rows_at.get(base, 0)
         constraints.add(base, variable, value, reason, (node,))
         constraints.add(variable, base, -value, reason, (node,))
-    _edges(layout, constraints, caps, boundaries.values(), placed, rows_at)
+    _edges(snapshot, constraints, caps, boundaries.values(), placed, rows_at)
     extents: dict[str, list[Footprint]] = {n: [] for n in names}
     for f in (
         *[f for f in footprints if f.owner not in local_segments],
@@ -1776,7 +1820,7 @@ def _lower(
     # The same metal over matched devices' gates: every shape kept off
     # their gates, on a side of each that the solve chooses.
     gates, ruled_out = _kept_off(
-        layout,
+        snapshot,
         graph,
         constraints,
         footprints,
@@ -1785,306 +1829,359 @@ def _lower(
         shape_frames,
         rows_at,
     )
-    made.append((constraints, len(constraints.added), bounds))
+    made: _Made = (constraints, len(constraints.added), bounds)
     if build_only:
-        raise _Built()
-    if ruled_out is not None:
-        raise ConstraintError.of(ruled_out)
-    access_edges, access_bounds = bounds(constraints)
-    for edge in access_edges:
-        constraints.add(*edge)
-    coordinates = constraints.settle(constraints.solve())
-    # Each footprint as drawn at the chosen coordinates, once: the fills and
-    # the pairs below ask each of them hundreds of times on a large picture.
-    # By identity, of the footprints in the list, which outlive the cache.
-    drawn_at: dict[int, Shape] = {}
+        raise _Built(made)
+    try:
+        if ruled_out is not None:
+            raise ConstraintError.of(ruled_out)
+        access_edges, access_bounds = bounds(constraints)
+        for edge in access_edges:
+            constraints.add(*edge)
+        coordinates = constraints.settle(constraints.solve())
+        # Each footprint as drawn at the chosen coordinates, once: the fills and
+        # the pairs below ask each of them hundreds of times on a large picture.
+        # By identity, of the footprints in the list, which outlive the cache.
+        drawn_at: dict[int, Shape] = {}
 
-    def at(f: Footprint) -> Shape:
-        shape = drawn_at.get(id(f))
-        if shape is None:
-            shape = drawn_at[id(f)] = f.shape(coordinates)
-        return shape
+        def at(f: Footprint) -> Shape:
+            shape = drawn_at.get(id(f))
+            if shape is None:
+                shape = drawn_at[id(f)] = f.shape(coordinates)
+            return shape
 
-    # A narrow escape can leave two sub-spacing notches between a wide native
-    # bar and its via pad. Close only that selected, connected native joint.
-    # This is physical normalization, not a detour or a spacing exemption.
-    for access in graph.accesses:
-        terminal = terminals[access.pin]
-        native = max(
-            (
-                s.rect
-                for s in base_shapes
-                if s.layer == terminal.layer
-                and s.net == terminal.net
-                and s.rect.contains(terminal.rect)
-            ),
-            key=lambda r: (r.area, r.x0, r.y0, r.x1, r.y1),
-        )
-        pad = Rect.bounding(
-            s.rect for s in caps[access.landing] if s.layer == terminal.layer
-        )
-        x, y = coordinates[access.landing + ".x"], coordinates[access.landing + ".y"]
-        left, right = max(native.x0, x + pad.x0), min(native.x1, x + pad.x1)
-        gap = tech.space(terminal.layer)
-        if access.side == "down" and 0 < native.y0 - (y + pad.y1) < gap:
-            low, high = Expr(access.landing + ".y", pad.y1), Expr("$zero", native.y0)
-        elif access.side == "up" and 0 < y + pad.y0 - native.y1 < gap:
-            low, high = Expr("$zero", native.y1), Expr(access.landing + ".y", pad.y0)
-        else:
-            continue
-        if right <= left:
-            continue
-        joins = frozenset(
-            j
-            for f in footprints
-            if f.layer == terminal.layer and alias[access.landing] in f.joins
-            for j in f.joins
-        )
-        footprints.append(
-            Footprint(
-                "$native_join:" + access.name,
-                terminal.layer,
-                terminal.net,
-                Expr("$zero", left),
-                low,
-                Expr("$zero", right),
-                high,
-                joins,
-                (access.landing,),
+        # A narrow escape can leave two sub-spacing notches between a wide native
+        # bar and its via pad. Close only that selected, connected native joint.
+        # This is physical normalization, not a detour or a spacing exemption.
+        for access in graph.accesses:
+            terminal = terminals[access.pin]
+            native = max(
+                (
+                    s.rect
+                    for s in base_shapes
+                    if s.layer == terminal.layer
+                    and s.net == terminal.net
+                    and s.rect.contains(terminal.rect)
+                ),
+                key=lambda r: (r.area, r.x0, r.y0, r.x1, r.y1),
             )
-        )
-    # And between a landing's pad and other native metal of its net, which
-    # the proof doesn't keep a spacing from: the pad of a gate's access that
-    # overhangs its bar towards the row, by a diode's drain strap (the bank
-    # once its rows stood for their own layers alone, see object_layers).
-    for access in graph.accesses:
-        footprints += _native_notches(
+            pad = Rect.bounding(
+                s.rect for s in caps[access.landing] if s.layer == terminal.layer
+            )
+            x, y = (
+                coordinates[access.landing + ".x"],
+                coordinates[access.landing + ".y"],
+            )
+            left, right = max(native.x0, x + pad.x0), min(native.x1, x + pad.x1)
+            gap = tech.space(terminal.layer)
+            if access.side == "down" and 0 < native.y0 - (y + pad.y1) < gap:
+                low, high = (
+                    Expr(access.landing + ".y", pad.y1),
+                    Expr("$zero", native.y0),
+                )
+            elif access.side == "up" and 0 < y + pad.y0 - native.y1 < gap:
+                low, high = (
+                    Expr("$zero", native.y1),
+                    Expr(access.landing + ".y", pad.y0),
+                )
+            else:
+                continue
+            if right <= left:
+                continue
+            joins = frozenset(
+                j
+                for f in footprints
+                if f.layer == terminal.layer and alias[access.landing] in f.joins
+                for j in f.joins
+            )
+            footprints.append(
+                Footprint(
+                    "$native_join:" + access.name,
+                    terminal.layer,
+                    terminal.net,
+                    Expr("$zero", left),
+                    low,
+                    Expr("$zero", right),
+                    high,
+                    joins,
+                    (access.landing,),
+                )
+            )
+        # And between a landing's pad and other native metal of its net, which
+        # the proof doesn't keep a spacing from: the pad of a gate's access that
+        # overhangs its bar towards the row, by a diode's drain strap (the bank
+        # once its rows stood for their own layers alone, see object_layers).
+        for access in graph.accesses:
+            footprints += _native_notches(
+                tech,
+                access,
+                terminals,
+                caps,
+                base_shapes,
+                footprints,
+                coordinates,
+                alias,
+                at,
+            )
+        # The same notch can occur between two via pads on one straight run.
+        # Fill only their facing-edge gap, within their common transverse extent.
+        # Each fill is checked against other routes and native metal below.
+        for run in runs:
+            first = run[0]
+            joints = {alias[n] for s in run for n in (s.start, s.end)}
+            joints |= {alias[n] for n, track in tracks.items() if track.run == run}
+            pads_on_run = [
+                (f, f.shape(coordinates).rect)
+                for f in footprints
+                if isinstance(nodes.get(f.owner), Via)
+                and f.layer == first.layer
+                and alias[f.owner] in joints
+            ]
+            horizontal = first.horizontal
+            pads_on_run.sort(
+                key=lambda item: (
+                    item[1].cx if horizontal else item[1].cy,
+                    item[0].owner,
+                )
+            )
+            for i, ((a, ar), (b, br)) in enumerate(zip(pads_on_run, pads_on_run[1:])):
+                gap = br.x0 - ar.x1 if horizontal else br.y0 - ar.y1
+                space = max(
+                    tech.space(first.layer),
+                    tech.wide_space(first.layer, min(ar.width, ar.height)),
+                    tech.wide_space(first.layer, min(br.width, br.height)),
+                )
+                if not 0 < gap < space:
+                    continue
+                lo = max(ar.y0, br.y0) if horizontal else max(ar.x0, br.x0)
+                hi = min(ar.y1, br.y1) if horizontal else min(ar.x1, br.x1)
+                if hi <= lo:
+                    continue
+                fill, _ = _between(a, b, ar, br, "x" if horizontal else "y")
+                footprints.append(replace(fill, owner=f"$pad_join:{first.name}:{i}"))
+        # And between any two shapes of one net that the proof takes as one
+        # conductor, and so doesn't hold apart, where they face each other
+        # across a gap under the space that the net's metal leaves open: two
+        # pads either side of the axis on one run, over what joins them between
+        # that is less tall than they are.
+        sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
+        held = _held(snapshot, graph, terminals, sources, footprints, continued)
+        one = partial(_one_conductor, continued=continued, sources=sources, held=held)
+        footprints += _joined_gaps(tech, footprints, base_shapes, one, at)
+        # And between a via pad on a run that leaves a native pin and the native
+        # metal of the pin's net that holds the pin, the run's start: a wire from
+        # a rail's end that lifts just past it leaves a sub-spacing slot between
+        # the rail and the pad. Fill only that facing gap, within the two's common
+        # transverse extent, where no same-net shape covers it already.
+        footprints += _native_ends(
             tech,
-            access,
+            runs,
+            alias,
+            nodes,
             terminals,
-            caps,
             base_shapes,
             footprints,
             coordinates,
-            alias,
             at,
         )
-    # The same notch can occur between two via pads on one straight run.
-    # Fill only their facing-edge gap, within their common transverse extent.
-    # Each fill is checked against other routes and native metal below.
-    for run in runs:
-        first = run[0]
-        joints = {alias[n] for s in run for n in (s.start, s.end)}
-        joints |= {alias[n] for n, track in tracks.items() if track.run == run}
-        pads_on_run = [
-            (f, f.shape(coordinates).rect)
-            for f in footprints
-            if isinstance(nodes.get(f.owner), Via)
-            and f.layer == first.layer
-            and alias[f.owner] in joints
-        ]
-        horizontal = first.horizontal
-        pads_on_run.sort(
-            key=lambda item: (item[1].cx if horizontal else item[1].cy, item[0].owner)
-        )
-        for i, ((a, ar), (b, br)) in enumerate(zip(pads_on_run, pads_on_run[1:])):
-            gap = br.x0 - ar.x1 if horizontal else br.y0 - ar.y1
-            space = max(
-                tech.space(first.layer),
-                tech.wide_space(first.layer, min(ar.width, ar.height)),
-                tech.wide_space(first.layer, min(br.width, br.height)),
-            )
-            if not 0 < gap < space:
+        # Every separation that the proof lacks, so that a caller can supply them
+        # all at once (draw() completes a picture's orders so).
+        lacks: list[tuple[Lack, str]] = []
+        # How many pairs lack one: a fill's lack is one for each of its objects.
+        pairs = 0
+        for a, b in _facing(tech, footprints):
+            if one(a, b):
                 continue
-            lo = max(ar.y0, br.y0) if horizontal else max(ar.x0, br.x0)
-            hi = min(ar.y1, br.y1) if horizontal else min(ar.x1, br.x1)
-            if hi <= lo:
+            found = _check_separation(
+                snapshot,
+                constraints,
+                coordinates,
+                a,
+                b,
+                spaced,
+                at,
+                clustered=clustered,
+            )
+            pairs += bool(found)
+            lacks += found
+        base: list[Footprint] = []
+        plates: dict[int, int] = {}
+        edges: set[int] = set()
+        bottom = capacitor_spaces(tech, base_shapes)
+        projected = (
+            plate_obstacles(tech, base_shapes)
+            if any(c.no_straddle for c in tech.rules.capacitors)
+            else []
+        )
+        existing = (
+            base_shapes + tuple(o.shape for o in projected)
+            if projected
+            else base_shapes
+        )
+        for i, shape in enumerate(existing):
+            r = shape.rect
+            containing = sorted(
+                (box.area, name)
+                for name, box in objects.items()
+                if box.x0 <= r.x0
+                and box.y0 <= r.y0
+                and box.x1 >= r.x1
+                and box.y1 >= r.y1
+            )
+            owner = containing[0][1] if containing else "existing geometry"
+            footprint = _fixed(owner, shape)
+            base.append(footprint)
+            if i >= len(base_shapes):
+                edges.add(id(footprint))
+            elif shape in bottom:
+                plates[id(footprint)] = bottom[shape]
+        for a, b in _facing(tech, footprints, base):
+            edge = id(b) in edges
+            if edge and a.layer != b.layer:
                 continue
-            fill, _ = _between(a, b, ar, br, "x" if horizontal else "y")
-            footprints.append(replace(fill, owner=f"$pad_join:{first.name}:{i}"))
-    # And between any two shapes of one net that the proof takes as one
-    # conductor, and so doesn't hold apart, where they face each other
-    # across a gap under the space that the net's metal leaves open: two
-    # pads either side of the axis on one run, over what joins them between
-    # that is less tall than they are.
-    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    held = _held(layout, graph, terminals, sources, footprints, continued)
-    one = partial(_one_conductor, continued=continued, sources=sources, held=held)
-    footprints += _joined_gaps(tech, footprints, base_shapes, one, at)
-    # And between a via pad on a run that leaves a native pin and the native
-    # metal of the pin's net that holds the pin, the run's start: a wire from
-    # a rail's end that lifts just past it leaves a sub-spacing slot between
-    # the rail and the pad. Fill only that facing gap, within the two's common
-    # transverse extent, where no same-net shape covers it already.
-    footprints += _native_ends(
-        tech, runs, alias, nodes, terminals, base_shapes, footprints, coordinates, at
-    )
-    # Every separation that the proof lacks, so that a caller can supply them
-    # all at once (draw() completes a picture's orders so).
-    lacks: list[tuple[Lack, str]] = []
-    # How many pairs lack one: a fill's lack is one for each of its objects.
-    pairs = 0
-    for a, b in _facing(tech, footprints):
-        if one(a, b):
-            continue
-        found = _check_separation(
-            layout, constraints, coordinates, a, b, spaced, at, clustered=clustered
-        )
-        pairs += bool(found)
-        lacks += found
-    base: list[Footprint] = []
-    plates: dict[int, int] = {}
-    edges: set[int] = set()
-    bottom = capacitor_spaces(tech, base_shapes)
-    projected = (
-        plate_obstacles(tech, base_shapes)
-        if any(c.no_straddle for c in tech.rules.capacitors)
-        else []
-    )
-    existing = (
-        base_shapes + tuple(o.shape for o in projected) if projected else base_shapes
-    )
-    for i, shape in enumerate(existing):
-        r = shape.rect
-        containing = sorted(
-            (box.area, name)
-            for name, box in objects.items()
-            if box.x0 <= r.x0 and box.y0 <= r.y0 and box.x1 >= r.x1 and box.y1 >= r.y1
-        )
-        owner = containing[0][1] if containing else "existing geometry"
-        footprint = _fixed(owner, shape)
-        base.append(footprint)
-        if i >= len(base_shapes):
-            edges.add(id(footprint))
-        elif shape in bottom:
-            plates[id(footprint)] = bottom[shape]
-    for a, b in _facing(tech, footprints, base):
-        edge = id(b) in edges
-        if edge and a.layer != b.layer:
-            continue
-        plate = plates.get(id(b), 0) if a.layer == b.layer else 0
-        if a.net == b.net and not edge:
-            continue
-        found = _check_separation(
-            layout, constraints, coordinates, a, b, spaced, at, plate, edge
-        )
-        pairs += bool(found)
-        lacks += found
-    if lacks:
-        others = pairs - 1
-        more = (
-            f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
-            if others
-            else ""
-        )
-        raise Unproven(lacks[0][1] + more, [lack for lack, _ in lacks])
-    # A via's first cut is as many cuts as fit within the shapes of its
-    # net that it lands on, now that they are where they are drawn.
-    footprints = _contact_cuts(
-        tech, graph, nodes, nets, footprints, base_shapes, at, around
-    )
-    if dry:
-        raise _Dried(
-            _FirstPass(
-                points={
-                    name: (coordinates[name + ".x"], coordinates[name + ".y"])
-                    for name in nodes
-                    if name + ".x" in coordinates and name + ".y" in coordinates
-                },
-                drawn=tuple((f.owner, at(f)) for f in footprints),
-                base=tuple(base_shapes),
-                nets=dict(nets),
-                incident={
-                    n.name: tuple(incident.get(alias[n.name], ()))
-                    for n in graph.nodes
-                    if isinstance(n, Via)
-                },
-                terminals=dict(terminals),
+            plate = plates.get(id(b), 0) if a.layer == b.layer else 0
+            if a.net == b.net and not edge:
+                continue
+            found = _check_separation(
+                snapshot, constraints, coordinates, a, b, spaced, at, plate, edge
             )
+            pairs += bool(found)
+            lacks += found
+        if lacks:
+            others = pairs - 1
+            more = (
+                f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
+                if others
+                else ""
+            )
+            raise Unproven(lacks[0][1] + more, [lack for lack, _ in lacks])
+        # A via's first cut is as many cuts as fit within the shapes of its
+        # net that it lands on, now that they are where they are drawn.
+        footprints = _contact_cuts(
+            tech, graph, nodes, nets, footprints, base_shapes, at, around
         )
-    # Cuts that the PDK's deck would read as an array under its space ask
-    # for gaps between their vias, which it is solved again with.
-    asked = _cluster_gaps(
-        tech,
-        [(f.owner, at(f)) for f in footprints if tech.is_cut(f.layer)]
-        + [("", shape) for shape in base_shapes if tech.is_cut(shape.layer)],
-    )
-    more = {pair: gap for pair, gap in asked.items() if gap > clustered.get(pair, 0)}
-    if more:
-        raise _Clustered({**clustered, **more})
-    segment_names = {s.name for s in graph.segments}
-    ports = {p.name for p in layout.schematic.module.ports}
-    for export in graph.exports:
-        if export.net not in ports or (
-            export.segment not in segment_names and export.segment not in terminals
-        ):
-            raise LayoutError(
-                f"export {export}: needs a selected segment or pin and module port"
+        if dry:
+            raise _Dried(
+                _FirstPass(
+                    points={
+                        name: (coordinates[name + ".x"], coordinates[name + ".y"])
+                        for name in nodes
+                        if name + ".x" in coordinates and name + ".y" in coordinates
+                    },
+                    drawn=tuple((f.owner, at(f)) for f in footprints),
+                    base=tuple(base_shapes),
+                    nets=dict(nets),
+                    incident={
+                        n.name: tuple(incident.get(alias[n.name], ()))
+                        for n in graph.nodes
+                        if isinstance(n, Via)
+                    },
+                    terminals=dict(terminals),
+                )
             )
-        net = (
-            terminals[export.segment].net
-            if export.segment in terminals
-            else local_segments[export.segment].net
+        # Cuts that the PDK's deck would read as an array under its space ask
+        # for gaps between their vias, which it is solved again with.
+        asked = _cluster_gaps(
+            tech,
+            [(f.owner, at(f)) for f in footprints if tech.is_cut(f.layer)]
+            + [("", shape) for shape in base_shapes if tech.is_cut(shape.layer)],
         )
-        if net != export.net:
-            raise LayoutError(f"export {export}: {export.segment} is on {net}")
-        if export.run and export.segment not in segment_names:
-            raise LayoutError(
-                f"export {export}: a run's export names one of its segments"
+        more = {
+            pair: gap for pair, gap in asked.items() if gap > clustered.get(pair, 0)
+        }
+        if more:
+            raise _Clustered({**clustered, **more})
+        segment_names = {s.name for s in graph.segments}
+        ports = {p.name for p in snapshot.schematic.module.ports}
+        for export in graph.exports:
+            if export.net not in ports or (
+                export.segment not in segment_names and export.segment not in terminals
+            ):
+                raise LayoutError(
+                    f"export {export}: needs a selected segment or pin and module port"
+                )
+            net = (
+                terminals[export.segment].net
+                if export.segment in terminals
+                else local_segments[export.segment].net
             )
-    drawn = list(
-        (f.owner, f.shape(coordinates))
-        for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
-    )
-    _check_kept_off(gates, drawn, base_shapes)
-    for _, shape in drawn:
-        layout._add_generated(shape.layer, shape.rect, shape.net)
-    # The wires that may meet a neighbour's at an edge where the cell abuts
-    # it: the exported ones, and those marked to continue a native terminal
-    # (a rail taken to the edge).
-    meeting = set(continued)
-    for export in graph.exports:
-        if export.segment in terminals:
-            shape = terminals[export.segment]
-        elif export.run:
-            # The whole straight run, as drawn: its segments are one width,
-            # so the union of their shapes is a rectangle.
-            run = next(r for r in runs if export.segment in {s.name for s in r})
-            parts = [local_segments[s.name].shape(coordinates) for s in run]
-            shape = Shape(
-                parts[0].layer, Rect.bounding(p.rect for p in parts), parts[0].net
-            )
-            meeting |= {s.name for s in run}
-        else:
-            shape = local_segments[export.segment].shape(coordinates)
-            meeting.add(export.segment)
-        layout.cell.pin(export.net, shape.layer, shape.rect)
-    # The edges are those of what is drawn now: `finish` checks that nothing
-    # drawn later moves them past these wires.
-    for s in graph.segments:
-        for end in (s.start, s.end):
-            if end in boundaries:
-                shape = local_segments[s.name].shape(coordinates)
-                side = boundaries[end].side
-                layout._to_edges.append((s.name, side, shape))
-                if s.name in meeting:
-                    layout._meeting.append((side, shape))
-    # And the spacings and widths, which finish checks in the drawn cell.
-    layout._keep_routed_spacings(
-        [
-            *kept,
-            *(widened(w.nets, w.nm, w.layers) for w in graph.widths),
-            *(SameMetal(m.members, m.coverage) for m in graph.same_metals),
-        ]
-    )
-    return DrawnGraph(
-        tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
-        tuple(drawn),
-        len(constraints.edges) + len(constraints.sums),
-        tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
-        tuple(access_bounds),
-        layout.native_rows,
-    )
+            if net != export.net:
+                raise LayoutError(f"export {export}: {export.segment} is on {net}")
+            if export.run and export.segment not in segment_names:
+                raise LayoutError(
+                    f"export {export}: a run's export names one of its segments"
+                )
+        drawn = list(
+            (f.owner, f.shape(coordinates))
+            for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
+        )
+        _check_kept_off(gates, drawn, base_shapes)
+        for _, shape in drawn:
+            snapshot.check_drawable(shape)
+        # The exports' pins, the wires at the cell's edge and those that may
+        # meet a neighbour's there, which its caller applies with the shapes.
+        exported: list[tuple[str, Shape]] = []
+        to_edges: list[tuple[str, str, Shape]] = []
+        meets: list[tuple[Side, Shape]] = []
+        # The wires that may meet a neighbour's at an edge where the cell abuts
+        # it: the exported ones, and those marked to continue a native terminal
+        # (a rail taken to the edge).
+        meeting = set(continued)
+        for export in graph.exports:
+            if export.segment in terminals:
+                shape = terminals[export.segment]
+            elif export.run:
+                # The whole straight run, as drawn: its segments are one width,
+                # so the union of their shapes is a rectangle.
+                run = next(r for r in runs if export.segment in {s.name for s in r})
+                parts = [local_segments[s.name].shape(coordinates) for s in run]
+                shape = Shape(
+                    parts[0].layer, Rect.bounding(p.rect for p in parts), parts[0].net
+                )
+                meeting |= {s.name for s in run}
+            else:
+                shape = local_segments[export.segment].shape(coordinates)
+                meeting.add(export.segment)
+            snapshot.check_open()
+            exported.append((export.net, shape))
+        # The edges are those of what is drawn now: `finish` checks that nothing
+        # drawn later moves them past these wires.
+        for s in graph.segments:
+            for end in (s.start, s.end):
+                if end in boundaries:
+                    shape = local_segments[s.name].shape(coordinates)
+                    side = boundaries[end].side
+                    to_edges.append((s.name, side, shape))
+                    if s.name in meeting:
+                        meets.append((side, shape))
+        return DrawnGraph(
+            tuple(
+                (n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)
+            ),
+            tuple(drawn),
+            len(constraints.edges) + len(constraints.sums),
+            tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
+            tuple(access_bounds),
+            snapshot.native_rows,
+            routed=Routed(
+                snapshot,
+                tuple(shape for _, shape in drawn),
+                tuple(exported),
+                tuple(to_edges),
+                tuple(meets),
+                # And the spacings and widths, which finish checks in the
+                # drawn cell.
+                (
+                    *kept,
+                    *(widened(w.nets, w.nm, w.layers) for w in graph.widths),
+                    *(SameMetal(m.members, m.coverage) for m in graph.same_metals),
+                ),
+            ),
+        )
+    except ConstraintError as error:
+        # The failed trial's data, which the loops read (``made``).
+        error.made = made
+        raise
 
 
 @dataclass(frozen=True)
@@ -2102,7 +2199,7 @@ class _Gate:
 
 
 def _kept_off(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     constraints: Constraints,
     footprints: Sequence[Footprint],
@@ -2135,7 +2232,7 @@ def _kept_off(
         return [], None
     names = [m.name for m in statements]
     equal = {m.name for m in statements if m.coverage == "equal"}
-    mosfets = layout._mosfets()
+    mosfets = snapshot.mosfets()
     gates: list[_Gate] = []
     for m in statements:
         if not m.name or m.name.startswith("$") or names.count(m.name) > 1:
@@ -2144,7 +2241,7 @@ def _kept_off(
                 "unique, nonempty names without a $ prefix"
             )
         statement = SameMetal(m.members, m.coverage)
-        wrong = stated_problem(statement) or layout._same_metal_problem(statement)
+        wrong = stated_problem(statement) or snapshot.same_metal_problem(statement)
         if wrong:
             raise LayoutError(f"same_metal {m.name}: {wrong}")
         held = techniques_gates(base_shapes, statement, mosfets)
@@ -2326,7 +2423,7 @@ def _kept_off(
                         )
                     )
             pending += [(options, reason, f.owner) for options, reason in choices]
-    placed = layout.native_rows
+    placed = snapshot.native_rows
     framed = placed is not None and bool(placed.frames)
     pruned, conflict = _propagated(constraints, pending, framed)
     # Each choice with the options that the others leave it, as the rows
@@ -3423,7 +3520,7 @@ def _frames_room(
 
 
 def _anchors(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     nodes: Mapping[str, Node],
     terminals: Mapping[str, Shape],
@@ -3452,8 +3549,8 @@ def _anchors(
             f"{s.name} continues"
         )
         found += [(s.start, axis, value, reason) for axis, value in at.items()]
-    positions = layout.pin_positions
-    edges = layout.schematic.edges
+    positions = snapshot.pin_positions
+    edges = snapshot.schematic.edges
     named = {s.name: s for s in graph.segments}
     for export in graph.exports:
         position = positions.get(export.net)
@@ -3479,7 +3576,7 @@ def _anchors(
 
 
 def _held(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     terminals: Mapping[str, Shape],
     sources: Mapping[str, str],
@@ -3495,7 +3592,7 @@ def _held(
     along. So is a via at a pin of a resistor row's terminal, whose window
     is the terminal's metal, which holds the pad, as a rail does.
     ``sources`` are the graph's pins' sources."""
-    native = layout.native_rows
+    native = snapshot.native_rows
     rails = (
         {r.rail.name: r.rail.shape.layer for r in native.rows if r.rail}
         if native
@@ -3627,7 +3724,7 @@ def _unstacked(
 
 
 def _continuing(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     nodes: Mapping[str, Node],
     terminals: Mapping[str, Shape],
@@ -3641,8 +3738,8 @@ def _continuing(
     right, may be continued, on its own layer: from a pin of the rail, or
     on from the end of a segment that continues it, the same way, beyond a
     via or a junction there (a landing on the rail's continuation)."""
-    tech = layout.tech
-    native = layout.native_rows
+    tech = snapshot.tech
+    native = snapshot.native_rows
     rails = {r.rail.name for r in native.rows if r.rail} if native else set()
     found: dict[str, str] = {}
     widths: dict[str, int] = {}
@@ -3760,7 +3857,7 @@ def _across(node: object, axis: str) -> bool:
 
 
 def _edges(
-    layout: Layout,
+    snapshot: Snapshot,
     constraints: Constraints,
     caps: Mapping[str, Sequence[Shape]],
     boundaries: Iterable[Boundary],
@@ -3784,20 +3881,18 @@ def _edges(
     placed = {b.name: b.side for b in boundaries}
     if not placed:
         return
-    tech = layout.tech
-    try:
-        drawn: Rect | None = layout._extent()
-    except LayoutError:
-        drawn = None  # nothing drawn yet: only the routing bounds the edges
-    abutting = layout.abutting & set(placed.values())
-    shapes = layout._drawn_shapes() if drawn is not None and abutting else []
+    tech = snapshot.tech
+    # None where nothing is drawn yet: only the routing bounds the edges.
+    drawn = snapshot.extent
+    abutting = snapshot.abutting & set(placed.values())
+    shapes = snapshot.shapes if drawn is not None and abutting else []
     margins = abutment.margins(tech, shapes)
     for side in sorted(set(placed.values())):
         edge = "$" + side
         outward = side in ("top", "right")
         axis = "y" if side in ("top", "bottom") else "x"
         sign = 1 if outward else -1
-        keep = side in layout.abutting
+        keep = side in snapshot.abutting
         constraints.objective[edge] = constraints.extent[edge] = sign
         for name, pads in sorted(caps.items()):
             if not pads:
@@ -3821,7 +3916,7 @@ def _edges(
                 constraints.add(edge, point, -reach, reason, (name,))
         if drawn is not None and rows is not None and rows.frames and rows_at:
             _frames_edge(
-                layout, constraints, rows, rows_at, side, keep, shapes, margins
+                snapshot, constraints, rows, rows_at, side, keep, shapes, margins
             )
         elif drawn is not None:
             reason = f"shapes drawn before within the cell's {side} edge"
@@ -3847,7 +3942,7 @@ def _edges(
 
 
 def _frames_edge(
-    layout: Layout,
+    snapshot: Snapshot,
     constraints: Constraints,
     rows: NativeRows,
     rows_at: Mapping[str, int],
@@ -3867,7 +3962,7 @@ def _frames_edge(
     sign = 1 if outward else -1
     abuts = ", by their margins, as the cell abuts there" if keep else ""
     native = {(s.layer, s.rect) for s in rows.shapes}
-    others = [s for s in layout._drawn_shapes() if (s.layer, s.rect) not in native]
+    others = [s for s in snapshot.shapes if (s.layer, s.rect) not in native]
     for f in rows.frames:
         base = {
             "top": "$row." + f.rows[0],
@@ -4415,7 +4510,7 @@ def _facing(
 
 
 def _check_separation(
-    layout: Layout,
+    snapshot: Snapshot,
     constraints: Constraints,
     coordinates: Mapping[str, int],
     a: Footprint,
@@ -4438,7 +4533,7 @@ def _check_separation(
     only on the sides on which the two are that far apart at the chosen
     ``coordinates`` (``_separated``), where ``shapes`` draws each, given
     for many pairs to draw each footprint once."""
-    tech = layout.tech
+    tech = snapshot.tech
     gap = layer_space(tech, a.layer, b.layer)
     if a.layer != b.layer and not gap:
         return []
@@ -4505,7 +4600,7 @@ def _check_separation(
 
 
 def _check_spacings(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
@@ -4518,7 +4613,7 @@ def _check_spacings(
     nets have no shapes on one metal from m2 up, in the graph or drawn
     before it, which it would keep apart, or of a net from the shield that
     the layout states for it."""
-    tech = layout.tech
+    tech = snapshot.tech
     known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
     names = [s.name for s in graph.spacings]
     upper = tech.metals[1:]
@@ -4565,7 +4660,7 @@ def _check_spacings(
                 f"{', '.join(upper)}, so it keeps nothing apart"
             )
         statement = spaced(spacing.a, spacing.b, spacing.times)
-        wrong = layout._routed_spacing_problem(statement)
+        wrong = snapshot.routed_spacing_problem(statement)
         if wrong:
             raise LayoutError(f"spacing {spacing.name}: {wrong}")
         statements.append(statement)
@@ -4573,7 +4668,7 @@ def _check_spacings(
 
 
 def _widths(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
@@ -4594,7 +4689,7 @@ def _widths(
     segment here, finish checks in the whole cell."""
     if not graph.widths:
         return graph, frozenset(), {}
-    tech = layout.tech
+    tech = snapshot.tech
     known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
     names = [w.name for w in graph.widths]
     by_net: dict[str, Width] = {}
@@ -4631,7 +4726,7 @@ def _widths(
         # A layer that no width sizes (techniques.layers_problem), or a net
         # that the layout states otherwise; a picture's width is named as
         # its statement is written, which the message begins with.
-        wrong = layout._routed_width_problem(widened(w.nets, w.nm, w.layers))
+        wrong = snapshot.routed_width_problem(widened(w.nets, w.nm, w.layers))
         if wrong:
             raise LayoutError(wrong if wrong.startswith(what) else f"{what}: {wrong}")
     upper = set(tech.metals[1:])
@@ -4807,12 +4902,11 @@ _CLUSTERINGS = 10
 
 
 def _lower_clustered(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
     object_layers: Mapping[str, Sequence[str]] | None,
-    made: list[_Made],
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     doubled: Mapping[str, Mapping[str, str]] | None = None,
@@ -4824,15 +4918,13 @@ def _lower_clustered(
     give fails its separation proof, for ``draw`` to complete it."""
     clustered: _ClusterGaps = {}
     for _ in range(_CLUSTERINGS):
-        made.clear()
         try:
             return _lower(
-                layout,
+                snapshot,
                 graph,
                 pins,
                 objects,
                 object_layers,
-                made,
                 object_spaces=object_spaces,
                 doubled=doubled,
                 clustered=clustered,
@@ -4841,19 +4933,18 @@ def _lower_clustered(
         except _Clustered as more:
             clustered = more.gaps
     raise LayoutError(
-        f"{layout.tech.name}'s deck would still read the lowering's cuts as an "
+        f"{snapshot.tech.name}'s deck would still read the lowering's cuts as an "
         f"array under its space after {_CLUSTERINGS} solves with the gaps that "
         f"they ask: {sorted((layer, sorted(vias)) for layer, vias in clustered)}"
     )
 
 
 def _lower_doubled(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
     object_layers: Mapping[str, Sequence[str]] | None,
-    made: list[_Made],
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     alike: Sequence[Sequence[int]] = (),
@@ -4884,15 +4975,14 @@ def _lower_doubled(
     cuts' check reports, but one that rows placed wider would mend, which
     is raised: wider with each set of ``alike``'s gaps held equal, as
     ``lower`` widens them."""
-    tech = layout.tech
+    tech = snapshot.tech
     try:
         _lower(
-            layout,
+            snapshot,
             graph,
             pins,
             objects,
             object_layers,
-            made,
             object_spaces=object_spaces,
             dry=True,
         )
@@ -4901,25 +4991,23 @@ def _lower_doubled(
     else:  # pragma: no cover - _lower raises _Dried when dry
         raise AssertionError("a dry lowering drew")
     nodes = {n.name: n for n in graph.nodes}
-    targets = _targets(tech, first, nodes, layout._single_nets())
-    stated = _stated_vias(layout, graph, first, nodes, targets)
+    targets = _targets(tech, first, nodes, snapshot.single_nets())
+    stated = _stated_vias(snapshot, graph, first, nodes, targets)
     targets = {v: cuts for v, cuts in targets.items() if v not in stated}
     if not targets:
-        made.clear()
         return _drew(
-            layout,
+            snapshot,
             _lower_clustered(
-                layout,
+                snapshot,
                 graph,
                 pins,
                 objects,
                 object_layers,
-                made,
                 object_spaces=object_spaces,
             ),
             stated,
         )
-    groups, unpaired = _mirror_groups(layout, graph, first, nodes, targets)
+    groups, unpaired = _mirror_groups(snapshot, graph, first, nodes, targets)
     # The solve holds the images that no correspondence paired to mirrored
     # places too, as their pairs (`_mirror_groups`).
     imaged = replace(
@@ -4931,7 +5019,7 @@ def _lower_doubled(
     )
     groups = _coupled_groups(imaged, nodes, groups)
     axes, stuck, unfit = _axes(tech, first, nodes, graph, targets, groups)
-    rank = _graph_rank(graph, first, objects, layout.native_rows)
+    rank = _graph_rank(graph, first, objects, snapshot.native_rows)
     # What this lowering turned ("flip"), drew at the least space along
     # its axis ("least") or turned ("least-flip"), or kept at one cut ("one"),
     # by group, and why it kept each: afresh each time, so that rows that
@@ -4955,7 +5043,6 @@ def _lower_doubled(
             for via in sorted(axes)
             if overrides.get(groups[via]) != "one"
         }
-        made.clear()
         widens = False
         forced: set[str] = set()
         # The vias whose second cut fits only at the least space.
@@ -4964,28 +5051,35 @@ def _lower_doubled(
         }
         try:
             drawn = _lower_clustered(
-                layout,
+                snapshot,
                 imaged,
                 pins,
                 objects,
                 object_layers,
-                made,
                 object_spaces=object_spaces,
                 doubled=plan,
                 at_least=at_least,
             )
-            layout._cuts_kept.update(kept)
-            layout._at_least += [
-                (owner, shape)
-                for owner, shape in drawn.shapes
-                if owner in at_least and shape.layer in tech.metals
-            ]
-            return _drew(layout, drawn, stated)
+            drawn = replace(
+                drawn,
+                routed=replace(
+                    drawn.routed,
+                    cuts_kept=tuple(kept.items()),
+                    at_least=tuple(
+                        (owner, shape)
+                        for owner, shape in drawn.shapes
+                        if owner in at_least and shape.layer in tech.metals
+                    ),
+                ),
+            )
+            return _drew(snapshot, drawn, stated)
         except ConstraintError as error:
-            fit = _second_cut_room(layout, made, error, rank, alike, freed=turns)
+            fit = _second_cut_room(
+                snapshot, error.made, error, rank, alike, freed=turns
+            )
             # On rows whose gaps are all pinned, freed for a caller that
             # turns orders, whether rows placed wider would mend it.
-            free = layout.native_rows is not None and layout.native_rows.any_free
+            free = snapshot.native_rows is not None and snapshot.native_rows.any_free
             widens = (
                 fit is not None
                 and fit.gaps is not None
@@ -5008,7 +5102,7 @@ def _lower_doubled(
         named = forced or {
             groups[v]
             for v in _named_vias(
-                failure, graph, nodes, plan, _ordered_conflict(failure, made, rank)
+                failure, graph, nodes, plan, _ordered_conflict(failure, rank)
             )
         }
         implicated |= named
@@ -5059,20 +5153,27 @@ def _lower_doubled(
             overrides[group] = way
             if way == "one":
                 kept[group] = _kept_why(failure)
-    made.clear()
     drawn = _lower_clustered(
-        layout,
+        snapshot,
         graph,
         pins,
         objects,
         object_layers,
-        made,
         object_spaces=object_spaces,
     )
-    layout._cuts_kept.update(
-        {g: "no way of drawing them two cuts held" for g in set(groups.values())}
+    drawn = replace(
+        drawn,
+        routed=replace(
+            drawn.routed,
+            cuts_kept=tuple(
+                {
+                    g: "no way of drawing them two cuts held"
+                    for g in set(groups.values())
+                }.items()
+            ),
+        ),
     )
-    return _drew(layout, drawn, stated)
+    return _drew(snapshot, drawn, stated)
 
 
 def _room_conflict(
@@ -5138,18 +5239,20 @@ def _graph_rank(
 
 def _ordered_conflict(
     error: BaseException,
-    made: Sequence[_Made],
     rank: Callable[[str], tuple[object, ...]],
 ) -> Conflict | None:
-    """Where ``error`` is a contradiction among the last lowering's
+    """Where ``error`` is a contradiction among the failed lowering's
     constraints (``made``), relations that can't all hold among them found
     in the order of ``rank`` (`Constraints.ordered_conflict`), which name
     the same objects whatever they are called, as the conflict that the
     error reports, found in the order that the constraints were added, may
     not: else None."""
-    if not isinstance(error, ConstraintError) or not made:
+    if not isinstance(error, ConstraintError):
         return None
-    return made[-1][0].ordered_conflict(rank)
+    made = error.made
+    if made is None:
+        return None
+    return made[0].ordered_conflict(rank)
 
 
 def _place(
@@ -5204,8 +5307,8 @@ def _forced_turn(
 
 
 def _second_cut_room(
-    layout: Layout,
-    made: Sequence[_Made],
+    snapshot: Snapshot,
+    made: _Made | None,
     error: ConstraintError,
     rank: Callable[[str], tuple[object, ...]],
     alike: Sequence[Sequence[int]] = (),
@@ -5217,19 +5320,17 @@ def _second_cut_room(
     rows whose gaps are all pinned, the room as if they were free where
     ``freed``, for a caller that can turn orders (``draw``), so that the
     same rows lower alike whichever of their gaps are free; else none."""
-    native = layout.native_rows
+    native = snapshot.native_rows
     conflict = error.conflict
     if (
-        not made
-        or not made[0][0].pinned
+        made is None
+        or not made[0].pinned
         or conflict is None
         or native is None
         or not (native.any_free or freed)
     ):
         return None
-    return _room(
-        *made[0], native, conflict, hold=native.any_free, alike=alike, rank=rank
-    )
+    return _room(*made, native, conflict, hold=native.any_free, alike=alike, rank=rank)
 
 
 def _targets(
@@ -5274,7 +5375,7 @@ def _targets(
 
 
 def _stated_vias(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     first: _FirstPass,
     nodes: Mapping[str, Node],
@@ -5289,7 +5390,7 @@ def _stated_vias(
     drew it, and one of ``targets``, which make a connection by one cut,
     whose mirror image among them, as the lowering takes them alike
     (`_mirror_groups`), the block doesn't name too."""
-    single = layout._single_vias()
+    single = snapshot.single_vias()
     if not single:
         return frozenset()
     kinds = {
@@ -5297,7 +5398,7 @@ def _stated_vias(
         **{s.name: "a wire" for s in graph.segments},
         **{a.name: "an access" for a in graph.accesses},
     }
-    name = layout.schematic.name
+    name = snapshot.schematic.name
     found = frozenset(v for v in single if v in kinds)
     for via in sorted(found):
         statement = single[via]
@@ -5313,7 +5414,7 @@ def _stated_vias(
             )
     named = [v for v in targets if v in found]
     if named:
-        groups, _ = _mirror_groups(layout, graph, first, nodes, targets)
+        groups, _ = _mirror_groups(snapshot, graph, first, nodes, targets)
         for via in sorted(named):
             images = sorted(
                 w for w, g in groups.items() if g == groups[via] and w not in found
@@ -5330,25 +5431,30 @@ def _stated_vias(
     return found
 
 
-def _drew(layout: Layout, drawn: DrawnGraph, stated: frozenset[str]) -> DrawnGraph:
-    """``drawn``, a lowering that drew, counted for `Layout.state` and
-    `Layout.finish`, with the vias of ``stated`` found, and the cuts that
-    they drew, which `finish` records in the cell for the redundant cuts'
-    check."""
-    layout._lowerings += 1
-    layout._vias_found |= stated
-    if stated:
-        cuts = {c.name for c in layout.tech.rules.cuts}
-        layout._named_cuts += [
-            NamedCut(owner, shape)
-            for owner, shape in drawn.shapes
-            if owner in stated and shape.layer in cuts
-        ]
-    return drawn
+def _drew(snapshot: Snapshot, drawn: DrawnGraph, stated: frozenset[str]) -> DrawnGraph:
+    """``drawn``, a lowering that drew, with the vias of ``stated`` found,
+    and the cuts that they drew, which `finish` records in the cell for the
+    redundant cuts' check, in what its caller applies (`Layout.apply`, which
+    counts it for `Layout.state` and `Layout.finish`)."""
+    if not stated:
+        return drawn
+    cuts = {c.name for c in snapshot.tech.rules.cuts}
+    return replace(
+        drawn,
+        routed=replace(
+            drawn.routed,
+            vias_found=stated,
+            named_cuts=tuple(
+                NamedCut(owner, shape)
+                for owner, shape in drawn.shapes
+                if owner in stated and shape.layer in cuts
+            ),
+        ),
+    )
 
 
 def _mirror_groups(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     first: _FirstPass,
     nodes: Mapping[str, Node],
@@ -5395,9 +5501,9 @@ def _mirror_groups(
             owner.setdefault(
                 _reflected(c.transform, pa[0] + pb[0], pa[1] + pb[1]), c.name
             )
-    modules = {m.name: m for m in layout.schematic.package.modules}
+    modules = {m.name: m for m in snapshot.schematic.package.modules}
     try:
-        images = symmetry.partial(modules, layout.schematic.module.name)
+        images = symmetry.partial(modules, snapshot.schematic.module.name)
     except symmetry.SymmetryError:
         images = {}
     at: dict[tuple[int, int, str, str], list[str]] = {}
@@ -5832,7 +5938,7 @@ def _named_vias(
 
 
 def _matched_vias(
-    layout: Layout,
+    snapshot: Snapshot,
     graph: Graph,
     nodes: Mapping[str, Node],
     pins: Mapping[str, Shape],
@@ -5860,16 +5966,16 @@ def _matched_vias(
       which the rows draw large enough, so that the metal encloses it and
       the pad below stays one cut's, as do the orders that keep two such
       vias apart."""
-    native = layout.native_rows
+    native = snapshot.native_rows
     # The pins of a matched device's metal: the native rows' that they mark
     # so, and the heads of the matched resistors that `Layout.resistors`
     # drew.
-    heads = layout._matched_terminals()
+    heads = snapshot.matched_terminals
     drawn = frozenset(name for name, shape in pins.items() if shape in heads)
     matched = (native.matched if native is not None else frozenset()) | drawn
     if not matched:
         return {}, {}
-    tech = layout.tech
+    tech = snapshot.tech
 
     def on_matched(name: str | None) -> bool:
         pin = nodes.get(name) if name is not None else None

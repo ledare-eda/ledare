@@ -19,7 +19,7 @@ from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.graph import Graph, Pin, Segment, Via
-from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -138,5 +138,5 @@ def build(pdk: Pdk) -> Case:
         "east": Shape("m3", right, NET),
     }
     routing = graph()
-    drawn = lower(layout, routing, pins)
+    drawn = apply_lowering(layout, routing, pins)
     return Case(block, layout.finish(), routing, drawn, (left, right), window)

@@ -22,7 +22,7 @@ from keyword import iskeyword
 from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, Snapshot
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.authoring import (
     Boundary,
@@ -87,6 +87,7 @@ from ic.ledare.layout.rows.native import (
     PassiveRow,
     Resistors,
 )
+from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     SameMetal,
     SingleCuts,
@@ -457,7 +458,8 @@ def _members(group: Group) -> list[str]:
 class Drawn:
     """A lowered expansion, the orders ``draw`` added to it, and the rows
     that it lowered on: those it was given, or where a lowering that needed
-    more room between them placed them again (``Layout.native_rows``).
+    more room between them placed them again, as ``draw`` applied them to
+    the layout (``Layout.native_rows``).
 
     And what drawing it took, by which a picture's lowering time and a
     test's timeout are measured, and which no comparison of drawings
@@ -533,11 +535,13 @@ def draw(
     of them, apart from the passes of added orders (see _turns). Orders that
     the expansion states never turn, only those that draw added.
 
-    First, the picture's statements of techniques are stated to ``layout``
-    (``Layout.state``), whose ``finish`` checks them in the drawn cell, a
-    picture that declares itself its own image top to bottom as a whole
-    (``mirror_y`` without ``within`` or ``frame``) marks the cell so, for
-    its fill (``Cell.top_to_bottom``), and its arrows are checked against
+    First, the picture's statements of techniques are stated on draw's
+    snapshot of the layout (``Snapshot.state``), and of the layout with
+    the lowering that draws, whose ``finish`` checks them in the drawn
+    cell; a picture that declares itself its own image top to bottom as a
+    whole (``mirror_y`` without ``within`` or ``frame``) marks the cell so,
+    for its fill (``Cell.top_to_bottom``), once that lowering draws; and
+    its arrows are checked against
     the schematic's port edges, which raises a PictureError for an exported
     port whose pin doesn't reach its edge (and notes, for explain, a port
     without one whose pins reach one edge only), and its matched groups
@@ -553,8 +557,9 @@ def draw(
 
     Where the rows are too near for what the picture draws between them,
     and the layout lets those gaps widen (``place_rows``'s ``auto``,
-    ``at_least``), draw places the rows again, once its turns have failed,
-    and draws again there from scratch, without the orders that it added on
+    ``at_least``), draw places the rows again on its snapshot of the layout
+    (``Snapshot.widened``), once its turns have failed, and draws again
+    there from scratch, without the orders that it added on
     the nearer rows: so that derived gaps draw what they draw stated. It
     places them at the least gaps at which the picture's own orders hold
     with those that it added that the failing constraints name (``_needs``),
@@ -565,43 +570,52 @@ def draw(
     ``alike``), as alone it may be one side's, a pinned one holding the
     others as wide, which draw places so before it first lowers
     (``_held_images``). Where frames stand side by side (``place_frames``),
-    the gaps between them widen alike, the layout placing each frame at
-    least the room's gap from the one before, or as far as the rules
-    between their shapes at their new heights ask. Each placement costs a
-    draw, up to ``attempts`` of them. The ``Drawn`` that it returns says how
-    many lowerings it took, and how long."""
+    the gaps between them widen alike, each frame placed at least the
+    room's gap from the one before, or as far as the rules between their
+    shapes at their new heights ask. Each placement costs a draw, up to
+    ``attempts`` of them. Every lowering is on the snapshot, and draws
+    nothing: what the one that draws drew, the rows as it placed them
+    among it, draw applies to the layout (``Layout.apply``), which a draw
+    that fails leaves as it was given. The ``Drawn`` that it returns says
+    how many lowerings it took, and how long."""
     start = time.perf_counter()
-    # Even while explaining: a statement that the layout can't hold (a
-    # shield that isn't a supply) mustn't be listed as holding.
-    given = layout.native_rows
-    layout.state(*(verdict.statement for verdict in expansion.techniques))
+    # Everything that draw does to the layout is staged on a snapshot of
+    # it and applied with the lowering that draws: a draw that fails leaves
+    # the layout as it was given. Even while explaining: a statement that
+    # the layout can't hold (a shield that isn't a supply) mustn't be
+    # listed as holding.
+    given = layout.snapshot()
+    snapshot = given.state(*(verdict.statement for verdict in expansion.techniques))
     # A picture that is its own image top to bottom as a whole gets the
     # block's fill so too (ic/ledare/layout/fill/fill.py).
-    if any(
+    top_to_bottom = any(
         declared.transform == "mirror_y"
         and declared.within is None
         and declared.frame is None
         for declared, _, _ in expansion.symmetry
+    )
+    replaced = snapshot.native_rows
+    if (
+        native is given.native_rows
+        and replaced is not None
+        and replaced is not given.native_rows
     ):
-        layout.cell.top_to_bottom = True
-    replaced = layout.native_rows
-    if native is given and replaced is not None and replaced is not given:
         # Nets stated to keep single cuts: the rows placed again where they
-        # stood, their heads on those nets one cut (``Layout.state``).
+        # stood, their heads on those nets one cut (``Snapshot.state``).
         native = replaced
         expansion = replace(expansion, native=native)
     # A spacing's distance on each layer, by this layout's rules, which
     # explain lists.
     expansion = replace(
         expansion,
-        techniques=tuple(v.measured(layout.tech) for v in expansion.techniques),
+        techniques=tuple(v.measured(snapshot.tech) for v in expansion.techniques),
     )
     expansion = _noted_edges(layout, expansion)
     if _explaining.get():
         raise Explained(expansion)
     _check_edges(layout, expansion)
     _check_mirrored_rows(layout, expansion, native)
-    if native is not layout.native_rows:
+    if native is not snapshot.native_rows:
         raise LayoutError(
             f"{layout.schematic.name}: draw's rows aren't the layout's "
             "(layout.native_rows), which a lowering may have placed again, wider"
@@ -611,38 +625,46 @@ def draw(
     # The sets of gaps that the room holds equal, each of more than one.
     alike = [images for images in together if len(images) > 1]
     lowerings = 0
-    # A draw that fails leaves the rows as they were given.
-    with layout._restoring_rows():
-        native = _held_images(layout, native, alike)
-        for _ in range(attempts):
-            drawn = _drawn_on(layout, expansion, native, attempts, alike)
-            lowerings += drawn.lowerings
-            if isinstance(drawn, Drawn):
-                layout._completed += [_said(order) for order in drawn.completed]
-                return replace(
-                    drawn, lowerings=lowerings, seconds=time.perf_counter() - start
-                )
-            if not native.any_free:
-                raise _on_its_axis(replace(expansion, native=native), drawn.error)
-            room = drawn.needs()
-            if room is None or not room.widens or room.gaps is None:
-                # The error's own room, which counts every order that draw
-                # added, so that the error never names free gaps that draw
-                # could have widened; it too holds the images' gaps equal.
-                room = drawn.error.room
-            if room is None or not room.widens or room.gaps is None:
-                error = drawn.error.whatever_the_gaps()
-                held = _pinned_images(native, alike, room)
-                if held:
-                    error = error.noted(held)
-                raise _on_its_axis(replace(expansion, native=native), error)
-            native = layout._widened(
-                tuple(g.least for g in room.gaps), tuple(g.least for g in room.frames)
+    # Each lowering is on the snapshot, where the rows are placed again,
+    # wider, and what the one that draws drew is applied to the layout, the
+    # techniques stated on the snapshot with it.
+    snapshot = _held_images(snapshot, native, alike)
+    assert snapshot.native_rows is not None
+    native = snapshot.native_rows
+    for _ in range(attempts):
+        drawn = _drawn_on(snapshot, expansion, native, attempts, alike)
+        lowerings += drawn.lowerings
+        if isinstance(drawn, Drawn):
+            layout.apply(drawn.lowered.routed)
+            if top_to_bottom:
+                layout.cell.top_to_bottom = True
+            layout._completed += [_said(order) for order in drawn.completed]
+            return replace(
+                drawn, lowerings=lowerings, seconds=time.perf_counter() - start
             )
-        raise PictureError(
-            f"the rows were placed again {attempts} times, each further apart, "
-            "and the picture still needs more room"
+        if not native.any_free:
+            raise _on_its_axis(replace(expansion, native=native), drawn.error)
+        room = drawn.needs()
+        if room is None or not room.widens or room.gaps is None:
+            # The error's own room, which counts every order that draw
+            # added, so that the error never names free gaps that draw
+            # could have widened; it too holds the images' gaps equal.
+            room = drawn.error.room
+        if room is None or not room.widens or room.gaps is None:
+            error = drawn.error.whatever_the_gaps()
+            held = _pinned_images(native, alike, room)
+            if held:
+                error = error.noted(held)
+            raise _on_its_axis(replace(expansion, native=native), error)
+        snapshot = snapshot.widened(
+            tuple(g.least for g in room.gaps), tuple(g.least for g in room.frames)
         )
+        assert snapshot.native_rows is not None
+        native = snapshot.native_rows
+    raise PictureError(
+        f"the rows were placed again {attempts} times, each further apart, "
+        "and the picture still needs more room"
+    )
 
 
 @dataclass(frozen=True)
@@ -658,19 +680,19 @@ class _Short:
 
 
 def _drawn_on(
-    layout: Layout,
+    snapshot: Snapshot,
     expansion: Expansion,
     native: NativeRows,
     attempts: int,
     alike: Sequence[Sequence[int]] = (),
 ) -> Drawn | _Short:
-    """``draw`` on the rows as ``native`` places them, which it doesn't
-    move: completing and turning orders, from scratch; or, where its
+    """``draw`` on the rows as ``native`` places them, in ``snapshot``,
+    which it doesn't move: completing and turning orders, from scratch; or, where its
     constraints can't hold on them, the error and the room that it needs
     (``_Short``). Either counts the lowerings that it took on them."""
     graph = expansion.graph
     checked = replace(expansion, native=native)
-    _check(checked, graph, layout.pdk.name)
+    _check(checked, graph, snapshot.pdk.name)
     completed: list[SpatialOrder] = []
     # The pairs whose order by line made the constraints contradict, which
     # are ordered left to right instead (see _turns).
@@ -693,7 +715,7 @@ def _drawn_on(
         try:
             lowerings += 1
             lowered = lower(
-                layout,
+                snapshot,
                 graph,
                 native.pins,
                 native.objects,
@@ -712,7 +734,7 @@ def _drawn_on(
                 trial = turns | {i: order}
                 orders = [trial.get(k, o) for k, o in enumerate(completed)]
                 with_trial = replace(graph, orders=(*expansion.graph.orders, *orders))
-                if not checked.contradictions(layout.pdk.name, with_trial):
+                if not checked.contradictions(snapshot.pdk.name, with_trial):
                     turns = trial
             # The orders that the room for widening the rows counts (see
             # _needs): this error's, or, by line, the turned ones'.
@@ -721,9 +743,13 @@ def _drawn_on(
                 turning, before_turns = error, completed
             elif turning is not None and error.room is None:
                 needing, needed = turning, before_turns
+                made = error.made
                 error = ConstraintError(
                     str(error), error.conflict, partial(_by_line, turning)
                 )
+                # The failed lowering's constraints, which the loops read,
+                # stay on the error made in its place.
+                error.made = made
             if not turns and turnable and error.second_cut:
                 turnable = False
                 continue
@@ -731,7 +757,9 @@ def _drawn_on(
             if not turns:
                 return _Short(
                     located,
-                    partial(_needs, layout, expansion, native, needed, needing, alike),
+                    partial(
+                        _needs, snapshot, expansion, native, needed, needing, alike
+                    ),
                     lowerings,
                 )
             if turnings == attempts:
@@ -749,8 +777,10 @@ def _drawn_on(
             raise _unanchored(checked, error) from None
         except Unproven as error:
             passes += 1
-            _crowded(checked, error.lacks, layout.pdk.name)
-            added = _completions(layout, expansion, graph.orders, error.lacks, turned)
+            _crowded(checked, error.lacks, snapshot.pdk.name)
+            added = _completions(
+                snapshot.tech, expansion, graph.orders, error.lacks, turned
+            )
             if not added:
                 raise
             completed += added
@@ -759,7 +789,7 @@ def _drawn_on(
             before = graph.orders
             for i, order in enumerate(added):
                 graph = replace(graph, orders=(*before, *added[: i + 1]))
-                _check(checked, graph, layout.pdk.name, order)
+                _check(checked, graph, snapshot.pdk.name, order)
     raise PictureError(f"no proof after {attempts} passes of added orders")
 
 
@@ -794,7 +824,7 @@ def _unanchored(expansion: Expansion, error: Unanchored) -> PictureError:
 
 
 def _needs(
-    layout: Layout,
+    snapshot: Snapshot,
     expansion: Expansion,
     native: NativeRows,
     completed: Sequence[SpatialOrder],
@@ -828,7 +858,7 @@ def _needs(
     ]
     graph = replace(expansion.graph, orders=(*expansion.graph.orders, *taking))
     return room(
-        layout,
+        snapshot,
         graph,
         native.pins,
         native.objects,
@@ -1010,7 +1040,7 @@ def _on_its_axis(expansion: Expansion, error: ConstraintError) -> ConstraintErro
 
 
 def _completions(
-    layout: Layout,
+    tech: Tech,
     expansion: Expansion,
     orders: Sequence[SpatialOrder],
     lacks: Sequence[Lack],
@@ -1042,7 +1072,7 @@ def _completions(
             order = expansion.relate(lack.first, lack.second, beside=True) or order
         if lack.first_layer == lack.second_layer and lack.first_layer:
             runs = expansion.joined.get(frozenset(order.items), frozenset())
-            order = replace(order, layers=_completing(layout, lack.first_layer, runs))
+            order = replace(order, layers=_completing(tech, lack.first_layer, runs))
         if given(order):
             continue
         key = (order.direction, order.items)
@@ -1057,9 +1087,7 @@ def _completions(
     return list(added.values())
 
 
-def _completing(
-    layout: Layout, layer: str, runs: Collection[str] = ()
-) -> tuple[str, ...]:
+def _completing(tech: Tech, layer: str, runs: Collection[str] = ()) -> tuple[str, ...]:
     """The layers of an order that keeps apart two shapes on ``layer``: that
     layer alone, as on every layer it would also keep apart the objects'
     other pads, which the proof didn't ask for (the StrongARM's input
@@ -1068,7 +1096,6 @@ def _completing(
     do, but for the layers of ``runs`` that join the two objects, two vias,
     whose pads on them are one conductor: a column, or a track, along which
     the pads may overlap."""
-    tech = layout.tech
     if not tech.is_cut(layer):
         return (layer,)
     return (
@@ -1241,9 +1268,9 @@ def _gap_name(native: NativeRows, k: int) -> str:
 
 
 def _held_images(
-    layout: Layout, native: NativeRows, alike: Sequence[Sequence[int]]
-) -> NativeRows:
-    """The rows as ``draw`` first lowers on them: each set of gaps that the
+    snapshot: Snapshot, native: NativeRows, alike: Sequence[Sequence[int]]
+) -> Snapshot:
+    """``snapshot`` with the rows as ``draw`` first lowers on them: each set of gaps that the
     picture's declarations keep each other's images (``alike``) placed
     equal, each gap of it that the layout lets widen as wide as the widest
     of the set is placed, or, where the layout pins one, as the pinned one
@@ -1281,7 +1308,7 @@ def _held_images(
                 )
             gaps[k] = width
     if gaps == placed:
-        return native
+        return snapshot
     frames = native.frames
     apart = tuple(b.envelope.x0 - a.envelope.x1 for a, b in pairwise(frames))
     held = ", ".join(
@@ -1290,7 +1317,7 @@ def _held_images(
         if gaps[k] != placed[k]
     )
     try:
-        return layout._widened(tuple(gaps), apart)
+        return snapshot.widened(tuple(gaps), apart)
     except LayoutError as error:
         raise PictureError(
             f"draw places the rows again, each gap as wide as its images under "

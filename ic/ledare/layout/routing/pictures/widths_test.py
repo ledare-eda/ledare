@@ -25,7 +25,7 @@ from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.layout import width as layout_width
 from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing.graph import Graph, Width
-from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -432,7 +432,7 @@ class LayersTest(unittest.TestCase):
                     LayoutError,
                     f'^width w: width\\("out", 2400, layers="{layer}"\\): {message}',
                 ):
-                    lower(
+                    apply_lowering(
                         layout, graph, native.pins, native.objects, native.object_layers
                     )
 
@@ -583,7 +583,7 @@ class LayersTest(unittest.TestCase):
                 edge = d.boundary("edge", layer="m3", side="top")
                 d.wire("run", via, edge, layer="m3", direction="up")
             d.width("w", "out", 2400, layers=("m2", "m3"))
-            lower(
+            apply_lowering(
                 layout,
                 d.finish().graph(),
                 {**native.pins, **pads},
@@ -712,7 +712,7 @@ class RefusalsTest(unittest.TestCase):
         return layout, expansion.graph, native
 
     def _lower(self, layout: Layout, graph: Graph, native: NativeRows) -> None:
-        lower(layout, graph, native.pins, native.objects, native.object_layers)
+        apply_lowering(layout, graph, native.pins, native.objects, native.object_layers)
 
     def test_a_width_under_a_layers_least(self) -> None:
         layout, graph, native = self._graph("sky130A", 200)
@@ -808,7 +808,7 @@ class RefusalsTest(unittest.TestCase):
         d.wire("up", via, top, layer="m3", direction="up")
         d.width("w", "out", 2400)
         pins = {**native.pins, "pad": Shape("m1", pad, "out")}
-        drawn = lower(
+        drawn = apply_lowering(
             layout, d.finish().graph(), pins, native.objects, native.object_layers
         )
         cuts = [shape.layer for owner, shape in drawn.shapes if owner == "v"]

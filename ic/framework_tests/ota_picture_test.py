@@ -25,7 +25,12 @@ from ic.blocks.ota.ota_layout import (
     place_ota,
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
+from ic.ledare.layout.layout import (
+    Layout,
+    NativeRows,
+    Snapshot,
+    parameters_single_cuts,
+)
 from ic.ledare.layout.routing import (
     Bundle,
     Collector,
@@ -381,16 +386,23 @@ class OtaPictureTest(unittest.TestCase):
                 before = tuple(target.cell.shapes)
                 with (
                     patch.object(
-                        Layout, "_widened", autospec=True, side_effect=Layout._widened
+                        Snapshot,
+                        "widened",
+                        autospec=True,
+                        side_effect=Snapshot.widened,
                     ) as widened,
                     self.assertRaises(UnspecifiedGeometry),
                 ):
                     lower(
-                        target, replace(graph, orders=()), native.pins, native.objects
+                        target.snapshot(),
+                        replace(graph, orders=()),
+                        native.pins,
+                        native.objects,
                     )
                 # Nothing but the native rows, as they were placed: the
-                # lowering placed them again, further apart, before it found
-                # an order missing, and leaves them as they were given.
+                # lowering placed them again, further apart, on its snapshot,
+                # before it found an order missing, and leaves the layout's
+                # as they were given.
                 self.assertTrue(widened.called)
                 self.assertIs(target.native_rows, native)
                 self.assertEqual(tuple(target.cell.shapes), before)

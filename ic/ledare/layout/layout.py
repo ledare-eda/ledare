@@ -76,7 +76,7 @@ import itertools
 import operator
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from typing import Any, Generic, TypeVar, assert_never
 
 from google.protobuf.message import Message
@@ -214,6 +214,7 @@ __all__ = [
     "LayoutGenerator",
     "Pin",
     "Rect",
+    "Routed",
     "Sd",
     "Shielded",
     "Cleared",
@@ -241,6 +242,7 @@ __all__ = [
     "spacing",
     "width",
     "Shape",
+    "Snapshot",
     "Taps",
     "Transform",
     "Transistors",
@@ -696,6 +698,814 @@ class _Bounded(Exception):
     """A search of connect's reached its bound (`_SEARCH_BOUND`)."""
 
 
+def _single_nets(stated: Sequence[Stated]) -> frozenset[str]:
+    """The nets whose connections keep single cuts, as `stated` states them
+    whole (`single_cuts` without `at`)."""
+    return frozenset(
+        net
+        for statement in stated
+        if isinstance(statement, SingleCuts) and not statement.at
+        for net in statement.nets
+    )
+
+
+def _single_vias(stated: Sequence[Stated]) -> dict[str, SingleCuts]:
+    """The routing's vias that `stated` names to keep one cut (`single_cuts`'s
+    `at`), by name, each with the statement that names it."""
+    return {
+        via: statement
+        for statement in stated
+        if isinstance(statement, SingleCuts)
+        for via in statement.at
+    }
+
+
+def _mosfets(schematic: Block) -> dict[str, circuit_pb2.Mosfet]:
+    """The schematic's MOSFETs, by name."""
+    return {
+        device.name: device.mosfet
+        for device in schematic.module.netlist.devices
+        if device.WhichOneof("kind") == "mosfet"
+    }
+
+
+def _same_metal_problem(schematic: Block, frozen: bool, statement: SameMetal) -> str:
+    """Why `statement` isn't stated of `schematic`: a member that isn't its
+    MOSFET, or members that aren't one of its matched groups that asks for
+    the same metal (`EqualMetalCoverage`, which the moderate and precise
+    presets include), the intent that it serves; "" if it can be stated."""
+    if frozen:
+        return f"{statement}: {schematic.name} is finished"
+    mosfets = _mosfets(schematic)
+    unknown = [m for m in statement.members if m not in mosfets]
+    if unknown:
+        return (
+            f"{statement}: {' and '.join(unknown)} "
+            f"{'is not a MOSFET' if len(unknown) == 1 else 'are not MOSFETs'} "
+            f"of {schematic.name}"
+        )
+    members = set(statement.members)
+    groups = [
+        intent.match
+        for intent in schematic.module.netlist.intents
+        if intent.WhichOneof("kind") == "match" and set(intent.match.members) == members
+    ]
+    if not groups:
+        return (
+            f"{statement}: {' and '.join(statement.members)} aren't a matched "
+            f"group of {schematic.name}'s, whose intent it serves"
+        )
+    if not any(
+        circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE in g.geometry for g in groups
+    ):
+        return (
+            f"{statement}: the group {'/'.join(statement.members)} doesn't ask "
+            "for the same metal (EqualMetalCoverage, which the moderate and "
+            "precise presets include), the intent that it serves"
+        )
+    return ""
+
+
+def _routed_spacing_problem(
+    schematic: Block, frozen: bool, stated: Sequence[Stated], statement: Spaced
+) -> str:
+    """Why the routing lowering can't keep `statement` in `schematic`'s
+    layout, with `stated` (a spacing of a net from its own shield,
+    `_spaced_from_shield`); "" if it can."""
+    if frozen:
+        return f"{statement}: {schematic.name} is finished"
+    return _spaced_from_shield(statement, [*stated, statement])
+
+
+def _routed_width_problem(
+    tech: Tech,
+    schematic: Block,
+    frozen: bool,
+    stated: Sequence[Stated],
+    statement: Widened,
+) -> str:
+    """Why the routing lowering can't draw `statement` in `schematic`'s
+    layout, with `stated` (a net of another width, stated already); "" if
+    it can."""
+    if frozen:
+        return f"{statement}: {schematic.name} is finished"
+    return _width_problem(
+        tech,
+        statement,
+        [*stated, statement],
+        set(schematic.module.netlist.nets),
+        schematic.name,
+    )
+
+
+def _generated_problem(pdk: Pdk, tech: Tech, schematic: Block, shape: Shape) -> str:
+    """Why `shape` can't be drawn as routing in `schematic`'s layout on
+    `tech`: a layer that the PDK hasn't, or a net that the schematic hasn't;
+    "" if it can."""
+    if not tech.has(shape.layer):
+        return f"{pdk.name} has no layer {shape.layer!r}"
+    if shape.net and shape.net not in schematic.module.netlist.nets:
+        return f"{schematic.name} has no net {shape.net!r}"
+    return ""
+
+
+def _single_images_problem(schematic: Block, stated: Sequence[Stated]) -> str:
+    """Why the single cuts of `stated` can't hold: a net stated whole
+    whose image under the schematic's symmetry (`symmetry.partial`)
+    isn't, or is stated by its vias, as mirror images take their cuts
+    alike; "" if none is. The lowering holds the vias that statements
+    name so (`routing.lowering`)."""
+    single = {
+        net: statement
+        for statement in stated
+        if isinstance(statement, SingleCuts) and not statement.at
+        for net in statement.nets
+    }
+    if not single:
+        return ""
+    modules = {m.name: m for m in schematic.package.modules}
+    try:
+        images = symmetry.partial(modules, schematic.module.name)
+    except symmetry.SymmetryError:
+        return ""
+    by_vias = {
+        net
+        for statement in stated
+        if isinstance(statement, SingleCuts) and statement.at
+        for net in statement.nets
+    }
+    for net, statement in sorted(single.items()):
+        image = images.get(net, net)
+        if image != net and image in by_vias:
+            return (
+                f"{statement}: {net}'s image under the schematic's symmetry, "
+                f"{image}, is stated by its vias: state both whole or both "
+                "by their vias, as mirror images take their cuts alike"
+            )
+        if image != net and image not in single:
+            return (
+                f"{statement}: {net}'s image under the schematic's symmetry, "
+                f"{image}, keeps two cuts: state it too, as mirror images "
+                "take their cuts alike"
+            )
+    return ""
+
+
+def _relaxation_images_problem(schematic: Block, stated: Sequence[Stated]) -> str:
+    """An opt-out of a paired net also covers its mirror image."""
+    scoped = [s for s in stated if isinstance(s, techniques.RELAXATIONS)]
+    if not scoped:
+        return ""
+    modules = {m.name: m for m in schematic.package.modules}
+    try:
+        images = symmetry.partial(modules, schematic.module.name)
+    except symmetry.SymmetryError:
+        return ""
+    for statement in scoped:
+        for net in statement.nets:
+            image = images.get(net, net)
+            if image == net:
+                continue
+            if not any(
+                isinstance(other, type(statement))
+                and other.layers == statement.layers
+                and (not other.nets or image in other.nets)
+                for other in scoped
+            ):
+                return (
+                    f"{statement}: {net}'s mirror image {image} needs the "
+                    "same opt-out on the same layers"
+                )
+    return ""
+
+
+def _no_matched_enclosures_problem(
+    schematic: Block,
+    tech: Tech,
+    statement: NoMatchedEnclosures,
+    stated: Sequence[Stated],
+) -> str:
+    """Why `statement`, of `stated`, which includes it, can't hold: the
+    PDK holds no figure for a matched device's cuts, or the schematic
+    has no matched transistor or resistor, so that it declines nothing;
+    a device that is no matched transistor or resistor of the
+    schematic; one that another statement names, or a statement of every
+    matched device beside another; or a matched group that it names in
+    part, as a group's members' cuts are drawn alike; "" if it can be
+    stated."""
+    name = schematic.name
+    if not tech.holds_matched_cuts():
+        return (
+            f"{statement}: {tech.name} holds no figure for a matched "
+            "device's cuts, so there is nothing to decline"
+        )
+    devices = {
+        d.name
+        for d in schematic.module.netlist.devices
+        if _transistor_or_resistor(circuit_devices.which(d))
+    }
+    members = circuit_intents.matched_members(schematic.module) & devices
+    if not members:
+        return (
+            f"{statement}: {name} has no matched transistor or resistor, so "
+            "there is nothing to decline"
+        )
+    unknown = sorted(set(statement.devices) - members)
+    if unknown:
+        return (
+            f"{statement}: {' and '.join(unknown)} "
+            f"{'is' if len(unknown) == 1 else 'are'} no matched transistor "
+            f"or resistor of {name}"
+        )
+    others = [
+        s for s in stated if isinstance(s, NoMatchedEnclosures) and s is not statement
+    ]
+    if others and (not statement.devices or any(not s.devices for s in others)):
+        return (
+            f"{statement}: another statement of matched devices' least enclosures stands "
+            "beside one of every matched device"
+        )
+    twice = sorted(set(statement.devices) & {d for s in others for d in s.devices})
+    if twice:
+        return f"{statement}: another statement names {' and '.join(twice)} too"
+    named = set(statement.devices) if statement.devices else members
+    for intent in schematic.module.netlist.intents:
+        if intent.WhichOneof("kind") != "match":
+            continue
+        group = set(intent.match.members) & members
+        if group & named and not group <= named:
+            return (
+                f"{statement}: names {', '.join(sorted(group & named))} of the "
+                f"matched group {', '.join(sorted(group))} but not "
+                f"{', '.join(sorted(group - named))}, whose cuts are drawn "
+                "alike: name the group whole"
+            )
+    return ""
+
+
+def _declined_cuts(schematic: Block, stated: Sequence[Stated]) -> frozenset[str]:
+    """The matched devices whose cuts `stated` keeps at their layers' own
+    least enclosures (`no_matched_enclosures`): each that a statement
+    names, or every matched device where one names none."""
+    statements = [s for s in stated if isinstance(s, NoMatchedEnclosures)]
+    if any(not s.devices for s in statements):
+        return circuit_intents.matched_members(schematic.module)
+    return frozenset(d for s in statements for d in s.devices)
+
+
+def _matched(schematic: Block, stated: Sequence[Stated]) -> frozenset[str]:
+    """`schematic`'s devices, by name, whose cuts the rows and the resistors
+    enclose as the PDK asks for a matched device's, with `stated`
+    (`Layout._matched`)."""
+    return circuit_intents.enclosed_as_matched(schematic.module) - _declined_cuts(
+        schematic, stated
+    )
+
+
+def _state_problem(
+    schematic: Block,
+    tech: Tech,
+    frozen: bool,
+    native: NativeRows | None,
+    bare: bool,
+    before: Sequence[Stated],
+    lowerings: int,
+    statements: Sequence[Stated],
+) -> str:
+    """Why `statements` can't be stated of a layout of `schematic` on
+    `tech` (`Layout.state`, `Snapshot.state`), in the words that `state`
+    raises: whether the cell is finished, its native rows, whether nothing
+    is drawn in it (`bare`), what it states already (`before`) and how
+    many routing lowerings drew in it; "" if they can."""
+    name = schematic.name
+    if frozen:
+        return f"{name} is finished and can't change"
+    if native is None and not all(
+        isinstance(s, (SingleCuts, NoMatchedEnclosures, *techniques.RELAXATIONS))
+        for s in statements
+    ):
+        return f"{name}: state techniques after place_rows"
+    declined = next((s for s in statements if isinstance(s, NoMatchedEnclosures)), None)
+    if declined is not None and (native is not None or not bare):
+        return (
+            f"{name}: {declined}: state the matched devices' least enclosures "
+            "before anything is drawn, as the rows and the resistors draw by "
+            "them"
+        )
+    # The rows' poly and diffusion figures at the PDK's least, the
+    # block's own: poly to COMP (`layers="poly"`, GF180MCU's DFM.7 and
+    # DFM.8) and a step's wider gate (`layers="diff"`, DFM.11).
+    rows_least = [
+        s
+        for s in statements
+        if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
+    ]
+    for statement in rows_least:
+        if statement.nets or set(statement.layers) - {"poly", "diff"}:
+            return (
+                f"{name}: {statement}: the rows' poly and diffusion "
+                "figures are the block's, of no net, and of no metal"
+            )
+        if native is not None or not bare:
+            return (
+                f"{name}: {statement}: state the rows' least figures before "
+                "anything is drawn, as the rows draw by them"
+            )
+    power = {
+        p.name
+        for p in schematic.module.ports
+        if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
+    }
+    shields = {s.net: s.by for s in before if isinstance(s, Shielded)}
+    nets = set(schematic.module.netlist.nets)
+    stated = [*before, *statements]
+    for statement in statements:
+        wrong = techniques.stated_problem(statement)
+        if not wrong and isinstance(statement, Shielded):
+            held_by = shields.setdefault(statement.net, statement.by)
+            if statement.by not in power:
+                wrong = (
+                    f"{statement}: {statement.by} is not a supply or ground port, "
+                    "which a shield is"
+                )
+            elif held_by != statement.by:
+                wrong = f"{statement}: {statement.net} is already shielded by {held_by}"
+        elif not wrong and isinstance(statement, Cleared):
+            assert native is not None
+            # Where frames stand side by side, the rows of the frame of
+            # the first that it names that is placed, which are next to
+            # each other; where it names none that is, every row.
+            owner = next(
+                (
+                    r.frame
+                    for name in statement.rows
+                    for r in native.rows
+                    if r.declaration.name == name
+                ),
+                None,
+            )
+            held = techniques.cleared_rows(
+                statement,
+                [
+                    r.declaration
+                    for r in native.rows
+                    if owner is None or r.frame == owner
+                ],
+            )
+            wrong = held if isinstance(held, str) else ""
+        if not wrong and isinstance(statement, Widened):
+            wrong = _width_problem(tech, statement, stated, nets, name)
+        if not wrong and isinstance(statement, Spaced):
+            unknown = sorted({*statement.a, *statement.b} - nets)
+            if unknown:
+                wrong = (
+                    f"{statement}: {' and '.join(unknown)} "
+                    f"{'is not a net' if len(unknown) == 1 else 'are not nets'} "
+                    f"of {name}"
+                )
+        if not wrong and isinstance(statement, (Shielded, Spaced)):
+            wrong = _spaced_from_shield(statement, stated)
+        if not wrong and isinstance(statement, SameMetal):
+            wrong = _same_metal_problem(schematic, frozen, statement)
+        if not wrong and isinstance(statement, SingleCuts):
+            wrong = _single_cuts_problem(statement, stated, nets, name)
+        if not wrong and isinstance(statement, NoMatchedEnclosures):
+            wrong = _no_matched_enclosures_problem(schematic, tech, statement, stated)
+        if not wrong and isinstance(statement, techniques.RELAXATIONS):
+            unknown = sorted(set(statement.nets) - nets)
+            layers = (
+                {"poly"} if isinstance(statement, LeastEndCaps) else set(tech.metals)
+            )
+            if isinstance(statement, (NoEndPads, NoNotchFill)) and tech.has("poly"):
+                layers.add("poly")
+            if isinstance(statement, LeastSpaces):
+                # The rows' poly-to-diffusion and step figures.
+                layers |= {"poly", "diff"}
+            invalid = sorted(set(statement.layers) - layers)
+            if unknown:
+                wrong = f"{statement}: unknown nets {', '.join(unknown)}"
+            elif invalid:
+                wrong = f"{statement}: unknown layers {', '.join(invalid)}"
+            else:
+                wrong = _relaxation_problem(statement, stated)
+        if wrong:
+            return f"{name}: {wrong}"
+    wrong = _single_images_problem(schematic, stated)
+    if not wrong:
+        wrong = _relaxation_images_problem(schematic, stated)
+    if wrong:
+        return f"{name}: {wrong}"
+    # A lowering that drew has made room at the vias that it found; a
+    # cell that lowers several graphs states its vias before the first.
+    late = next((s for s in statements if isinstance(s, SingleCuts) and s.at), None)
+    if late is not None and lowerings:
+        return (
+            f"{name}: {late}: state single cuts at vias before lowering the "
+            "routing that draws them"
+        )
+    return ""
+
+
+def _rows_least(statements: Sequence[Stated]) -> set[str]:
+    """The rows' figures that `statements` keep at the PDK's least
+    (`least_spaces` of "poly" or "diff"), the block's own."""
+    return {
+        layer
+        for s in statements
+        if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
+        for layer in s.layers
+    }
+
+
+@dataclass(frozen=True)
+class _Again:
+    """What placing a layout's native rows again needs beside the rows, as
+    `place_rows` or `place_frames` took it: the schematic's devices, its
+    devices that the rows enclose as matched, its matched groups that ask
+    for one current direction and the nets that keep single cuts; whether
+    the cell is finished, and whether nothing but the rows is drawn in it,
+    as placing them again needs; and how many shapes they drew in it."""
+
+    name: str
+    tech: Tech
+    mosfets: Mapping[str, circuit_pb2.Mosfet]
+    resistors: Mapping[str, circuit_pb2.PdkResistor]
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor]
+    matched: frozenset[str]
+    current: tuple[frozenset[str], ...]
+    single: frozenset[str]
+    frozen: bool
+    alone: bool
+    count: int
+
+    def place(
+        self, native: NativeRows, gaps: Sequence[int], apart: Sequence[int]
+    ) -> NativeRows:
+        """``native`` placed again at ``gaps`` (nm, between their envelopes,
+        top to bottom), as `Layout._widened` places it, but for its
+        refusals: where frames stand side by side, ``gaps`` are each frame's
+        in turn, and ``apart`` the least gaps between the frames
+        (``_frames``)."""
+        if native.frames:
+            return self._frames(native, gaps, apart)
+        return native_rows.place(
+            self.tech,
+            [r.declaration for r in native.rows],
+            self.mosfets,
+            resistors=self.resistors,
+            capacitors=self.capacitors,
+            gaps=gaps,
+            stated=native.stated,
+            rail_widths=native.rail_widths,
+            matched=self.matched,
+            current=self.current,
+            single=self.single,
+        )
+
+    def placed(
+        self, native: NativeRows | None, gaps: Sequence[int], apart: Sequence[int]
+    ) -> NativeRows:
+        """``native`` placed again (``place``), refused as `Layout._widened`
+        refuses it: where there are no native rows, where the cell is
+        finished or something else is drawn in it, before place_rows or
+        after it, which would no longer stand where the rows are, where
+        ``apart`` gives gaps between frames that aren't there, where the
+        rows can't be placed so, and where they would draw other shapes."""
+        name = self.name
+        if native is None:
+            raise LayoutError(f"{name}: no native rows to place again")
+        if self.frozen:
+            raise LayoutError(f"{name} is finished and can't change")
+        if not self.alone:
+            raise LayoutError(
+                f"{name}: the routing needs the rows further apart, but shapes, "
+                "pins, blocks or passives drawn before the routing would no "
+                "longer stand where the rows are: draw them after it, or pin "
+                "the gaps (place_rows's gaps as numbers, or place_frames's and "
+                "its frames')"
+            )
+        if apart and not native.frames:
+            raise LayoutError(f"{name}: no frames to place again apart")
+        try:
+            moved = self.place(native, gaps, apart)
+        except RowsError as error:
+            raise LayoutError(f"{name}: {error}") from error
+        # A guard ring's columns hold as many contacts as fit between its
+        # tap rows, which the rows placed further apart make more.
+        if len(moved.shapes) != self.count and not moved.rings:
+            raise LayoutError(f"{name}: the rows placed again draw other shapes")
+        return moved
+
+    def _frames(
+        self, native: NativeRows, gaps: Sequence[int], apart: Sequence[int]
+    ) -> NativeRows:
+        """``native``'s frames placed again, their rows at ``gaps`` (nm,
+        between each frame's rows, frame by frame, as ``native.adjacent``
+        gives them), each frame's gaps stated as they were, aligned as they
+        were; the gaps between them that the lowering may widen at least
+        ``apart`` (nm, left to right, one for each, so that none is placed
+        nearer than the room found), the others as stated, each frame as far
+        from the one before as that or the rules between their shapes at
+        their new heights ask."""
+        if len(gaps) != len(native.adjacent):
+            raise LayoutError(
+                f"{self.name}: the rows are placed again with "
+                f"{len(gaps)} gaps, where they have {len(native.adjacent)}"
+            )
+        if len(apart) != len(native.frame_gaps):
+            raise LayoutError(
+                f"{self.name}: the frames are placed again with "
+                f"{len(apart)} gaps between them, where they have "
+                f"{len(native.frame_gaps)}"
+            )
+        declared = {r.declaration.name: r.declaration for r in native.rows}
+        frames: list[Frame] = []
+        at: list[list[int]] = []
+        k = 0
+        for placed in native.frames:
+            n = len(placed.rows) - 1
+            frames.append(
+                Frame(
+                    placed.name,
+                    tuple(declared[name] for name in placed.rows),
+                    tuple(native.stated[k : k + n]),
+                )
+            )
+            at.append(list(gaps[k : k + n]))
+            k += n
+        assert native.align is not None
+        return native_rows.place_frames(
+            self.tech,
+            frames,
+            self.mosfets,
+            resistors=self.resistors,
+            capacitors=self.capacitors,
+            gaps=native.frame_gaps,
+            align=native.align,
+            rail_widths=native.rail_widths,
+            at=at,
+            apart=list(apart),
+            matched=self.matched,
+            current=self.current,
+            single=self.single,
+        )
+
+
+@dataclass(frozen=True, eq=False)
+class _Origin:
+    """What a snapshot read of its layout's state, which `Layout.apply`
+    finds unchanged before it applies what a lowering drew on the snapshot:
+    the layout, by an identity of its own; what was drawn, where it stands
+    (`Layout._drawing`: the shapes, the pins, the blocks placed and the
+    passives, with their transforms, and the columns); the native rows (by
+    identity), the statements, the edges that abut and the stated pins'
+    places, whether the cell is finished, and how many routing lowerings
+    drew in it, which statements of single cuts at vias read and each
+    application of a lowering's result adds one to."""
+
+    layout: object
+    drawing: tuple[object, ...]
+    rows: NativeRows | None
+    stated: tuple[Stated, ...]
+    abutting: frozenset[Edge]
+    positions: tuple[tuple[str, int], ...]
+    frozen: bool
+    lowerings: int
+
+    def matches(self, other: _Origin) -> bool:
+        return (
+            self.layout is other.layout
+            and self.rows is other.rows
+            and (
+                self.drawing,
+                self.stated,
+                self.abutting,
+                self.positions,
+                self.frozen,
+                self.lowerings,
+            )
+            == (
+                other.drawing,
+                other.stated,
+                other.abutting,
+                other.positions,
+                other.frozen,
+                other.lowerings,
+            )
+        )
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """A layout as drawn so far, as a value that nothing drawn later changes
+    (`Layout.snapshot`): what the routing lowering reads, which draws
+    nothing into the layout (decisions/authored_routing.md, "The lowering is
+    a pure function from data to data, ..."). Its PDK, rules and schematic;
+    its native rows; every shape drawn so far, as `Layout` reads them, and
+    their extent, None where nothing is drawn; the edges at which the cell
+    abuts its neighbours and where the parameters state its pins; the
+    techniques stated of it; the terminals of its matched passives;
+    whether it is finished, whether nothing is drawn in its cell (``bare``)
+    and how many routing lowerings drew in it; and the techniques stated of
+    it since the layout's (``staged``), which applying what a lowering drew
+    on it states of the layout. Its rules are the layout's, with the
+    layout's own options as they stood (`Tech.with_least_rows`). `widened`
+    is the snapshot with the native rows placed again, wider, as
+    `Layout._widened` would place them in the layout, which it doesn't;
+    `state`, the snapshot with techniques stated, as `Layout.state` would
+    state them of the layout, which it doesn't."""
+
+    pdk: Pdk
+    tech: Tech
+    schematic: Block
+    native_rows: NativeRows | None
+    shapes: tuple[Shape, ...]
+    extent: Rect | None
+    abutting: frozenset[Edge]
+    pin_positions: Mapping[str, int]
+    stated: tuple[Stated, ...]
+    matched_terminals: frozenset[Shape]
+    frozen: bool
+    bare: bool
+    lowerings: int
+    again: _Again
+    origin: _Origin
+    staged: tuple[Stated, ...] = ()
+
+    def single_nets(self) -> frozenset[str]:
+        """As `Layout._single_nets`."""
+        return _single_nets(self.stated)
+
+    def single_vias(self) -> dict[str, SingleCuts]:
+        """As `Layout._single_vias`."""
+        return _single_vias(self.stated)
+
+    def mosfets(self) -> Mapping[str, circuit_pb2.Mosfet]:
+        """The schematic's MOSFETs, by name."""
+        return self.again.mosfets
+
+    def same_metal_problem(self, statement: SameMetal) -> str:
+        """As `Layout._same_metal_problem`."""
+        return _same_metal_problem(self.schematic, self.frozen, statement)
+
+    def routed_spacing_problem(self, statement: Spaced) -> str:
+        """Why the routing lowering can't keep `statement` here (a spacing of
+        a net from its own shield, `_spaced_from_shield`); "" if it can."""
+        return _routed_spacing_problem(
+            self.schematic, self.frozen, self.stated, statement
+        )
+
+    def routed_width_problem(self, statement: Widened) -> str:
+        """Why the routing lowering can't draw `statement` here (a net of
+        another width, stated already); "" if it can."""
+        return _routed_width_problem(
+            self.tech, self.schematic, self.frozen, self.stated, statement
+        )
+
+    def check_open(self) -> None:
+        """Raises CellError where the cell is finished, as `Layout.apply`
+        couldn't draw in it."""
+        if self.frozen:
+            raise CellError(f"{self.schematic.name} is finished and can't change")
+
+    def check_drawable(self, shape: Shape) -> None:
+        """Raises where `Layout.apply` couldn't draw `shape` as routing, as
+        `Layout._add_generated` would: in a finished cell (CellError), on a
+        layer that the PDK hasn't, or on a net that the schematic hasn't."""
+        self.check_open()
+        wrong = _generated_problem(self.pdk, self.tech, self.schematic, shape)
+        if wrong:
+            raise LayoutError(wrong)
+
+    def state(self, *statements: Stated) -> Snapshot:
+        """This snapshot with `statements` stated, refused as `Layout.state`
+        refuses them, as it would state them of the layout, which it
+        doesn't: the rows' least figures in its rules, and, where single
+        cuts change the nets that keep them, the native rows placed again
+        where they stand, their heads drawn again for those nets. Applying
+        what a lowering drew on it states them of the layout
+        (`Layout.apply`)."""
+        if not statements:
+            return self
+        wrong = _state_problem(
+            self.schematic,
+            self.tech,
+            self.frozen,
+            self.native_rows,
+            self.bare,
+            self.stated,
+            self.lowerings,
+            statements,
+        )
+        if wrong:
+            raise LayoutError(wrong)
+        stated = list(self.stated)
+        staged = list(self.staged)
+        for statement in statements:
+            if statement not in stated:
+                stated.append(statement)
+                staged.append(statement)
+        rows = _rows_least(statements)
+        tech = (
+            self.tech
+            if rows <= self.tech.least_rows
+            else self.tech.with_least_rows(self.tech.least_rows | rows)
+        )
+        single = _single_nets(stated)
+        snapshot = replace(
+            self,
+            tech=tech,
+            stated=tuple(stated),
+            staged=tuple(staged),
+            again=replace(
+                self.again,
+                tech=tech,
+                matched=_matched(self.schematic, stated),
+                single=single,
+            ),
+        )
+        if self.native_rows is None or single == self.single_nets():
+            return snapshot
+        # The rows' heads on the stated nets keep one cut.
+        return snapshot._replaced()
+
+    def _replaced(self) -> Snapshot:
+        """This snapshot with the native rows placed again where they stand,
+        at the gaps between them as placed, their heads drawn again for the
+        nets that keep single cuts, refused as `Layout._replaced` refuses."""
+        native = self.native_rows
+        name = self.schematic.name
+        assert native is not None
+        if not self.again.alone:
+            raise LayoutError(
+                f"{name}: state single_cuts before drawing anything but the "
+                "rows, whose heads it draws again"
+            )
+        gaps = tuple(
+            native.rows[i].envelope.y0 - native.rows[j].envelope.y1
+            for i, j in native.adjacent
+        )
+        apart = tuple(
+            native.frames[k].envelope.x0 - native.frames[k - 1].envelope.x1
+            for k in range(1, len(native.frames))
+        )
+        try:
+            moved = self.again.place(native, gaps, apart)
+        except RowsError as error:
+            raise LayoutError(f"{name}: {error}") from error
+        return self._moved(moved)
+
+    def _moved(self, moved: NativeRows) -> Snapshot:
+        """This snapshot with the native rows placed again as ``moved``. A
+        layout whose rows can be placed again holds nothing but them, so the
+        snapshot's shapes are the rows' as placed again, and its extent
+        theirs."""
+        assert len(self.shapes) == self.again.count
+        shapes = tuple(
+            Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+            for s in moved.shapes
+        )
+        return replace(
+            self,
+            native_rows=moved,
+            shapes=shapes,
+            extent=Rect.bounding(s.rect for s in shapes),
+            again=replace(self.again, count=len(shapes)),
+        )
+
+    def widened(self, gaps: Sequence[int], apart: Sequence[int] = ()) -> Snapshot:
+        """This snapshot with the native rows placed again at ``gaps``, and
+        where frames stand side by side ``apart``, as `Layout._widened`
+        places them, refusing as it refuses, without placing them in the
+        layout."""
+        return self._moved(self.again.placed(self.native_rows, gaps, apart))
+
+
+@dataclass(frozen=True)
+class Routed:
+    """What a routing lowering drew on a snapshot (`routing.lower`), which
+    its caller applies to the layout that it took the snapshot of
+    (`Layout.apply`): the snapshot, whose native rows are those that it drew
+    on, placed again wider where it widened them; its shapes; its exports'
+    pins, by net; the wires that it ended at the cell's edge, by name and
+    side, and those of them that may meet a neighbour's; the spacings, widths
+    and statements of the same metal that it kept, for `finish` to check;
+    why it kept vias at one cut, by group; the metal of the vias that it
+    made two cuts at the least space; and the vias that statements of single
+    cuts name that its graph held, with the cuts that they drew."""
+
+    snapshot: Snapshot
+    shapes: tuple[Shape, ...]
+    pins: tuple[tuple[str, Shape], ...] = ()
+    to_edges: tuple[tuple[str, str, Shape], ...] = ()
+    meeting: tuple[tuple[Edge, Shape], ...] = ()
+    kept: tuple[Spaced | Widened | SameMetal, ...] = ()
+    cuts_kept: tuple[tuple[str, str], ...] = ()
+    at_least: tuple[tuple[str, Shape], ...] = ()
+    vias_found: frozenset[str] = frozenset()
+    named_cuts: tuple[NamedCut, ...] = ()
+
+
 class Layout:
     """A block's layout while its generator draws it."""
 
@@ -707,6 +1517,10 @@ class Layout:
         except TechError as error:
             raise LayoutError(str(error)) from error
         self.cell = Cell(schematic.name)
+        # This layout's identity, which a snapshot of it keeps, so that
+        # `apply` takes what a lowering drew on a snapshot of this layout
+        # alone.
+        self._identity = object()
         self._ports = [port.name for port in schematic.module.ports]
         # Fingers drawn of each device; 1 for a drawn passive device.
         self._drawn: dict[str, int] = {}
@@ -1063,49 +1877,37 @@ class Layout:
         but where across the rows they stand. Where frames stand side by
         side, ``gaps`` are each frame's in turn, and ``apart`` the least
         gaps between the frames, left to right, one for each, of which
-        those that the lowering may widen are kept (``_frames_widened``).
+        those that the lowering may widen are kept (``_Again._frames``).
         Refused once anything else is drawn, before place_rows or after it,
         which would no longer stand where the rows are."""
-        native = self._native_rows
-        name = self.schematic.name
-        if native is None:
-            raise LayoutError(f"{name}: no native rows to place again")
-        if self.cell.frozen:
-            raise LayoutError(f"{name} is finished and can't change")
-        if self._drawn_counts() != self._after_rows or any(self._before_rows):
-            raise LayoutError(
-                f"{name}: the routing needs the rows further apart, but shapes, "
-                "pins, blocks or passives drawn before the routing would no "
-                "longer stand where the rows are: draw them after it, or pin "
-                "the gaps (place_rows's gaps as numbers, or place_frames's and "
-                "its frames')"
-            )
-        if apart and not native.frames:
-            raise LayoutError(f"{name}: no frames to place again apart")
-        try:
-            if native.frames:
-                moved = self._frames_widened(native, gaps, apart)
-            else:
-                moved = native_rows.place(
-                    self.tech,
-                    [r.declaration for r in native.rows],
-                    self._mosfets(),
-                    resistors=self._resistors(),
-                    capacitors=self._capacitors(),
-                    gaps=gaps,
-                    stated=native.stated,
-                    rail_widths=native.rail_widths,
-                    matched=self._matched(),
-                    current=self._current(),
-                    single=self._single_nets(),
-                )
-        except RowsError as error:
-            raise LayoutError(f"{name}: {error}") from error
+        moved = self._again().placed(self._native_rows, gaps, apart)
+        self._place_again(moved)
+        return moved
+
+    def _again(self, tech: Tech | None = None) -> _Again:
+        """What placing the native rows again needs beside them, on `tech`
+        (this layout's own where None), and whether they can be: the cell
+        is not finished, and nothing else is drawn, before place_rows or
+        after it."""
+        start, end, _ = self._native_at
+        return _Again(
+            self.schematic.name,
+            self.tech if tech is None else tech,
+            self._mosfets(),
+            self._resistors(),
+            self._capacitors(),
+            self._matched(),
+            self._current(),
+            self._single_nets(),
+            self.cell.frozen,
+            self._drawn_counts() == self._after_rows and not any(self._before_rows),
+            end - start,
+        )
+
+    def _place_again(self, moved: NativeRows) -> None:
+        """``moved``, the native rows placed again, in the cell in place of
+        those that place_rows drew, and described in their place."""
         start, end, description = self._native_at
-        # A guard ring's columns hold as many contacts as fit between its
-        # tap rows, which the rows placed further apart make more.
-        if len(moved.shapes) != end - start and not moved.rings:
-            raise LayoutError(f"{name}: the rows placed again draw other shapes")
         self.cell.shapes[start:end] = [
             Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
             for s in moved.shapes
@@ -1114,87 +1916,91 @@ class Layout:
         self._after_rows = self._drawn_counts()
         self._descriptions[description] = moved.description
         self._native_rows = moved
-        return moved
 
-    def _frames_widened(
-        self, native: NativeRows, gaps: Sequence[int], apart: Sequence[int]
-    ) -> NativeRows:
-        """``native``'s frames placed again, their rows at ``gaps`` (nm,
-        between each frame's rows, frame by frame, as ``native.adjacent``
-        gives them), each frame's gaps stated as they were, aligned as they
-        were; the gaps between them that the lowering may widen at least
-        ``apart`` (nm, left to right, one for each, so that none is placed
-        nearer than the room found), the others as stated, each frame as far
-        from the one before as that or the rules between their shapes at
-        their new heights ask."""
-        if len(gaps) != len(native.adjacent):
-            raise LayoutError(
-                f"{self.schematic.name}: the rows are placed again with "
-                f"{len(gaps)} gaps, where they have {len(native.adjacent)}"
-            )
-        if len(apart) != len(native.frame_gaps):
-            raise LayoutError(
-                f"{self.schematic.name}: the frames are placed again with "
-                f"{len(apart)} gaps between them, where they have "
-                f"{len(native.frame_gaps)}"
-            )
-        declared = {r.declaration.name: r.declaration for r in native.rows}
-        frames: list[Frame] = []
-        at: list[list[int]] = []
-        k = 0
-        for placed in native.frames:
-            n = len(placed.rows) - 1
-            frames.append(
-                Frame(
-                    placed.name,
-                    tuple(declared[name] for name in placed.rows),
-                    tuple(native.stated[k : k + n]),
-                )
-            )
-            at.append(list(gaps[k : k + n]))
-            k += n
-        assert native.align is not None
-        return native_rows.place_frames(
-            self.tech,
-            frames,
-            self._mosfets(),
-            resistors=self._resistors(),
-            capacitors=self._capacitors(),
-            gaps=native.frame_gaps,
-            align=native.align,
-            rail_widths=native.rail_widths,
-            at=at,
-            apart=list(apart),
-            matched=self._matched(),
-            current=self._current(),
-            single=self._single_nets(),
+    def snapshot(self) -> Snapshot:
+        """This layout as drawn so far, as a value that nothing drawn later
+        changes: what the routing lowering reads (`routing.lower`), which
+        draws nothing into the layout; its caller applies what it drew
+        (`apply`)."""
+        try:
+            extent: Rect | None = self._extent()
+        except LayoutError:
+            extent = None  # nothing drawn yet
+        # The layout's rules with its own options as they stand, which a
+        # later statement of its (`state`) doesn't change in the snapshot.
+        tech = self.tech.with_least_rows(self.tech.least_rows)
+        return Snapshot(
+            pdk=self.pdk,
+            tech=tech,
+            schematic=self.schematic,
+            native_rows=self._native_rows,
+            shapes=tuple(self._drawn_shapes()),
+            extent=extent,
+            abutting=self._abutting,
+            pin_positions=dict(self._positions),
+            stated=tuple(self._stated),
+            matched_terminals=self._matched_terminals(),
+            frozen=self.cell.frozen,
+            bare=not (self.cell.shapes or self.cell.instances),
+            lowerings=self._lowerings,
+            again=self._again(tech),
+            origin=self._origin(),
         )
 
-    @contextmanager
-    def _restoring_rows(self) -> Iterator[None]:
-        """Within, a lowering that fails leaves the native rows where they
-        stood before it, though it placed them again wider (``_widened``),
-        so that its caller's rows are the layout's again. What else it
-        stated stays: a draw's techniques (``state``), which a draw again
-        of the same picture states alike."""
-        native = self._native_rows
-        at = self._native_at
-        after = self._after_rows
-        start, end, description = at
-        shapes = self.cell.shapes[start:end]
-        described = self._descriptions[description] if native is not None else ""
-        try:
-            yield
-        except BaseException:
-            if native is not None and self._native_rows is not native:
-                # Where the rows placed again drew as many shapes as a ring's
-                # columns hold contacts, which they may have drawn more of.
-                self.cell.shapes[start : self._native_at[1]] = shapes
-                self._native_at = at
-                self._after_rows = after
-                self._descriptions[description] = described
-                self._native_rows = native
-            raise
+    def _origin(self) -> _Origin:
+        """What a snapshot taken now reads of this layout's state, which
+        `apply` finds unchanged before it applies what a lowering drew on
+        the snapshot."""
+        return _Origin(
+            self._identity,
+            self._drawing(),
+            self._native_rows,
+            tuple(self._stated),
+            self._abutting,
+            tuple(sorted(self._positions.items())),
+            self.cell.frozen,
+            self._lowerings,
+        )
+
+    def apply(self, routed: Routed) -> None:
+        """Draws what a routing lowering drew on a snapshot of this layout
+        (`routing.lower`, which draws nothing itself): the native rows as it
+        placed them again, where it widened them; its shapes and its
+        exports' pins; and what `finish` checks of it: the wires that it
+        ended at the cell's edge, the spacings, widths and statements of the
+        same metal that it kept, the cuts that it kept single, and the vias
+        that statements of single cuts name; and the techniques stated of the
+        snapshot (`Snapshot.state`), first, as `state` would state them.
+        Refused where it was drawn on a snapshot of another layout, or where
+        anything has been drawn, moved or stated here since the snapshot, as
+        the lowering read the layout as it stood then."""
+        snapshot = routed.snapshot
+        if not snapshot.origin.matches(self._origin()):
+            raise LayoutError(
+                f"{self.schematic.name}: the layout has changed since the snapshot "
+                "that the lowering drew on: lower again on a snapshot of the layout "
+                "as it stands (Layout.snapshot)"
+            )
+        for statement in snapshot.staged:
+            if statement not in self._stated:
+                self._stated.append(statement)
+        self.tech.least_rows |= snapshot.tech.least_rows
+        rows = snapshot.native_rows
+        if rows is not self._native_rows:
+            assert rows is not None
+            self._place_again(rows)
+        for shape in routed.shapes:
+            self._add_generated(shape.layer, shape.rect, shape.net)
+        for net, shape in routed.pins:
+            self.cell.pin(net, shape.layer, shape.rect)
+        self._to_edges += routed.to_edges
+        self._meeting += routed.meeting
+        self._keep_routed_spacings(routed.kept)
+        self._cuts_kept.update(routed.cuts_kept)
+        self._at_least += routed.at_least
+        self._lowerings += 1
+        self._vias_found |= routed.vias_found
+        self._named_cuts += routed.named_cuts
 
     def state(self, *statements: Stated) -> None:
         """States techniques of the routing on the native rows
@@ -1229,150 +2035,25 @@ class Layout:
         that each is a via of the layout's routing."""
         if not statements:
             return
-        name = self.schematic.name
-        native = self._native_rows
-        if self.cell.frozen:
-            raise LayoutError(f"{name} is finished and can't change")
-        if native is None and not all(
-            isinstance(s, (SingleCuts, NoMatchedEnclosures, *techniques.RELAXATIONS))
-            for s in statements
-        ):
-            raise LayoutError(f"{name}: state techniques after place_rows")
-        declined = next(
-            (s for s in statements if isinstance(s, NoMatchedEnclosures)), None
+        wrong = _state_problem(
+            self.schematic,
+            self.tech,
+            self.cell.frozen,
+            self._native_rows,
+            not (self.cell.shapes or self.cell.instances),
+            self._stated,
+            self._lowerings,
+            statements,
         )
-        if declined is not None and (
-            native is not None or self.cell.shapes or self.cell.instances
-        ):
-            raise LayoutError(
-                f"{name}: {declined}: state the matched devices' least enclosures "
-                "before anything is drawn, as the rows and the resistors draw by "
-                "them"
-            )
-        # The rows' poly and diffusion figures at the PDK's least, the
-        # block's own: poly to COMP (`layers="poly"`, GF180MCU's DFM.7 and
-        # DFM.8) and a step's wider gate (`layers="diff"`, DFM.11).
-        rows_least = [
-            s
-            for s in statements
-            if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
-        ]
-        for statement in rows_least:
-            if statement.nets or set(statement.layers) - {"poly", "diff"}:
-                raise LayoutError(
-                    f"{name}: {statement}: the rows' poly and diffusion "
-                    "figures are the block's, of no net, and of no metal"
-                )
-            if native is not None or self.cell.shapes or self.cell.instances:
-                raise LayoutError(
-                    f"{name}: {statement}: state the rows' least figures before "
-                    "anything is drawn, as the rows draw by them"
-                )
-        power = {
-            p.name
-            for p in self.schematic.module.ports
-            if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
-        }
-        shields = {s.net: s.by for s in self._stated if isinstance(s, Shielded)}
-        nets = set(self.schematic.module.netlist.nets)
-        stated = [*self._stated, *statements]
-        for statement in statements:
-            wrong = techniques.stated_problem(statement)
-            if not wrong and isinstance(statement, Shielded):
-                held_by = shields.setdefault(statement.net, statement.by)
-                if statement.by not in power:
-                    wrong = (
-                        f"{statement}: {statement.by} is not a supply or ground port, "
-                        "which a shield is"
-                    )
-                elif held_by != statement.by:
-                    wrong = (
-                        f"{statement}: {statement.net} is already shielded by {held_by}"
-                    )
-            elif not wrong and isinstance(statement, Cleared):
-                assert native is not None
-                # Where frames stand side by side, the rows of the frame of
-                # the first that it names that is placed, which are next to
-                # each other; where it names none that is, every row.
-                owner = next(
-                    (
-                        r.frame
-                        for name in statement.rows
-                        for r in native.rows
-                        if r.declaration.name == name
-                    ),
-                    None,
-                )
-                held = techniques.cleared_rows(
-                    statement,
-                    [
-                        r.declaration
-                        for r in native.rows
-                        if owner is None or r.frame == owner
-                    ],
-                )
-                wrong = held if isinstance(held, str) else ""
-            if not wrong and isinstance(statement, Widened):
-                wrong = _width_problem(self.tech, statement, stated, nets, name)
-            if not wrong and isinstance(statement, Spaced):
-                unknown = sorted({*statement.a, *statement.b} - nets)
-                if unknown:
-                    wrong = (
-                        f"{statement}: {' and '.join(unknown)} "
-                        f"{'is not a net' if len(unknown) == 1 else 'are not nets'} "
-                        f"of {name}"
-                    )
-            if not wrong and isinstance(statement, (Shielded, Spaced)):
-                wrong = _spaced_from_shield(statement, stated)
-            if not wrong and isinstance(statement, SameMetal):
-                wrong = self._same_metal_problem(statement)
-            if not wrong and isinstance(statement, SingleCuts):
-                wrong = _single_cuts_problem(statement, stated, nets, name)
-            if not wrong and isinstance(statement, NoMatchedEnclosures):
-                wrong = self._no_matched_enclosures_problem(statement, stated)
-            if not wrong and isinstance(statement, techniques.RELAXATIONS):
-                unknown = sorted(set(statement.nets) - nets)
-                layers = (
-                    {"poly"}
-                    if isinstance(statement, LeastEndCaps)
-                    else set(self.tech.metals)
-                )
-                if isinstance(statement, (NoEndPads, NoNotchFill)) and self.tech.has(
-                    "poly"
-                ):
-                    layers.add("poly")
-                if isinstance(statement, LeastSpaces):
-                    # The rows' poly-to-diffusion and step figures.
-                    layers |= {"poly", "diff"}
-                invalid = sorted(set(statement.layers) - layers)
-                if unknown:
-                    wrong = f"{statement}: unknown nets {', '.join(unknown)}"
-                elif invalid:
-                    wrong = f"{statement}: unknown layers {', '.join(invalid)}"
-                else:
-                    wrong = _relaxation_problem(statement, stated)
-            if wrong:
-                raise LayoutError(f"{name}: {wrong}")
-        wrong = self._single_images_problem(stated)
-        if not wrong:
-            wrong = self._relaxation_images_problem(stated)
         if wrong:
-            raise LayoutError(f"{name}: {wrong}")
-        # A lowering that drew has made room at the vias that it found; a
-        # cell that lowers several graphs states its vias before the first.
-        late = next((s for s in statements if isinstance(s, SingleCuts) and s.at), None)
-        if late is not None and self._lowerings:
-            raise LayoutError(
-                f"{name}: {late}: state single cuts at vias before lowering the "
-                "routing that draws them"
-            )
+            raise LayoutError(wrong)
+        native = self._native_rows
         single = self._single_nets()
         before = list(self._stated)
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
-        for statement in rows_least:
-            self.tech.least_rows |= set(statement.layers)
+        self.tech.least_rows |= _rows_least(statements)
         if native is not None and self._single_nets() != single:
             # The rows' heads on the stated nets keep one cut.
             try:
@@ -1381,96 +2062,18 @@ class Layout:
                 self._stated = before
                 raise
 
-    def _single_images_problem(self, stated: Sequence[Stated]) -> str:
-        """Why the single cuts of `stated` can't hold: a net stated whole
-        whose image under the schematic's symmetry (`symmetry.partial`)
-        isn't, or is stated by its vias, as mirror images take their cuts
-        alike; "" if none is. The lowering holds the vias that statements
-        name so (`routing.lowering`)."""
-        single = {
-            net: statement
-            for statement in stated
-            if isinstance(statement, SingleCuts) and not statement.at
-            for net in statement.nets
-        }
-        if not single:
-            return ""
-        modules = {m.name: m for m in self.schematic.package.modules}
-        try:
-            images = symmetry.partial(modules, self.schematic.module.name)
-        except symmetry.SymmetryError:
-            return ""
-        by_vias = {
-            net
-            for statement in stated
-            if isinstance(statement, SingleCuts) and statement.at
-            for net in statement.nets
-        }
-        for net, statement in sorted(single.items()):
-            image = images.get(net, net)
-            if image != net and image in by_vias:
-                return (
-                    f"{statement}: {net}'s image under the schematic's symmetry, "
-                    f"{image}, is stated by its vias: state both whole or both "
-                    "by their vias, as mirror images take their cuts alike"
-                )
-            if image != net and image not in single:
-                return (
-                    f"{statement}: {net}'s image under the schematic's symmetry, "
-                    f"{image}, keeps two cuts: state it too, as mirror images "
-                    "take their cuts alike"
-                )
-        return ""
-
-    def _relaxation_images_problem(self, stated: Sequence[Stated]) -> str:
-        """An opt-out of a paired net also covers its mirror image."""
-        scoped = [s for s in stated if isinstance(s, techniques.RELAXATIONS)]
-        if not scoped:
-            return ""
-        modules = {m.name: m for m in self.schematic.package.modules}
-        try:
-            images = symmetry.partial(modules, self.schematic.module.name)
-        except symmetry.SymmetryError:
-            return ""
-        for statement in scoped:
-            for net in statement.nets:
-                image = images.get(net, net)
-                if image == net:
-                    continue
-                if not any(
-                    isinstance(other, type(statement))
-                    and other.layers == statement.layers
-                    and (not other.nets or image in other.nets)
-                    for other in scoped
-                ):
-                    return (
-                        f"{statement}: {net}'s mirror image {image} needs the "
-                        "same opt-out on the same layers"
-                    )
-        return ""
-
     def _single_nets(self) -> frozenset[str]:
         """The nets whose connections keep single cuts, as the block states
         them whole (`single_cuts` without `at`): the rows' heads and the
         lowering make no room for a second cut on them."""
-        return frozenset(
-            net
-            for statement in self._stated
-            if isinstance(statement, SingleCuts) and not statement.at
-            for net in statement.nets
-        )
+        return _single_nets(self._stated)
 
     def _single_vias(self) -> dict[str, SingleCuts]:
         """The routing's vias that keep one cut, by name, each with the
         statement that names it (`single_cuts`'s `at`): the lowering makes
         no room for a second cut at them, as it makes room at every other
         via of their nets."""
-        return {
-            via: statement
-            for statement in self._stated
-            if isinstance(statement, SingleCuts)
-            for via in statement.at
-        }
+        return _single_vias(self._stated)
 
     def single_cuts(self) -> tuple[SingleCuts, ...]:
         """The block's statements of nets that keep single cuts, as stated."""
@@ -1493,46 +2096,16 @@ class Layout:
             native.rows[i].envelope.y0 - native.rows[j].envelope.y1
             for i, j in native.adjacent
         )
+        apart = tuple(
+            native.frames[k].envelope.x0 - native.frames[k - 1].envelope.x1
+            for k in range(1, len(native.frames))
+        )
         try:
-            if native.frames:
-                apart = tuple(
-                    native.frames[k].envelope.x0 - native.frames[k - 1].envelope.x1
-                    for k in range(1, len(native.frames))
-                )
-                moved = self._frames_widened(native, gaps, apart)
-            else:
-                moved = native_rows.place(
-                    self.tech,
-                    [r.declaration for r in native.rows],
-                    self._mosfets(),
-                    resistors=self._resistors(),
-                    capacitors=self._capacitors(),
-                    gaps=gaps,
-                    stated=native.stated,
-                    rail_widths=native.rail_widths,
-                    matched=self._matched(),
-                    current=self._current(),
-                    single=self._single_nets(),
-                )
+            moved = self._again().place(native, gaps, apart)
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
-        start, _, description = self._native_at
-        self.cell.shapes[start : self._native_at[1]] = [
-            Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
-            for s in moved.shapes
-        ]
-        self._native_at = (start, start + len(moved.shapes), description)
-        self._descriptions[description] = moved.description
-        self._native_rows = moved
-        self._after_rows = self._drawn_counts()
+        self._place_again(moved)
         return moved
-
-    def _routed_spacing_problem(self, statement: Spaced) -> str:
-        """Why the routing lowering can't keep `statement` here (a spacing of
-        a net from its own shield, `_spaced_from_shield`); "" if it can."""
-        if self.cell.frozen:
-            return f"{statement}: {self.schematic.name} is finished"
-        return _spaced_from_shield(statement, [*self._stated, statement])
 
     def _same_metal_problem(self, statement: SameMetal) -> str:
         """Why `statement` isn't stated of the schematic: a member that
@@ -1540,50 +2113,7 @@ class Layout:
         that asks for the same metal (`EqualMetalCoverage`, which the
         moderate and precise presets include), the intent that it serves;
         "" if it can be stated."""
-        if self.cell.frozen:
-            return f"{statement}: {self.schematic.name} is finished"
-        mosfets = self._mosfets()
-        unknown = [m for m in statement.members if m not in mosfets]
-        if unknown:
-            return (
-                f"{statement}: {' and '.join(unknown)} "
-                f"{'is not a MOSFET' if len(unknown) == 1 else 'are not MOSFETs'} "
-                f"of {self.schematic.name}"
-            )
-        members = set(statement.members)
-        groups = [
-            intent.match
-            for intent in self.schematic.module.netlist.intents
-            if intent.WhichOneof("kind") == "match"
-            and set(intent.match.members) == members
-        ]
-        if not groups:
-            return (
-                f"{statement}: {' and '.join(statement.members)} aren't a matched "
-                f"group of {self.schematic.name}'s, whose intent it serves"
-            )
-        if not any(
-            circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE in g.geometry for g in groups
-        ):
-            return (
-                f"{statement}: the group {'/'.join(statement.members)} doesn't ask "
-                "for the same metal (EqualMetalCoverage, which the moderate and "
-                "precise presets include), the intent that it serves"
-            )
-        return ""
-
-    def _routed_width_problem(self, statement: Widened) -> str:
-        """Why the routing lowering can't draw `statement` here (a net of
-        another width, stated already); "" if it can."""
-        if self.cell.frozen:
-            return f"{statement}: {self.schematic.name} is finished"
-        return _width_problem(
-            self.tech,
-            statement,
-            [*self._stated, statement],
-            set(self.schematic.module.netlist.nets),
-            self.schematic.name,
-        )
+        return _same_metal_problem(self.schematic, self.cell.frozen, statement)
 
     def _keep_routed_spacings(
         self, statements: Sequence[Spaced | Widened | SameMetal]
@@ -1598,11 +2128,7 @@ class Layout:
 
     def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
         """The schematic's MOSFETs, by name."""
-        return {
-            device.name: device.mosfet
-            for device in self.schematic.module.netlist.devices
-            if device.WhichOneof("kind") == "mosfet"
-        }
+        return _mosfets(self.schematic)
 
     def _matched(self) -> frozenset[str]:
         """The schematic's devices, by name, whose cuts the rows and the
@@ -1611,84 +2137,18 @@ class Layout:
         resistance-critical (`intents.enclosed_as_matched`), but those that
         the block states keep their layers' own least enclosures
         (`no_matched_enclosures`)."""
-        members = circuit_intents.enclosed_as_matched(self.schematic.module)
-        return members - self._declined_cuts()
+        return _matched(self.schematic, self._stated)
 
     def _declined_cuts(self) -> frozenset[str]:
         """The matched devices whose cuts the block states keep their
         layers' own least enclosures (`no_matched_enclosures`): each that a
         statement names, or every matched device where one names none."""
-        statements = [s for s in self._stated if isinstance(s, NoMatchedEnclosures)]
-        if any(not s.devices for s in statements):
-            return circuit_intents.matched_members(self.schematic.module)
-        return frozenset(d for s in statements for d in s.devices)
+        return _declined_cuts(self.schematic, self._stated)
 
     def no_matched_enclosures(self) -> tuple[NoMatchedEnclosures, ...]:
         """The statements of matched devices whose cuts keep their layers'
         own least enclosures (`no_matched_enclosures`), in the order stated."""
         return tuple(s for s in self._stated if isinstance(s, NoMatchedEnclosures))
-
-    def _no_matched_enclosures_problem(
-        self, statement: NoMatchedEnclosures, stated: Sequence[Stated]
-    ) -> str:
-        """Why `statement`, of `stated`, which includes it, can't hold: the
-        PDK holds no figure for a matched device's cuts, or the schematic
-        has no matched transistor or resistor, so that it declines nothing;
-        a device that is no matched transistor or resistor of the
-        schematic; one that another statement names, or a statement of every
-        matched device beside another; or a matched group that it names in
-        part, as a group's members' cuts are drawn alike; "" if it can be
-        stated."""
-        name = self.schematic.name
-        if not self.tech.holds_matched_cuts():
-            return (
-                f"{statement}: {self.tech.name} holds no figure for a matched "
-                "device's cuts, so there is nothing to decline"
-            )
-        devices = {
-            d.name
-            for d in self.schematic.module.netlist.devices
-            if _transistor_or_resistor(circuit_devices.which(d))
-        }
-        members = circuit_intents.matched_members(self.schematic.module) & devices
-        if not members:
-            return (
-                f"{statement}: {name} has no matched transistor or resistor, so "
-                "there is nothing to decline"
-            )
-        unknown = sorted(set(statement.devices) - members)
-        if unknown:
-            return (
-                f"{statement}: {' and '.join(unknown)} "
-                f"{'is' if len(unknown) == 1 else 'are'} no matched transistor "
-                f"or resistor of {name}"
-            )
-        others = [
-            s
-            for s in stated
-            if isinstance(s, NoMatchedEnclosures) and s is not statement
-        ]
-        if others and (not statement.devices or any(not s.devices for s in others)):
-            return (
-                f"{statement}: another statement of matched devices' least enclosures stands "
-                "beside one of every matched device"
-            )
-        twice = sorted(set(statement.devices) & {d for s in others for d in s.devices})
-        if twice:
-            return f"{statement}: another statement names {' and '.join(twice)} too"
-        named = set(statement.devices) if statement.devices else members
-        for intent in self.schematic.module.netlist.intents:
-            if intent.WhichOneof("kind") != "match":
-                continue
-            group = set(intent.match.members) & members
-            if group & named and not group <= named:
-                return (
-                    f"{statement}: names {', '.join(sorted(group & named))} of the "
-                    f"matched group {', '.join(sorted(group))} but not "
-                    f"{', '.join(sorted(group - named))}, whose cuts are drawn "
-                    "alike: name the group whole"
-                )
-        return ""
 
     def _current(self) -> tuple[frozenset[str], ...]:
         """The schematic's matched groups that ask for the same current
@@ -2683,10 +3143,11 @@ class Layout:
         relaxed_strip: bool = False,
     ) -> None:
         """Record a route lowered from Ledare's routing vocabulary."""
-        if not self.tech.has(layer):
-            raise LayoutError(f"{self.pdk.name} has no layer {layer!r}")
-        if net and net not in self.schematic.module.netlist.nets:
-            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
+        wrong = _generated_problem(
+            self.pdk, self.tech, self.schematic, Shape(layer, rect, net)
+        )
+        if wrong:
+            raise LayoutError(wrong)
         self.cell.add(
             layer,
             rect,

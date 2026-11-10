@@ -14,7 +14,8 @@ from ic.ledare.layout import connectivity, pinning
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
-from ic.ledare.layout.routing import Design, lower
+from ic.ledare.layout.routing import Design
+from ic.ledare.layout.routing.lowering import apply_lowering
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -682,7 +683,7 @@ class LoweringTest(unittest.TestCase):
                 pin = d.wire("pin", via, down, layer="m3", direction="down")
                 d.order("under", "bottom_to_top", [via, d.obstacle(pair.obstacle)])
                 d.export("vss_port", "vss", pin)
-                lower(layout, d.finish().graph(), native.pins, native.objects)
+                apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
                 box = layout.cell.bbox
                 self.assertEqual(box.y0, before.y0)
                 self.assertEqual(_pin(layout, "vss").rect.y0, box.y0)

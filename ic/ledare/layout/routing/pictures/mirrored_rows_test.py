@@ -16,6 +16,7 @@ from dataclasses import replace
 from ic.ledare import units
 from ic.ledare.layout.layout import Gap, Layout, NativeRows, auto, row, tap
 from ic.ledare.layout.routing.pictures import (
+    Expansion,
     PictureError,
     Symmetry,
     draw,
@@ -54,6 +55,17 @@ def _drawn(
     ``places``, ``gap`` apart, above a tap row: what the check reads is
     their places and the gaps. ``paired``: as if the picture drew points in
     the rows that each declaration pairs, as the mirror bank's does."""
+    draw(*_prepared(places, gap, symmetry, paired=paired))
+
+
+def _prepared(
+    places: Sequence[str],
+    gap: Gap = auto,
+    symmetry: Sequence[Symmetry] = (),
+    *,
+    paired: bool = False,
+) -> tuple[Layout, Expansion, NativeRows]:
+    """`_drawn`'s layout, the picture's expansion and the rows, to draw."""
     names = "abcd"[: len(places)]
     picture = "".join(f"{n:<8}[                  ]\n" for n in names)
     picture += "vss     [────── vss ───────]\n"
@@ -72,7 +84,7 @@ def _drawn(
         expansion = replace(
             expansion, symmetry=tuple((d, 1, own) for d, _, own in expansion.symmetry)
         )
-    draw(layout, expansion, native)
+    return layout, expansion, native
 
 
 class MirroredRowsTest(unittest.TestCase):
@@ -98,6 +110,18 @@ class MirroredRowsTest(unittest.TestCase):
             PictureError, re.escape("derives the gaps a to b, b to c, which")
         ):
             _drawn(("M1", "M2 M2", "M1"), symmetry=(mirror_y(a="c"),))
+
+    def test_a_refused_picture_leaves_the_cell_unmarked(self) -> None:
+        # The picture declares itself its own image top to bottom as a
+        # whole (mirror_y without within or frame), which marks the cell so
+        # for its fill once its lowering draws: refused before that, as the
+        # declaration maps nothing, it leaves the cell unmarked.
+        layout, expansion, native = _prepared(
+            ("M1", "M2 M2", "M1"), symmetry=(mirror_y(a="c"),)
+        )
+        with self.assertRaisesRegex(PictureError, "derives the gaps a to b"):
+            draw(layout, expansion, native)
+        self.assertFalse(layout.cell.top_to_bottom)
 
     def test_a_declaration_over_the_rows_pairs_their_gaps(self) -> None:
         # The gap a to b moves M1's centroid against M2's by half its

@@ -13,7 +13,7 @@ import unittest
 from typing import Any, cast
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import connectivity, inverter_case
+from ic.ledare.layout import cell_pb2, connectivity, inverter_case
 from ic.ledare.layout.cell import RelaxationStatement, SingleCutsStatement
 from ic.ledare.layout.layout import (
     Cell,
@@ -23,6 +23,7 @@ from ic.ledare.layout.layout import (
     LayoutGenerator,
     Pin,
     Rect,
+    Routed,
     Shape,
     Transistors,
     _stated_field,
@@ -1695,6 +1696,126 @@ class NativeRowsTest(unittest.TestCase):
                     self.assertIn(r.tap_distance.describe(), target.describe())
                     self.assertIn("furthest point (", r.tap_distance.describe())
                     self.assertIn("held by tap row ", r.tap_distance.describe())
+
+    def test_a_snapshot_places_the_rows_again_as_the_layout_would(self) -> None:
+        """`Snapshot.widened` is what `_widened` would place, the snapshot's
+        shapes and extent those of the layout placed so, and the layout
+        stays as it was; applied, the rows stand where the snapshot placed
+        them, and the layout is as `_widened` would leave it."""
+        for method in ("place_rows", "place_frames"):
+            with self.subTest(method=method):
+                target = Layout(inverter(units.um(1), self.pdk), self.pdk)
+                twin = Layout(inverter(units.um(1), self.pdk), self.pdk)
+                self._place(target, method)
+                self._place(twin, method)
+                first = target.native_rows
+                assert first is not None
+                gaps = [
+                    first.rows[i].envelope.y0 - first.rows[j].envelope.y1 + 500
+                    for i, j in first.adjacent
+                ]
+                apart = [1000] * len(first.frame_gaps)
+                shapes = list(target.cell.shapes)
+                snapshot = target.snapshot()
+                widened = snapshot.widened(gaps, apart)
+                self.assertIs(target.native_rows, first)
+                self.assertEqual(target.cell.shapes, shapes)
+                self.assertEqual(snapshot.shapes, tuple(shapes))
+                moved = twin._widened(gaps, apart)
+                assert widened.native_rows is not None
+                self.assertEqual(widened.native_rows.shapes, moved.shapes)
+                self.assertEqual(widened.shapes, tuple(twin._drawn_shapes()))
+                self.assertEqual(widened.extent, twin._extent())
+                target.apply(Routed(widened, ()))
+                self.assertIs(target.native_rows, widened.native_rows)
+                self.assertEqual(target.cell.shapes, twin.cell.shapes)
+                self.assertEqual(target.describe(), twin.describe())
+
+    def test_apply_draws_what_a_lowering_drew_on_a_snapshot(self) -> None:
+        """Its shapes, as generated routing, its exports' pins and what
+        `finish` reads of it; once only, and only on the layout as the
+        snapshot read it."""
+        self.layout.place_rows(*self.rows)
+        snapshot = self.layout.snapshot()
+        wire = Shape("m2", Rect(0, 0, 1000, 280), "d")
+        routed = Routed(
+            snapshot,
+            (wire,),
+            pins=(("d", wire),),
+            cuts_kept=(("v", "no room"),),
+            vias_found=frozenset({"v"}),
+        )
+        count = len(self.layout.cell.shapes)
+        self.layout.apply(routed)
+        self.assertEqual(self.layout.cell.shapes[count:], [wire])
+        self.assertEqual(self.layout.cell.shapes[-1].source, cell_pb2.Shape.GENERATED)
+        self.assertEqual([p.net for p in self.layout.cell.pins], ["d"])
+        self.assertEqual(self.layout._cuts_kept, {"v": "no room"})
+        self.assertEqual(self.layout._vias_found, {"v"})
+        self.assertEqual(self.layout._lowerings, 1)
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            self.layout.apply(routed)
+        later = self.layout.snapshot()
+        self.layout.add("m1", Rect(0, 0, 230, 230), "s")
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            self.layout.apply(Routed(later, (wire,)))
+        self.assertEqual(self.layout._lowerings, 1)
+
+    def test_apply_refuses_a_result_once_a_passive_or_a_block_has_moved(
+        self,
+    ) -> None:
+        """Moving what was drawn keeps how much is drawn, but the lowering
+        read where it stood: a resistor moved, or a block placed in the
+        cell, after the snapshot."""
+        layout = Layout(_resistors(self.pdk, "vss"), self.pdk)
+        r0 = layout.resistors("R0")
+        snapshot = layout.snapshot()
+        r0.move(1000, 0)
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            layout.apply(Routed(snapshot, ()))
+        layout = Layout(two(units.um(1), self.pdk), self.pdk)
+        x1 = layout.instance("X1", inverter_layout)
+        snapshot = layout.snapshot()
+        x1.move(0, 2000)
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            layout.apply(Routed(snapshot, ()))
+        layout.apply(Routed(layout.snapshot(), ()))
+
+    def test_apply_takes_a_result_of_its_own_layout_alone(self) -> None:
+        """Two layouts of the same block, as yet without rows, so that every
+        count agrees: each refuses what was drawn on a snapshot of the
+        other."""
+        mine = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        other = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        snapshot = other.snapshot()
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            mine.apply(Routed(snapshot, ()))
+        other.apply(Routed(snapshot, ()))
+
+    def test_a_snapshot_keeps_the_layouts_options_as_they_stood(self) -> None:
+        """The rows' least figures (`least_spaces`), the layout's own option,
+        stated after a snapshot, don't change it or the placement it makes,
+        whose rules share the PDK's caches; stated on the snapshot, they
+        change neither the layout nor the snapshot before, until applied."""
+        statement = least_spaces(layers="poly", why="a test of the options")
+        snapshot = self.layout.snapshot()
+        self.layout.state(statement)
+        self.assertEqual(self.layout.tech.least_rows, {"poly"})
+        self.assertEqual(snapshot.tech.least_rows, set())
+        self.assertIs(snapshot.again.tech, snapshot.tech)
+        self.assertIs(snapshot.tech.spaces, self.layout.tech.spaces)
+        layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        before = layout.snapshot()
+        staged = before.state(statement)
+        self.assertEqual(staged.tech.least_rows, {"poly"})
+        self.assertIs(staged.again.tech, staged.tech)
+        self.assertEqual(
+            (before.tech.least_rows, layout.tech.least_rows), (set(), set())
+        )
+        self.assertNotIn(statement, layout._stated)
+        layout.apply(Routed(staged, ()))
+        self.assertEqual(layout.tech.least_rows, {"poly"})
+        self.assertIn(statement, layout._stated)
 
     def test_native_geometry_errors_use_the_layout_error_contract(self) -> None:
         core = self.pdk.device_class("core")

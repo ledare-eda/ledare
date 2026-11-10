@@ -14,8 +14,9 @@ error naming it, not a zero.
 
 from __future__ import annotations
 
+import copy
 import functools
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Literal, TypeVar
 
@@ -77,6 +78,16 @@ class Tech:
         # PDK's least, "poly" (poly to diffusion) and "diff" (a step's
         # wider gate), which `Layout.state` sets before the rows are drawn.
         self.least_rows: set[str] = set()
+
+    def with_least_rows(self, rows: Collection[str]) -> Tech:
+        """These rules with the rows' figures that `rows` names at the PDK's
+        least (`least_rows`), a layout's own option, sharing what the PDK
+        alone decides and the caches of it (`spaces`, the wide metal's
+        figures): as a snapshot of a layout keeps the layout's options,
+        which a later statement of the layout's doesn't change."""
+        copied = copy.copy(self)
+        copied.least_rows = set(rows)
+        return copied
 
     @property
     def name(self) -> str:

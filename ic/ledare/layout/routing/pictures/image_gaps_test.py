@@ -137,7 +137,7 @@ class ImageGapsTest(unittest.TestCase):
                 self.assertEqual(sorted(alike), [[0, 3], [1, 2]])
                 found = {
                     held: room(
-                        layout,
+                        layout.snapshot(),
                         expansion.graph,
                         native.pins,
                         native.objects,

@@ -16,9 +16,11 @@ from unittest.mock import patch
 
 from ic.ledare.layout import layout as layouts
 from ic.ledare.layout.geometry import Rect, union_area
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
 from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.lowering import DrawnGraph
 from ic.ledare.layout.routing.metric import Conflict, ConstraintError, Row
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
@@ -324,12 +326,16 @@ class ColumnTest(unittest.TestCase):
         # for those on the column's layer, which it joins.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(CASES["latch"].block(pdk), pdk)
-        self.assertEqual(expansions._completing(layout, "via2"), ("via2", "m2", "m3"))
-        self.assertEqual(expansions._completing(layout, "via2", {"m3"}), ("via2", "m2"))
-        self.assertEqual(expansions._completing(layout, "m2", {"m3"}), ("m2",))
+        self.assertEqual(
+            expansions._completing(layout.tech, "via2"), ("via2", "m2", "m3")
+        )
+        self.assertEqual(
+            expansions._completing(layout.tech, "via2", {"m3"}), ("via2", "m2")
+        )
+        self.assertEqual(expansions._completing(layout.tech, "m2", {"m3"}), ("m2",))
         # Runs on both of a cut's metals, were two to join the same vias.
         self.assertEqual(
-            expansions._completing(layout, "via2", {"m2", "m3"}), ("via2",)
+            expansions._completing(layout.tech, "via2", {"m2", "m3"}), ("via2",)
         )
 
     def test_draw_completes_their_order_where_the_proof_lacks_them(self) -> None:
@@ -344,21 +350,30 @@ class ColumnTest(unittest.TestCase):
         native = case.place(layout)
         expanded = expand(parse(TRACKS), native, name="test")
         lack = Unproven("lacks", [Lack("vdd.landing", "via2", "via.A.L3", "via2")])
-        lowered = object()
+        lowered: list[DrawnGraph] = []
         calls: list[int] = []
 
         def lower(
-            *_: object, widen: bool = True, alike: object = (), turns: bool = False
-        ) -> object:
+            snapshot: Snapshot,
+            *_: object,
+            widen: bool = True,
+            alike: object = (),
+            turns: bool = False,
+        ) -> DrawnGraph:
             calls.append(len(calls))
             if len(calls) == 1:
                 raise lack
-            return lowered
+            # A lowering that draws nothing, which draw applies.
+            routed = Routed(snapshot, ())
+            lowered.append(
+                DrawnGraph((), (), 0, native=snapshot.native_rows, routed=routed)
+            )
+            return lowered[-1]
 
         with patch.object(expansions, "lower", lower):
             drawn = draw(layout, expanded, native)
         self.assertEqual(len(calls), 2)
-        self.assertIs(drawn.lowered, lowered)
+        self.assertIs(drawn.lowered, lowered[-1])
         self.assertEqual(
             [(o.direction, o.items, o.layers) for o in drawn.completed],
             [("bottom_to_top", ("vdd.landing", "via.A.L3"), ("via2", "m2"))],
@@ -375,7 +390,7 @@ class ColumnTest(unittest.TestCase):
         layout = Layout(case.block(pdk), pdk)
         expanded = expand(parse(TRACKS), case.place(layout), name="test")
         lacks = [Lack("via.A.L1", "via2", "via.B.L1", "via2")]
-        (order,) = expansions._completions(layout, expanded, (), lacks)
+        (order,) = expansions._completions(layout.tech, expanded, (), lacks)
         self.assertEqual(
             (order.direction, order.items, order.layers),
             ("left_to_right", ("via.A.L1", "via.B.L1"), ("via2", "m3")),
@@ -497,7 +512,7 @@ class TurnTest(unittest.TestCase):
         ):
             with self.subTest(direction=direction):
                 (order,) = expansions._completions(
-                    self.layout, self.expanded, (), lacks, turned
+                    self.layout.tech, self.expanded, (), lacks, turned
                 )
                 self.assertEqual(order.direction, direction)
 
@@ -520,15 +535,22 @@ class TurnTest(unittest.TestCase):
     def test_a_conflict_that_turning_doesnt_undo_is_reported(self) -> None:
         # The lowering lacks the two apart, draw completes their order by
         # line, which contradicts, turns it, and the turned order
-        # contradicts too: draw reports that, located, and lowers no more.
+        # contradicts too: draw reports that, located, and lowers no more,
+        # with the constraints of the lowering that failed last, which the
+        # error made with the room of the turned orders keeps.
         order = self.by_line(self.LOW, self.HIGH)
         turned = self.expanded.relate(self.LOW, self.HIGH, beside=True)
         assert turned is not None
         lack = Unproven("lacks", [Lack(self.LOW, "m2", self.HIGH, "m2")])
-        calls = self.lowerings(lack, _conflict(order), _conflict(turned))
+        last = _conflict(turned)
+        made = (Constraints(5), 0, lambda constraints: ([], []))
+        last.made = made
+        calls = self.lowerings(lack, _conflict(order), last)
         with self.assertRaises(ConstraintError) as raised:
             draw(self.layout, self.expanded, self.native)
         self.assertEqual(calls, [3])
+        self.assertIsNot(raised.exception, last)
+        self.assertIs(raised.exception.made, made)
         message = str(raised.exception)
         self.assertIn(f"left of {self.HIGH} (L", message)
         self.assertNotIn("passes", message)

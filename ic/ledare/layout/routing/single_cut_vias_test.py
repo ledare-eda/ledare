@@ -15,7 +15,8 @@ import unittest
 from ic.ledare.layout.cell import NamedCut, SingleCutsStatement
 from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
 from ic.ledare.layout.routing import segment_cases
-from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.graph import Graph
+from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering, lower
 from ic.ledare.pdk import pdk as pdks
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -29,7 +30,7 @@ def _lowered(name: str, *at: str, mirrored: bool = False) -> tuple[Layout, Drawn
     layout = prepared.layout
     if at:
         layout.state(single_cuts("link", at=at, why=WHY))
-    drawn = lower(layout, graph, prepared.pins, prepared.objects)
+    drawn = apply_lowering(layout, graph, prepared.pins, prepared.objects)
     return layout, drawn
 
 
@@ -123,7 +124,9 @@ class NamedViasTest(unittest.TestCase):
                     prepared, graph = segment_cases.three_vias(pdks.load(name))
                     prepared.layout.state(statement)
                     with self.assertRaisesRegex(LayoutError, message):
-                        lower(prepared.layout, graph, prepared.pins, prepared.objects)
+                        apply_lowering(
+                            prepared.layout, graph, prepared.pins, prepared.objects
+                        )
 
     def test_a_name_that_no_lowering_found_is_refused(self) -> None:
         """A name that is no routing object of the layout, as a picture edit
@@ -156,6 +159,29 @@ class NamedViasTest(unittest.TestCase):
                 ):
                     layout.state(single_cuts("link", at="vp", why=WHY))
                 self.assertEqual(layout.single_cuts(), ())
+
+
+class StaleSnapshotTest(unittest.TestCase):
+    def test_a_lowering_applied_since_a_snapshot_makes_it_stale(self) -> None:
+        """A lowering applied after a snapshot, even of an empty graph,
+        makes the snapshot stale: the lowering's own result applies once,
+        and a lowering on the earlier snapshot, which states there single
+        cuts at vias that the layout refuses after that lowering, is
+        refused."""
+        prepared, _ = segment_cases.three_vias(pdks.load("gf180mcuD"))
+        layout = prepared.layout
+        empty = Graph(nodes=(), segments=())
+        before = layout.snapshot()
+        drawn = lower(layout.snapshot(), empty, {})
+        layout.apply(drawn.routed)
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            layout.apply(drawn.routed)
+        late = single_cuts("link", at="vj", why=WHY)
+        with self.assertRaisesRegex(LayoutError, "before lowering the routing"):
+            layout.state(late)
+        staged = lower(before.state(late), empty, {})
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            layout.apply(staged.routed)
 
 
 if __name__ == "__main__":

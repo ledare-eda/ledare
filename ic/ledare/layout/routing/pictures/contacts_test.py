@@ -11,14 +11,15 @@ place a block's rows.
 
 import re
 import unittest
+from collections.abc import Callable
 from dataclasses import replace
 from unittest import mock
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, row, tap
+from ic.ledare.layout.layout import Layout, Routed, Snapshot, row, tap
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import Lack, Unproven
+from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -138,7 +139,7 @@ class ContradictionTest(unittest.TestCase):
         self.assertEqual(expansion.contradictions("gf180mcuD"), ())
         lowered = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
-            side_effect=[unproven("m2", "m2"), mock.DEFAULT],
+            side_effect=lowerings(unproven("m2", "m2")),
         )
         with lowered, self.assertRaises(PictureError) as caught:
             draw(layout, expansion, native)
@@ -166,7 +167,7 @@ class ContradictionTest(unittest.TestCase):
         )
         lowered = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
-            side_effect=[both, mock.DEFAULT],
+            side_effect=lowerings(both),
         )
         with lowered, self.assertRaises(PictureError) as caught:
             draw(layout, expansion, native)
@@ -176,6 +177,21 @@ class ContradictionTest(unittest.TestCase):
 
 
 OUTP, VSS = "latch.outp.sd.access.via", "latch.vss.sd.access.via"
+
+
+def lowerings(*errors: Exception) -> Callable[..., DrawnGraph]:
+    """draw's lowering, faked: it raises each of ``errors`` in turn, and
+    then draws nothing on the snapshot that it is given, which draw
+    applies."""
+    left = list(errors)
+
+    def lower(snapshot: Snapshot, *_: object, **__: object) -> DrawnGraph:
+        if left:
+            raise left.pop(0)
+        routed = Routed(snapshot, ())
+        return DrawnGraph((), (), 0, native=snapshot.native_rows, routed=routed)
+
+    return lower
 
 
 def unproven(*layers: str) -> Unproven:
@@ -201,7 +217,7 @@ class CompletionTest(unittest.TestCase):
         expansion = expand(parse(ACCESSES), native, name="t")
         lowered = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
-            side_effect=[*errors, mock.MagicMock()],
+            side_effect=lowerings(*errors),
         )
         with lowered as lower:
             completed = list(draw(layout, expansion, native).completed)

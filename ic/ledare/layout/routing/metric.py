@@ -20,12 +20,16 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from math import gcd, lcm
 from time import monotonic, process_time
+from typing import TYPE_CHECKING
 
 import highspy
 import numpy as np
 from scipy import sparse
 
 from ic.ledare.layout.layout import LayoutError
+
+if TYPE_CHECKING:
+    from ic.ledare.layout.routing.lowering import _Made
 
 
 @dataclass(frozen=True)
@@ -332,6 +336,12 @@ class ConstraintError(LayoutError):
         # orders (`lowering._lower_doubled`), which lowers them again
         # keeping its cuts itself where no turn holds.
         self.second_cut = False
+        # The failed lowering's constraints, where it failed after making
+        # them: the trial's data that the lowering's loops read to find the
+        # room that they need and to order the conflict, set by the
+        # lowering that raised it, and kept by the errors made from this
+        # one (`_copy`, `whatever_the_gaps`, the lowering's on native rows).
+        self.made: _Made | None = None
 
     @property
     def room(self) -> Room | None:
@@ -361,6 +371,7 @@ class ConstraintError(LayoutError):
         copy = ConstraintError(message, self.conflict, self._room)
         copy._unfound = self._unfound
         copy._locate = self._locate
+        copy.made = self.made
         return copy.with_traceback(self.__traceback__)
 
     def __str__(self) -> str:
@@ -393,6 +404,7 @@ class ConstraintError(LayoutError):
                 "rows and the frames, every row's order and x within its frame kept"
             )
         led = ConstraintError(room.conflict.describe(self._locate, lead), room.conflict)
+        led.made = self.made
         return led.with_traceback(self.__traceback__)
 
     def noted(self, note: str) -> ConstraintError:

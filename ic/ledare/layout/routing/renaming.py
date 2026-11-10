@@ -27,7 +27,7 @@ from ic.ledare.layout.routing.graph import (
     Pin,
     Via,
 )
-from ic.ledare.layout.routing.lowering import lower
+from ic.ledare.layout.routing.lowering import apply_lowering
 from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
 from ic.ledare.layout.techniques import SingleCuts, Stated
 
@@ -194,7 +194,7 @@ def fingerprints(
             _restated(layout, lambda name: new.get(name, name))
             lowered, objects, layers, spaces = reversing(graph, objects, layers, spaces)
             named = {new.get(via, via) for via in named}
-        lower(layout, lowered, native.pins, objects, layers, spaces)
+        apply_lowering(layout, lowered, native.pins, objects, layers, spaces)
         if rename and layout._vias_found != named:
             raise AssertionError(
                 f"the renamed lowering found {sorted(layout._vias_found)} of the "
