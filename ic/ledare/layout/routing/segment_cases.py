@@ -21,7 +21,7 @@ from ic.ledare.layout.routing.graph import (
     Via,
     path,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
 from ic.ledare.layout.routing.orders import left_to_right
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -147,7 +147,7 @@ class Case:
 def build(pdk: Pdk, kind: Kind, *, sugar: bool = False) -> Case:
     fixture = prepare(pdk, kind)
     graph = program(kind, sugar=sugar)
-    drawn = lower(fixture.layout, graph, fixture.pins, fixture.objects)
+    drawn = apply_lowering(fixture.layout, graph, fixture.pins, fixture.objects)
     return Case(fixture.block, fixture.layout.finish(), graph, drawn)
 
 

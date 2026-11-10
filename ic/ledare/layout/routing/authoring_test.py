@@ -11,7 +11,7 @@ from typing import Any, assert_type, cast
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import LayoutError
-from ic.ledare.layout.routing import lower, segment_cases
+from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.authoring import (
     Boundary,
     Design,
@@ -33,7 +33,7 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
 )
 from ic.ledare.layout.routing.graph import Via as GraphVia
-from ic.ledare.layout.routing.lowering import Unproven
+from ic.ledare.layout.routing.lowering import Unproven, apply_lowering
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.pdk import pdk as pdks
 
@@ -64,7 +64,7 @@ class NamedTest(unittest.TestCase):
                 exec(source.python(), namespace)
                 replay = cast(Callable[[], Routing], namespace["build"])()
                 self.assertEqual(source.graph(), replay.graph())
-                lower(f.layout, replay.graph(), f.pins, f.objects)
+                apply_lowering(f.layout, replay.graph(), f.pins, f.objects)
                 self.assertEqual(
                     f.layout.finish().fingerprint(),
                     segment_cases.build(pdk, "dogleg").cell.fingerprint(),
@@ -101,7 +101,7 @@ class NamedTest(unittest.TestCase):
         replay = cast(Callable[[], Routing], namespace["build"])()
         self.assertEqual(source.graph(), replay.graph())
         self.assertEqual(replay.graph().orders[0].layers, ("m1",))
-        lower(f.layout, replay.graph(), f.pins, f.objects)
+        apply_lowering(f.layout, replay.graph(), f.pins, f.objects)
         self.assertEqual(
             f.layout.finish().fingerprint(),
             segment_cases.build(pdk, "dogleg").cell.fingerprint(),
@@ -112,7 +112,7 @@ class NamedTest(unittest.TestCase):
         graph = replace(source.graph(), orders=orders)
         g = segment_cases.prepare(pdk, "dogleg")
         with self.assertRaisesRegex(LayoutError, "has no shape on m3"):
-            lower(g.layout, graph, g.pins, g.objects)
+            apply_lowering(g.layout, graph, g.pins, g.objects)
 
     def test_an_order_on_cuts_survives_replay_and_separates_the_cuts(self) -> None:
         # Two landings on one resistor head share their m1 and m2 pads;
@@ -138,7 +138,7 @@ class NamedTest(unittest.TestCase):
         replay = cast(Callable[[], Routing], namespace["build"])()
         self.assertEqual(source.graph(), replay.graph())
         self.assertEqual(replay.graph().orders[0].layers, ("via1",))
-        drawn = lower(f.layout, replay.graph(), f.pins, f.objects)
+        drawn = apply_lowering(f.layout, replay.graph(), f.pins, f.objects)
         cuts = {
             name: Rect.bounding(
                 shape.rect
@@ -251,7 +251,9 @@ class NamedTest(unittest.TestCase):
                 for times in (2, 6):
                     f = segment_cases.prepare(pdk, "transition")
                     spaced = (Spacing("apart", ("link",), ("vss",), times),)
-                    lower(f.layout, replace(graph, spacings=spaced), f.pins, f.objects)
+                    apply_lowering(
+                        f.layout, replace(graph, spacings=spaced), f.pins, f.objects
+                    )
                 f = segment_cases.prepare(pdk, "transition")
                 spaced = (Spacing("apart", ("link",), ("vss",), 40),)
                 with self.assertRaisesRegex(
@@ -259,7 +261,9 @@ class NamedTest(unittest.TestCase):
                     r"\(m2, link\) and \S+ \(m2, vss\) lack a proven separation of "
                     r"\S+ um, by spacing apart; ",
                 ):
-                    lower(f.layout, replace(graph, spacings=spaced), f.pins, f.objects)
+                    apply_lowering(
+                        f.layout, replace(graph, spacings=spaced), f.pins, f.objects
+                    )
 
     def test_finish_checks_a_lowered_spacing_without_native_rows(self) -> None:
         # The lowering keeps it for finish, which checks the drawn cell:
@@ -268,7 +272,7 @@ class NamedTest(unittest.TestCase):
         f = segment_cases.prepare(pdk, "transition")
         spaced = (Spacing("apart", ("link",), ("vss",), 2),)
         graph = replace(segment_cases.program("transition"), spacings=spaced)
-        drawn = lower(f.layout, graph, f.pins, f.objects)
+        drawn = apply_lowering(f.layout, graph, f.pins, f.objects)
         lift = next(
             s.rect for o, s in drawn.shapes if o == "a_lift" and s.layer == "m3"
         )
@@ -303,7 +307,7 @@ class NamedTest(unittest.TestCase):
             pin = next(p for p in f.layout.cell.pins if p.net == "b0")
             pins = {**f.pins, "R0.b": Shape(pin.layer, pin.rect, pin.net)}
             spaced = (Spacing("apart", ("link",), ("b0",), times),) if times else ()
-            lower(f.layout, replace(graph, spacings=spaced), pins, f.objects)
+            apply_lowering(f.layout, replace(graph, spacings=spaced), pins, f.objects)
 
         lowered(None)
         with self.assertRaisesRegex(
@@ -348,7 +352,7 @@ class NamedTest(unittest.TestCase):
                 f = segment_cases.prepare(pdk, kind)
                 graph = replace(segment_cases.program(kind), spacings=spaced)
                 with self.assertRaisesRegex(LayoutError, message):
-                    lower(f.layout, graph, f.pins, f.objects)
+                    apply_lowering(f.layout, graph, f.pins, f.objects)
 
     def test_exported_terminal_is_the_pin_and_needs_no_wire_of_its_own(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
@@ -363,7 +367,7 @@ class NamedTest(unittest.TestCase):
                 exec(source.python(), namespace)
                 replay = cast(Callable[[], Routing], namespace["build"])()
                 self.assertEqual(source.graph(), replay.graph())
-                drawn = lower(f.layout, replay.graph(), f.pins, f.objects)
+                drawn = apply_lowering(f.layout, replay.graph(), f.pins, f.objects)
                 self.assertEqual(drawn.shapes, ())
                 window = f.pins["R0.a"]
                 pins = [
@@ -380,7 +384,7 @@ class NamedTest(unittest.TestCase):
         d = Design("link")
         d.pin("a", source="R0.a")
         with self.assertRaisesRegex(LayoutError, "a: terminal has no incident"):
-            lower(f.layout, d.finish().graph(), f.pins, f.objects)
+            apply_lowering(f.layout, d.finish().graph(), f.pins, f.objects)
 
     def test_exported_terminal_must_carry_the_port_net(self) -> None:
         pdk = pdks.load("gf180mcuD")
@@ -388,7 +392,7 @@ class NamedTest(unittest.TestCase):
         d = Design("link")
         d.export("wrong_port", "vss", d.pin("a", source="R0.a"))
         with self.assertRaisesRegex(LayoutError, "a is on link"):
-            lower(f.layout, d.finish().graph(), f.pins, f.objects)
+            apply_lowering(f.layout, d.finish().graph(), f.pins, f.objects)
 
     def test_leg_object_reference_survives_insertion_without_index_edits(self) -> None:
         d = Design("insertion")
@@ -510,7 +514,7 @@ class BoundaryTest(unittest.TestCase):
                             "ends", (("up", "down"),), ("a", "b"), "half_turn"
                         )
                         graph = replace(graph, correspondences=(ends,))
-                    drawn = lower(f.layout, graph, f.pins, f.objects)
+                    drawn = apply_lowering(f.layout, graph, f.pins, f.objects)
                     self.assertEqual(f.layout._extent(), before)
                     # One straight m3 run, over the cell's height; the pin
                     # is the wire up from the via.
@@ -562,7 +566,7 @@ class BoundaryTest(unittest.TestCase):
                         edge = d.boundary("edge", layer="m5", side="left")
                         out = d.wire("out", hop, edge, layer="m5", direction="left")
                         d.export("link_port", "link", out)
-                    lower(f.layout, d.finish().graph(), f.pins, f.objects)
+                    apply_lowering(f.layout, d.finish().graph(), f.pins, f.objects)
                     box = f.layout._extent()
                     (pin,) = [p.rect for p in f.layout.cell.pins if p.net == "link"]
                     if case == "bends":
@@ -585,7 +589,7 @@ class BoundaryTest(unittest.TestCase):
                 high = d.junction("high", layer="m2")
                 d.wire("climb", hop, high, layer="m2", direction="up")
                 d.order("above", "bottom_to_top", [d.obstacle("R1"), high])
-                lower(f.layout, d.finish().graph(), f.pins, f.objects)
+                apply_lowering(f.layout, d.finish().graph(), f.pins, f.objects)
                 box = f.layout._extent()
                 self.assertGreater(box.y1, drawn_before.y1)
                 (pin,) = [p.rect for p in f.layout.cell.pins if p.layer == "m3"]
@@ -607,7 +611,7 @@ class BoundaryTest(unittest.TestCase):
                     f"bad: {pair[0]} and {pair[1]}: a boundary's counterpart under "
                     f"{kind} is a boundary on the side it mirrors to",
                 ):
-                    lower(
+                    apply_lowering(
                         f.layout,
                         replace(graph, correspondences=(bad,)),
                         f.pins,
@@ -660,7 +664,7 @@ class BoundaryTest(unittest.TestCase):
                     "up: a boundary ends one segment, which runs up to it, at the "
                     "cell's top edge",
                 ):
-                    lower(f.layout, d.finish().graph(), f.pins, f.objects)
+                    apply_lowering(f.layout, d.finish().graph(), f.pins, f.objects)
 
 
 if __name__ == "__main__":

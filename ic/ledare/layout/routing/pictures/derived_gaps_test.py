@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from unittest import mock
 
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError, Room
 from ic.ledare.layout.routing.pictures import fixture_goldens
@@ -72,15 +72,15 @@ class PinnedSecondCutTest(unittest.TestCase):
         room = lowering._second_cut_room
 
         def counted(
-            layout: Layout,
-            made: Sequence[lowering._Made],
+            snapshot: Snapshot,
+            made: lowering._Made | None,
             error: ConstraintError,
             rank: Callable[[str], tuple[object, ...]],
             alike: Sequence[Sequence[int]] = (),
             **kwargs: bool,
         ) -> Room | None:
-            found = room(layout, made, error, rank, alike, **kwargs)
-            rows = layout.native_rows
+            found = room(snapshot, made, error, rank, alike, **kwargs)
+            rows = snapshot.native_rows
             freed.append(found is not None and rows is not None and not rows.any_free)
             return found
 

@@ -36,9 +36,11 @@ blocks.md, "The voltage divider's layout is its picture, ..."). It shows:
   pictures' pins are m3, which it joins);
 * `finish`, which returns the construction as a `Routing` (kept in
   `DividerRouting`), and `lower`, which takes its `graph()` with the placed
-  windows, `lower(layout, routing.graph(), pins)`, and sizes and places it on
-  the placed geometry by the PDK's rules, checking its clearances. It
-  chooses no layer, detour or topology: those are the construction's.
+  windows on a snapshot of the layout, `lower(layout.snapshot(),
+  routing.graph(), pins)`, and sizes and places it on the placed geometry by
+  the PDK's rules, checking its clearances, drawing nothing: the layout
+  draws what it returns (`layout.apply`). It chooses no layer, detour or
+  topology: those are the construction's.
 
 Its one choice that depends on the parameters is the pictures' too, which
 units turn over (`turned`, in voltage_divider_layout.py, which gives it the
@@ -117,7 +119,8 @@ def route_authored(
     # terminals. A construction that doesn't fit raises a LayoutError for
     # its author to change, rather than being routed some other way.
     routing = d.finish()
-    drawn = lower(layout, routing.graph(), pins)
+    drawn = lower(layout.snapshot(), routing.graph(), pins)
+    layout.apply(drawn.routed)
     return DividerRouting(r, routing, drawn)
 
 

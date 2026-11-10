@@ -13,7 +13,7 @@ from unittest import mock
 from ic.ledare.layout import cut_room, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
+from ic.ledare.layout.layout import Layout, LayoutError, Snapshot, single_cuts
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowering, segment_cases
 from ic.ledare.layout.routing.authoring import (
@@ -23,7 +23,7 @@ from ic.ledare.layout.routing.authoring import (
     EscapeSide,
     Routing,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
 from ic.ledare.layout.routing.metric import ConstraintError, Room
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
@@ -63,7 +63,7 @@ class NativeAccessTest(unittest.TestCase):
                             core.NativeAccess("access", "native", "landing", side),
                         ),
                     )
-                    drawn = lower(layout, graph, pins)
+                    drawn = apply_lowering(layout, graph, pins)
                     patches = [s for n, s in drawn.shapes if n == "$native_join:access"]
                     self.assertEqual(len(patches), int(0 < gap < tech.space("m1")))
                     if patches:
@@ -162,7 +162,7 @@ class NativeAccessTest(unittest.TestCase):
                     for shape in (*pins.values(), native_floor):
                         target.add(shape.layer, shape.rect, shape.net)
                 before = tuple(actual.cell.shapes)
-                drawn = lower(actual, replay.graph(), pins)
+                drawn = apply_lowering(actual, replay.graph(), pins)
                 if offset == 0:
                     self.assertTrue(drawn.access_bounds)
                     self.assertTrue(
@@ -175,7 +175,9 @@ class NativeAccessTest(unittest.TestCase):
                             bottom_to_top(["floor", tap.name]) for tap in collector.taps
                         ),
                     )
-                    old = lower(explicit, manual, pins, {"floor": native_floor.rect})
+                    old = apply_lowering(
+                        explicit, manual, pins, {"floor": native_floor.rect}
+                    )
                     self.assertEqual(
                         Counter(s for _, s in drawn.shapes),
                         Counter(s for _, s in old.shapes),
@@ -187,7 +189,7 @@ class NativeAccessTest(unittest.TestCase):
                         replay.graph(),
                         accesses=tuple(reversed(replay.graph().accesses)),
                     )
-                    reverse_drawn = lower(reordered, reverse_graph, pins)
+                    reverse_drawn = apply_lowering(reordered, reverse_graph, pins)
                     self.assertEqual(
                         Counter(s for _, s in drawn.shapes),
                         Counter(s for _, s in reverse_drawn.shapes),
@@ -205,7 +207,7 @@ class NativeAccessTest(unittest.TestCase):
             blocked.add("m1", Rect(half + tech.space("m1"), 500, 1000, 1500), "b0")
             before = tuple(blocked.cell.shapes)
             with self.assertRaisesRegex(LayoutError, "collector.access0:.*obstructs"):
-                lower(blocked, program.graph(), pins)
+                apply_lowering(blocked, program.graph(), pins)
             self.assertEqual(tuple(blocked.cell.shapes), before)
 
             # A layer edit is lowered against the same actual native interface.
@@ -216,7 +218,7 @@ class NativeAccessTest(unittest.TestCase):
                 layout = Layout(fixture.block, pdk)
                 for pin in pins.values():
                     layout.add(pin.layer, pin.rect, pin.net)
-                lowered = lower(layout, edited.finish().graph(), pins)
+                lowered = apply_lowering(layout, edited.finish().graph(), pins)
                 self.assertTrue(
                     any(
                         s.layer == layer and n == chosen.wires[0].name
@@ -257,7 +259,7 @@ class NativeAccessTest(unittest.TestCase):
             layout = Layout(fixture.block, pdk)
             for shape in (*pins.values(), *bars):
                 layout.add(shape.layer, shape.rect, shape.net)
-            drawn = lower(layout, program.graph(), pins)
+            drawn = apply_lowering(layout, program.graph(), pins)
             at = {n: y for n, _, y in drawn.points}
             low, high = at["track.via0"], at["track.via1"]
             self.assertEqual(low, high)
@@ -417,7 +419,7 @@ def _notch(
         (core.Segment("escape", "m1", "native", "landing", side),),
         accesses=(core.NativeAccess("access", "native", "landing", side),),
     )
-    return m1.moved(0, y), strap, lower(layout, graph, pins)
+    return m1.moved(0, y), strap, apply_lowering(layout, graph, pins)
 
 
 class ContactCutsTest(unittest.TestCase):
@@ -554,7 +556,7 @@ class SecondCutsTest(unittest.TestCase):
         # exercising its recovery through _lower_doubled, then check the
         # drawn cuts. ForcedTurnTest covers conflicts that force no choice.
         def room(
-            layout: Layout,
+            snapshot: Snapshot,
             made: object,
             error: ConstraintError,
             *args: object,
@@ -765,7 +767,7 @@ def _at_pin(
         ),
         (core.Segment("v-far", "m2", "v", "far", "right", width=wide),),
     )
-    drawn = lower(layout, graph, pins)
+    drawn = apply_lowering(layout, graph, pins)
     cuts = sorted(
         (s.rect for n, s in drawn.shapes if s.layer == via1.name and n.startswith("v")),
         key=lambda r: (r.x0, r.y0),
@@ -896,7 +898,7 @@ def _head(
         accesses=tuple(accesses),
         correspondences=correspondences,
     )
-    drawn = lower(layout, graph, pins)
+    drawn = apply_lowering(layout, graph, pins)
     track = Rect.bounding(
         s.rect
         for n, s in drawn.shapes

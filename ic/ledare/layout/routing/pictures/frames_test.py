@@ -824,7 +824,7 @@ class FreeGapsTest(unittest.TestCase):
                 layout, native = _placed("wide", pdk, single=single)
                 expansion = _expanded("wide", pdk, native=native)
                 found = room(
-                    layout,
+                    layout.snapshot(),
                     expansion.graph,
                     native.pins,
                     native.objects,
@@ -865,7 +865,7 @@ class FreeGapsTest(unittest.TestCase):
         layout, native = _placed("wide", "gf180mcuD")
         expansion = _expanded("wide", "gf180mcuD", native=native)
         given = (
-            layout,
+            layout.snapshot(),
             expansion.graph,
             native.pins,
             native.objects,

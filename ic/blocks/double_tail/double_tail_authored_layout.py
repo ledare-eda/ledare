@@ -743,8 +743,14 @@ def route_authored(
     where the rows place them (``dummy_switches``)."""
     routing = _routing(layout, native, dummy_switches)
     drawn = lower(
-        layout, routing.graph(), native.pins, native.objects, native.object_layers
+        layout.snapshot(),
+        routing.graph(),
+        native.pins,
+        native.objects,
+        native.object_layers,
     )
+    # What it drew, which the lowering returns, drawing nothing itself.
+    layout.apply(drawn.routed)
     # The rows that it drew on, which the lowering places again where it
     # widens gaps that the rows state as at least a value.
     assert drawn.native is not None

@@ -35,7 +35,7 @@ from ic.ledare.layout.routing.lowering import (
     _check_separation,
     _facing,
     _separated,
-    lower,
+    apply_lowering,
     straight_runs,
 )
 from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
@@ -96,7 +96,7 @@ class SegmentsTest(unittest.TestCase):
                     layout.add("m2", pins["b"].rect, "b0")
                 before = tuple(layout.cell.shapes)
                 if kind == "valid":
-                    drawn = lower(layout, graph, pins)
+                    drawn = apply_lowering(layout, graph, pins)
                     wire = next(
                         s for owner, s in drawn.shapes if owner == "short_escape"
                     )
@@ -106,7 +106,7 @@ class SegmentsTest(unittest.TestCase):
                         LayoutError,
                         "separation" if kind == "blocked" else "native area",
                     ):
-                        lower(layout, graph, pins)
+                        apply_lowering(layout, graph, pins)
                     self.assertEqual(tuple(layout.cell.shapes), before)
 
     def test_automatic_native_area_credit_falls_back_to_sized_access(self) -> None:
@@ -128,7 +128,7 @@ class SegmentsTest(unittest.TestCase):
                         Rect(-2000, -2000, half, 2000) if qualified else pin.rect,
                         "link",
                     )
-                    drawn = lower(layout, graph, {"a": pin})
+                    drawn = apply_lowering(layout, graph, {"a": pin})
                     wire = next(s for owner, s in drawn.shapes if owner == "escape")
                     if qualified:
                         self.assertLess(wire.rect.area, tech.area("m2"))
@@ -181,7 +181,7 @@ class SegmentsTest(unittest.TestCase):
                                 "link",
                             ),
                         }
-                        drawn = lower(layout, graph, pins)
+                        drawn = apply_lowering(layout, graph, pins)
                         fills = [
                             s
                             for owner, s in drawn.shapes
@@ -310,7 +310,7 @@ class SegmentsTest(unittest.TestCase):
                         rail.x1 + gap - tech.drawn_space("m1") - behind,
                         2400,
                     )
-                    drawn = lower(
+                    drawn = apply_lowering(
                         layout,
                         graph,
                         {"a": Shape("m1", rail, "link")},
@@ -391,7 +391,7 @@ class SegmentsTest(unittest.TestCase):
                     rail.x1 + gap - tech.drawn_space("m1") - behind,
                     4400,
                 )
-                drawn = lower(layout, graph, pins, {"wall": wall})
+                drawn = apply_lowering(layout, graph, pins, {"wall": wall})
                 shapes = {o: s.rect for o, s in drawn.shapes if s.layer == "m1"}
                 (fill,) = [r for o, r in shapes.items() if o.startswith("$native_end:")]
                 self.assertEqual(shapes["strap"].y0, top)
@@ -479,7 +479,9 @@ class SegmentsTest(unittest.TestCase):
                 self.subTest(x=x),
                 patch.object(constraints, "bound", return_value=10**6) as bound,
             ):
-                lacks = _check_separation(layout, constraints, coordinates, a, b)
+                lacks = _check_separation(
+                    layout.snapshot(), constraints, coordinates, a, b
+                )
                 self.assertEqual([call.args for call in bound.call_args_list], asked)
                 self.assertEqual(len(lacks), 0 if asked else 1)
 
@@ -501,7 +503,9 @@ class SegmentsTest(unittest.TestCase):
                     + pieces,
                 )
                 prepared = cases.prepare(pdk, kind)
-                drawn = lower(prepared.layout, split, prepared.pins, prepared.objects)
+                drawn = apply_lowering(
+                    prepared.layout, split, prepared.pins, prepared.objects
+                )
                 self.assertEqual(
                     Counter(s for _, s in drawn.shapes),
                     Counter(s for _, s in old.drawn.shapes),
@@ -538,7 +542,9 @@ class SegmentsTest(unittest.TestCase):
                 ),
             )
             prepared = cases.prepare(pdk, kind)
-            drawn = lower(prepared.layout, graph, prepared.pins, prepared.objects)
+            drawn = apply_lowering(
+                prepared.layout, graph, prepared.pins, prepared.objects
+            )
             self.assertEqual(
                 Counter(s for _, s in drawn.shapes),
                 Counter(s for _, s in original.drawn.shapes),
@@ -575,7 +581,7 @@ class SegmentsTest(unittest.TestCase):
                 ),
             )
             with self.assertRaisesRegex(ConstraintError, "minimum area"):
-                lower(layout, graph, pins)
+                apply_lowering(layout, graph, pins)
             self.assertEqual(len(layout.cell.shapes), 0)
 
     def test_normalization_preserves_intermediate_branch_and_via_identity(self) -> None:
@@ -631,7 +637,9 @@ class SegmentsTest(unittest.TestCase):
                 (left_to_right(["limit", "joint"]),),
                 (Export("link", "two"),),
             )
-            drawn = lower(layout, graph, pins, {"limit": Rect(0, 10000, 500, 11000)})
+            drawn = apply_lowering(
+                layout, graph, pins, {"limit": Rect(0, 10000, 500, 11000)}
+            )
             points = {n: (x, y) for n, x, y in drawn.points}
             self.assertEqual(points["joint"], (2000, 0))
             self.assertEqual(points["via"], points["joint"])
@@ -642,7 +650,9 @@ class SegmentsTest(unittest.TestCase):
             blocked.add("m2", Rect(900, -100, 1100, 100), "b0")
             before = tuple(blocked.cell.shapes)
             with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
-                lower(blocked, graph, pins, {"limit": Rect(0, 10000, 500, 11000)})
+                apply_lowering(
+                    blocked, graph, pins, {"limit": Rect(0, 10000, 500, 11000)}
+                )
             self.assertEqual(tuple(blocked.cell.shapes), before)
 
     def test_native_pin_mirror_axes_and_missing_obstacle_order(self) -> None:
@@ -652,7 +662,7 @@ class SegmentsTest(unittest.TestCase):
                 "native_centre", (("a", "a"),), ("a", "a"), transform
             )
             graph = replace(cases.program("dogleg"), correspondences=(relation,))
-            drawn = lower(f.layout, graph, f.pins, f.objects)
+            drawn = apply_lowering(f.layout, graph, f.pins, f.objects)
             a = next((x, y) for n, x, y in drawn.points if n == "a")
             axis = 0 if transform == "mirror_x" else 1
             self.assertEqual(
@@ -661,7 +671,7 @@ class SegmentsTest(unittest.TestCase):
         f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
         # A correspondence does not authorize moving the spine past an obstacle.
         with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
-            lower(f.layout, replace(graph, orders=()), f.pins, f.objects)
+            apply_lowering(f.layout, replace(graph, orders=()), f.pins, f.objects)
 
     def test_reflected_constraints_against_integer_enumeration(self) -> None:
         for grid, total, gap in product((1, 5), range(-2, 3), range(3)):
@@ -750,7 +760,7 @@ class SegmentsTest(unittest.TestCase):
         reaching = replace(joint, reaching=True)
         nodes = tuple(reaching if n is joint else n for n in graph.nodes)
         with self.assertRaisesRegex(LayoutError, "ends one segment"):
-            lower(f.layout, replace(graph, nodes=nodes), f.pins, f.objects)
+            apply_lowering(f.layout, replace(graph, nodes=nodes), f.pins, f.objects)
         # An end of one segment that no correspondence pairs isn't held.
         end = Junction("link.end", joint.layer, reaching=True)
         first = next(s for s in graph.segments if joint.name in (s.start, s.end))
@@ -759,7 +769,7 @@ class SegmentsTest(unittest.TestCase):
             graph, nodes=(*graph.nodes, end), segments=(*graph.segments, stub)
         )
         with self.assertRaisesRegex(LayoutError, "needs a counterpart"):
-            lower(f.layout, loose, f.pins, f.objects)
+            apply_lowering(f.layout, loose, f.pins, f.objects)
 
     def test_same_core_and_path_expansion_on_both_pdks(self) -> None:
         for pdk_name in ("sky130A", "gf180mcuD"):
@@ -789,7 +799,7 @@ class SegmentsTest(unittest.TestCase):
             nodes=reference.graph.nodes[::-1],
             segments=reference.graph.segments[::-1],
         )
-        lower(f.layout, graph, f.pins, f.objects)
+        apply_lowering(f.layout, graph, f.pins, f.objects)
         self.assertEqual(f.layout.finish().proto(), reference.cell.proto())
 
     def test_bend_direction_conflict_names_segment_and_pins(self) -> None:
@@ -797,7 +807,7 @@ class SegmentsTest(unittest.TestCase):
         graph = cases.program("bend")
         bad = replace(graph.segments[0], direction="down")
         with self.assertRaisesRegex(ConstraintError, "contradictory geometry") as error:
-            lower(
+            apply_lowering(
                 f.layout,
                 replace(graph, segments=(bad, graph.segments[1])),
                 f.pins,
@@ -810,7 +820,7 @@ class SegmentsTest(unittest.TestCase):
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
         graph = cases.program("bend")
         with self.assertRaisesRegex(LayoutError, "declare a Via"):
-            lower(
+            apply_lowering(
                 f.layout,
                 replace(
                     graph,
@@ -826,7 +836,7 @@ class SegmentsTest(unittest.TestCase):
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
         f.pins["R1.a"] = replace(f.pins["R1.a"], net="wrong")
         with self.assertRaisesRegex(LayoutError, "exactly one named net"):
-            lower(f.layout, cases.program("bend"), f.pins)
+            apply_lowering(f.layout, cases.program("bend"), f.pins)
 
     def test_obstacle_needs_a_selected_side(self) -> None:
         f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
@@ -838,14 +848,14 @@ class SegmentsTest(unittest.TestCase):
         graph = replace(cases.program("dogleg"), orders=())
         before = tuple(f.layout.cell.shapes)
         with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
-            lower(f.layout, graph, f.pins, f.objects)
+            apply_lowering(f.layout, graph, f.pins, f.objects)
         self.assertEqual(tuple(f.layout.cell.shapes), before)
         f.objects["obstacle"] = obstacle
         # No emission on failure; the same Layout can accept a selected repair.
         graph = replace(
             graph, orders=(left_to_right(["R0", "link.spine", "obstacle", "R1"]),)
         )
-        lower(f.layout, graph, f.pins, f.objects)
+        apply_lowering(f.layout, graph, f.pins, f.objects)
         # The artificial obstacle exercises compilation, not a qualified circuit.
 
     def test_an_object_on_layers_keeps_their_spacing_and_a_grid(self) -> None:
@@ -860,7 +870,7 @@ class SegmentsTest(unittest.TestCase):
         for on in ((), ("m1",), ("diff",)):
             f = cases.prepare(pdk, "transition")
             layers = {"R0": on, "R1": on} if on else {}
-            drawn = lower(f.layout, graph, f.pins, f.objects, layers)
+            drawn = apply_lowering(f.layout, graph, f.pins, f.objects, layers)
             pads = {s.layer: s.rect for o, s in drawn.shapes if o == "a_lift"}
             apart[str(on)] = {
                 layer: r.x0 - f.objects["R0"].x1 for layer, r in pads.items()
@@ -875,7 +885,7 @@ class SegmentsTest(unittest.TestCase):
         self.assertEqual(min(apart["('diff',)"].values()), tech.grid, apart)
         f = cases.prepare(pdk, "transition")
         with self.assertRaisesRegex(LayoutError, "R0 has no shape on m2"):
-            lower(
+            apply_lowering(
                 f.layout,
                 replace(
                     graph,
@@ -886,7 +896,7 @@ class SegmentsTest(unittest.TestCase):
                 {"R0": ("m1",)},
             )
         with self.assertRaisesRegex(LayoutError, "R9: layers need an object"):
-            lower(f.layout, graph, f.pins, f.objects, {"R9": ("m1",)})
+            apply_lowering(f.layout, graph, f.pins, f.objects, {"R9": ("m1",)})
 
     def test_path_exposes_named_segments_and_turns(self) -> None:
         route = path(
@@ -951,7 +961,7 @@ class SegmentsTest(unittest.TestCase):
             r"a: native m1 pin window lower y \(the m1 that lands on it, "
             r"0\.38 um tall, is taller than the window, 0\.23 um\)",
         ):
-            lower(f.layout, graph, f.pins)
+            apply_lowering(f.layout, graph, f.pins)
         # Turned on its side, the window is too narrow instead.
         source = cast(Pin, original.nodes[0]).source
         pin = f.pins[source].rect
@@ -963,7 +973,7 @@ class SegmentsTest(unittest.TestCase):
             r"a: native m1 pin window lower x \(the m1 that lands on it, "
             r"0\.26 um wide, is wider than the window, 0\.23 um\)",
         ):
-            lower(f.layout, graph, pins)
+            apply_lowering(f.layout, graph, pins)
 
     def test_via_area_is_shared_only_on_incident_segment_layers(self) -> None:
         pdk = pdks.load("gf180mcuD")
@@ -975,7 +985,7 @@ class SegmentsTest(unittest.TestCase):
         fixture.layout.state(
             single_cuts("link", why="the test's subject is the pads' area")
         )
-        drawn = lower(
+        drawn = apply_lowering(
             fixture.layout,
             cases.program("transition"),
             fixture.pins,
@@ -1043,7 +1053,7 @@ def _joined_vias(
         (Segment("link", "m2", "va", "vb", direction),),
         orders,
     )
-    return tech, lower(layout, graph, pins, objects)
+    return tech, apply_lowering(layout, graph, pins, objects)
 
 
 def _sections(

@@ -219,17 +219,38 @@ empty, the conflict and the room; or, where its solve reached its work limits,
 that failure, which says to state some choices. It takes no mutable object to
 write into, so a trial's result is discarded and nothing needs undoing; caches
 that depend on the PDK alone (`Tech`'s cached properties, as `Tech.conductors`)
-stay. Today `lower(layout, ...)` draws into the `Layout`, places its rows again
-(`Layout._widened`), records what it drew for `Layout.state` and `Layout.finish`
-(`_drew`), restores the rows where it fails (`Layout._restoring_rows`), and
-fills `made` as an output parameter: step 2 of proposals/lowering.md makes it
-return its result, which its callers apply, no layout moving. Meanwhile a change
-adds nothing that the lowering writes outside its result. *Rejected:* drawing
-into the `Layout` with an undo for each trial (`_restoring_rows`: whatever a
-trial leaves behind makes the drawing depend on the trials before it, and
-derived gaps would then draw otherwise than stated, "A gap between native rows
-is pinned, ..."); a copy of the `Layout` for each trial (a whole cell copied a
-trial, and the result still read back from a mutable object).
+stay. `lower` reads a snapshot of the layout (`Layout.snapshot`, a value that
+nothing drawn later changes) and returns what it drew with the graph as drawn
+(`DrawnGraph.routed`, a `Routed`): its shapes, its exports' pins, the wires at
+the cell's edge, the statements that it kept, the cuts that it kept single, the
+vias at the least space and those that statements name, with the snapshot that
+it drew on, whose rows it placed again where it widened them
+(`Snapshot.widened`). The caller applies it (`Layout.apply`), which refuses it
+where anything has been drawn or stated in the layout since the snapshot; a
+caller that only lowers and applies may use `apply_lowering`, the caller's side.
+`draw` lowers on snapshots too, where it stages the picture's techniques
+(`Snapshot.state`) and the rows that they place again, and applies them with the
+lowering that draws, so that a draw that fails leaves the layout as it was
+given. A result applies to the layout of its snapshot alone, as that layout
+stood: `apply` refuses it on another layout, or once anything there is drawn,
+moved or stated since; and a snapshot's rules keep the layout's own options as
+they stood (`Tech.with_least_rows`). The loops read a failed lowering's data
+from its failure: the constraints that it made, for the room that they need, on
+its `ConstraintError` (`made`) and on the room's `_Built`. The loops still
+decide by failing and solving again, on results rather than on a layout, until
+steps 3 to 5 move them into the solve ("The lowering decides every open choice
+inside one solve, ..."); the open choices' values that the result reports are
+those that the second cuts' loop decides (the cuts that it kept single, the vias
+at the least space), and step 6 reports every choice's. A change adds nothing
+that the lowering writes outside its result. *Rejected:* drawing into the
+`Layout` with an undo for each trial, as the lowering did (whatever a trial
+leaves behind makes the drawing depend on the trials before it, and derived gaps
+would then draw otherwise than stated, "A gap between native rows is pinned,
+..."); a copy of the `Layout` for each trial (a whole cell copied a trial, and
+the result still read back from a mutable object); the failed lowering's
+constraints in a list that the loops pass for it to fill, as before (an output
+parameter: the loops' state written by the lowering, rather than read from what
+it returns or raises).
 
 **Allow block authors to import the public routing package.** The purity
 boundary (decisions.md, "Strict scope, enforced by the build") admits exactly
@@ -262,11 +283,11 @@ makes of matched resistors, placed among the rows, as a row of a capacitor is
 the drawing that `Layout.capacitor` makes ("A row of a capacitor is drawn as
 `Layout.capacitor` draws one, ..."): the passives must move with the rows when a
 lowering places them again ("A gap between native rows is pinned, or at least a
-value, ..."), which `Layout._widened` refuses once anything else is drawn before
-the routing, and their place would otherwise be coordinates in block code; as
-the rows', it is placement's rule. It is
-`resistors("R1 | R2", name="loads", flipped=(...))`, a row string of the
-schematic's resistors, each named once, `|` a mirrored row's axis, and the
+value, ..."), which placing them again refuses once anything else is drawn
+before the routing (`Snapshot.widened`, `Layout._widened`), and their place
+would otherwise be coordinates in block code; as the rows', it is placement's
+rule. It is `resistors("R1 | R2", name="loads", flipped=(...))`, a row string of
+the schematic's resistors, each named once, `|` a mirrored row's axis, and the
 resistors turned over by name, as `Layout.resistors` takes them: one form, which
 the voltage divider's alternate turns need. Its terminals are the rows' contacts
 of a kind of their own (`"terminal"`), their windows the terminals' metal, and
@@ -515,112 +536,114 @@ solves where the rows are placed first, so that rows that fit stay, at no cost;
 where its constraints can't hold, it widens the free gaps to the least at which
 they hold, the pinned held (its error's room, "A lowering that can't hold on
 native rows says what room between them it needs"), the rows' span the least
-before any other objective, the layout placing the rows again there, every row's
-order and x kept, and it solves again on them. `draw` widens only once its turns
-fail, and draws again from scratch, so that a layout with derived gaps draws
-what they draw stated. Pinned rows take the same way: where a second cut's
-conflict would be mended by wider rows, the lowering finds that room as if their
-gaps were free and passes the conflict up to `draw`, which turns orders, and
-keeps its cuts itself (a turn of its vias, the least space, one cut) only where
-no turn holds (`lower`'s `turns`, `_second_cut_room`'s `freed`), so that the
-same rows draw alike whichever of their gaps are free. On rows that freed no gap
-it found no such room, and turned other vias at the gaps stated than the free
-rows did ("Recovery first turns the sole turnable via group ..."): at G13's
-relaxed spaces the double tail drew other orders at its gaps stated.
-`derived_gaps_test` holds Ledare's picture fixtures and, in ic/framework_tests,
-the blocks' layouts to it, each drawn again with the gaps that it derived
-pinned, and Ledare's capacitors fixture "among" on gf180mcuD to taking that way.
-*Rejected* for it: drawing the derived rows again pinned where a lowering on
-them read their free gaps (a lowering draws into the layout, which would have to
-be undone, for another drawing); and dropping the free gaps' room from the
-second cuts' recovery (derived gaps would no longer widen for second cuts).
-`draw` widens by the room of the picture's own orders and those that it added
-that the failing constraints name, rather than the error's, which counts the
-orders that it added on the nearer rows, some of which wider rows don't need
-(the StrongARM's pair's channel then 100 nm wider than it draws in on GF180MCU,
-25 nm on SKY130). Where the conflict's narrowing stopped short of its budget,
-every order that it added counts, so that no machine's speed decides the gaps;
-where that room doesn't widen the rows, the error's does. Gaps that the
-picture's declarations keep each other's images (a `mirror_y` or `half_turn`
-that pairs points, `_gaps_together`) are held equal in the room that `draw`
-widens by, in its lowerings' errors' rooms and in the room by which a lowering
-judges whether wider rows mend a second cut's failure (`lowering.room`'s and
-`lower`'s `alike`), so that the room is the least at which the constraints hold
-with the rows standing as their images do. Without them it holds the points that
-the correspondences pair, but a row that no pair's place fixes stands where its
-tie-break puts it, each row as low as it can be, so its gaps can be one side's:
-the current DAC's array on GF180MCU, with ground's landings two cuts, came to
-745 against 625 nm and 995 against 1115 nm either side of its middle, its tap
-rows off their images and its sources' rows not; and where a matched group's
-rows are so free, its centroids move apart, though the check passes it as its
-gaps are images ("A group in several rows across a derived gap ...":
-`image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). Before it first lowers,
-`draw` places each set equal (`_held_images`): the rules or an author's
-`at_least` can place images apart, and where the routing fits there no room
-would even them (`PlacedImagesTest`). Each gap of a set that the layout lets
-widen stands as wide as the widest of the set, or, where the layout pins one, as
-the pinned one is placed, which then holds the others: the room holds them so,
-so that where one needs more no room fits, and the error notes which gaps it
-holds to a pinned one, to let both widen (`PinnedImageTest`). `draw` refuses a
-set whose pinned gaps are placed at different widths, and a gap that the layout
-lets widen which the rules or the author's `at_least` place wider than its
-pinned image, as neither can stand as its images do. No declaration pairs gaps
-between frames, as `expand` refuses symmetry across frames. The gaps so grow in
-steps, each the least that a try's constraints need; where the routing first
-fits they needn't be the least at which it would: with second cuts, the room
-counts every turn that the try on the nearer rows made, some of whose vias the
-wider rows may draw unturned, though on the StrongARM as its parameters stand
-and the preamplifier the gaps are the least at which the lowering draws every
-via of theirs two cuts. A construction fails where no gaps fit, or only gaps
-that the layout pins, saying what can't hold whatever the gaps or which pinned
-gap needs room. A number stays pinned, as it was, so that a sweep's variant of
-gaps that don't fit fails, saying what room it needs, rather than drawing as
-another under its name. Nothing drawn before the routing is left behind: the
-layout refuses to place the rows again then, and the lowering refuses the rows
-as they stood before it placed them again (`DrawnGraph.native`,
+before any other objective, placing the rows again there on its snapshot of the
+layout (`Snapshot.widened`), every row's order and x kept, and it solves again
+on them; applying its result places them so in the layout (`Layout.apply`).
+`draw` widens only once its turns fail, and draws again from scratch, so that a
+layout with derived gaps draws what they draw stated. Pinned rows take the same
+way: where a second cut's conflict would be mended by wider rows, the lowering
+finds that room as if their gaps were free and passes the conflict up to `draw`,
+which turns orders, and keeps its cuts itself (a turn of its vias, the least
+space, one cut) only where no turn holds (`lower`'s `turns`,
+`_second_cut_room`'s `freed`), so that the same rows draw alike whichever of
+their gaps are free. On rows that freed no gap it found no such room, and turned
+other vias at the gaps stated than the free rows did ("Recovery first turns the
+sole turnable via group ..."): at G13's relaxed spaces the double tail drew
+other orders at its gaps stated. `derived_gaps_test` holds Ledare's picture
+fixtures and, in ic/framework_tests, the blocks' layouts to it, each drawn again
+with the gaps that it derived pinned, and Ledare's capacitors fixture "among" on
+gf180mcuD to taking that way. *Rejected* for it: drawing the derived rows again
+pinned where a lowering on them read their free gaps (a lowering draws into the
+layout, which would have to be undone, for another drawing); and dropping the
+free gaps' room from the second cuts' recovery (derived gaps would no longer
+widen for second cuts). `draw` widens by the room of the picture's own orders
+and those that it added that the failing constraints name, rather than the
+error's, which counts the orders that it added on the nearer rows, some of which
+wider rows don't need (the StrongARM's pair's channel then 100 nm wider than it
+draws in on GF180MCU, 25 nm on SKY130). Where the conflict's narrowing stopped
+short of its budget, every order that it added counts, so that no machine's
+speed decides the gaps; where that room doesn't widen the rows, the error's
+does. Gaps that the picture's declarations keep each other's images (a
+`mirror_y` or `half_turn` that pairs points, `_gaps_together`) are held equal in
+the room that `draw` widens by, in its lowerings' errors' rooms and in the room
+by which a lowering judges whether wider rows mend a second cut's failure
+(`lowering.room`'s and `lower`'s `alike`), so that the room is the least at
+which the constraints hold with the rows standing as their images do. Without
+them it holds the points that the correspondences pair, but a row that no pair's
+place fixes stands where its tie-break puts it, each row as low as it can be, so
+its gaps can be one side's: the current DAC's array on GF180MCU, with ground's
+landings two cuts, came to 745 against 625 nm and 995 against 1115 nm either
+side of its middle, its tap rows off their images and its sources' rows not; and
+where a matched group's rows are so free, its centroids move apart, though the
+check passes it as its gaps are images ("A group in several rows across a
+derived gap ...": `image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). Before it
+first lowers, `draw` places each set equal (`_held_images`): the rules or an
+author's `at_least` can place images apart, and where the routing fits there no
+room would even them (`PlacedImagesTest`). Each gap of a set that the layout
+lets widen stands as wide as the widest of the set, or, where the layout pins
+one, as the pinned one is placed, which then holds the others: the room holds
+them so, so that where one needs more no room fits, and the error notes which
+gaps it holds to a pinned one, to let both widen (`PinnedImageTest`). `draw`
+refuses a set whose pinned gaps are placed at different widths, and a gap that
+the layout lets widen which the rules or the author's `at_least` place wider
+than its pinned image, as neither can stand as its images do. No declaration
+pairs gaps between frames, as `expand` refuses symmetry across frames. The gaps
+so grow in steps, each the least that a try's constraints need; where the
+routing first fits they needn't be the least at which it would: with second
+cuts, the room counts every turn that the try on the nearer rows made, some of
+whose vias the wider rows may draw unturned, though on the StrongARM as its
+parameters stand and the preamplifier the gaps are the least at which the
+lowering draws every via of theirs two cuts. A construction fails where no gaps
+fit, or only gaps that the layout pins, saying what can't hold whatever the gaps
+or which pinned gap needs room. A number stays pinned, as it was, so that a
+sweep's variant of gaps that don't fit fails, saying what room it needs, rather
+than drawing as another under its name. Nothing drawn before the routing is left
+behind: the layout refuses to place the rows again then, and the lowering
+refuses the rows as they stood before it placed them again (`DrawnGraph.native`,
 `layout.native_rows` give them as drawn). Tap rails span native diffusion. Where
 frames of rows stand side by side (`Layout.place_frames`), each frame's gaps
 between its rows are its own, stated and widened so, and the gaps between the
 frames are stated alike, every one `auto` where none are stated. The lowering
 frees those that the layout lets widen as it frees the rows', each at least as
-placed, the pinned held, and where any gap widens, the layout places every frame
-again: each at its new height, aligned as stated, every row's x within its frame
-kept, and each frame as far from the one before as the gap that the room found
-(where pinned, as stated) or as the rules between their shapes at those heights
-ask, the frame moving across as a whole; the lowering solves again there. A gap
-between rows wider than placed keeps every rule that kept the rows apart; one
-between frames needn't, as which shapes face each other across it changes as the
-frames' rows widen (`frame_cases.py`'s WIDE, whose second stage comes to face a
-wide resistor), so the room's gaps between frames are least values for placing
-the frames again, which may stand further apart, and where the routing first
-fits needn't be the least at which it would, as between rows. So too a pinned
-gap between frames is what the rules ask at the frames' heights where that is
-more than stated, and may narrow when they are placed again, a frame beyond it
-moving nearer, as a stated gap draws what the same gap derived draws (but where
-the second cuts' recovery turns other vias, above). Every gap that the layout
-lets widen only grows, each at least as placed, and each placement widens one,
-so the placements can't cycle, and they are bounded (the lowering's 8, `draw`'s
-attempts). The current mirror and its framework specimen's M3 collector validate
-the public boundary on both PDKs, and the mirror bank's rows with a dummy at
-each end; `frame_cases.py`'s frames, whose rows' gaps and the gaps between which
-widen, on both PDKs. From step 4 of proposals/lowering.md, a gap that the layout
-lets widen is a variable of the one solve, a continuous choice of the lowering's
-("The IR fixes what is discrete; ...", "The lowering decides every open choice
-inside one solve, ..."), in place of placing the rows again and lowering again
-there, which is the present code's way. So from step 4, the rows' offsets, which
-this entry and the room entry rejected as variables of the solve, are adopted as
-variables of the solve for the gaps that the layout lets widen. What of that
-rejection still holds is below: a proof of separation over gaps that aren't
-fixed, and variables for gaps that are pinned. *Rejected:* numbers as lower
-bounds, which proposals/routing_pictures.md's gap 19 first proposed; numbers as
-the normal form (an author would find by trial what the lowering derives); using
-automatic routing track counts to silently reserve space; a proof of separation
-over gaps that aren't fixed, which would hold at every gap above the bound
-rather than at the one drawn; a weighted sum of height and wire length (a unit
-to choose, and a gap that fits could grow); widening before turning (taller
-where a turn costs nothing); keeping `draw`'s orders across a new placement (the
-layout would depend on the gaps tried: kept as added, they would take 17 % off
-the folded cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
+placed, the pinned held, and where any gap widens, it places every frame again
+on its snapshot: each at its new height, aligned as stated, every row's x within
+its frame kept, and each frame as far from the one before as the gap that the
+room found (where pinned, as stated) or as the rules between their shapes at
+those heights ask, the frame moving across as a whole; the lowering solves again
+there. A gap between rows wider than placed keeps every rule that kept the rows
+apart; one between frames needn't, as which shapes face each other across it
+changes as the frames' rows widen (`frame_cases.py`'s WIDE, whose second stage
+comes to face a wide resistor), so the room's gaps between frames are least
+values for placing the frames again, which may stand further apart, and where
+the routing first fits needn't be the least at which it would, as between rows.
+So too a pinned gap between frames is what the rules ask at the frames' heights
+where that is more than stated, and may narrow when they are placed again, a
+frame beyond it moving nearer, as a stated gap draws what the same gap derived
+draws (but where the second cuts' recovery turns other vias, above). Every gap
+that the layout lets widen only grows, each at least as placed, and each
+placement widens one, so the placements can't cycle, and they are bounded (the
+lowering's 8, `draw`'s attempts). The current mirror and its framework
+specimen's M3 collector validate the public boundary on both PDKs, and the
+mirror bank's rows with a dummy at each end; `frame_cases.py`'s frames, whose
+rows' gaps and the gaps between which widen, on both PDKs. From step 4 of
+proposals/lowering.md, a gap that the layout lets widen is a variable of the one
+solve, a continuous choice of the lowering's ("The IR fixes what is discrete;
+...", "The lowering decides every open choice inside one solve, ..."), in place
+of placing the rows again and lowering again there, which is the present code's
+way. So from step 4, the rows' offsets, which this entry and the room entry
+rejected as variables of the solve, are adopted as variables of the solve for
+the gaps that the layout lets widen. What of that rejection still holds is
+below: a proof of separation over gaps that aren't fixed, and variables for gaps
+that are pinned. *Rejected:* numbers as lower bounds, which
+proposals/routing_pictures.md's gap 19 first proposed; numbers as the normal
+form (an author would find by trial what the lowering derives); using automatic
+routing track counts to silently reserve space; a proof of separation over gaps
+that aren't fixed, which would hold at every gap above the bound rather than at
+the one drawn; a weighted sum of height and wire length (a unit to choose, and a
+gap that fits could grow); widening before turning (taller where a turn costs
+nothing); keeping `draw`'s orders across a new placement (the layout would
+depend on the gaps tried: kept as added, they would take 17 % off the folded
+cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
 `frame_cases.py`'s BOTTOM at 2000 and 2500 nm between its frames, on GF180MCU,
 two orders kept from nearer rows move vss's m3 column and its vias 100 nm from
 where its gaps stated draw them); the error's room for widening (above); trying

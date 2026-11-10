@@ -41,8 +41,15 @@ route = d.path(
 d.order("channel", "left_to_right", [left, route.segment(spine), right])
 d.export("link_port", "link", route.segments[0])
 routing = d.finish()
-drawn = lower(layout, routing.graph(), pins, objects)
+drawn = lower(layout.snapshot(), routing.graph(), pins, objects)
+layout.apply(drawn.routed)
 ```
+
+`lower` is a pure function: it reads a snapshot of the layout
+(`layout.snapshot()`) and draws nothing into it, returning what it drew, which
+the caller applies (`layout.apply(drawn.routed)`). A caller that tries lowerings
+discards those it doesn't apply; `apply` refuses a result once anything is drawn
+or stated in the layout after its snapshot.
 
 The terminals must be on the same schematic net (`link` here), which must be a
 module port if exported. `export` also accepts a terminal: its placed window is
@@ -195,8 +202,9 @@ ground_bound = d.obstacle(rail.obstacle)
 device_bound = d.obstacle(devices.obstacle)
 d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_bound])
 # Add the remaining connections and port exports before lowering:
-# lower(layout, d.finish().graph(), native.pins, native.objects,
-#       native.object_layers, native.object_spaces)
+# drawn = lower(layout.snapshot(), d.finish().graph(), native.pins,
+#               native.objects, native.object_layers, native.object_spaces)
+# layout.apply(drawn.routed)
 ```
 
 The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
@@ -400,13 +408,13 @@ distance. Tap rails span the native diffusion width. Native rows keep their
 usual horizontal origin and the bottom row its primitive vertical origin. The
 lowering solves where the rows are placed: rows that fit stay. Where the
 constraints can't hold, it finds the least gaps at which they do, the pinned
-gaps held, as its error would give them; where those widen only free gaps, the
-layout places the rows again there, every row's order and x kept, and the
-lowering solves again on them, the routing's pins and objects of a row moved
-with it. So a layout with derived gaps draws what the same gaps, stated, draw. A
-lowering or a `draw` that fails leaves the rows where they were given
-(`Layout.native_rows`), however often it placed them again, so that its caller's
-rows are the layout's; its error describes the rows that it last placed, each
+gaps held, as its error would give them; where those widen only free gaps, it
+places the rows again there on its snapshot (`Snapshot.widened`), every row's
+order and x kept, and solves again on them, the routing's pins and objects of a
+row moved with it; applying its result places them so in the layout. So a layout
+with derived gaps draws what the same gaps, stated, draw. A lowering or a `draw`
+that fails leaves the layout as it was given, as neither draws into it before
+one lowering succeeds; its error describes the rows that it last placed, each
 gap's "placed" and the obstacles' coordinates, which may be wider. The rows'
 span is the least first, before any other objective, then each row is as low as
 it can be, from the bottom up. Each transistor row stays within the latch-up
@@ -484,15 +492,15 @@ native = layout.place_frames(first, second, compensation, align="top")
   that the alignment holds; and each row's `frame` its frame's name.
   `native.stated` holds each frame's gaps in turn, and `native.adjacent` each
   gap's two rows.
-- Where a lowering widens a gap, between a frame's rows or between frames, the
-  layout places every frame again, each at its new height, aligned as stated,
-  and as far from the one before as the gap that the lowering found (as stated,
-  where it is pinned) or as the rules between their shapes there ask, which may
-  be further: what faces across a gap changes as the frames' rows widen
-  (`frame_cases.py`'s WIDE, whose second stage's lower rows come to face a wide
-  resistor). A pinned gap that the rules made wider than stated may so come out
-  narrower, and a frame beyond it move nearer (on gf180mcuD, BOTTOM's stages at
-  gaps of 0, the second stage's middle gap 4 µm wider, from 2260 to 860 nm
+- Where a lowering widens a gap, between a frame's rows or between frames, it
+  places every frame again on its snapshot, each at its new height, aligned as
+  stated, and as far from the one before as the gap that the lowering found (as
+  stated, where it is pinned) or as the rules between their shapes there ask,
+  which may be further: what faces across a gap changes as the frames' rows
+  widen (`frame_cases.py`'s WIDE, whose second stage's lower rows come to face a
+  wide resistor). A pinned gap that the rules made wider than stated may so come
+  out narrower, and a frame beyond it move nearer (on gf180mcuD, BOTTOM's stages
+  at gaps of 0, the second stage's middle gap 4 µm wider, from 2260 to 860 nm
   apart). Then the lowering solves again there. Every row's x within its frame
   is kept; a frame may move across as a whole, and the routing's pins and
   objects of its rows move with it.

@@ -22,6 +22,7 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
+    Snapshot,
     at_least,
     auto,
     frame,
@@ -30,9 +31,10 @@ from ic.ledare.layout.layout import (
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing import Design, lower, lowering, segment_cases
+from ic.ledare.layout.routing import Design, lowering, segment_cases
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.lowering import apply_lowering, lower
 from ic.ledare.layout.routing.metric import (
     Conflict,
     ConstraintError,
@@ -199,12 +201,79 @@ class RoomTest(unittest.TestCase):
                 )
                 _draw(pdk, _LEAST[name])
 
+    def test_a_failed_draw_leaves_the_layout_as_given(self) -> None:
+        # The track's picture, which states that tail keeps single cuts,
+        # which places the rows again, their heads on tail one cut, on rows
+        # pinned too near for it: draw stages the statement and the rows on
+        # its snapshot, and its failure leaves the layout as it was given:
+        # its statements, its rows, its shapes and its fill's mark.
+        pdk = pdks.load("gf180mcuD")
+        layout, native = _placed(pdk, (0, 0))
+        stated = single_cuts("tail", why="a statement that places the rows again")
+        expansion = expand(
+            _CASE.routing(),
+            native,
+            name="track",
+            symmetry=_CASE.symmetry,
+            techniques=(stated,),
+        )
+        given = layout.snapshot()
+        self.assertIsNot(given.state(stated).native_rows, native)
+        before = (
+            list(layout.cell.shapes),
+            layout.describe(),
+            list(layout._stated),
+            set(layout.tech.least_rows),
+            layout.cell.top_to_bottom,
+            layout._lowerings,
+        )
+        with self.assertRaises(ConstraintError) as raised:
+            draw(layout, expansion, native)
+        self.assertIs(layout.native_rows, native)
+        self.assertEqual(
+            (
+                list(layout.cell.shapes),
+                layout.describe(),
+                list(layout._stated),
+                set(layout.tech.least_rows),
+                layout.cell.top_to_bottom,
+                layout._lowerings,
+            ),
+            before,
+        )
+        self.assertNotIn(stated, layout._stated)
+        # The failed lowering's constraints stay on the error that draw
+        # raises, located and noted from the lowering's.
+        self.assertIsNotNone(raised.exception.made)
+
+    def test_a_failed_lowering_on_pinned_rows_keeps_its_constraints(self) -> None:
+        # On rows that the layout pins, the lowering raises an error of its
+        # own, with the room; it keeps the constraints of the lowering that
+        # failed, as the errors made from it do.
+        pdk = pdks.load("gf180mcuD")
+        layout, native = _placed(pdk, (0, 0))
+        expansion = expand(
+            _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+        )
+        with self.assertRaises(ConstraintError) as raised:
+            lower(
+                layout.snapshot(),
+                expansion.graph,
+                native.pins,
+                native.objects,
+                native.object_layers,
+            )
+        made = raised.exception.made
+        self.assertIsNotNone(made)
+        self.assertIs(raised.exception.located(str.upper).made, made)
+        self.assertIs(raised.exception.noted("a note").made, made)
+
     def test_a_failed_lowering_leaves_the_rows_as_given(self) -> None:
         # The track's picture on rows at their least, auto: the first
         # lowering needs them further apart, and they are placed again,
-        # wider; a failure there, a fault of the next lowering here, leaves
-        # them where they were given, by lower and by draw, so that the
-        # caller's rows are the layout's again.
+        # wider, on the lowering's snapshot; a failure there, a fault of the
+        # next lowering here, leaves them where they were given, by lower and
+        # by draw, so that the caller's rows are the layout's again.
         pdk = pdks.load("gf180mcuD")
         for how in ("lower", "draw"):
             with self.subTest(how=how):
@@ -216,7 +285,8 @@ class RoomTest(unittest.TestCase):
                 real = lowering._lower
 
                 def fails_once_widened(*args: Any, **kwargs: Any) -> Any:
-                    if layout.native_rows is not native:
+                    # The rows that the lowering lowers on: its snapshot's.
+                    if args[0].native_rows is not native:
                         raise LayoutError("a fault on the rows placed again")
                     return real(*args, **kwargs)
 
@@ -225,7 +295,7 @@ class RoomTest(unittest.TestCase):
                     self.assertRaisesRegex(LayoutError, "a fault on the rows"),
                 ):
                     if how == "lower":
-                        lower(
+                        apply_lowering(
                             layout,
                             expansion.graph,
                             native.pins,
@@ -269,7 +339,7 @@ class RoomTest(unittest.TestCase):
         )
         with mock.patch.object(lowering, "_room", wraps=lowering._room) as found:
             with self.assertRaises(ConstraintError) as caught:
-                lower(
+                apply_lowering(
                     layout,
                     expansion.graph,
                     native.pins,
@@ -298,7 +368,7 @@ class RoomTest(unittest.TestCase):
         d.wire("link", vias[0], vias[1], layer="m2", direction="right")
         d.order("crossed", "left_to_right", [vias[1], vias[0]])
         with self.assertRaises(ConstraintError) as caught:
-            lower(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
         self.assertIsNone(caught.exception.room)
         self.assertNotIn("room", str(caught.exception))
 
@@ -318,7 +388,7 @@ class RoomTest(unittest.TestCase):
         )
         d.order("above", "bottom_to_top", [d.obstacle(tail.obstacle), via])
         with self.assertRaises(ConstraintError) as caught:
-            lower(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
         room = caught.exception.room
         assert room is not None and room.conflict is not None
         self.assertIsNone(room.gaps)
@@ -368,7 +438,9 @@ class RoomTest(unittest.TestCase):
                 d.wire("stub", via, end, layer="m2", direction="right")
                 d.order("above", "bottom_to_top", [d.obstacle(tail.obstacle), via])
                 with self.assertRaises(ConstraintError) as caught:
-                    lower(layout, d.finish().graph(), native.pins, native.objects)
+                    apply_lowering(
+                        layout, d.finish().graph(), native.pins, native.objects
+                    )
                 message = str(caught.exception)
                 self.assertEqual(message.startswith(lead), leads, message)
                 self.assertIn("$row.tail >= pin.y", message)
@@ -405,13 +477,18 @@ class RoomTest(unittest.TestCase):
             layer="m2",
             direction="down",
         )
-        made: list[lowering._Made] = []
-        lowering._lower(
-            layout, d.finish().graph(), native.pins, native.objects, None, made
-        )
+        with self.assertRaises(lowering._Built) as built:
+            lowering._lower(
+                layout.snapshot(),
+                d.finish().graph(),
+                native.pins,
+                native.objects,
+                None,
+                build_only=True,
+            )
         stated = [
             (arguments[0], arguments[1])
-            for method, arguments in made[0][0].added
+            for method, arguments in built.exception.made[0].added
             if method == "add" and "shapes drawn before" in str(arguments[3])
         ]
         self.assertEqual(
@@ -616,15 +693,15 @@ class WidenedTest(unittest.TestCase):
         )
         args = (expansion.graph, native.pins, native.objects, native.object_layers)
         with self.assertRaises(ConstraintError):
-            lower(layout, *args, widen=False)
+            apply_lowering(layout, *args, widen=False)
         self.assertIs(layout.native_rows, native)
-        drawn = lower(layout, *args)
+        drawn = apply_lowering(layout, *args)
         moved = layout.native_rows
         assert moved is not None
         self.assertIs(drawn.native, moved)
         self.assertEqual(_gaps(moved), _LEAST["gf180mcuD"])
         with self.assertRaisesRegex(LayoutError, "before a lowering placed the rows"):
-            lower(layout, *args)
+            apply_lowering(layout, *args)
         with self.assertRaisesRegex(LayoutError, "draw's rows aren't the layout's"):
             draw(layout, expansion, native)
         layout.finish()
@@ -676,7 +753,7 @@ class NeedsTest(unittest.TestCase):
         counted: list[tuple[SpatialOrder, ...]] = []
 
         def room(
-            layout: Layout, graph: core.Graph, *_: object, alike: object = ()
+            snapshot: Snapshot, graph: core.Graph, *_: object, alike: object = ()
         ) -> None:
             counted.append(graph.orders[len(expansion.graph.orders) :])
 
@@ -685,7 +762,9 @@ class NeedsTest(unittest.TestCase):
                 conflict = Conflict((row,), 5, None, 10, stopped)
                 error = ConstraintError.of(conflict)
                 with mock.patch.object(expansions, "room", room):
-                    expansions._needs(layout, expansion, native, [named, other], error)
+                    expansions._needs(
+                        layout.snapshot(), expansion, native, [named, other], error
+                    )
                 self.assertEqual(counted[-1], orders)
 
 

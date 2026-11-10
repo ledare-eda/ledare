@@ -152,7 +152,11 @@ class NotchTest(unittest.TestCase):
         fill = _box(owner, "n", Rect(0, 0, 200, 500), of=("via.a", "via.b"))
         near = _box("via.c", "m", Rect(300, 0, 800, 500))
         found = _check_separation(
-            layout, Constraints(layout.tech.grid), defaultdict(int), fill, near
+            layout.snapshot(),
+            Constraints(layout.tech.grid),
+            defaultdict(int),
+            fill,
+            near,
         )
         lacks = [lack for lack, _ in found]
         self.assertEqual(
@@ -187,7 +191,11 @@ class NotchTest(unittest.TestCase):
         fill = _box(owner, "n", Rect(0, 0, 200, 500), of=("via.p",))
         rail = _fixed("rail", Shape("m2", Rect(300, 0, 800, 500), "m"))
         found = _check_separation(
-            layout, Constraints(layout.tech.grid), defaultdict(int), fill, rail
+            layout.snapshot(),
+            Constraints(layout.tech.grid),
+            defaultdict(int),
+            fill,
+            rail,
         )
         lacks = [lack for lack, _ in found]
         self.assertEqual(lacks, [Lack("via.p", "m2", "rail", "m2", first_fill=owner)])

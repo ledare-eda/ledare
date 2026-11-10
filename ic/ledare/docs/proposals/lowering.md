@@ -1,15 +1,17 @@
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: started; step 1 is done. The concepts of "What the IR means", "The line
-between the IR and the lowering", "One solve" and "A pure function" below are
-decisions in [decisions/authored_routing.md](../decisions/authored_routing.md)
-("The routing IR denotes the set of layouts that have what it states, ...", "The
-IR fixes what is discrete; ...", "The lowering decides every open choice inside
-one solve, ...", "The lowering is a pure function from data to data, ..."), and
-the [profile](#profile) orders the steps after it. Decided here too: the solve's
-limits on its work, not its time ("Without a lockfile"), a lockfile only if a
-block needs it (step 7), and each kind's default argued by its step ("Open
-choices"). The rest is decided as each step records it in
+Status: started; steps 1 and 2 are done. The concepts of "What the IR means",
+"The line between the IR and the lowering", "One solve" and "A pure function"
+below are decisions in
+[decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
+IR denotes the set of layouts that have what it states, ...", "The IR fixes what
+is discrete; ...", "The lowering decides every open choice inside one solve,
+...", "The lowering is a pure function from data to data, ..."), and the
+[profile](#profile) orders the steps after it. Step 2 made the lowering pure, as
+"A pure function" below says, its loops unchanged and no layout moved. Decided
+here too: the solve's limits on its work, not its time ("Without a lockfile"), a
+lockfile only if a block needs it (step 7), and each kind's default argued by
+its step ("Open choices"). The rest is decided as each step records it in
 decisions/authored_routing.md.
 
 The lowering (`ic/ledare/layout/routing/lowering.py`) binds a routing graph, the
@@ -240,12 +242,17 @@ The lowering takes data and returns data, without mutable object parameters:
   the conflict and the room; or, where the solve reached its work limits, that
   failure, which says to state some choices.
 
-The caller applies the result to the `Layout`. Today `lower(layout, ...)` draws
-into the `Layout`, places its rows again (`Layout._widened`), records what it
-drew for `Layout.state` and `Layout.finish` (`_drew`), restores the rows when it
-fails (`Layout._restoring_rows`), and fills `made` as an output parameter. A
-pure lowering needs no undo: a trial's result is discarded. Caches that depend
-on the PDK alone (`Tech`'s cached properties, as `Tech.conductors`) can stay.
+The caller applies the result to the `Layout`. Before step 2,
+`lower(layout, ...)` drew into the `Layout`, placed its rows again
+(`Layout._widened`), recorded what it drew for `Layout.state` and
+`Layout.finish` (`_drew`), restored the rows when it failed
+(`Layout._restoring_rows`), and filled `made` as an output parameter. Now
+`lower` reads a snapshot (`Layout.snapshot`), places the rows again on it
+(`Snapshot.widened`), and returns what it drew (`DrawnGraph.routed`), which
+`Layout.apply` draws; a failed lowering's constraints, which the loops read,
+travel on its error. A pure lowering needs no undo: a trial's result is
+discarded. Caches that depend on the PDK alone (`Tech`'s cached properties, as
+`Tech.conductors`) can stay.
 
 ## Open choices
 

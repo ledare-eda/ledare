@@ -1007,11 +1007,13 @@ and declare their symmetry over all of them, as the mirror bank does.
 
 `expand(..., techniques=[...])` takes statements of the techniques that the
 picture draws, written beside its symmetry declarations, and checks the picture
-against them; `draw` states them to the layout (`Layout.state`), whose `finish`
-checks the drawn cell against them, whoever drew it: shields, rows kept clear
-and spacings, as the rows engine's `Stack.shield`, `group(columns="clear")` and
-`Stack.spacing` were, a width that wires of nets are drawn, and the same metal
-over a matched group's gates:
+against them; `draw` states them on its snapshot of the layout
+(`Snapshot.state`), refused as `Layout.state` refuses them, and of the layout
+with the lowering that draws, so that a draw that fails states none of them; the
+layout's `finish` checks the drawn cell against them, whoever drew it: shields,
+rows kept clear and spacings, as the rows engine's `Stack.shield`,
+`group(columns="clear")` and `Stack.spacing` were, a width that wires of nets
+are drawn, and the same metal over a matched group's gates:
 
 ```python
 shield("ibias", by="vss")                  # ibias's columns flanked by vss's, landed on its rails

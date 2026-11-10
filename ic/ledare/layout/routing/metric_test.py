@@ -15,8 +15,10 @@ from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.metric import (
     BINARY,
     CHOICE,
+    Conflict,
     ConstraintError,
     IntegerMetric,
+    Room,
     Row,
     UnspecifiedGeometry,
     _highs,
@@ -59,6 +61,29 @@ def _case(
     ]
     point = dict(zip(names, case.point, strict=True))
     return IntegerMetric(names, rows), names[case.objective], point
+
+
+class MadeTest(unittest.TestCase):
+    def test_the_errors_made_from_a_conflict_keep_its_lowerings_constraints(
+        self,
+    ) -> None:
+        """A failed lowering's constraints, which the loops read, stay on
+        the errors made from its: located, noted, or led by what can't hold
+        whatever the gaps."""
+        row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
+        conflict = Conflict((row,), 5, None, 10, "")
+        made = (Constraints(5), 0, lambda constraints: ([], []))
+        error = ConstraintError(
+            "rows can't hold", conflict, Room(None, conflict=conflict)
+        )
+        error.made = made
+        for copied in (
+            error.located(str.upper),
+            error.noted("a note"),
+            error.whatever_the_gaps(),
+        ):
+            self.assertIsNot(copied, error)
+            self.assertIs(copied.made, made)
 
 
 class MetricTest(unittest.TestCase):

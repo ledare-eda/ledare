@@ -17,8 +17,9 @@ from typing import Literal
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
-from ic.ledare.layout.routing import Design, lower
+from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing.lowering import apply_lowering
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
@@ -413,7 +414,7 @@ class LowerTest(unittest.TestCase):
         (image,) = [n for n in graph.nodes if n.name == "image.landing"]
         assert isinstance(image, core.Via)
         self.assertEqual(image.on, ("image.track.via0", "image.track.via2"))
-        lowered = lower(
+        lowered = apply_lowering(
             layout, graph, native.pins, native.objects, native.object_layers
         )
         x = {name: value for name, value, _ in lowered.points}
@@ -458,7 +459,7 @@ class LowerTest(unittest.TestCase):
                 with self.assertRaisesRegex(
                     LayoutError, "landing.L.tail.1: " + message
                 ):
-                    lower(
+                    apply_lowering(
                         layout,
                         changed,
                         native.pins,

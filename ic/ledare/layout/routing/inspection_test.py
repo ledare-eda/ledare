@@ -10,7 +10,7 @@ from google.protobuf import text_format
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, Routed
 from ic.ledare.layout.routing import inspection_pb2
 from ic.ledare.layout.routing.assistance_case import build
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
@@ -32,7 +32,9 @@ def block() -> Block:
 
 
 def drawn(*shapes: tuple[str, Shape]) -> DrawnGraph:
-    return DrawnGraph((), shapes, 0)
+    snapshot = Layout(block(), pdks.load("gf180mcuD")).snapshot()
+    routed = Routed(snapshot, tuple(shape for _, shape in shapes))
+    return DrawnGraph((), shapes, 0, routed=routed)
 
 
 class InspectionTest(unittest.TestCase):

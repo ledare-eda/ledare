@@ -22,8 +22,9 @@ from ic.ledare.layout.layout import (
     row,
     tap,
 )
-from ic.ledare.layout.routing import Design, Unproven, lower
+from ic.ledare.layout.routing import Design, Unproven
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing.lowering import apply_lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -275,7 +276,7 @@ class DrawTest(unittest.TestCase):
                         "proven separation of 1.2 um from a MIM capacitor's bottom "
                         "plate on another net",
                     ):
-                        lower(
+                        apply_lowering(
                             layout,
                             expansion.graph,
                             native.pins,
@@ -283,7 +284,7 @@ class DrawTest(unittest.TestCase):
                             native.object_layers,
                         )
                 else:
-                    lower(
+                    apply_lowering(
                         layout,
                         expansion.graph,
                         native.pins,
@@ -319,7 +320,7 @@ class DrawTest(unittest.TestCase):
         design = Design("joined")
         pin = design.pin("b", source="cc.CC.b")
         design.via("down", bottom="m3", top="m4", at=pin)
-        drawn = lower(
+        drawn = apply_lowering(
             layout,
             design.finish().graph(),
             native.pins,
@@ -350,7 +351,7 @@ class DrawTest(unittest.TestCase):
         ):
             with self.subTest(spaces=spaces):
                 with self.assertRaisesRegex(LayoutError, message):
-                    lower(
+                    apply_lowering(
                         layout,
                         expansion.graph,
                         native.pins,
