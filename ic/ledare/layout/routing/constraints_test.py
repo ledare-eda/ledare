@@ -4,9 +4,19 @@ to ask how far the rows would have to move (Constraints.freed, lowest)."""
 
 import unittest
 from itertools import product
+from unittest.mock import patch
 
+from ic.ledare.layout.routing import _cpsat
 from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.metric import CHOICE, ConstraintError, Room, Row, RowGap
+from ic.ledare.layout.routing.metric import (
+    CHOICE,
+    BoxDependent,
+    ConstraintError,
+    IntegerMetric,
+    Room,
+    Row,
+    RowGap,
+)
 
 
 def _stated(c: Constraints) -> None:
@@ -143,6 +153,52 @@ class ConstraintsTest(unittest.TestCase):
         c.add("a", "b", 0, "b right of a")
         c.reflected_about("a", "b", "c", "a and b about c")
         self.assertEqual(c.lowest(["a", "b", "c"]), {"a": 100, "b": 100, "c": 100})
+
+    def test_values_that_the_box_decides_are_refused(self) -> None:
+        # a - t = 50000 and y = 75000 t: a's least, 21367, is where y
+        # reaches the box's edge, and no point within half the box holds a
+        # there, so the box, not the relations, decides it.
+        for least in (False, True):
+            with self.subTest(least=least):
+                c = Constraints(1)
+                c.summed((("a", 1), ("t", -1)), 50000, "a past t")
+                c.summed((("y", 1), ("t", -75000)), 0, "y with t")
+                with self.assertRaisesRegex(BoxDependent, r"\['a'\]"):
+                    if least:
+                        c.least({"a": 1}, {}, [])
+                    else:
+                        c.lowest(["a"])
+
+    def test_values_of_differences_need_a_witness_too(self) -> None:
+        # Differences alone: their least values, all at once, are a point
+        # that meets every relation, the witness where every variable
+        # stands within half the box. Else the metric is asked whether
+        # another point holds the values within it: none, with b's least
+        # beyond it above; one, with u's least beyond it below, or with w,
+        # which nothing bounds below.
+        half = _cpsat.BOX // 2
+        cases = {
+            "within": [("$zero", "b", half, "b far up")],
+            "above": [("$zero", "b", half + 1, "b too far up")],
+            "below": [("$zero", "u", -half - 1, "u not too far down")],
+            "free": [("w", "a", 0, "a above w")],
+        }
+        anchored = IntegerMetric.anchored
+        for case, relations in cases.items():
+            with self.subTest(case=case):
+                c = Constraints(1)
+                c.add("$zero", "a", 10, "a past 10")
+                for relation in relations:
+                    c.add(*relation)
+                with patch.object(
+                    IntegerMetric, "anchored", autospec=True, side_effect=anchored
+                ) as asked:
+                    if case == "above":
+                        with self.assertRaisesRegex(BoxDependent, r"\['a'\]"):
+                            c.lowest(["a"])
+                    else:
+                        self.assertEqual(c.lowest(["a"]), {"a": 10})
+                self.assertEqual(asked.call_count, case != "within")
 
     def test_lowest_without_a_point_raises_without_narrowing(self) -> None:
         c = Constraints(1)

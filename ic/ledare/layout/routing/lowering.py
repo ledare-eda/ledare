@@ -51,6 +51,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.metric import (
     BINARY,
     CHOICE,
+    BoxDependent,
     Conflict,
     ConstraintError,
     Determined,
@@ -58,6 +59,7 @@ from ic.ledare.layout.routing.metric import (
     Room,
     Row,
     RowGap,
+    Unanchored,
     UnspecifiedGeometry,
 )
 from ic.ledare.layout.routing.transforms import transformed_side
@@ -3214,7 +3216,10 @@ def _room(
     can't hold as the rows are placed, for its ``conflict``: none to report
     where the conflict relates nothing across the rows (no y, such as a row
     of x alone, which no gap changes); else the least gaps at which they can
-    hold, every row's order and x kept, and the room None where none can.
+    hold, every row's order and x kept, and the room None where none can,
+    or where the solve can't determine them, as where its least gaps depend
+    on its box or it is unanchored, which it then says
+    (``Room.undetermined``).
 
     The rows' offsets are freed, the bottom row's but kept where it is, and
     each row moves up by as much as the gaps below it widen: every gap at
@@ -3307,6 +3312,8 @@ def _lowest_room(
     except ConstraintError as error:
         conflict = _room_conflict(freed, rank, error.conflict)
         return Room(None, conflict=conflict)
+    except (BoxDependent, Unanchored) as error:
+        return Room(None, undetermined=_undetermined(error))
     except UnspecifiedGeometry:
         return Room(None)
     except LayoutError:
@@ -3328,6 +3335,17 @@ def _lowest_room(
                 rows, rows[1:], names, names[1:], free, strict=False
             )
         )
+    )
+
+
+def _undetermined(error: BoxDependent | Unanchored) -> str:
+    """Why a room's solve couldn't determine its gaps (Room.undetermined),
+    as ``error`` says."""
+    if isinstance(error, Unanchored):
+        return f"its solve is unanchored: nothing anchors {list(error.names)}"
+    return (
+        "its least gaps depend on the metric solver's box: at them, some "
+        "coordinates stand only beyond half of it, where nothing anchors them"
     )
 
 
@@ -3480,6 +3498,8 @@ def _frames_room(
     except ConstraintError as error:
         conflict = _room_conflict(freed, rank, error.conflict)
         return Room(None, conflict=conflict, framed=True)
+    except (BoxDependent, Unanchored) as error:
+        return Room(None, framed=True, undetermined=_undetermined(error))
     except UnspecifiedGeometry:
         return Room(None, framed=True)
     except LayoutError:

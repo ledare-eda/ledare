@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package ledare.routing;
+
+// Metric solves that the native solver (cpsat.h) must solve as recorded,
+// which metric_corpus_test solves (metric_corpus.binpb): a few of each kind
+// of solve of each of the ten layouts that lowering step 1 profiled, and of
+// each fault of HiGHS's, from the 11,155 that step 3 exported, each as the
+// solve handed it to the solver (decisions/authored_routing.md, "The metric
+// solve runs CP-SAT, ...").
+message MetricCorpus {
+  repeated MetricModel models = 1;
+}
+
+message MetricModel {
+  // Where it came from: the layout, the export's kind of solve (dry, draw,
+  // decide, query or room) and its level (first, the wire length, a
+  // tie-break, ...), and its number in the export; or, for a fault, what
+  // HiGHS got wrong.
+  string layout = 1;
+  string kind = 2;
+  string level = 3;
+  int32 number = 4;
+  string why = 5;
+  // Its rows in compressed sparse rows, their bounds and the columns', as
+  // _cpsat takes them, NO_LOWER and NO_UPPER where there is none, signed
+  // numbers zigzag-encoded, as most are small and many negative.
+  repeated int64 starts = 6;
+  repeated int32 columns = 7;
+  repeated sint64 coefficients = 8;
+  repeated sint64 lower = 9;
+  repeated sint64 upper = 10;
+  repeated sint64 column_lower = 11;
+  repeated sint64 column_upper = 12;
+  // What it minimizes, and the point that it starts from, empty for none.
+  repeated int32 objective = 13;
+  repeated sint64 costs = 14;
+  repeated sint64 hint = 15;
+
+  enum Verdict {
+    OPTIMAL = 0;
+    INFEASIBLE = 1;
+    UNBOUNDED = 2;
+  }
+
+  // HiGHS's verdict. Where unbounded, the native solver's minimum is over
+  // the box that its free columns stand in, beyond half of it.
+  Verdict verdict = 16;
+  // Where optimal, the optimum.
+  sint64 optimum = 17;
+  // Where infeasible, the rows that the narrowing keeps, each needed.
+  repeated int32 conflict = 18;
+}

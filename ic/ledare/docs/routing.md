@@ -722,12 +722,14 @@ coordinate and leaves 0 >= the amount by which they fail, here 0.19 um: the
 contact's window starts 0.19 um right of where the order lets column A stand.
 With a correspondence, a line may count more than once (`2 x`). A conflict that
 the grid alone causes, such as a free centre between two points an odd number of
-grid steps apart, says that it could hold off the grid and has no sum. It is
-found only where other constraints pin the points down: where two points an odd
-number of grid steps apart about a free centre aren't fixed, the metric solve's
-first solve runs out of time instead ("metric solve did not finish"). To resolve
-a conflict, change one of its constraints: an order (in a picture, where an
-element is drawn), a path, a row gap or a size.
+grid steps apart, says that it could hold off the grid and has no sum; one that
+holds only beyond the box that the solver's coordinates stand in, ±2^31 grid
+units, lists the box's bound among its lines, in its sum. It is found only where
+other constraints pin the points down: where two points an odd number of grid
+steps apart about a free centre aren't fixed, the metric solve's first solve
+runs out of time instead ("metric solve did not finish"). To resolve a conflict,
+change one of its constraints: an order (in a picture, where an element is
+drawn), a path, a row gap or a size.
 
 Lowering finds a conflict at no cost where only differences contradict, as a
 cycle of them; where a correspondence takes part, the metric solve narrows its
@@ -767,7 +769,10 @@ such as a via ordered beyond its own row's bound, the error says that more room
 wouldn't, and which of them can't hold whatever the gaps, every row's order and
 x kept, each that moves with a row from its row's offset
 (`$row.tail >= pin.y + 0.315 um`); a conflict along the rows alone (x) says
-nothing of them. Where the layout pins some gaps and lets others widen (see
+nothing of them. Where the room can't be determined, as where the least gaps
+that the solve finds hold only with some coordinate beyond half its box, which
+nothing anchors, or where its solve is unanchored, the error says why and gives
+no gaps. Where the layout pins some gaps and lets others widen (see
 [Native transistor rows](#native-transistor-rows)), the room keeps the pinned
 ones, and only where they must widen too, it says so of each: "tail to vss 445
 nm (placed 160, pinned)".
@@ -1111,16 +1116,21 @@ object moves nothing; reordering the code that adds them may. Metric compaction
 and its tie-breaks may choose dimensions, but clearance proofs query the
 original constraints, with each choice's option that the point stands in
 (`Constraints.settle`), rather than treating a chosen optimum as an author
-order. The metric solver, HiGHS 1.11.0 on one thread, has a budget of 60 CPU
-seconds and 300 wall-clock seconds per solve object, starts each solve after the
-first from the point before it, and checks its result with exact integer
-arithmetic before accepting geometry. Its presolve's verdicts of infeasible and
-unbounded, and an optimum that its bound doesn't prove, are confirmed by solving
-again without presolve, and a separation proof is sought only on the sides on
-which the chosen coordinates keep the two shapes apart, where a sound proof
-holds too. Narrowing an infeasible solve's rows to a conflict shares the budget,
-drops rows only on verdicts without presolve, and checks the sum that a linear
-conflict reports in exact arithmetic.
+order. The metric solver, CP-SAT on one worker with presolve but without its
+dual reductions, behind a native boundary (`routing/cpsat.h`), runs a solve's
+levels in one call, each solve after the first from the point before it, within
+10 of its deterministic units and 100,000 conflicts a solve and 20 units a solve
+object, and its point is checked with exact integer arithmetic before Ledare
+accepts geometry. Every solve and query ranges over a box: coordinates stand
+within ±2^31 grid units, so every drawing lies in it, and a clearance's minimum
+is over it, which bounds every drawing whatever its sign. Where nothing else
+bounds it, it is near the box's edge, which fails the clearance; where the box
+binds a variable through another, it may be anywhere, and still bounds every
+drawing. A solve whose ties or objective end beyond half the box is
+`Unanchored`. A separation proof is sought only on the sides on which the chosen
+coordinates keep the two shapes apart, where a sound proof holds too. Narrowing
+an infeasible solve's rows to a conflict shares the budget, and checks the sum
+that a conflict without binaries reports in exact arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A

@@ -171,10 +171,78 @@ crate.from_specs(
 use_repo(crate, "crates")
 
 # ---------------------------------------------------------------------------
-# ngspice circuit simulator
+# OR-Tools' CP-SAT, the metric solve's solver; see //third_party/ortools
 # ---------------------------------------------------------------------------
 
+# Main at a commit after 9.15 that holds the fixes of 9.15's wrong answers
+# (google/or-tools#5552, #5293, #5564), until v10.0 is tagged. Its
+# MODULE.bazel is trimmed to what CP-SAT's C++ library needs.
+bazel_dep(name = "or-tools", version = "10.0")
+archive_override(
+    module_name = "or-tools",
+    integrity = "sha256-opbfNxYzBhuqqmEsKj45V35UxaCp4TXbD9QgDlLZp5M=",
+    patch_strip = 1,
+    patches = [
+        "//third_party/ortools:module.patch",
+        "//third_party/ortools:protobuf_33.patch",
+        "//third_party/ortools:lp_solution_assumptions.patch",
+    ],
+    strip_prefix = "or-tools-1506bf8c80f5da6f916ade86904225baaac29528",
+    urls = ["https://github.com/google/or-tools/archive/1506bf8c80f5da6f916ade86904225baaac29528.tar.gz"],
+)
+
+# The models of two of the issues whose fixes the pin holds, which
+# //third_party/ortools:reproducers_test solves: fetched, not copied in, as
+# neither carries a license. #5293's, as its reporter cut it down, and #5564's,
+# as its reporter attached it.
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_file(
+    name = "ortools_issue_5293",
+    dev_dependency = True,
+    downloaded_file_path = "repro-192-constraints.pb",
+    sha256 = "121983fa7c6159b76138576ee3162561a4634974f37f1e86d60a5324ca66b1bd",
+    urls = ["https://raw.githubusercontent.com/jipjan/cpsat-915-wrong-optimal/3ec720609939c0c8a1e080c81bf6bbd950e468d1/repro-192-constraints.pb"],
+)
+
+http_archive(
+    name = "ortools_issue_5564",
+    build_file_content = 'exports_files(["model.pb"])',
+    dev_dependency = True,
+    sha256 = "62e5fee4388c8cdbf0d6042895e0d4b57ad24cea548cc53d40ba619d940da00d",
+    urls = ["https://github.com/user-attachments/files/34283960/repro.zip"],
+)
+
+bazel_dep(name = "googletest", version = "1.18.0", dev_dependency = True)
+
+# The metric solver's own C++ uses abseil, at the release that OR-Tools needs.
+bazel_dep(name = "abseil-cpp", version = "20260817.0")
+
+# Python's binding of the metric solver's C++.
+bazel_dep(name = "nanobind_bazel", version = "3.1.0.bcr.1")
+
+# OR-Tools asks for newer releases of these, which would rebuild the tools
+# that the repository already builds with them; it builds with these.
+single_version_override(
+    module_name = "rules_cc",
+    version = "0.2.17",
+)
+
+single_version_override(
+    module_name = "bazel_skylib",
+    version = "1.9.0",
+)
+
+single_version_override(
+    module_name = "zlib",
+    version = "1.3.1.bcr.5",
+)
+
+# ---------------------------------------------------------------------------
+# ngspice circuit simulator
+# ---------------------------------------------------------------------------
 
 # SourceForge moves a release under old-releases/ once a newer one is out, so
 # both locations are listed.

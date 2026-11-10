@@ -1395,13 +1395,14 @@ holds four times its time at a low load, ..."). The tests that draw in their
 process: a test of many size variants, which sets its own size, by that rule,
 and shards (`layout_golden_test`'s `size` and `shard_count`), which Bazel
 spreads its entries over before they are drawn. The metric solver keeps its
-budget, 60 CPU-seconds within 300 wall-seconds ("Budget metric CPU work
-separately from scheduling delay" in authored_routing.md). *Rejected:*
-increasing every block's timeout or weakening the solver's bound to accommodate
-a larger regression suite; a setting of their own for the golden and the
-matching tests (each block's checks that read its layout take as long); stating
-the gaps that the lowering derives, to draw in fewer lowerings (`auto` is the
-normal form; decisions.md, "Routing is authored on placed terminals, ...").
+budget, 20 of CP-SAT's deterministic units ("Budget the metric solve's work in
+CP-SAT's deterministic time and its conflicts, ..." in authored_routing.md).
+*Rejected:* increasing every block's timeout or weakening the solver's bound to
+accommodate a larger regression suite; a setting of their own for the golden and
+the matching tests (each block's checks that read its layout take as long);
+stating the gaps that the lowering derives, to draw in fewer lowerings (`auto`
+is the normal form; decisions.md, "Routing is authored on placed terminals,
+...").
 
 ## Deferred
 

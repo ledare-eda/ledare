@@ -49,6 +49,13 @@ action alone. [Details](decisions/blocks.md#all-blocks), "Ledare's own data
 formats are protobuf, ..." and "Block parameters and requirements use protobuf
 editions, ..."; [compiled](decisions/pdks_and_tools.md#pdks).
 
+**C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
+clang-format formats and its clang-tidy checks in `--config=lint`; errors are
+`absl::Status`, never exceptions. Code that uses OR-Tools builds in its own
+configuration (third_party/ortools/native.bzl).
+[Details](decisions/pdks_and_tools.md#tools), "C and C++ follow Google's C++
+Style Guide, ..." and "OR-Tools' CP-SAT is built from source by Bazel, ...".
+
 **A data file keeps the form in which people read and write it; a program that
 needs a part of it reads that part, which a build step extracts**, rather than
 the file split by what each reader needs, so that an edit of what a program

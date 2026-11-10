@@ -3,20 +3,22 @@ can't all hold, each of them needed, rather than every row of the solve."""
 
 import unittest
 from collections.abc import Sequence
-from itertools import chain, product, repeat
+from itertools import product
+from typing import Any
 from unittest.mock import patch
 
+from ic.ledare.layout.routing import _cpsat, metric
 from ic.ledare.layout.routing.constraints import (
     Constraints,
     _period,
     _positive_cycle,
 )
 from ic.ledare.layout.routing.metric import (
+    BUDGET,
     Conflict,
     ConstraintError,
     IntegerMetric,
     Row,
-    _highs,
 )
 
 
@@ -382,23 +384,105 @@ class ConflictTest(unittest.TestCase):
         self.assertEqual((conflict.factors, conflict.excess), ((2, 1, -1), 10))
         self.assert_irreducible(conflict, range(-2, 25))
 
-    def test_without_a_sum_or_the_grid_it_claims_neither(self) -> None:
-        """Rows that can't hold off the grid either, for which no sum is
-        found (as where the solver's tolerance kept a row that isn't
-        needed): the report claims nothing of the grid."""
+    def test_rows_without_a_sum_of_their_own_are_eliminated_with_the_box(
+        self,
+    ) -> None:
+        """Rows that can't hold in integers, each of them needed, and can't
+        in rationals either, are an irreducible set of a linear system,
+        whose rows add up to nothing in one way only, which _certificate
+        finds; where it finds none, an exact elimination with the box's
+        bounds (_in_the_box) tells whether they could hold off the grid,
+        and finds the sum that they need where they can't, here their own,
+        without the box."""
         c = Constraints(5)
         c.add("$zero", "a", 50, "a past 50", ("a",))
         c.add("a", "b", 50, "b past a", ("b", "a"))
         c.reflected("a", "b", 100, "a and b about 50", ("a", "b"))
         with patch("ic.ledare.layout.routing.metric._certificate", return_value=None):
             error = self.contradiction(c)
-        self.assertEqual(
-            str(error).split("\n")[0],
-            "contradictory geometry constraints: these 3 can't all hold:",
-        )
         conflict = error.conflict
         assert conflict is not None
         self.assertFalse(conflict.off_grid)
+        self.assertEqual((conflict.factors, conflict.excess), ((2, 1, -1), 10))
+
+    def test_a_row_beyond_the_box_needs_the_boxs_bound(self) -> None:
+        """x >= the box's top + 1 holds over the rationals, and in integers,
+        but not within the box that the solver's coordinates stand in, on
+        the grid or off it: its conflict adds the box's bound to it, and
+        their sum shows why."""
+        metric = IntegerMetric(
+            ("x",), [Row((("x", 1),), _cpsat.BOX + 1, None, "x past the box")]
+        )
+        with self.assertRaises(ConstraintError) as caught:
+            metric.solve({"x": 1})
+        conflict = caught.exception.conflict
+        assert conflict is not None
+        self.assertFalse(conflict.off_grid)
+        self.assertEqual(
+            str(caught.exception),
+            "contradictory geometry constraints: these 2 can't all hold, as they "
+            "add up to 0 >= 0.001 um:\n"
+            "  x past the box: x >= 2147483.649 um\n"
+            "  the box that the metric solver's coordinates stand in: x <= "
+            "2147483.648 um",
+        )
+
+    def test_rows_that_could_hold_within_the_box_off_the_grid_say_so(
+        self,
+    ) -> None:
+        """2 x = 1 can't hold in integers, but can off the grid, x at 1/2,
+        within the box: the elimination proves it."""
+        metric = IntegerMetric(("x",), [Row((("x", 2),), 1, 1, "x a half")], grid=5)
+        with self.assertRaises(ConstraintError) as caught:
+            metric.solve({"x": 1})
+        conflict = caught.exception.conflict
+        assert conflict is not None
+        self.assertTrue(conflict.off_grid)
+        self.assertIsNone(conflict.factors)
+
+    def test_an_elimination_too_long_says_neither(self) -> None:
+        """Five equalities in five variables near the box's top, which can't
+        hold in integers but could off the grid within the box: telling so
+        takes eliminating them, whose last step would build 2,572,816
+        inequalities from 3,208, which took half a minute and hundreds of
+        MiB, outside the solve's budget. The elimination counts them first
+        and gives up, building no more than _MOST_KEPT at any step, and the
+        conflict claims neither."""
+        a = [
+            [0, 5, 1, 7, -1],
+            [0, 4, 2, 5, 0],
+            [0, 0, 1, 0, 0],
+            [-1, 3, 1, 3, 3],
+            [-1, 8, 3, 9, 4],
+        ]
+        shift = _cpsat.BOX - 10
+        rows = []
+        for i, coefficients in enumerate(a):
+            total = sum(coefficients) * shift + (i == 4)
+            terms = tuple((f"x{j}", k) for j, k in enumerate(coefficients) if k)
+            rows.append(Row(terms, total, total, f"row {i}"))
+        built: list[int] = []
+        original = metric._eliminated
+
+        def eliminated(inequalities: Any, name: str) -> Any:
+            made = original(inequalities, name)
+            built.append(len(made))
+            return made
+
+        with patch.object(metric, "_eliminated", eliminated):
+            with self.assertRaises(ConstraintError) as caught:
+                IntegerMetric([f"x{j}" for j in range(5)], rows).solve({})
+        conflict = caught.exception.conflict
+        assert conflict is not None
+        self.assertEqual(len(conflict.rows), 5)
+        self.assertFalse(conflict.off_grid)
+        self.assertIsNone(conflict.factors)
+        self.assertEqual(
+            str(caught.exception).split("\n")[0],
+            "contradictory geometry constraints: these 5 can't all hold:",
+        )
+        self.assertTrue(built)
+        self.assertLessEqual(max(built), metric._MOST_KEPT)
 
     def test_one_row_reads_as_one(self) -> None:
         # A row that has lost its variables to the origin.
@@ -453,8 +537,8 @@ class ConflictTest(unittest.TestCase):
 
     def test_a_large_solve_narrows_in_few_solves(self) -> None:
         """A conflict of three among some 600 rows that share its variables:
-        the elastic relaxation's duals single out a few rows, so that the
-        deletion filter solves a few times, not once per row's chunk."""
+        CP-SAT's assumptions single out a few rows, so that the deletion
+        filter solves a few times, not once per row's chunk."""
         c = Constraints(1)
         c.add("$zero", "a", 10, "a past 10", ("a",))
         c.add("a", "b", 10, "b past a", ("b", "a"))
@@ -463,8 +547,16 @@ class ConflictTest(unittest.TestCase):
             c.add("a" if i == 0 else f"x{i - 1}", f"x{i}", 1, f"x{i} past its last")
             c.add(f"x{i}", "$zero", -1000, f"x{i} before 1000")
             c.reflected(f"x{i}", f"y{i}", 2000, f"x{i} and y{i} about 1000")
+        narrowed: list[_cpsat.Conflict] = []
+        native = _cpsat.narrow
+
+        def narrow(*args: Any) -> tuple[str, _cpsat.Conflict]:
+            result = native(*args)
+            narrowed.append(result[1])
+            return result
+
         with (
-            patch("ic.ledare.layout.routing.metric._highs", wraps=_highs) as solve,
+            patch("ic.ledare.layout.routing.metric._cpsat.narrow", narrow),
             self.assertRaises(ConstraintError) as caught,
         ):
             c.solve()
@@ -474,43 +566,8 @@ class ConflictTest(unittest.TestCase):
             [row.reason for row in conflict.rows],
             ["a past 10", "b past a", "a and b about 10"],
         )
-        self.assertLess(solve.call_count, 25)
-
-    def test_the_budget_running_out_reports_the_rows_narrowed_so_far(
-        self,
-    ) -> None:
-        """The budget runs out after the narrowing has found the group of
-        rows that can't hold, beside a larger group that can: the report
-        has that group's rows, not all of them."""
-        conflict_rows = [
-            Row((("a", 1), ("$zero", -1)), 10, None, "a past 10"),
-            Row((("b", 1), ("a", -1)), 10, None, "b past a"),
-            Row((("a", 1), ("b", 1)), 20, 20, "a and b about 10"),
-        ]
-        joined = [
-            Row(((f"x{i}", 1), ("a" if i == 0 else f"x{i - 1}", -1)), 0, None, f"x{i}")
-            for i in range(5)
-        ]
-        apart = [
-            Row(((f"y{i}", 1), (f"y{i + 1}", -1)), 0, None, f"y{i} past y{i + 1}")
-            for i in range(40)
-        ]
-        rows = [Row((("$zero", 1),), 0, 0, "coordinate origin")]
-        rows += apart + conflict_rows + joined
-        names = sorted({n for row in rows for n, _ in row.terms})
-        # The budget starts at 0 and allows one solve: the one that finds
-        # the group.
-        with patch(
-            "ic.ledare.layout.routing.metric.process_time",
-            side_effect=chain([0, 1], repeat(10.0**12)),
-        ):
-            metric = IntegerMetric(names, rows, grid=5)
-            conflict = metric.conflict()
-        self.assertEqual(conflict.stopped, "the metric solve's budget ran out")
-        self.assertEqual(
-            [row.reason for row in conflict.rows],
-            [row.reason for row in conflict_rows + joined],
-        )
+        (only,) = narrowed
+        self.assertLess(only.solves, 25)
 
     def test_the_budget_running_out_reports_the_rows_so_far(self) -> None:
         rows = [Row((("$zero", 1),), 0, 0, "coordinate origin")]
@@ -523,10 +580,8 @@ class ConflictTest(unittest.TestCase):
         ]
         names = sorted({n for row in rows for n, _ in row.terms})
         metric = IntegerMetric(names, rows, grid=5)
-        with patch(
-            "ic.ledare.layout.routing.metric.process_time", return_value=10.0**12
-        ):
-            conflict = metric.conflict()
+        metric.work = BUDGET
+        conflict = metric.conflict()
         self.assertEqual(conflict.stopped, "the metric solve's budget ran out")
         self.assertEqual((len(conflict.rows), conflict.of), (43, 44))
         lines = conflict.describe().split("\n")

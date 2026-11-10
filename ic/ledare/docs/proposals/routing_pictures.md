@@ -1555,11 +1555,12 @@ proposal is built.
 
 - **Gap 21: A large picture's lowering time.** The timings below record !200 and
   !205, before later changes to cuts, matching, G13 and the metric solver; they
-  are historical comparisons. The current metric solve uses HiGHS 1.11.0 through
-  highspy, starts each solve after the first from the point before it, and skips
-  tie-breaks fixed by paths of differences as well as equalities (!327;
-  [The lowering](../decisions/authored_routing.md#the-lowering)). Repeated
-  whole-graph lowering and individual clearance/tie-break solves remain costs.
+  are historical comparisons. The current metric solve uses CP-SAT behind a
+  native boundary, starts each solve after the first from the point before it,
+  and skips tie-breaks fixed by paths of differences as well as equalities
+  (!327; [The lowering](../decisions/authored_routing.md#the-lowering)).
+  Repeated whole-graph lowering and individual clearance/tie-break solves remain
+  costs.
 
   The folded cascode's picture, 82 lines by 309 columns over fifteen rows, drew
   in 40 lowerings deriving its gaps (`auto`), 178 s on a quiet machine, and in
@@ -1695,9 +1696,9 @@ proposal is built.
     subsequently tried and rejected: it can draw a different layout from the
     same gaps stated ("A gap between native rows is pinned, or at least a value,
     ..." in the area decisions).
-  - The clearance queries and tie-breaks that remain are HiGHS's own solves, now
-    through highspy. The earlier SciPy call timings above do not describe the
-    current solver.
+  - The clearance queries and tie-breaks that remain are the solver's own
+    solves, now CP-SAT's, behind a native boundary. The earlier SciPy call
+    timings above do not describe the current solver.
 
 - **Gap 22: A row's orders against the vias that its own contacts escape to.** A
   row faces what stands on the nearest line above it, and an item below it faces

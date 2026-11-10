@@ -1,0 +1,5 @@
+# C and C++ follow Google's C++ Style Guide, formatted by the pinned
+# clang-format (`bazel run //:format`).
+---
+Language: Cpp
+BasedOnStyle: Google

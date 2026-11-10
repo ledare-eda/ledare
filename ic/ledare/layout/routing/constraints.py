@@ -5,8 +5,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.routing import _cpsat
 from ic.ledare.layout.routing.metric import (
     CHOICE,
+    BoxDependent,
     Conflict,
     ConstraintError,
     Determined,
@@ -408,8 +410,9 @@ class Constraints:
         old = self.metric
         self.metric = self._metric() if self.sums or self.extent else None
         if old is not None and self.metric is not None:
-            self.metric.cpu_deadline = old.cpu_deadline
-            self.metric.deadline = old.deadline
+            # The budget is the solve's, across the metrics that settling
+            # its choices makes.
+            self.metric.work = old.work
         return {n: v for n, v in coordinates.items() if n not in binaries}
 
     def at_least_apart(
@@ -441,7 +444,7 @@ class Constraints:
                 "infeasible, though the chosen coordinates meet every row: a "
                 "fault of the solver, not contradictory geometry"
             ) from error
-        return None if value is None else value * self.grid
+        return value * self.grid
 
     def freed(self, free: Sequence[str], given: int | None = None) -> "Constraints":
         """These relations again, or the first ``given`` of them, with the
@@ -460,21 +463,38 @@ class Constraints:
         low as it can be, then the others in turn, each as low as it can be
         with those before it where they are. Raises ConstraintError where
         nothing meets the relations, with a conflict among them where the
-        differences contradict, or where ``narrow`` asks for one."""
+        differences contradict, or where ``narrow`` asks for one; and
+        BoxDependent where the values hold only with other variables beyond
+        half the metric solve's box (IntegerMetric.anchored), whether a
+        metric solve finds them or not."""
         self.check_differences()
         if not self.sums:
             # The least values of a system of differences are each the least
-            # that it allows, all at once.
+            # that it allows, all at once, and together a point that meets
+            # every relation: with every variable within half the box, the
+            # witness that the values don't depend on it, which the metric
+            # is asked for otherwise.
             values = self.from_variable("$zero")
             missing = [n for n in names if n not in values]
             if missing:
                 raise Unanchored(missing)
+            half = _cpsat.BOX // 2 * self.grid
+            witnessed = self.variables <= values.keys() and all(
+                abs(v) <= half for v in values.values()
+            )
+            if not witnessed and not self._metric().anchored(
+                {n: values[n] // self.grid for n in names}
+            ):
+                raise BoxDependent(names)
             return {n: values[n] for n in names}
         metric = self._metric()
         solved = metric.solve(
             {names[-1]: 1}, ties=names[:-1], rest=False, narrow=narrow
         )
-        return {n: solved[n] * self.grid for n in names}
+        values = {n: solved[n] for n in names}
+        if not metric.anchored(values):
+            raise BoxDependent(names)
+        return {n: v * self.grid for n, v in values.items()}
 
     def least(
         self,
@@ -486,11 +506,19 @@ class Constraints:
         be, then among those ``extent``, then each of ``ties`` in turn as
         low as it can be with those before it where they are. Raises
         ConstraintError where nothing meets the relations, with a conflict
-        among them."""
+        among them, and BoxDependent where those values hold only with other
+        variables beyond half the metric solve's box
+        (IntegerMetric.anchored)."""
         self.check_differences()
-        solved = self._metric().solve(
+        metric = self._metric()
+        solved = metric.solve(
             dict(objective), dict(extent), ties, rest=False, narrow=True
         )
+        results = [
+            n for n in dict.fromkeys([*objective, *extent, *ties]) if n in solved
+        ]
+        if not metric.anchored({n: solved[n] for n in results}):
+            raise BoxDependent(results)
         return {n: v * self.grid for n, v in solved.items()}
 
     def _metric(
