@@ -1,8 +1,11 @@
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: started; steps 1 and 2 are done. The concepts of "What the IR means",
-"The line between the IR and the lowering", "One solve" and "A pure function"
-below are decisions in
+Status: started; steps 1 and 2 are done, and step 3, which step 4's gaps and
+step 5's orders joined, is probed and its contract decided ("The lowering's
+input, the IR and the statements, and its definition of optimality are a stable
+contract ...", "The lowering's objective is lexicographic: ..."), its code to
+come. The concepts of "What the IR means", "The line between the IR and the
+lowering", "One solve" and "A pure function" below are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
 IR denotes the set of layouts that have what it states, ...", "The IR fixes what
 is discrete; ...", "The lowering decides every open choice inside one solve,
@@ -10,9 +13,9 @@ is discrete; ...", "The lowering decides every open choice inside one solve,
 [profile](#profile) orders the steps after it. Step 2 made the lowering pure, as
 "A pure function" below says, its loops unchanged and no layout moved. Decided
 here too: the solve's limits on its work, not its time ("Without a lockfile"), a
-lockfile only if a block needs it (step 7), and each kind's default argued by
-its step ("Open choices"). The rest is decided as each step records it in
-decisions/authored_routing.md.
+lockfile only if a block needs it (step 7), and each kind's default, the solve's
+choice under the contract's objective ("Open choices"). The rest is decided as
+each step records it in decisions/authored_routing.md.
 
 The lowering (`ic/ledare/layout/routing/lowering.py`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -201,10 +204,11 @@ that the set is empty and says what room between the rows would make it
 non-empty. A solve that reaches its work limits
 ([Without a lockfile](#without-a-lockfile)) does neither: it proves nothing of
 the set, and says to state some choices. A choice at heuristic auto restricts
-the set (spacing cuts as if they formed an array excludes some legal layouts),
-so then the lowering returns the best member of the restricted set, and a
-conflict proves only that set empty, not the whole: the restriction is the
-layout's to lift, by setting that choice to full auto.
+the set (rooms for the vias' cuts along their wires' axis alone,
+`cut_choices("heuristic")`, exclude some legal layouts), so then the lowering
+returns the best member of the restricted set, and a conflict proves only that
+set empty, not the whole: the restriction is the layout's to lift, by setting
+that choice to full auto.
 
 ## The line between the IR and the lowering
 
@@ -214,10 +218,15 @@ discrete choices that the IR marks open:
 - **Discrete, the IR's:** topology, layers, connectivity, orders.
 - **Continuous, the lowering's:** coordinates, widths, gaps.
 - **Open discrete choices:** a discrete choice that the IR leaves open,
-  explicitly, which the lowering decides. Under a statement of the same metal,
-  the side of a matched device's gate that a shape stands on, and where a shape
-  crosses a row of gates that it covers alike, are such choices today, decided
-  in the solve, and the pattern for the others.
+  explicitly, which the lowering decides and a layout can state exactly: a via's
+  room for its cuts and its axis, one for the via across its stack, an order, a
+  pad's side, a gap's mode; a via's group follows from the IR by a fixed rule,
+  which a statement of its room takes it out of. Where a shape stands under a
+  statement of the same metal, on a side of a matched device's gate or where it
+  crosses a row of gates that it covers alike, is a coordinate, which the
+  statement bounds and the solve places by binaries, the pattern for the open
+  choices' in the solve. Coordinates are never stated as values ("Not chosen":
+  dimensions in a lockfile).
 
 What the lowering realizes deterministically from solved coordinates, and which
 can't break a constraint, stays the lowering's too: fills inside a gap of one
@@ -271,20 +280,13 @@ heuristic auto or stated; a bound on one (two cuts at least) would leave a
 discrete decision to the solve that no lockfile entry records, so where such a
 restriction is wanted it is a value or a kind of its own.
 
-Each kind has a default, full auto or heuristic, which its step's MR measures
-and argues; no rule fixes it ahead. Row gaps are the pattern already: `auto`,
-`at_least(n)` or a number. A small block leaves its choices at their defaults; a
-slow one states some; searching again is setting them back to auto.
-
-The kinds, and a default for each, to be decided by its step:
-
-| Kind | Today | Default proposed |
-| -- | -- | -- |
-| A gap between rows or frames | `lower`'s widening loop | full auto, as variables of the solve |
-| A via's cut count and axis | `_lower_doubled`'s passes | to decide: heuristic or full auto |
-| Whether cuts form an array | `_lower_clustered`'s re-solves | heuristic: spaced as if clustered |
-| The order of two items | `draw`'s attempts | heuristic, from the picture's drawing |
-| A matched gate's side, a crossing of matched gates | in the solve | full auto, as today |
+Each kind's default is the solve's choice under the contract's objective, among
+the options of a rule that the contract states, as an order's relations are
+those that the picture draws between its two items. Row gaps are the pattern
+already: `auto`, `at_least(n)` or a number. A small block leaves its choices at
+their defaults; a slow one states some; searching again is setting them back to
+auto. routing.md lists every kind, its default and the statements that pin it,
+with those to come ("The lowering's choices and their statements").
 
 The solve's objective (area and wire length) is a proxy for what a block cares
 about, not its specs: a choice that barely moves the area can matter
@@ -300,7 +302,9 @@ A PDK rule enters the solve in one of three forms:
 2. **A disjunction:** "these cuts form an array, or they keep the array's
    space". Exactly, as a choice's binaries; or conservatively, as a linear
    stand-in that holds either way (spacing vias as if clustered), at a small
-   cost in area. Which, per rule, is that rule's kind's mode.
+   cost in area. Which, per rule, the contract states: for arrays, the stand-in,
+   a rule of the set's rather than a choice (decisions/authored_routing.md,
+   "Where the lowering's cuts make a cluster ...").
 3. **A realization after the solve:** shapes that follow from the solved
    coordinates and can't break a constraint, as above. This is still one solve:
    nothing feeds back.
@@ -336,17 +340,22 @@ only if stating choices in the layout file isn't enough for some block.
   know an action's inputs before it runs it, and only the action reads the
   layout file.
 - **Discrete choices only.** It holds the values of the discrete choices that
-  the layout leaves open at full auto: orders, cuts and their axis, arrays,
-  gates' sides. Never a dimension: no coordinate, width or gap, which the solve
-  derives from them. So a lockfile survives changes that only move dimensions, a
+  the layout leaves open at full auto: the vias' rooms for their cuts and their
+  axis, orders and pads' sides. Never a dimension: no coordinate, width or gap,
+  which the solve derives from them; nor where a shape stands beside matched
+  gates under the same metal, a coordinate's; nor arrays, a rule of the set's
+  (decisions/authored_routing.md, "The lowering's input, the IR and the
+  statements, ..."). So a lockfile survives changes that only move dimensions, a
   parameter or a PDK's rule, while it stays feasible. With every open discrete
-  choice given, the solve's integer variables are the grid's coordinates alone.
-  Where its constraints are differences between coordinates with whole bounds,
-  the LP relaxation has integral optimal vertices, so it solves as an LP would.
-  Some are not: a reflection's sums (`Constraints.reflected`, `reflected_about`)
-  and equal coverage's can leave the relaxation fractional (`x = y` with
-  `x + y = 1` has only a fractional solution), and then integer optimization
-  remains. How fast a locked block lowers is to be measured.
+  choice given, the solve's integer variables are the grid's coordinates and the
+  binaries that place a coordinate among the regions that a statement allows, as
+  the same metal's places beside or between gates. Where its constraints are
+  differences between coordinates with whole bounds, the LP relaxation has
+  integral optimal vertices, so it solves as an LP would. Some are not: a
+  reflection's sums (`Constraints.reflected`, `reflected_about`) and equal
+  coverage's can leave the relaxation fractional (`x = y` with `x + y = 1` has
+  only a fractional solution), and then integer optimization remains. How fast a
+  locked block lowers is to be measured.
 - **Precedence.** A value that the layout file states wins over the lockfile's;
   the lockfile's wins over the default. An entry is in effect only for a choice
   that the layout leaves at full auto; an entry for a choice that the layout now
@@ -398,24 +407,39 @@ the loop did, and its goldens move with it.
    payoff.
 2. **Purity.** `lower` returns its result, and the caller applies it. No layout
    moves.
-3. **Via cuts and their axis.** Their loop, `_lower_doubled`'s passes, moves
-   into the solve, with its modes, its default and the pinned-equals-derived
-   test for it. The largest payoff: the second cuts' search takes 229 of the
+3. **Cuts, gaps and orders in one solve.** `_lower_doubled`'s passes, `lower`'s
+   widening for the gaps between rows and `draw`'s attempts move into the solve
+   together, under the contract's objective, with the statements that routing.md
+   marks to come and the pinned-equals-derived tests. They are one step as each
+   needs the others: the cuts chosen on rows placed outside the solve kept
+   single cuts that only wider rows hold, and a hold of the rows while `draw`
+   added and turned its orders around the solve regressed four blocks and took
+   most of the step's CPU. The payoff: the second cuts' search takes 229 of the
    folded cascode's 301 s, as it runs again in every lowering that `draw`
-   repeats, and 1.2 to 4.6 s of each other layout profiled.
-4. **Gaps in the solve.** The gaps between rows and frames become variables of
-   the solve, in place of the widening loop, with the existing `auto`,
-   `at_least` and pinned modes. Next by payoff: placing the rows again takes 4.5
-   of the low-offset OTA's 9.8 s, and the placements before the last, with the
-   other loops in them, up to 7.7 s of a profiled layout and 124 s of the folded
-   cascode.
-5. **The other kinds, a kind at a time:** arrays, then orders. Each moves its
-   loop into the solve, with its modes, its default and the
-   pinned-equals-derived test for it. No re-solve for arrays occurred in the 59
-   layouts profiled, so no repeated cost was measured to remove, only their mode
-   to state; they may join step 3 where that is natural. Orders come last, as
-   `draw`'s attempts are the most entangled of the loops, with the turns, the
-   second cuts' retries and the placements.
+   repeats, and placing the rows again 4.5 of the low-offset OTA's 9.8 s.
+   Status: probed on CP-SAT, the code to come. With the orders in the solve, 57
+   of the 59 layouts drew, in 589 s of CPU against 728 s with the hold and 165
+   lowerings against its 523, each with the hold's cuts and cell but one, which
+   the budget's stop had moved under the hold. Two remain to mend first: on the
+   Miller OTA on GF180MCU, an order with one relation that the rows' differences
+   rule out needs the other axis; and on the folded cascode on GF180MCU, the
+   pass that draws contradicts the one that decides, after a re-solve for
+   arrays. Its decide pass needs more than the budget's 20 units ("Budget the
+   metric solve's work ..."), which its code sets from measurement.
+4. **Merged into step 3.**
+5. **The frames' gaps and the arrays.** The gaps between frames side by side and
+   between a frame's rows stay outside the solve after step 3, where `lower` and
+   `draw` place the frames again at the room that a failure gives: placing them
+   again can stand them further apart than a solved gap, as which shapes face
+   each other across the gap depends on the frames' heights. The plan is the
+   pads' way in step 3: each pair of shapes in neighbouring frames that can face
+   each other is a choice of two sides, apart across or apart up and down, so
+   that the solve keeps them apart at whatever heights it gives the frames; only
+   the Miller OTA places frames side by side. The arrays' rule moves in too,
+   cuts of different vias kept the array's space where the decks would read them
+   as one, in place of `_lower_clustered`'s re-solves: it has no mode, as it is
+   no choice, and no re-solve for arrays occurred in the 59 layouts profiled, so
+   no repeated cost was measured to remove.
 6. **Reporting and pinning.** The lowering reports the value of each open
    choice; a command states them in the layout file.
 7. **The lockfile, only if a block needs it:** its format (textproto), the
@@ -437,8 +461,9 @@ the loop did, and its goldens move with it.
 - **Sweeps.** A sweep's variants have no targets; a base variant's lockfile
   could give each variant a start, its entries kept where they still work there,
   rather than pins.
-- **Each kind's modes and default** (the table above), decided by its step,
-  which is most of the design work that remains.
+- **Each kind's modes beyond its default.** The contract fixes the defaults
+  (routing.md, "The lowering's choices and their statements"); a mode beyond
+  them, as `cut_choices("heuristic")`, comes with the block that needs it.
 - **The size of the exact solve.** Where exact disjunctions make the integer
   part too large for a full solve, their kind's default stays heuristic. In a
   lockfile's search, the optimality gap that CP-SAT reports bounds how much more
