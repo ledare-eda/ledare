@@ -1650,6 +1650,50 @@ drift); txtpbfmt (a separate Go toolchain and dependency graph for a language
 the repository's pinned LLVM already formats); protobuf's parse-and-print (loses
 comments).
 
+**C and C++ follow Google's C++ Style Guide: the pinned LLVM toolchain's
+clang-format formats them in Google's style through `//:format` and
+`//:format.check`, and its clang-tidy holds Google's checks and names in
+`--config=lint`.** `.clang-format` is `BasedOnStyle: Google`, which rules_lint's
+dispatch applies to C and C++ files as it applies Ruff to Python's.
+`.clang-tidy` turns on `google-*` and `readability-identifier-naming` at the
+guide's names (PascalCase types and functions, snake_case variables, a class's
+members with a trailing underscore, `kConstants`, `PATH_TO_FILE_H_` guards),
+every warning an error, in the repository's own headers alone, which its
+`HeaderFilterRegex` names, as rules_lint 2.9.0 quotes its own filter so that
+clang-tidy takes it for a file. Errors are `absl::Status` and `absl::StatusOr`,
+never exceptions: a Python binding returns a status as a message, which Python
+raises (routing/cpsat_binding.cc), nanobind's own conversions alone throwing
+within it. *Rejected:* cpplint (rules_lint has no linter for it, and
+clang-tidy's `google-*` checks hold what it would); clang-format alone (it
+checks no names).
+
+**OR-Tools' CP-SAT is built from source by Bazel, at a pinned commit of
+OR-Tools' main, in a configuration of its own: optimized, and C++20, which
+OR-Tools needs.** MODULE.bazel takes it by `archive_override` with its sha256,
+its MODULE.bazel trimmed by a patch to the modules that CP-SAT's library loads,
+and builds only that library. Every module that the repository used before keeps
+its version but abseil, at OR-Tools' 20260817.0, which only protoc used, whose
+generated code stays the same bytes: rules_cc, bazel_skylib and zlib, of which
+OR-Tools asks newer releases, are pinned at the repository's, which ngspice,
+KLayout, Magic and Tcl build with, and protobuf stays at 33.4, which a patch
+lets OR-Tools build with. A transition (third_party/ortools/native.bzl) builds
+OR-Tools' targets, and the code that uses them, optimized and as C++20, whose
+other C++ builds as C++17 at the default mode; those targets are compatible with
+that configuration alone, so that `bazel build //...` reaches them through the
+transition, and lint's configuration sets its flag, so that clang-tidy reads
+them. A cold build of CP-SAT's library took 67 s on 32 cores, 1,858 s of its
+actions, and 3 s from the disk cache. The patches, the reproducers of the issues
+whose fixes the pin holds, and when to move it are in
+third_party/ortools/README.md; the solver's own decision is authored_routing.md,
+"The metric solve runs CP-SAT, ...". *Rejected:* the registry's 9.15 (three
+wrong answers in its presolve); protobuf 35 for the repository (it changes the
+PyPI runtime and every generated module, and so every Python action); C++20, or
+optimization, for the whole repository (every C++ tool would build again, and
+every check that they run would run again); OR-Tools' own MODULE.bazel (its pip,
+maven and Go extensions would join the repository's, pip's querying PyPI for
+OR-Tools' requirements); `git_override` (`archive_override` keeps the archive in
+the repository cache).
+
 **Rust crates come from crates.io through crate_universe, each pinned by its
 checksum in //third_party/rust's lockfiles.** MODULE.bazel names each crate that
 Ledare's Rust uses directly (`crate.spec`), with its default features off where

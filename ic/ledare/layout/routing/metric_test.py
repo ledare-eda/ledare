@@ -1,37 +1,40 @@
-"""Unbounded clearance queries must not be confused with infeasible routing."""
+"""The metric solve: its verdicts and their faults, its tie-breaks, and the
+rows that versions of HiGHS got wrong."""
 
 import unittest
-from itertools import chain, repeat
 from pathlib import Path
-from unittest.mock import DEFAULT, patch
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare.layout.layout import LayoutError
-from ic.ledare.layout.routing import metric_cases_pb2
+from ic.ledare.layout.routing import _cpsat, metric_cases_pb2
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.metric import (
     BINARY,
+    BUDGET,
     CHOICE,
     Conflict,
     ConstraintError,
     IntegerMetric,
     Room,
     Row,
+    Unanchored,
     UnspecifiedGeometry,
-    _highs,
+    _Arrays,
     _relation,
-    _Settled,
-    _Verdict,
 )
 
-_SOLVER = "ic.ledare.layout.routing.metric._highs"
+_MINIMIZE = "ic.ledare.layout.routing.metric._cpsat.minimize"
+_SOLVE = "ic.ledare.layout.routing.metric._cpsat.solve"
 
 
 def _fixture() -> metric_cases_pb2.MetricCases:
-    """The rows that versions of HiGHS got wrong (metric_cases.txtpb)."""
+    """The rows that versions of HiGHS got wrong (metric_cases.txtpb), which
+    any solver must get right."""
     files = runfiles.Create()
     assert files is not None
     path = files.Rlocation("_main/ic/ledare/layout/routing/metric_cases.txtpb")
@@ -87,116 +90,70 @@ class MadeTest(unittest.TestCase):
 
 
 class MetricTest(unittest.TestCase):
-    def test_scheduling_delay_does_not_exhaust_cpu_budget(self) -> None:
-        with (
-            patch("ic.ledare.layout.routing.metric.monotonic") as wall,
-            patch("ic.ledare.layout.routing.metric.process_time") as cpu,
-            patch(_SOLVER, wraps=_highs) as solve,
-        ):
-            wall.return_value, cpu.return_value = 100, 10
-            metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
-            wall.return_value, cpu.return_value = 200, 11
-            self.assertEqual(metric.minimum({"a": 1}), 0)
-            self.assertEqual(solve.call_args.kwargs["time_limit"], 59)
+    def test_a_query_that_nothing_else_bounds_has_the_boxs_minimum(self) -> None:
+        # Free coordinates stand within the box (cpsat.h), and a minimum is
+        # over it, which bounds every drawing, as each lies in the box: one
+        # that nothing else bounds is at the box's edge.
+        metric = IntegerMetric(("a", "b"), [Row((("a", -1),), 0, None, "a <= 0")])
+        self.assertEqual(metric.minimum({"a": 1}), -_cpsat.BOX)
+        self.assertEqual(metric.minimum({"a": 1, "b": -1}), -2 * _cpsat.BOX)
+        self.assertEqual(metric.minimum({"a": -1}), 0)
 
-    def test_cpu_and_wall_budgets_each_stop_before_a_solver_call(self) -> None:
-        for elapsed_wall, elapsed_cpu, reason in (
-            (1, 61, "60 CPU-second"),
-            (301, 1, "300 wall-second"),
-        ):
-            with (
-                self.subTest(reason=reason),
-                patch("ic.ledare.layout.routing.metric.monotonic") as wall,
-                patch("ic.ledare.layout.routing.metric.process_time") as cpu,
-                patch(_SOLVER) as solve,
-            ):
-                wall.return_value, cpu.return_value = 100, 10
-                metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
-                wall.return_value, cpu.return_value = (
-                    100 + elapsed_wall,
-                    10 + elapsed_cpu,
-                )
-                with self.assertRaisesRegex(LayoutError, reason):
-                    metric.minimum({"a": 1})
-                solve.assert_not_called()
+    def test_a_query_bound_by_the_box_through_another_column(self) -> None:
+        # x - t = 50000, y = 75000 t: the box on y bounds x's minimum at
+        # 21367, which holds for every point that a solve gives, all in the
+        # box; a solve whose level the box binds so is unanchored, naming y.
+        rows = [
+            Row((("x", 1), ("t", -1)), 50000, 50000, "x past t"),
+            Row((("y", 1), ("t", -75000)), 0, 0, "y with t"),
+        ]
+        metric = IntegerMetric(("t", "x", "y"), rows)
+        self.assertEqual(metric.minimum({"x": 1}), 21367)
+        with self.assertRaisesRegex(Unanchored, r"\['y'\]"):
+            metric.solve({"x": 1})
+        # A solve that leaves y anywhere finds x at 21367 too, but no point
+        # within half the box holds x there: the box decides it. One holds
+        # x where t is 0, at 50000.
+        self.assertEqual(metric.solve({"x": 1}, ties=["x"], rest=False)["x"], 21367)
+        self.assertFalse(metric.anchored({"x": 21367}))
+        self.assertTrue(metric.anchored({"x": 50000}))
+        self.assertFalse(metric.anchored({"x": _cpsat.BOX // 2 + 1}))
+        x = IntegerMetric(("x",), [Row((("x", 1),), -20000, -20000, "x")])
+        self.assertEqual(x.minimum({"x": 75000}), -1_500_000_000)
 
-    def test_ambiguous_presolve_status_is_resolved_without_artificial_bounds(
-        self,
-    ) -> None:
-        for infeasible in (False, True):
-            rows = [Row((("a", 1), ("b", 1)), 0, 0, "reflection")]
-            if infeasible:
-                rows.extend(
-                    (
-                        Row((("a", 1),), 1, None, "positive a"),
-                        Row((("b", 1),), 1, None, "positive b"),
-                    )
-                )
-            metric = IntegerMetric(("a", "b"), rows)
-            # Force the presolver's documented ambiguous status, then use the
-            # real solver without presolve to distinguish both possible cases.
-            ambiguous = _Verdict("either")
-            with patch(_SOLVER, wraps=_highs) as solve:
-                solve.side_effect = [ambiguous, DEFAULT]
-                if infeasible:
-                    with self.assertRaises(ConstraintError):
-                        metric.minimum({"a": 1})
-                else:
-                    self.assertIsNone(metric.minimum({"a": 1}))
-                self.assertEqual(solve.call_count, 2)
-                self.assertFalse(solve.call_args.kwargs["presolve"])
-                self.assertLessEqual(solve.call_args.kwargs["time_limit"], 60)
+    def test_an_infeasible_query_is_a_constraint_error(self) -> None:
+        rows = [
+            Row((("a", 1),), 0, None, "a at least zero"),
+            Row((("a", -1),), 1, None, "a at most minus one"),
+        ]
+        with self.assertRaises(ConstraintError):
+            IntegerMetric(("a",), rows).minimum({"a": 1})
 
-    def test_only_the_solver_without_presolve_calls_rows_infeasible_or_unbounded(
-        self,
-    ) -> None:
-        # Presolve called one of the SKY130 bank's tie-breaks infeasible with
-        # layered orders, though the tie-break before it had found a point
-        # that met every row; without presolve, the solver found the optimum.
-        # A wrong "unbounded" would leave a clearance unproven.
-        rows = {
-            "bounded": [Row((("a", 1),), 0, None, "a at least zero")],
-            "contradictory": [
-                Row((("a", 1),), 0, None, "a at least zero"),
-                Row((("a", -1),), 1, None, "a at most minus one"),
-            ],
-            "unbounded": [Row((("a", -1),), 0, None, "a at most zero")],
-        }
-        # Presolve's verdict, the rows, and what the solver without it finds.
-        # An optimum without a bound that proves it is no verdict either:
-        # HiGHS 1.8, started from a point, gave one where its presolve had
-        # wrongly found the rows infeasible.
-        unproven = _Verdict("optimal", np.array([5.0]), 5.0, proven=False)
-        cases: tuple[tuple[_Verdict, str, int | None], ...] = (
-            (_Verdict("infeasible"), "bounded", 0),
-            (_Verdict("infeasible"), "contradictory", None),
-            (_Verdict("unbounded"), "bounded", 0),
-            (_Verdict("unbounded"), "unbounded", None),
-            (unproven, "bounded", 0),
+    def test_the_budget_stops_before_a_solve(self) -> None:
+        # The budget is CP-SAT's deterministic time, the same on every
+        # machine, whatever the load.
+        metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
+        self.assertEqual(metric.minimum({"a": 1}), 0)
+        self.assertGreater(metric.work, 0)
+        metric.work = BUDGET
+        with self.assertRaisesRegex(LayoutError, "budget of 20 of CP-SAT's"):
+            metric.minimum({"a": 2})
+        with self.assertRaisesRegex(LayoutError, "budget"):
+            metric.solve({"a": 1})
+
+    def test_a_solve_that_reaches_its_work_limit_proves_nothing(self) -> None:
+        stopped = SimpleNamespace(
+            outcome=_cpsat.Outcome.WORK_LIMIT, level=1, work=10.0, solves=2
         )
-        for wrong, kind, expected in cases:
-            status = wrong.status if wrong.proven or wrong.x is None else "unproven"
-            with (
-                self.subTest(status=status, rows=kind),
-                patch("ic.ledare.layout.routing.metric.monotonic", return_value=100),
-                patch("ic.ledare.layout.routing.metric.process_time") as cpu,
-                patch(_SOLVER, wraps=_highs) as solve,
-            ):
-                # The CPU budget starts at 10 s; the first solve begins at 11,
-                # with 59 s left, and the retry at 31, with 39.
-                cpu.side_effect = chain([10, 11, 31], repeat(31))
-                metric = IntegerMetric(("a",), rows[kind])
-                solve.side_effect = [wrong, DEFAULT, DEFAULT]
-                if kind == "contradictory":
-                    with self.assertRaises(ConstraintError):
-                        metric.minimum({"a": 1})
-                else:
-                    self.assertEqual(metric.minimum({"a": 1}), expected)
-                first, retry = (c.kwargs for c in solve.call_args_list[:2])
-                self.assertEqual(first["time_limit"], 59)
-                self.assertTrue(first["presolve"])
-                self.assertFalse(retry["presolve"])
-                self.assertEqual(retry["time_limit"], 39)
+        metric = IntegerMetric(("a", "b"), [Row((("a", 1),), 0, None, "a >= 0")])
+        with (
+            patch(_SOLVE, return_value=("", stopped)),
+            self.assertRaisesRegex(
+                LayoutError, "the tie-break for a reached its work limit"
+            ) as caught,
+        ):
+            metric.solve({"b": 1})
+        self.assertNotIsInstance(caught.exception, ConstraintError)
 
     def test_a_later_solve_called_infeasible_is_the_solvers_fault(self) -> None:
         # The point before the extent's solve and each tie-break meets all of
@@ -206,156 +163,95 @@ class MetricTest(unittest.TestCase):
             Row((("a", 1),), 0, None, "a at least zero"),
             Row((("b", 1), ("a", -1)), 0, None, "b at least a"),
         ]
-        wrong = _Verdict("infeasible")
-        for extent, what in ((None, "the tie-break for a"), ({"b": 1}, "extent")):
+        for extent, level, what in (
+            (None, 1, "the tie-break for a"),
+            ({"b": 1}, 1, "the cell's extent"),
+        ):
             metric = IntegerMetric(("a", "b"), rows)
+            wrong = SimpleNamespace(
+                outcome=_cpsat.Outcome.INFEASIBLE, level=level, work=0.0, solves=2
+            )
             with (
                 self.subTest(what=what),
-                patch(_SOLVER, wraps=_highs) as solve,
+                patch(_SOLVE, return_value=("", wrong)),
+                self.assertRaisesRegex(LayoutError, what) as caught,
             ):
-                # Called infeasible with presolve and without.
-                solve.side_effect = [DEFAULT, wrong, wrong]
-                with self.assertRaisesRegex(LayoutError, what) as caught:
-                    metric.solve({"b": 1}, extent)
-                self.assertNotIsInstance(caught.exception, ConstraintError)
-                self.assertIn("a fault of the solver", str(caught.exception))
+                metric.solve({"b": 1}, extent)
+            self.assertNotIsInstance(caught.exception, ConstraintError)
+            self.assertIn("a fault of the solver", str(caught.exception))
         constraints = Constraints(1)
         constraints.add("$zero", "a", 0, "a at least zero")
         constraints.add("a", "b", 1, "b after a")
         constraints.reflected("a", "b", 4, "a and b about two")
         constraints.solve()
+        infeasible = SimpleNamespace(outcome=_cpsat.Outcome.INFEASIBLE, work=0.0)
         with (
             self.subTest(what="clearance query"),
-            patch(_SOLVER, side_effect=[wrong, wrong]),
+            patch(_MINIMIZE, return_value=("", infeasible)),
             self.assertRaisesRegex(LayoutError, "clearance query b - a") as caught,
         ):
             constraints.bound("a", "b")
         self.assertNotIsInstance(caught.exception, ConstraintError)
 
-    def test_a_later_solve_starts_from_the_point_before_it(self) -> None:
-        # The first solve has no point to start from; the extent's and each
-        # tie-break's start from the point that the solve before found, on
-        # the variables that they solve.
-        rows = [
-            Row((("a", 1),), 0, None, "a at least zero"),
-            Row((("b", 1), ("a", -1)), 0, None, "b at least a"),
-            Row((("c", 1), ("a", 1)), 4, 4, "a and c about two"),
-        ]
-        metric = IntegerMetric(("a", "b", "c"), rows)
-        with patch(_SOLVER, wraps=_highs) as solve:
-            values = metric.solve({"b": 1}, {"c": -1}, ties=("a",), rest=False)
-        self.assertEqual(values, {"a": 0, "b": 0, "c": 4})
-        starts = [call.kwargs["start"] for call in solve.call_args_list]
-        self.assertIsNone(starts[0])
-        self.assertTrue(all(start is not None for start in starts[1:]))
-        self.assertGreater(len(starts), 1)
-
-    def test_an_option_that_highs_refuses_is_an_error(self) -> None:
-        # A version that renamed or dropped an option would otherwise solve
-        # otherwise, without a word: output_flag is off.
-        metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
-        options = (("output_flag", False), ("no_such_option", True))
-        with (
-            patch("ic.ledare.layout.routing.metric._OPTIONS", options),
-            self.assertRaisesRegex(LayoutError, "refused the option no_such_option"),
-        ):
-            metric.minimum({"a": 1})
-
-    def test_a_result_worse_than_its_start_is_refused(self) -> None:
-        # The point that a solve after the first starts from meets its rows,
-        # so its optimum is no larger; a larger one is the solver's fault.
-        rows = [Row((("a", 1),), 0, 9, "a from zero to nine")]
-        metric = IntegerMetric(("a",), rows)
-        worse = _Verdict("optimal", np.array([7.0]), 7.0, proven=True)
-        with (
-            patch(_SOLVER, return_value=worse),
-            self.assertRaisesRegex(LayoutError, "worse than the point"),
-        ):
-            metric._optimize({"a": 1}, start={"a": 3})
-
-    def test_still_ambiguous_after_the_retry_asks_whether_it_is_feasible(
-        self,
-    ) -> None:
-        for infeasible in (False, True):
-            rows = [Row((("a", 1), ("b", 1)), 0, 0, "reflection")]
-            if infeasible:
-                rows.extend(
-                    (
-                        Row((("a", 1),), 1, None, "positive a"),
-                        Row((("b", 1),), 1, None, "positive b"),
-                    )
-                )
-            metric = IntegerMetric(("a", "b"), rows)
-            ambiguous = _Verdict("either")
-            with patch(_SOLVER, wraps=_highs) as solve:
-                solve.side_effect = [ambiguous, ambiguous, DEFAULT]
-                if infeasible:
-                    with self.assertRaises(ConstraintError):
-                        metric.minimum({"a": 1})
-                else:
-                    self.assertIsNone(metric.minimum({"a": 1}))
-                self.assertEqual(solve.call_count, 3)
-                self.assertFalse(solve.call_args.args[0].any())
-
     def test_a_result_that_breaks_a_row_is_refused(self) -> None:
+        # Ledare checks the solver's point in exact integers itself, apart
+        # from the solver's own check.
         rows = [
             Row((("a", 1),), 0, None, "a at least zero"),
             Row((("a", 1), ("b", -1)), 0, 2, "b within two of a"),
         ]
-        for x, reason in (
-            ((-1.0, -1.0), "a at least zero"),
-            ((5.0, 1.0), "b within two of a"),
-            ((0.0, 0.0), "tie-break"),
-        ):
-            with self.subTest(x=x):
-                metric = IntegerMetric(("a", "b"), rows)
-                broken = _Verdict("optimal", np.array(x), 0.0, proven=True)
-                with (
-                    patch(_SOLVER, return_value=broken),
-                    self.assertRaisesRegex(LayoutError, f"invalid geometry: {reason}"),
-                ):
-                    fixed = (Row((("b", 1),), 1, 1, "tie-break"),)
-                    metric._optimize({"a": 1}, fixed)
+        for x, reason in (((-1, -1), "a at least zero"), ((5, 1), "b within two")):
+            broken = SimpleNamespace(
+                outcome=_cpsat.Outcome.OPTIMAL,
+                objective=x[0],
+                point=np.array(x, dtype=np.int64),
+                work=0.0,
+            )
+            with (
+                self.subTest(x=x),
+                patch(_MINIMIZE, return_value=("", broken)),
+                self.assertRaisesRegex(LayoutError, f"invalid geometry: {reason}"),
+            ):
+                IntegerMetric(("a", "b"), rows).minimum({"a": 1})
 
-    def test_rows_that_highs_1_8_called_infeasible_are_solved_with_presolve(
-        self,
-    ) -> None:
+    def test_a_failure_of_the_solver_is_its_fault(self) -> None:
+        metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
+        with (
+            patch(_MINIMIZE, return_value=("CP-SAT's optimum breaks a row", None)),
+            self.assertRaisesRegex(LayoutError, "optimum breaks a row: a fault"),
+        ):
+            metric.minimum({"a": 1})
+
+    def test_rows_that_highs_1_8_called_infeasible_are_solved(self) -> None:
         """Tie-breaks of the folded cascode that HiGHS 1.8.0 called
-        infeasible, though the point before each met its rows: by its
-        presolve and without it, at its own seed (!324's head), which the
-        seeds that metric.py tried then got round; and by its presolve
-        alone, which a solve again without it got round in 2 to 2.7 s each,
-        where the rest took milliseconds (!325's head). Each is solved by
-        one solve with presolve, from nothing and from the point."""
+        infeasible, though the point before each met its rows (!324's and
+        !325's heads): solved from nothing and from the point."""
         cases = _fixture().cases
         self.assertEqual(len(cases), 3)
         for case in cases:
             metric, objective, point = _case(case)
-            for start in (None, point):
-                with (
-                    self.subTest(why=case.why[:40], start=start is not None),
-                    patch(_SOLVER, wraps=_highs) as solve,
-                ):
-                    values = metric._optimize({objective: 1}, start=start)
-                    assert values is not None
-                    self.assertEqual(values[objective], case.least)
-                    self.assertEqual(solve.call_count, 1)
-                    self.assertTrue(solve.call_args.kwargs["presolve"])
+            with self.subTest(why=case.why[:40]):
+                self.assertEqual(metric.minimum({objective: 1}), case.least)
+                start = np.array([point[n] for n in metric.names], dtype=np.int64)
+                error, solution = _cpsat.minimize(
+                    *_Arrays.of(metric.rows, metric.names).rows(),
+                    np.array([metric.names.index(objective)], dtype=np.int32),
+                    np.array([1], dtype=np.int64),
+                    start,
+                    BUDGET,
+                )
+                self.assertEqual(error, "")
+                self.assertEqual(solution.objective, case.least)
 
     def test_a_rooms_solve_finds_the_least_that_a_known_point_holds(
         self,
     ) -> None:
         """First solves of the room between the rows (Constraints.lowest)
         at which HiGHS 1.12.0, 1.13.1, 1.14.0 and 1.15.1, with presolve,
-        call a point optimal, with a bound that proves it, that is worse
-        than the case's point, which meets every row: solved as lowest
-        solves them, those versions return the worse point, which no check
-        refuses (the bound proves it, and a first solve has no start), so
-        the room's rows would stand elsewhere; in the draws' solves,
-        replayed on those versions, the rooms differ (no layout was drawn
-        on them). Narrowed, the rows are differences alone, which longest
-        paths solve; in the room they came from, reflections joined them,
-        and the narrowing kept the fault without them."""
+        called a point optimal, with a bound that proves it, that is worse
+        than the case's point, which meets every row: no check refuses such
+        a point, as a first solve has no start, so the room's rows would
+        stand elsewhere."""
         worse = _fixture().worse
         self.assertEqual(len(worse), 2)
         for case in worse:
@@ -370,13 +266,7 @@ class MetricTest(unittest.TestCase):
                     )
                 self.assertEqual(point[objective], case.least)
                 values = metric.solve({objective: 1}, rest=False)
-                self.assertEqual(
-                    values[objective],
-                    case.least,
-                    f"the solver called {values[objective]} optimal, where the "
-                    f"case's point, which meets every row, holds {case.least}: a "
-                    "fault of HiGHS, as of 1.12.0 to 1.15.1",
-                )
+                self.assertEqual(values[objective], case.least)
 
     def test_a_tie_in_the_objective_goes_to_the_smaller_cell(self) -> None:
         """A terminal t at 100, a via v beside it, its escape running out to
@@ -408,12 +298,15 @@ class MetricTest(unittest.TestCase):
         self,
     ) -> None:
         # The wire length keeps a node between two collinear segments at 0:
-        # -a + 0 z + b = 10 leaves z free whatever a and b are.
-        rows = [Row((("a", -1), ("z", 0), ("b", 1)), 10, 10, "wire length")]
-        settled = _Settled(rows, [])
-        settled.fix("a")
-        settled.fix("b")
-        self.assertFalse(settled.fixes("z"))
+        # -a + 0 z + b = 10 leaves z free whatever a and b are, so its
+        # tie-break takes its least.
+        rows = [
+            Row((("a", 1),), 0, None, "a at least zero"),
+            Row((("a", -1), ("z", 0), ("b", 1)), 10, 10, "wire length"),
+            Row((("z", 1),), 3, 100, "z from 3 to 100"),
+        ]
+        values = IntegerMetric(("a", "b", "z"), rows).solve({"a": 1}, ties=["a"])
+        self.assertEqual(values, {"a": 0, "b": 10, "z": 3})
 
     def test_a_report_shows_rows_of_binaries_that_arent_options_whole(
         self,
@@ -450,44 +343,30 @@ class MetricTest(unittest.TestCase):
             with self.subTest(row=row.reason):
                 self.assertEqual(_relation(row, 0, 5), text)
 
-    def test_variables_that_others_determine_are_fixed_with_them(self) -> None:
-        # p and q, a place's binary and how far into it, follow from x and
-        # r: fixed once both are, and not before; those of no coordinate
-        # from the start.
-        settled = _Settled([], [], [(("x", "r"), ("p", "q")), ((), ("s",))])
-        self.assertTrue(settled.fixes("s"))
-        settled.fix("x")
-        self.assertFalse(settled.fixes("p"))
-        settled.fix("r")
-        self.assertTrue(settled.fixes("p") and settled.fixes("q"))
-
-    def test_a_lower_bound_is_the_longest_path_of_differences_from_fixed_ones(
+    def test_a_tie_that_a_path_of_differences_settles_takes_no_solve(
         self,
     ) -> None:
-        # x >= y + 2 >= $zero + 3 bounds x through y, which isn't fixed; a
-        # row from -10 to 2 of v - u bounds u by v; and once y is fixed, at
-        # 5, x's bound is from it.
+        # y >= $zero + 1 and x >= y + 2, and the objective's least, x + y =
+        # 4, holds both at their least: y's tie stands at the bound that its
+        # path from the origin gives, and the equality then fixes x, so the
+        # first solve is the only one.
         rows = [
             Row((("$zero", 1),), 0, 0, "origin"),
             Row((("y", 1), ("$zero", -1)), 1, None, "y past the origin"),
             Row((("x", 1), ("y", -1)), 2, None, "x past y"),
-            Row((("v", 1), ("u", -1)), -10, 2, "u near v"),
-            Row((("v", 1), ("$zero", -1)), 9, 9, "v at nine"),
         ]
-        values = {"$zero": 0, "y": 5, "x": 8, "u": 7, "v": 9}
-        settled = _Settled(rows, [])
-        self.assertEqual(settled.least("x", values), 3)
-        self.assertEqual(settled.least("u", values), 7)
-        self.assertIsNone(settled.least("v", values))
-        settled.fix("y")
-        self.assertEqual(settled.least("x", values), 7)
+        metric = IntegerMetric(("$zero", "x", "y"), rows)
+        values = metric.solve({"x": 1, "y": 1}, ties=["y", "x"])
+        self.assertEqual(values, {"$zero": 0, "x": 3, "y": 1})
+        self.assertEqual(metric.solves, 1)
 
     def test_a_tie_break_is_given_what_its_fixed_coordinates_determine(
         self,
     ) -> None:
         # b, a binary that x decides (x >= 5 b, x <= 4 + 6 b), is no tie of
-        # its own; once x's tie-break has fixed x, w's solve is given b, as
-        # x stands, rather than solving it again.
+        # its own; once x's tie-break has fixed x, b is fixed with it, and
+        # w's solve is the last: z, the objective's alone, is fixed by its
+        # optimum. So three solves: the first, x's and w's.
         b = f"{BINARY}b"
         rows = [
             Row((("x", 1),), 0, 10, "x from 0 to 10"),
@@ -499,16 +378,9 @@ class MetricTest(unittest.TestCase):
         metric = IntegerMetric(
             ("w", "x", "z", b), rows, choices=[b], determined=[(("x",), (b,))]
         )
-        with patch.object(
-            IntegerMetric, "_optimize", autospec=True, wraps=IntegerMetric._optimize
-        ) as optimize:
-            values = metric.solve({"z": 1}, ties=["x", "w"])
+        values = metric.solve({"z": 1}, ties=["x", "w"])
         self.assertEqual((values["x"], values["w"], values[b]), (0, 0, 0))
-        # The solves after the first: x's tie-break, then w's.
-        given = [call.args[3] for call in optimize.call_args_list[1:]]
-        self.assertEqual(len(given), 2)
-        self.assertNotIn(b, given[0])
-        self.assertEqual((given[1]["x"], given[1][b]), (0, 0))
+        self.assertEqual(metric.solves, 3)
 
     def test_a_tie_break_isnt_skipped_for_a_variable_that_the_wire_length_omits(
         self,

@@ -1,0 +1,172 @@
+// The metric solve's solver: CP-SAT on integer rows that Python hands over as
+// arrays (decisions/authored_routing.md, "The metric solve runs CP-SAT, ...").
+//
+// A model is rows lower <= a.x <= upper over integer columns, each within its
+// own bounds. Columns that have none stand within the box, [-kBox, kBox], in
+// every solve and every query: every point that a solve returns, and so every
+// drawing, lies in it, so that a minimum over the box bounds every drawing. A
+// solve whose result puts such a column beyond half the box is a fault of the
+// model, as no coordinate of a layout comes near it. Every solve runs on one
+// worker, with presolve but without its dual reductions, within work limits
+// that are the same on every machine; an optimum counts only where CP-SAT's
+// integer bound equals it exactly, and its point is checked against every row
+// in exact integers.
+
+#ifndef IC_LEDARE_LAYOUT_ROUTING_CPSAT_H_
+#define IC_LEDARE_LAYOUT_ROUTING_CPSAT_H_
+
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+#include "absl/status/statusor.h"
+#include "absl/types/span.h"
+
+namespace ledare::routing {
+
+// The bound of a row or a column that has none.
+inline constexpr int64_t kNoLower = std::numeric_limits<int64_t>::min();
+inline constexpr int64_t kNoUpper = std::numeric_limits<int64_t>::max();
+
+// The half-width of the box that columns without bounds of their own stand in,
+// in grid units: 2^31, 2.1 m at 1 nm.
+inline constexpr int64_t kBox = int64_t{1} << 31;
+
+// The most deterministic time, in CP-SAT's units, that one solve may take.
+inline constexpr double kWorkLimit = 10.0;
+
+// The most conflicts that one solve may take: a deterministic backstop, as
+// CP-SAT's deterministic time can misaccount, as it did where a search without
+// presolve climbed a free column's domain one value per conflict
+// (third_party/ortools/README.md).
+inline constexpr int64_t kConflictLimit = 100'000;
+
+// Rows of integer linear constraints in compressed sparse rows: row r has the
+// coefficients `coefficients[starts[r]..starts[r + 1])` on the columns
+// `columns[starts[r]..starts[r + 1])`, and holds where
+// `lower[r] <= a.x <= upper[r]`. The spans are borrowed: they must outlive the
+// call that takes them.
+struct Rows {
+  absl::Span<const int64_t> starts;
+  absl::Span<const int32_t> columns;
+  absl::Span<const int64_t> coefficients;
+  absl::Span<const int64_t> lower;
+  absl::Span<const int64_t> upper;
+  // Each column's bounds, kNoLower or kNoUpper where it has none.
+  absl::Span<const int64_t> column_lower;
+  absl::Span<const int64_t> column_upper;
+
+  int num_rows() const { return static_cast<int>(lower.size()); }
+  int num_columns() const { return static_cast<int>(column_lower.size()); }
+};
+
+// The sum of `costs[i]` times column `columns[i]`.
+struct Objective {
+  absl::Span<const int32_t> columns;
+  absl::Span<const int64_t> costs;
+};
+
+enum class Outcome {
+  // Every level has an optimum, which its bound proves.
+  kOptimal,
+  // No point meets the rows.
+  kInfeasible,
+  // A solve's result, a tie or a column of an objective, without bounds of its
+  // own lies beyond half the box: nothing anchors it.
+  kUnanchored,
+  // A solve reached kWorkLimit or kConflictLimit before it proved either.
+  kWorkLimit,
+  // The budget ran out before or during a solve.
+  kBudget,
+};
+
+struct Solution {
+  Outcome outcome = Outcome::kWorkLimit;
+  // Where kOptimal: the optimum, and its point, one value per column.
+  int64_t objective = 0;
+  std::vector<int64_t> point;
+  // The deterministic time and the conflicts that the solve took.
+  double work = 0.0;
+  int64_t conflicts = 0;
+};
+
+// Minimizes `objective` over `rows`, from `hint`, one value per column where
+// given (empty where not), within `budget` of deterministic time: the minimum
+// over the box, never unbounded. Returns
+// InvalidArgument where the arrays disagree or the box could overflow a row,
+// and Internal where CP-SAT's point breaks a row or its bound doesn't prove
+// its optimum.
+absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
+                                  absl::Span<const int64_t> hint,
+                                  double budget);
+
+// A metric solve's levels (IntegerMetric.solve): objectives minimized in turn,
+// each optimum then held, and then the columns that break the ties, each at
+// its least in turn, but where the rows already settle it.
+struct Levels {
+  // The objectives, in compressed sparse rows as Rows' are.
+  absl::Span<const int64_t> lead_starts;
+  absl::Span<const int32_t> lead_columns;
+  absl::Span<const int64_t> lead_costs;
+  // The columns whose least values break the ties, in turn.
+  absl::Span<const int32_t> ties;
+  // Groups of columns that others determine wherever a point meets the rows
+  // (IntegerMetric's `determined`): group g is the columns
+  // `after[after_starts[g]..after_starts[g + 1])`, which the columns
+  // `before[before_starts[g]..before_starts[g + 1])` determine.
+  absl::Span<const int64_t> before_starts;
+  absl::Span<const int32_t> before;
+  absl::Span<const int64_t> after_starts;
+  absl::Span<const int32_t> after;
+};
+
+struct Solved {
+  // kOptimal, or what stopped the solve at `level`.
+  Outcome outcome = Outcome::kWorkLimit;
+  // The level that stopped it: an objective's index, or the number of
+  // objectives plus a tie's.
+  int level = 0;
+  // Each objective's optimum.
+  std::vector<int64_t> optima;
+  // Where kOptimal or kUnanchored, the point, one value per column.
+  std::vector<int64_t> point;
+  // The deterministic time, the most conflicts of a solve, and the solves that
+  // it took: a tie that the rows settle takes none.
+  double work = 0.0;
+  int64_t conflicts = 0;
+  int solves = 0;
+};
+
+// Solves `levels` over `rows` within `budget` of deterministic time: the first
+// objective from nothing, and each level after it from the point before it,
+// over the columns that the rows and the levels before it leave open. Returns
+// InvalidArgument and Internal as Minimize does, and Internal where a level's
+// optimum is worse than the point that it started from.
+absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
+                             double budget);
+
+struct Conflict {
+  // kInfeasible where `rows` can't all hold, each of them needed; kOptimal
+  // where every group of the rows can hold; kWorkLimit or kBudget where the
+  // narrowing stopped first, `rows` those that can't all hold so far.
+  Outcome outcome = Outcome::kInfeasible;
+  // Rows, in their order.
+  std::vector<int32_t> rows;
+  // The deterministic time, the most conflicts of a solve, and the solves.
+  double work = 0.0;
+  int64_t conflicts = 0;
+  int solves = 0;
+};
+
+// Narrows infeasible `rows` to rows that can't all hold, each of them needed:
+// of the groups of rows that share columns, the smallest that can't hold by
+// itself, then the rows that CP-SAT's assumptions single out of it, then a
+// deletion filter, which keeps what it can't drop in the order that it tries
+// them, all within `budget` of deterministic time. Every solve of it enforces
+// each row by a literal that the solve assumes. Returns InvalidArgument and
+// Internal as Minimize does, and InvalidArgument for a row without terms.
+absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget);
+
+}  // namespace ledare::routing
+
+#endif  // IC_LEDARE_LAYOUT_ROUTING_CPSAT_H_

@@ -30,6 +30,11 @@ build --nobuild_runfile_links
 
 build:lint --aspects=//tools/lint:linters.bzl%ruff
 build:lint --aspects=//tools/lint:linters.bzl%buildifier
+build:lint --aspects=//tools/lint:linters.bzl%clang_tidy
+# The C++ that uses OR-Tools is compatible with OR-Tools' own configuration
+# alone (third_party/ortools/native.bzl), which lint's must be for clang-tidy
+# to read it.
+build:lint --//third_party/ortools:native
 build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
 # Build only the lint reports. Listing the groups without "+" also drops the

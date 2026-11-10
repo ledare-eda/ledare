@@ -64,9 +64,11 @@ py_test(
     ],
 )
 
-# rules_lint's language dispatch does not include .txtpb files.
+# rules_lint's language dispatch does not include .txtpb files. C and C++ are
+# formatted by the pinned clang-format, in Google's style (//:.clang-format).
 format_multirun(
     name = "code_format",
+    cc = "@llvm_toolchain//:clang-format",
     markdown = ":markdown_format",
     markdown_check_args = [
         "--check",

@@ -314,35 +314,35 @@ the layout's action drew, and draw nothing, depend on it: a spec check's planner
 and its reports' program, the symmetry check's planner and the programs of the
 pool's checks. The layout generator, the matching check, which draws the
 children that it tests, the sweep and the tests depend on `name`. So the
-layout's code, the routing, and scipy and HiGHS, with which the routing's
-lowering solves (routing/metric.py), are in none of those programs' sandboxes,
-about 1,300 actions of a sign-off rebuild, scipy's 1,538 files alone in each,
-and an edit of a block's layout code that draws the same cells reruns none of
-them. The build holds the split: ty checks `name_schematic_code` with its own
-dependencies, so a module of `srcs` that imports one of `layout_srcs`, or a
-library of `layout_deps` alone, fails to build; and each block's
-`name_check_imports_test`, judged at analysis, holds that the programs of its
-checks carry none of its layout's code, nor the routing or HiGHS, nor any PDK's
-files or Ledare's copies of the models, and `name_planner_imports_test` that its
-planners carry no quantiles (netlists_and_simulation.md, "A spec check's
-simulations and reports are rules that read the block's ..."), nor, with
-`layout_srcs`, scipy, which a block's layout in its generator's module brings to
-its planners. An unfinished block's `name_schematic` fails to build, as its
-`name` does, and its checks depend on `name_library_schematic`. A block that
-uses another's code other than as a child depends on its `name_schematic` in
-`deps` and on its `name` in `layout_deps`, as the block's matching check draws
-the cells of each block whose code its own uses: the low-offset OTA's generator
-is the OTA's, and the resistor preamp's bench extends the preamp's. The
-`_depended_on` aspect counts the two as one, as `name_schematic` names the
-block's modules as its `name` does. A block whose layout is in its generator's
-module, as Ledare's fixtures', has no `layout_srcs`, and its `name_schematic` is
-all its code. *Rejected:* the layout's files found from `layout` (a module that
-only the layout imports, as the CDAC's placement, would be in neither); `name`
-without the layout, with `name_layout` beside it (every parent, test and binary
-that draws would name a second target, where the programs that draw nothing are
-a few of Ledare's); the planners on `name`, as they were (each carried the
-routing, scipy and HiGHS, and an edit of its block's layout code reran every
-planning action of the block).
+layout's code, the routing, and scipy and CP-SAT, with which the routing's
+lowering solves (routing/metric.py, routing/cpsat.h), are in none of those
+programs' sandboxes, about 1,300 actions of a sign-off rebuild, scipy's 1,538
+files alone in each, and an edit of a block's layout code that draws the same
+cells reruns none of them. The build holds the split: ty checks
+`name_schematic_code` with its own dependencies, so a module of `srcs` that
+imports one of `layout_srcs`, or a library of `layout_deps` alone, fails to
+build; and each block's `name_check_imports_test`, judged at analysis, holds
+that the programs of its checks carry none of its layout's code, nor the routing
+or CP-SAT, nor any PDK's files or Ledare's copies of the models, and
+`name_planner_imports_test` that its planners carry no quantiles
+(netlists_and_simulation.md, "A spec check's simulations and reports are rules
+that read the block's ..."), nor, with `layout_srcs`, scipy, which a block's
+layout in its generator's module brings to its planners. An unfinished block's
+`name_schematic` fails to build, as its `name` does, and its checks depend on
+`name_library_schematic`. A block that uses another's code other than as a child
+depends on its `name_schematic` in `deps` and on its `name` in `layout_deps`, as
+the block's matching check draws the cells of each block whose code its own
+uses: the low-offset OTA's generator is the OTA's, and the resistor preamp's
+bench extends the preamp's. The `_depended_on` aspect counts the two as one, as
+`name_schematic` names the block's modules as its `name` does. A block whose
+layout is in its generator's module, as Ledare's fixtures', has no
+`layout_srcs`, and its `name_schematic` is all its code. *Rejected:* the
+layout's files found from `layout` (a module that only the layout imports, as
+the CDAC's placement, would be in neither); `name` without the layout, with
+`name_layout` beside it (every parent, test and binary that draws would name a
+second target, where the programs that draw nothing are a few of Ledare's); the
+planners on `name`, as they were (each carried the routing, scipy and HiGHS, and
+an edit of its block's layout code reran every planning action of the block).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the

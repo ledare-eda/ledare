@@ -1,10 +1,106 @@
+load("@nanobind_bazel//:helpers.bzl", "nb_common_opts")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_extension")
 
 package(default_visibility = ["//ic/ledare:users"])
+
+# The metric solve's solver, CP-SAT behind a native boundary
+# (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."): C++
+# that builds its models from Python's arrays (cpsat.h), and its binding,
+# ic.ledare.layout.routing._cpsat, built as OR-Tools needs, in a
+# configuration of their own (third_party/ortools/native.bzl).
+cc_library(
+    name = "cpsat_library",
+    srcs = ["cpsat.cc"],
+    hdrs = ["cpsat.h"],
+    copts = ["-std=c++20"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/numeric:int128",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@or-tools//ortools/sat:cp_model_cc_proto",
+        "@or-tools//ortools/sat:cp_model_checker",
+        "@or-tools//ortools/sat:cp_model_solver",
+        "@or-tools//ortools/sat:sat_parameters_cc_proto",
+    ],
+)
+
+cc_binary(
+    name = "_cpsat.so",
+    srcs = ["cpsat_binding.cc"],
+    copts = ["-std=c++20"] + nb_common_opts(),
+    linkshared = True,
+    linkstatic = True,
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cpsat_library",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/types:span",
+        "@nanobind_bazel//:nanobind",
+    ],
+)
+
+native_extension(
+    name = "cpsat_extension",
+    extension = ":_cpsat.so",
+)
+
+# The binding's types for ty, which can't read the extension.
+py_library(
+    name = "cpsat",
+    data = [":cpsat_extension"],
+    pyi_srcs = ["_cpsat.pyi"],
+)
+
+# Metric solves of the ten profiled layouts and HiGHS's faults, which the
+# native solver must solve as recorded (metric_corpus.proto).
+proto_library(
+    name = "metric_corpus_proto",
+    srcs = ["metric_corpus.proto"],
+)
+
+py_proto_library(
+    name = "metric_corpus_py_pb2",
+    visibility = ["//scratch:__subpackages__"],
+    deps = [":metric_corpus_proto"],
+)
+
+py_test(
+    name = "metric_corpus_test",
+    size = "small",
+    srcs = ["metric_corpus_test.py"],
+    data = ["metric_corpus.binpb"],
+    deps = [
+        ":cpsat",
+        ":metric_corpus_py_pb2",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "cpsat_test",
+    size = "small",
+    srcs = ["cpsat_test.py"],
+    data = ["_cpsat.pyi"],
+    deps = [
+        ":cpsat",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 py_library(
     name = "routing",
@@ -21,6 +117,7 @@ py_library(
         "transforms.py",
     ],
     deps = [
+        ":cpsat",
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
@@ -28,7 +125,6 @@ py_library(
         "//ic/ledare/layout:techniques",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
-        "@pypi//highspy",
         "@pypi//numpy",
         "@pypi//scipy",
     ],

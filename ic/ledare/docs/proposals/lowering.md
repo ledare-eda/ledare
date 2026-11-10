@@ -313,17 +313,15 @@ proves, with its ties broken deterministically: the graph's order, as today
 choices' variables. Complete tie-breaking makes the answer unique as
 mathematics; that every machine gets it is the invariant to hold, not something
 a solver's settings guarantee alone. The lowering keeps checking the solve's
-result in exact integer arithmetic, as today, and running HiGHS on one thread at
-a pinned version, with limits on its work rather than its time, removes the
+result in exact integer arithmetic, as today, and running CP-SAT on one worker
+at a pinned commit, with limits on its work rather than its time, removes the
 causes of difference that are known (a time limit's stop, threads' timing); any
-that remain, such as floating point on another architecture, are to be caught by
-the goldens. The limits are HiGHS's node and iteration limits: a solve that
-reaches them fails, saying to state some choices, or to keep a lockfile where
-the block has one. They replace the present budget of 60 CPU seconds a solve
-("Budget metric CPU work separately from scheduling delay") outside a lockfile's
-search, from step 3, the first that moves a loop into the solve; Bazel's
-timeouts still stop a hang. A block whose solve is too slow states some choices
-or keeps a lockfile.
+that remain are to be caught by the goldens. The limits are CP-SAT's
+deterministic time and conflicts, a solve's and a metric's ("Budget the metric
+solve's work in CP-SAT's deterministic time and its conflicts, ..."): a solve
+that reaches them fails, saying to state some choices, or to keep a lockfile
+where the block has one; Bazel's timeouts still stop a hang. A block whose solve
+is too slow states some choices or keeps a lockfile.
 
 ## The lockfile
 
@@ -443,7 +441,7 @@ the loop did, and its goldens move with it.
   which is most of the design work that remains.
 - **The size of the exact solve.** Where exact disjunctions make the integer
   part too large for a full solve, their kind's default stays heuristic. In a
-  lockfile's search, the optimality gap that HiGHS reports bounds how much more
+  lockfile's search, the optimality gap that CP-SAT reports bounds how much more
   a longer search of the same model could gain; it says nothing of what
   replacing a heuristic choice with full auto would gain, which only solving the
   other model shows.
@@ -457,8 +455,8 @@ the loop did, and its goldens move with it.
 - **Dimensions in a lockfile.** They are the solve's to derive, and would tie a
   lockfile to every parameter.
 - **A time limit on builds' solves.** It would make builds depend on the
-  machine's speed and load; a limit on HiGHS's nodes and iterations is the same
-  on every machine.
+  machine's speed and load; a limit on CP-SAT's deterministic time and conflicts
+  is the same on every machine.
 - **No limit on builds' solves.** A solve that a block's open choices made too
   large would run until Bazel's timeout stopped it, saying nothing of which
   choices to state.

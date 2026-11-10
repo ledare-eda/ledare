@@ -189,18 +189,17 @@ entering the solve as a linear constraint, as a disjunction, or as a realization
 after it from which nothing feeds back (proposals/lowering.md, "The rules in one
 solve"). The solve runs to an optimum that its bound proves, its ties broken in
 the graph's order, the open choices' variables among them, and its result is
-checked in exact integers. Its limits count work, never time: HiGHS's node and
-iteration limits, on one thread at a pinned version ("The metric solve runs
-HiGHS 1.11.0 through highspy, ..."), so that every machine gets the same answer
-or the same failure; a solve that reaches them fails, saying to state some of
-the choices, or to keep a lockfile where the block has one, a failure that,
-unlike a conflict, proves nothing of the set and gives no room. Today `draw`'s
-attempts, `lower`'s widenings, `_lower_doubled`'s passes and
-`_lower_clustered`'s re-solves decide by failing and solving again, and each
-metric solve has a budget of 60 CPU seconds ("Budget metric CPU work separately
-from scheduling delay"): steps 3 to 5 of proposals/lowering.md move the loops
-into the solve, the via cuts first, then the gaps, then the arrays and the
-orders, and step 3 replaces the budget with the work limits. Meanwhile a change
+checked in exact integers. Its limits count work, never time: CP-SAT's
+deterministic time and conflicts, a solve's and a metric's, on one worker at a
+pinned commit ("The metric solve runs CP-SAT, ..." and "Budget the metric
+solve's work in CP-SAT's deterministic time and its conflicts, ..."), so that
+every machine gets the same answer or the same failure; a solve that reaches
+them fails, saying to state some of the choices, or to keep a lockfile where the
+block has one, a failure that, unlike a conflict, proves nothing of the set and
+gives no room. Today `draw`'s attempts, `lower`'s widenings, `_lower_doubled`'s
+passes and `_lower_clustered`'s re-solves decide by failing and solving again:
+steps 3 to 5 of proposals/lowering.md move the loops into the solve, the via
+cuts first, then the gaps, then the arrays and the orders. Meanwhile a change
 adds no loop that decides so. *Rejected:* deciding by failing and solving again
 (what it draws can depend on its path, as above, and it takes most of the time:
 the folded cascode's second cuts' search, run again in every lowering that
@@ -767,87 +766,126 @@ or bundling unqualified whole-block migrations into a diagnostic facility.
 
 ## The lowering
 
-**Budget metric CPU work separately from scheduling delay.** A metric lowering
-keeps a 60 CPU-second work limit and a 300 wall-second outer limit, with each
-MILP call bounded by the smaller remaining budget. Parallel Bazel simulation
-exposed false failures from the former 30-second wall-only limit in otherwise
-identical nominal geometry. A subsequent parallel repository run also exhausted
-a 30 CPU-second work limit on nominal GF180, so the retained work budget is 60
-CPU seconds, one CPU's, as the solver runs on one thread ("The metric solve runs
-HiGHS 1.11.0, ..."). Objectives, integer validation and original-constraint
-clearance proofs are unchanged. A golden test of many size variants selects a
-larger Bazel test size and shards (`layout_golden_test`'s `size` and
-`shard_count`, as `ic/framework_tests`' do); the blocks' goldens, of their
-parameters only, are small. The budget is the present code's: the work limits of
-"The lowering decides every open choice inside one solve, ..." replace it in
-step 3 of proposals/lowering.md. *Rejected:* removing finite limits, changing
-geometric acceptance or compaction to avoid a timeout, or treating scheduling
-failures as stable unsupported parameter cases in goldens.
+**Budget the metric solve's work in CP-SAT's deterministic time and its
+conflicts, never in time: 10 deterministic units and 100,000 conflicts a solve,
+and 20 units for a metric's solves in all; Bazel's timeouts stop a hang.** The
+units are CP-SAT's own count of its work, the same on every machine and at every
+load, so a solve that reaches a limit does so everywhere, and its error says to
+state some of the lowering's open choices ("The lowering decides every open
+choice inside one solve, ..."). Of the 11,155 solves that lowering step 3
+exported, the most that one took was 1.574 units, 6.4 times below its limit, and
+216 conflicts, 460 times below (132 in the ten layouts drawn afresh); and the
+folded cascode's whole layout, every lowering's metrics, took 72.1 units. In
+step 1's ten layouts, drawn afresh, the most that a metric's solves took in all
+was 3.6 units, the folded cascode's, 5.5 times below the budget. The conflict
+limit is a deterministic backstop, as CP-SAT's deterministic time can
+misaccount: without presolve, its search tried a free column's values from the
+box's bottom one conflict at a time, and counted about 5e-7 units a conflict
+(third_party/ortools/README.md); presolve solves that model at once, and the
+conflict limit stopped such a search in about 11 s of CPU. A `Constraints`
+carries its metric's work on to the next one (`settle`). The 60 CPU-second and
+300 wall-second budgets that these replace counted time, which depended on the
+machine and its load: a parallel run of the repository exhausted a 30-second
+wall limit, and then a 30 CPU-second one, on nominal geometry. A golden test of
+many size variants selects a larger Bazel test size and shards
+(`layout_golden_test`'s `size` and `shard_count`, as `ic/framework_tests`' do);
+the blocks' goldens, of their parameters only, are small. *Rejected:* budgets of
+CPU or wall-clock time (above); no limit (a solve that a block's open choices
+made too large would run until Bazel's timeout stopped it, saying nothing of
+which choices to state); deterministic time alone (it missed the climb above,
+which ran for as long as it was let, and any other that it misses would too).
 
-**The metric solve runs HiGHS 1.11.0 through highspy, on one thread, each solve
-after the first from the point before it; only the solver without presolve calls
-a solve infeasible or unbounded, and an optimum counts only where its bound
-proves it.** Every solve and clearance query of `IntegerMetric`, and the
-narrowing of a conflict, goes to one HiGHS (`metric._highs`, with the options of
-`metric._OPTIONS`, each of which it must accept; `highspy==1.11.0` in
-requirements.in); scipy stays for the rest of Ledare. HiGHS 1.8.0, which scipy
-1.16.1 vendors, called rows that a point met infeasible: by its presolve, one of
-the SKY130 bank's tie-breaks with layered orders; with equal coverage (!324), by
-its presolve and, without it, the cuts at its root, tie-breaks of the folded
-cascode at its own seed, which seeds of their own got round; with two cuts on
-the folded cascode's `out`, `vss`, `x`, `f1` and `f2` (!325), a solve at every
-seed; and, by its presolve, the folded cascode's slow tie-breaks, each then
-solved again without it in seconds where the rest took milliseconds. Replayed on
-the solves of every block's draw (!327), 1.9.0's presolve still calls those
-cases infeasible; 1.10.0 and 1.11.0 solve them all and keep every point that
-1.8.0 found, but 1.10.0's presolve calls other tie-breaks of the folded cascode
-infeasible, each then solved again, slowly, without it; and 1.12.0 to 1.15.1,
-with presolve, call points optimal that are worse than points known to meet the
-rows, in solves of the room between the rows, which no check refuses (a first
-solve has no start, and the bound proves the wrong optimum), so that the rooms
-differ and the rows would stand elsewhere (no layout was drawn on those
-versions): metric_test's room cases (`worse` in metric_cases.txtpb) fail on each
-of them, which holds the pin. The rules that keep the solver's faults out of the
-geometry stay: a solve that presolve calls infeasible or unbounded, or optimal
-with a dual bound that leaves a whole number below its objective, is solved
-again without presolve, and only that verdict counts; infeasible raises
-`ConstraintError` for the first solve, whose conflict the narrowing finds, and
-is the solver's fault (`LayoutError`, naming the solve) for every solve after
-it, whose rows the point before met, and for a clearance query; unbounded leaves
-a clearance unproven, for which `draw` adds an order; every point is checked in
-exact integers, and a solve from a point can't end above it. One thread, as
-`process_time` counts every thread, so that the 60 CPU-second budget is one
-CPU's work. No feasibility jump, a heuristic for a first point, which costs
-1.11.0 about as much as a small tie-break's whole solve, and which a solve after
-the first doesn't need. From the point before it, a solve has only to prove what
-is usually its optimum, which saves most where tie-breaks are hard. While the
-solver is right, that can't change a layout, as each tie-break's optimum is
-unique; but it changes what a fault does. A solver that wrongly rules out every
-better point returns the start, reported optimal with a bound at the start's
-objective, where without a start the same fault is a verdict of infeasible,
-solved again without presolve and else raised: HiGHS 1.8.0 does so from the
-point on the rows of metric_cases.txtpb, with presolve, and on the first of them
-without it too. So such a fault keeps the point where it stood, much as taking
-the previous tie-break's point where the next one fails would (rejected below);
-the bound's check refuses only 1.8.0's report with no bound at all, which it
-gave on !324's rows. What guards against it is the exact check of every point,
-metric_test's cases from the point, which 1.8.0 fails, and the goldens when the
-solver's version changes. *Rejected:* scipy 1.18.1, the latest, which vendors
-HiGHS 1.12.0 (its wrong optima, on which metric_test's room cases fail, and a
-bump of scipy reaches the simulations and measurements); HiGHS 1.8.0 with a
-solve tried again at five other seeds, as from !324 (the five nets failed at
-every seed, and the slow tie-breaks are its presolve's false verdicts); HiGHS
-1.10.0 (its presolve's false verdicts make it slower); a soft objective, the
-tie-breaks as one solve, by weights or as HiGHS's lexicographic objectives ("The
-metric solve breaks its ties in the graph's order"); one HiGHS model kept for a
-solve object's tie-breaks, its objective and bounds changed rather than the
-model built again (slower: presolve of the whole model costs more than building
-the smaller one); each choice's option relaxed by the bound that the differences
-give rather than by the cell's span and 0.1 mm (only the room's solves have
-choices, and they gained little); the solver's own threads (no faster, for more
-CPU); presolve off for every solve (every lowering slower, for a rare failure);
-taking the previous tie-break's point where the next one fails (the solver's
-path would fix the coordinates, not the tie-break).
+**The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
+main, behind a native boundary: C++ builds each model from arrays that Python
+hands over, and runs a solve's levels, and a conflict's narrowing, in one call
+each, every solve on one worker with presolve but without its dual reductions,
+each after the first from the point before it, over a box that every drawing
+lies in; an optimum counts only where its bound proves it exactly, and every
+point is checked in exact integers.** Every solve and clearance query of
+`IntegerMetric`, and the narrowing of a conflict, go to it
+(`ic.ledare.layout.routing._cpsat`, cpsat.h); the lowering's constraint
+generation stays in Python. HiGHS, which it replaced, gave wrong answers that
+Ledare kept adding rules around: 1.8 to 1.10's presolve called feasible rows
+infeasible, 1.12 to 1.15.1's called worse points optimal, and 1.11.0, the pin,
+given an exactly feasible start, could stop at the root calling the start
+optimal, 7.8 % worse than the optimum (lowering step 3), which no option fixed.
+On the 11,155 metric solves that step 3 exported from the ten layouts that step
+1 profiled, CP-SAT gives every verdict and optimum that HiGHS recorded, the
+three faults' true optima, and the same point and work in every run; it took
+96.9 s of CPU on the solves with binaries, where HiGHS took 315.4 s, its worst
+98.8 s, and 20.5 s on those without, where HiGHS took 15.6 s. On every integer
+solve of main's 59 block layouts (17,885), its verdicts and optima were HiGHS's,
+so no golden moved. The boundary is native as CP-SAT's Python API built the
+models row by row, at about 1 µs a nonzero: 209.8 and 88.5 s on the same solves.
+Python hands over the rows in compressed sparse rows, their bounds, the
+objectives, the ties and the columns that others determine; C++ builds each
+`CpModelProto`, runs the levels, each objective's optimum then held and each tie
+at its least but where the rows settle it (cpsat.cc's `Settled`, "The metric
+solve breaks its ties in the graph's order"), and returns the point, the optima
+and the work. Every solve and every clearance query ranges over one box: each
+variable without bounds of its own, all but the binaries, stands within ±2^31
+grid units, 2.1 m at 1 nm. So every point that a solve returns lies in the box,
+and with it every drawing, which is such a point: a minimum over the feasible
+points in the box is no more than any drawing holds, and a clearance proved over
+the box holds for every drawing, even where the box binds a variable that isn't
+a coordinate, as the drawn point is in the box too. A minimum is the box's, with
+no verdict of unbounded, and it bounds every drawing because every drawing lies
+in the box, whatever its sign: a clearance that it proves holds, and one that it
+doesn't fails, and `draw` adds an order. It needn't be near the box's edge:
+where the box binds a variable through another, the minimum is anywhere, as x -
+t = 50000 with y = 75000 t gives x's at 21,367, where y reaches the edge, a
+bound all the same. In the exported solves, the four clearances that HiGHS
+called unbounded have minima near the edge, -2,147,482,469 grid units, which
+fail them. A solve whose result, a tie or a variable of an objective, lies
+beyond half the box is a fault of the model, `Unanchored`, naming the variables,
+as no coordinate of a layout comes near it (they are under 10^7 grid units);
+where the other variables of a solve that breaks only some ties stand is no
+result, and CP-SAT leaves those that nothing holds at the box's edge. An optimum
+counts only where CP-SAT's integer bound equals it exactly, with no gap allowed,
+compared in 128-bit integers, as 2^56 and 2^56 + 1 are one double. Infeasible
+raises `ConstraintError` for the first solve, whose conflict the narrowing
+finds, and is the solver's fault (`LayoutError`, naming the level) for every
+solve after it, whose rows the point before met, and for a clearance query; a
+solve from a point can't end above it. Presolve is on, the path on which CP-SAT
+is mostly run: without it, CP-SAT stalls on trivially feasible models that a
+narrowing's trials can be, `x0 - x1 >= 118` and `x0 + x1 = 0` among five free
+columns, trying `x0`'s values one conflict at a time while its deterministic
+time hardly advances (77,674 conflicts in 10 s, 0.042 units; 9.15 too:
+third_party/ortools/README.md), which presolve's affine relations solve at once.
+Its dual reductions are off (`keep_all_feasible_solutions_in_presolve`): their
+rounds ran to CP-SAT's cap of 1,000 on first solves, narrowing free columns from
+the box a step at a time, and #5552's wrong optimum was theirs. So the exported
+solves took 96.9 and 20.5 s, against 103.6 and 32.6 s with dual reductions and
+72.3 and 17.5 s without presolve, a cost small against the layouts' own time
+(step 1's ten drew alike), and the most that one took was 1.574 deterministic
+units and 216 conflicts. The pin is the first commit of main after 9.15 that
+holds the fixes of those answers (google/or-tools#5552, #5293 and #5564) and of
+2 November's in cuts and the LP; //third_party/ortools patches it, a test of its
+own holds the three issues' reproducers, and it moves to v10.0's tag once there
+is one (pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel,
+..."). The solver's faults are caught by the exact check of every point, in C++
+and again in Python, and by `metric_corpus_test`, which solves 64 of the
+exported solves, a few of each layout's and kind's and the three faults, as
+recorded. CP-SAT turns on random permutations where it finds itself in a unit
+test and the parameters leave them unset, so they are set off, and its handler
+of SIGINT is off, so that a timeout stops the process. *Rejected:* HiGHS at any
+version (each has the faults above); two solvers, HiGHS, or OR-Tools' GLOP, for
+linear programs and CP-SAT for the rest (two sets of faults and code paths,
+where the narrowing needs no duals: "An infeasible lowering reports a conflict,
+..."); CP-SAT through its Python API (above); a released 9.15 (#5552 and #5293
+are wrong optima, and #5564's wrong INFEASIBLE comes from the linear and
+at-most-one presolve, the structure of the open choices' solves); presolve off,
+as at first, for the speed above and as all three of 9.15's wrong answers were
+in presolve (the stall above, and a clock that doesn't count it, on a path that
+CP-SAT is less often run on); presolve with its dual reductions (their rounds
+above; the corpus's solves took longer in all with them);
+`exploit_integer_lp_solution` off, rather than the patch of the fault that it
+had (lp_solution_assumptions.patch: the fault fixed where it is, rather than a
+feature turned off); pybind11 for the binding (pybind11_bazel raises
+bazel_features and registers five Python toolchains, where nanobind's module
+asks for nothing newer than the repository's); the solver's own choice among
+optima as a result (the tie-breaks make every coordinate's value unique,
+whatever path the solver takes).
 
 **The metric solve breaks its ties in the graph's order.** Among the objective's
 optima (wire length, then the cell's extent), `IntegerMetric.solve` minimises
@@ -875,17 +913,17 @@ give: one that equalities fix once those before it are broken (a via at its pin,
 a wire's alignment, a mirror image), or that the point already holds at a lower
 bound that a path of differences from fixed variables gives, through any not
 fixed, isn't solved, and the others are solved over the variables not yet fixed
-(`_Settled`); the folded cascode's 1,259 tie-breaks a full lowering became 190
-smaller solves, and paths, where single differences were read before, leave
-about a fifth fewer (!327). An equality fixes only a variable whose coefficients
-in it don't add up to 0: the wire length has a node between two collinear
-segments at 0, and counting it there left the node where the solver's last point
-stood, the solver's choice among optima (below). *Rejected:* name order (above);
-a stated preference among the optima, such as an output's step nearest the axis,
-which says what a designer wants but is a choice per feature, and may come
-later; the solver's own choice among optima, which depends on its version and
-its enumeration order; one lexicographic solve (weights that order a thousand
-variables would lose the integrality checks, and HiGHS's lexicographic
+(cpsat.cc's `Settled`); the folded cascode's 1,259 tie-breaks a full lowering
+became 190 smaller solves, and paths, where single differences were read before,
+leave about a fifth fewer (!327). An equality fixes only a variable whose
+coefficients in it don't add up to 0: the wire length has a node between two
+collinear segments at 0, and counting it there left the node where the solver's
+last point stood, the solver's choice among optima (below). *Rejected:* name
+order (above); a stated preference among the optima, such as an output's step
+nearest the axis, which says what a designer wants but is a choice per feature,
+and may come later; the solver's own choice among optima, which depends on its
+version and its enumeration order; one lexicographic solve (weights that order a
+thousand variables would lose the integrality checks, and HiGHS's lexicographic
 objectives solve each in turn too, without settling what the rows fix or
 checking each point exactly), or skipping a tie-break where the point merely
 seems least, either of which could break a tie otherwise.
@@ -996,34 +1034,50 @@ pass could only mistime the trying. With periods of up to 4, the check ran every
 pass of the folded cascode's contradictions whose period is longer, over a third
 of its draw (!344). The metric solve's comes from a deletion filter (drop rows,
 a chunk at a time, keeping each drop where the rest still can't hold), from the
-smallest group of rows sharing variables that can't hold, then the rows that an
-elastic relaxation's duals single out: on the linear relaxation while it can't
-hold, which implies that the integers can't, then on integer programs over the
-few left, which also catches a contradiction on the grid alone (a free centre
-between two points an odd number of grid steps apart). Only the first solve's
-rows can be in a conflict: the fixed rows of the solves after it (the wire
-length, the extent, the tie-breaks) are the solver's own, and an infeasible
-verdict there stays its fault. The origin is left out at 0, and an equality's
-two differences of one reason are one unit, kept or dropped together: a half
-kept alone and shown as the equality would state more than the conflict needs,
-and could make another row unneeded. Only verdicts without presolve drop a row,
-the search shares the solve's budget and reports the rows narrowed so far where
-it runs out, and a linear conflict's sum is found and checked in exact integers,
-so that the report doesn't rest on the solver's tolerances; without a sum, the
-conflict's rows are solved again in integers, and a point that the solver finds
-is checked exactly. *Rejected:* HiGHS's own IIS (it finds a linear program's
-alone, as next); the linear relaxation's IIS alone (a grid contradiction has
-none, and it needn't be irreducible in integers); a deletion filter one row at a
-time over the whole solve (a solve per row, of thousands); the duals' floating
-multipliers as the sum (rounding could print a sum that doesn't hold); one line
-per order list (`crossing_tracks bottom_to_top([...])`) rather than per adjacent
-pair (which pair contradicts is the point); a period of up to 4 (above); up to
-32, each tried in every pass (on the mirror bank, whose slow cycle a fast one
-overtakes late, its checks took eleven times as long, nearly a third of its
-draw); each pass only over the edges whose start moved since they were last
-relaxed (the passes stay as many, and in most of the checks that ran all of them
-on the folded cascode's draw, 79 % of the variables or more moved in every
-pass).
+smallest group of rows sharing variables that can't hold, then the rows that
+CP-SAT's assumptions single out of it (a core: each row enforced by a literal
+that the solve assumes), all in one call of the native solver ("The metric solve
+runs CP-SAT, ..."), its solves in integers, which also catch a contradiction on
+the grid alone (a free centre between two points an odd number of grid steps
+apart). Every solve of the narrowing is so guarded, its own form, in which its
+first solve finds the core, so that each of its solves takes the same path. Only
+the first solve's rows can be in a conflict: the fixed rows of the solves after
+it (the wire length, the extent, the tie-breaks) are the solver's own, and an
+infeasible verdict there stays its fault. The origin is left out at 0, and an
+equality's two differences of one reason are one unit, kept or dropped together:
+a half kept alone and shown as the equality would state more than the conflict
+needs, and could make another row unneeded. The search shares the solve's budget
+and reports the rows narrowed so far where it runs out, and a conflict's sum is
+found and checked in exact integers, so that the report doesn't rest on the
+solver. Without binaries and without a sum, the rows hold over the rationals, as
+rows that can't hold in integers, each of them needed, and can't in rationals
+either, are an irreducible set of a linear system, whose rows add up to nothing
+in one way only, but for its scale, which `_certificate` finds; but they may
+hold only beyond the box that every coordinate stands in, as x >= 2^31 + 1 grid
+units does. So an exact elimination of their variables one at a time, with the
+box's bounds (`_in_the_box`, Fourier-Motzkin, each inequality counting the rows
+that it adds up), tells whether they could hold off the grid within the box,
+which the report then says, or adds the box's bounds that their sum needs to
+them, which the report lists as rows. Where eliminating a variable would build
+more than 4,096 inequalities, which it counts before it builds them, it gives
+up, and the report claims neither: five equalities near the box's top, which
+could hold off the grid within it, took half a minute and hundreds of MiB to
+tell so, outside the solve's budget. *Rejected:* taking a conflict without a sum
+for the grid's, as before (x >= 2^31 + 1 has none, and can't hold off the grid
+in the box either); an exact simplex (more code, for conflicts of a few rows); a
+linear program's IIS, the relaxation's (a grid contradiction has none, and it
+needn't be irreducible in integers), from HiGHS, or from the duals of an elastic
+relaxation, as before (each a linear solver beside CP-SAT, which has no duals);
+a deletion filter one row at a time over the whole solve (a solve per row, of
+thousands); the duals' floating multipliers as the sum (rounding could print a
+sum that doesn't hold); one line per order list
+(`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
+pair contradicts is the point); a period of up to 4 (above); up to 32, each
+tried in every pass (on the mirror bank, whose slow cycle a fast one overtakes
+late, its checks took eleven times as long, nearly a third of its draw); each
+pass only over the edges whose start moved since they were last relaxed (the
+passes stay as many, and in most of the checks that ran all of them on the
+folded cascode's draw, 79 % of the variables or more moved in every pass).
 
 **A lowering that can't hold on native rows says what room between them it
 needs.** Where its conflict relates coordinates across the rows, the error ends
@@ -1083,6 +1137,30 @@ turned, which hold so: 100 to 370 nm too much on the StrongARM); trying gaps by
 trial (a lowering a try, and no least); variables for the offsets of rows whose
 gaps are pinned (they would add variables and change no layout); room for a
 lacking proof (an order comes first, and its conflict then says the room).
+
+A room's solve breaks the ties of the rows' offsets alone, leaving the other
+variables anywhere in the box that the solver's coordinates stand in ("The
+metric solve runs CP-SAT, ..."), so its least gaps can be the box's: with a
+row's offset less t at 50,000 grid units and y = 75000 t, the least offset is
+where y reaches the box's edge, 21,367, and a drawing at those gaps finds y
+`Unanchored`. So a room counts only where a point with every variable within
+half the box holds its values, the offsets and what its objectives sum
+(`IntegerMetric.anchored`, one feasibility solve a room). A room of differences
+alone needs one too, as a variable that its gaps don't move can stand beyond
+half the box all the same: their least values, all at once, are the witness
+where every variable stands within it, and the metric is asked only otherwise.
+The witness is an existence test: it shows that some point within half the box
+holds the room's values, not that a drawing at those gaps, whose objectives and
+tie-breaks choose its point, chooses one. With y = 75000 t apart from the rows,
+t at 0 is a witness, while a drawing's tie-breaks take y as low as it goes, to
+the box's edge, and it is `Unanchored` at any gaps. Where no point is a witness,
+or the room's own solve is unanchored, the room can't be determined: the error
+says why and gives no gaps (`Room.undetermined`), saying neither that some gaps
+would do nor that none would, as no widening would be sound. *Rejected:* solving
+the room again within half the box (half the box is a diagnostic's bound, not
+the model's, and its least would rest on that bound as the first rested on the
+box); an unanchored room's solve said as "wouldn't let them all hold", as before
+(it says nothing of whether some gaps would).
 
 **A clearance proof is sought only where the chosen coordinates keep the shapes
 apart.** A proof through the metric solver rests on its optimum, and only the
@@ -1649,8 +1727,8 @@ the union over each gate.
   check after the solve measures the union, as the test does, and refuses where
   the shares part.
 - **The solver.** HiGHS 1.8 called some of these rows' tie-breaks infeasible
-  though the point before met them, which 1.11.0 solves ("The metric solve runs
-  HiGHS 1.11.0, ...").
+  though the point before met them, which CP-SAT solves, as metric_test's cases
+  hold ("The metric solve runs CP-SAT, ...").
 - **`expand`** checks the members as for `"none"`, and explain lists what
   crosses their rows; **`finish`** checks the drawn cell's shares
   (`techniques.unequal_metal`).
