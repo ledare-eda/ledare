@@ -464,7 +464,8 @@ ground              [──── vss ──────────•───
   columns is ordered against that frame's items on its line and above and below
   it. What stands in two frames' columns, facing nothing in common, is related
   left to right only: the lowering completes an order between such two left to
-  right, never by line.
+  right, never by line, a row's own objects, its rail and the straps that the
+  picture draws on it among them, standing where the picture draws the row.
 - **A label names its own frame's rows**: on a channel line, `↓` the row above
   and `↑` the row below in the frame whose columns it stands in. `parse` refuses
   a bundle's label outside every frame's columns.
@@ -493,15 +494,18 @@ ground              [──── vss ──────────•───
 
 As between rows, the picture states no distances between frames: a gap that
 `place_frames` states `auto` (normally) or `at_least(n)` the lowering widens to
-the room that what the picture draws in it needs, the frames placed again by the
-rules at their new heights ([routing.md](routing.md#frames-side-by-side)).
-`:frames_check_test_<pdk>` checks the file's cases with DRC and LVS, at the gaps
-that the lowering derives and at gaps pinned: TOP, BOTTOM (aligned at the
-frames' bottoms, the resistor over the capacitor), and WIDE, TOP's picture of a
-block whose resistor is wider than its capacitor; and PAIRS, two pairs side by
-side, each mirrored about its own axis (see [Symmetry](#symmetry)). The Miller
-OTA's pictures (`ic/blocks/miller_ota/miller_ota_layout.py`) draw three frames
-on gf180mcuD and two on sky130A.
+the room that what the picture draws in it needs, in its one solve, which keeps
+the frames' shapes apart by the rules at the heights that it gives them
+([routing.md](routing.md#frames-side-by-side)); today's code places the frames
+again at the room of a failed solve, until step 5's code MR of
+[proposals/lowering.md](proposals/lowering.md). `:frames_check_test_<pdk>`
+checks the file's cases with DRC and LVS, at the gaps that the lowering derives
+and at gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms, the resistor
+over the capacitor), and WIDE, TOP's picture of a block whose resistor is wider
+than its capacitor; and PAIRS, two pairs side by side, each mirrored about its
+own axis (see [Symmetry](#symmetry)). The Miller OTA's pictures
+(`ic/blocks/miller_ota/miller_ota_layout.py`) draw three frames on gf180mcuD and
+two on sky130A.
 
 ## Pins at the cell's edge
 
@@ -1445,43 +1449,24 @@ the solve took, which the block's picture test in `ic/framework_tests` pins, and
 column stands beside the clkb riser K, which the rows leave no room to stand
 above. The expansion's own orders are never chosen.
 
-Where the rows are too near for what the picture draws between them, the error
-ends with the least gaps at which its constraints hold (see
-[routing.md](routing.md#when-constraints-contradict)). Where the orders that
-`draw` turned last fail left to right too, it gives the room that they need by
-line, with the turns before them, which held: the preamplifier's picture at the
-least gaps that its constraints need, its load and quad 1005 nm apart, needs an
-order between them that the rows leave no room for by line and the contacts none
-left to right, and ends with "Kept by line rather than turned left to right, the
-orders that draw added and more room between the rows would let them all hold,
-at the least load to quad1 1055 nm (placed 1005): (...)". That room counts the
-orders that `draw` added on the nearer rows, some of which wider rows don't
-need, so the picture may draw with less: the StrongARM's on sky130A draws with
-its tail's channel 5 nm narrower than the room asks.
+Where the rows are too near for what the picture draws between them and the
+layout pins the gaps, the error ends with the least gaps at which its
+constraints hold (see [routing.md](routing.md#when-constraints-contradict)), a
+diagnostic of the relations that the lowering states before its choices, every
+via at one cut's room, with, where frames stand side by side, the orders that
+the picture leaves one relation, which the lowering finds whatever the gaps: it
+holds none of the solve's choices, a via's second cut or an order's side, so the
+picture may need more room than it gives (decisions/authored_routing.md, "A
+lowering that can't hold on native rows says what room between them it needs").
 
-A picture's rows are normally placed with `auto` gaps, which `draw` widens to
-the room that the picture needs (`place_rows`'s `auto`, `at_least`; see
-[routing.md](routing.md#native-transistor-rows)). It places the rows again once
-its turns have failed, as a turn costs no height, and draws again there from
-scratch, without the orders that it added on the nearer rows: so that derived
-gaps draw what they draw stated. It places them at the least gaps at which the
-picture's own orders hold with those that it added that the failing constraints
-name, by line where it turned them; not at the room that the error gives, which
-counts the orders that it added on the nearer rows, some of which the wider ones
-don't need, but where the narrowing of the conflict stopped short of the solve's
-budget, which counts them all, or where that room doesn't widen the rows. Gaps
-that the picture's declarations keep each other's images widen together, the
-room holding them equal (see [Symmetry](#symmetry)). The gaps so grow in steps,
-and where the picture first draws they needn't be the least at which it draws: a
-step that an earlier try needed may be more than a later one does, and with
-second cuts the room counts every turn that the try on the nearer rows made,
-some of whose vias the wider rows may draw unturned, though on the StrongARM as
-its parameters stand and the preamplifier the gaps are the least. The
-preamplifier's gaps are all `auto`: on the rows as near as the rules let them,
-its routing needs 160, 1005, 1205, 790 and 1055 nm, where the order between its
-load and its quad fits neither way, which by line needs 1055 nm between them,
-where it draws, in six lowerings rather than two. `Drawn.lowerings` counts them,
-on every placement, and `Drawn.seconds` says how long `draw` took.
+A picture's rows are normally placed with `auto` gaps, which the lowering widens
+to the room that the picture needs in its one solve (`place_rows`'s `auto`,
+`at_least`; see [routing.md](routing.md#native-transistor-rows)): its decide
+pass solves the gaps with the vias' rooms and the orders that the picture leaves
+open, and its draw pass places the rows again there and draws once, so that
+derived gaps draw what they draw stated. Gaps that the picture's declarations
+keep each other's images stand equal (see [Symmetry](#symmetry)). `draw` lowers
+once, and `Drawn.seconds` says how long it took.
 
 A column or point whose x no contact fixes stands where the lowering places it,
 between what the orders keep either side of it, by its wires' length and the
