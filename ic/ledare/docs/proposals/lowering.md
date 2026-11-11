@@ -1,11 +1,12 @@
 # Proposal: the lowering as one pure solve, with open choices
 
 Status: started; steps 1 to 3 are done, step 3 with step 4's gaps and step 5's
-orders, under its contract ("The lowering's input, the IR and the statements,
-and its definition of optimality are a stable contract ...", "The lowering's
-objective is lexicographic: ..."). The concepts of "What the IR means", "The
-line between the IR and the lowering", "One solve" and "A pure function" below
-are decisions in
+orders, and step 5's contract is amended for the frames' gaps and the arrays'
+rule, its code to come, under its contract ("The lowering's input, the IR and
+the statements, and its definition of optimality are a stable contract ...",
+"The lowering's objective is lexicographic: ..."). The concepts of "What the IR
+means", "The line between the IR and the lowering", "One solve" and "A pure
+function" below are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
 IR denotes the set of layouts that have what it states, ...", "The IR fixes what
 is discrete; ...", "The lowering decides every open choice inside one solve,
@@ -474,14 +475,25 @@ the loop did, and its goldens move with it.
    failed solve stated among its constraints: placing them again can stand them
    further apart than a solved gap, as which shapes face each other across the
    gap depends on the frames' heights. The plan is the pads' way in step 3: each
-   pair of shapes in neighbouring frames that can face each other is a choice of
-   two sides, apart across or apart up and down, so that the solve keeps them
-   apart at whatever heights it gives the frames; only the Miller OTA places
-   frames side by side. The arrays' rule moves in too, cuts of different vias
-   kept the array's space where the decks would read them as one, in place of
+   pair of shapes in any two frames that can face each other is a choice of two
+   sides, apart across or apart up and down, so that the solve keeps them apart
+   at whatever heights it gives the frames; only the Miller OTA places frames
+   side by side. The arrays' rule moves in too, cuts of different vias kept the
+   array's space where the decks would read them as one, in place of
    `_lower_clustered`'s re-solves: it has no mode, as it is no choice, and no
    re-solve for arrays occurred in the 59 layouts profiled, so no repeated cost
-   was measured to remove.
+   was measured to remove. Status: its contract is amended
+   ([decisions/authored_routing.md](../decisions/authored_routing.md), "Frames
+   side by side are placed in the one solve, ...", "Where the lowering's cuts
+   make a cluster ..."): a pinned gap between frames the larger of the stated
+   gap and the required gap that the rules give at the solve's heights, a free
+   one at least its stated least and at least the required gap, the first
+   frame's bottom row and each frame's aligned row held as placing the frames
+   again holds them, an implant's halfway edge read at the farther row's place,
+   a row's own objects related left to right across frames, and the orders'
+   candidates and the arrays' vias found in one discovery problem that no
+   statement changes, a drawn cluster that the rule didn't hold refused; its
+   code is to come.
 6. **Reporting and pinning.** The lowering reports the value of each open
    choice; a command states them in the layout file.
 7. **The lockfile, only if a block needs it:** its format (textproto), the

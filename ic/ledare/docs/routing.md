@@ -406,36 +406,32 @@ The placer increases each gap for PDK device, implant and well clearances and
 snaps upward to the grid; it also checks tap reach and maximum body-contact
 distance. Tap rails span the native diffusion width. Native rows keep their
 usual horizontal origin and the bottom row its primitive vertical origin. The
-lowering solves where the rows are placed: rows that fit stay. Where the
-constraints can't hold, it finds the least gaps at which they do, the pinned
-gaps held, as its error would give them; where those widen only free gaps, it
-places the rows again there on its snapshot (`Snapshot.widened`), every row's
-order and x kept, and solves again on them, the routing's pins and objects of a
-row moved with it; applying its result places them so in the layout. So a layout
-with derived gaps draws what the same gaps, stated, draw. A lowering or a `draw`
-that fails leaves the layout as it was given, as neither draws into it before
-one lowering succeeds; its error describes the rows that it last placed, each
-gap's "placed" and the obstacles' coordinates, which may be wider. The rows'
-span is the least first, before any other objective, then each row is as low as
-it can be, from the bottom up. Each transistor row stays within the latch-up
-distance of the tap rows that hold it as placed: the one that holds it alone, or
-the two either side that hold it together. The gaps grow in steps, each the
-least that the constraints of a try need; where a picture's `draw` widens them,
-by those of the orders that it added that the failing constraints name (see
-[pictures.md](pictures.md#what-the-expansion-adds)). The gaps where the routing
-first fits needn't be the least at which it draws: a step that an earlier try
-needed may be more than a later one does, and the room for second cuts counts
-every turn that the try on the nearer rows made, some of whose vias the wider
-rows may draw unturned, though on the StrongARM as its parameters stand and the
-preamplifier the gaps are the least. The rows are placed again, with their
-implants and wells, so read them from `layout.native_rows` or
-`DrawnGraph.native` after the routing, and draw nothing before it, which the
-layout refuses to leave behind; the lowering refuses pins and objects of the
-rows as they stood before. `lower(..., widen=False)` doesn't widen, as `draw`
-asks. Where no gaps fit, or only gaps that the layout pins, the error says what
-can't hold whatever the gaps, or which pinned gap needs more room; on pinned
-gaps, edit the routing or the gap, which the error gives where more room would
-do (see [When constraints contradict](#when-constraints-contradict)).
+lowering decides the gaps that the layout lets widen in its one solve, in three
+passes (decisions/authored_routing.md, "The lowering decides every open choice
+inside one solve, ..."): its single-cut pass finds the vias whose connections a
+cut makes alone, every gap free; its decide pass solves their rooms, the gaps
+and the orders that a picture leaves open under the objective ("The lowering's
+objective is lexicographic: ..."), each transistor row within the latch-up
+distance of the tap rows that hold it as placed, the one that holds it alone, or
+the two either side that hold it together, and each row as low as it can be
+among the optima, from the bottom up; and its draw pass places the rows again
+there on its snapshot (`Snapshot.widened`), every row's order and x kept, the
+routing's pins and objects of a row moved with it, and draws once, every choice
+as decided. Applying its result places them so in the layout. So a layout with
+derived gaps draws what the same gaps, stated, draw. A lowering or a `draw` that
+fails leaves the layout as it was given, as neither draws into it before one
+lowering succeeds; its error describes the rows as given, each gap's "placed"
+and the obstacles' coordinates. The rows are placed again, with their implants
+and wells, so read them from `layout.native_rows` or `DrawnGraph.native` after
+the routing, and draw nothing before it, which the layout refuses to leave
+behind; the lowering refuses pins and objects of the rows as they stood before.
+Where no gaps fit, or only gaps that the layout pins, the error says what can't
+hold whatever the gaps, or which pinned gap needs more room, the least gaps at
+which the constraints would hold, a diagnostic that places nothing
+(`lower(..., widen=False)` leads with the conflict where the rows stand
+instead); on pinned gaps, edit the routing or the gap, which the error gives
+where more room would do (see
+[When constraints contradict](#when-constraints-contradict)).
 
 ### Frames side by side
 
@@ -492,18 +488,24 @@ native = layout.place_frames(first, second, compensation, align="top")
   that the alignment holds; and each row's `frame` its frame's name.
   `native.stated` holds each frame's gaps in turn, and `native.adjacent` each
   gap's two rows.
-- Where a lowering widens a gap, between a frame's rows or between frames, it
-  places every frame again on its snapshot, each at its new height, aligned as
-  stated, and as far from the one before as the gap that the lowering found (as
-  stated, where it is pinned) or as the rules between their shapes there ask,
-  which may be further: what faces across a gap changes as the frames' rows
-  widen (`frame_cases.py`'s WIDE, whose second stage's lower rows come to face a
-  wide resistor). A pinned gap that the rules made wider than stated may so come
-  out narrower, and a frame beyond it move nearer (on gf180mcuD, BOTTOM's stages
-  at gaps of 0, the second stage's middle gap 4 µm wider, from 2260 to 860 nm
-  apart). Then the lowering solves again there. Every row's x within its frame
-  is kept; a frame may move across as a whole, and the routing's pins and
-  objects of its rows move with it.
+- The lowering decides the gaps that the layout lets widen, between a frame's
+  rows and between frames, in its one solve
+  ([decisions/authored_routing.md](decisions/authored_routing.md), "Frames side
+  by side are placed in the one solve, ..."): each frame's aligned row level
+  with the first frame's, as placed, the first frame's bottom row where it
+  stands, and each two shapes of two frames that the rules between them keep
+  apart apart across or up and down, at the heights that it gives the frames; a
+  gap between frames at least its stated least and at least the required gap
+  that those rules give there, and a pinned one the larger of the stated gap and
+  the required gap, as `place_frames` places it. The frames' span, their height
+  and then their width, is the objective's rows' span. It then places every
+  frame again on its snapshot where the solve put it, every row's x within its
+  frame kept, a frame moving across as a whole, and the routing's pins and
+  objects of its rows with it. Today's code differs until step 5's code MR of
+  proposals/lowering.md: it places the frames again at the room of a failed
+  solve, further apart than the room where the rules at their new heights ask
+  (`frame_cases.py`'s WIDE, whose second stage's lower rows come to face a wide
+  resistor), and solves again there.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
@@ -760,20 +762,23 @@ row within the latch-up distance of the tap rows that hold it, the one rule that
 keeps rows together; an access's bound by native metal in its lane holds unless
 the relations prove its landing clear wherever the rows move. Of the gaps that
 hold, the rows' span is the least, then each row as low as it can be, from the
-bottom up. That is the least for this lowering's constraints, the orders that
-its solve stated at these gaps among them, some of which wider rows don't need,
-so the layout may draw with less. Where no gaps would let the constraints hold,
-such as a via ordered beyond its own row's bound, the error says that more room
-wouldn't, and which of them can't hold whatever the gaps, every row's order and
-x kept, each that moves with a row from its row's offset
-(`$row.tail >= pin.y + 0.315 um`); a conflict along the rows alone (x) says
-nothing of them. Where the room can't be determined, as where the least gaps
-that the solve finds hold only with some coordinate beyond half its box, which
-nothing anchors, or where its solve is unanchored, the error says why and gives
-no gaps. Where the layout pins some gaps and lets others widen (see
-[Native transistor rows](#native-transistor-rows)), the room keeps the pinned
-ones, and only where they must widen too, it says so of each: "tail to vss 445
-nm (placed 160, pinned)".
+bottom up. That is the least for the relations that this lowering states before
+its choices, every via at one cut's room, with, where frames stand side by side,
+the orders that the picture leaves one relation, which the lowering finds
+whatever the gaps; it holds none of the solve's choices, a via's second cut or
+an order's side, so the layout may need more (decisions/authored_routing.md, "A
+lowering that can't hold on native rows says what room between them it needs").
+Where no gaps would let the constraints hold, such as a via ordered beyond its
+own row's bound, the error says that more room wouldn't, and which of them can't
+hold whatever the gaps, every row's order and x kept, each that moves with a row
+from its row's offset (`$row.tail >= pin.y + 0.315 um`); a conflict along the
+rows alone (x) says nothing of them. Where the room can't be determined, as
+where the least gaps that the solve finds hold only with some coordinate beyond
+half its box, which nothing anchors, or where its solve is unanchored, the error
+says why and gives no gaps. Where the layout pins some gaps and lets others
+widen (see [Native transistor rows](#native-transistor-rows)), the room keeps
+the pinned ones, and only where they must widen too, it says so of each: "tail
+to vss 445 nm (placed 160, pinned)".
 
 Where frames stand side by side (`place_frames`), what moves with a row moves
 across with its frame too, from its frame's offset (`$frame.<name>`), so the
@@ -932,12 +937,17 @@ as a cut's `array_cuts` keeps its cuts the cut's `array_space_nm` apart
 vias, together, would be such an array under its space, as the PDK's decks read
 cuts within a reach of each other (`array_reach_nm`, 0.40 um on gf180mcuD) as
 one, from an extent (`array_extent_nm`), as two landings' arrays on neighbouring
-rails, four small landings in a square or a stagger of single cuts, the lowering
-keeps them apart and solves again (decisions/authored_routing.md, "Where the
-lowering's cuts make a cluster that the PDK's decks would read as an array
-..."). A via that a segment of its layer's least width meets there, such as a
-contact's escape, has no array at that layer: the rows' metal sets it, as many
-cuts as fit within it and the segment that the via joins (see
+rails or four small landings in a square, the lowering keeps them apart, the
+vias that can make one selected in the lowering's discovery problem; a field or
+a stagger of single cuts is outside the rule, and the lowering refuses any drawn
+array under its space that the rule didn't hold, naming its vias
+(decisions/authored_routing.md, "Where the lowering's cuts make a cluster that
+the PDK's decks would read as an array ..."); today's code solves again with the
+gaps that the drawn cuts ask, until step 5's code MR of
+[proposals/lowering.md](proposals/lowering.md). A via that a segment of its
+layer's least width meets there, such as a contact's escape, has no array at
+that layer: the rows' metal sets it, as many cuts as fit within it and the
+segment that the via joins (see
 [Authoring and lowering](#authoring-and-lowering)). Nor has a cut to a metal
 that `layers=` leaves out, the via's own pad there one cut's, as the net stays
 narrow there. A via that no segment of a stated width meets has no array, as
@@ -983,11 +993,11 @@ holds it (decisions/verification.md, "The redundant cuts hold every connection
 to two cuts ..."): the lowering makes room for a second cut at every via that
 would otherwise make a connection alone, solving the graph once with single cuts
 to find them, then choosing each one's room in its one solve, two cuts side by
-side along x or along y or one cut, its group alike, the fewest connections by
-one cut first, then the rows' span, where the rows may widen
-(decisions/authored_routing.md, "The lowering makes room for a second cut at
-every via ..."); and the rows' gate heads hold two contacts or mcons
-(decisions/rows.md, "A gate's head holds two cuts at least, ...").
+side along x or along y or one cut, its group alike, under the objective's terms
+(decisions/authored_routing.md, "The lowering's objective is lexicographic:
+...", and "The lowering makes room for a second cut at every via ..."); and the
+rows' gate heads hold two contacts or mcons (decisions/rows.md, "A gate's head
+holds two cuts at least, ...").
 
 Where a crossing lifts at opposite ends of mirrored tracks, its two vias take
 their rooms together, as do the lifts on the tracks' metal at all four ends: a
@@ -1002,10 +1012,11 @@ coupled vias, along one axis, as `single_cuts` names them for one cut. The
 layout reports each via's room as the solve took it
 (`DrawnGraph.routed.cuts_chosen`), which a block that pins its cuts copies.
 `cut_choices("heuristic")` makes the solve smaller, each group choosing between
-two cuts along its wires' axis and one cut, which may keep more single cuts;
-`"auto"`, the default, chooses along either axis. Both are the layout's
-statements (`Layout.state`), made before its routing is lowered, a picture's as
-an authored construction's.
+one cut and two along one axis, by the heuristic's rule
+(decisions/authored_routing.md, "The lowering's objective is lexicographic:
+...", the line ends), which may keep more single cuts; `"auto"`, the default,
+chooses along either axis. Both are the layout's statements (`Layout.state`),
+made before its routing is lowered, a picture's as an authored construction's.
 
 A block states the nets whose connections keep one cut, with a reason, where
 space or a spec forbids the second, in its parameters, each variant its own on
@@ -1148,18 +1159,18 @@ is the IR's: pinning a whole choice at the value that the solve chose (a group's
 room, for all the group's vias that no other statement names, an order or a gap)
 keeps every other choice as it was, while `single_cuts` naming part of a group,
 `cut_choices("heuristic")` and the waiver of a keep-off change the problem. The
-kinds that the last column names are outside the one solve until step 5 of
-[proposals/lowering.md](proposals/lowering.md): the frames' gaps, which the
-lowering places by a room of their own where its solve fails, and the arrays'
-rule, which it keeps by solving again.
+last column says what today's code still does otherwise, until step 5's code MR
+of [proposals/lowering.md](proposals/lowering.md): it places the frames' gaps by
+a room of their own where its solve fails, and keeps the arrays' rule by solving
+again.
 
 | Kind | Default | Statements | Not yet |
 | -- | -- | -- | -- |
 | A gap between native rows | as narrow as the routing and the statements let it, wider where that holds a second cut | `place_rows`'s gaps: `auto`, `at_least(n)`, or nm, pinned |  |
-| A gap between frames, or between a frame's rows | as for rows | `place_frames(gaps=...)`, `frame(..., gaps=...)`, the same | in the solve (step 5) |
+| A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `place_frames(gaps=...)`, `frame(..., gaps=...)`, the same | placed outside the solve until step 5's code |
 | A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike | `single_cuts(nets, at=..., why=...)` and `parameters_single_cuts` give one cut's room, the realization drawing as many cuts as its shapes then hold; `two_cuts(at, along=...)`; `cut_choices("heuristic")`, which narrows each group to one cut or two along the axis of decisions/authored_routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x |  |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |  |
-| Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, which the cluster rule selects (decisions/authored_routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none | in the solve, in place of re-solving (step 5) |
+| Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold (decisions/authored_routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none | solved again until step 5's code |
 | A larger pad's side of a shape that it comes near | the objective's | `order(first, second, relation)` between the via and the shape's object |  |
 | The order of two items that a picture leaves out | a relation that the picture draws between them: by line, or left to right for items on other lines and columns too, by line among equals | `order(first, second, relation)`; authored code `Design.order` |  |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(*members, coverage=...)` and the keep-off, never stated as a value |  |

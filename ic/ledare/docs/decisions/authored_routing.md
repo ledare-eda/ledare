@@ -136,12 +136,12 @@ a choice's value: the lowering then returns the best of the restricted set, and
 a conflict proves only that set empty, a restriction that the layout lifts by
 setting the choice to full auto (proposals/lowering.md, "Open choices"). So a
 change to the lowering keeps returning the same set's best, and a change to the
-IR, or to what expands into it, changes the set. Where frames stand side by side
-and where cuts make a cluster, the lowering still decides by failing and solving
-again, and returns what that reached first, which needn't be the set's best
-("The lowering decides every open choice inside one solve, ..."), until step 5
-of proposals/lowering.md moves them into the solve. *Rejected:* the IR as a
-recipe, the layout whatever the lowering's steps reach (it depends on their
+IR, or to what expands into it, changes the set. Today's code differs where
+frames stand side by side and where cuts make a cluster, until step 5's code MR
+of proposals/lowering.md: there it still decides by failing and solving again,
+and returns what that reached first, which needn't be the set's best ("The
+lowering decides every open choice inside one solve, ..."). *Rejected:* the IR
+as a recipe, the layout whatever the lowering's steps reach (it depends on their
 path: a branch that only free gaps opened made the double tail on gf180mcuD draw
 otherwise at its derived gaps pinned than derived, proposals/lowering.md,
 "Why"); any member of the set rather than the best (which one would follow the
@@ -169,13 +169,14 @@ the solved coordinates, and which can't break a constraint, is the lowering's
 too: fills inside a gap of one net, end pads in room that the solve reserved,
 cuts that fill a pad of a fixed size. Whether cuts of different vias form an
 array is no choice but a rule of the set ("Where the lowering's cuts make a
-cluster ..."), which `_lower_clustered` keeps by solving again until step 5.
-*Rejected:* the IR fixing every discrete choice, a via's cuts and every order
-among them (an author would state what the rules decide, and choosing well
-across a block's variants would need a sweep tool; a layout may still state any
-choice); the lowering choosing topology or layers (automatic routing, to be
-built on top of the IR: "Routing is authored on placed terminals, ..."); open
-choices decided above the lowering, as `draw` completed orders before step 3 of
+cluster ..."), which the solve holds as it holds a space (today's code keeps it
+by solving again, until step 5's code MR of proposals/lowering.md). *Rejected:*
+the IR fixing every discrete choice, a via's cuts and every order among them (an
+author would state what the rules decide, and choosing well across a block's
+variants would need a sweep tool; a layout may still state any choice); the
+lowering choosing topology or layers (automatic routing, to be built on top of
+the IR: "Routing is authored on placed terminals, ..."); open choices decided
+above the lowering, as `draw` completed orders before step 3 of
 proposals/lowering.md (it decided by failing and lowering again).
 
 **The lowering decides every open choice inside one solve, never by failing and
@@ -194,18 +195,20 @@ solve's work in CP-SAT's deterministic time and its conflicts, ..."), so that
 every machine gets the same answer or the same failure; a solve that reaches
 them fails, saying to state some of the choices, or to keep a lockfile where the
 block has one, a failure that, unlike a conflict, proves nothing of the set and
-gives no room, and that nothing recovers from. Two loops still decide by failing
-and solving again, until step 5 of proposals/lowering.md moves them into the
-solve: `lower`'s placing again of frames side by side, at the room of a failed
-solve (`_frames_room`), at most `_WIDENINGS` times, and `_lower_clustered`'s
-solves again at the gaps that a cluster asks. A change adds no loop that decides
-so. *Rejected:* deciding by failing and solving again (what it draws can depend
-on its path, as above, and it takes most of the time: the folded cascode's
-second cuts' search, run again in every lowering that `draw` repeats, is 229 of
-its 301 s, proposals/lowering.md, "Profile"); a time limit on a build's solve
-(whether it finishes would depend on the machine's speed and load); no limit (a
-solve that a block's open choices made too large would run until Bazel's timeout
-stopped it, saying nothing of which choices to state).
+gives no room, and that nothing recovers from. The frames' gaps and the arrays'
+rule are in the one solve too ("Frames side by side are placed in the one solve,
+...", "Where the lowering's cuts make a cluster ..."). Today's code differs
+until step 5's code MR of proposals/lowering.md: two loops still decide by
+failing and solving again there, `lower`'s placing again of frames side by side,
+at the room of a failed solve (`_frames_room`), at most `_WIDENINGS` times, and
+`_lower_clustered`'s solves again at the gaps that a cluster asks. A change adds
+no loop that decides so. *Rejected:* deciding by failing and solving again (what
+it draws can depend on its path, as above, and it takes most of the time: the
+folded cascode's second cuts' search, run again in every lowering that `draw`
+repeats, is 229 of its 301 s, proposals/lowering.md, "Profile"); a time limit on
+a build's solve (whether it finishes would depend on the machine's speed and
+load); no limit (a solve that a block's open choices made too large would run
+until Bazel's timeout stopped it, saying nothing of which choices to state).
 
 **The lowering is a pure function from data to data, and its caller applies the
 result to the `Layout`.** Its inputs are the IR, a snapshot of the placed
@@ -275,15 +278,54 @@ that statements give, each held at its stated side among them, its other
 relation barred from the solve, where the pair's relation names the layers that
 it names, else stated on its own after them, as an order of no pair of the
 picture's is (`_held_open`), so that pinning an order proves no pair apart that
-the solve takes an order for open. On frames side by side, the room that places
-them again reads the orders as the open drawing's does. A first form of the one
-solve stated an order as a relation before the open orders were found: of the
-603 orders that Ledare's frames and crossings fixtures took (but two_quads),
-325, each stated alone, drew another cell, the crossings latch on sky130A 70 nm
-lower without two orders that the stated one proved needless. Statements that
-change the problem are outside the guarantee: `single_cuts` naming part of a
-group, which takes those vias out of it, so that the rest choose apart by the
-group rule ("A via's group follows from the IR by a fixed rule, ...");
+the solve takes an order for open. They are found in the discovery problem,
+which the arrays' rule's selection reads too ("Where the lowering's cuts make a
+cluster ..."), and which no statement of a choice changes: the relations that
+the IR, the placement and the PDK give before the solve, the graph's own orders
+among them but those that `order` statements give; each via's pads bounded by
+all its rooms, whatever statements give them; each gap between two rows, of a
+stack or of a frame, at least the least that placement gives it with no
+statement, the gap at which `place_rows` places the two rows with every gap
+`auto` (the rules between the rows' own shapes and a well's space from the last
+well below, which the PDK gives), each transistor row within its taps' latch-up
+distance, and the gaps that the picture's declarations pair equal; the frames'
+heights free, each frame's aligned row level with the first frame's, and every
+two frames' envelopes at least 0 apart, the rules between their shapes, the
+solve's choices, bounding no difference there; and the arrays' gaps between the
+vias that the selection holds, which is the selection's result, so that it reads
+the problem without them. The bounds that statements give, a gap's stated least
+or its pinned value, the larger bound of a pinned gap between frames, a room's
+and an order's, join the solve only after the discovery: so pinning any gap at
+its solved value, or stating `at_least` at it, a room as the solve chose it or
+an order as it took it, leaves the problem identical, and with it the orders'
+candidates and the arrays' selection. The minima that the PDK gives, placement's
+with no statement, are the problem's; the bounds that statements give, the
+solve's alone. Whether a shape crosses a matched gate under a statement of equal
+coverage, the solve placing it along the gates, or keeps off it (`_kept_off`) is
+read in the discovery problem too, without the arrays' gaps, as the arrays'
+selection reads it, before the bounds that gap statements give, so that no
+statement changes it: a crossing that only pinned gaps prove is kept off, as the
+discovery's gaps, at least the PDK's minima, leave its overlap with the gates
+open. No block has one, as the folded cascode, the one block with equal
+coverage, has free gaps; before step 5's code MR of proposals/lowering.md,
+`same_metal_test`'s columns, whose ends stood at pins at absolute places over
+rows whose every gap was pinned, crossed so, and since then they run between
+pins of the rows, which move with them. In step 5's code, each gap of
+`frame_cases.py`'s TOP, WIDE and LEVEL, between rows and between frames, on both
+PDKs, and of the capacitors fixtures' stacks, pinned alone at its derived value,
+draws the same cell by the same orders, and with every gap stated, pinned or at
+least its value, each picture fixture draws the same cell, its orders'
+candidates and its arrays' selection the same (`choices_alone_test`,
+`derived_gaps_test`); in its probe, which found the orders with the pinned gaps
+held, two gaps of each of the three took other orders, and with every gap stated
+four of the frames fixtures drew other cells. A first form of the one solve
+stated an order as a relation before the open orders were found: of the 603
+orders that Ledare's frames and crossings fixtures took (but two_quads), 325,
+each stated alone, drew another cell, the crossings latch on sky130A 70 nm lower
+without two orders that the stated one proved needless. Statements that change
+the problem are outside the guarantee: `single_cuts` naming part of a group,
+which takes those vias out of it, so that the rest choose apart by the group
+rule ("A via's group follows from the IR by a fixed rule, ...");
 `cut_choices("heuristic")`, which narrows each group's rooms (the heuristic's
 rule, "The lowering's objective is lexicographic: ..."), a narrowing rather than
 a value; and the waiver of a group's keep-off (`allow_unrelated_conductors`),
@@ -334,10 +376,14 @@ statement of the same metal is such a coordinate, which the statement and the
 keep-off bound. A gap between rows is a relative dimension of the placement, not
 a coordinate, so a pinned gap states a dimension as `width(nets, nm)` states a
 wire's; a lockfile holds no dimension, either (proposals/lowering.md, "Not
-chosen"). Two rules restrict the set, written down so, which no statement
-changes: the vias of a group choose alike; and where cuts of different vias form
-a cluster that the PDK's decks would read as an array with a space under the
-array's, which the cluster rule selects, two of its vias that each keep the
+chosen"). Three rules restrict the set, written down so, which no statement
+changes: the vias of a group choose alike; between frames side by side, an
+implant's edge that meets its neighbour's halfway between two rows stands, for
+the rule between the frames' shapes, at the farther row's place ("Frames side by
+side are placed in the one solve, ..."); and where cuts of different vias can
+form a cluster that the PDK's decks would read as an array with a space under
+the array's, which the cluster rule selects in the discovery problem, so that no
+statement changes which vias it holds, two of its vias that each keep the
 array's space among their own cuts stand at least that space apart, one array at
 its space, which the decks accept, and any other two a grid step past the reach,
 which the decks read apart, as the lowering never repacks separate vias' cuts
@@ -356,15 +402,18 @@ matched gates on gf180mcuD, the mirror bank's coupling on sky130A, the buffer's
 join at a second stage 4.3 times the first and the power switch's least-width
 cuts regressed, each through a choice that ignored what the block needed, and
 its probe mended each with a statement of the block's or with the intent that
-the block states. Today's code follows the contract but for the frames' gaps and
-the arrays' rule, which step 5 of proposals/lowering.md brings into the solve,
-and for the realization's cuts beyond a room of two, which it draws none of
-("The lowering's objective is lexicographic: ..." says why). *Rejected:* a
-lowering that models specs (coupling, matching and joins aren't linear geometry,
-and each term would move every block that it doesn't help); an objective that
-changes with each block's needs (each change would move every other block, and
-no block could rely on what it states); a restriction of the set for the solve's
-cost that the contract doesn't write down.
+the block states. Today's code follows the contract but until step 5's code MR
+of proposals/lowering.md for the frames' gaps and the arrays' rule, for the
+single-cut pass's bounds, which hold each gap at least as placed (`_gap_rows`'
+`every`), so that a gap stated at least a value, or pinned, sets them, and for a
+matched gate's crossing, which reads the rows of a layout whose every gap is
+pinned as constants; and for the realization's cuts beyond a room of two, which
+it draws none of ("The lowering's objective is lexicographic: ..." says why).
+*Rejected:* a lowering that models specs (coupling, matching and joins aren't
+linear geometry, and each term would move every block that it doesn't help); an
+objective that changes with each block's needs (each change would move every
+other block, and no block could rely on what it states); a restriction of the
+set for the solve's cost that the contract doesn't write down.
 
 **The lowering's objective is lexicographic: the fewest connections by one cut,
 then the fewest line ends at the vias' rooms, then the least span of the rows,
@@ -415,7 +464,11 @@ defined here, not by the code that computes it:
   end pads, which a matched group's cuts take alike or not at all (layout
   library, "A finished cell draws G13's wider metal lines ..."), left 26 of its
   cuts on gf180mcuD without the pad that DMF.5 asks for, where none went
-  without.
+  without. When it comes, the fill must keep the arrays' rule's selection, which
+  reads each via's cuts before the solve ("Where the lowering's cuts make a
+  cluster ..."): a via that it fills to a block of two by two cuts or more could
+  join a cluster that the rule doesn't hold, which the drawn cuts' check
+  refuses; or the rule must read each via at its pads' capacity.
 - *Line ends.* Where the PDK asks for end pads at a via's cuts (its end-pad
   guideline's layers, `Tech.end_pad_layers`), the cuts of a room of two that
   stand across the line that the via lands on, counted: two cuts across a narrow
@@ -442,8 +495,10 @@ defined here, not by the code that computes it:
 - *The rows' span.* The height from the bottom of the lowest native row to the
   top of the highest, the rows' own heights fixed: for one stack, the sum of the
   gaps between adjacent rows. With frames side by side, the frames' span in
-  height, then, as the same term's second part, their span in width, from the
-  first frame's left edge to the last's right edge.
+  height, from the lowest of their rows' envelopes' bottoms to the highest of
+  their tops, then, as the same term's second part, their span in width, from
+  the first frame's left edge to the last's right edge ("Frames side by side are
+  placed in the one solve, ...").
 - *The wire length.* In nm, the sum of: each segment's length, the distance
   between its ends along it, but for a segment that ends at a boundary, whose
   length the cell's edge sets, or at a reaching end, whose length its
@@ -509,9 +564,10 @@ defined here, not by the code that computes it:
   solve breaks its ties in the graph's order"). A variable that the others fix,
   as a pad's edge that its via's point and room fix, isn't broken; the binaries
   that place a coordinate among the regions that a statement allows, as the same
-  metal's, break no tie, the coordinates deciding them. Today's code breaks its
-  ties by this key but for the frames side by side, which it places by a room of
-  their own, outside the solve, until step 5 of proposals/lowering.md.
+  metal's, and those of the choices of sides between frames' shapes, break no
+  tie, the coordinates deciding them. Today's code breaks its ties by this key
+  but for the frames side by side, which it places by a room of their own,
+  outside the solve, until step 5's code MR of proposals/lowering.md.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -546,8 +602,8 @@ more than one layer took different axes at them, in 25 layouts, where step 3's
 probe chose one a via and kept no connection by one cut beyond what statements
 name on any of the 59. Today's code computes every term so but for the frames
 side by side, whose span it takes from a room of their own, outside the solve,
-until step 5 of proposals/lowering.md. *Rejected:* statements of each block's
-rooms for its end pads (a rule of every layout's buried in hundreds of
+until step 5's code MR of proposals/lowering.md. *Rejected:* statements of each
+block's rooms for its end pads (a rule of every layout's buried in hundreds of
 statements: the buck stage alone named 130 vias, the power switch 26); the line
 ends after the rows' span or the wire length (888 and 942 cuts without an end
 pad, against 800); the room of the pads on the drawn layout, the relaxed pads
@@ -813,33 +869,36 @@ row's drawing's clearance from its envelope, as the rows above and below it keep
 it ("A row of resistors is centred on the axis, ..."); and with n+ and p+
 implants apart, which no rule spaces but which mustn't overlap, as a frame
 starts at the one before's envelope, which leaves the rows' implants out, where
-`side_by_side` starts a block at the box of those before it (defensive: no
-frames tried are placed by it, `native._IMPLANTS`). But it stands at least the
-stated gap from the one before, between their envelopes, the boxes of their
-rows', which is stated as a gap between rows is: `auto` (normally, and where
-none are stated), `at_least(n)`, which a lowering widens, or a number of nm,
-pinned ("A gap between native rows is pinned, or at least a value, ...").
-`finish` finds each frame's rows among its own shapes, as their diffusion's
-bands overlap across frames, and a `clear` keeps rows of one frame clear.
-`frame_cases.py`'s three cases, three frames each, aligned at their tops and at
-their bottoms, and PAIRS pass DRC and LVS on both PDKs, at the gaps that the
-lowering derives and at the pinned ones that proposals/done/composition.md's
-step 5 stated. *Rejected:* another name than proposals/done/composition.md's
-`frame` for the declaration, which its section 1 left open: `stack`, `column`
-and `group` were the rows engine's or are a picture's already, and `frame`
-clashed with no name that `layout.py` exported, as `capacitor` did in step 4,
-only with the rows engine's `frames.py`, whose frames were the same idea, stacks
-side by side, and which step 9 deleted; one frame through `place_frames` (it is
-`place_rows`); a default alignment; the gaps between frames as the rows engine's
-`Corridor` lanes, counted before the routing (the picture states what stands in
-a gap); alignment by the frames' drawn extents, routing included, as `Beside`
-aligned them (the routing comes after placement); named rows aligned at their
-envelopes (a resistor row's holds the implant, not the rail) or rows without a
-rail (nothing to join), or the names in any order (each names one frame's row,
-left to right, as the gaps do); a rail drawn taller to meet another's middle
-(`rail_widths`, a number for one PDK's implant); frames apart by their
-envelopes' clearance alone (they would stand apart by their widest rows' wells
-wherever any of their rows face).
+`side_by_side` starts a block at the box of those before it (defensive: it sets
+no frame's place in `frame_cases.py`'s frames or in the Miller OTA's, the only
+block of the 59 with frames, on either PDK, `native._IMPLANTS`). These rules
+between the frames' shapes are what the one solve keeps between the frames at
+the heights that it gives them ("Frames side by side are placed in the one
+solve, ..."). But it stands at least the stated gap from the one before, between
+their envelopes, the boxes of their rows', which is stated as a gap between rows
+is: `auto` (normally, and where none are stated), `at_least(n)`, which a
+lowering widens, or a number of nm, pinned ("A gap between native rows is
+pinned, or at least a value, ..."). `finish` finds each frame's rows among its
+own shapes, as their diffusion's bands overlap across frames, and a `clear`
+keeps rows of one frame clear. `frame_cases.py`'s three cases, three frames
+each, aligned at their tops and at their bottoms, and PAIRS pass DRC and LVS on
+both PDKs, at the gaps that the lowering derives and at the pinned ones that
+proposals/done/composition.md's step 5 stated. *Rejected:* another name than
+proposals/done/composition.md's `frame` for the declaration, which its section 1
+left open: `stack`, `column` and `group` were the rows engine's or are a
+picture's already, and `frame` clashed with no name that `layout.py` exported,
+as `capacitor` did in step 4, only with the rows engine's `frames.py`, whose
+frames were the same idea, stacks side by side, and which step 9 deleted; one
+frame through `place_frames` (it is `place_rows`); a default alignment; the gaps
+between frames as the rows engine's `Corridor` lanes, counted before the routing
+(the picture states what stands in a gap); alignment by the frames' drawn
+extents, routing included, as `Beside` aligned them (the routing comes after
+placement); named rows aligned at their envelopes (a resistor row's holds the
+implant, not the rail) or rows without a rail (nothing to join), or the names in
+any order (each names one frame's row, left to right, as the gaps do); a rail
+drawn taller to meet another's middle (`rail_widths`, a number for one PDK's
+implant); frames apart by their envelopes' clearance alone (they would stand
+apart by their widest rows' wells wherever any of their rows face).
 
 **A gap between native rows is pinned, or at least a value, which the lowering
 widens to the room that the routing needs, `draw` holding it equal to its images
@@ -851,23 +910,23 @@ can't change). Omitted, every gap is `auto`, the normal form: a block states a
 gap only where something other than its routing sets it, as a least (`at_least`)
 where that is a least, else pinned, with the reason beside it. The gaps that the
 layout lets widen are variables of the lowering's one solve, each at least as
-placed, the pinned held as placed, their span the objective's second term, after
-the fewest single cuts ("The lowering's objective is lexicographic: ..."): its
-decide pass solves them with the vias' rooms and the orders, and its draw pass
-places the rows again there on its snapshot of the layout (`Snapshot.widened`),
-every row's order and x kept, and lowers once on them, every choice as decided;
-applying its result places them so in the layout (`Layout.apply`). Pinned rows
-take the same way: the gaps, the rooms and the orders that a layout derived,
-stated, draw the same layout, as `derived_gaps_test` holds Ledare's picture
-fixtures and, in ic/framework_tests, the blocks' layouts to (each drawn again
-with what it derived stated: the gaps pinned, `two_cuts` and `single_cuts` at
-the rooms, `order` at the orders that the solve took). Where the constraints
-can't hold at any gaps that the layout lets widen, the error's room says which
-pinned gap needs room ("A lowering that can't hold on native rows says what room
-between them it needs"). Gaps that the picture's declarations keep each other's
-images (a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are
-held equal in the solve and in its errors' rooms (`lower`'s `alike`), so that
-the rows stand as their images do. Without them it holds the points that the
+placed, the pinned held as placed, their span the objective's rows' span term
+("The lowering's objective is lexicographic: ..."): its decide pass solves them
+with the vias' rooms and the orders, and its draw pass places the rows again
+there on its snapshot of the layout (`Snapshot.widened`), every row's order and
+x kept, and lowers once on them, every choice as decided; applying its result
+places them so in the layout (`Layout.apply`). Pinned rows take the same way:
+the gaps, the rooms and the orders that a layout derived, stated, draw the same
+layout, as `derived_gaps_test` holds Ledare's picture fixtures and, in
+ic/framework_tests, the blocks' layouts to (each drawn again with what it
+derived stated: the gaps pinned, `two_cuts` and `single_cuts` at the rooms,
+`order` at the orders that the solve took). Where the constraints can't hold at
+any gaps that the layout lets widen, the error's room says which pinned gap
+needs room ("A lowering that can't hold on native rows says what room between
+them it needs"). Gaps that the picture's declarations keep each other's images
+(a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are held equal
+in the solve and in its errors' rooms (`lower`'s `alike`), so that the rows
+stand as their images do. Without them it holds the points that the
 correspondences pair, but a row that no pair's place fixes stands where its
 tie-break puts it, each row as low as it can be, so its gaps can be one side's:
 the current DAC's array on GF180MCU, with ground's landings two cuts, came to
@@ -897,40 +956,33 @@ refuses to place the rows again then, and the lowering refuses the rows as they
 stood before it placed them again (`DrawnGraph.native`, `layout.native_rows`
 give them as drawn). Tap rails span native diffusion. Where frames of rows stand
 side by side (`Layout.place_frames`), each frame's gaps between its rows are its
-own, stated and widened so, and the gaps between the frames are stated alike,
-every one `auto` where none are stated. The lowering frees those that the layout
-lets widen as it frees the rows', each at least as placed, the pinned held, and
-where any gap widens, it places every frame again on its snapshot: each at its
-new height, aligned as stated, every row's x within its frame kept, and each
-frame as far from the one before as the gap that the room found (where pinned,
-as stated) or as the rules between their shapes at those heights ask, the frame
-moving across as a whole; the lowering solves again there. A gap between rows
-wider than placed keeps every rule that kept the rows apart; one between frames
-needn't, as which shapes face each other across it changes as the frames' rows
-widen (`frame_cases.py`'s WIDE, whose second stage comes to face a wide
-resistor), so the room's gaps between frames are least values for placing the
-frames again, which may stand further apart, and where the routing first fits
-needn't be the least at which it would, as between rows. So too a pinned gap
-between frames is what the rules ask at the frames' heights where that is more
-than stated, and may narrow when they are placed again, a frame beyond it moving
-nearer, as a stated gap draws what the same gap derived draws. Every gap between
-frames that the layout lets widen only grows, each at least as placed, and each
-placement widens one, so the placements can't cycle, and they are bounded (the
-lowering's 8, `_WIDENINGS`). The current mirror and its framework specimen's M3
+own, stated so, and the gaps between the frames are stated alike, every one
+`auto` where none are stated; the one solve decides those that the layout lets
+widen, with the frames' offsets across, and the lowering places every frame
+again on its snapshot where the solve put it ("Frames side by side are placed in
+the one solve, ..."). The current mirror and its framework specimen's M3
 collector validate the public boundary on both PDKs, and the mirror bank's rows
 with a dummy at each end; `frame_cases.py`'s frames, whose rows' gaps and the
-gaps between which widen, on both PDKs. A gap between native rows that the
-layout lets widen is a variable of the one solve, a continuous choice of the
-lowering's ("The IR fixes what is discrete; ...", "The lowering decides every
-open choice inside one solve, ..."), and from step 5 of proposals/lowering.md a
-gap between frames or between a frame's rows too, in place of placing the frames
-again and lowering again there, which is the present code's way for them. So the
-rows' offsets, which this entry and the room entry once rejected as variables of
-the solve, are its variables for the gaps that the layout lets widen, and from
-step 5 the frames'. What of that rejection still holds is below: a proof of
-separation over gaps that aren't fixed, and variables for gaps that are pinned.
-*Rejected:* numbers as lower bounds, which proposals/routing_pictures.md's gap
-19 first proposed; numbers as the normal form (an author would find by trial
+gaps between which widen, on both PDKs. A gap between native rows or between
+frames that the layout lets widen is a variable of the one solve, a continuous
+choice of the lowering's ("The IR fixes what is discrete; ...", "The lowering
+decides every open choice inside one solve, ..."). So the rows' offsets, which
+this entry and the room entry once rejected as variables of the solve, are its
+variables for the gaps that the layout lets widen, and the frames' offsets
+across. What of that rejection still holds is below: a proof of separation over
+gaps that aren't fixed. The decide pass finds the orders that a picture leaves
+open, and the vias that the arrays' rule holds, in the discovery problem, each
+gap at least the least that placement gives it with no statement, and holds the
+gaps' stated bounds, the pinned at their places, only after them ("The
+lowering's input, the IR and the statements, ..."). Today's code differs until
+step 5's code MR of proposals/lowering.md: it keeps every frame's rows and the
+frames where they stand in its solve, and where a solve fails it places the
+frames again at the room that the failure gives (`_frames_room`), each gap
+between frames at least as placed and each frame as far from the one before as
+that or the rules at the frames' new heights ask, and solves again there, at
+most 8 times (`_WIDENINGS`); and it finds a stack's orders with its pinned gaps
+held. *Rejected:* numbers as lower bounds, which proposals/routing_pictures.md's
+gap 19 first proposed; numbers as the normal form (an author would find by trial
 what the lowering derives); using automatic routing track counts to silently
 reserve space; a proof of separation over gaps that aren't fixed, which would
 hold at every gap above the bound rather than at the one drawn; a weighted sum
@@ -948,23 +1000,167 @@ choosing orientations by topology search; adding a joint placement/routing
 solver before a concrete need (rows' order, x and fingers stay placement's);
 gaps between frames pinned only, as proposals/done/composition.md's step 5 had
 them (the Miller OTA's `stage_gap` is a least, and its author would find the
-rest by trial); keeping the frames at the room's gaps without placing them again
-(the rules between them at their new heights would go unchecked, and WIDE's
-would break); a pinned gap between frames kept at least as placed when the
-frames are placed again (the drawing would depend on the placements tried:
-BOTTOM's stages at (0, 0), the second stage's middle gap 4 µm wider, would stand
-2260 nm apart derived and 860 nm stated); the rules between the frames' shapes
-as constraints of the room (which shapes they hold between depends on the
-heights that it solves for); a gap widened by its own room alone where its
-images' room is wider (the rows unlike their images, above); each of a set
-widened to the widest that a room which holds them apart gives any of them, as
-!326 drew them: taller than the room that holds them equal needs, the current
-DAC 52.82 µm against 52.58 µm, and the widest can exceed a latch-up distance
-that the room held, so that placing the rows again refuses where it found a fit;
-for a set with a pinned gap, the check of mirrored rows summing the members'
-shares over its free gaps alone (it would refuse a group whose rows draw as
-their images where the free gap is held, and leave a free gap unlike its image
-where it passes the group).
+rest by trial); a gap widened by its own room alone where its images' room is
+wider (the rows unlike their images, above); each of a set widened to the widest
+that a room which holds them apart gives any of them, as !326 drew them: taller
+than the room that holds them equal needs, the current DAC 52.82 µm against
+52.58 µm, and the widest can exceed a latch-up distance that the room held, so
+that placing the rows again refuses where it found a fit; for a set with a
+pinned gap, the check of mirrored rows summing the members' shares over its free
+gaps alone (it would refuse a group whose rows draw as their images where the
+free gap is held, and leave a free gap unlike its image where it passes the
+group).
+
+**Frames side by side are placed in the one solve: each frame's rows' gaps and
+the gaps between the frames are its variables; each two shapes of two frames
+that placement's rules keep apart stand apart across or up and down, a choice of
+the solve's; a gap between frames is at least its stated least and at least the
+required gap that those rules give at the solve's heights, and a pinned one the
+larger of the stated gap and the required gap; and the frames' span is the
+objective's rows' span.** The solve's variables are each row's offset and each
+frame's offset across (`$row.<name>`, `$frame.<name>`), which what stands on a
+row or in a frame moves with, as every shape that the IR places there does. The
+first frame's bottom row stands where placement puts it, and the first frame at
+x = 0, as placing the frames again keeps them; each frame's aligned row
+(`NativeRows.aligned`: its top row, its bottom row, or the row whose rail
+`align` names) stands level with the first frame's as placed, so that placing
+the frames again at the gaps that the solve gives puts every row and every frame
+where the solve put it. Each frame's gaps between its rows are as a stack's ("A
+gap between native rows is pinned, ..."): at least as placed, those that the
+layout pins as placed, each transistor row within its taps' latch-up distance,
+images equal.
+
+Two shapes, `a` of an earlier frame and `b` of a later one, each where the
+solve's offsets put it, face each other where neither stands above the other by
+their space `s`: `b.y0 < a.y1 + s` and `a.y0 < b.y1 + s`, both vertical
+separations failing; at `s` = 0, where their y-ranges overlap. Their space is
+the rules' (`spacing.obstacles_of`): between two layers the PDK's space between
+them, and on one layer the larger of that and each shape's own space, its
+layer's drawn space, a wide metal's or a capacitor's bottom plate's; a passive
+row's drawing's clearance between its envelope and the other frame's shapes, as
+the rows above and below it keep it; and 0 for an n+ and a p+ implant, and for a
+MIM capacitor's top plate's projection and metal of its layer, which keep apart
+by not overlapping, the projection kept too where the metal encloses it whole.
+The required gap at frame `k`'s left edge is the least gap between its envelope
+and frame `k − 1`'s at which every two facing shapes of frame `k` and of any
+earlier frame, each earlier frame at its solved place, stand their space apart
+across, `b.x0 ≥ a.x1 + s`, 0 where none face; every earlier frame, not only the
+one before, as a well can reach past the next. The solve's coordinates and the
+gaps are on the grid, and each distance rounds up to it, as placement snaps a
+frame's offset up. A gap between frames that the layout lets widen, `auto` or
+`at_least(n)`, holds two inequalities: at least the stated least between the
+frames' envelopes, and at least the required gap; not at least as placed, which
+is the rules' at the heights as first placed. A pinned gap between frames keeps
+its meaning, as `place_frames` places it: the larger of the stated gap and the
+required gap, which the solve holds by a choice, the stated gap or a pair of
+facing shapes that asks more and then sets it.
+
+The rules between two frames' shapes are placement's ("Frames of rows stand side
+by side, ..."), between every two frames, the later right of the earlier, as
+placement keeps each frame from every frame before it. Each two shapes that they
+keep apart, one of each frame, stand apart across, the later frame right of the
+earlier by what the pair asks, or up and down, the later's shape above the
+earlier's by the space or below it, or a top plate's projection enclosed by the
+metal: a choice of the solve's, which the differences before the solve narrow,
+an option that they rule out dropped and a pair left one option a linear row, so
+that the solve chooses only for the pairs that the frames' heights can bring
+face to face. Each shape's edges are expressions of a row's solved offset and
+its fixed geometry, which placement fixes about the offset: a shape that a row
+owns moves with it; a well's bottom is its run's lowest row's diffusion's bottom
+less the well's reach, and its top its run's highest row's diffusion's top plus
+the reach; an implant's edge that doesn't meet the other implant's, at its row's
+fixed place, at the end of its run the end row's diffusion's edge less or plus
+how far the implant reaches past it (the implant's enclosure of the diffusion,
+and for transistors as far along the gates' poly as the other implant keeps off
+it); and an implant's edge that meets the other implant's halfway between two
+rows is read at the farther row's place: a lower edge at the row below's
+diffusion's top plus how far that row's implant reaches above it, an upper edge
+at the row above's diffusion's bottom less how far its implant reaches below it,
+a rule of the set, written down so ("The lowering's input, the IR and the
+statements, ..."), which holds wherever the halfway edge stands between the two
+reaches and keeps the choices' options differences of two offsets. No edge reads
+a constant of a first placement, which a derived gap pinned would change: the
+reaches are the PDK's figures on the grid, and the same edges give the required
+gap. Placing the frames again at the solved offsets draws each halfway edge
+between the two reaches, within the edges read, so their own clearances ask no
+more than the solve held, and every row and frame stands where the solve put it.
+In step 5's code of proposals/lowering.md, which pairs only the shapes within
+reach of each other across, the frames fixtures had up to 58 such pairs in a
+pass, of which the differences left at most 55 choices of two options and 3 of
+three, and the Miller OTA one on gf180mcuD, a choice of three, and none on
+sky130A. The n+ and p+ rule, which no rule spaces, set no frame's place in
+`frame_cases.py`'s frames or in the Miller OTA's, the only block of the 59 with
+frames, on either PDK; that measures nothing of an implant's spacing to its own
+kind.
+
+Across frames side by side, two shapes that placement places, each of a frame's
+rows, are a choice of sides of this rule, never an order. The pairs that the
+picture's completion relates, an orders' candidate of which one shape at least
+is the routing's, are classified by the picture's extents ("One picture draws
+frames side by side, ..."): where each stands wholly within a different frame's
+columns, a row's own objects standing where the picture draws the row, the
+picture relates them left to right, the one relation that it draws there; where
+one stands in a gap between frames, or a run crosses frames, the existing rules
+relate them, what stands in a gap facing both frames' items and a run that
+crosses a frame ordered by line against what stands in it on its lines. No pair
+is both, as the completion relates the routing's shapes with each other and with
+native ones, never two native ones, and this rule reads the rows' shapes alone.
+Of the clearance candidates, the pairs that the rules keep apart and the
+differences prove apart on no side, none that stands wholly within two frames'
+columns is neither, as every routing item has its place in the picture and every
+row's own object its row's, but the pairs that the completion exempts as before:
+two routing shapes that the proof takes as one conductor (one object's, those
+that meet at a point of the graph, and one net's that a native terminal or a
+rail joins), and a routing shape and a native one of one net. Authored routing
+on frames states its orders, as on one frame.
+
+The frames' span is the objective's rows' span ("The lowering's objective is
+lexicographic: ..."), their height and then their width, after the fewest single
+cuts and the line ends, so that the frames widen for a second cut, or a room
+along its line, as a stack's rows do; the ties are the key's, the gaps between
+frames from left to right and then each frame's rows' gaps from the bottom up,
+and the binaries of the choices of sides break none, the coordinates deciding
+them. A gap pinned at the value that the solve gave it draws the same cell by
+the same orders, the gaps' stated bounds held only after the discovery ("The
+lowering's input, the IR and the statements, ..."). In step 5's code, the Miller
+OTA on gf180mcuD takes its 39 line ends to none, 1.56 µm taller, 2443 rather
+than 2334 µm², within its 3500, every expectation met, its route end pads 26
+rather than 67; on sky130A it draws the same cell without the two gaps that the
+block stated for its second cuts; the frames fixtures keep no connection by one
+cut where main kept up to 9; and the 59 layouts take 0.8 % less CPU, 682.2
+rather than 687.4 s, the Miller OTA 3.6 s less on gf180mcuD, which main lowered
+three times, and 3.1 s more on sky130A, which main lowered twice, each time with
+the rows where they stood, as one solve of its rows' and frames' places with the
+rooms costs more than two of the rooms alone. Today's code differs until step
+5's code MR of proposals/lowering.md: it keeps the frames' rows and offsets
+where they stand in its solve, and places the frames again at the room of a
+failed solve ("A gap between native rows is pinned, ..."). *Rejected:* placing
+the frames outside the solve, again at the room of a failed solve, as before
+step 5 (it decided by failing and solving again, and drew what that reached
+first: on `frame_cases.py`'s LEVEL on gf180mcuD, a gap pinned alone at its
+derived 2020 nm put two others 45 nm wider); a free gap between frames at least
+as placed (the rules at the heights as first placed, which the solve leaves); a
+pinned gap between frames exactly as stated (it would fail where the rules ask
+more, as `frame_cases.py`'s BOTTOM at gaps of 0 has them ask, which
+`place_frames` places at the larger), or kept at least as first placed (BOTTOM's
+stages at (0, 0), the second stage's middle gap 4 µm wider, stood 2260 nm apart
+derived and 860 nm stated, and a gap pinned at its derived value would draw
+otherwise); keeping each frame's aligned row where it stands, as the room does
+(placing the frames again would put the rows elsewhere than the solve put them);
+the shapes of neighbouring frames alone (placement keeps each frame from every
+frame before it, and a well can reach past the next); an implant's halfway edge
+read exactly (a sum of two offsets, which the choices' differences don't take,
+for a rule that set no place), or where it stood at the first placement,
+relative to the farther row (a constant that a derived gap pinned would change,
+which breaks the pins' guarantee); a choice of sides for a routing item against
+another frame's shapes, in place of the picture's left to right (up and down
+across frames is no relation that the picture draws, as its lines don't state
+the frames' heights; the picture's left to right costs `frame_cases.py`'s WIDE
+on gf180mcuD 0.77 µm of width, 393.2 rather than 381.4 µm², main's and that of a
+first probe, whose solve stood x's via at the resistor below the second stage's
+rail, which nothing held); the rules between the frames' shapes as constraints
+of the error's room (which shapes they hold between depends on the heights that
+it solves for).
 
 **A tap row states its optional rail height on `tap(..., rail_width=nm)`, a
 choice of native placement.** A supply rail that the rows' sources strap to
@@ -1433,36 +1629,42 @@ those that it pins, between frames as between rows. Its least gaps are the
 frames' span the least, then their width, then each row as near its aligned row
 as it can be, then each frame as far left; it reports the gaps between frames
 beside each frame's rows', as `place_frames` and the frames take them, saying of
-each pinned one that needs room that it is pinned. Keeping the aligned rows,
-rather than the first frame's bottom row with the aligned rows tied to it, which
-the frames' room, a metric solve, could state as well, is the choice of
-proposals/done/ composition.md's steps 5 and 6: the gaps are the same wherever
+each pinned one that needs room that it is pinned. The one solve ties the
+aligned rows to the first frame's bottom row, as placing the frames again does
+("Frames side by side are placed in the one solve, ..."); the room, a
+diagnostic, keeps them where they stand, the choice of
+proposals/done/composition.md's steps 5 and 6: the gaps are the same wherever
 the rows stand across them, and across x the room and placement both keep the
 first frame at x = 0, so the room differs only where something stands fixed at y
-= 0, which placing the frames again keeps at the first frame's bottom row, such
-as a side edge's stated pin; there it can cost a widening more, or a room that
-misleads, never other geometry, as the frames are placed again before the
-lowering solves. No layout of frames states such a pin (the Miller OTA's states
-none), so tying them waits for one that does. The rules between rows enter as
-the gaps as placed, at least, as native placement made them the least that the
-rules allow and wider keeps every rule that keeps rows apart; and as the
-latch-up distance of each transistor row from the tap rows that hold it as
-placed (`taps.holds`): the one that holds it alone, or the two either side
+= 0, such as a side edge's stated pin, where it can give a room that misleads,
+never other geometry, as the solve, not the room, places the frames. No layout
+of frames states such a pin (the Miller OTA's states none). The rules between
+rows enter as the gaps as placed, at least, as native placement made them the
+least that the rules allow and wider keeps every rule that keeps rows apart; and
+as the latch-up distance of each transistor row from the tap rows that hold it
+as placed (`taps.holds`): the one that holds it alone, or the two either side
 together, the one rule that keeps rows together. Of the gaps that hold, the
 rows' span is the least, then each row from the bottom up. An access's bound by
 native metal in its lane holds unless the relations prove the landing clear with
 the rows free, as a proof that holds where the rows are placed may not hold
-further apart. The room is the least for this lowering's constraints, the orders
-that its solve stated at these gaps among them, some of which wider rows don't
-need: the layout may draw with less, and a proof may then want orders that need
-more. The room is a solve, run only when the error's message or room is asked
-for; a fault in finding it is said after the conflict, which it doesn't hide.
-Where no gaps would do, the error gives some of the constraints that can't hold
-whatever the gaps, the same freed; on rows whose gaps may widen, it leads with
-those, as the conflict where the rows stand, at the rules' least, is moot. The
-gaps between native rows that the layout lets widen are variables of the one
-solve, and from step 5 of proposals/lowering.md those between frames and between
-a frame's rows ("A gap between native rows is pinned, ..."). *Rejected:* the
+further apart. The room is the least for the relations that this lowering states
+before its choices, with every via at one cut's room, as the single-cut pass
+states them; where frames stand side by side, with the orders that the failed
+lowering stated, those that the picture leaves one relation, which the discovery
+problem finds whatever the gaps and whatever their statements, so that wider
+rows need them as much. It holds none of the solve's choices, a via's second
+cut, an order's side or a pad's: the layout may need more than the room, and its
+error drawn there then says what more. The room is a solve, run only when the
+error's message or room is asked for; a fault in finding it is said after the
+conflict, which it doesn't hide. Where no gaps would do, the error gives some of
+the constraints that can't hold whatever the gaps, the same freed; on rows whose
+gaps may widen, it leads with those, as the conflict where the rows stand, at
+the rules' least, is moot. The gaps that the layout lets widen, between native
+rows, between frames and between a frame's rows, are variables of the one solve
+("A gap between native rows is pinned, ...", "Frames side by side are placed in
+the one solve, ..."), so on frames, as on rows, the room says what pinned gaps
+need room. Today's code differs on frames until step 5's code MR of
+proposals/lowering.md, which places them again at the room. *Rejected:* the
 conflict's own sum (other constraints may need more: the preamplifier's quad,
 0.055 um short by its conflict, needed 0.105 um); the first turned orders' room
 by line (it counts orders that a later pass turned, which hold so: 100 to 370 nm
@@ -1620,70 +1822,119 @@ other net, as a clock's non-default rule is, and factors that aren't whole
 numbers.
 
 **Where the lowering's cuts make a cluster that the PDK's decks would read as an
-array, with a space under the array's, each two of its vias whose cuts stand
+array, with a space under the array's, each two of its vias whose cuts can stand
 within the decks' reach keep the array's space apart if both keep it among their
-own cuts, else a grid step past the reach; the lowering never merges them into
-one array.** GF180MCU's decks grow each via by 0.20 um, merge them and shrink
-them back, and hold a cluster of 16 or more to V\*.2b's 0.36 um; the lowering
-kept two vias' cuts apart by V\*.2a's 0.26 um alone, so a wide column's two
-landings on neighbouring tap rows, each a 6 x 6 array at 0.36 um, stood 0.30 um
-apart, and the deck found V2.2b between them (buck_stage's W, reproduced on the
-widths fixture's NEIGHBOURS case), as four landings of 2 x 2 cuts in a square
-would be, which make an array only together (SQUARE). After the solve,
-`lowering._cluster_gaps` reads each cut layer's cuts, those that it draws and
-those drawn before it, as the two decks that Ledare runs read them together,
-from the descriptor (`Cut.array_reach_nm`, `array_extent_nm`): the clusters that
-the decks' growing, merging and shrinking makes, computed as that closing on the
-cuts' shared grid (`_closed`), which joins cuts that face each other at most the
-reach apart, and diagonal neighbours where other cuts' grown squares fill
-between them, as a stagger's rows, but not those whose grown squares meet only
-at a corner, as a checkerboard's, which both decks pass (their runs on
-cluster_cases.py's groups, which cluster_gaps_check_test repeats); a cluster of
-`array_cuts` squared cuts or more, at least the extent across both ways, an
-array, from the DRC package's 1.82 um, narrow parts kept, where the PDK's deck
-reads from 1.86 um and drops a cluster with a part narrower than that, and the
-package's deck holds only such a cluster's 4 x 4 cores; and every cut at most
-the reach from an array's, either way, held to the array's space corner to
-corner, as the package's deck holds a diagonal neighbour that the PDK's
-projection misses. The lowering keeps apart all the same the cuts of a cluster's
-narrow parts, which neither deck reads as an array, whether the cluster holds no
-4 x 4 core or holds one beside them (cluster_cases' THIN and CORED, MISSES): an
-allowance, stricter than both decks. Where that falls short, the lowering solves
-again with the gaps that it asks, which its orders and its separation proof
-keep, a gap that needs an order the graph doesn't give failing the proof for
-`draw` to complete it, until none asks more (`_lower_clustered`); after ten
-solves it refuses the layout, naming the vias, as each solve only adds gaps and
-a lowering whose clusters keep asking after ten is one that the decks would
-fail, which the gaps haven't parted, better named than drawn. Solving again is
-the present code's. Whether cuts of different vias form an array is no open
-choice but the rule of the set that this entry's title states, which the
-contract writes down ("The lowering's input, the IR and the statements, ..."):
-two vias that each keep the array's space among their own cuts may stand at that
-space, one array at its space, which the decks accept, so the rule doesn't
-prevent an array; it never repacks separate vias' cuts into one, and parts any
-other two past the reach. No statement changes it, as no block has needed
-separate vias repacked into one array, and a choice there would add a
-disjunction for every pair of nearby vias; step 5 of proposals/lowering.md
-brings the rule into the one solve. A lowering without such a cluster solves
-once; when this was built, the reading took 0.02 s on gf180mcuD's folded
-cascode, whose lowering then took 176 s. The descriptor gives no reach for
-contacts, as the lowering draws none and the rows keep their contacts apart by
-their own figure (rows.md, "A tap row draws as many rows of contacts as it
-states, ..."). No golden of a block or a size variant moved; the widths golden
-gained the two cases. *Rejected:* respacing the vias' cuts into one array (a
-via's cuts would depend on neighbours that the solve places after it draws them,
-and arrays of fewer than 4 x 4 would lose cuts to keep a space that alone they
-don't need); the array's space between any two vias that could count an array
-both ways (pairs alone missed four small vias that make one together, and held a
-4 x 3 array and a cut, which no deck selects, a pitch apart); a cut and the
-array's space as the reach, Ledare's conservative figure, as the rows' for
-contacts (joined cuts 0.40 to 0.62 um apart, which no deck joins); clusters of
-the cuts at most the reach apart either way (joined the crossings fixture's
-latches' chains of two cuts' vias, which meet only at corners and which both
-decks pass, and drew them 0.52 to 0.62 um wider); clusters of facing cuts alone
-(missed a stagger, which the PDK's deck reads as an array); the PDK's selector
-alone (drops the clusters with narrow parts, whose 4 x 4 cores the package's
-deck holds).
+own cuts, else a grid step past the reach, a rule of the set that the one solve
+holds, its vias selected in the discovery problem; the lowering never merges
+them into one array.** GF180MCU's decks grow each via by 0.20 um, merge them and
+shrink them back, and hold a cluster of 16 or more to V\*.2b's 0.36 um; the
+lowering kept two vias' cuts apart by V\*.2a's 0.26 um alone, so a wide column's
+two landings on neighbouring tap rows, each a 6 x 6 array at 0.36 um, stood 0.30
+um apart, and the deck found V2.2b between them (buck_stage's W, reproduced on
+the widths fixture's NEIGHBOURS case), as four landings of 2 x 2 cuts in a
+square would be, which make an array only together (SQUARE). How the decks read
+a cluster is the drawn cuts' check's (`lowering._cluster_gaps`), which reads
+each cut layer's cuts, those that the lowering draws and those drawn before it,
+as the two decks that Ledare runs read them together, from the descriptor
+(`Cut.array_reach_nm`, `array_extent_nm`): the clusters that the decks' growing,
+merging and shrinking makes, computed as that closing on the cuts' shared grid
+(`_closed`), which joins cuts that face each other at most the reach apart, and
+diagonal neighbours where other cuts' grown squares fill between them, as a
+stagger's rows, but not those whose grown squares meet only at a corner, as a
+checkerboard's, which both decks pass (their runs on cluster_cases.py's groups,
+which cluster_gaps_check_test repeats); a cluster of `array_cuts` squared cuts
+or more, at least the extent across both ways, an array, from the DRC package's
+1.82 um, narrow parts kept, where the PDK's deck reads from 1.86 um and drops a
+cluster with a part narrower than that, and the package's deck holds only such a
+cluster's 4 x 4 cores; and every cut at most the reach from an array's, either
+way, held to the array's space corner to corner, as the package's deck holds a
+diagonal neighbour that the PDK's projection misses. The lowering keeps apart
+all the same the cuts of a cluster's narrow parts, which neither deck reads as
+an array, whether the cluster holds no 4 x 4 core or holds one beside them
+(cluster_cases' THIN and CORED, MISSES): an allowance, stricter than both decks.
+Where the vias stand is the solve's, so the rule selects its pairs before the
+solve, in the discovery problem without the arrays' gaps, which are its result
+("The lowering's input, the IR and the statements, ..."), so that pinning a
+choice never changes which vias it holds. Its vertices are, on each cut layer
+whose array the descriptor describes (`Cut.array_reach_nm`), each via's cuts
+there, as its stated width's region or its rooms make them, a single cut read at
+every room, grown to two along either axis; the cuts drawn before the lowering
+take no part in it, as the lowering places none of them, and count in the final
+check alone. Two vias can stand within the reach where no difference of the
+problem proves the boxes of their cuts more than the reach apart on one side, a
+grid step past it (`b.x0 ≥ a.x1 + reach + grid`, or the like on another side),
+as the decks join two cuts that stand at most the reach apart across x and
+across y. The rule holds apart, at their gap, each two vias of these: a via
+whose own cuts are an array, `array_cuts` by `array_cuts` or more, and every via
+that can stand within the reach of it; and two vias whose cuts a width makes a
+block of two by two or more and which can stand within the reach of each other,
+where the blocks that can, transitively, make a component of `array_cuts`
+squared cuts or more, the extent across left unread, which is conservative: the
+component says whether its pairs are held, and only its pairs that can stand
+within the reach are, never two that it joins through others. A via of one row
+or column of cuts, a room's or one cut, joins no component, and an array that
+only such vias would make together, a field or a stagger of single cuts, is
+outside the rule's input: no layout draws one, and the final check refuses one,
+naming its vias, for the block to part them by its routing. Each two vias that
+the rule holds keep their gap, the array's space where both keep it among their
+own cuts, else a grid step past the reach, by the room that the solve takes for
+each, which the orders and the separation proof keep, a gap that needs an order
+the graph doesn't give failing the proof for `draw` to complete it; the
+selection holds in the decide and the draw passes. After the solve, the drawn
+cuts' check reads every cut on those layers, the lowering's and those drawn
+before it, as the decks read them (the closing above), and refuses, as the
+lowering's fault, naming the vias, a cluster that the decks would read as an
+array under its space in which two vias' cuts stand nearer than the gap that the
+rule asks of them, the array's space corner to corner, or within the reach
+across both axes where the gap is past it; it never solves again: in step 5's
+code no layout has one. The rule holds 3 pairs of vias on the buck stage on
+gf180mcuD and none on the Miller OTA, the folded cascode or the power switch,
+nor on sky130A, whose descriptor describes no array: the discovery problem holds
+the graph's own orders, a picture's among them, which prove most pairs farther
+apart than the reach. The rule moves no cell: the buck stage, the folded cascode
+and the power switch draw as on main, and the widths fixtures, NEIGHBOURS and
+SQUARE among them, which main solved again, and the Miller OTA's cell moves by
+its frames alone. Step 5's probe, which selected in the single-cut pass before
+the graph's orders, held 470, 139, 84 and 3 pairs. Today's code differs until
+step 5's code MR of proposals/lowering.md: after the solve it solves again with
+the gaps that the drawn cuts ask, until none asks more (`_lower_clustered`),
+refusing the layout after ten solves; only the widths fixtures NEIGHBOURS and
+SQUARE on gf180mcuD solve again, once each. Whether cuts of different vias form
+an array is no open choice but the rule of the set that this entry's title
+states, which the contract writes down ("The lowering's input, the IR and the
+statements, ..."): two vias that each keep the array's space among their own
+cuts may stand at that space, one array at its space, which the decks accept, so
+the rule doesn't prevent an array; it never repacks separate vias' cuts into
+one, and parts any other two past the reach. No statement changes it, as no
+block has needed separate vias repacked into one array, and a choice there would
+add a disjunction for every pair of nearby vias. A lowering without such a
+cluster solved once before step 5; when this was built, the reading took 0.02 s
+on gf180mcuD's folded cascode, whose lowering then took 176 s. The descriptor
+gives no reach for contacts, as the lowering draws none and the rows keep their
+contacts apart by their own figure (rows.md, "A tap row draws as many rows of
+contacts as it states, ..."). No golden of a block or a size variant moved; the
+widths golden gained the two cases. *Rejected:* respacing the vias' cuts into
+one array (a via's cuts would depend on neighbours that the solve places after
+it draws them, and arrays of fewer than 4 x 4 would lose cuts to keep a space
+that alone they don't need); the array's space between any two vias that could
+count an array both ways (pairs alone missed four small vias that make one
+together, and held a 4 x 3 array and a cut, which no deck selects, a pitch
+apart); a cut and the array's space as the reach, Ledare's conservative figure,
+as the rows' for contacts (joined cuts 0.40 to 0.62 um apart, which no deck
+joins); clusters of the cuts at most the reach apart either way (joined the
+crossings fixture's latches' chains of two cuts' vias, which meet only at
+corners and which both decks pass, and drew them 0.52 to 0.62 um wider);
+clusters of facing cuts alone (missed a stagger, which the PDK's deck reads as
+an array); the PDK's selector alone (drops the clusters with narrow parts, whose
+4 x 4 cores the package's deck holds); solving again with the gaps that the
+drawn cuts ask, as before step 5 (a loop that decides by failing, whose result
+follows its search); every via of a layer selected by the vias that can stand
+within reach of each other, transitively, a component's cuts counted (a first
+form of step 5's probe: the folded cascode on gf180mcuD could then not hold, its
+single-cut via2s on one column held at the array's space); an exact disjunction
+for each pair (whether a cluster is an array is its count's, no pair's); a
+selection read with the rooms and gaps that statements give (a pin would change
+which vias the rule holds).
 
 **A width is a statement on nets, `width(nets, nm)`, which the lowering draws
 exactly, with arrays of cuts where wide wires meet; `layers=` limits it to the
@@ -1728,8 +1979,13 @@ a via that isn't on the statement's nets, and one whose mirror image among those
 vias, by the groups of "A via's group follows from the IR by a fixed rule, ...",
 isn't named too, and records the cuts that the named vias draw, by their owner,
 for the check (`Cell.named_cuts`), `finish` refusing a name that no lowering
-that drew found. Each such via is then a choice of the one solve, with its
-group: room for two cuts side by side along x, along y, or one cut's
+that drew found. The single-cut pass reads the discovery problem's bounds ("The
+lowering's input, the IR and the statements, ..."), every gap at least the least
+that placement gives it with no statement, with the rules between frames'
+shapes, and no statement of a gap: so which vias are choices is the IR's and the
+statements' that change the problem (`single_cuts`), never a gap statement's, as
+the pins' guarantee asks. Each such via is then a choice of the one solve, with
+its group: room for two cuts side by side along x, along y, or one cut's
 (`_cut_choices`), each option's pads sized for it at every cut of the via's
 stack that a connection has alone (`_two_cuts`), so that the solve keeps each
 option's pads apart from everything as it keeps any pad, and takes the fewest
@@ -1739,10 +1995,10 @@ lane can't hold is out before the solve, and a choice whose every option is out
 is an error naming what rules each out, never a room without its bounds. A via
 of two cuts that lands on a rail stands at the rail's middle across it, as its
 one cut's pad, which filled the rail, did, so that images that no correspondence
-pairs stand alike. `cut_choices("heuristic")` restricts each group to two cuts
-along its wires' axis (`_wire_axis`) or one; `two_cuts(at, along=...)` states a
-room. The connections by one cut that the solve counted must be the drawn
-layout's (`_check_single_cuts`).
+pairs stand alike. `cut_choices("heuristic")` narrows each group by the
+heuristic's rule ("The lowering's objective is lexicographic: ...", the line
+ends); `two_cuts(at, along=...)` states a room. The connections by one cut that
+the solve counted must be the drawn layout's (`_check_single_cuts`).
 
 **A crossing's second cuts and the lifts it overlaps at both ends of mirrored
 segments take their rooms together.** Vias that lift at opposite ends of two
@@ -2027,23 +2283,24 @@ the union over each gate.
 
 - **The lowering** takes, for each band of the members' gates (one row's, of one
   extent in y), each shape that could cover them and whose extent is fixed: one
-  of a fixed width whose overlap with the gates in y the differences fix, a
-  column across the row or one that ends at a point in it, it places along x,
-  from the gates' frame; one of a fixed height whose overlap with each gate in x
-  they fix, a track along the row, along y, from their row. Its area over a
-  member's gates is then linear in where it stands between the points where an
-  edge of it meets an edge of a gate: which of those places it stands in is a
-  binary each, of which one holds, and how far into it a variable from 0 to the
-  place's width there and 0 elsewhere, in which where it stands and the area are
-  linear (the multiple-choice form of a piecewise linear function, whose linear
-  relaxation is the hull of its graph); a place's rows weigh its binary by its
-  width and its start, which are as large as the drawing's extent where the
-  differences leave the shape a side open. A row for each pair of members and
-  conductor holds their shares within 1 % of each other, each member's area
-  times the other's gate area, over the gate areas' greatest common divisor:
-  integers, so the solve holds it exactly. What stands over the gates before the
-  routing is a constant of the row; any other shape is kept off them, as for
-  `"none"`.
+  of a fixed width whose overlap with the gates in y the differences fix, the
+  discovery problem's, which no statement changes ("The lowering's input, the IR
+  and the statements, ..."), a column across the row or one that ends at a point
+  in it, it places along x, from the gates' frame; one of a fixed height whose
+  overlap with each gate in x they fix, a track along the row, along y, from
+  their row. Its area over a member's gates is then linear in where it stands
+  between the points where an edge of it meets an edge of a gate: which of those
+  places it stands in is a binary each, of which one holds, and how far into it
+  a variable from 0 to the place's width there and 0 elsewhere, in which where
+  it stands and the area are linear (the multiple-choice form of a piecewise
+  linear function, whose linear relaxation is the hull of its graph); a place's
+  rows weigh its binary by its width and its start, which are as large as the
+  drawing's extent where the differences leave the shape a side open. A row for
+  each pair of members and conductor holds their shares within 1 % of each
+  other, each member's area times the other's gate area, over the gate areas'
+  greatest common divisor: integers, so the solve holds it exactly. What stands
+  over the gates before the routing is a constant of the row; any other shape is
+  kept off them, as for `"none"`.
 - **What stays out.** The rows and their variables are transient
   (`Constraints.transient`): the variables break no tie, the tie-breaks fix them
   once they have fixed the shape's coordinate, which determines them
@@ -2886,32 +3143,33 @@ a broken rail, but for a run that goes on from the bracket of a row on the line
 with no rail there. Lines relate frames only through what crosses between them:
 what stands in a gap faces both frames' items, and what stands in two frames'
 columns, facing nothing in common, `draw` relates left to right only, never by
-line, as the frames' heights are placement's. The move tool refuses a column, or
-a label that goes along, that would move from one frame's columns, or a gap, to
-another's, which relates it to the frames' rows otherwise, and a symmetry
-declaration holds one frame, which its `frame=` names (below). *Why:* rows that
-alignment puts at one height share a line, so that a run between their rails is
-straight; the formatter and the edit tools read only the text, and with names
-left to right alone, one name and two pairs of brackets that both go on the
-columns above wouldn't say which row starts. *Rejected:* one row per line, the
-frames' rows interleaved (rows aligned at one height couldn't share a line); a
-row's name inline before its bracket (it would stand in the gap); several
-pictures side by side, composed as `stack` composes them, or joined by named
-connectors (the gap's runs would belong to neither, and its orders wouldn't be
-drawn); assigning a line's pairs to frames by their order alone (a first frame
-that starts no row would take the second's pair); refusing a line with a pair
-fewer only before any frame has rows (as ambiguous on a later line, the other
-frames' rows standing right of the pair, or below the first frame's rows, the
-pair outside their columns); asking for the line's name on a line of its own
-(the line holds the other frame's row, and its elements are named after the
-line); every `─` on a rail's line its rail, across frames (another frame's `m1`,
-and two rails on one line); a rail's `─` in its own frame's columns only those
-that go on from its brackets (one frame's pictures read every `─` on the line,
-and `expand` refuses a broken rail, which they keep); any `m1` on a rail's line
-in a gap beside its frame (`─` beyond a blank was an `m1` wire beside the rail,
-which nothing refused, !217); relating what stands in two frames' columns by
-line in `draw`'s completions (a picture's lines say nothing of two frames'
-heights).
+line, as the picture's lines don't state the frames' heights, which the solve
+places ("Frames side by side are placed in the one solve, ..."). The move tool
+refuses a column, or a label that goes along, that would move from one frame's
+columns, or a gap, to another's, which relates it to the frames' rows otherwise,
+and a symmetry declaration holds one frame, which its `frame=` names (below).
+*Why:* rows that alignment puts at one height share a line, so that a run
+between their rails is straight; the formatter and the edit tools read only the
+text, and with names left to right alone, one name and two pairs of brackets
+that both go on the columns above wouldn't say which row starts. *Rejected:* one
+row per line, the frames' rows interleaved (rows aligned at one height couldn't
+share a line); a row's name inline before its bracket (it would stand in the
+gap); several pictures side by side, composed as `stack` composes them, or
+joined by named connectors (the gap's runs would belong to neither, and its
+orders wouldn't be drawn); assigning a line's pairs to frames by their order
+alone (a first frame that starts no row would take the second's pair); refusing
+a line with a pair fewer only before any frame has rows (as ambiguous on a later
+line, the other frames' rows standing right of the pair, or below the first
+frame's rows, the pair outside their columns); asking for the line's name on a
+line of its own (the line holds the other frame's row, and its elements are
+named after the line); every `─` on a rail's line its rail, across frames
+(another frame's `m1`, and two rails on one line); a rail's `─` in its own
+frame's columns only those that go on from its brackets (one frame's pictures
+read every `─` on the line, and `expand` refuses a broken rail, which they
+keep); any `m1` on a rail's line in a gap beside its frame (`─` beyond a blank
+was an `m1` wire beside the rail, which nothing refused, !217); relating what
+stands in two frames' columns by line in `draw`'s completions (a picture's lines
+say nothing of two frames' heights).
 
 **On a picture of frames side by side, a symmetry declaration holds one frame,
 which `frame=` names: that frame's columns and centre.**
@@ -3041,32 +3299,66 @@ scale, so the picture can't tell which diagonal neighbours end up close; the
 differences can. An order keeps apart the two shapes' layer, and for a cut the
 metals whose pads enclose it, but for the layer of a run that joins the two, a
 column or a track, whose pads on it are one conductor; shapes on two layers get
-an order on every layer. On frames side by side, whose gaps stay outside the
-solve until step 5 of proposals/lowering.md, the single-cut pass states the
-forced orders too, so that the frames' room counts them ("The lowering decides
-every open choice inside one solve, ..."). The double tail's picture on SKY130
-needs a choice: once a run's pads could overlap, the proof needed its N column
-apart from the clkb riser K, and N below K needs 0.125 µm more height than the
-rows' gaps leave, where N right of K fits. The probe of the orders in the solve
-drew the same cells and cuts on all 57 layouts that drew, and of the 408 orders
-that `draw` added before, 78 took the other relation (proposals/lowering.md).
-*Rejected:* `draw` adding the orders that the proof lacked, lowering again, and
-turning those that took part in a conflict to left to right, as it did before
-step 3 of proposals/lowering.md (its result followed its search, a discrete
-choice decided above the lowering: "The IR fixes what is discrete; ..."); an
-order by line or left to right by the graph's order alone (the binaries' order,
-not the drawing, would pick it); the axis on which the lowering's point keeps
-the two apart (the point of a lowering that lacks a proof needn't keep them
-apart either way); a larger gap between the rows (0.125 µm more height on SKY130
-where N beside K costs none); ordering every pair drawn diagonally apart (most
-never come close, and one such order conflicted with the bank's symmetry and
-made it infeasible); making the author draw these orders (a picture has no way
-to show them; `order` states one where a block's specs need it); an order on
-every layer (it also keeps apart the objects' other pads and their pads on
-different layers, which the proof didn't ask for: with layered orders, on the
-StrongARM with its input fingers doubled on GF180MCU, one such order cost 100 nm
-in a stack that had 20 nm of room left); on every layer the two objects share
-(two vias' m3 pads, which the proof finds apart, would still be kept apart).
+an order on every layer. A row's own objects, its bound, its rail, its contacts'
+supports, its metal and the straps that the picture draws on it, stand where the
+picture draws the row, so that across frames side by side the completion relates
+them left to right to what stands in another frame's columns, the one relation
+that the picture draws there ("One picture draws frames side by side, ...",
+"Frames side by side are placed in the one solve, ..."); within a frame, the
+row's orders against what stands beyond its brackets keep them ("A row is
+ordered against the nearest item beyond each of its brackets, ..."), and the
+completion relates them to nothing. A candidate that the picture relates not
+stays the proof's, on the drawn layout, as before step 5: the lowering refuses a
+drawn layout that stands its two shapes nearer than their space (`Unproven`),
+naming the pair and saying that the picture relates them not, so that the
+block's author relates them. In step 5's probe, the decide passes of the 59
+block layouts left 1,306 such candidates on main and 1,309 with a row's own
+objects related across frames, in 29 layouts, and 0 to 43 on each frames
+fixture, every one within a frame, and no drawn layout stood one near; without a
+row's objects related across frames, `frame_cases.py`'s WIDE on sky130A with
+every net's single cuts stated left x's via at the resistor and the second
+stage's ground rail unrelated, which the solve stood 0.10 µm apart where m1's
+space is 0.14 and the proof refused: the reason that a row's own objects are
+related across frames. Today's code differs until step 5's code MR of
+proposals/lowering.md: it relates a row's own objects in no picture, its refusal
+doesn't say that the picture relates the pair not, and on frames side by side,
+whose gaps it places outside the solve, the single-cut pass states the forced
+orders too, so that the frames' room counts them. The double tail's picture on
+SKY130 needs a choice: once a run's pads could overlap, the proof needed its N
+column apart from the clkb riser K, and N below K needs 0.125 µm more height
+than the rows' gaps leave, where N right of K fits. The probe of the orders in
+the solve drew the same cells and cuts on all 57 layouts that drew, and of the
+408 orders that `draw` added before, 78 took the other relation
+(proposals/lowering.md). *Rejected:* relating a row's own objects in every
+picture, within a frame too (it changes every picture's completion, which isn't
+step 5's: in its probe, 188 golden entries changed, 123 in their completed
+orders alone and about 45 in their drawings, the StrongARM's and the StrongARM
+four tracks', 10 nm lower on sky130A, the DAC comparator's on gf180mcuD, the
+OTAs' and the double tails' size variants and the crossings, landings and
+resistors fixtures); refusing a candidate that the picture relates not where the
+decide pass's point stands it near (that point isn't the contract's optimum: the
+decide pass leaves every coordinate but its ties anywhere that meets every
+relation, for the draw pass to settle, so a refusal there would follow the
+solver); each such candidate a choice of sides in the solve (a complete model,
+but 1,309 more choices in 29 layouts, where no drawn layout measured stands one
+near: not chosen for now, which a layout that needs it may change); `draw`
+adding the orders that the proof lacked, lowering again, and turning those that
+took part in a conflict to left to right, as it did before step 3 of
+proposals/lowering.md (its result followed its search, a discrete choice decided
+above the lowering: "The IR fixes what is discrete; ..."); an order by line or
+left to right by the graph's order alone (the binaries' order, not the drawing,
+would pick it); the axis on which the lowering's point keeps the two apart (the
+point of a lowering that lacks a proof needn't keep them apart either way); a
+larger gap between the rows (0.125 µm more height on SKY130 where N beside K
+costs none); ordering every pair drawn diagonally apart (most never come close,
+and one such order conflicted with the bank's symmetry and made it infeasible);
+making the author draw these orders (a picture has no way to show them; `order`
+states one where a block's specs need it); an order on every layer (it also
+keeps apart the objects' other pads and their pads on different layers, which
+the proof didn't ask for: with layered orders, on the StrongARM with its input
+fingers doubled on GF180MCU, one such order cost 100 nm in a stack that had 20
+nm of room left); on every layer the two objects share (two vias' m3 pads, which
+the proof finds apart, would still be kept apart).
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed
