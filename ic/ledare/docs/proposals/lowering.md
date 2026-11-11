@@ -204,11 +204,12 @@ that the set is empty and says what room between the rows would make it
 non-empty. A solve that reaches its work limits
 ([Without a lockfile](#without-a-lockfile)) does neither: it proves nothing of
 the set, and says to state some choices. A choice at heuristic auto restricts
-the set (rooms for the vias' cuts along their wires' axis alone,
-`cut_choices("heuristic")`, exclude some legal layouts), so then the lowering
-returns the best member of the restricted set, and a conflict proves only that
-set empty, not the whole: the restriction is the layout's to lift, by setting
-that choice to full auto.
+the set (`cut_choices("heuristic")` narrows each group's rooms to one cut's and
+two along one axis, by the rule of decisions/authored_routing.md, "The
+lowering's objective is lexicographic: ...", and excludes some legal layouts, a
+narrowing rather than a value), so then the lowering returns the best member of
+the restricted set, and a conflict proves only that set empty, not the whole:
+the restriction is the layout's to lift, by setting that choice to full auto.
 
 ## The line between the IR and the lowering
 
@@ -380,8 +381,14 @@ only if stating choices in the layout file isn't enough for some block.
   it never solves the rest at auto unasked.
 - **The invariant.** A variant drawn with its lockfile draws the same cell as
   with the entries in effect stated in its layout file as values. Without a
-  lockfile, drawing with every choice stated as the value that full auto chose
-  draws the same cell. This is the derived-gaps test's property, pinned equals
+  lockfile, drawing with whole choices pinned at the values that full auto
+  chose, any of them or all, draws the same cell: a group's room, stated for
+  every via of the group that no other statement names (`two_cuts` along the
+  axis chosen, or `single_cuts` at all of them where it chose one cut's room),
+  an order or a gap. `single_cuts` naming part of a group, the heuristic mode
+  and the waiver of a keep-off change the problem, and pin nothing
+  (decisions/authored_routing.md, "The lowering's input, the IR and the
+  statements, ..."). This is the derived-gaps test's property, pinned equals
   derived, for every open choice.
 
 ## The files
