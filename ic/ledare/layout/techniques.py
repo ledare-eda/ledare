@@ -203,6 +203,43 @@ class SingleCuts:
 
 
 @dataclass(frozen=True)
+class TwoCuts:
+    """Vias of the routing, by name, whose cuts stand two side by side
+    along `along`, "x" or "y", at each of their cuts that a connection
+    would have alone, as a block states it with `two_cuts(at=...,
+    along=...)`: the exact value of the cuts' open choice, which the
+    lowering's solve would otherwise choose (proposals/lowering.md, "Open
+    choices"); `single_cuts` states the other value, one cut, with the
+    reason that the check accepts it for. Mirror images, and a crossing's
+    coupled vias, are named together. `two_cut_vias` writes the vias
+    sorted."""
+
+    at: tuple[str, ...]
+    along: str
+
+    def __str__(self) -> str:
+        return f"two_cuts(at={_side_text(self.at)}, along={self.along!r})"
+
+
+# The modes of the cuts' open choice that a block may state
+# (`cut_choices`), full auto by default.
+CUT_MODES = ("auto", "heuristic")
+
+
+@dataclass(frozen=True)
+class CutChoices:
+    """The mode in which the lowering's solve chooses the vias' cuts, as a
+    block states it with `cut_choices(mode)`: "auto", one cut or two along
+    either axis, the default; or "heuristic", one cut or two along the
+    wires' axis, a smaller solve that keeps more cuts single."""
+
+    mode: str
+
+    def __str__(self) -> str:
+        return f"cut_choices({self.mode!r})"
+
+
+@dataclass(frozen=True)
 class LeastWidths:
     """Nets and metal layers that retain minimum line widths for `why`."""
 
@@ -358,6 +395,64 @@ class NoMatchedEnclosures:
         return f"no_matched_enclosures({devices}why={self.why!r})"
 
 
+# The relations that an order states between two routing objects
+# (`Ordered`).
+RELATIONS = ("left of", "right of", "below", "above")
+
+
+@dataclass(frozen=True)
+class Ordered:
+    """Two objects of the routing, by name (a picture's as
+    ic/ledare/docs/pictures.md, "How elements are named", gives them, or a
+    native row's object), and the relation between them, `first` "left of",
+    "right of", "below" or "above" `second`, on `layers` (every layer where
+    empty), as a block states it with `order(first, second, relation)`: the
+    exact value of an order that a picture leaves open between them, or of
+    the side of a larger pad of a via's that comes near a shape, which the
+    lowering's solve otherwise takes (decisions/authored_routing.md, "A
+    picture's layout completes its orders in the lowering's solve"), and
+    which it reports as it took it (`Routed.orders_chosen`), for a layout to
+    pin."""
+
+    first: str
+    second: str
+    relation: str
+    layers: tuple[str, ...] = ()
+
+    def __str__(self) -> str:
+        layers = f", layers={self.layers!r}" if self.layers else ""
+        return f"order({self.first!r}, {self.second!r}, {self.relation!r}{layers})"
+
+
+@dataclass(frozen=True)
+class AllowUnrelatedConductors:
+    """A matched group of the schematic's that asks for no unrelated
+    conductors (GF180MCU's MP.10), over whose gates the layout allows other
+    nets' conductors, for `why`, as a block states it with
+    `allow_unrelated_conductors(*members, why=...)`, naming the group by all
+    its members: the routing lowering doesn't keep other nets' routing off
+    the members' gates (decisions/authored_routing.md, "The lowering keeps
+    other nets' routing off the gates of a matched group that asks for no
+    unrelated conductors ..."), and nothing else changes: the matching test
+    measures the group as before, the target's known violations record its
+    shortfall, and the sign-off table names `why` on the matching line.
+    `allowed_unrelated` writes the members sorted, so that a statement reads
+    one way whatever order it names them in."""
+
+    members: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        members = "".join(f"{m!r}, " for m in self.members)
+        return f"allow_unrelated_conductors({members}why={self.why!r})"
+
+
+def allowed_unrelated(members: Sequence[str], why: str) -> AllowUnrelatedConductors:
+    """`AllowUnrelatedConductors` with the members sorted, a member named
+    twice kept twice; `stated_problem` says what is wrong with it."""
+    return AllowUnrelatedConductors(tuple(sorted(members)), why)
+
+
 def no_matched_enclosure_devices(
     devices: str | Sequence[str], why: str
 ) -> NoMatchedEnclosures:
@@ -384,6 +479,16 @@ def single_cut_nets(
     if all(isinstance(v, str) for v in vias):
         vias = tuple(sorted(vias))
     return SingleCuts(_side(nets), why, vias)
+
+
+def two_cut_vias(at: str | Sequence[str], along: str) -> TwoCuts:
+    """`TwoCuts` with the vias `at` written as a via or a sequence of vias,
+    sorted, a via named twice kept twice; `stated_problem` says what is
+    wrong with it."""
+    vias = (at,) if isinstance(at, str) else tuple(at)
+    if all(isinstance(v, str) for v in vias):
+        vias = tuple(sorted(vias))
+    return TwoCuts(vias, along)
 
 
 def widened(nets: str | Sequence[str], nm: int, layers: Sequence[str] = ()) -> Widened:
@@ -515,6 +620,10 @@ Stated = (
     | LeastEnclosures
     | LeastSpaces
     | NoMatchedEnclosures
+    | AllowUnrelatedConductors
+    | Ordered
+    | TwoCuts
+    | CutChoices
 )
 
 
@@ -566,6 +675,52 @@ def stated_problem(statement: Stated) -> str:
                 "routing object's name"
             )
         twice = sorted({v for v in statement.at if statement.at.count(v) > 1})
+        if twice:
+            return f"{statement}: names {' and '.join(twice)} twice"
+        return ""
+    if isinstance(statement, TwoCuts):
+        if not statement.at or any(
+            not isinstance(v, str) or not v or v.isspace() for v in statement.at
+        ):
+            return (
+                f"{statement}: name each via whose cuts stand two (at=...) by its "
+                "routing object's name"
+            )
+        if statement.along not in ("x", "y"):
+            return f'{statement}: along="x" or along="y", the axis of the two cuts'
+        twice = sorted({v for v in statement.at if statement.at.count(v) > 1})
+        if twice:
+            return f"{statement}: names {' and '.join(twice)} twice"
+        return ""
+    if isinstance(statement, CutChoices):
+        if statement.mode not in CUT_MODES:
+            return (
+                f'{statement}: "auto", one cut or two along either axis, or '
+                '"heuristic", one cut or two along the wires\' axis'
+            )
+        return ""
+    if isinstance(statement, Ordered):
+        if statement.relation not in RELATIONS:
+            return f"{statement}: relate the two by {', '.join(map(repr, RELATIONS))}"
+        if any(
+            not isinstance(n, str) or not n.strip()
+            for n in (statement.first, statement.second)
+        ):
+            return f"{statement}: name two objects of the routing"
+        if statement.first == statement.second:
+            return f"{statement}: names {statement.first} twice"
+        return ""
+    if isinstance(statement, AllowUnrelatedConductors):
+        if not isinstance(statement.why, str) or not statement.why.strip():
+            return (
+                f"{statement}: say why the layout allows other nets' conductors "
+                "over the group's gates (why=...), which the sign-off table names"
+            )
+        if any(not isinstance(m, str) or not m.strip() for m in statement.members):
+            return f"{statement}: name valid devices"
+        if len(statement.members) < 2:
+            return f"{statement}: name the matched group by all its members"
+        twice = sorted({m for m in statement.members if statement.members.count(m) > 1})
         if twice:
             return f"{statement}: names {' and '.join(twice)} twice"
         return ""

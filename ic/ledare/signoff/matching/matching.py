@@ -287,6 +287,11 @@ def _placed(
         )
 
 
+def modules_of(package: circuit_pb2.Package) -> dict[str, circuit_pb2.Module]:
+    """`package`'s modules, by name."""
+    return {module.name: module for module in package.modules}
+
+
 def groups(cell: Cell, package: circuit_pb2.Package) -> list[Group]:
     """The matched groups of `cell`'s module, sorted by name, then those of
     the cells placed in it, by path and name."""
@@ -597,12 +602,21 @@ def report(
     ) as error:
         out.error = str(error)
         return out
+    holders = {path: held for path, held, _ in _placed(cell, modules_of(package))}
     for group in every:
         entry = out.groups.add(
             name=group.name,
             module=group.module.name,
             level=group.level,
             unchecked=_unchecked(group, layout),
+            allowed=next(
+                (
+                    s.why
+                    for s in holders[group.path].allow_unrelated_conductors
+                    if set(s.members) == set(group.members)
+                ),
+                "",
+            ),
         )
         if entry.unchecked:
             continue

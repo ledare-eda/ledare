@@ -102,7 +102,10 @@ absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
 
 // A metric solve's levels (IntegerMetric.solve): objectives minimized in turn,
 // each optimum then held, and then the columns that break the ties, each at
-// its least in turn, but where the rows already settle it.
+// its least in turn, but where the rows already settle it or the point stands
+// at its own lower bound, as a binary at 0; a run of binary ties, as many as
+// 24, is one solve, each weighted by twice the weights of those after it,
+// which gives what solving each in turn gives.
 struct Levels {
   // The objectives, in compressed sparse rows as Rows' are.
   absl::Span<const int64_t> lead_starts;

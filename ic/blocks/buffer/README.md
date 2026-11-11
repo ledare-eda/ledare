@@ -29,14 +29,15 @@ of the inverter declared here, with the buffer's load (see
   to its top edge ([inverter](../inverter#layout)). With the first at its
   parameters' sizes, they overlap for any second inverter that the inverter
   draws (from 0.6 times as wide as the first on gf180mcuD, the narrowest whose
-  picture fits, and 0.35 times on sky130A, its least NMOS width) up to 5.5 times
+  picture fits, and 0.35 times on sky130A, its least NMOS width) up to 7.8 times
   as wide on gf180mcuD, and on sky130A, with the well tap between its rows that
-  `inverter_x3` has there ([Its stages](#its-stages)), 4.3 times
-  (`buffer_layout_test`, which measures the range). Past them, at 5.55 and 4.35
-  times, its gates stand above the first's top, and `connect` refuses the pins;
-  on sky130A the rows' reach rule refuses the stage from 4.5 times, at sky130A's
-  6 µm (below). With the first stage's NMOS 0.84 µm wide, as it was on sky130A
-  before its threshold was re-centred
+  `inverter_x3` has there ([Its stages](#its-stages)), 4.4 times
+  (`buffer_layout_test`, which measures the range), as the input's pin spans its
+  column. Past them, at 7.85 and 4.45 times, the rows' reach rule refuses the
+  stage, at gf180mcuD's 20 µm and sky130A's 6 µm (below); the pins once stopped
+  meeting first, at 5.55 and 4.35 times, where the second's gates stood above
+  the first's top. With the first stage's NMOS 0.84 µm wide, as it was on
+  sky130A before its threshold was re-centred
   ([inverter](../inverter#switching-threshold)), the range went up to 5.1 times
   there, where the reach rule refused 5.15 times. A second stage at the first's
   own widths with the well tap can't be placed beside the first, as it is the
@@ -288,3 +289,6 @@ what checked it and what came of it, is in its sign-off table, which
 `bazel run //ic/blocks/buffer:buffer_signoff_table` prints, and its second
 stage's, the inverter's variant, by `inverter_x3_signoff_table`
 ([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+On gf180mcuD, 18 of the 36 cuts that go without DMF.5's end pads are its
+stages', at `y`'s two vias on each inverter's drains, for the cause that the
+inverter's README gives ([End pads](../inverter#end-pads)).

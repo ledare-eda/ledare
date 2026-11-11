@@ -53,14 +53,6 @@ _SINGLE_CUT_DECLINES = {
                 "at_most": 2,
                 "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
             },
-            "inn: via2": {
-                "at_most": 1,
-                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
-            },
-            "inp: via2": {
-                "at_most": 1,
-                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
-            },
             "outn: contact": {
                 "at_most": 4,
                 "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
@@ -210,14 +202,6 @@ _SINGLE_CUT_DECLINES = {
             "clkb: via1": {
                 "at_most": 2,
                 "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
-            },
-            "inn: via2": {
-                "at_most": 1,
-                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
-            },
-            "inp: via2": {
-                "at_most": 1,
-                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
             },
             "outn: contact": {
                 "at_most": 4,
@@ -376,21 +360,6 @@ py_proto_library(
 
 _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): in the rows-engine layout (since removed), with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
-# The pair kept clear of other nets' columns, which only the rows-engine
-# layout drew (since removed, with the parameter that chose it,
-# input_pair_columns), and what it cost there on sky130A, where the
-# picture's pair falls short of it.
-_CLEAR = "the pair in a group whose columns are clear (proposals/groups.md, step 10), which the parameters offered (input_pair_columns: CLEAR) until the rows-engine layout was removed, met this rule in that layout, where the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's: "
-
-_CLEAR_COST = {
-    "sky130A": "the cell is 194 um^2, over the area limit of 193.75 um^2",
-}
-
-# The metal over the pair in the picture, the default: the clock's columns
-# C and D, mirror images, on sky130A. On gf180mcuD they stand between the
-# pair's gates, ±1.12 um from the axis (README.md, Matching).
-_PICTURE_METAL = "the clock's columns C and D run over 5.4 % of each member's gate area, as the picture's clock rises from the tail's gate over the pair to the PMOS row's gates; they are mirror images, so each member has as much of the clock over it, and the clock couples to both inputs alike, which moves their common mode and not their difference (decisions/blocks.md, on keeping columns clear). Keeping the pair clear costs more: " + _CLEAR + _CLEAR_COST["sky130A"] + ", and the picture can't state it; a picture whose clock rises beside the pair rather than over it hasn't been tried (README.md, Keeping columns off the pair, and The picture's layout)"
-
 # The input pair, drawn side by side.
 _SIDE_BY_SIDE = "a plain mirrored pair, which the picture draws: the quad, which only the rows-engine layout drew (since removed, with the parameters that chose it), crossing next to it, decided 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
 
@@ -446,7 +415,6 @@ _MATCHING = {
         "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
         "M1/M2: dummies": {"why": _DUMMIES},
         "M1/M2: interdigitation": {"why": _SIDE_BY_SIDE},
-        "M1/M2: no unrelated conductors": {"why": _PICTURE_METAL},
         "M3/M4: current direction": {"why": _MIRRORED},
         "M3/M4: dummies": {"why": _NMOS_LATCH_DUMMIES},
         "M3/M4: interdigitation": {"why": _APART},

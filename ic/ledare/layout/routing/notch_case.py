@@ -17,7 +17,7 @@ from ic.ledare import units
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, two_cuts
 from ic.ledare.layout.routing.graph import Graph, Pin, Segment, Via
 from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
 from ic.ledare.layout.tech import Tech
@@ -137,6 +137,9 @@ def build(pdk: Pdk) -> Case:
         "west": Shape("m3", left, NET),
         "east": Shape("m3", right, NET),
     }
+    # The via2s' cuts one above the other, as the solve would otherwise
+    # choose them.
+    layout.state(two_cuts(("left", "right"), along="y"))
     routing = graph()
     drawn = apply_lowering(layout, routing, pins)
     return Case(block, layout.finish(), routing, drawn, (left, right), window)

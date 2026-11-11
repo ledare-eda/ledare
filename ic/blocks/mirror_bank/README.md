@@ -299,6 +299,18 @@ whose picture states a shield, so that `expand`'s and `finish`'s checks of one
 run on a real layout, through DRC, LVS and the spec (decisions/blocks.md, "The
 bank keeps its shield, as the block that exercises a picture's `shield`").
 
+On both PDKs the layout states `ibias`'s metal twice the least spacing from
+`outa`'s and `outb`'s (`_SPACINGS`): where the lowering's one solve stands
+`ibias`'s vias as it chooses, the two outputs, each other's images, couple to
+`ibias` unalike, their difference over the symmetry test's limit. Kept so, on
+sky130A they couple 1.816 and 1.788 fF, 0.028 fF apart against a limit of 0.0282
+fF, 0.7 % inside it; three times the spacing leaves them 0.0273 fF apart, as
+what differs is the wiring by the crossings, not the space. On gf180mcuD, where
+the pads' line ends stand the routing's rooms along their lines, unstated they
+couple 1.273 and 1.25 fF, past the limit, and stated 1.154 and 1.134 fF, 0.0201
+fF apart against 0.0215 fF, 6.5 % inside it. A feed of `ibias` that runs alike
+past both crossings would be the margin's remedy, for another picture.
+
 ## Sizes
 
 Both PDKs use the same sizes; the parameter files say why. At a given current,

@@ -1425,6 +1425,34 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(found.status, table.OK)
 
+    def test_a_waiver_of_the_keep_off_is_named_with_its_reason(self) -> None:
+        """A group over whose gates the block allows other nets' conductors
+        (`allow_unrelated_conductors`) is named on the matching line with
+        its reason, as the redundant cuts' line names single cuts'."""
+        report = verification_pb2.MatchingReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            groups=[
+                verification_pb2.MatchingGroup(
+                    name="M1/M2",
+                    level="precise",
+                    meets="precise",
+                    rules=[
+                        verification_pb2.MatchingRule(
+                            rule="no unrelated conductors", passed=True
+                        )
+                    ],
+                    allowed="the straps stand over the axis",
+                )
+            ],
+        )
+        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        self.assertIn(
+            "Allows unrelated conductors over `M1/M2`'s gates: the straps stand "
+            "over the axis",
+            found.result,
+        )
+
     def test_a_same_well_shortfall_goes_to_its_pdks_line(self) -> None:
         """The same well is a guideline of gf180mcuD's, MP.13, which its
         sign-off file names: a group that falls short of it fails the

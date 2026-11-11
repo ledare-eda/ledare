@@ -652,7 +652,6 @@ class LoweringTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(pdk=name):
                 layout, drawn = _drawn(name, through)
-                self.assertEqual(drawn.completed, ())
                 box = layout.cell.bbox
                 self.assertEqual(_pin(layout, "ina").rect.x0, box.x0)
                 self.assertEqual(_pin(layout, "inb").rect.x1, box.x1)
@@ -703,9 +702,9 @@ class LoweringTest(unittest.TestCase):
                 drawn = draw(layout, expansion, native)
                 # A's column is left of C's via on m3, where they face, which
                 # doesn't keep outa's access via, at A's foot, apart from C's
-                # via and the track it leaves on m2: on gf180mcuD they come
-                # close diagonally, and draw() completes the orders the picture
-                # states between them, both in one pass.
+                # via and the track it leaves on m2: on gf180mcuD they may come
+                # close diagonally, and the solve takes an order that the
+                # picture draws between them, for each of the two.
                 completed = {
                     "gf180mcuD": [
                         ("pair.outa.sd.access.via", "via.C.ground+1"),
@@ -718,10 +717,8 @@ class LoweringTest(unittest.TestCase):
                 pin, beside = _pin(layout, "outa").rect, _pin(layout, "outb").rect
                 self.assertEqual((pin.y1, beside.y1), (box.y1, box.y1))
                 # outb's pin runs beside outa's to the edge, a layer's space to
-                # its right: on sky130A from below outa's via, on gf180mcuD from
-                # above it, where the completed order puts C's via.
+                # its right.
                 self.assertLess(max(pin.y0, beside.y0), min(pin.y1, beside.y1))
-                self.assertEqual(beside.y0 < pin.y0, name == "sky130A")
                 self.assertGreaterEqual(beside.x0 - pin.x1, layout.tech.space("m3"))
                 self.assertEqual(
                     connectivity.check(layout.cell.shapes, layout.tech), []

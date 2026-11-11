@@ -1,7 +1,7 @@
 """Ledare's pictures, routing and lowering on the low-offset OTA's picture,
 its layout (ic/blocks/ota/ota_low_offset_layout.py): its symmetry check's
-report, what explain shows of the overlay, the lowerings that draw() makes
-and the orders that it completes, that names move nothing, and that it
+report, what explain shows of the overlay, that draw() lowers it once and
+the orders that its solve takes, that names move nothing, and that it
 keeps its routing through every edit that the edit tools accept.
 
 The block's own layout tests are in
@@ -22,6 +22,7 @@ from ic.blocks.ota.ota_low_offset_layout import (
     draw_ota_low_offset,
     place_ota_low_offset,
     routing,
+    techniques,
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
@@ -103,26 +104,22 @@ COVERED = (
     "without connecting\n"
 )
 
-# By PDK: the lowerings that draw() makes, how many orders it completes,
-# and their digest. With every via two cuts but on the nets that its
-# parameters state keep single cuts, two lowerings more on gf180mcuD and
-# six more on sky130A than while every via was one cut (3 and 4), the
-# second cuts' pads needing the rows further apart, a step a lowering. On
-# sky130A it then completed two orders more, the landings of vdd's columns
-# on their well tap's rail left of vss's on the substrate tap's, which the
-# two rails' rows left no room to stand above one another; now it
-# completes those that it completes on gf180mcuD. sky130A's outer tap rows
-# of two rows of contacts (`_OUTER_CONTACT_ROWS`) took three lowerings off
-# its ten: at the rules' least they stand vdd2's and vss2's rails 310 nm
-# apart, where one row's stood them 160 nm apart, which the routing
-# widened to 505 nm in a step of its own, and the rows beside them reach
-# the room that the routing needs in one step, where one row's took two.
-# Since G22 (proposals/done/pdk_rules.md), whose matched straps on sky130A
-# stand their mcons and m1 inside their ends, five lowerings there, where
-# seven.
+# By PDK: how many orders draw()'s one lowering takes of those that the
+# picture leaves out, and their digest, which the failure lists to re-pin:
+# each pair of drawn objects that the differences prove apart on no side,
+# with the relation that the picture draws between them, on the rows where
+# the solve puts their gaps. On gf180mcuD 35: 28 by line, on m1 and m2,
+# the bias row's tail collector below the second pair's, each pair's out
+# and x escapes below its gates' accesses, the loads' collectors against
+# vdd's landings on their rails, out's landing below one of them, and the
+# feed's vias and runs below vss's landings on the pairs' rail; and 7 left
+# to right at the inputs' crossing on the tracks i0 to i3, on m2, between
+# its runs and vias and the first pair's inputs' accesses. On sky130A 14:
+# the loads' collectors' vias against vdd's landings, by line on m1, and 4
+# of those at the crossing.
 DRAWS = {
-    "gf180mcuD": (5, 2, "62152662e8c47086"),
-    "sky130A": (5, 2, "62152662e8c47086"),
+    "gf180mcuD": (35, "b71ff16e4fdee681"),
+    "sky130A": (14, "19b5e9b264b36433"),
 }
 
 # How many edits the tools accept on each picture, and what they do.
@@ -174,21 +171,17 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
         self.assertEqual(covered, COVERED)
 
     def test_draws(self) -> None:
-        # On each PDK: on the rows as near as the rules let them, which the
-        # routing doesn't fit; and at the least gaps that its constraints
-        # need, where it draws, the proof wanting a few orders left to
-        # right between the crossing's diagonal neighbours, which draw
-        # completes. The expansion orders the accesses of the upper row's
+        # On each PDK, in one lowering, whose solve derives the least gaps
+        # at which its constraints hold with the orders that it takes
+        # (DRAWS). The expansion orders the accesses of the upper row's
         # gates below the crossing's tracks on the line above them, as it
         # orders an item below every item that faces it on the nearest line
-        # above it: when
-        # it ordered only the first that it found there, draw completed the
+        # above it: when it ordered only the first that it found there, the
         # accesses' orders against the crossing's vias on their columns, a
-        # pad and a spacing apart, on the nearer rows, and placed the rows
-        # once more for the room that they need. All of the completed
-        # orders, by a digest of the sorted list, which the failure lists to
-        # re-pin.
-        for name, (lowerings, count, digest) in DRAWS.items():
+        # pad and a spacing apart, were left to draw. All of the orders that
+        # the solve takes, by a digest of the sorted list, which the failure
+        # lists to re-pin.
+        for name, (count, digest) in DRAWS.items():
             with self.subTest(pdk=name):
                 self.assertIn(
                     ("bottom_to_top", ("pair1.inp.gate.access.via", "wire.i1.E-X+6")),
@@ -205,7 +198,7 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
                 )
                 with counted as lower:
                     result = draw_ota_low_offset(layout)
-                self.assertEqual(lower.call_count, lowerings)
+                self.assertEqual(lower.call_count, 1)
                 self.assertEqual(len(result.completed), count)
                 got, listed = completed_digest(result.completed)
                 self.assertEqual(got, digest, listed)
@@ -214,17 +207,28 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
         # The lowering draws the picture's graph the same whatever its
         # objects are called (ic/ledare/layout/routing/renaming.py), on the
         # rows where the block's gaps put them, stated, so that the graph
-        # lowers on them as drawn.
+        # lowers on them as drawn, with the block's techniques stated as
+        # draw states them: the lowering keeps the routing off the pair's
+        # gates, which x's and out's m3 columns fit beside only at the
+        # least space on gf180mcuD.
         pdk = pdks.load(LOWERED)
         p = params(LOWERED)
         gaps = drawn_gaps(LOWERED)
 
         def placed() -> tuple[Layout, NativeRows]:
             layout = Layout(ota(p, pdk), pdk)
-            return layout, place_ota_low_offset(layout, gaps)
+            native = place_ota_low_offset(layout, gaps)
+            layout.state(*techniques(LOWERED))
+            return layout, native
 
         layout, native = placed()
-        expansion = expand(routing(), native, name="ota_low_offset", symmetry=SYMMETRY)
+        expansion = expand(
+            routing(),
+            native,
+            name="ota_low_offset",
+            symmetry=SYMMETRY,
+            techniques=techniques(LOWERED),
+        )
         first, renamed = fingerprints(placed, drawn(layout, expansion, native))
         self.assertEqual(renamed, first)
 
@@ -232,7 +236,8 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
         # The pictures' columns and lines relabelled so that their names
         # sort the other way round, in ROUTING and COLUMNS alike, the
         # declarations' with them, draw the same layout
-        # (ic/ledare/layout/routing/renaming.py).
+        # (ic/ledare/layout/routing/renaming.py), with the block's
+        # techniques.
         pdk = pdks.load(LOWERED)
         p = params(LOWERED)
 
@@ -249,6 +254,7 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
                 native,
                 name="ota_low_offset",
                 symmetry=symmetry,
+                techniques=techniques(LOWERED),
             )
             draw(layout, expansion, native)
             return layout.cell.fingerprint()

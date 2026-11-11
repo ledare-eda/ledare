@@ -33,16 +33,23 @@ PDKS = inverter_parameters.PROCESSES
 # orders it left of each such row (`row.vdd`, and in WELL_TAP `row.well`
 # too). Before, it stood left of the landing, at the rail's end, which a
 # landing beyond its row's bracket isn't ordered against
-# (pictures.md, "Landings on a rail").
+# (pictures.md, "Landings on a rail"). a's column runs on to the bottom
+# edge, the whole column its pin (the inverter's README, "Layout"), so the
+# moves that would take another column across it are refused; and in
+# WELL_TAP deleting line 11, the line under the gates' jog that a's column
+# now crosses, ends its upper part where its lower one starts, so that it no
+# longer faces vdd's strap below the well's rail across the line, and loses
+# that order (`wire.A.top-well+1` left of `wire.V.well-bottom` on m3), its
+# lower part's orders with the strap kept.
 EDITS = """
 ROUTING
-  ROUTING: 56 same
-    moves and swaps: 10 same, 1 changed
+  ROUTING: 54 same
+    moves and swaps: 7 same, 1 changed
     changed: swap_columns 17>23 (orders lost 0, gained 1)
 WELL_TAP
-  WELL_TAP: 62 same
-    moves and swaps: 8 same, 1 changed
-    changed: swap_columns 17>23 (orders lost 0, gained 2)
+  WELL_TAP: 59 same, 1 changed
+    moves and swaps: 5 same, 1 changed
+    changed: delete_lines 11 (orders lost 1, gained 0), swap_columns 17>23 (orders lost 0, gained 2)
 """
 
 

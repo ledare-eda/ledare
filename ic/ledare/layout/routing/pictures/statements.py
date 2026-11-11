@@ -9,7 +9,10 @@ from m2 up or on those that ``layers=`` names, which the lowering draws
 (the routing IR's ``Width``); and ``same_metal(*members, coverage=...)``,
 the same metal over matched devices' gates, coverage "none" keeping all
 metal off them, which the lowering holds (the routing IR's
-``SameMetal``). See ic/ledare/docs/pictures.md, "Techniques".
+``SameMetal``); and ``allow_unrelated_conductors(*members, why=...)``,
+other nets' conductors allowed over the gates of a matched group that asks
+for none, which the lowering then doesn't keep off them. See
+ic/ledare/docs/pictures.md, "Techniques".
 """
 
 from __future__ import annotations
@@ -32,7 +35,9 @@ from ic.ledare.layout.rows.declarations import Transistors
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
+    AllowUnrelatedConductors,
     Cleared,
+    CutChoices,
     LeastEnclosures,
     LeastEndCaps,
     LeastSpaces,
@@ -40,11 +45,13 @@ from ic.ledare.layout.techniques import (
     NoEndPads,
     NoMatchedEnclosures,
     NoNotchFill,
+    Ordered,
     SameMetal,
     Shielded,
     SingleCuts,
     Spaced,
     Stated,
+    TwoCuts,
     Widened,
     cleared_rows,
     least_spacing,
@@ -216,6 +223,33 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
         raise PictureError(str(error)) from None
 
 
+def order(
+    first: str, second: str, relation: str, *, layers: str | Sequence[str] = ()
+) -> Ordered:
+    """``first`` "left of", "right of", "below" or "above" ``second``, two of
+    the picture's elements by their names (pictures.md, "How elements are
+    named"), on ``layers``: an order that the picture leaves open, or a
+    larger pad's side, stated, which the lowering's solve would otherwise
+    take: ``Layout``'s ``order``, refused with a PictureError."""
+    try:
+        return layout_lib.order(first, second, relation, layers=layers)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConductors:
+    """Other nets' conductors allowed over the gates of matched devices
+    ``members``, all of a group of the schematic's that asks for no
+    unrelated conductors, for ``why``: the lowering doesn't keep other
+    nets' routing off their gates, as it keeps it off every other such
+    group's: ``Layout``'s ``allow_unrelated_conductors``, refused with a
+    PictureError."""
+    try:
+        return layout_lib.allow_unrelated_conductors(*members, why=why)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
 @dataclass(frozen=True)
 class Verdict:
     """What the check of a statement against a picture found: what the
@@ -317,6 +351,25 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         return _same_metal(traced, statement)
     if isinstance(statement, SingleCuts):
         return _single_cuts(traced, statement)
+    if isinstance(statement, Ordered):
+        # The lowering states it among the graph's orders, where the
+        # picture leaves the order open, and the constraints, as the
+        # lowering states them, refuse it where the picture or the contacts
+        # contradict it.
+        return Verdict(
+            statement,
+            f"{statement.first} {statement.relation} {statement.second}"
+            + (f" on {', '.join(statement.layers)}" if statement.layers else ""),
+            (),
+        )
+    if isinstance(statement, AllowUnrelatedConductors):
+        # It holds in any picture: it asks the lowering for less.
+        return Verdict(
+            statement,
+            f"other nets' conductors allowed over {_listed(list(statement.members))}'s "
+            f"gates, as {statement.why}",
+            (),
+        )
     if isinstance(
         statement,
         (
@@ -334,6 +387,12 @@ def check(traced: Traced, statement: Stated) -> Verdict:
             f"{statement}: a block states its matched devices' least enclosures "
             "in its parameters, before the rows that draw by them, not in a "
             "picture, which the rows stand under"
+        )
+    if isinstance(statement, (TwoCuts, CutChoices)):
+        raise PictureError(
+            f"{statement}: a block states its vias' cuts with Layout.state, by "
+            "the names of the routing objects that the picture expands into, "
+            "not in a picture, which states techniques that it draws"
         )
     return _clear(traced, statement)
 

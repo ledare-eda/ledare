@@ -37,16 +37,21 @@ that Ledare works on every PDK.
 ## Layout
 
 The gates strap on m1 to one via between the rows, from which the input steps
-left on m2 to an m3 column up to the top edge, its pin. The drains join on an m3
-column that goes on up to the top edge as the output's pin. Each pin reaches
-only the edge where the schematic says a parent joins it. Both are at the top so
-that a parent joins one inverter's output to the next one's input where their
-pins overlap, as the buffer does with `Layout.connect`: for any second stage
-that the inverter draws, up to 5.5 times as wide as the first on gf180mcuD and,
-with the well tap below, 4.3 times on sky130A ([buffer](../buffer)). `vdd`'s
-strap stands between the two pins, which keeps the input's column from running
-beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on gf180mcuD
-(decisions/blocks.md, "Inverter").
+left on m2 to an m3 column from the bottom edge to the top, the whole column its
+pin (`@a↕`). The drains join on an m3 column that goes on up to the top edge as
+the output's pin. Both reach the top so that a parent joins one inverter's
+output to the next one's input where their pins overlap, as the buffer does with
+`Layout.connect`: for any second stage that the inverter draws, up to 7.8 times
+as wide as the first on gf180mcuD and, with the well tap below, 4.4 times on
+sky130A, where the rows' reach rule refuses it ([buffer](../buffer)). The
+input's pin spans its column so that they overlap whatever height each stage's
+rows take: with the rows' gaps in the lowering's one solve, the least span
+before the wires' length (decisions/authored_routing.md, "The lowering's
+objective is lexicographic: ..."), a second stage 4.3 times the first on sky130A
+stood its input's pin, at the top edge alone, above the first's output's, and
+the join had no overlap. `vdd`'s strap stands between the two pins, which keeps
+the input's column from running beside the output's: they couple 0.10 fF on
+sky130A and 0.05 fF on gf180mcuD (decisions/blocks.md, "Inverter").
 
 It leaves m3 and m4 open (`Layout.leave_open`), where the buffer runs its
 supplies and its stages' joins over it: its own fill draws no squares and no
@@ -83,7 +88,8 @@ contacts, the PMOS stood 20 nm further below its tap on gf180mcuD than the rules
 ask, which kept the buffer's stages joining up to a second stage 4.95 times as
 wide as the first, rather than 4.9: in a wide NMOS, the drain's via, which y's
 column pulls up, pushed the gates' via up. With two contacts the stages join up
-to 5.5 times without it ([buffer](../buffer)).
+to 5.5 times without it, until the input's pin spanned its column
+([buffer](../buffer)).
 
 Each point of each row's diffusion is within the PDK's latch-up distance of a
 tap, which sky130A holds blocks to at 6 µm (proposals/done/signoff.md, decision
@@ -324,3 +330,21 @@ What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //ic/blocks/inverter:inverter_signoff_table` prints
 ([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+
+### End pads
+
+On gf180mcuD, 10 of the 14 cuts that go without the end pads that DMF.5 asks for
+(the sign-off's "Route end pads", a guideline for manufacturing yield) are at
+`y`'s two vias on the drains, and so are 8 of `inverter_x3`'s 9: 18 of the
+buffer's 36, whose stages these are. The lowering stands each via's two cuts
+along y, along the drain's strip, as its pads' line ends prefer
+(decisions/authored_routing.md), so that each cut is the end of a narrow line on
+`m1` and `m2`; the two cuts' pads then stand nearer each other than the layer's
+space, a notch that a fill of `y`'s metal would close, but the fill would stand
+over the transistor's gate beside the strip, so neither pad is drawn. The layout
+states nothing for it, as each remedy trades something else for a line that was
+not OK before either (4 cuts went without, against 14): one cut at each of the
+two vias (`single_cuts`) leaves 1 without, 1 in `inverter_x3` and 11 in the
+buffer, at no area, but makes each a connection by one cut, which the redundant
+cuts' guideline counts; two cuts along x leaves 6, 5 and 22, in cells 8 to 9 %
+larger.

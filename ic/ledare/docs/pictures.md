@@ -190,7 +190,7 @@ vss     [────────── vss ──────────]
   and a via's note says which of its row's it is:
   `• qd+tail.t.sd.collect's via at contact 1 of 7, qd's contact 1 of 5 (x -3.20)`.
   Each row's vias and escapes are drawn at its label, which messages and the
-  orders that `draw` adds name them by.
+  orders that the lowering completes name them by.
 - The track reaches from its first contact to its last, a via on each, and is
   ordered against what the picture draws beside it, above and below, as any
   collector is; each via stays clear of other nets' metal of either row in its
@@ -463,8 +463,8 @@ ground              [──── vss ──────────•───
   against both frames' items that face it, and a run that crosses a frame's
   columns is ordered against that frame's items on its line and above and below
   it. What stands in two frames' columns, facing nothing in common, is related
-  left to right only: `draw` completes an order between such two left to right,
-  never by line.
+  left to right only: the lowering completes an order between such two left to
+  right, never by line.
 - **A label names its own frame's rows**: on a channel line, `↓` the row above
   and `↑` the row below in the frame whose columns it stands in. `parse` refuses
   a bundle's label outside every frame's columns.
@@ -1135,8 +1135,8 @@ the same, including on PDKs without G13's descriptor figure.
   [routing.md](routing.md#orders-and-counterpart-construction)), so that every
   order between an item of one set and an item of the other keeps it where they
   face on a layer, and the separation proof asks it of every pair of their
-  shapes on a layer; for two that no order relates, `draw` completes the order
-  that the picture states, which keeps it too. Where it doesn't fit, the
+  shapes on a layer; for two that no order relates, the lowering completes the
+  order that the picture draws, which keeps it too. Where it doesn't fit, the
   conflict's order lines name it (see
   [When constraints contradict](routing.md#when-constraints-contradict)), as for
   `ina` kept 20 times the spacing from `vss` in the picture of
@@ -1432,20 +1432,18 @@ as their other layers let them be (the four-track crossing's middle tracks, a
 pitch of `m2` apart, as the outer ones). Where the lowering still can't prove a
 separation between two drawn objects, such as their shapes on another layer or
 diagonal neighbours, drawn on other lines and in other columns, which only the
-proof can tell come close, `draw` adds the order the picture states between
-them, by line, else left to right, on the layer of the two shapes that the proof
-names (for a cut, with the metals around it, but for the layer of a run that
-joins the two, a column or a track, whose pads on it may overlap; for shapes on
-two layers, on every layer), for every such pair that the lowering lacks, lowers
-again, and returns the orders it added in `Drawn.completed`, which the block's
-picture test in `ic/framework_tests` pins. Where orders it added by line take
-part in a conflict of the constraints, and the picture draws their objects in
-different columns as well, it turns them, with the orders between their images
-under the picture's symmetry, to their orders left to right and lowers again: on
-sky130A, the double tail's N column stands beside the clkb riser K, which the
-rows leave no room to stand above. Only orders that `draw` added turn, never the
-expansion's, and none for a conflict that the solve's budget left unnarrowed, or
-to an order that the contacts contradict.
+proof can tell come close, the lowering completes the order that the picture
+draws between them in its solve: by line, and where the picture draws them on
+other lines and in other columns, by line or left to right, as its objective
+chooses, by line where both cost alike (decisions/authored_routing.md, "A
+picture's layout completes its orders in the lowering's solve"); on the layer of
+the two shapes (for a cut, with the metals around it, but for the layer of a run
+that joins the two, a column or a track, whose pads on it may overlap; for
+shapes on two layers, on every layer). `Drawn.completed` holds the orders that
+the solve took, which the block's picture test in `ic/framework_tests` pins, and
+`order(first, second, relation)` states one: on sky130A, the double tail's N
+column stands beside the clkb riser K, which the rows leave no room to stand
+above. The expansion's own orders are never chosen.
 
 Where the rows are too near for what the picture draws between them, the error
 ends with the least gaps at which its constraints hold (see

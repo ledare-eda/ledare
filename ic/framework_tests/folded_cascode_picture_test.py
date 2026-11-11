@@ -22,10 +22,12 @@ from ic.blocks.folded_cascode.folded_cascode import folded_cascode
 from ic.blocks.folded_cascode.folded_cascode_layout import (
     ROUTING,
     SYMMETRY,
+    cut_statements,
     draw_folded_cascode,
     place_folded_cascode,
     routing,
     techniques,
+    unrelated_statements,
 )
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
 from ic.ledare.layout.layout import Gap, Layout, NativeRows, parameters_single_cuts
@@ -70,25 +72,31 @@ PDK = "gf180mcuD"
 # least (610, 8265, 450, 480, 5520, 190, 1325, 420, 10600, 2625, 2985,
 # 540, 460 and 1165 nm), the rules' gaps are 5 to 40 nm wider, the fifth
 # and the ninth 1475 and 2810 nm nearer, and the seventh, tenth, eleventh
-# and last 500 to 1625 nm further apart. The fifth is 225 nm nearer than
-# 4045 nm since a via whose second cut fails at the least space along its
-# axis is drawn there turned before it keeps one cut
-# (lowering._lower_doubled).
+# and last 500 to 1625 nm further apart. Since the lowering's one solve
+# decides the gaps with the vias' cuts and the orders (step 3 of
+# proposals/lowering.md), its two cuts along x at the vias that the layout
+# states and inn's and inp's m2 at the least space, the least gaps at which
+# its second cuts fit with the orders that it takes: every gap but the
+# first, fourth, fifth, eighth and the twelfth and thirteenth 40 to 1620 nm
+# nearer than the passes before it drew them, the fifth 3820 nm as they
+# did, the rows' span 5690 nm less; and with the pads' line ends, which
+# stand 162 of its 244 rooms along y, every gap but the fourth, eleventh,
+# twelfth and last 345 to 1050 nm wider, the span 6255 nm more.
 BLOCK_GAPS: tuple[Gap, ...] = (
-    645,
-    8505,
-    485,
+    1015,
+    8565,
+    545,
     510,
-    3820,
-    230,
+    4535,
+    1120,
     1905,
-    425,
-    7790,
-    3125,
-    4610,
+    925,
+    8050,
+    2455,
+    2990,
     570,
-    495,
-    1745,
+    1015,
+    1225,
 )
 
 
@@ -101,11 +109,19 @@ def placed(
 ) -> tuple[Layout, NativeRows]:
     """The block's rows, at ``gaps`` if given, else at the block's own,
     with the nets and the vias that its parameters state keep single cuts,
-    as the block's layout draws them, the vias named as the picture
-    relabelled by ``names`` names them (`relabelled_statements`)."""
+    the vias' cuts that its layout states (`cut_statements`) and the groups
+    over whose gates it allows other nets' conductors
+    (`unrelated_statements`), as the block's layout draws them, the vias
+    named as the picture relabelled by ``names`` names them
+    (`relabelled_statements`)."""
     pdk = pdks.load(PDK)
     layout = Layout(folded_cascode(params(), pdk), pdk)
-    layout.state(*relabelled_statements(parameters_single_cuts(params()), names or {}))
+    stated = (
+        *parameters_single_cuts(params()),
+        *cut_statements(),
+        *unrelated_statements(),
+    )
+    layout.state(*relabelled_statements(stated, names or {}))
     if not gaps:
         return layout, place_folded_cascode(layout)
     with mock.patch.object(folded_cascode_layout, "_GAPS", tuple(gaps)):
@@ -232,41 +248,25 @@ class BDrawTest(unittest.TestCase):
             upper.envelope.y0 - lower.envelope.y1
             for upper, lower in zip(rows, rows[1:], strict=False)
         )
-        # Sixty lowerings at G13's relaxed spaces. Sixty-six before them, ten
-        # more than while f1, f2, p1, p2, pb and tail were stated whole (!332),
-        # and 22 more than while every via was one cut, whose second cuts' pads
-        # need the rows further apart: on the rows as near as the rules let
-        # them, which the routing doesn't fit, and on the rows placed again,
-        # further apart each time, a lowering where the proof wants orders,
-        # which draw adds, and those that contradict the rows' gaps, which it
-        # turns, until the room that they need places the rows again; the last
-        # of them, where it draws.
-        # Forty-four while every via was one cut; nineteen, the rows placed
-        # again twice, before the first via1s on the matched devices'
-        # metal, and on the rails that the routing joins to them, enclosed
-        # their cuts by 0.12 um (!317), whose pads need more orders and more
-        # room.
-        # Forty, the rows placed again five times, when the expansion
-        # ordered an item only below the first item that it found on the
-        # nearest line above it, as the rows' first room counted the orders
-        # for the others only once draw had added them.
+        # One lowering, whose solve derives these gaps with the vias' cuts
+        # and the orders that it takes.
         self.assertEqual(gaps, BLOCK_GAPS)
-        self.assertEqual(self.lowerings, 60)
+        self.assertEqual(self.lowerings, 1)
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
-        # The orders that draw() completes from the lowering's proof on the
-        # rows where it draws, 75 of them (other orders at G13's relaxed spaces
-        # than at the PDK's least, and than while f1, f2, p1, p2, pb and tail
-        # were stated whole, !332; 69 with x's and out's vias one cut, before
-        # !327; 40 before !317), by a digest of the sorted list, which the
-        # failure lists to re-pin: most keep a track's vias, on m2, from a
-        # diagonal neighbour's run, which the picture draws on another line and
-        # in another column. It completed 106 when the expansion ordered an
-        # item only below the first item that it found on the nearest line
-        # above it.
+        # The orders that the lowering's one solve takes of those that the
+        # picture leaves out, each pair of drawn objects that the
+        # differences prove apart on no side, with the relation that the
+        # picture draws between them, 94 of them, by a digest of the sorted
+        # list, which the failure lists to re-pin: all but 6 on m2, 53 by
+        # line, most of them between a collector's bus or vias and an
+        # access's vias or a run on the line next to it, and 41 left to
+        # right, most of them at the crossings, a via beside a run, diagonal
+        # neighbours, which the picture draws on another line and in another
+        # column.
         digest, listed = completed_digest(self.result.completed)
-        self.assertEqual(len(self.result.completed), 75)
-        self.assertEqual(digest, "79de8083a11b49a4", listed)
+        self.assertEqual(len(self.result.completed), 94)
+        self.assertEqual(digest, "01d86732e2d3c95a", listed)
 
 
 class CRelabelTest(unittest.TestCase):

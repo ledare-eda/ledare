@@ -78,20 +78,20 @@ _PICTURES: dict[
     ),
 }
 
-# The lowerings that draw() makes and the orders that it completes, with
-# their digest, which the failure lists to re-pin, for each picture, drawn
-# as the block's layout draws it, with the via that its target's
-# parameters name keeping one cut (the same as with none named):
-# sky130A's lower once, completing none, as the orders that the picture
-# states keep everything apart; gf180mcuD's twice, as the first proof
-# lacks each head's two landings apart on m1 and the cuts that its
+# The orders that draw()'s one lowering takes of those that the picture
+# leaves out, with their digest, which the failure lists to re-pin, for
+# each picture, drawn as the block's layout draws it, with the via that its
+# target's parameters name keeping one cut (the same as with none named):
+# sky130A's none, as the orders that the picture states keep everything
+# apart; gf180mcuD's each head's two landings on m1 and the cuts that its
 # overlays don't join them on (via1, and on vin's and vss's heads, via2),
-# which draw() orders left to right, as drawn.
+# which the differences prove apart on no side, and which the solve orders
+# left to right, as drawn.
 DRAWS = {
-    "UNITS2_1_SKY130A": (1, 0, "e3b0c44298fc1c14"),
-    "UNITS2_2_SKY130A": (1, 0, "e3b0c44298fc1c14"),
-    "UNITS2_1_GF180MCUD": (2, 6, "f56bbd8a675f903c"),
-    "UNITS2_2_GF180MCUD": (2, 8, "32015d294a871499"),
+    "UNITS2_1_SKY130A": (0, "e3b0c44298fc1c14"),
+    "UNITS2_2_SKY130A": (0, "e3b0c44298fc1c14"),
+    "UNITS2_1_GF180MCUD": (6, "f56bbd8a675f903c"),
+    "UNITS2_2_GF180MCUD": (8, "32015d294a871499"),
 }
 
 # How many edits the tools accept on each picture, and what they do: none
@@ -199,7 +199,7 @@ class VoltageDividerPictureTest(unittest.TestCase):
                 self.assertEqual(routing(p, pdk.name), composed(*texts(name)))
 
     def test_draws(self) -> None:
-        for name, (lowerings, count, digest) in DRAWS.items():
+        for name, (count, digest) in DRAWS.items():
             with self.subTest(picture=name):
                 pdk, p = params(name)
                 layout = Layout(voltage_divider(p, pdk), pdk)
@@ -212,7 +212,7 @@ class VoltageDividerPictureTest(unittest.TestCase):
                 )
                 with counted as lower:
                     result = draw_divider(p, layout)
-                self.assertEqual(lower.call_count, lowerings)
+                self.assertEqual(lower.call_count, 1)
                 self.assertEqual(len(result.completed), count)
                 got, listed = completed_digest(result.completed)
                 self.assertEqual(got, digest, listed)

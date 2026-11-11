@@ -77,6 +77,11 @@ message MatchingGroup {
   // placed block's cell's (`inner`) doesn't pass. Empty if the group isn't
   // checked.
   string meets = 6;
+  // Why the layout allows other nets' conductors over the group's gates,
+  // as the cell that holds it states (`Layout.allow_unrelated_conductors`):
+  // the routing lowering didn't keep them off, and the sign-off table
+  // names it with the group. Empty where it doesn't state it.
+  string allowed = 7;
 }
 
 // A rule of a matched group, as measured.

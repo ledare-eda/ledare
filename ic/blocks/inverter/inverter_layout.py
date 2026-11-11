@@ -21,20 +21,20 @@ from ic.ledare.layout.routing.pictures import draw, expand, parse
 ROUTING = """
                 A     V            Y         W
 top             ↑     ↑            ↑         ↑
-                ║@a   ║@vdd↕       ║@y  @vss↕║
+                ║@a↕  ║@vdd↕       ║@y  @vss↕║
 vdd          ←──║─────•─[─ vdd ────║─────────║─]→
 pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
               [ ║     ║      y.sd↓ •         ║ ]
               [ ║     ║  a.g       ║         ║ ]
                 ║     ║   │        ║         ║
                 •━━━━━║━━━•        ║         ║
-                      ║   │        ║         ║
-nmos          [       ║  a.g       ║         ║ ]  # MN
-              [       ║      y.sd↓ •         ║ ]
-              [       ║ vss.sd↓              ║ ]
-vss          ←[───────║── vss ─────────────]─•──→
-                      ║                      ║
-bottom                ↓                      ↓
+                ║     ║   │        ║         ║
+nmos          [ ║     ║  a.g       ║         ║ ]  # MN
+              [ ║     ║      y.sd↓ •         ║ ]
+              [ ║     ║ vss.sd↓              ║ ]
+vss          ←[─║─────║── vss ─────────────]─•──→
+                ║     ║                      ║
+bottom          ↓     ↓                      ↓
 """
 
 
@@ -54,7 +54,7 @@ bottom                ↓                      ↓
 WELL_TAP = """
                 A     V            Y         W
 top             ↑     ↑            ↑         ↑
-                ║@a   ║@vdd↕       ║@y  @vss↕║
+                ║@a↕  ║@vdd↕       ║@y  @vss↕║
 vdd          ←──║─────•─[─ vdd ────║─────────║─]→
 pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
               [ ║     ║      y.sd↓ •         ║ ]
@@ -65,13 +65,13 @@ pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
 well         ←──║─────•─[─┃─ vdd ──║─────────║─]→
                 ║     ║   ┃        ║         ║
                 •━━━━━║━━━•        ║         ║
-                      ║   │        ║         ║
-nmos          [       ║  a.g       ║         ║ ]  # MN
-              [       ║      y.sd↓ •         ║ ]
-              [       ║ vss.sd↓              ║ ]
-vss          ←[───────║── vss ─────────────]─•──→
-                      ║                      ║
-bottom                ↓                      ↓
+                ║     ║   │        ║         ║
+nmos          [ ║     ║  a.g       ║         ║ ]  # MN
+              [ ║     ║      y.sd↓ •         ║ ]
+              [ ║     ║ vss.sd↓              ║ ]
+vss          ←[─║─────║── vss ─────────────]─•──→
+                ║     ║                      ║
+bottom          ↓     ↓                      ↓
 """
 
 

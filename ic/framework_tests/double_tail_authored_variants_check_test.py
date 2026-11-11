@@ -59,8 +59,12 @@ VARIANTS: dict[str, dict[tuple[str, str, bool], set[str]]] = {
         # The extension with the feedback's branches between the gates.
         ("tail2", "fingers*2", False): {EXTENSION},
         # Three pairs of the two stages' ground straps meet the rail at one
-        # x, two of them off the axis.
-        ("tail1", "multiplier*2", True): {JOINTS},
+        # x, two of them off the axis. Without the dummy switches: with them,
+        # MD11's clk riser crosses the input pair's gates by more than MP.10's
+        # 1 %, which the lowering's keep-off refuses, as at some size
+        # variants (ic/framework_tests/BUILD.bazel, above
+        # double_tail_size_variants_golden).
+        ("tail1", "multiplier*2", False): {JOINTS},
     },
     "sky130A": {
         # Without the dummy switches, a width that the pictures can't draw:

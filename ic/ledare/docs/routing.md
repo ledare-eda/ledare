@@ -761,10 +761,8 @@ keeps rows together; an access's bound by native metal in its lane holds unless
 the relations prove its landing clear wherever the rows move. Of the gaps that
 hold, the rows' span is the least, then each row as low as it can be, from the
 bottom up. That is the least for this lowering's constraints, the orders that
-`draw` added at these gaps among them, some of which wider rows don't need, so
-the layout may draw with less; and not yet what the separation proof needs: at
-those gaps a picture may lack orders, which `draw` adds and which may need more
-room, which its error then gives. Where no gaps would let the constraints hold,
+its solve stated at these gaps among them, some of which wider rows don't need,
+so the layout may draw with less. Where no gaps would let the constraints hold,
 such as a via ordered beyond its own row's bound, the error says that more room
 wouldn't, and which of them can't hold whatever the gaps, every row's order and
 x kept, each that moves with a row from its row's offset
@@ -984,19 +982,30 @@ Every connection is two cuts at least by default, as the redundant cuts' check
 holds it (decisions/verification.md, "The redundant cuts hold every connection
 to two cuts ..."): the lowering makes room for a second cut at every via that
 would otherwise make a connection alone, solving the graph once with single cuts
-to find them, then again with each of them two cuts side by side, along the axis
-that leaves the most room as the first solve placed it, mirror images alike,
-turning a via that doesn't fit, widening the rows where they may widen, and
-keeping one cut, which the check then reports, where neither helps
+to find them, then choosing each one's room in its one solve, two cuts side by
+side along x or along y or one cut, its group alike, the fewest connections by
+one cut first, then the rows' span, where the rows may widen
 (decisions/authored_routing.md, "The lowering makes room for a second cut at
 every via ..."); and the rows' gate heads hold two contacts or mcons
 (decisions/rows.md, "A gate's head holds two cuts at least, ...").
 
 Where a crossing lifts at opposite ends of mirrored tracks, its two vias take
-their cut axes and recovery choices together, as do the lifts on the tracks'
-metal at all four ends. Turning just one end's paired lifts can otherwise change
-their overlap with the crossing's pads differently on the two nets. This couples
-cut choices, leaving the crossing's points where the construction places them.
+their rooms together, as do the lifts on the tracks' metal at all four ends: a
+room taken at one end alone could otherwise change their overlap with the
+crossing's pads differently on the two nets. This couples cut choices, leaving
+the crossing's points where the construction places them.
+
+A block states a via's room where its specs need another than the solve's:
+`two_cuts(at, along="x")` (or `"y"`) gives the vias `at` two cuts' room along
+that axis, naming a group's vias together, mirror images and a crossing's
+coupled vias, along one axis, as `single_cuts` names them for one cut. The
+layout reports each via's room as the solve took it
+(`DrawnGraph.routed.cuts_chosen`), which a block that pins its cuts copies.
+`cut_choices("heuristic")` makes the solve smaller, each group choosing between
+two cuts along its wires' axis and one cut, which may keep more single cuts;
+`"auto"`, the default, chooses along either axis. Both are the layout's
+statements (`Layout.state`), made before its routing is lowered, a picture's as
+an authored construction's.
 
 A block states the nets whose connections keep one cut, with a reason, where
 space or a spec forbids the second, in its parameters, each variant its own on
@@ -1127,7 +1136,8 @@ Coordinates are the solve's to derive under the objective, bounded by statements
 and never stated as values; a pinned gap and a stated width are dimensions of
 the placement and of a wire, not coordinates. A via's room for its cuts, one for
 the via across its stack, is what is chosen and stated; the cuts drawn are a
-realization after the solve, as many as its shapes then hold, which may be more,
+realization after the solve, as many as its shapes then hold, which may be more
+(at a room of two, today, those two: decisions/authored_routing.md says why),
 and the objective counts the connections that the vias' rooms make by one cut,
 never the realization's cuts. Every connection that the drawn layout makes by
 one cut, among those that hold a cut that the lowering draws, is one that it
@@ -1137,28 +1147,50 @@ drawn cut's, are the sign-off's redundant cuts check's. Which choices are open
 is the IR's: pinning a whole choice at the value that the solve chose (a group's
 room, for all the group's vias that no other statement names, an order or a gap)
 keeps every other choice as it was, while `single_cuts` naming part of a group,
-`cut_choices("heuristic")` and the waiver of a keep-off change the problem.
-Today's code doesn't follow the objective yet: it places the rows first, in a
-solve of their own, and decides the cuts and the orders in loops; step 3 of
-[proposals/lowering.md](proposals/lowering.md) brings the kinds that the last
-column names into the one solve, with the statements marked to come, and step 5
-the frames' gaps and the arrays' rule.
+`cut_choices("heuristic")` and the waiver of a keep-off change the problem. The
+kinds that the last column names are outside the one solve until step 5 of
+[proposals/lowering.md](proposals/lowering.md): the frames' gaps, which the
+lowering places by a room of their own where its solve fails, and the arrays'
+rule, which it keeps by solving again.
 
 | Kind | Default | Statements | Not yet |
 | -- | -- | -- | -- |
-| A gap between native rows | as narrow as the routing and the statements let it, wider where that holds a second cut | `place_rows`'s gaps: `auto`, `at_least(n)`, or nm, pinned | in the one solve, after the single cuts (step 3) |
+| A gap between native rows | as narrow as the routing and the statements let it, wider where that holds a second cut | `place_rows`'s gaps: `auto`, `at_least(n)`, or nm, pinned |  |
 | A gap between frames, or between a frame's rows | as for rows | `place_frames(gaps=...)`, `frame(..., gaps=...)`, the same | in the solve (step 5) |
-| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike | `single_cuts(nets, at=..., why=...)` and `parameters_single_cuts` give one cut's room, the realization drawing as many cuts as its shapes then hold; `two_cuts(at, along=...)`, to come; `cut_choices("heuristic")`, to come, which narrows each group to one cut or two along the axis of decisions/authored_routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x | in the solve, one a via, with the statements, counted by the rooms, with the line ends (step 3) |
-| Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis | the track's group, and no groups from a drawing (step 3) |
+| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike | `single_cuts(nets, at=..., why=...)` and `parameters_single_cuts` give one cut's room, the realization drawing as many cuts as its shapes then hold; `two_cuts(at, along=...)`; `cut_choices("heuristic")`, which narrows each group to one cut or two along the axis of decisions/authored_routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x |  |
+| Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |  |
 | Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, which the cluster rule selects (decisions/authored_routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none | in the solve, in place of re-solving (step 5) |
-| A larger pad's side of a shape that it comes near | the objective's | `order(first, second, relation)`, to come | in the solve, with the statement (step 3) |
-| The order of two items that a picture leaves out | a relation that the picture draws between them: by line, or left to right for items on other lines and columns too, by line among equals | `order(first, second, relation)`, to come; authored code `Design.order` | in the solve, with the statement (step 3) |
+| A larger pad's side of a shape that it comes near | the objective's | `order(first, second, relation)` between the via and the shape's object |  |
+| The order of two items that a picture leaves out | a relation that the picture draws between them: by line, or left to right for items on other lines and columns too, by line among equals | `order(first, second, relation)`; authored code `Design.order` |  |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(*members, coverage=...)` and the keep-off, never stated as a value |  |
-| Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | a waiver of the group's keep-off, with its reason, to come | the keep-off and its waiver (step 3) |
+| Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(*members, why=...)`, the group's keep-off waived, with its reason |  |
 | Other keep-outs | none | `same_metal(..., coverage="none")`, `clear(*rows)`, `shield(net, by=...)`, `spacing(a, b, times=...)` |  |
 | Spaces between nets | Ledare's relaxed space | `least_spaces(nets, layers=..., why=...)`, `spacing(a, b, times=...)` |  |
 | Wire widths | the least | `width(nets, nm, layers=...)` |  |
 | Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them |  |
+
+A picture's orders that its expansion leaves out are completed in the solve
+(decisions/authored_routing.md, "A picture's layout completes its orders in the
+lowering's solve"): where two objects need an order and the picture draws them
+on different lines and in different columns, the solve chooses between their
+order by line and left to right, preferring by line. A block states one with
+`order(first, second, relation)`, a picture statement and the layout's, its
+relation `"left of"`, `"right of"`, `"below"` or `"above"`, on `layers=` where
+it names them, which the solve holds at that side among the orders that the
+picture leaves open, found as if it weren't stated; it also settles a larger
+pad's side of a shape that it comes near, between the via and the shape's
+object. The layout reports the orders that the solve took, the stated ones among
+them (`DrawnGraph.routed.orders_chosen`), as `order` would state them.
+
+A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
+other nets' routing kept off its members' gates, all of a member's crossings
+within 1 % of its gate area together. Where a block's construction can't keep it
+so, it states `allow_unrelated_conductors(*members, why=...)`, naming the group
+by all its members, with its reason: the lowering then keeps nothing off those
+gates, the matching test still measures the group, and the sign-off table lists
+the reason with it (decisions/authored_routing.md, "The lowering keeps other
+nets' routing off the gates of a matched group that asks for no unrelated
+conductors ...").
 
 ## Lowering boundary and limits
 

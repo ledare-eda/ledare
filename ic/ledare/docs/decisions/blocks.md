@@ -2800,18 +2800,20 @@ schematics.md, "A block at other sizes, or for another use, is a variant of it,
 one cell can't place the inverter at one size both with it and without: a buffer
 whose second stage has the first's widths and the well tap fails to finish, with
 two cells of one name (`buffer_layout_test`). With it the buffer's stages join
-up to a second stage 4.3 times the first on sky130A, its first stage's NMOS 1.3
-µm wide ("On sky130A the inverter's NMOS is 1.3 µm wide ...", above), where at
-4.35 times the pins don't meet, and from 4.5 times the rows' reach rule
-(rows.md, "As a lowering spreads the rows, ...") refuses the stage at sky130A's
-6 µm; with the NMOS 0.84 µm wide they joined up to 5.1 times. *Rejected:* the
-input's column from the via above the well tap (its pin then starts above the
-tap row, and the stages join only up to 3.55 times); the PMOS folded into two
-fingers, which needs no tap row (another circuit, which moves the buffer's spec
-before layout too, and `ROUTING` doesn't take it: the drains' contacts no longer
-stand in one column); a bound on `wp` in the layout that chose the picture (a
-figure of one PDK's in a layout that draws both, which a parent couldn't
-override).
+up to a second stage 4.4 times the first on sky130A, its first stage's NMOS 1.3
+µm wide ("On sky130A the inverter's NMOS is 1.3 µm wide ...", above), where from
+4.45 times the rows' reach rule (rows.md, "As a lowering spreads the rows, ...")
+refuses the stage at sky130A's 6 µm, and up to 7.8 times on gf180mcuD, at its 20
+µm: the input's pin spans its column, so the pins meet whatever the stages'
+heights, where once, at the input's pin at the top edge alone, they met only up
+to 4.3 and 5.5 times; with the NMOS 0.84 µm wide they joined up to 5.1 times.
+*Rejected:* the input's column from the via above the well tap (its pin then
+starts above the tap row, and the stages join only up to 3.55 times); the PMOS
+folded into two fingers, which needs no tap row (another circuit, which moves
+the buffer's spec before layout too, and `ROUTING` doesn't take it: the drains'
+contacts no longer stand in one column); a bound on `wp` in the layout that
+chose the picture (a figure of one PDK's in a layout that draws both, which a
+parent couldn't override).
 
 ## Power switch
 

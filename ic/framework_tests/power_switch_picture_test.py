@@ -99,10 +99,11 @@ class PowerSwitchPictureTest(unittest.TestCase):
                 # the contacts, whose vias stay two cuts, and at W's
                 # landings, as W, on m4, keeps its least: V's landing's
                 # pads on m2 are sized though vdd has no run there. On
-                # sky130A, at least width, the lowering keeps most of
-                # vvdd's 60 contacts' vias at one cut (54 of them): it
-                # can't prove a second cut's pads apart from another shape
-                # there.
+                # sky130A, at least width, the vias at the ends of the
+                # drains' tracks have no room for a second cut, which the
+                # layout states (power_switch_layout.py's `cut_statements`),
+                # so that the rest of each track's vias, which the lowering
+                # chooses alike, take two: 58 of vvdd's 60 contacts' vias.
                 contacts = {"gf180mcuD": 26, "sky130A": 60}[pdk_name]
                 self.assertEqual(least[("via2", "vvdd")], 2 * 2)
                 self.assertEqual(least[("via2", "vdd")], 4 * 2)
@@ -112,7 +113,7 @@ class PowerSwitchPictureTest(unittest.TestCase):
                 self.assertEqual(stated[("via1", "vvdd")], contacts * 2)
                 self.assertEqual(
                     least[("via1", "vvdd")],
-                    {"gf180mcuD": 26 * 2, "sky130A": 54 + 6 * 2}[pdk_name],
+                    {"gf180mcuD": 26 * 2, "sky130A": 58 * 2 + 2}[pdk_name],
                 )
 
     def test_accepted_edits_keep_the_routing(self) -> None:

@@ -204,8 +204,8 @@ py_test(
 )
 
 # The low-offset OTA's picture (ic/blocks/ota). Large: it draws the layout
-# on both PDKs, each in five or six lowerings when gap 21 of
-# ic/ledare/docs/proposals/routing_pictures.md counted them, lowers it four
+# on both PDKs, each in one lowering (five or six when gap 21 of
+# ic/ledare/docs/proposals/routing_pictures.md counted them), lowers it four
 # times more on gf180mcuD under other names, and expands the picture again
 # for each edit, move and swap of columns that the edit tools accept, on
 # both PDKs: 118 to 135 s at a low load (2026-11-01). See
@@ -231,21 +231,25 @@ py_test(
 )
 
 # The current DAC's picture (ic/blocks/current_dac). Large: it draws the
-# layout on both PDKs six times each, on gf180mcuD in 27 lowerings, about
-# 3 s, lowers it under other names, and expands the picture again for each
-# edit, move and swap of columns that the edit tools accept, on both PDKs:
-# 133 s at a load average of 19 to 44 on 32 cores, which a medium test's
-# 300 s wouldn't leave room for under a heavy load. Its edits alone, run
-# on their own at a load average of 20 to 29, took 101 s, and 64 s once
-# the edit tool kept its parse of the unedited picture for all the edits
-# that the test tries, and the test reused each edit's parse of the
-# edited one. Unsplit, it took 164 s at a load average of 30; in five
-# shards, a class each, the edits of lines and columns took 43 s, the
-# moves and swaps 26 s, the draws 17 s, the relabelled picture 11 s and
-# the reversed names 9 s, at a load average of 3 to 7, and the edits
-# 56 s in a run of `bazel test //...`. Large still: a full run under a
-# heavy load has made a test take four times as long as alone
-# (strongarm_bench_test), which would take the edits near medium's 300 s.
+# layout on both PDKs six times each, each in one lowering (on gf180mcuD
+# in 27, about 3 s, before the orders joined the lowering's one solve,
+# step 3 of proposals/lowering.md), lowers it under other names, and
+# expands the picture again for each edit, move and swap of columns that
+# the edit tools accept, on both PDKs: 133 s at a load average of 19 to 44
+# on 32 cores, which a medium test's 300 s wouldn't leave room for under a
+# heavy load. Its edits alone, run on their own at a load average of 20 to
+# 29, took 101 s, and 64 s once the edit tool kept its parse of the
+# unedited picture for all the edits that the test tries, and the test
+# reused each edit's parse of the edited one. Unsplit, it took 164 s at a
+# load average of 30; in five shards, a class each, the edits of lines and
+# columns took 43 s, the moves and swaps 26 s, the draws 17 s, the
+# relabelled picture 11 s and the reversed names 9 s, at a load average of
+# 3 to 7, and the edits 56 s in a run of `bazel test //...`. Large still:
+# a full run under a heavy load has made a test take four times as long as
+# alone (strongarm_bench_test), which would take the edits near medium's
+# 300 s; and with the orders in the one solve, a draw takes 32 s on
+# gf180mcuD and 25 s on sky130A, and the draws' class took 157 s run
+# beside nine other tests (2026-11-11).
 py_test(
     name = "current_dac_picture_test",
     size = "large",
@@ -269,9 +273,9 @@ py_test(
 
 # The Miller OTA's pictures (ic/blocks/miller_ota), a picture per PDK.
 # Large: it draws each layout five times, 1 to 3 s each on sky130A and 2.6
-# to 4 s on gf180mcuD, in 5 lowerings, and expands each picture again for
-# each edit, move and swap of columns that the edit tools accept, some
-# thousands of tries.
+# to 4 s on gf180mcuD, each in one lowering (5 before the orders joined the
+# lowering's one solve), and expands each picture again for each edit, move
+# and swap of columns that the edit tools accept, some thousands of tries.
 py_test(
     name = "miller_ota_picture_test",
     size = "large",
@@ -388,9 +392,8 @@ py_test(
 
 # The voltage divider's pictures (ic/blocks/voltage_divider), a picture of
 # each chain that its targets declare on each PDK, gf180mcuD's with two
-# overlays. Small: each draws in one lowering, or two on gf180mcuD, in
-# milliseconds, and the edits of its eight pictures, a few thousand tries,
-# take about 7 s.
+# overlays. Small: each draws in one lowering, in milliseconds, and the
+# edits of its eight pictures, a few thousand tries, take about 7 s.
 py_test(
     name = "voltage_divider_picture_test",
     size = "small",
@@ -416,20 +419,22 @@ py_test(
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
 # cascode's isn't among them) drawn, then again with the gaps that it
-# derived pinned. It complements
-# //ic/ledare/layout/routing/pictures:derived_gaps_test, on Ledare's
-# fixtures, and //ic/ledare/... doesn't run it. Medium, in four shards, a
-# group of layouts each, balanced by the draws' times: they took 33 to 45 s
-# by unittest, the longest 47 s by Bazel, at a load average of 20 to 23
-# (2026-11-05); in three shards dealt by name, the first took 55 to 80 s
-# at loads of 17 to 37, which four times wouldn't fit medium's 300 s. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# derived pinned, with its rooms and orders too, and with its rooms alone;
+# and the folded cascode's open draw against its pinned one. It
+# complements //ic/ledare/layout/routing/pictures:derived_gaps_test, on
+# Ledare's fixtures, and //ic/ledare/... doesn't run it. Large, in five
+# shards, a group of layouts each, balanced by the draws' times, and the
+# folded cascode in a shard of its own: the groups took 70 to 100 s by
+# unittest and the folded cascode's 132 s, at a load average of 2 to 3
+# (2026-11-11), which a loaded machine's slower draws, as the groups' took
+# 33 to 45 s with three draws each at a load of 20 to 23, would take past
+# medium's 300 s. See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
 py_test(
     name = "derived_gaps_test",
-    size = "medium",
+    size = "large",
     srcs = ["derived_gaps_test.py"],
-    shard_count = 4,
+    shard_count = 5,
     deps = [
         "//ic/blocks/buffer:inverter_x3_parameters",
         "//ic/blocks/current_dac",
@@ -444,6 +449,8 @@ py_test(
         "//ic/blocks/double_tail:double_tail_authored_parameters",
         "//ic/blocks/double_tail:double_tail_library",
         "//ic/blocks/double_tail:double_tail_parameters",
+        "//ic/blocks/folded_cascode:folded_cascode_library",
+        "//ic/blocks/folded_cascode:folded_cascode_parameters",
         "//ic/blocks/inverter",
         "//ic/blocks/inverter:inverter_parameters",
         "//ic/blocks/miller_ota",
@@ -499,7 +506,10 @@ py_test(
 # started at a load of 8 took 163 s (the edits), 104 s (the moves), 289 s
 # (the block's draw), 91 s (the relabelled picture) and 112 s (the
 # reversed names): four times the draw's shard is 1156 s, past a large
-# test's 900 s.
+# test's 900 s. With the orders in the lowering's one solve (step 3 of
+# proposals/lowering.md), the block's draw took 20 to 35 s, and the three
+# draws' classes 121 s together, run beside other tests (2026-11-11),
+# which no full run has timed yet.
 py_test(
     name = "folded_cascode_picture_test",
     size = "enormous",
@@ -524,9 +534,9 @@ py_test(
 # test class each: the default's, the four tracks', the edits', and for
 # each picture its drawing with its objects' names reversed and its
 # drawing relabelled, which draw it twice on both PDKs. They draw the
-# pictures on both PDKs, lowering them again for each order that draw()
-# completes and each step that widens the rows' gaps (22 lowerings a
-# drawing on gf180mcuD and 11 on sky130A), and expand each picture again
+# pictures on both PDKs, each drawing in one lowering (22 on gf180mcuD and
+# 11 on sky130A while draw() lowered again for each order that it completed
+# and each step that widened the rows' gaps), and expand each picture again
 # for each edit, on both PDKs. Large: unsharded, at a load near 6, they
 # took 495 s, the edits' 70 s, the four tracks' 181 s, of which 104 s
 # relabelled and 70 s reversed, and the default's 244 s, of which 167 s
@@ -784,6 +794,21 @@ layout_golden_test(
     shard_count = 2,
 )
 
+# Ten of the pictures' variants and twelve of the authored construction's
+# record the keep-off of the input pair's matched group, M1/M2, which asks
+# for no unrelated conductors (GF180MCU's MP.10): a clock column whose x its
+# gate fixes, D or E in the pictures (clk_rise0 or clkb_fall0 authored), at
+# input length*2, tail1 fingers*2, precharge length*2, latch_p fingers+1 and
+# latch_p length*2 and tail2 length*2 on gf180mcuD, tail1 length*2 too in
+# the authored construction, and at input fingers+1, input fingers*2, input
+# length*2 and tail1 length*2 on sky130A, tail1 fingers*2 too in the
+# authored construction, crosses M1's or M2's gates by more than 1 % of a
+# member's gate area. On main they drew so, breaking MP.10 unseen, as size
+# variants get no sign-off; the block's own sizes meet it. A turn of each
+# such column over the input row, which the lowering then places clear of
+# the gates, draws them all, but costs the block's own sizes: above the
+# input row, the tap distance on gf180mcuD and 1 um of width on sky130A;
+# under latch_n, 0.2 um of height on sky130A.
 layout_golden_test(
     name = "double_tail_size_variants_golden",
     size = "medium",
@@ -794,7 +819,8 @@ layout_golden_test(
     shard_count = 2,
 )
 
-# The authored construction from the variant's sizes, the block's.
+# The authored construction from the variant's sizes, the block's, whose
+# entries record the same keep-off (above).
 layout_golden_test(
     name = "double_tail_authored_size_variants_golden",
     # Its longest shard took 14 to 30 s at a low load (above).

@@ -712,7 +712,7 @@ class CheckTest(unittest.TestCase):
             # This direct-GDS fixture has no cells/provenance input. The
             # guideline reader must expose that uncertainty.
             self.assertEqual(code, 1, printed)
-            self.assertIn("DMF.5: 9 landing(s) have no recorded source", printed)
+            self.assertIn("DMF.5: 4 landing(s) have no recorded source", printed)
         else:
             self.assertEqual(code, 0, printed)
         dirty = Cell("dirty")
@@ -934,7 +934,7 @@ ext2spice -o {netlist}
     def test_extraction_keeps_a_pins_nodes_within_their_tiles(self) -> None:
         """A pin over more than one of Magic's tiles of its layer, as a
         strap from the cell's bottom edge to its top is where a via's pad or
-        a branch splits it (STAGE's s's and y's, and g's on sky130A), gets a
+        a branch splits it (STAGE's g's, s's and y's), gets a
         node of its net's resistor network in each, within the tile (Magic
         is patched for this: extresist_port_in_tile.patch in tools/magic).
         Unpatched, all of them were at the pin's lower left corner, outside
@@ -962,7 +962,7 @@ ext2spice -o {netlist}
                 self.assertTrue(x0 <= x <= x1 and y0 <= y <= y1, (pin, x, y))
             if len(points) > 1:
                 split.add(pin)
-        expected = {"sky130A": {"g", "s", "y"}, "gf180mcuD": {"s", "y"}}[PDK]
+        expected = {"g", "s", "y"}
         self.assertEqual(split, expected, "pins with nodes at more than one point")
 
     def test_extraction_writes_capacitances_to_six_digits(self) -> None:

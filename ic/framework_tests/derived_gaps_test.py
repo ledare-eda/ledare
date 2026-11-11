@@ -1,17 +1,23 @@
 """Rows with derived gaps draw the cells that they draw stated.
 
 A layout's gaps between its native rows that it leaves to the lowering
-(`auto`, `at_least`) widen to the room that its routing needs, and the
-lowering, or `draw`, draws again from scratch on the wider rows, so that
-the layout draws what its gaps draw stated (decisions/authored_routing.md,
-"A gap between native rows is pinned, or at least a value, ..."). This
-test holds the blocks' layouts whose rows' gaps derive to it (`LAYOUTS`):
-it draws each from its parameters library's parameters, as the layout
-action does, then again with the gaps that the first draw derived pinned
-in its `place_rows` or `place_frames` (derived_gaps.py in
-ic/ledare/layout/routing/pictures), and compares the two cells, byte for
-byte as the action writes them, the orders that `draw` completed, and the
-gaps where each placed the rows.
+(`auto`, `at_least`) widen to the room that its routing needs, the
+lowering's solve deciding them with its vias' cuts, so that the layout
+draws what its gaps draw stated, and what they and its vias' cuts draw
+stated as chosen (decisions/authored_routing.md, "A gap between native
+rows is pinned, or at least a value, ...", "The lowering makes room for a
+second cut at every via ..."). This test holds the blocks' layouts whose
+rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters
+library's parameters, as the layout action does, then again with the gaps
+that the first draw derived pinned in its `place_rows` or `place_frames`
+(derived_gaps.py in ic/ledare/layout/routing/pictures), and again with the
+rooms of its vias' cuts stated too as the solve chose them (`chosen`:
+`two_cuts`, and `single_cuts` at the vias that it chose one cut at, but
+at those that the block states itself), and with those rooms alone stated,
+the gaps and the orders left to the lowering, and compares the cells,
+byte for byte as the action writes them, the gaps where each placed the
+rows, and the orders that `draw` completed. The folded cascode's layout,
+which states its rooms, is drawn open against them in a shard of its own.
 
 It and that package's derived_gaps_test, on Ledare's picture fixtures,
 complement each other, and `//ic/ledare/...` doesn't run this one: an
@@ -26,11 +32,17 @@ from __future__ import annotations
 import importlib
 import unittest
 from dataclasses import dataclass, replace
+from unittest import mock
 
 from google.protobuf.message import Message
 
-from ic.ledare.layout.layout import LayoutGenerator
-from ic.ledare.layout.routing.pictures.derived_gaps import compared, placed, stated
+from ic.ledare.layout.layout import LayoutGenerator, TwoCuts
+from ic.ledare.layout.routing.pictures.derived_gaps import (
+    chosen,
+    compared,
+    placed,
+    stated,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest
 
@@ -68,14 +80,14 @@ _STRONGARM = "strongarm.strongarm_layout:strongarm_layout"
 _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 
 # Every block's and variant's layout whose rows' gaps derive, but the folded
-# cascode's: its draw alone, 180 to 210 s in one process at a low load in
-# this change's measurements (!344: 182 to 198 s), takes as long as all the
-# others together, and the test would draw it twice. The buffer's and the
+# cascode's, whose open draw against its pinned one is a shard of its own
+# (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
+# a group's time twice over. The buffer's and the
 # DAC comparator's own cells place their children's cells and no rows of
 # their own, which inverter_x3's and the StrongARM's entries cover. A new
 # block's layout of such rows goes here, in a group: each group is a class,
 # which the test's shards deal one each, and they are balanced by the draws'
-# times, 33 to 45 s each at a load average of 20 to 23 (BUILD.bazel).
+# times (BUILD.bazel).
 LAYOUTS: dict[str, list[Target]] = {
     "A": [
         *_layouts(
@@ -197,7 +209,7 @@ class DerivedGapsTest(unittest.TestCase):
         result = compared(derived, pinned, pdk.name)
         # The gaps as stated stand where the derived ones did.
         self.assertEqual(result.stated_gaps, replace(derived_gaps, free=False))
-        self.assertTrue(result.same_completed, "draw completed other orders")
+        self.assertTrue(result.same_orders, "the solve took other orders")
         expected = UNLIKE.get((target.name, target.pdk))
         if expected is None:
             self.assertTrue(
@@ -216,6 +228,72 @@ class DerivedGapsTest(unittest.TestCase):
                 result.unlike,
                 expected[1].replace(f"{target.name}_<hash>", derived.cell.name),
             )
+            return
+        # And with the rooms of the vias' cuts that the solve chose stated
+        # too, each group's whole (`chosen`), and the orders that it took:
+        # every open choice of the lowering's as full auto chose it, which
+        # draws the same cell (proposals/lowering.md, "The lockfile", the
+        # invariant).
+        with stated(derived_gaps, chosen(derived), derived._orders_chosen) as changed:
+            fixed = generator.draw(params, pdk)
+        self.assertEqual(len(changed), 1, changed)
+        result = compared(derived, fixed, pdk.name)
+        self.assertTrue(
+            result.same_cells,
+            f"{target.name} draws other cells with its gaps and its vias' cuts "
+            f"stated as chosen, {derived_gaps}: {result.unlike}",
+        )
+        self.assertEqual(fixed._cuts_chosen, derived._cuts_chosen)
+        # And with those rooms stated alone, the gaps and the orders left to
+        # the lowering, as a block that pins its rooms does: the same cell,
+        # by the same orders.
+        with stated(derived_gaps, chosen(derived), pin=False) as changed:
+            alone = generator.draw(params, pdk)
+        self.assertEqual(len(changed), 1, changed)
+        result = compared(derived, alone, pdk.name)
+        self.assertTrue(
+            result.same_cells,
+            f"{target.name} draws other cells with its vias' cuts alone stated "
+            f"as chosen: {result.unlike}",
+        )
+        self.assertEqual(
+            sorted(map(str, alone._orders_chosen)),
+            sorted(map(str, derived._orders_chosen)),
+        )
+
+
+class DerivedGapsFoldedCascode(unittest.TestCase):
+    """The folded cascode's layout on gf180mcuD, which states each via's
+    room as its solve chose it with every via open (`ALONG_X`, `ALONG_Y`),
+    drawn open, its statements of rooms dropped: the same rooms, cell and
+    orders, so that its pins are what the solve derives (proposals/
+    lowering.md, "The lockfile", the invariant). In a shard of its own, as
+    its open draw takes as long as a group of the others (BUILD.bazel)."""
+
+    def test_its_open_solve_draws_what_its_pins_draw(self) -> None:
+        module = importlib.import_module(
+            "ic.blocks.folded_cascode.folded_cascode_layout"
+        )
+        params = importlib.import_module(
+            "ic.blocks.folded_cascode.folded_cascode_parameters"
+        ).parameters("gf180mcuD")
+        pdk = pdk_lib.load("gf180mcuD")
+        pinned = module.folded_cascode_layout.draw(params, pdk)
+        rest = tuple(s for s in module.cut_statements() if not isinstance(s, TwoCuts))
+        with mock.patch.object(module, "cut_statements", lambda: rest):
+            opened = module.folded_cascode_layout.draw(params, pdk)
+        rooms = chosen(opened)
+        self.assertEqual(
+            {axis: sorted(v for v, w in rooms.items() if w == axis) for axis in "xy"},
+            {"x": sorted(module.ALONG_X), "y": sorted(module.ALONG_Y)},
+        )
+        self.assertNotIn("one", rooms.values())
+        result = compared(opened, pinned, pdk.name)
+        self.assertTrue(result.same_cells, result.unlike)
+        self.assertEqual(
+            sorted(map(str, pinned._orders_chosen)),
+            sorted(map(str, opened._orders_chosen)),
+        )
 
 
 for _group in LAYOUTS:

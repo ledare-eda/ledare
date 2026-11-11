@@ -345,7 +345,6 @@ class LowerTest(unittest.TestCase):
                 self.assertEqual(left[0], at["via.L.upper+1"][0])
                 self.assertEqual(left[0], -right[0])
                 self.assertTrue(taps[1][0] < left[0] < taps[3][0])
-                self.assertEqual(drawn.completed, ())
                 # Its pad joins the track's m2, as one conductor with it.
                 track = _shape(shapes, f"{_TRACK}.bus0", "m2")
                 pad = _shape(shapes, "landing.L.tail+1", "m2")
@@ -353,19 +352,15 @@ class LowerTest(unittest.TestCase):
                 self.assertTrue(track.x0 <= left[0] <= track.x1)
 
     def test_its_cut_stands_on_a_contacts_where_vias_stack(self) -> None:
-        # On gf180mcuD the landing's via2, two cuts, overlaps the third
-        # contact's via1, two cuts too, which neither process's rules
-        # forbid; on sky130A it stands between the third and fourth
-        # contacts, one cut there, as TRACK's gaps leave its second no
-        # room.
-        gap = {}
+        # The landing's via2, two cuts, overlaps the third contact's via1,
+        # two cuts too, which neither process's rules forbid: on sky130A
+        # too, where the solve widens TRACK's gaps to make its second room.
         for pdk_name in _PDKS:
-            _, shapes = _drawn(pdks.load(pdk_name))
-            cut = _cuts(shapes, "landing.L.tail+1", "via2")
-            contact = _cuts(shapes, f"{_TRACK}.via2", "via1")
-            gap[pdk_name] = _apart(cut, contact)
-        self.assertLess(gap["gf180mcuD"], 0)
-        self.assertGreater(gap["sky130A"], 0)
+            with self.subTest(pdk=pdk_name):
+                _, shapes = _drawn(pdks.load(pdk_name))
+                cut = _cuts(shapes, "landing.L.tail+1", "via2")
+                contact = _cuts(shapes, f"{_TRACK}.via2", "via1")
+                self.assertLess(_apart(cut, contact), 0)
 
     def test_where_vias_dont_stack_it_is_refused(self) -> None:
         # gf180mcuD with a rule that keeps via2 0.26 um from via1, as on a

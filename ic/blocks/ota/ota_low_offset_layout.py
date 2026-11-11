@@ -82,14 +82,17 @@ from ic.ledare.layout.layout import (
     Gap,
     Layout,
     NativeRows,
+    TwoCuts,
     layout,
     ring,
     row,
     tap,
+    two_cuts,
 )
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Picture,
+    Stated,
     clear,
     draw,
     expand,
@@ -249,16 +252,50 @@ def routing() -> Picture:
     return overlay(parse(ROUTING), parse(COLUMNS))
 
 
+def techniques(pdk: str) -> tuple[Stated, ...]:
+    """The techniques that the picture draws on the PDK named ``pdk``: the
+    quads clear (`TECHNIQUES`), and on gf180mcuD x's and out's m3 columns at
+    the least space (`_LEAST_SPACES`)."""
+    return (*TECHNIQUES, *_LEAST_SPACES.get(pdk, ()))
+
+
+# On gf180mcuD the lower pair row's gate accesses take their two cuts along
+# x, across their lines: along them, as the pads' line ends would have them,
+# they part the pair's rows to 5.3 um, past the 5 um that the quad's
+# compactness allows (README.md, "Matching").
+_TWO_CUTS = {
+    "gf180mcuD": two_cuts(
+        (
+            "pair2.inn.gate.access.2.via",
+            "pair2.inn.gate.access.via",
+            "pair2.inp.gate.access.2.via",
+            "pair2.inp.gate.access.via",
+        ),
+        along="x",
+    )
+}
+
+
+def cut_statements(pdk: str) -> tuple[TwoCuts, ...]:
+    """The rooms that the layout states on the PDK named ``pdk``: on
+    gf180mcuD the lower pair row's gate accesses' two cuts along x
+    (`_TWO_CUTS`)."""
+    return (_TWO_CUTS[pdk],) if pdk in _TWO_CUTS else ()
+
+
 def draw_ota_low_offset(layout: Layout) -> Drawn:
     """Place the rows (`place_ota_low_offset`) and route them from the
-    picture."""
+    picture, with the rooms that the layout states (`cut_statements`)."""
+    stated = cut_statements(layout.pdk.name)
+    if stated:
+        layout.state(*stated)
     native = place_ota_low_offset(layout)
     expansion = expand(
         routing(),
         native,
         name="ota_low_offset",
         symmetry=SYMMETRY,
-        techniques=(*TECHNIQUES, *_LEAST_SPACES.get(layout.pdk.name, ())),
+        techniques=techniques(layout.pdk.name),
     )
     return draw(layout, expansion, native)
 

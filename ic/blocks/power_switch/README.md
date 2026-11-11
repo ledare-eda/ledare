@@ -88,11 +88,12 @@ rail's (`rail_widths`), both from the parameters, 1.5 µm on both PDKs: where th
 wide wires meet, the column on a track and the column on the rail, the lowering
 draws arrays of cuts, 3 × 3 of `via2` on the tracks, and on the rail as many as
 its height holds, V's landing's pads on `m2` among what the width sizes; the
-drains' vias stay one cut each, in their contacts' lanes, and so do W's
-landings, as W, on `m4`, which the width leaves out, keeps its least. The rows'
-gaps are `auto`: the lowering widens them to the room that the wide tracks and
-the landing's pads beside them need, 275, 1675, 1675 and 275 nm on sky130A and
-280, 1565, 1565 and 280 nm on gf180mcuD, top to bottom.
+drains' vias take two cuts each, along y, in their contacts' lanes, and W's
+landings two at each of their layers, as W, on `m4`, which the width leaves out,
+keeps its least. The rows' gaps are `auto`: the lowering widens them to the room
+that the wide tracks and the landing's pads beside them need, 275, 1675, 1675
+and 275 nm on sky130A and 280, 1565, 1565 and 280 nm on gf180mcuD, top to
+bottom.
 
 The layout passes DRC and LVS on both PDKs.
 
@@ -205,6 +206,15 @@ cut.
 1.067 mA. There the drop after layout was 13.75 mV at 1.06 mA before ngspice
 applied the diffusion's stress to the mobility, 14.26 mV with it, and is 14.36
 mV with the load's 7 µA more, 11.4 % inside its limit.)
+
+At least width on sky130A, the vias at the ends of the drains' tracks
+(`_TRACK_ENDS`) have no room for a second cut beside the contacts', and the
+layout states them single (`cut_statements`). The lowering chooses the cuts of
+an access's track's vias alike, as one group (decisions/authored_routing.md, "A
+via's group follows from the IR by a fixed rule, ..."), so unstated those two
+would keep the whole track at one cut: 60 `via1` cuts on `vvdd`. Stated, each is
+its own choice, and the rest take two: 118 cuts, 58 vias of two along y, as each
+via choosing alone draws.
 
 ## Sign-off
 

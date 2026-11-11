@@ -27,6 +27,7 @@ from ic.ledare.layout.routing import _cpsat
 
 if TYPE_CHECKING:
     from ic.ledare.layout.routing.lowering import _Made
+    from ic.ledare.layout.routing.orders import SpatialOrder
 
 
 @dataclass(frozen=True)
@@ -344,17 +345,17 @@ class ConstraintError(LayoutError):
         self._unfound = ""
         # What names the routing objects in the room's conflict too.
         self._locate: Callable[[str], str] | None = None
-        # Whether it is a second cut's conflict that wider rows would mend,
-        # raised on rows whose gaps are all pinned for ``draw`` to turn
-        # orders (`lowering._lower_doubled`), which lowers them again
-        # keeping its cuts itself where no turn holds.
-        self.second_cut = False
         # The failed lowering's constraints, where it failed after making
-        # them: the trial's data that the lowering's loops read to find the
-        # room that they need and to order the conflict, set by the
+        # them: the data that the room reads to find what they need, and
+        # that placing frames side by side again counts, set by the
         # lowering that raised it, and kept by the errors made from this
         # one (`_copy`, `whatever_the_gaps`, the lowering's on native rows).
         self.made: _Made | None = None
+        # The orders that the failed lowering stated of those that a
+        # picture leaves open (`lowering._open_orders`), which `lower`
+        # counts where it places frames side by side again for it; kept as
+        # ``made`` is.
+        self.orders: tuple[SpatialOrder, ...] = ()
 
     @property
     def room(self) -> Room | None:
@@ -366,6 +367,11 @@ class ConstraintError(LayoutError):
         except RoomUnfound as error:
             self._room = None
             self._unfound = str(error)
+        except WorkLimit:
+            # A limit on the work propagates (decisions/authored_routing.md,
+            # "Budget the metric solve's work in CP-SAT's deterministic
+            # time, ..."), where finding the room runs into it too.
+            raise
         except Exception as error:  # noqa: BLE001 - the conflict comes first.
             # The error says what can't hold whether or not the room is
             # found; a fault in finding it mustn't hide that.
@@ -373,18 +379,13 @@ class ConstraintError(LayoutError):
             self._unfound = f"{type(error).__name__}: {error}"
         return self._room
 
-    @property
-    def unfound(self) -> str:
-        """Why the room couldn't be found, once it was asked for and finding
-        it failed; else empty."""
-        return self._unfound
-
     def _copy(self, message: str) -> ConstraintError:
         """This error's conflict and room, found or not, with ``message``."""
         copy = ConstraintError(message, self.conflict, self._room)
         copy._unfound = self._unfound
         copy._locate = self._locate
         copy.made = self.made
+        copy.orders = self.orders
         return copy.with_traceback(self.__traceback__)
 
     def __str__(self) -> str:
@@ -418,6 +419,7 @@ class ConstraintError(LayoutError):
             )
         led = ConstraintError(room.conflict.describe(self._locate, lead), room.conflict)
         led.made = self.made
+        led.orders = self.orders
         return led.with_traceback(self.__traceback__)
 
     def noted(self, note: str) -> ConstraintError:
@@ -586,8 +588,9 @@ Determined = tuple[tuple[str, ...], tuple[str, ...]]
 # The deterministic time, in CP-SAT's units, that a metric's solves may take
 # in all, and a Constraints' metrics in turn (Constraints.settle), each solve
 # within _cpsat.WORK_LIMIT of it (decisions/authored_routing.md, "Budget the
-# metric solve's work in CP-SAT's deterministic time, ...").
-BUDGET = 20.0
+# metric solve's work in CP-SAT's deterministic time, ..."): about twice the
+# most that the 59 layouts measured, the current DAC's 53.2 on gf180mcuD.
+BUDGET = 110.0
 
 
 @dataclass(frozen=True)
@@ -698,7 +701,15 @@ def _solver_fault(message: str) -> LayoutError:
     )
 
 
-class _OutOfBudget(LayoutError):
+class WorkLimit(LayoutError):
+    """The metric solve reached a limit on its work, its budget or a solve's
+    work limit: it proves nothing of the layouts that the routing states,
+    and no loop that recovers from a failure recovers from it
+    (decisions/authored_routing.md, "Budget the metric solve's work in
+    CP-SAT's deterministic time and its conflicts, ...")."""
+
+
+class _OutOfBudget(WorkLimit):
     """The metric solve's budget of deterministic time ran out."""
 
 
@@ -709,8 +720,8 @@ def _out_of_budget() -> _OutOfBudget:
     )
 
 
-def _work_limit(what: str) -> LayoutError:
-    return LayoutError(
+def _work_limit(what: str) -> WorkLimit:
+    return WorkLimit(
         f"the metric solve of {what} reached its work limit, "
         f"{_cpsat.WORK_LIMIT:g} of CP-SAT's deterministic units: it proves "
         "nothing of the layouts that the routing states; state some of the "
@@ -1075,26 +1086,36 @@ class IntegerMetric:
         *,
         rest: bool = True,
         narrow: bool = True,
+        levels: Sequence[tuple[str, Mapping[str, int]]] = (),
+        preference: Mapping[str, int] | None = None,
     ) -> dict[str, int]:
-        """The values that minimize ``objective``; among those, ``extent``
-        (the cell's, by its edges' variables); then each variable in turn at
-        its least, those in ``ties`` first, in their order, and then, unless
-        ``rest`` is False, the rest by name, each by a solve of its own but
-        where the rows settle it: where they fix it, given those broken
-        before it, or the point is at a lower bound of it that differences
-        from fixed variables give, which is then its least. All of them are
-        one call of the native solver (_cpsat.solve), each solve after the
-        first from the point before it. Where no values meet the rows,
-        raises ConstraintError with a conflict among them (see
+        """The values that minimize each of ``levels`` in turn, as many
+        objectives before ``objective``, each named for a report (the
+        fewest single cuts, the rows' span); among those, those that
+        minimize ``objective``; among those, ``extent`` (the cell's, by its
+        edges' variables); among those, ``preference``; then each variable
+        in turn at its least, those in ``ties`` first, in their order, and
+        then, unless ``rest`` is False, the rest by name, each by a solve of
+        its own but where the rows settle it: where they fix it, given those
+        broken before it, or the point is at a lower bound of it that
+        differences from fixed variables give, which is then its least. All
+        of them are one call of the native solver (_cpsat.solve), each solve
+        after the first from the point before it. Where no values meet the
+        rows, raises ConstraintError with a conflict among them (see
         ``conflict``), or, if ``narrow`` is False, without one."""
-        leads = [dict(objective)]
-        what = ["the wire length"]
+        leads = [dict(terms) for _, terms in levels if terms]
+        what = [name for name, terms in levels if terms]
+        leads.append(dict(objective))
+        what.append("the wire length")
         if extent:
             # A tie in the objective, such as a via's escape against the pin
             # below it while the pin's minimum area sets the cell's edge, goes
             # to the smaller cell, on every side alike.
             leads.append(dict(extent))
             what.append("the cell's extent")
+        if preference:
+            leads.append(dict(preference))
+            what.append("the preference")
         # A mathematical tie-break, independent of solver enumeration order:
         # in the order given, which the lowering takes from its graph, so
         # that renaming an object moves nothing. The rest follow by name:
