@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 import unittest
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import replace
 from unittest.mock import patch
 
@@ -19,7 +21,6 @@ from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
 from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.lowering import DrawnGraph
 from ic.ledare.layout.routing.metric import Conflict, ConstraintError, Row
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -338,48 +339,51 @@ class ColumnTest(unittest.TestCase):
             expansions._completing(layout.tech, "via2", {"m2", "m3"}), ("via2",)
         )
 
-    def test_draw_completes_their_order_where_the_proof_lacks_them(self) -> None:
+    def test_draw_offers_their_order_where_the_proof_lacks_them(self) -> None:
         # Where the proof lacks a landing's cut and that of the via that its
-        # column joins it to apart, draw adds their order by line, on the
-        # cut and the metal that the column doesn't join, and lowers again:
-        # the lowering's proof given here, as the expansion's orders prove
-        # every such pair in the pictures here apart (above).
+        # column joins it to apart, the lowering's solve takes their order by
+        # line, on the cut and the metal that the column doesn't join, the
+        # one relation that the picture draws between them.
         pdk = pdks.load("gf180mcuD")
         case = CASES["latch"]
         layout = Layout(case.block(pdk), pdk)
         native = case.place(layout)
         expanded = expand(parse(TRACKS), native, name="test")
-        lack = Unproven("lacks", [Lack("vdd.landing", "via2", "via.A.L3", "via2")])
-        lowered: list[DrawnGraph] = []
-        calls: list[int] = []
-
-        def lower(
-            snapshot: Snapshot,
-            *_: object,
-            widen: bool = True,
-            alike: object = (),
-            turns: bool = False,
-        ) -> DrawnGraph:
-            calls.append(len(calls))
-            if len(calls) == 1:
-                raise lack
-            # A lowering that draws nothing, which draw applies.
-            routed = Routed(snapshot, ())
-            lowered.append(
-                DrawnGraph((), (), 0, native=snapshot.native_rows, routed=routed)
-            )
-            return lowered[-1]
-
-        with patch.object(expansions, "lower", lower):
-            drawn = draw(layout, expanded, native)
-        self.assertEqual(len(calls), 2)
-        self.assertIs(drawn.lowered, lowered[-1])
+        lack = Lack("vdd.landing", "via2", "via.A.L3", "via2")
         self.assertEqual(
-            [(o.direction, o.items, o.layers) for o in drawn.completed],
+            [
+                (o.direction, o.items, o.layers)
+                for o in expansions._order_options(layout.tech, expanded, lack)
+            ],
             [("bottom_to_top", ("vdd.landing", "via.A.L3"), ("via2", "m2"))],
         )
 
-    def test_draw_completes_an_order_between_two_that_a_track_joins_off_its_layer(
+    def test_draw_lowers_once_and_reports_the_orders_that_it_took(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        case = CASES["latch"]
+        layout = Layout(case.block(pdk), pdk)
+        native = case.place(layout)
+        expanded = expand(parse(TRACKS), native, name="test")
+        taken = SpatialOrder(
+            "bottom_to_top", ("vdd.landing", "via.A.L3"), layers=("via2", "m2")
+        )
+        calls: list[object] = []
+
+        def lower(snapshot: Snapshot, *_: object, **given: object) -> DrawnGraph:
+            calls.append(given.get("relations"))
+            # A lowering that draws nothing, which draw applies.
+            routed = Routed(snapshot, ())
+            return DrawnGraph(
+                (), (), 0, native=snapshot.native_rows, orders=(taken,), routed=routed
+            )
+
+        with patch.object(expansions, "lower", lower):
+            drawn = draw(layout, expanded, native)
+        self.assertEqual(len(calls), 1)
+        self.assertIsNotNone(calls[0])
+        self.assertEqual(drawn.completed, (taken,))
+
+    def test_draw_offers_an_order_between_two_that_a_track_joins_off_its_layer(
         self,
     ) -> None:
         # A track joins its two vias' pads on m2, which may overlap where the
@@ -389,8 +393,8 @@ class ColumnTest(unittest.TestCase):
         case = CASES["latch"]
         layout = Layout(case.block(pdk), pdk)
         expanded = expand(parse(TRACKS), case.place(layout), name="test")
-        lacks = [Lack("via.A.L1", "via2", "via.B.L1", "via2")]
-        (order,) = expansions._completions(layout.tech, expanded, (), lacks)
+        lack = Lack("via.A.L1", "via2", "via.B.L1", "via2")
+        (order,) = expansions._order_options(layout.tech, expanded, lack)
         self.assertEqual(
             (order.direction, order.items, order.layers),
             ("left_to_right", ("via.A.L1", "via.B.L1"), ("via2", "m3")),
@@ -453,150 +457,201 @@ def _conflict(*orders: SpatialOrder, stopped: str = "") -> ConstraintError:
     return ConstraintError(conflict.describe(), conflict)
 
 
-class TurnTest(unittest.TestCase):
-    """Where an order that draw added by line takes part in a conflict, it
-    turns to the order left to right that the picture states too."""
+class OrderOptionsTest(unittest.TestCase):
+    """The relations that the picture draws between two objects that the
+    proof lacks apart, which the lowering's solve takes one of; and draw,
+    which lowers once."""
 
     # Two vias drawn on different lines and in different columns, C's below
-    # and left of Q's, which the expansion doesn't order, and their images
-    # under the latch's mirror_x.
+    # and left of Q's, which the expansion doesn't order.
     LOW, HIGH = "via.C.high+4", "via.Q.high"
-    IMAGE_LOW, IMAGE_HIGH = "via.D.high+4", "via.P.high"
 
     def setUp(self) -> None:
         self.layout, self.native, self.expanded = _latch()
 
-    def by_line(self, a: str, b: str) -> SpatialOrder:
-        order = self.expanded.relate(a, b)
-        assert order is not None and order.direction == "bottom_to_top"
-        return replace(order, layers=("m2",))
+    def options(self, a: str, b: str) -> list[tuple[str, tuple[str, ...]]]:
+        return [
+            (o.direction, o.items)
+            for o in expansions._order_options(
+                self.layout.tech, self.expanded, Lack(a, "m2", b, "m2")
+            )
+        ]
 
-    def test_an_order_by_line_turns_with_its_image(self) -> None:
-        order = self.by_line(self.LOW, self.HIGH)
-        image = self.by_line(self.IMAGE_LOW, self.IMAGE_HIGH)
-        # In one column: no order left to right to turn to.
-        upright = self.by_line("via.Q.low", "via.Q.high")
-        completed = [order, upright, image]
-        turns = expansions._turns(self.expanded, completed, _conflict(order, upright))
+    def test_a_diagonal_pair_offers_by_line_then_left_to_right(self) -> None:
         self.assertEqual(
-            {i: (o.direction, o.items, o.layers) for i, o in turns.items()},
-            {
-                0: ("left_to_right", (self.LOW, self.HIGH), ("m2",)),
-                2: ("left_to_right", (self.IMAGE_HIGH, self.IMAGE_LOW), ("m2",)),
-            },
-        )
-        # An order that takes no part in the conflict, nor its image, stays.
-        self.assertEqual(
-            expansions._turns(self.expanded, completed, _conflict(upright)), {}
+            self.options(self.LOW, self.HIGH),
+            [
+                ("bottom_to_top", (self.LOW, self.HIGH)),
+                ("left_to_right", (self.LOW, self.HIGH)),
+            ],
         )
 
-    def test_nothing_turns_for_an_unnarrowed_conflict(self) -> None:
-        # Its rows are whatever the narrowing reached when the solve's budget
-        # ran out, which depends on the machine's load.
-        order = self.by_line(self.LOW, self.HIGH)
-        stopped = _conflict(order, stopped="the solve's budget ran out")
-        self.assertEqual(expansions._turns(self.expanded, [order], stopped), {})
-
-    def test_an_order_left_to_right_doesnt_turn(self) -> None:
-        beside = self.expanded.relate(self.LOW, self.HIGH, beside=True)
-        assert beside is not None
+    def test_a_pair_in_one_column_offers_by_line_alone(self) -> None:
         self.assertEqual(
-            expansions._turns(self.expanded, [beside], _conflict(beside)), {}
+            self.options("via.Q.low", "via.Q.high"),
+            [("bottom_to_top", ("via.Q.low", "via.Q.high"))],
         )
 
-    def test_a_turned_pair_is_completed_left_to_right(self) -> None:
-        lacks = [Lack(self.LOW, "m2", self.HIGH, "m2")]
-        for turned, direction in (
-            ((), "bottom_to_top"),
-            ({frozenset((self.LOW, self.HIGH))}, "left_to_right"),
-        ):
-            with self.subTest(direction=direction):
-                (order,) = expansions._completions(
-                    self.layout.tech, self.expanded, (), lacks, turned
+    def test_a_stated_order_takes_the_place_of_the_solves(self) -> None:
+        # Of two objects that the picture draws on other lines and columns,
+        # the solve takes one relation. Stated, the same draws the same, the
+        # solve holding it at its side among the open orders, which are
+        # found without it (`_held_open`), so that it takes the order that
+        # it took open; the other, which the contacts rule out here, is
+        # stated after them, so that the conflict names it.
+        drawn = draw(self.layout, self.expanded, self.native)
+        tech = self.layout.tech
+        taken, other = next(
+            (o, next(r for r in options if r.direction != o.direction))
+            for o in drawn.completed
+            if o.layers
+            and len(
+                options := expansions._order_options(
+                    tech,
+                    self.expanded,
+                    Lack(o.items[0], o.layers[0], o.items[1], o.layers[0]),
                 )
-                self.assertEqual(order.direction, direction)
+            )
+            == 2
+        )
+        pair = set(taken.items)
+        for order, holds in ((taken, True), (other, False)):
+            relation = {"left_to_right": "left of", "bottom_to_top": "below"}[
+                order.direction
+            ]
+            first, second = order.items
+            stated = layouts.order(first, second, relation, layers=order.layers)
+            layout, native, expanded = _latch()
+            layout.state(stated)
+            with self.subTest(relation=relation):
+                if not holds:
+                    with self.assertRaisesRegex(ConstraintError, f"{first} .* left of"):
+                        draw(layout, expanded, native)
+                    continue
+                again = draw(layout, expanded, native)
+                self.assertEqual(
+                    [o for o in again.completed if set(o.items) == pair],
+                    [o for o in drawn.completed if set(o.items) == pair],
+                )
+                self.assertEqual(
+                    Counter(again.lowered.shapes), Counter(drawn.lowered.shapes)
+                )
 
-    def lowerings(self, *errors: Exception) -> list[int]:
-        """Patch draw's lowering to raise ``errors`` in turn, the last one
-        from then on; returns the count of lowerings, in a list."""
+    def test_a_stated_order_of_another_scope_stands_on_its_own(self) -> None:
+        # An order that the solve took on several layers, stated on fewer,
+        # on more or on every layer: the solve takes the pair's order as
+        # open, its own relation on its own layers, and the statement holds
+        # beside it on the statement's, never forcing the pair's choice on
+        # layers that it doesn't name, nor kept apart on fewer than it names.
+        drawn = draw(self.layout, self.expanded, self.native)
+        tech = self.layout.tech
+        taken = next(
+            o
+            for o in drawn.completed
+            if len(o.layers) > 1
+            and len(
+                expansions._order_options(
+                    tech,
+                    self.expanded,
+                    Lack(o.items[0], o.layers[0], o.items[1], o.layers[0]),
+                )
+            )
+            == 2
+        )
+        relation = {"left_to_right": "left of", "bottom_to_top": "below"}[
+            taken.direction
+        ]
+        first, second = taken.items
+
+        def scoped(orders: Sequence[SpatialOrder]) -> set[tuple[object, ...]]:
+            return {
+                (o.direction, o.items, frozenset(o.layers))
+                for o in orders
+                if set(o.items) == {first, second}
+            }
+
+        for layers in (taken.layers[:1], (*taken.layers, "m3"), ()):
+            stated = layouts.order(first, second, relation, layers=layers)
+            layout, native, expanded = _latch()
+            layout.state(stated)
+            with self.subTest(layers=layers):
+                again = draw(layout, expanded, native)
+                self.assertEqual(
+                    scoped(again.completed),
+                    scoped(drawn.completed)
+                    | {(taken.direction, taken.items, frozenset(layers))},
+                )
+
+    def test_a_stated_order_that_no_lowering_held_is_refused_at_finish(
+        self,
+    ) -> None:
+        # An order that the lowering held finishes; one that names an
+        # object that no lowering's graph held, as a misspelled name, or
+        # that the layout states after the lowering that held its objects,
+        # is refused at finish, as the statements of cuts' names are.
+        held = layouts.order(self.LOW, self.HIGH, "below")
+        layout, native, expanded = _latch()
+        layout.state(held)
+        draw(layout, expanded, native)
+        layout.finish()
+        cases = {
+            "misspelled": (layouts.order(self.LOW, "via.Q.hihg", "below"), False),
+            "after its lowering": (held, True),
+        }
+        for case, (stated, after) in cases.items():
+            with self.subTest(case=case):
+                layout, native, expanded = _latch()
+                if not after:
+                    layout.state(stated)
+                draw(layout, expanded, native)
+                if after:
+                    layout.state(stated)
+                with self.assertRaisesRegex(
+                    layouts.LayoutError,
+                    re.escape(str(stated)) + ": no routing lowering of the layout "
+                    "held both objects that it names",
+                ):
+                    layout.finish()
+
+    def test_an_order_that_means_nothing_is_refused(self) -> None:
+        for args, message in (
+            ((self.LOW, self.HIGH, "beside"), "relate the two by"),
+            ((self.LOW, self.LOW, "below"), re.escape(f"names {self.LOW} twice")),
+            (("", self.HIGH, "below"), "name two objects"),
+        ):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(layouts.LayoutError, message):
+                    layouts.order(*args)
+
+    def lowerings(self, error: Exception) -> list[int]:
+        """Patch draw's lowering to raise ``error``; returns the count of
+        lowerings, in a list."""
         calls = [0]
 
-        def lower(
-            *_: object, widen: bool = True, alike: object = (), turns: bool = False
-        ) -> None:
+        def lower(*_: object, **__: object) -> None:
             calls[0] += 1
-            raise errors[min(calls[0], len(errors)) - 1]
+            raise error
 
         patcher = patch.object(expansions, "lower", lower)
         patcher.start()
         self.addCleanup(patcher.stop)
         return calls
 
-    def test_a_conflict_that_turning_doesnt_undo_is_reported(self) -> None:
-        # The lowering lacks the two apart, draw completes their order by
-        # line, which contradicts, turns it, and the turned order
-        # contradicts too: draw reports that, located, and lowers no more,
-        # with the constraints of the lowering that failed last, which the
-        # error made with the room of the turned orders keeps.
-        order = self.by_line(self.LOW, self.HIGH)
-        turned = self.expanded.relate(self.LOW, self.HIGH, beside=True)
-        assert turned is not None
+    def test_a_lack_left_over_is_an_error_never_a_loop(self) -> None:
         lack = Unproven("lacks", [Lack(self.LOW, "m2", self.HIGH, "m2")])
-        last = _conflict(turned)
-        made = (Constraints(5), 0, lambda constraints: ([], []))
-        last.made = made
-        calls = self.lowerings(lack, _conflict(order), last)
+        calls = self.lowerings(lack)
+        with self.assertRaises(Unproven):
+            draw(self.layout, self.expanded, self.native)
+        self.assertEqual(calls, [1])
+
+    def test_a_conflict_is_reported_located_without_lowering_again(self) -> None:
+        order = self.expanded.relate(self.LOW, self.HIGH)
+        assert order is not None
+        calls = self.lowerings(_conflict(replace(order, layers=("m2",))))
         with self.assertRaises(ConstraintError) as raised:
             draw(self.layout, self.expanded, self.native)
-        self.assertEqual(calls, [3])
-        self.assertIsNot(raised.exception, last)
-        self.assertIs(raised.exception.made, made)
-        message = str(raised.exception)
-        self.assertIn(f"left of {self.HIGH} (L", message)
-        self.assertNotIn("passes", message)
-
-    def test_a_turn_that_the_contacts_contradict_is_left(self) -> None:
-        # Its order left to right would contradict the native contacts, so
-        # draw reports the conflict of the order by line, which it was to
-        # undo, rather than the contacts' contradiction.
-        order = self.by_line(self.LOW, self.HIGH)
-        lack = Unproven("lacks", [Lack(self.LOW, "m2", self.HIGH, "m2")])
-        calls = self.lowerings(lack, _conflict(order))
-
-        def contradictions(
-            expansion: Expansion, pdk: str | None = None, graph: object = None
-        ) -> tuple[str, ...]:
-            turned = any(
-                o.direction == "left_to_right" and o.items == (self.LOW, self.HIGH)
-                for o in getattr(graph, "orders", ())
-            )
-            return ("the contacts put Q's via left of C's",) if turned else ()
-
-        with (
-            patch.object(Expansion, "contradictions", contradictions),
-            self.assertRaises(ConstraintError) as raised,
-        ):
-            draw(self.layout, self.expanded, self.native)
-        self.assertEqual(calls, [2])
+        self.assertEqual(calls, [1])
         self.assertIn(f"below {self.HIGH} (L", str(raised.exception))
-
-    def test_turns_have_a_bound_of_their_own(self) -> None:
-        # Three orders by line, each in a conflict of its own: a pass of
-        # turns for each, which the bound stops at two, as it stops the
-        # passes of added orders, of which there was one.
-        pairs = (
-            (self.LOW, self.HIGH),
-            ("via.C.pmos+3", self.HIGH),
-            ("via.A.vss", self.LOW),
-        )
-        lack = Unproven("lacks", [Lack(a, "m2", b, "m2") for a, b in pairs])
-        conflicts = [_conflict(self.by_line(a, b)) for a, b in pairs]
-        calls = self.lowerings(lack, *conflicts)
-        with self.assertRaisesRegex(
-            ConstraintError, "after 2 passes of orders that draw turned left to right"
-        ):
-            draw(self.layout, self.expanded, self.native, attempts=2)
-        self.assertEqual(calls, [4])
 
 
 class PadsTest(unittest.TestCase):
@@ -617,8 +672,9 @@ class PadsTest(unittest.TestCase):
         # the space that the layout draws two nets' m2 apart (0.31 um,
         # `Tech.drawn_space`), half of it either side, which holds the
         # column 0.365 um off its contacts; on sky130A, vdd's landing on
-        # the axis, at m3's spacing, 0.345 um off.
-        for pdk_name, off in (("gf180mcuD", 365), ("sky130A", 345)):
+        # the axis, its two cuts side by side along x, as the solve chooses
+        # them on the rows' pinned gaps, at m3's spacing, 0.545 um off.
+        for pdk_name, off in (("gf180mcuD", 365), ("sky130A", 545)):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 case = CASES["latch"]
@@ -646,7 +702,10 @@ class PadsTest(unittest.TestCase):
                         for o, s in drawn.shapes
                         if o in (column, access) and s.layer == "m2"
                     }
-                    self.assertTrue(pads[column].overlaps(pads[access]))
+                    # On sky130A the rows' pinned gaps leave the accesses'
+                    # vias one cut, their pads short of the column's.
+                    if pdk_name == "gf180mcuD":
+                        self.assertTrue(pads[column].overlaps(pads[access]))
                     # The run's metal: the two pads and the wire between them.
                     (wire,) = [
                         s.rect

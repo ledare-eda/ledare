@@ -120,30 +120,34 @@ COVERED = (
     "  L54C77  an m3 run passes over an m2 run, without connecting\n"
 )
 
-# By PDK: the lowerings that draw() makes, how many orders it completes,
-# and their digest, which the failure lists to re-pin. On gf180mcuD, vss's
-# wires 0.5 um wide ask the proof for orders that its least width didn't
-# (3 lowerings and 7 orders, as on sky130A), a pass of them a lowering;
-# and since !317, the first via1s on the matched rows' metal, and on the
-# tap rails that the routing joins to it, enclose their cuts by 0.12 um,
-# whose pads ask for more (27 lowerings and 37 orders before). With every
-# via two cuts on gf180mcuD, and on sky130A but at the via that its
-# parameters name keeps one cut, 41 lowerings on gf180mcuD and 5 on
-# sky130A, 4 and 2 more than when every via was one cut: the second cuts'
-# pads need some rows further apart (GAPS). Since G22 (proposals/done/
-# pdk_rules.md), whose matched straps on sky130A stand their mcons and m1
-# inside their ends, it completes 3 orders there, where it completed 7. On
-# gf180mcuD at G13's relaxed spaces it lowers 39 times (41 at the PDK's
-# least), on the rows that they place further apart (GAPS), and completes
-# the same orders.
+# By PDK: how many orders draw()'s one lowering takes of those that the
+# picture leaves out, and their digest, which the failure lists to re-pin:
+# each pair of drawn objects that the differences prove apart on no side,
+# with the relation that the picture draws between them, on the rows where
+# the solve puts their gaps (GAPS). On both: each switch row's outn
+# collector below vss's landing on the tap row above it, the landing below
+# the gate access and the feed on the line above its rail and above Q's
+# via on the line below it, on m1 and m2; and r3's xb collector and r4's
+# ibias access right of ground's runs from U into their rows, on m2. On
+# sky130A 48, all of them by line but those 4, vss's runs from Q to V on
+# the tap rows by line against the same collectors, vias and accesses. On
+# gf180mcuD 112, 72 by line and 40 left to right, where vss's wires are
+# 0.5 um wide and the first via1s on the matched rows' metal, and on the
+# tap rails that the routing joins to it, enclose their cuts by 0.12 um
+# (!317): those runs to V right of what sky130A orders below and above
+# them; the switches' collectors against each other and against P's runs
+# beside their rows; and in the array, the ibias accesses against ground's
+# runs from U and vss's to V on the tap rows, r3's xb collector against
+# its vss collector's vias, and the bits' drains' accesses right of
+# ground's runs from U.
 DRAWS = {
-    "gf180mcuD": (39, 66, "c3da90a2b07419d6"),
-    "sky130A": (5, 3, "eca8b492a85280bf"),
+    "gf180mcuD": (112, "31c2abac64e1b995"),
+    "sky130A": (48, "bee7ac449c9a2cc6"),
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
 # them; the array's are their own images top to bottom (SYMMETRY), as the
-# room that draw widens by holds a gap and its images equal. On sky130A
+# lowering's one solve holds each gap and its images equal. On sky130A
 # five of them, among the switches' rows, are 320 to 400 nm wider than when
 # every via was one cut, for the second cuts' pads (DRAWS), the one above
 # the array 90 nm narrower, and the array's as they were, and since outn's
@@ -163,32 +167,40 @@ DRAWS = {
 # but the sixth, 1045 nm narrower. On sky130A since G22 (proposals/done/
 # pdk_rules.md), whose matched straps stand their mcons and m1 inside their
 # ends, the second, fourth and sixth gaps are 470 to 475 nm narrower, and
-# the array's 105 to 315 nm, but for its middle.
+# the array's 105 to 315 nm, but for its middle. Since the one solve
+# decides the gaps with the vias' cuts, at the least at which its second
+# cuts fit rather than in the room's steps: on gf180mcuD every gap is
+# narrower, the middle channel 1350 nm, the rows beside the tap rows 390 nm
+# from them; on sky130A the switches' gaps 90 to 560 nm narrower and the
+# array's as they were. With the pads' line ends, which come before the
+# rows' span, on gf180mcuD every gap is 520 to 1560 nm wider again, for the
+# rooms that stand along their lines, the middle channel 1870 nm, the rows
+# beside the tap rows 910 nm from them, the cell 11.9 um taller.
 GAPS = {
     "gf180mcuD": (
-        2555,
-        1315,
-        2555,
-        1315,
+        3455,
+        1885,
+        3455,
+        1885,
         4415,
-        1755,
-        630,
-        1075,
-        630,
-        750,
-        2890,
-        750,
-        630,
-        1075,
-        630,
+        2375,
+        910,
+        1485,
+        925,
+        925,
+        1870,
+        925,
+        925,
+        1485,
+        910,
     ),
     "sky130A": (
-        2320,
-        990,
-        2320,
-        990,
-        2950,
-        1115,
+        1760,
+        830,
+        1760,
+        830,
+        2390,
+        1025,
         205,
         710,
         205,
@@ -336,7 +348,7 @@ class BDrawTest(unittest.TestCase):
         self.assertEqual(covered, COVERED)
 
     def test_draws(self) -> None:
-        for name, (lowerings, count, digest) in DRAWS.items():
+        for name, (count, digest) in DRAWS.items():
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
@@ -350,7 +362,7 @@ class BDrawTest(unittest.TestCase):
                 )
                 with counted as lower:
                     result = draw_current_dac(p, layout)
-                self.assertEqual(lower.call_count, lowerings)
+                self.assertEqual(lower.call_count, 1)
                 self.assertEqual(len(result.completed), count)
                 got, listed = completed_digest(result.completed)
                 self.assertEqual(got, digest, listed)

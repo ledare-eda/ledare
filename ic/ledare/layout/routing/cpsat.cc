@@ -31,6 +31,11 @@ using ::operations_research::sat::SatParameters;
 // corners, which keeps CP-SAT's sums of them within int64.
 constexpr absl::int128 kMostActivity = absl::int128{1} << 62;
 
+// The most binary ties that one solve breaks together (Solve): their
+// weights, powers of two, stay within what CP-SAT's search and its linear
+// relaxation take without loss.
+constexpr size_t kTieRun = 24;
+
 // A row of a model: the original rows' and the levels' held optima alike.
 struct Row {
   absl::Span<const int32_t> columns;
@@ -761,19 +766,49 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
     held.push_back({leads[k].columns, leads[k].costs, optimum, optimum});
   }
   Settled settled(held, levels, rows.num_columns());
-  const std::vector<int64_t> one = {1};
-  for (size_t i = 0; i < levels.ties.size(); ++i) {
-    const int32_t column = levels.ties[i];
-    if (settled.Fixes(column)) continue;
+  // Whether a tie needs a solve of its own: a column that nothing settles,
+  // not at its own lower bound, as a binary at 0, nor at the least that the
+  // ties broken so far leave it.
+  auto open = [&](int32_t column) {
+    if (settled.Fixes(column)) return false;
     const std::optional<int64_t> least = settled.Least(column, point);
-    if (!least.has_value() || *least != point[column]) {
-      const absl::Span<const int32_t> columns = levels.ties.subspan(i, 1);
-      absl::StatusOr<bool> went = level(num_leads + static_cast<int>(i),
-                                        {columns, one}, &settled.fixed());
+    const bool lowest = rows.column_lower[column] == point[column];
+    return !lowest && (!least.has_value() || *least != point[column]);
+  };
+  auto binary = [&](int32_t column) {
+    return rows.column_lower[column] == 0 && rows.column_upper[column] == 1;
+  };
+  const std::vector<int64_t> one = {1};
+  for (size_t i = 0; i < levels.ties.size();) {
+    // A run of binary ties, as many as kTieRun, minimized in one solve, each
+    // weighted by twice the weights of those after it in the run, which their
+    // own solves in turn, each holding those before, would leave as it does:
+    // whichever of two points of 0s and 1s is the less at the run's first
+    // column where they differ is the less by these weights.
+    size_t end = i;
+    while (end < levels.ties.size() && end - i < kTieRun &&
+           binary(levels.ties[end])) {
+      ++end;
+    }
+    if (end == i) end = i + 1;
+    const absl::Span<const int32_t> columns = levels.ties.subspan(i, end - i);
+    if (std::any_of(columns.begin(), columns.end(), open)) {
+      std::vector<int64_t> weights;
+      for (size_t k = 0; k < columns.size(); ++k) {
+        weights.push_back(int64_t{1} << (columns.size() - 1 - k));
+      }
+      absl::StatusOr<bool> went =
+          level(num_leads + static_cast<int>(i),
+                {columns, columns.size() == 1 ? absl::MakeConstSpan(one)
+                                              : absl::MakeConstSpan(weights)},
+                &settled.fixed());
       if (!went.ok()) return went.status();
       if (!*went) return solved;
     }
-    settled.Fix(column);
+    for (const int32_t column : columns) {
+      if (!settled.Fixes(column)) settled.Fix(column);
+    }
+    i = end;
   }
   if (const int broken = Broken(held, point); broken >= 0) {
     return absl::InternalError(

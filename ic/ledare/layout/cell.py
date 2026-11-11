@@ -68,6 +68,17 @@ class NoMatchedEnclosuresStatement:
 
 
 @dataclass(frozen=True)
+class AllowUnrelatedStatement:
+    """A statement that a block allows other nets' conductors over a matched
+    group's gates, as a cell records it (`Layout.allow_unrelated_conductors`,
+    cell.proto's `AllowUnrelatedConductors`): the group's members and the
+    reason."""
+
+    members: tuple[str, ...]
+    why: str
+
+
+@dataclass(frozen=True)
 class GuardRingStatement:
     """A guard ring that a block states around its rows, as a cell records
     it (cell.proto's `GuardRing`): its name, its taps' net, whether they
@@ -297,6 +308,9 @@ class Cell:
         self.single_cuts: list[SingleCutsStatement] = []
         self.least_widths: list[RelaxationStatement] = []
         self.no_matched_enclosures: list[NoMatchedEnclosuresStatement] = []
+        # The matched groups over whose gates the block allows other nets'
+        # conductors, each with its reason (see cell.proto).
+        self.allow_unrelated_conductors: list[AllowUnrelatedStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
         self.least_rows: list[RelaxationStatement] = []
         # The layers that the block leaves open (see cell.proto).
@@ -458,6 +472,10 @@ class Cell:
         for declined in self.no_matched_enclosures:
             geometry.no_matched_enclosures.add(
                 devices=declined.devices, why=declined.why
+            )
+        for allowed in self.allow_unrelated_conductors:
+            geometry.allow_unrelated_conductors.add(
+                members=allowed.members, why=allowed.why
             )
         for stated in self.least_widths:
             geometry.least_widths.add(
@@ -740,6 +758,10 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.no_matched_enclosures = [
                 NoMatchedEnclosuresStatement(tuple(s.devices), s.why)
                 for s in proto.geometry.no_matched_enclosures
+            ]
+            cell.allow_unrelated_conductors = [
+                AllowUnrelatedStatement(tuple(s.members), s.why)
+                for s in proto.geometry.allow_unrelated_conductors
             ]
             cell.least_widths = [
                 RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)

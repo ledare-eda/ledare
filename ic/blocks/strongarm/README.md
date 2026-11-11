@@ -855,6 +855,19 @@ fails. These provisional guards cover the measured layouts with headroom and
 retain the separate Monte Carlo and gradient tests. An application budget still
 needs an ADC allocation and the preamplifier's gain at high common mode.
 
+On sky130A, the picture's layout as the lowering's one solve draws it (step 3 of
+proposals/lowering.md) has every condition's bracket nearer zero than before:
+its centres are −84 to −28 µV at a common mode of 0.5 and −72 to +203 µV at 0.8,
+its worst end 206 µV, where they were −172 to −72 and −566 to −384 µV, the worst
+end 594 µV. At tt, 27 °C and 0.8, a diagnostic circuit that equalizes the
+outputs' couplings attributes it. The crossing's tracks stand 0.28 µm from the
+`vdd` `m2` tracks on both sides, where one stood 0.48 µm off, which left the
+outputs' couplings to `vdd` 29.4 aF apart and moved the threshold about −500 µV.
+The 7.5 aF that remain, of the `m1` rail, which the outputs don't meet alike,
+move it about +220 µV. And −216 µV remains with every coupling equal, in both
+layouts, which the devices' geometry, symmetric, doesn't explain; it is left
+open, as sky130A records no stress estimate.
+
 The same two sweep files, run with `--jobs=1 --workers=8`, exercised the
 expanded condition matrix for four and two tracks. On gf180mcuD both styles pass
 every spec condition; their greatest offset bracket magnitudes are 1.05 mV and
@@ -1057,8 +1070,8 @@ gf180mcuD it takes 20 % more area, four fifths of the quarter that the limit
 leaves above the cell, for a rule that nothing simulates (what metal over a gate
 does to its stress and its interface is in no model here, and `vdd` is quiet)
 and a decision 0.9 % sooner. The parameter files left `input_pair_columns`
-unset, and the pair's no unrelated conductors stays in `known_violations`, with
-these numbers.
+unset; the picture's layout, which the lowering keeps off the pair's gates,
+meets the rule without it (Matching).
 
 Most of the metal that clear keeps off the pair is `vdd`'s pin, which spans the
 cell because the schematic lets a parent join the supplies anywhere, though
@@ -1691,11 +1704,11 @@ The cell is 3.0 % smaller on gf180mcuD and 11.2 % on sky130A. The clock's
 columns C and D move out from beside the tail's column: the channel between the
 pair and the tail no longer holds their feet above the inputs' columns E and F,
 so they stand left and right of them, on gf180mcuD between the pair's gates,
-which no other net's metal crosses now, and on sky130A over 5.42 % of each one's
-gate area, beyond the outputs' trunks (see Matching). The clock couples more to
-each input, alike on both sides, which moves their common mode and not their
-difference. The drawing's time is the least of six in one session; the derived
-gaps take a lowering for each step that widens them.
+which no other net's metal crosses now, and on sky130A beyond the outputs'
+trunks, kept off the pair's gates within MP.10's 1 % (see Matching). The clock
+couples more to each input, alike on both sides, which moves their common mode
+and not their difference. The drawing's time is the least of six in one session;
+the derived gaps take a lowering for each step that widens them.
 
 ### The metal around the matched contacts
 
@@ -2084,7 +2097,7 @@ rules each group falls short of are those that `known_violations` in
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |
-| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies; on sky130A no unrelated conductors (5.42 % of each one's gate area, under the clock's columns); on gf180mcuD non-minimum size (L 0.5 µm, 1.79 times its least) |
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies; on gf180mcuD non-minimum size (L 0.5 µm, 1.79 times its least) |
 | M3, M4 | moderate | minimal | current direction, interdigitation, dummies; non-minimum size, on gf180mcuD by MP.9 (L 0.28 µm, its least) and on sky130A by Ledare's rough estimate of it (L 0.15 µm, its least) |
 | M5, M6 | moderate | minimal | current direction, interdigitation; dummies and non-minimum size (L 0.28 µm) on gf180mcuD; non-minimum size on sky130A by Ledare's rough estimate (L 0.15 µm, its least) |
 | M7, M8; M9, M10 | minimal | minimal |  |
@@ -2109,25 +2122,28 @@ those nodes, every row turns the other way, and the cell is 22 % larger on
 sky130A (26 % on gf180mcuD), for a decision that the spec times (measured on the
 rows-engine layout); the NMOS latch's single fingers would still end their runs
 at the axis. In the picture, the default, the clock's columns C and D rise over
-the pair from the tail's gate to the PMOS row's: on sky130A over 5.42 % of each
-one's gate area, and on gf180mcuD between its gates, over none, since the rows'
-gaps are `auto` (see The rows' gaps; at the gaps stated before, over 9.33 % and
-2.5 %); the picture keeps no columns clear and refuses the pair kept clear,
-which it can't state on either PDK, as its text draws the columns within the
-pair's brackets. In the rows-engine layout, which the rest of this paragraph is
-about, other nets' columns run over its gates: on sky130A the clock's and
-`vdd`'s, over 12.5 % of each one's gate area (the clock's, an aggressor beside
-the inputs, over 1.04 %), and on gf180mcuD `vdd`'s, over 1.33 %. The outputs'
-pins reach only from the NMOS latch's drains to the top edge (see "Pins"), so
-their columns no longer cross the pair, as they did when every pin spanned the
-cell, over 16.7 % and 1.67 %; on gf180mcuD `vdd`'s columns took the room beside
-them, nearer the axis. The clock's and `vdd`'s pins span the cell. The
-parameters offered the pair kept clear of them (`input_pair_columns: CLEAR`),
-which met the rule, but the cell was then over its area limit on sky130A, and 20
-% larger on gf180mcuD for a decision 0.9 % sooner, so the parameter files didn't
-choose it. `vdd`'s pin reaching only the top edge, where its rows are, would
-take its metal off the pair in the same cells, but hold every parent to joining
-`vdd` there (see "Keeping columns off the pair").
+the pair from the tail's gate to the PMOS row's, which the lowering keeps off
+its gates, as the pair asks for no unrelated conductors
+(decisions/authored_routing.md, "The lowering keeps other nets' routing off the
+gates of a matched group that asks for no unrelated conductors ..."): between
+them on both PDKs, within the rule's 1 % (over 5.42 % of each one's gate area on
+sky130A before, and at the gaps stated before `auto`, 9.33 % and 2.5 %); the
+picture keeps no columns clear and refuses the pair kept clear, which it can't
+state on either PDK, as its text draws the columns within the pair's brackets.
+In the rows-engine layout, which the rest of this paragraph is about, other
+nets' columns run over its gates: on sky130A the clock's and `vdd`'s, over 12.5
+% of each one's gate area (the clock's, an aggressor beside the inputs, over
+1.04 %), and on gf180mcuD `vdd`'s, over 1.33 %. The outputs' pins reach only
+from the NMOS latch's drains to the top edge (see "Pins"), so their columns no
+longer cross the pair, as they did when every pin spanned the cell, over 16.7 %
+and 1.67 %; on gf180mcuD `vdd`'s columns took the room beside them, nearer the
+axis. The clock's and `vdd`'s pins span the cell. The parameters offered the
+pair kept clear of them (`input_pair_columns: CLEAR`), which met the rule, but
+the cell was then over its area limit on sky130A, and 20 % larger on gf180mcuD
+for a decision 0.9 % sooner, so the parameter files didn't choose it. `vdd`'s
+pin reaching only the top edge, where its rows are, would take its metal off the
+pair in the same cells, but hold every parent to joining `vdd` there (see
+"Keeping columns off the pair").
 
 The latch has a single finger each side of the axis, which mirroring turns to
 face the other way from its twin (finding 8): their sources are on opposite

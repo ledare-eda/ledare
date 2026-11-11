@@ -1212,6 +1212,12 @@ def _caps(
     return relaxed_rules.end_caps(GF, gates, shapes, room or Room(GF, BOX), **options)
 
 
+# A net that is its own mirror image, as a block that states its symmetry
+# gives the finishing it (`Layout._relax`), which pairs no pads or caps as
+# mirror images where it states none.
+_ITSELF = {"a": "a"}
+
+
 def _mirrored(shapes: Sequence[Shape]) -> list[Shape]:
     """`shapes` mirrored about the box's vertical centre line, x = 0."""
     return [Shape(s.layer, _reflected(s.rect), s.net) for s in shapes]
@@ -1327,7 +1333,8 @@ class EndCapTest(unittest.TestCase):
         the upper left cap: the three aren't closed under the two mirrors,
         as the fourth corner is empty, so all three go without, in the
         cell and in its mirror image, rather than the pair that the order
-        would choose, which drew one cap as drawn and two mirrored."""
+        would choose, which drew one cap as drawn and two mirrored. The net
+        is its own image, as a block that states its symmetry gives it."""
         lower = _moved(_gate("a", -1500), -2000)
         corners = [
             *lower,
@@ -1337,7 +1344,7 @@ class EndCapTest(unittest.TestCase):
         ]
         for shapes in (corners, _mirrored(corners)):
             gates = [s for s in shapes if s.layer == "poly" and s.rect.height > 1000]
-            caps = _caps(shapes)
+            caps = _caps(shapes, net_images=_ITSELF)
             self.assertEqual([c.why for c in caps], [relaxed_rules.AMBIGUOUS_IMAGE] * 3)
             self.assertEqual([c.strip for c in caps], [None] * 3)
             # Each has room for its cap alone, a finding that the pass's
@@ -1356,7 +1363,9 @@ class EndCapTest(unittest.TestCase):
         caps are drawn, each the image of the others; with other poly
         crowding one, none is, the crowded one for its blocker and the
         rest for it; the cell as drawn and mirrored about either axis
-        gives the same."""
+        gives the same. The net is its own image, as a block that states its
+        symmetry gives it; where none is stated, the crowded one alone goes
+        without."""
         lower = _moved(_gate("a", -1500), -2000)
         upper = _flipped(lower, 0)
         corners = [*lower, *_mirrored(lower), *upper, *_mirrored(upper)]
@@ -1367,7 +1376,7 @@ class EndCapTest(unittest.TestCase):
             ("mirrored about y = 0", lambda shapes: _flipped(shapes, 0)),
         ):
             with self.subTest(view=name):
-                caps = _caps(view(corners))
+                caps = _caps(view(corners), net_images=_ITSELF)
                 self.assertEqual([c.why for c in caps], [""] * 4)
                 strips = {c.strip.rect for c in caps if c.strip}
                 self.assertEqual(
@@ -1379,7 +1388,7 @@ class EndCapTest(unittest.TestCase):
                         Rect(1360, 2220, 1640, 2245),
                     },
                 )
-                caps = _caps(view([*corners, crowd]))
+                caps = _caps(view([*corners, crowd]), net_images=_ITSELF)
                 self.assertEqual([c.strip for c in caps], [None] * 4)
                 self.assertEqual(
                     sorted(c.why for c in caps),
@@ -1387,6 +1396,11 @@ class EndCapTest(unittest.TestCase):
                         [relaxed_rules.IMAGE_CAP_BLOCKED] * 3
                         + ["poly or cut spacing, or abutment"]
                     ),
+                )
+                caps = _caps(view([*corners, crowd]))
+                self.assertEqual(
+                    sorted(c.why for c in caps),
+                    ["", "", "", "poly or cut spacing, or abutment"],
                 )
 
     def test_a_long_channels_cap_is_read_along_the_channel(self) -> None:
@@ -1579,7 +1593,9 @@ class EnclosureTest(unittest.TestCase):
         m2 line, each the others' images under the two mirrors: all four
         take their pads, each the image of the others; with another net's
         metal crowding one, none does; the cell as drawn and mirrored
-        about either axis gives the same."""
+        about either axis gives the same. The net is its own image, as a
+        block that states its symmetry gives it; where none is stated, the
+        crowded one alone goes without."""
         pairs = [_via2_at("a", x, y) for x in (-1500, 1500) for y in (-1500, 1500)]
         crowd = Shape("m2", Rect(1920, 900, 2200, 2100), "z")
 
@@ -1602,7 +1618,7 @@ class EnclosureTest(unittest.TestCase):
                     )
                     for cut, line in pairs
                 ]
-                pads = self._pads(seen)
+                pads = self._pads(seen, net_images=_ITSELF)
                 self.assertEqual([p.why for p in pads], [""] * 4)
                 self.assertEqual(
                     {p.pad.rect for p in pads if p.pad},
@@ -1612,7 +1628,8 @@ class EnclosureTest(unittest.TestCase):
                         for y in (-1500, 1500)
                     },
                 )
-                pads = self._pads(seen, [Shape("m2", flip(crowd.rect), "z")])
+                crowded = [Shape("m2", flip(crowd.rect), "z")]
+                pads = self._pads(seen, crowded, net_images=_ITSELF)
                 self.assertEqual([p.pad for p in pads], [None] * 4)
                 self.assertEqual(
                     sorted(p.why for p in pads),
@@ -1620,6 +1637,11 @@ class EnclosureTest(unittest.TestCase):
                         [relaxed_rules.IMAGE_PAD_BLOCKED] * 3
                         + ["metal or cut spacing, or abutment"]
                     ),
+                )
+                pads = self._pads(seen, crowded)
+                self.assertEqual(
+                    sorted(p.why for p in pads),
+                    ["", "", "", "metal or cut spacing, or abutment"],
                 )
 
     def test_a_matched_groups_bare_pads_alike_or_not_at_all(self) -> None:
@@ -1694,13 +1716,11 @@ class SpaceTest(unittest.TestCase):
     than Ledare's relaxed space, m3's 310 nm on gf180mcuD, though no
     nearer than the least, 280, with what explains it."""
 
-    def _findings(
-        self, gap: int, room: Room | None = None, seconds: Sequence[Shape] = ()
-    ) -> list[G13Line]:
+    def _findings(self, gap: int, room: Room | None = None) -> list[G13Line]:
         a = Shape("m3", Rect(0, 0, 280, 3000), "a")
         b = Shape("m3", Rect(280 + gap, 0, 560 + gap, 3000), "b")
         return relaxed_rules.space_findings(
-            GF, [("", a), ("", b)], room or Room(GF, BOX), seconds
+            GF, [("", a), ("", b)], room or Room(GF, BOX)
         )
 
     def test_a_pair_nearer_than_the_relaxed_space_is_found(self) -> None:
@@ -1718,10 +1738,9 @@ class SpaceTest(unittest.TestCase):
                 )
         self.assertEqual(self._findings(310), [])
 
-    def test_a_statement_or_a_second_cut_explains_it(self) -> None:
+    def test_a_statement_explains_it(self) -> None:
         """A `least_spaces` statement that covers either net explains the
-        pair with its reason; a via's second cut on one of its shapes, as
-        the lowering records it, with that."""
+        pair with its reason; one of other nets doesn't."""
         stated = Room(GF, BOX, least_spaces=(LeastSpaces(("b",), (), "pinned"),))
         (finding,) = self._findings(280, stated)
         self.assertEqual(
@@ -1729,34 +1748,6 @@ class SpaceTest(unittest.TestCase):
         )
         other = Room(GF, BOX, least_spaces=(LeastSpaces(("c",), (), "pinned"),))
         (finding,) = self._findings(280, other)
-        self.assertEqual(finding.statement, "")
-        wire = Shape("m3", Rect(0, 0, 280, 3000), "a")
-        (finding,) = self._findings(280, seconds=[wire])
-        self.assertEqual(
-            (finding.statement, finding.why),
-            (relaxed_rules.OUTCOME, relaxed_rules.SECOND_CUT),
-        )
-
-    def test_a_second_cut_explains_only_the_clearance_it_draws(self) -> None:
-        """A second cut's metal explains a pair only where the part of a
-        shape nearer than the relaxed space to the other lies within it: a
-        pad elsewhere on the wire explains nothing, and one beside the
-        other's end explains it only if it reaches as far beyond that end
-        as the relaxed space reaches at the pair's offset, 133 nm beyond
-        at 280 nm apart (280² + 133² < 310² ≤ 280² + 134²)."""
-        a = Shape("m3", Rect(0, 0, 280, 3000), "a")
-        b = Shape("m3", Rect(560, 2500, 840, 3000), "b")
-
-        def findings(pad: Rect) -> list[G13Line]:
-            return relaxed_rules.space_findings(
-                GF, [("", a), ("", b)], Room(GF, BOX), [Shape("m3", pad, "a")]
-            )
-
-        (finding,) = findings(Rect(0, 1000, 280, 1300))
-        self.assertEqual(finding.statement, "")
-        (finding,) = findings(Rect(0, 2500 - 133, 280, 3000))
-        self.assertEqual(finding.why, relaxed_rules.SECOND_CUT)
-        (finding,) = findings(Rect(0, 2500 - 132, 280, 3000))
         self.assertEqual(finding.statement, "")
 
     def test_two_children_s_pairs_are_the_parent_s(self) -> None:

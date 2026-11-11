@@ -58,7 +58,6 @@ _RING_WIDTH_WHY = _RING_CHANNELS + ", beside the rings' rails and columns at the
 _RING_ROOM = {
     item: {"why": _RING_ROOM_WHY}
     for item in (
-        "guard: bottom room",
         "guard: left room",
         "guard: right room",
         "guard: top room",

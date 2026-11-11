@@ -5,7 +5,15 @@ from __future__ import annotations
 from ic.blocks.power_switch.power_switch import power_switch
 from ic.blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    layout,
+    row,
+    single_cuts,
+    tap,
+)
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Stated,
@@ -82,6 +90,31 @@ def techniques(p: PowerSwitchParameters) -> tuple[Stated, ...]:
     return (width(("vdd", "vvdd"), wide, layers=("m2", "m3")),)
 
 
+# The vias at the ends of the drains' tracks, which at the least width on
+# sky130A have no room for a second cut.
+_TRACK_ENDS = ("lower.vvdd.sd.collect.via0", "upper.vvdd.sd.collect.via0")
+
+
+def cut_statements(p: PowerSwitchParameters, pdk_name: str) -> tuple[Stated, ...]:
+    """At the least width on sky130A, the vias at the ends of the drains'
+    tracks keep one cut, which their pads have no room beside the
+    contacts' for a second: each is its own choice then, rather than one
+    of its track's, which the lowering chooses alike (decisions/
+    authored_routing.md, "A via's group follows from the IR by a fixed
+    rule, ..."), so that the rest of each track's vias take two cuts
+    (README.md, "Widths")."""
+    if _nm(p, "wire_width") is not None or pdk_name != "sky130A":
+        return ()
+    return (
+        single_cuts(
+            "vvdd",
+            at=_TRACK_ENDS,
+            why="the vias at the ends of the drains' tracks have no room for a "
+            "second cut beside the contacts' at the least width",
+        ),
+    )
+
+
 def place_switch(layout: Layout, p: PowerSwitchParameters) -> NativeRows:
     """The rows that ROUTING routes, the rail between them as tall as the
     parameters state, and a well tap beyond each, the gaps auto: as far
@@ -108,6 +141,9 @@ def power_switch_layout(p: PowerSwitchParameters, layout: Layout) -> None:
     n-well, whose rail their sources strap to, a well tap beyond each, and
     left of them a substrate tap, vss's pin, drawn after the routing, which
     may place the rows again wider."""
+    stated = cut_statements(p, layout.pdk.name)
+    if stated:
+        layout.state(*stated)
     native = place_switch(layout, p)
     draw(layout, expansion(p, native), native)
     placed = layout.native_rows

@@ -99,13 +99,14 @@ COVERED = (
     "  L3C117–120  an m2 run passes over R2.a, without connecting\n"
 )
 
-# The lowerings that draw() makes, how many orders it completes, and their
-# digest, which the failure lists to re-pin: first on the rows as near as
-# the rules let them, where the one-cut routing needs more room; then at
-# that room, where second cuts need wider gaps; finally at GAPS, where the
-# proof needs no order. During recovery the lowering turns the obstructing
-# supply's landings, keeping every connection two cuts but ground's as stated.
-DRAWS = (3, 0, "e3b0c44298fc1c14")
+# How many orders draw()'s one lowering takes of those that the picture
+# leaves out, and their digest, which the failure lists to re-pin: each
+# pair of drawn objects that the differences prove apart on no side, with
+# the relation that the picture draws between them, on the rows where the
+# solve puts their gaps (GAPS). Eight, at the inputs' and the outputs'
+# crossings, each a via on a track and a run beside it, diagonal
+# neighbours on m2, which the solve orders left to right.
+DRAWS = (8, "140570f0741b5d85")
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
 # them: between the loads and the top tap, the outputs' and the inputs'
@@ -114,9 +115,10 @@ DRAWS = (3, 0, "e3b0c44298fc1c14")
 # the lower tap and the replica, its gates' track; between the replica and
 # the reference, the replica's drains', its sources' and the reference's
 # sources' tracks; and below the reference, each gap with one track or one
-# access. The supply's landings stand upright, which frees the tracks
-# whose vias need the wider gaps for their second cuts.
-GAPS = (4210, 2360, 1125, 2360, 930, 95, 1000, 200, 660, 560, 560, 660)
+# access. Since the one solve decides the gaps with the vias' cuts, each
+# the least at which the second cuts fit, most of them narrower than the
+# steps of the room that the passes before it widened by.
+GAPS = (3410, 1760, 620, 1760, 620, 95, 1000, 95, 500, 205, 205, 500)
 
 STATED = [
     'clear("quad1", "mid", "quad2"): holds: the brackets of quad1, mid and '
@@ -180,7 +182,7 @@ class ResistorPreampPictureTest(unittest.TestCase):
         self.assertEqual(covered, COVERED)
 
     def test_draws(self) -> None:
-        lowerings, count, digest = DRAWS
+        count, digest = DRAWS
         pdk = pdks.load(PDK)
         p = params()
         layout = Layout(resistor_preamp(p, pdk), pdk)
@@ -193,11 +195,11 @@ class ResistorPreampPictureTest(unittest.TestCase):
         )
         with counted as lower:
             result = draw_resistor_preamp(p, layout)
-        # The wider loads change the first solve's supply-via axes. A
-        # fixed horizontal conflict must turn those vias before a vertical
-        # conflict widens rows, rather than discard unrelated second cuts.
+        # The solve, whose first term counts the connections by one cut,
+        # keeps no via at one cut's room but those that the parameters
+        # state, the wider loads' supply vias two cuts too.
         self.assertEqual(layout._cuts_kept, {})
-        self.assertEqual(lower.call_count, lowerings)
+        self.assertEqual(lower.call_count, 1)
         self.assertEqual(len(result.completed), count)
         got, listed = completed_digest(result.completed)
         self.assertEqual(got, digest, listed)

@@ -34,6 +34,7 @@ from ic.ledare.layout.routing.pictures import (
     mirror_y,
     parse,
     shield,
+    spacing,
 )
 
 ROUTING = """
@@ -119,6 +120,15 @@ _LEAST_SPACES = {
     )
 }
 
+# On both PDKs ibias's metal twice the least spacing from the outputs':
+# where the lowering stands ibias's vias as its solve chooses, the outputs
+# couple to ibias unalike, their difference over the spec's limit; kept so,
+# they stand alike (README.md, "The shield").
+_SPACINGS = {
+    pdk: (spacing("ibias", ("outa", "outb"), times=2),)
+    for pdk in ("gf180mcuD", "sky130A")
+}
+
 # The array's rows from the top, a name a finger: the reference M0 in the
 # middle, the unit outputs M1 and M2 beside it, crossed, and M3 and M4
 # around them, so that every transistor's centroid is the array's middle.
@@ -178,7 +188,11 @@ def draw_bank(p: MirrorBankParameters, layout: Layout) -> Drawn:
         native,
         name="bank",
         symmetry=SYMMETRY,
-        techniques=(*TECHNIQUES, *_LEAST_SPACES.get(layout.pdk.name, ())),
+        techniques=(
+            *TECHNIQUES,
+            *_LEAST_SPACES.get(layout.pdk.name, ()),
+            *_SPACINGS.get(layout.pdk.name, ()),
+        ),
     )
     return draw(layout, expansion, native)
 

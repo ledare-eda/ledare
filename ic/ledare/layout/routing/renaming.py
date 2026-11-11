@@ -29,7 +29,7 @@ from ic.ledare.layout.routing.graph import (
 )
 from ic.ledare.layout.routing.lowering import apply_lowering
 from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
-from ic.ledare.layout.techniques import SingleCuts, Stated
+from ic.ledare.layout.techniques import SingleCuts, Stated, TwoCuts
 
 
 def reversing(
@@ -111,8 +111,9 @@ def _reversed(graph: Graph, objects: Mapping[str, Rect]) -> dict[str, str]:
 
 def _restated(layout: Layout, names: Callable[[str], str]) -> None:
     """``layout``'s statements of the vias that keep one cut
-    (`single_cuts`'s `at`) with each via renamed by ``names``, as the graph
-    that it lowers next names them (`renamed_statements`)."""
+    (`single_cuts`'s `at`) and of those of two (`two_cuts`) with each via
+    renamed by ``names``, as the graph that it lowers next names them
+    (`renamed_statements`)."""
     layout._stated = list(renamed_statements(layout._stated, names))
 
 
@@ -120,11 +121,11 @@ def renamed_statements(
     statements: Sequence[Stated], names: Callable[[str], str]
 ) -> tuple[Stated, ...]:
     """``statements``, each of the vias that keep one cut (`single_cuts`'s
-    `at`) with its vias renamed by ``names``, written as `single_cuts`
-    writes them, sorted; the others as they are."""
+    `at`) or two (`two_cuts`) with its vias renamed by ``names``, written as
+    the statements write them, sorted; the others as they are."""
     return tuple(
         replace(s, at=tuple(sorted(names(v) for v in s.at)))
-        if isinstance(s, SingleCuts) and s.at
+        if isinstance(s, SingleCuts | TwoCuts) and s.at
         else s
         for s in statements
     )

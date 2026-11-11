@@ -633,6 +633,36 @@ and accepted 113, at 261 solves; the draw's cost is framework_feedback.md's
 ("Second cuts at a net's vias cost the folded cascode's draw 1.64 times the
 solves").
 
+Since the lowering chooses the vias' cuts and the rows' gaps in one solve (step
+3 of proposals/lowering.md), the layout states two things more (`cut_statements`
+in folded_cascode_layout.py):
+
+- `inn`'s and `inp`'s m2 may stand at the least space (`least_spaces`): the
+  input pair's gate accesses on quad1, two groups of two via1s, hold their
+  second cuts only so, which the lowering's passes before that step drew without
+  a statement (the 4 pairs of "Relaxed metal space"); without it the solve keeps
+  them one cut each;
+- two cuts at each of the 244 vias whose cuts the solve chooses, as it stands
+  them with every via open, 82 along x and 162 along y (`ALONG_X`, `ALONG_Y`,
+  `two_cuts`), so that it decides none of them and draws the same cell and
+  orders.
+
+Measured on gf180mcuD in one process, the CPU time of the layout's draw, the
+lowering counting each connection by its vias' rooms, with the pads' line ends
+(proposals/lowering.md, step 3):
+
+|  | Every via open | Every via stated |
+| -- | -- | -- |
+| Draw | 80.5 s | 46.6 s |
+| Cell | 40.74 × 93.235 µm | the same |
+| End pads left out | 120 | 120 |
+| Single cuts beyond those stated | 0 | 0 |
+
+Open, the solve stays within the lowering's work limits; the statement halves
+the draw's time. Without the statement of least spaces, the solve keeps the four
+via1s one cut each, past the parameters' statements, which the redundant cuts'
+check would fail.
+
 ## Matching
 
 The schematic's matched groups (`intents=` in `folded_cascode.py`; see "Matching
@@ -702,10 +732,16 @@ to cross above the top row. The picture could stand the straps beside the rows
 and state the rows clear (`clear(...)`, which it checks), for a wider cell and
 pins that no parent asks for there; only another picture could try that, as this
 one draws the parameter file's sizes only, and the spec after layout would have
-to show it worth it. With Ledare's estimate of gf180mcuD's stress, a dummy at
-each end of every row, or two, measured by lengthening the end fingers'
-diffusion as they would, leave the gains, the mean offset and the settling short
-after layout ([Results](#results)), so the layout draws none.
+to show it worth it. So the layout allows other nets' conductors over the three
+groups' gates (`allow_unrelated_conductors`, `unrelated_statements`, with
+BUILD.bazel's `_QUAD_METAL` as the reason), which the lowering would otherwise
+keep off them within MP.10's 1 %: the quad's `vss` trunk, 0.9 µm wide, crosses
+the input pair's band and fits between none of its gates, so no layout of this
+picture keeps it off. The matching test measures the groups as before, and the
+known violations record their shortfall. With Ledare's estimate of gf180mcuD's
+stress, a dummy at each end of every row, or two, measured by lengthening the
+end fingers' diffusion as they would, leave the gains, the mean offset and the
+settling short after layout ([Results](#results)), so the layout draws none.
 
 MB1's two fingers stand at the ends of the lower sink row, where the picture
 wanted puts them, as the sinks' dummies and at their centroid along x. But both

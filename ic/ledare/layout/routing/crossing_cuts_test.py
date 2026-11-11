@@ -8,14 +8,7 @@ import unittest
 from dataclasses import replace
 
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import (
-    _axes,
-    _coupled_groups,
-    _crossing_groups,
-    _FirstPass,
-)
-from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk as pdks
+from ic.ledare.layout.routing.lowering import _coupled_groups, _crossing_groups
 
 
 def _tracks() -> core.Graph:
@@ -109,37 +102,21 @@ class CrossingCutsTest(unittest.TestCase):
                 )
                 self.assertEqual(_coupled_groups(aliased, nodes, groups), expected)
 
-    def test_the_two_heights_take_the_same_axis(self) -> None:
+    def test_the_two_heights_take_one_choice_of_cuts(self) -> None:
+        # The lifts at both heights of the mirrored tracks, which mirror
+        # images alone split by height, are one group: one choice of the
+        # solve's (`lowering._cut_choices`), which takes one way for all.
         graph = _tracks()
         nodes = {n.name: n for n in graph.nodes}
-        lifts = [n.name for n in graph.nodes if isinstance(n, core.Via) and n.at]
-        lifts = [v for v in lifts if v.endswith("_lift")]
-        points = {
-            v: (-4000 if v.startswith("left") else 4000, 0 if "low" in v else 5000)
-            for v in lifts
-        }
-        first = _FirstPass(
-            points,
-            (),
-            (),
-            {v: "a" if v.startswith("left") else "b" for v in lifts},
-            {
-                v: tuple(s for s in graph.segments if v in (s.start, s.end))
-                for v in lifts
-            },
-            {},
-        )
-        for pdk in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk):
-                tech = Tech(pdks.load(pdk))
-                targets = {v: {"via2"} for v in lifts}
-                separate = {v: g for v, g in _groups(graph).items() if v in targets}
-                old, _, _ = _axes(tech, first, nodes, graph, targets, separate)
-                self.assertNotEqual(old["left_low_lift"], old["left_high_lift"])
-                coupled = _coupled_groups(graph, nodes, separate)
-                axes, stuck, unfit = _axes(tech, first, nodes, graph, targets, coupled)
-                self.assertFalse(stuck or unfit)
-                self.assertEqual(len({axes[v]["via2"] for v in lifts}), 1)
+        lifts = [
+            n.name
+            for n in graph.nodes
+            if isinstance(n, core.Via) and n.name.endswith("_lift")
+        ]
+        separate = {v: g for v, g in _groups(graph).items() if v in lifts}
+        self.assertGreater(len({separate[v] for v in lifts}), 1)
+        coupled = _coupled_groups(graph, nodes, separate)
+        self.assertEqual(len({coupled[v] for v in lifts}), 1)
 
     def test_mirrored_crossing_pads_dont_couple_the_two_heights(self) -> None:
         graph = _tracks()

@@ -70,8 +70,9 @@ def _drawn(pdk: str, case: Case) -> tuple[Layout, DrawnGraph]:
 
 class WidthsTest(unittest.TestCase):
     def test_g13_lowered_route_cuts_gain_end_pads_only_on_gf(self) -> None:
+        # The m3 case, whose lowered cuts end narrow lines on gf180mcuD.
         for pdk_name in _PDKS:
-            layout, drawn = _drawn(pdk_name, CASES["arrays"])
+            layout, drawn = _drawn(pdk_name, CASES["layers"])
             recorded = {
                 (shape.layer, shape.net, shape.rect)
                 for _, shape in drawn.shapes
@@ -138,11 +139,11 @@ class WidthsTest(unittest.TestCase):
 
     def test_four_small_landings_keep_out_of_one_array(self) -> None:
         """vss's two columns, each landing on both taps through 2 x 2 cuts
-        of via2 at their space, would stand 0.30 and 0.40 um apart, which
+        of via2 at their space, could stand 0.30 and 0.40 um apart, which
         gf180mcuD's decks, joining cuts within 0.40 um, read as one array
         of 16 cuts under V2.2b's 0.36 um, though no two of them make one:
-        the lowering keeps them apart until the decks read two clusters
-        of 8 cuts, neither an array, which needs 16."""
+        the lowering keeps them apart, so that the decks read no cluster of
+        16 cuts, which an array needs."""
         layout, _ = _drawn("gf180mcuD", CASES["square"])
         cell = layout.finish()
         via2 = [s.rect for s in cell.shapes if s.layer == "via2" and s.net == "vss"]
@@ -162,7 +163,7 @@ class WidthsTest(unittest.TestCase):
                     clusters[a] += clusters.pop(b)
                     merged = True
                     break
-        self.assertEqual(sorted(len(c) for c in clusters), [8, 8])
+        self.assertLess(max(len(c) for c in clusters), 16)
 
     def test_the_rail_is_as_tall_as_stated_and_its_landing_fills_it(self) -> None:
         for pdk in _PDKS:
@@ -758,9 +759,10 @@ class RefusalsTest(unittest.TestCase):
             self._lower(layout, graph, native)
 
     def test_a_width_that_doesnt_fit_names_the_widths_and_the_rail(self) -> None:
-        # Wide wires over a rail at its least: the landing's arrays' pads
-        # stand out of the rail into the drains' track's room, and the
-        # conflict says what makes them so big and how tall the rail is.
+        # Wide wires over a rail at its least: the drains' collector, at the
+        # end of a wire as wide, can't stand clear of the rail, which the
+        # order that the solve takes between them keeps it, and the
+        # conflict says what makes it so big and how tall the rail is.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)
         native = layout.place_rows(
@@ -777,18 +779,16 @@ class RefusalsTest(unittest.TestCase):
         with self.assertRaises(ConstraintError) as raised:
             draw(layout, expansion, native)
         message = str(raised.exception)
-        self.assertIn(
-            'at the end of a wire 2.4 um wide by width(("out", "vss"), 2400)', message
-        )
+        self.assertIn('2.4 um wide by width(("out", "vss"), 2400)', message)
         self.assertIn("native.vss.rail 0.38 um tall", message)
 
     def test_a_via_at_a_terminal_has_no_widths_array_there(self) -> None:
         # Authored routing's via at a terminal that isn't a rail, whose
         # metal isn't the routing's: at the terminal's layer, no array of
-        # the width's but the cuts that fit where the terminal's pad and the
-        # via's pad on m2 overlap, 2 x 2, as at any via of the lowering's
-        # (`lowering._contact_cuts`); an array above it, where only stated
-        # widths meet.
+        # the width's but the room of two cuts that the solve chooses there,
+        # as at any via of the lowering's, around which the realization
+        # adds none (`lowering._contact_cuts`); an array above it, where
+        # only stated widths meet.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)
         native = layout.place_rows(
@@ -812,7 +812,7 @@ class RefusalsTest(unittest.TestCase):
             layout, d.finish().graph(), pins, native.objects, native.object_layers
         )
         cuts = [shape.layer for owner, shape in drawn.shapes if owner == "v"]
-        self.assertEqual(cuts.count("via1"), 4)
+        self.assertEqual(cuts.count("via1"), 2)
         self.assertEqual(cuts.count("via2"), 16)
 
     def test_the_expansion_refuses_a_net_not_drawn_from_m2_up(self) -> None:

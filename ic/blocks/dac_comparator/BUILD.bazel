@@ -175,14 +175,6 @@ _REDUNDANT_CUT_DECLINES = {
             "at_most": 6,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
         },
-        "topn: via2": {
-            "at_most": 1,
-            "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
-        },
-        "topp: via2": {
-            "at_most": 1,
-            "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
-        },
         "vdd: contact": {
             "at_most": 2,
             "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",

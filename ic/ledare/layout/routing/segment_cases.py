@@ -170,7 +170,7 @@ def three_vias(pdk: Pdk, *, mirrored: bool = False) -> tuple[Prepared, Graph]:
     via1 = tech.cut_between("m1", "m2")
     m1 = tech.enclosure("m1", via1.name)
     # A pad's enclosure of its cut, as the pin's window holds it, the PDK's
-    # figure for a matched device's cuts at least (`lowering._axes`).
+    # figure for a matched device's cuts at least.
     enclosure = max(
         m1.sides, m1.ends, tech.snap_up(tech.matched_enclosure("m1", via1.name))
     )

@@ -10,7 +10,7 @@ from typing import Any, assert_type, cast
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.layout import LayoutError, single_cuts
 from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.authoring import (
     Boundary,
@@ -258,7 +258,7 @@ class NamedTest(unittest.TestCase):
                 spaced = (Spacing("apart", ("link",), ("vss",), 40),)
                 with self.assertRaisesRegex(
                     Unproven,
-                    r"\(m2, link\) and \S+ \(m2, vss\) lack a proven separation of "
+                    r"\(m\d, link\) and .+ \(m\d, vss\) lack a proven separation of "
                     r"\S+ um, by spacing apart; ",
                 ):
                     apply_lowering(
@@ -291,6 +291,10 @@ class NamedTest(unittest.TestCase):
         # A second net, b0, lifted to m3 from R0's other terminal, which no
         # order relates to link's lift from R0's first: the rules' space
         # follows from the two terminals' windows, a larger spacing doesn't.
+        # The solve keeps each lift's pads, whose room it chooses, apart on
+        # a side of the other's that it chooses, by the spacing too; at one
+        # cut's room, which no choice makes larger, nothing does, and the
+        # proof refuses the pair.
         pdk = pdks.load("gf180mcuD")
         graph = segment_cases.program("transition")
         graph = replace(
@@ -302,20 +306,34 @@ class NamedTest(unittest.TestCase):
             ),
         )
 
-        def lowered(times: int | None) -> None:
+        def lowered(times: int | None, single: bool = False) -> int:
             f = segment_cases.prepare(pdk, "transition")
+            if single:
+                f.layout.state(single_cuts(("link", "b0"), why="one cut"))
             pin = next(p for p in f.layout.cell.pins if p.net == "b0")
             pins = {**f.pins, "R0.b": Shape(pin.layer, pin.rect, pin.net)}
             spaced = (Spacing("apart", ("link",), ("b0",), times),) if times else ()
-            apply_lowering(f.layout, replace(graph, spacings=spaced), pins, f.objects)
+            drawn = apply_lowering(
+                f.layout, replace(graph, spacings=spaced), pins, f.objects
+            )
+            nets = [(s.net, s.rect) for _, s in drawn.shapes if s.layer == "m2"]
+            return min(
+                max(q.x0 - p.x1, p.x0 - q.x1, q.y0 - p.y1, p.y0 - q.y1)
+                for a, p in nets
+                if a == "link"
+                for b, q in nets
+                if b == "b0"
+            )
 
         lowered(None)
+        space = segment_cases.prepare(pdk, "transition").layout.tech.space("m2")
+        self.assertGreaterEqual(lowered(40), 40 * space)
         with self.assertRaisesRegex(
             Unproven,
             r"^(a_lift|c_lift) \(m\d, (link|b0)\) and (a_lift|c_lift) \(m\d, "
             r"(link|b0)\) lack a proven separation of \S+ um, by spacing apart; ",
         ):
-            lowered(40)
+            lowered(40, single=True)
 
     def test_the_lowering_refuses_a_spacing_that_keeps_nothing_apart(self) -> None:
         pdk = pdks.load("gf180mcuD")

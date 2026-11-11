@@ -991,6 +991,13 @@ def matching_line(
         for group in report.groups
         if group.unchecked
     ]
+    # The groups whose gates the block allows other nets' conductors over,
+    # each with its reason, as the routing lowering kept nothing off them.
+    parts += [
+        f"Allows unrelated conductors over {_code(group.name)}'s gates: {group.allowed}"
+        for group in report.groups
+        if group.allowed
+    ]
     # A shortfall that a placed block's own test checks is an issue of the
     # cell too, which the child's listing accepts.
     status = NOT_OK if entries or inner else OK

@@ -2,7 +2,7 @@
 symmetry and explanation are as drawn, and every edit that the edit tools
 accept keeps its routing, on both PDKs, but for the edits that change what
 its symmetry check finds, which it pins. It is drawn on the native rows
-alone, replays, states every order that the lowering needs, and draws the
+alone, replays, draws the same without its picture's orders, and draws the
 same under other names.
 
 The block's own layout tests are in ic/blocks/ota/ota_layout_test.py.
@@ -28,14 +28,13 @@ from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.layout.layout import (
     Layout,
     NativeRows,
-    Snapshot,
     parameters_single_cuts,
 )
 from ic.ledare.layout.routing import (
     Bundle,
     Collector,
+    ConstraintError,
     Routing,
-    UnspecifiedGeometry,
     lower,
 )
 from ic.ledare.layout.routing.constraints import Constraints
@@ -55,6 +54,7 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+    completed_digest,
 )
 from ic.ledare.layout.routing.renaming import (
     drawn,
@@ -101,6 +101,19 @@ ROUTING
     moves and swaps: 24 symmetry
     symmetry: insert_columns 23-26 29-64, delete_columns 31-35 37 41 43-47 55-59, move_column 28>(27 30-37) 50>(42-49 52-58)
 """
+
+# By PDK: how many orders draw()'s one lowering takes of those that the
+# picture leaves out, each pair of drawn objects that the differences prove
+# apart on no side, with the relation that the picture draws between them,
+# and their digest, which the failure lists to re-pin. On gf180mcuD 18, all
+# by line, on m1 and m2: the pair's out and x collectors below the load's,
+# and the inputs' gate accesses and their runs on the line below them below
+# the pair's tail collector; on sky130A none, the differences proving every
+# pair apart.
+COMPLETED = {
+    "gf180mcuD": (18, "63fd56924a2d2944"),
+    "sky130A": (0, "e3b0c44298fc1c14"),
+}
 
 
 class OtaPictureTest(unittest.TestCase):
@@ -330,9 +343,10 @@ class OtaPictureTest(unittest.TestCase):
 
     def test_drawn_on_the_native_rows_alone(self) -> None:
         # The native rows draw no routing; the routing replays from its
-        # Python, states every order that the lowering needs, and leaves the
-        # native rows as it placed them again, as far apart as it needs
-        # (their gaps are auto), shape for shape.
+        # Python, takes in its one lowering the orders that the picture
+        # leaves out (COMPLETED), and leaves the native rows as it placed
+        # them again, as far apart as it needs (their gaps are auto), shape
+        # for shape.
         for name in PDKS:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
@@ -358,7 +372,8 @@ class OtaPictureTest(unittest.TestCase):
                 replay = cast(Callable[[], Routing], namespace["build"])()
                 self.assertEqual(replay.graph(), program.graph())
                 result = draw(target, expansion, native)
-                self.assertEqual(result.completed, ())
+                got, listed = completed_digest(result.completed)
+                self.assertEqual((len(result.completed), got), COMPLETED[name], listed)
                 cell = target.finish()
                 self.assertEqual(cell.proto(), ota_layout(p, pdk).proto())
                 self.assertEqual(len(result.native.shapes), len(before))
@@ -374,39 +389,66 @@ class OtaPictureTest(unittest.TestCase):
                 self.assertLess(len(result.lowered.runs), len(replay.graph().segments))
                 self.assertTrue(result.lowered.access_bounds)
 
-    def test_missing_orders_emit_nothing(self) -> None:
+    def test_draws_the_same_without_its_orders(self) -> None:
+        # The graph lowered without the orders that its picture states, and
+        # without the relations that draw() offers for those that it leaves
+        # out, draws the cell that the picture draws, shape for shape: its
+        # solve puts every pair apart from the contacts' fixed coordinates,
+        # where the proof finds them so, and its objective and tie-breaks
+        # choose the same layout. But on gf180mcuD, where the input pair's
+        # gate accesses stand their two cuts along y, the picture's orders
+        # that keep them between row.bias and row.pair, each the largest
+        # space of the graph's layers from a row's object, stand them 15 nm
+        # higher than the proof alone does, which moves inn's and inp's
+        # shapes and nothing else. With the order between X's and O's
+        # columns turned, which their contacts' x contradict, it raises,
+        # and leaves the layout as it was given.
         for name in PDKS:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
+                pictured = Layout(ota(params(name), pdk), pdk)
+                native = place_ota(pictured)
+                expansion = expand(
+                    parse(ROUTING), native, name="ota", symmetry=[SYMMETRY]
+                )
+                draw(pictured, expansion, native)
                 target = Layout(ota(params(name), pdk), pdk)
                 native = place_ota(target)
                 graph = expand(
                     parse(ROUTING), native, name="ota", symmetry=[SYMMETRY]
                 ).graph
                 before = tuple(target.cell.shapes)
-                with (
-                    patch.object(
-                        Snapshot,
-                        "widened",
-                        autospec=True,
-                        side_effect=Snapshot.widened,
-                    ) as widened,
-                    self.assertRaises(UnspecifiedGeometry),
+                turned = tuple(
+                    replace(o, items=tuple(reversed(o.items)))
+                    if o.items == ("wire.X.load+1-pair", "wire.O.load+1-pair")
+                    else o
+                    for o in graph.orders
+                )
+                self.assertNotEqual(turned, graph.orders)
+                with self.assertRaisesRegex(
+                    ConstraintError, "wire.O.load.1-pair left of wire.X.load.1-pair"
                 ):
                     lower(
                         target.snapshot(),
-                        replace(graph, orders=()),
+                        replace(graph, orders=turned),
                         native.pins,
                         native.objects,
                     )
-                # Nothing but the native rows, as they were placed: the
-                # lowering placed them again, further apart, on its snapshot,
-                # before it found an order missing, and leaves the layout's
-                # as they were given.
-                self.assertTrue(widened.called)
+                # Nothing but the native rows, as they were placed.
                 self.assertIs(target.native_rows, native)
                 self.assertEqual(tuple(target.cell.shapes), before)
                 self.assertFalse(target.cell.pins)
+                result = lower(
+                    target.snapshot(),
+                    replace(graph, orders=()),
+                    native.pins,
+                    native.objects,
+                )
+                target.apply(result.routed)
+                self.assertEqual(
+                    _moved_nets(pictured, target, name),
+                    {"inn", "inp"} if name == "gf180mcuD" else set(),
+                )
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the graph the same whatever its objects are
@@ -457,6 +499,20 @@ class OtaPictureTest(unittest.TestCase):
                     draws, [ROUTING], [SYMMETRY], names
                 )
                 self.assertEqual(relabelled, first)
+
+
+def _moved_nets(a: Layout, b: Layout, pdk: str) -> set[str]:
+    """The nets of the shapes that one of ``a``'s and ``b``'s cells on
+    ``pdk`` draws and the other doesn't, or where they stand."""
+
+    def shapes(layout: Layout) -> set[tuple[str, str, int, int, int, int]]:
+        return {
+            (s.layer, s.net, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)
+            for cell in layout.cell.library(pdk).cells
+            for s in cell.geometry.shapes
+        }
+
+    return {net for _, net, *_ in shapes(a) ^ shapes(b)}
 
 
 if __name__ == "__main__":

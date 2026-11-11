@@ -13,7 +13,6 @@ import dataclasses
 import math
 import unittest
 from collections.abc import Sequence
-from functools import partial
 from typing import Any
 from unittest import mock
 
@@ -22,7 +21,6 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    Snapshot,
     at_least,
     auto,
     frame,
@@ -32,21 +30,14 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing import Design, _cpsat, lowering, segment_cases
-from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.lowering import apply_lowering, lower
 from ic.ledare.layout.routing.metric import (
-    Conflict,
     ConstraintError,
     Room,
-    Row,
     RowGap,
-    UnspecifiedGeometry,
 )
-from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import draw, expand, mirror_x, parse
-from ic.ledare.layout.routing.pictures import expansion as expansions
-from ic.ledare.layout.routing.pictures.expansion import _by_line
 from ic.ledare.layout.routing.pictures.landing_cases import CASES
 from ic.ledare.layout.rows.native import Gap, NativeRow
 from ic.ledare.layout.taps import taps as tap_distance
@@ -63,8 +54,11 @@ _CASE = CASES["track"]
 # more room.
 _LEAST = {"gf180mcuD": (425, 475), "sky130A": (495, 500)}
 # The gaps that auto places the rows at, where every via of the picture's
-# has its second cut: on sky130A, wider than the least.
-_AUTO = {"gf180mcuD": (425, 475), "sky130A": (655, 860)}
+# has its second cut, as the solve decides the cuts and the gaps together:
+# on sky130A, the upper gap wider than the least; on gf180mcuD both, for
+# the rooms that stand along their lines, as the pads' line ends come
+# before the rows' span.
+_AUTO = {"gf180mcuD": (685, 735), "sky130A": (655, 500)}
 
 
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
@@ -269,11 +263,11 @@ class RoomTest(unittest.TestCase):
         self.assertIs(raised.exception.noted("a note").made, made)
 
     def test_a_failed_lowering_leaves_the_rows_as_given(self) -> None:
-        # The track's picture on rows at their least, auto: the first
-        # lowering needs them further apart, and they are placed again,
-        # wider, on the lowering's snapshot; a failure there, a fault of the
-        # next lowering here, leaves them where they were given, by lower and
-        # by draw, so that the caller's rows are the layout's again.
+        # The track's picture on rows at their least, auto: the lowering
+        # needs them further apart, and its solve places them again, wider,
+        # on its snapshot; a failure there, a fault of the check that
+        # follows here, leaves them where they were given, by lower and by
+        # draw, so that the caller's rows are the layout's again.
         pdk = pdks.load("gf180mcuD")
         for how in ("lower", "draw"):
             with self.subTest(how=how):
@@ -282,16 +276,18 @@ class RoomTest(unittest.TestCase):
                 expansion = expand(
                     _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
                 )
-                real = lowering._lower
+                real = lowering._check_single_cuts
 
                 def fails_once_widened(*args: Any, **kwargs: Any) -> Any:
-                    # The rows that the lowering lowers on: its snapshot's.
-                    if args[0].native_rows is not native:
+                    # The rows that the lowering drew on: its result's.
+                    if args[1].routed.snapshot.native_rows is not native:
                         raise LayoutError("a fault on the rows placed again")
                     return real(*args, **kwargs)
 
                 with (
-                    mock.patch.object(lowering, "_lower", fails_once_widened),
+                    mock.patch.object(
+                        lowering, "_check_single_cuts", fails_once_widened
+                    ),
                     self.assertRaisesRegex(LayoutError, "a fault on the rows"),
                 ):
                     if how == "lower":
@@ -400,21 +396,6 @@ class RoomTest(unittest.TestCase):
         self.assertIn(lead, message)
         self.assertIn("order above: row.tail below via", message.split(lead)[1])
         self.assertIn("$row.tail >= pin.y", message.split(lead)[1])
-
-    def test_a_room_by_line_that_cant_be_found_is_said(self) -> None:
-        # Where draw's turns fail too, its error's room is that of the
-        # orders by line (_by_line); a fault in finding that is said too.
-        def broken() -> Room | None:
-            raise KeyError("$row.tail")
-
-        turning = ConstraintError("turned", None, broken)
-        later = ConstraintError("x conflict", None, partial(_by_line, turning))
-        self.assertIsNone(later.room)
-        self.assertEqual(
-            str(later),
-            "x conflict\nThe room between the rows that they need couldn't be "
-            "found: KeyError: '$row.tail'",
-        )
 
     def test_on_free_gaps_the_error_leads_with_what_no_gaps_fix(self) -> None:
         # The via ordered beyond its own row's bound on rows whose gaps may
@@ -615,49 +596,13 @@ class WidenedTest(unittest.TestCase):
                 native = layout.native_rows
                 assert native is not None
                 self.assertEqual(_gaps(native), least)
+                self.assertEqual(layout._cuts_kept, {})
                 self.assertEqual(native.stated, (auto, auto))
                 self.assertIn(
                     f"gaps (nm): {least}, stated as (auto, auto)", layout.describe()
                 )
                 stated = _draw(pdk, least)
                 self.assertEqual(layout.cell.fingerprint(), stated.cell.fingerprint())
-
-    def test_drawn_counts_its_lowerings_on_every_placement(self) -> None:
-        # At auto, the rows are lowered on as near as the rules let them,
-        # then placed again at the least gaps, where they draw as those
-        # gaps stated do: in more lowerings than those.
-        pdk = pdks.load("gf180mcuD")
-        counts = []
-        for gaps in ((auto, auto), _LEAST["gf180mcuD"]):
-            layout, native = _placed(pdk, gaps)
-            expansion = expand(
-                _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
-            )
-            with mock.patch.object(
-                expansions, "lower", wraps=expansions.lower
-            ) as lowered:
-                drawn = draw(layout, expansion, native)
-            self.assertEqual(drawn.lowerings, lowered.call_count)
-            self.assertGreater(drawn.seconds, 0)
-            counts.append(drawn.lowerings)
-        derived, stated = counts
-        self.assertGreater(derived, stated)
-        self.assertGreaterEqual(stated, 1)
-
-    def test_without_the_needed_orders_room_draw_widens_by_the_errors(self) -> None:
-        # Where the room of the orders that draw needs doesn't widen the
-        # rows, it widens them by the error's own room, so that the error
-        # never names free gaps that draw could have widened.
-        for name, least in _LEAST.items():
-            with self.subTest(pdk=name):
-                pdk = pdks.load(name)
-                with mock.patch.object(expansions, "_needs", lambda *_: None):
-                    layout = _draw(pdk, (auto, auto))
-                native = layout.native_rows
-                assert native is not None
-                self.assertTrue(
-                    all(g >= least_gap for g, least_gap in zip(_gaps(native), least))
-                )
 
     def test_gaps_that_fit_stay_as_stated(self) -> None:
         # At least 800 nm, which the picture fits in with every via's second
@@ -683,23 +628,21 @@ class WidenedTest(unittest.TestCase):
 
     def test_lower_places_the_rows_again_for_authored_routing(self) -> None:
         # The picture's expansion, lowered as authored routing is, without
-        # draw: the lowering places the rows again itself, and its pins and
-        # objects of the rows with them, unless asked not to, and says on
-        # which rows it drew; the rows as they stood before are refused.
+        # draw: the lowering places the rows again itself, where its solve
+        # put them, and its pins and objects of the rows with them, whether
+        # or not it widens frames, and says on which rows it drew; the rows
+        # as they stood before are refused.
         pdk = pdks.load("gf180mcuD")
         layout, native = _placed(pdk, (auto, auto))
         expansion = expand(
             _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
         )
         args = (expansion.graph, native.pins, native.objects, native.object_layers)
-        with self.assertRaises(ConstraintError):
-            apply_lowering(layout, *args, widen=False)
-        self.assertIs(layout.native_rows, native)
-        drawn = apply_lowering(layout, *args)
+        drawn = apply_lowering(layout, *args, widen=False)
         moved = layout.native_rows
         assert moved is not None
         self.assertIs(drawn.native, moved)
-        self.assertEqual(_gaps(moved), _LEAST["gf180mcuD"])
+        self.assertEqual(_gaps(moved), _AUTO["gf180mcuD"])
         with self.assertRaisesRegex(LayoutError, "before a lowering placed the rows"):
             apply_lowering(layout, *args)
         with self.assertRaisesRegex(LayoutError, "draw's rows aren't the layout's"):
@@ -734,38 +677,6 @@ class WidenedTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(LayoutError, "drawn before the routing"):
             draw(layout, expansion, native)
-
-
-class NeedsTest(unittest.TestCase):
-    def test_a_conflict_narrowed_short_counts_every_added_order(self) -> None:
-        # draw widens by the room of the orders that it added that the
-        # conflict names; where the narrowing stopped short, as on a machine
-        # too slow for the solve's budget, its rows are partial, so every
-        # added order counts, whatever the machine.
-        pdk = pdks.load("gf180mcuD")
-        layout, native = _placed(pdk, (auto, auto))
-        expansion = expand(
-            _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
-        )
-        named = SpatialOrder("bottom_to_top", ("p", "q"), "order.p.q")
-        other = SpatialOrder("bottom_to_top", ("r", "s"), "order.r.s")
-        row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
-        counted: list[tuple[SpatialOrder, ...]] = []
-
-        def room(
-            snapshot: Snapshot, graph: core.Graph, *_: object, alike: object = ()
-        ) -> None:
-            counted.append(graph.orders[len(expansion.graph.orders) :])
-
-        for stopped, orders in (("", (named,)), ("the budget ran out", (named, other))):
-            with self.subTest(stopped=stopped):
-                conflict = Conflict((row,), 5, None, 10, stopped)
-                error = ConstraintError.of(conflict)
-                with mock.patch.object(expansions, "room", room):
-                    expansions._needs(
-                        layout.snapshot(), expansion, native, [named, other], error
-                    )
-                self.assertEqual(counted[-1], orders)
 
 
 def _lowest(
@@ -977,53 +888,6 @@ class LowestRoomTest(unittest.TestCase):
                     f"its solve is unanchored: nothing anchors {unanchored}. No "
                     "gaps are recommended.",
                 )
-
-    def test_a_failed_diagnostic_keeps_the_rooms_conflict(self) -> None:
-        # Both free-gap solves already found a contradiction. Failure to
-        # order it for second-cut recovery must leave that conflict intact.
-        for native in (self.native((auto, auto)), _framed()):
-            for failure in (UnspecifiedGeometry("stopped"), LayoutError("budget")):
-                with self.subTest(framed=bool(native.frames), failure=str(failure)):
-                    constraints = Constraints(
-                        5,
-                        {
-                            **{
-                                "$row." + r.declaration.name: r.offset
-                                for r in native.rows
-                            },
-                            **{"$frame." + f.name: f.offset for f in native.frames},
-                        },
-                    )
-                    constraints.add("$zero", "a.x", 100, "lower")
-                    constraints.add("a.x", "$zero", -95, "upper")
-                    with mock.patch.object(
-                        Constraints, "ordered_conflict", side_effect=failure
-                    ) as diagnostic:
-                        room = lowering._lowest_room(
-                            constraints,
-                            len(constraints.added),
-                            lambda _: ([], []),
-                            native,
-                            rank=lambda name: (name,),
-                        )
-                    diagnostic.assert_called_once()
-                    assert room is not None and room.conflict is not None
-                    self.assertEqual(
-                        {r.reason for r in room.conflict.rows}, {"lower", "upper"}
-                    )
-
-    def test_a_row_and_its_single_row_frame_have_different_ranks(self) -> None:
-        # Their envelopes coincide. Kind breaks that tie before names, so
-        # opposite alphabetical orders of the names keep the same ranks.
-        first = lowering._FirstPass({}, (), (), {}, {}, {})
-        ranks = []
-        for row_name, frame_name in (("a", "z"), ("z", "a")):
-            native = _framed(row_name, frame_name)
-            self.assertEqual(native.rows[0].envelope, native.frames[0].envelope)
-            rank = lowering._graph_rank(core.Graph((), ()), first, None, native)
-            ranks.append((rank("$row." + row_name), rank("$frame." + frame_name)))
-            self.assertNotEqual(*ranks[-1])
-        self.assertEqual(*ranks)
 
 
 if __name__ == "__main__":

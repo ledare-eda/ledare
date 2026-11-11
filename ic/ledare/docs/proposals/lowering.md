@@ -1,11 +1,11 @@
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: started; steps 1 and 2 are done, and step 3, which step 4's gaps and
-step 5's orders joined, is probed and its contract decided ("The lowering's
-input, the IR and the statements, and its definition of optimality are a stable
-contract ...", "The lowering's objective is lexicographic: ..."), its code to
-come. The concepts of "What the IR means", "The line between the IR and the
-lowering", "One solve" and "A pure function" below are decisions in
+Status: started; steps 1 to 3 are done, step 3 with step 4's gaps and step 5's
+orders, under its contract ("The lowering's input, the IR and the statements,
+and its definition of optimality are a stable contract ...", "The lowering's
+objective is lexicographic: ..."). The concepts of "What the IR means", "The
+line between the IR and the lowering", "One solve" and "A pure function" below
+are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
 IR denotes the set of layouts that have what it states, ...", "The IR fixes what
 is discrete; ...", "The lowering decides every open choice inside one solve,
@@ -393,13 +393,35 @@ only if stating choices in the layout file isn't enough for some block.
 
 ## The files
 
-lowering.py becomes a `lowering/` package, its modules by responsibility, as the
-steps below bring them out: the core (the constraints, the one solve, the
-shapes); the open choices; the techniques, each a generator of constraints and a
-check; the realization after the solve; the proofs; the lockfile; the result's
-types. Order completion moves from pictures/expansion.py into the open choices.
-A split by lines alone, before the steps, would keep the present coupling, so it
-comes out of the steps rather than ahead of them.
+All of the lowering's code moves into one directory, a `lowering/` package in
+`ic/ledare/layout/routing/`, in step 8:
+
+- lowering.py, split by responsibility into modules: the passes and the one
+  solve's assembly; the open choices (the vias' rooms, the pads' sides, the
+  orders' candidates); the techniques, each a generator of constraints and a
+  check (the keep-off, the same metal, the shields, the spacings, the widths);
+  the realization from the solved geometry (the fills, the cuts, what it draws);
+  the proofs (the separation proof, the graph's checks, the single connections'
+  final check); what remains for frames and arrays until step 5 takes it into
+  the solve; the lockfile, if step 7 comes; and the result's types;
+- the metric solve and its native boundary: metric.py, and the native solver,
+  cpsat.cc and cpsat.h, its binding (cpsat_binding.cc) and its stub
+  (`_cpsat.pyi`);
+- the constraints, constraints.py;
+- the order completion, from pictures/expansion.py (`_order_options` and what
+  only it uses), with the open choices;
+- the rest that is the lowering's alone: cut_room.py (in `ic/ledare/layout/`,
+  which only the lowering reads), renaming.py (the renaming invariance that the
+  lowering's tests hold it to), and the lowering's fixtures and corpora
+  (cluster_cases.py, notch_case.py, the metric's cases and corpus).
+
+The IR stays where it is (graph.py, orders.py), as the lowering's input, as do
+the pictures and authored routing that expand into it.
+
+The targets: no module over about 1,500 lines, and no function over about 100.
+`_lower` and every other function over 100 lines is broken up. A split by lines
+alone, before the steps, would keep the present coupling, so it comes after
+them.
 
 ## Steps
 
@@ -424,36 +446,52 @@ the loop did, and its goldens move with it.
    most of the step's CPU. The payoff: the second cuts' search takes 229 of the
    folded cascode's 301 s, as it runs again in every lowering that `draw`
    repeats, and placing the rows again 4.5 of the low-offset OTA's 9.8 s.
-   Status: probed on CP-SAT, the code to come. With the orders in the solve, 57
-   of the 59 layouts drew, in 589 s of CPU against 728 s with the hold and 165
-   lowerings against its 523, each with the hold's cuts and cell but one, which
-   the budget's stop had moved under the hold. Two remain to mend first: on the
-   Miller OTA on GF180MCU, an order with one relation that the rows' differences
-   rule out needs the other axis; and on the folded cascode on GF180MCU, the
-   pass that draws contradicts the one that decides, after a re-solve for
-   arrays. Its decide pass needs more than the budget's 20 units ("Budget the
-   metric solve's work ..."), which its code sets from measurement.
+   Status: done. Each lowering is three passes, each one solve: the single-cut
+   pass, which finds the vias whose connections may be by one cut; the decide
+   pass, which chooses their rooms, the gaps that may widen and the orders that
+   a picture leaves open, under the objective; and the draw pass, on the rows
+   placed again there. `draw` lowers once, and `_lower_doubled`, its recovery,
+   step 3's hold and the widening retry but for frames are gone. All 59 layouts
+   draw in 558.5 s of CPU, against main's 632 s, step 1's ten in 389.5 s against
+   396 s, the folded cascode in 55 s against 300 s; the decide pass's binary
+   ties are broken in runs, which took the current DAC's on gf180mcuD from 291.5
+   to 44.2 units. Its statements are `two_cuts`, `cut_choices`, `order` and
+   `allow_unrelated_conductors`, the keep-off's waiver. The objective counts the
+   connections by one cut from the IR and the vias' rooms, the realization's
+   cuts for nothing, then the pads' line ends where the PDK asks for end pads,
+   and the decide pass takes each choice's every room, so that the rooms that
+   the solve chose, stated alone, draw the same cell by the same orders, which
+   the derived-gaps tests hold every fixture and block to: the folded cascode,
+   its 244 rooms stated so, draws in 47 s of CPU, 81 s open. The current DAC's
+   decide pass on gf180mcuD then takes 53.2 units, and the budget is 110 units.
+   Still outside the solve, for step 5: the frames' gaps and the arrays' rule;
+   and the realization draws no cut beyond a room of two
+   ([decisions/authored_routing.md](../decisions/authored_routing.md) says why).
 4. **Merged into step 3.**
 5. **The frames' gaps and the arrays.** The gaps between frames side by side and
-   between a frame's rows stay outside the solve after step 3, where `lower` and
-   `draw` place the frames again at the room that a failure gives: placing them
-   again can stand them further apart than a solved gap, as which shapes face
-   each other across the gap depends on the frames' heights. The plan is the
-   pads' way in step 3: each pair of shapes in neighbouring frames that can face
-   each other is a choice of two sides, apart across or apart up and down, so
-   that the solve keeps them apart at whatever heights it gives the frames; only
-   the Miller OTA places frames side by side. The arrays' rule moves in too,
-   cuts of different vias kept the array's space where the decks would read them
-   as one, in place of `_lower_clustered`'s re-solves: it has no mode, as it is
-   no choice, and no re-solve for arrays occurred in the 59 layouts profiled, so
-   no repeated cost was measured to remove.
+   between a frame's rows stay outside the solve after step 3, where `lower`
+   places the frames again at the room that a failure gives, the orders that the
+   failed solve stated among its constraints: placing them again can stand them
+   further apart than a solved gap, as which shapes face each other across the
+   gap depends on the frames' heights. The plan is the pads' way in step 3: each
+   pair of shapes in neighbouring frames that can face each other is a choice of
+   two sides, apart across or apart up and down, so that the solve keeps them
+   apart at whatever heights it gives the frames; only the Miller OTA places
+   frames side by side. The arrays' rule moves in too, cuts of different vias
+   kept the array's space where the decks would read them as one, in place of
+   `_lower_clustered`'s re-solves: it has no mode, as it is no choice, and no
+   re-solve for arrays occurred in the 59 layouts profiled, so no repeated cost
+   was measured to remove.
 6. **Reporting and pinning.** The lowering reports the value of each open
    choice; a command states them in the layout file.
 7. **The lockfile, only if a block needs it:** its format (textproto), the
    search, the update, the check that it still works. Steps 1 to 6 are built and
    measured first; this step comes only if stating choices in the layout file
    isn't enough for some block.
-8. **The files**, as the modules have come out.
+8. **The files**, the last step, as "The files" says: all of the lowering's code
+   in the `lowering/` package, lowering.py split by responsibility, and `_lower`
+   and every other function over 100 lines broken up, to no module over about
+   1,500 lines and no function over about 100.
 
 ## Open questions
 

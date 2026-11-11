@@ -47,15 +47,12 @@ from ic.ledare.layout.routing.lowering import (
     DrawnGraph,
     Lack,
     Unproven,
-    across_rows,
     lower,
-    room,
     straight_runs,
 )
 from ic.ledare.layout.routing.metric import (
     ConstraintError,
     Room,
-    RoomUnfound,
     Unanchored,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -250,8 +247,8 @@ class Expansion:
     techniques: tuple[statements.Verdict, ...] = ()
     # The pairs of vias that a run joins, by their names, and the layers
     # of the runs that join them, on which their pads are one conductor: the
-    # expansion orders no two that a column joins, and draw() completes an
-    # order between two on any layer but those.
+    # expansion orders no two that a column joins, and the lowering
+    # completes an order between two on any layer but those.
     joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
     # On each track that two rows share, the collector and the contact (its
     # binding name) that each via, escape and access is of, by the member's
@@ -456,22 +453,18 @@ def _members(group: Group) -> list[str]:
 
 @dataclass(frozen=True)
 class Drawn:
-    """A lowered expansion, the orders ``draw`` added to it, and the rows
-    that it lowered on: those it was given, or where a lowering that needed
-    more room between them placed them again, as ``draw`` applied them to
-    the layout (``Layout.native_rows``).
+    """A lowered expansion, the orders that its lowering took of those that
+    the picture leaves out (``DrawnGraph.orders``), and the rows that it
+    lowered on: those it was given, or where the lowering placed them
+    again, as ``draw`` applied them to the layout (``Layout.native_rows``).
 
-    And what drawing it took, by which a picture's lowering time and a
-    test's timeout are measured, and which no comparison of drawings
-    reads: how many times ``draw`` lowered the graph, on every placement of
-    the rows and for every pass of orders that it added or turned, the
-    lowering that drew included, and the seconds that ``draw`` took, its
-    checks, lowerings and placements together."""
+    And the seconds that ``draw`` took, its checks and lowering together,
+    by which a picture's lowering time and a test's timeout are measured,
+    and which no comparison of drawings reads."""
 
     lowered: DrawnGraph
     completed: tuple[SpatialOrder, ...]
     native: NativeRows
-    lowerings: int = field(default=0, compare=False)
     seconds: float = field(default=0.0, compare=False)
 
 
@@ -518,22 +511,18 @@ def ends_unheld() -> Iterator[None]:
         _unheld.reset(token)
 
 
-def draw(
-    layout: Layout, expansion: Expansion, native: NativeRows, *, attempts: int = 40
-) -> Drawn:
-    """Lower an expansion. Where the separation proof lacks two objects
-    apart that no order relates on the layer of its two shapes, add the
-    order the picture states between them, on that layer (see _completing),
-    for every such pair that the lowering finds, and lower again: the picture
-    said it; the facing rules missed it, or the layers where the objects face
-    don't keep their other layers apart. Each pass of added orders costs one
-    more lowering, up to ``attempts`` of them. Where orders that it added by
-    line take part in a conflict of the constraints, and the picture draws
-    their objects in different columns too, it turns them to their orders
-    left to right, with their images under the picture's symmetry, and
-    lowers again: a pass of turns costs a lowering too, up to ``attempts``
-    of them, apart from the passes of added orders (see _turns). Orders that
-    the expansion states never turn, only those that draw added.
+def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
+    """Lower an expansion, once. The orders that the picture leaves out,
+    between two objects that the separation proof can't relate without
+    them, are the lowering's to take in its one solve with the vias' cuts
+    and the rows' gaps, among the relations that the picture draws between
+    the two (`_order_options`): one where they share a line or a column, by
+    line or left to right where they don't, by line where both are as good
+    (decisions/authored_routing.md, "A picture's layout completes its orders
+    in the lowering's solve"). A pair that the picture relates not, or
+    whose relations the constraints all rule out, is left to the proof,
+    which raises Unproven for it: no order is added and no lowering
+    repeated.
 
     First, the picture's statements of techniques are stated on draw's
     snapshot of the layout (``Snapshot.state``), and of the layout with
@@ -546,38 +535,28 @@ def draw(
     port whose pin doesn't reach its edge (and notes, for explain, a port
     without one whose pins reach one edge only), and its matched groups
     against the gaps that it derives, which raises one for a group whose
-    centroids they could move apart (``_check_mirrored_rows``). Then, before
-    each lowering, the picture's left-to-right claims are checked against
-    ``native``'s contacts, which raises a PictureError for a claim that they
-    contradict. A lowering whose constraints contradict raises
-    ConstraintError with their conflict, each element named with where the
-    picture draws it; one that leaves a point that nothing places, such as a
-    run's end at a port alone, raises a PictureError naming where the
-    picture draws it.
+    centroids they could move apart (``_check_mirrored_rows``). Then the
+    picture's left-to-right claims are checked against ``native``'s
+    contacts, which raises a PictureError for a claim that they contradict.
+    A lowering whose constraints contradict raises ConstraintError with
+    their conflict, each element named with where the picture draws it; one
+    that leaves a point that nothing places, such as a run's end at a port
+    alone, raises a PictureError naming where the picture draws it; two
+    contacts of a shared track too near for a via each raise one too
+    (``_crowded``).
 
-    Where the rows are too near for what the picture draws between them,
-    and the layout lets those gaps widen (``place_rows``'s ``auto``,
-    ``at_least``), draw places the rows again on its snapshot of the layout
-    (``Snapshot.widened``), once its turns have failed, and draws again
-    there from scratch, without the orders that it added on
-    the nearer rows: so that derived gaps draw what they draw stated. It
-    places them at the least gaps at which the picture's own orders hold
-    with those that it added that the failing constraints name (``_needs``),
-    a step from which the gaps may grow again; where it first draws, they
-    needn't be the least at which it would. Gaps that the picture's
+    The gaps between the rows that the layout lets widen (``place_rows``'s
+    ``auto``, ``at_least``) are the solve's. Gaps that the picture's
     declarations keep each other's images (``_gaps_together``) are held
-    equal in that room and in its lowerings' errors' rooms (``lower``'s
-    ``alike``), as alone it may be one side's, a pinned one holding the
-    others as wide, which draw places so before it first lowers
-    (``_held_images``). Where frames stand side by side (``place_frames``),
-    the gaps between them widen alike, each frame placed at least the
-    room's gap from the one before, or as far as the rules between their
-    shapes at their new heights ask. Each placement costs a draw, up to
-    ``attempts`` of them. Every lowering is on the snapshot, and draws
-    nothing: what the one that draws drew, the rows as it placed them
-    among it, draw applies to the layout (``Layout.apply``), which a draw
-    that fails leaves as it was given. The ``Drawn`` that it returns says
-    how many lowerings it took, and how long."""
+    equal in the solve and in its errors' rooms (``lower``'s ``alike``), as
+    alone it may be one side's, a pinned one holding the others as wide,
+    which draw places so before it lowers (``_held_images``). Where frames
+    stand side by side (``place_frames``), ``lower`` places them again at
+    the room that its failure needs, until step 5 of proposals/lowering.md
+    brings them into the solve. The lowering is on the snapshot, and draws
+    nothing: what it drew, the rows as it placed them among it, draw
+    applies to the layout (``Layout.apply``), which a draw that fails leaves
+    as it was given. The ``Drawn`` that it returns says how long it took."""
     start = time.perf_counter()
     # Everything that draw does to the layout is staged on a snapshot of
     # it and applied with the lowering that draws: a draw that fails leaves
@@ -624,173 +603,75 @@ def draw(
     together = [] if picture is None else _gaps_together(picture, expansion, native)
     # The sets of gaps that the room holds equal, each of more than one.
     alike = [images for images in together if len(images) > 1]
-    lowerings = 0
-    # Each lowering is on the snapshot, where the rows are placed again,
-    # wider, and what the one that draws drew is applied to the layout, the
-    # techniques stated on the snapshot with it.
+    # The lowering is on the snapshot, where the rows are placed again, and
+    # what it drew is applied to the layout, the techniques stated on the
+    # snapshot with it.
     snapshot = _held_images(snapshot, native, alike)
     assert snapshot.native_rows is not None
     native = snapshot.native_rows
-    for _ in range(attempts):
-        drawn = _drawn_on(snapshot, expansion, native, attempts, alike)
-        lowerings += drawn.lowerings
-        if isinstance(drawn, Drawn):
-            layout.apply(drawn.lowered.routed)
-            if top_to_bottom:
-                layout.cell.top_to_bottom = True
-            layout._completed += [_said(order) for order in drawn.completed]
-            return replace(
-                drawn, lowerings=lowerings, seconds=time.perf_counter() - start
-            )
-        if not native.any_free:
-            raise _on_its_axis(replace(expansion, native=native), drawn.error)
-        room = drawn.needs()
-        if room is None or not room.widens or room.gaps is None:
-            # The error's own room, which counts every order that draw
-            # added, so that the error never names free gaps that draw
-            # could have widened; it too holds the images' gaps equal.
-            room = drawn.error.room
-        if room is None or not room.widens or room.gaps is None:
-            error = drawn.error.whatever_the_gaps()
-            held = _pinned_images(native, alike, room)
-            if held:
-                error = error.noted(held)
-            raise _on_its_axis(replace(expansion, native=native), error)
-        snapshot = snapshot.widened(
-            tuple(g.least for g in room.gaps), tuple(g.least for g in room.frames)
+    checked = replace(expansion, native=native)
+    graph = expansion.graph
+    _check(checked, graph, snapshot.pdk.name)
+    try:
+        lowered = lower(
+            snapshot,
+            graph,
+            native.pins,
+            native.objects,
+            native.object_layers,
+            native.object_spaces,
+            alike=alike,
+            relations=partial(_order_options, snapshot.tech, checked),
         )
-        assert snapshot.native_rows is not None
-        native = snapshot.native_rows
-    raise PictureError(
-        f"the rows were placed again {attempts} times, each further apart, "
-        "and the picture still needs more room"
+    except ConstraintError as error:
+        located = error.located(checked.located)
+        held = _pinned_images(native, alike, error.room)
+        if held:
+            located = located.noted(held)
+        raise _on_its_axis(checked, located) from None
+    except Unanchored as error:
+        raise _unanchored(checked, error) from None
+    except Unproven as error:
+        _crowded(checked, error.lacks, snapshot.pdk.name)
+        raise
+    layout.apply(lowered.routed)
+    if top_to_bottom:
+        layout.cell.top_to_bottom = True
+    layout._completed += [_said(order) for order in lowered.orders]
+    return Drawn(
+        lowered, lowered.orders, lowered.native or native, time.perf_counter() - start
     )
 
 
-@dataclass(frozen=True)
-class _Short:
-    """A draw whose constraints can't hold on its rows: the error that
-    ``draw`` raises unless it widens them, and the room that it widens
-    them by (``_needs``)."""
-
-    error: ConstraintError
-    needs: Callable[[], Room | None]
-    # How many times it lowered the graph on these rows.
-    lowerings: int
-
-
-def _drawn_on(
-    snapshot: Snapshot,
-    expansion: Expansion,
-    native: NativeRows,
-    attempts: int,
-    alike: Sequence[Sequence[int]] = (),
-) -> Drawn | _Short:
-    """``draw`` on the rows as ``native`` places them, in ``snapshot``,
-    which it doesn't move: completing and turning orders, from scratch; or, where its
-    constraints can't hold on them, the error and the room that it needs
-    (``_Short``). Either counts the lowerings that it took on them."""
-    graph = expansion.graph
-    checked = replace(expansion, native=native)
-    _check(checked, graph, snapshot.pdk.name)
-    completed: list[SpatialOrder] = []
-    # The pairs whose order by line made the constraints contradict, which
-    # are ordered left to right instead (see _turns).
-    turned: set[frozenset[str]] = set()
-    # The last error whose orders by line draw turned, which says what room
-    # between the rows they need, with the turns before it, which held: if
-    # its turns fail too, the error does. An earlier one's room would count
-    # orders by line that a later pass turned and that hold so. And the
-    # orders that draw had added then.
-    turning: ConstraintError | None = None
-    before_turns: list[SpatialOrder] = []
-    passes = turnings = lowerings = 0
-    # Whether a second cut's conflict that wider rows would mend comes up
-    # to be turned, as on rows whose gaps are free, where the rows are
-    # pinned: until no turn holds, when the lowering keeps its cuts itself
-    # (`lowering._lower_doubled`), so that the same rows draw alike
-    # whichever of their gaps are free.
-    turnable = True
-    while passes < attempts:
-        try:
-            lowerings += 1
-            lowered = lower(
-                snapshot,
-                graph,
-                native.pins,
-                native.objects,
-                native.object_layers,
-                native.object_spaces,
-                widen=False,
-                alike=alike,
-                turns=turnable,
+def _order_options(
+    tech: Tech, expansion: Expansion, lack: Lack
+) -> tuple[SpatialOrder, ...]:
+    """The relations that the picture draws between two objects that the
+    lowering's proof can't relate without an order (``lack``), the options
+    of the order that its solve completes: by line, else left to right, and
+    for a diagonal pair both, by line first, on the layer of the two
+    shapes, but a run's that joins them (`_completing`); none where the
+    picture relates them not."""
+    order = expansion.relate(lack.first, lack.second)
+    if order is None:
+        return ()
+    options = [order]
+    beside = expansion.relate(lack.first, lack.second, beside=True)
+    if beside is not None and beside.direction != order.direction:
+        options.append(beside)
+    if lack.first_layer == lack.second_layer and lack.first_layer:
+        return tuple(
+            replace(
+                o,
+                layers=_completing(
+                    tech,
+                    lack.first_layer,
+                    expansion.joined.get(frozenset(o.items), frozenset()),
+                ),
             )
-            return Drawn(lowered, tuple(completed), native, lowerings)
-        except ConstraintError as error:
-            # A turn whose order left to right the contacts contradict is no
-            # way out: leave it, and report the conflict that it was to undo.
-            turns: dict[int, SpatialOrder] = {}
-            for i, order in sorted(_turns(expansion, completed, error).items()):
-                trial = turns | {i: order}
-                orders = [trial.get(k, o) for k, o in enumerate(completed)]
-                with_trial = replace(graph, orders=(*expansion.graph.orders, *orders))
-                if not checked.contradictions(snapshot.pdk.name, with_trial):
-                    turns = trial
-            # The orders that the room for widening the rows counts (see
-            # _needs): this error's, or, by line, the turned ones'.
-            needing, needed = error, completed
-            if turns:
-                turning, before_turns = error, completed
-            elif turning is not None and error.room is None:
-                needing, needed = turning, before_turns
-                made = error.made
-                error = ConstraintError(
-                    str(error), error.conflict, partial(_by_line, turning)
-                )
-                # The failed lowering's constraints, which the loops read,
-                # stay on the error made in its place.
-                error.made = made
-            if not turns and turnable and error.second_cut:
-                turnable = False
-                continue
-            located = error.located(checked.located)
-            if not turns:
-                return _Short(
-                    located,
-                    partial(
-                        _needs, snapshot, expansion, native, needed, needing, alike
-                    ),
-                    lowerings,
-                )
-            if turnings == attempts:
-                noted = located.noted(
-                    f"(after {attempts} passes of orders that draw turned left to "
-                    "right, as the orders that it added by line contradicted the "
-                    "constraints)"
-                )
-                raise _on_its_axis(checked, noted) from None
-            turnings += 1
-            completed = [turns.get(i, order) for i, order in enumerate(completed)]
-            turned |= {frozenset(order.items) for order in turns.values()}
-            graph = replace(graph, orders=(*expansion.graph.orders, *completed))
-        except Unanchored as error:
-            raise _unanchored(checked, error) from None
-        except Unproven as error:
-            passes += 1
-            _crowded(checked, error.lacks, snapshot.pdk.name)
-            added = _completions(
-                snapshot.tech, expansion, graph.orders, error.lacks, turned
-            )
-            if not added:
-                raise
-            completed += added
-            # One at a time, so that a contradiction names the order that
-            # brought it.
-            before = graph.orders
-            for i, order in enumerate(added):
-                graph = replace(graph, orders=(*before, *added[: i + 1]))
-                _check(checked, graph, snapshot.pdk.name, order)
-    raise PictureError(f"no proof after {attempts} passes of added orders")
+            for o in options
+        )
+    return tuple(replace(o, layers=()) for o in options)
 
 
 def _unanchored(expansion: Expansion, error: Unanchored) -> PictureError:
@@ -821,111 +702,6 @@ def _unanchored(expansion: Expansion, error: Unanchored) -> PictureError:
             )
         said.append(what)
     return PictureError("\n".join(said))
-
-
-def _needs(
-    snapshot: Snapshot,
-    expansion: Expansion,
-    native: NativeRows,
-    completed: Sequence[SpatialOrder],
-    error: ConstraintError,
-    alike: Sequence[Sequence[int]] = (),
-) -> Room | None:
-    """The room between the rows that ``error``'s constraints need, of the
-    picture's own orders and those of the orders that draw ``completed``
-    that take part in its conflict: the others draw added on these rows,
-    and wider rows, on which it draws again from scratch, may not need
-    them, so the room that counts them, the error's, may be wider than the
-    picture needs. Where the narrowing of the conflict stopped short, as on
-    a machine too slow for the solve's budget, its rows are partial, so it
-    counts every order that draw completed rather than depend on how far
-    it got. Each set of ``alike``, the gaps that the picture's declarations
-    keep each other's images (``_gaps_together``), is held equal, so that
-    the rows stand as their images do."""
-    conflict = error.conflict
-    if conflict is None:
-        return None
-    if conflict.chooses and not across_rows(conflict, bool(native.frames)):
-        # A choice of the same metal that no place holds, whatever the gaps
-        # between the rows, whose room, a solve of every choice, would cost
-        # the solve's budget for nothing.
-        return None
-    taking = [
-        order
-        for order in completed
-        if conflict.stopped
-        or any(row.reason.startswith(f"{order.label(0)}: ") for row in conflict.rows)
-    ]
-    graph = replace(expansion.graph, orders=(*expansion.graph.orders, *taking))
-    return room(
-        snapshot,
-        graph,
-        native.pins,
-        native.objects,
-        native.object_layers,
-        native.object_spaces,
-        alike=alike,
-    )
-
-
-def _by_line(turning: ConstraintError) -> Room | None:
-    """The room between the rows that ``turning``'s constraints need, where
-    draw turned the orders by line that took part in them, and the turns
-    failed too."""
-    room = turning.room
-    if turning.unfound:
-        # Said by the error that this room is for, as finding it failed.
-        raise RoomUnfound(turning.unfound)
-    if room is None or room.gaps is None:
-        return None
-    return replace(
-        room,
-        of="Kept by line rather than turned left to right, the orders that draw "
-        "added and more room between the rows",
-    )
-
-
-def _turns(
-    expansion: Expansion, completed: Sequence[SpatialOrder], error: ConstraintError
-) -> dict[int, SpatialOrder]:
-    """The orders by line among ``completed`` that take part in ``error``'s
-    conflict, and those between their objects' images under each of the
-    picture's symmetry declarations, by their index, each turned to the
-    order left to right that the picture states between its two objects
-    too, where it draws them in different columns as well as on different
-    lines: diagonal neighbours, which the proof may need apart either way,
-    and which the rows' room may let stand beside each other but not one
-    above the other. An image's order would take part in a conflict as its
-    image's does, which the correspondence holds it to, so it turns in the
-    same pass rather than a lowering later. Nothing turns for a conflict
-    that the solve's budget left unnarrowed (``stopped``), whose rows depend
-    on how fast the machine solved."""
-    conflict = error.conflict
-    if conflict is None or conflict.stopped:
-        return {}
-    rows = conflict.rows
-
-    def takes_part(order: SpatialOrder) -> bool:
-        # As the lowering gives its constraints' reasons; completed orders
-        # all have names, so their index among the graph's orders is moot.
-        label = f"{order.label(0)}: "
-        return any(row.reason.startswith(label) for row in rows)
-
-    pairs = {frozenset(order.items) for order in completed if takes_part(order)}
-    pairs |= {
-        frozenset(image[n] for n in pair)
-        for image in _images(expansion.graph)
-        for pair in pairs
-        if all(n in image for n in pair)
-    }
-    turns: dict[int, SpatialOrder] = {}
-    for i, order in enumerate(completed):
-        if order.direction == "left_to_right" or frozenset(order.items) not in pairs:
-            continue
-        beside = expansion.relate(*order.items, beside=True)
-        if beside is not None:
-            turns[i] = replace(beside, layers=order.layers)
-    return turns
 
 
 def _images(graph: core.Graph) -> list[dict[str, str]]:
@@ -1037,54 +813,6 @@ def _on_its_axis(expansion: Expansion, error: ConstraintError) -> ConstraintErro
             break
         notes.append(note)
     return error.noted("\n".join(notes)) if notes else error
-
-
-def _completions(
-    tech: Tech,
-    expansion: Expansion,
-    orders: Sequence[SpatialOrder],
-    lacks: Sequence[Lack],
-    turned: Collection[frozenset[str]] = (),
-) -> list[SpatialOrder]:
-    """The orders that the picture states between the objects of ``lacks``,
-    each on the layer of its two shapes, those between the same two objects
-    merged, but for those that ``orders`` already give: an order that keeps
-    the two shapes apart, on every layer or on the ones this one would,
-    can't be the proof's lack. Two objects ``turned`` are ordered left to
-    right."""
-
-    def given(order: SpatialOrder) -> bool:
-        return any(
-            o.items == order.items
-            and (
-                not o.layers
-                or (bool(order.layers) and set(order.layers) <= set(o.layers))
-            )
-            for o in orders
-        )
-
-    added: dict[tuple[str, tuple[str, ...]], SpatialOrder] = {}
-    for lack in lacks:
-        order = expansion.relate(lack.first, lack.second)
-        if order is None:
-            continue
-        if frozenset(order.items) in turned:
-            order = expansion.relate(lack.first, lack.second, beside=True) or order
-        if lack.first_layer == lack.second_layer and lack.first_layer:
-            runs = expansion.joined.get(frozenset(order.items), frozenset())
-            order = replace(order, layers=_completing(tech, lack.first_layer, runs))
-        if given(order):
-            continue
-        key = (order.direction, order.items)
-        known = added.get(key)
-        if known is None:
-            added[key] = order
-        elif known.layers and order.layers:
-            layers = tuple(dict.fromkeys((*known.layers, *order.layers)))
-            added[key] = replace(known, layers=layers)
-        else:
-            added[key] = replace(known, layers=())
-    return list(added.values())
 
 
 def _completing(tech: Tech, layer: str, runs: Collection[str] = ()) -> tuple[str, ...]:

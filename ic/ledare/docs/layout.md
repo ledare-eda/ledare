@@ -975,9 +975,10 @@ solve can't make room, which the lowering's error names;
 `least_spaces(layers="diff", why=...)`, or `"poly"`, stated before `place_rows`,
 keeps the rows' step or poly figures at the least, which the sign-off names
 under "Relaxed poly-to-diffusion space" or "Relaxed step gate end". A via whose
-second cut fits only at the least stands there without a statement. G13's check
-finds every pair nearer than the relaxed space, the cell's own, its own against
-a child's and two children's, under "Relaxed metal space".
+second cut fits only at the least stands there only where `least_spaces` names
+its nets, as any other pair does. G13's check finds every pair nearer than the
+relaxed space, the cell's own, its own against a child's and two children's,
+under "Relaxed metal space".
 
 `no_notch_fill` keeps out the pads that need a fill and draws the rest.
 

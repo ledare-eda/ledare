@@ -128,33 +128,31 @@ ASYMMETRIC = {
     ),
 }
 
-# By PDK: the lowerings that draw() makes, how many orders it completes,
-# and their digest, which the failure lists to re-pin: on the frames as
-# near as the rules let them, which the routing doesn't fit, then at the
-# least gaps that its constraints need, from scratch, where the proof
-# lacks what it completes. On gf180mcuD, its supplies' and out's wires 0.9
-# um wide (wire_width) and its rails as tall (rail_width), and out's lane
-# to CC (K) on m4, and the second stage's middle well tap (well_mid): 9,
-# completing 10 (14 before its rows had dummies), two lowerings more since
-# its vias are two cuts each but on the nets that its parameters state
-# keep single cuts: the second cuts' pads of tail's vias need the core's
-# rows further apart (GAPS). 7, completing 14, since every first via1 on
-# its matched devices' metal, and on the tap rails that its routing joins
-# to them, encloses its cuts by 0.12 um (!317): its pads and the rails'
-# arrays of cuts, which fit along them by the figure, ask for more room
-# and more orders. 3, completing 4, before, where without the tap it made
-# 5, completing 5, as with the lane 0.9 um wide on m2 and m3. One of them
-# keeps two pieces of one conductor apart: via.Q+13.well left of
+# By PDK: how many orders draw()'s one lowering takes of those that the
+# picture leaves out, and their digest, which the failure lists to re-pin:
+# each pair of drawn objects that the differences prove apart on no side,
+# with the relation that the picture draws between them. The lowering
+# places the frames again at the room that its solve needs, from the
+# frames as near as the rules let them, which the routing doesn't fit,
+# within that one call (`lower`'s frames' room). On gf180mcuD, its
+# supplies' and out's wires 0.9 um wide (wire_width) and its rails as tall
+# (rail_width), out's lane to CC (K) on m4, and the second stage's middle
+# well tap (well_mid): 24, 20 of them by line on m1 and m2, the input
+# pair's tail's escapes below its gates' accesses, the well tap's landings
+# below the tail's collector, x's collectors' vias and buses against y's
+# in the input pair and in the load, and each bias source's gate access
+# against its out collector's escape; and 4 left to right, two of them at
+# the inputs' crossing on the tracks t0 to t3, on m2. One of those keeps
+# two pieces of one conductor apart: via.Q+13.well left of
 # wire.K.tail-well (on m4), the via up to the lane from M6's drains' track
 # and K's column, which the lane's m4 feed and its bend at K join
 # (ic/ledare/docs/proposals/framework_feedback.md, "A completion spaces a
-# column from the via at the end of its own hop"). 17 while the frames
-# aligned at their tops, the core's gaps growing to the second stage's
-# height step by step. On sky130A 5, completing 1, two lowerings more than
-# while every via was one cut, for the second cuts' pads (GAPS).
+# column from the via at the end of its own hop"). On sky130A 5: four left
+# to right at the inputs' crossing, on m2, and the compensation resistor's
+# terminal a's landing above the other landing on its row, on m3.
 DRAWS = {
-    "gf180mcuD": (9, 10, "96f926d2ad631ddb"),
-    "sky130A": (5, 1, "d0274ddbdc5612b7"),
+    "gf180mcuD": (24, "ec1df1012b94ac93"),
+    "sky130A": (5, "cf78c5c0050edbd4"),
 }
 
 # By PDK: the gaps between the frames' envelopes, left to right, and
@@ -179,13 +177,20 @@ DRAWS = {
 # on sky130A, with y's and the inputs' stated, six of its gaps 200 to
 # 680 nm wider than while every via was one cut, and since G22
 # (proposals/done/pdk_rules.md) four of them 70 nm narrower, as its matched
-# straps stand their mcons and m1 inside their ends.
+# straps stand their mcons and m1 inside their ends. Since the lowering
+# chooses the vias' cuts in its one solve (step 3 of proposals/lowering.md),
+# on gf180mcuD the core's top rows stand 735 nm apart and its input row
+# 2245 nm from its well tap, and the second stage's rows 385 to 995 nm
+# apart; on sky130A the input pair 2160 nm above the well tap and the load
+# 1535 nm below the substrate tap, as the layout states for x's second
+# cuts (README.md, "Single cuts"), and its other gaps 140 to 480 nm
+# narrower.
 GAPS = {
     "gf180mcuD": (
         (5860, 1630),
-        (1255, 240, 2505, 390, 1345, 255, 1255, 385, 385, 1255, 510, 945, 345, 1200),
+        (735, 240, 2245, 390, 1345, 255, 995, 385, 385, 995, 510, 945, 345, 1200),
     ),
-    "sky130A": ((5000,), (690, 1115, 330, 140, 2320, 1270, 1535, 300, 860, 1200)),
+    "sky130A": ((5000,), (340, 635, 140, 140, 2160, 870, 1535, 300, 500, 1200)),
 }
 
 TECHNIQUES_STATED = {
@@ -307,7 +312,7 @@ class MillerOtaPictureTest(unittest.TestCase):
                 self.assertEqual(expanded(name).asymmetric, ASYMMETRIC[name])
 
     def test_draws(self) -> None:
-        for name, (lowerings, count, digest) in DRAWS.items():
+        for name, (count, digest) in DRAWS.items():
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
@@ -321,7 +326,7 @@ class MillerOtaPictureTest(unittest.TestCase):
                 )
                 with counted as lower:
                     result = draw_miller_ota(p, layout)
-                self.assertEqual(lower.call_count, lowerings)
+                self.assertEqual(lower.call_count, 1)
                 self.assertEqual(len(result.completed), count)
                 got, listed = completed_digest(result.completed)
                 self.assertEqual(got, digest, listed)

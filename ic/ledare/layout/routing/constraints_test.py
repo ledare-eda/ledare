@@ -16,6 +16,7 @@ from ic.ledare.layout.routing.metric import (
     Room,
     Row,
     RowGap,
+    WorkLimit,
 )
 
 
@@ -239,6 +240,21 @@ class RoomTest(unittest.TestCase):
             message,
         )
         self.assertIsNone(faulty.room)
+
+    def test_a_room_that_runs_into_a_work_limit_raises_it(self) -> None:
+        # A limit on the metric solve's work propagates, where finding the
+        # room runs into it too, rather than reading as a room unfound.
+        error = self.conflict()
+        assert error.conflict is not None
+
+        def limited() -> Room | None:
+            raise WorkLimit("the metric solve exceeded its budget")
+
+        faulty = ConstraintError.of(error.conflict, limited)
+        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
+            faulty.room
+        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
+            str(faulty)
 
     def test_a_room_that_cant_be_found_is_said_by_its_copies(self) -> None:
         # Located or noted, each says it (and by line after draw's turns:

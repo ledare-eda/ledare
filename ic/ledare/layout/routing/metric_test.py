@@ -136,7 +136,7 @@ class MetricTest(unittest.TestCase):
         self.assertEqual(metric.minimum({"a": 1}), 0)
         self.assertGreater(metric.work, 0)
         metric.work = BUDGET
-        with self.assertRaisesRegex(LayoutError, "budget of 20 of CP-SAT's"):
+        with self.assertRaisesRegex(LayoutError, f"budget of {BUDGET:g} of CP-SAT's"):
             metric.minimum({"a": 2})
         with self.assertRaisesRegex(LayoutError, "budget"):
             metric.solve({"a": 1})

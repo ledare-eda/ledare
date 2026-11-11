@@ -102,9 +102,9 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # pictures, at the cells that the layout drew before the dummy
         # switches, and the authored construction, with the variant
         # double_tail_authored's single cuts. The pictures' area on
-        # gf180mcuD is at G13's relaxed spaces (248.75 um2 at the PDK's
-        # least).
-        areas = {"gf180mcuD": 253.79, "sky130A": 167.75}
+        # gf180mcuD is at G13's relaxed spaces, with the rooms that the
+        # pads' line ends stand along their lines.
+        areas = {"gf180mcuD": 267.09, "sky130A": 166.67}
         for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name, routing="pictures"):
@@ -118,15 +118,18 @@ class DoubleTailLayoutTest(unittest.TestCase):
                 p.ClearField("dummy_switches")
                 double_tail_layout.draw(p, pdk)
 
-    def test_draws_each_dummy_switch_at_its_own_ratio(self) -> None:
-        # MD11 a quarter of M11, MD3 and MD4 half of M3 and M4.
+    def test_sizes_each_dummy_switch_at_its_own_ratio(self) -> None:
+        # MD11 a quarter of M11, MD3 and MD4 half of M3 and M4. Of the
+        # schematic: drawn, this MD11's clk column crosses M1's gates by
+        # more than MP.10's 1 %, as some size variants' do
+        # (//ic/framework_tests:double_tail_size_variants_golden).
         pdk = pdks.load("sky130A")
         p = params("sky130A")
         p.dummy_switches.tail2.denominator = 4
-        layout = double_tail_layout.draw(p, pdk)
+        schematic = double_tail(p, pdk)
         devices = {
             device.name: device.mosfet
-            for module in layout.schematic.package.modules
+            for module in schematic.package.modules
             for device in module.netlist.devices
             if device.HasField("mosfet")
         }

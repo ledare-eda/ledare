@@ -59,10 +59,13 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
+    allow_unrelated_conductors,
     auto,
     layout,
+    least_spaces,
     row,
     tap,
+    two_cuts,
 )
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -179,6 +182,261 @@ SYMMETRY = (
 # "The picture drawn", for what they come to.
 _GAPS: tuple[Gap, ...] = (auto,) * 14
 
+# The vias whose cuts the lowering's solve chooses, as it chose them with
+# every via open (full auto): all 244 two cuts, 82 along x (`ALONG_X`) and
+# 162 along y (`ALONG_Y`), none one cut, stated so that its solve decides
+# none of them and draws the same cell, in 47 s of CPU rather than 81
+# (README.md, "Single cuts").
+ALONG_X = (
+    "landing.B.vss_tail+1",
+    "landing.D.pcas+1",
+    "landing.F+14.vss_tail+1",
+    "landing.F.pcas+1",
+    "landing.H.drain0",
+    "landing.H.tail1",
+    "landing.H.tail2",
+    "landing.I.casp",
+    "landing.V.casp",
+    "landing.W.drain0",
+    "landing.W.tail1",
+    "landing.W.tail2",
+    "quad1.inn.gate.access.2.via",
+    "quad1.inn.gate.access.via",
+    "quad1.inp.gate.access.2.via",
+    "quad1.inp.gate.access.via",
+    "quad2.f1.sd.access.4.via",
+    "quad2.f1.sd.access.5.via",
+    "quad2.f2.sd.access.2.via",
+    "quad2.f2.sd.access.3.via",
+    "quad2.inn.gate.access.2.via",
+    "quad2.inn.gate.access.via",
+    "quad2.inp.gate.access.2.via",
+    "quad2.inp.gate.access.via",
+    "tail_tap.landing",
+    "tail_tap.landing.2",
+    "via.A.drain0+1",
+    "via.A.ncas+1",
+    "via.A.vss_mid+1",
+    "via.B.vss_mid+2",
+    "via.C.fc3+2",
+    "via.C.fc3+4",
+    "via.C.sink2+3",
+    "via.C.tail1+1",
+    "via.C.tail2+2",
+    "via.D.fold+1",
+    "via.E.fc0",
+    "via.E.fc3",
+    "via.E.fold",
+    "via.E.sink2+3",
+    "via.E.tail1+2",
+    "via.E.tail2+1",
+    "via.F+14.vss_mid+2",
+    "via.F+25.drain0+1",
+    "via.F+25.ncas+1",
+    "via.F+25.vss_mid+1",
+    "via.F.fold+1",
+    "via.G.ic3+2",
+    "via.G.ic3+4",
+    "via.G.quad1+1",
+    "via.G.quad2+2",
+    "via.I.pc3+2",
+    "via.I.pc3+4",
+    "via.I.sources+1",
+    "via.J.pc0",
+    "via.J.pc3",
+    "via.J.sources+2",
+    "via.K.ic0",
+    "via.K.ic3",
+    "via.T.ic0",
+    "via.T.ic3",
+    "via.U.pc0",
+    "via.U.pc3",
+    "via.U.sources+2",
+    "via.V.pc3+2",
+    "via.V.pc3+4",
+    "via.V.sources+1",
+    "via.Y.ic3+2",
+    "via.Y.ic3+4",
+    "via.Y.quad1+1",
+    "via.Y.quad2+2",
+    "via.Z+15.fc3+2",
+    "via.Z+15.fc3+4",
+    "via.Z+15.sink2+3",
+    "via.Z+15.tail1+1",
+    "via.Z+15.tail2+2",
+    "via.Z.fc0",
+    "via.Z.fc3",
+    "via.Z.fold",
+    "via.Z.sink2+3",
+    "via.Z.tail1+2",
+    "via.Z.tail2+1",
+)
+
+ALONG_Y = (
+    "landing.M.casx",
+    "landing.M.fold+1",
+    "landing.O.diode",
+    "landing.P.diode",
+    "landing.R.casx",
+    "landing.R.fold+1",
+    "mirror+pcas.vdd.sd.collect.via0",
+    "mirror+pcas.vdd.sd.collect.via1",
+    "mirror+pcas.vdd.sd.collect.via10",
+    "mirror+pcas.vdd.sd.collect.via2",
+    "mirror+pcas.vdd.sd.collect.via3",
+    "mirror+pcas.vdd.sd.collect.via4",
+    "mirror+pcas.vdd.sd.collect.via5",
+    "mirror+pcas.vdd.sd.collect.via6",
+    "mirror+pcas.vdd.sd.collect.via7",
+    "mirror+pcas.vdd.sd.collect.via8",
+    "mirror+pcas.vdd.sd.collect.via9",
+    "mirror.p1.sd.access.2.via",
+    "mirror.p1.sd.access.3.via",
+    "mirror.p1.sd.access.4.via",
+    "mirror.p1.sd.access.via",
+    "mirror.p2.sd.access.2.via",
+    "mirror.p2.sd.access.3.via",
+    "mirror.p2.sd.access.4.via",
+    "mirror.p2.sd.access.via",
+    "mirror.x.gate.access.via",
+    "ncas.bnc.gate.collect.via0",
+    "ncas.bnc.gate.collect.via1",
+    "ncas.bnc.gate.collect.via2",
+    "ncas.bnc.gate.collect.via3",
+    "ncas.bnc.gate.collect.via4",
+    "ncas.bnc.gate.collect.via5",
+    "ncas.bnc.sd.access.2.via",
+    "ncas.bnc.sd.access.via",
+    "ncas.bp.sd.access.2.via",
+    "ncas.bp.sd.access.via",
+    "ncas.bpc.sd.access.2.via",
+    "ncas.bpc.sd.access.via",
+    "ncas.f1.sd.collect.via0",
+    "ncas.f1.sd.collect.via1",
+    "ncas.f1.sd.collect.via2",
+    "ncas.f2.sd.collect.via0",
+    "ncas.f2.sd.collect.via1",
+    "ncas.f2.sd.collect.via2",
+    "ncas.ibias.gate.access.2.via",
+    "ncas.ibias.gate.access.via",
+    "ncas.out.sd.collect.via0",
+    "ncas.out.sd.collect.via1",
+    "ncas.x.sd.collect.via0",
+    "ncas.x.sd.collect.via1",
+    "pcas.bpc.gate.collect.via0",
+    "pcas.bpc.gate.collect.via1",
+    "pcas.bpc.gate.collect.via2",
+    "pcas.bpc.gate.collect.via3",
+    "pcas.bpc.gate.collect.via4",
+    "pcas.bpc.gate.collect.via5",
+    "pcas.bpc.sd.access.2.via",
+    "pcas.bpc.sd.access.via",
+    "pcas.out.sd.collect.via0",
+    "pcas.out.sd.collect.via1",
+    "pcas.out.sd.collect.via2",
+    "pcas.out.sd.collect.via3",
+    "pcas.p1.sd.collect.via0",
+    "pcas.p1.sd.collect.via1",
+    "pcas.p1.sd.collect.via2",
+    "pcas.p1.sd.collect.via3",
+    "pcas.p2.sd.collect.via1",
+    "pcas.p2.sd.collect.via2",
+    "pcas.p2.sd.collect.via3",
+    "pcas.p2.sd.collect.via4",
+    "pcas.x.sd.collect.via0",
+    "pcas.x.sd.collect.via1",
+    "pcas.x.sd.collect.via2",
+    "pcas.x.sd.collect.via3",
+    "quad1.f1.sd.access.2.via",
+    "quad1.f1.sd.access.3.via",
+    "quad1.f1.sd.access.4.via",
+    "quad1.f1.sd.access.5.via",
+    "quad1.f1.sd.access.6.via",
+    "quad1.f1.sd.access.via",
+    "quad1.f2.sd.access.2.via",
+    "quad1.f2.sd.access.3.via",
+    "quad1.f2.sd.access.4.via",
+    "quad1.f2.sd.access.5.via",
+    "quad1.f2.sd.access.6.via",
+    "quad1.f2.sd.access.via",
+    "quad1.tail.sd.collect.via0",
+    "quad1.tail.sd.collect.via1",
+    "quad1.tail.sd.collect.via10",
+    "quad1.tail.sd.collect.via11",
+    "quad1.tail.sd.collect.via12",
+    "quad1.tail.sd.collect.via2",
+    "quad1.tail.sd.collect.via3",
+    "quad1.tail.sd.collect.via4",
+    "quad1.tail.sd.collect.via5",
+    "quad1.tail.sd.collect.via6",
+    "quad1.tail.sd.collect.via7",
+    "quad1.tail.sd.collect.via8",
+    "quad1.tail.sd.collect.via9",
+    "quad2.f1.sd.access.2.via",
+    "quad2.f1.sd.access.3.via",
+    "quad2.f1.sd.access.6.via",
+    "quad2.f1.sd.access.via",
+    "quad2.f2.sd.access.4.via",
+    "quad2.f2.sd.access.5.via",
+    "quad2.f2.sd.access.6.via",
+    "quad2.f2.sd.access.via",
+    "quad2.tail.sd.collect.via0",
+    "quad2.tail.sd.collect.via1",
+    "quad2.tail.sd.collect.via11",
+    "quad2.tail.sd.collect.via12",
+    "quad2.tail.sd.collect.via3",
+    "quad2.tail.sd.collect.via4",
+    "quad2.tail.sd.collect.via5",
+    "quad2.tail.sd.collect.via6",
+    "quad2.tail.sd.collect.via7",
+    "quad2.tail.sd.collect.via8",
+    "quad2.tail.sd.collect.via9",
+    "sink1.f1.sd.access.2.via",
+    "sink1.f1.sd.access.3.via",
+    "sink1.f1.sd.access.4.via",
+    "sink1.f1.sd.access.via",
+    "sink1.f2.sd.access.3.via",
+    "sink1.f2.sd.access.4.via",
+    "sink1.f2.sd.access.5.via",
+    "sink1.f2.sd.access.6.via",
+    "sink1.ibias.gate.access.via",
+    "sink2.f1.sd.access.2.via",
+    "sink2.f1.sd.access.3.via",
+    "sink2.f1.sd.access.4.via",
+    "sink2.f1.sd.access.5.via",
+    "sink2.f1.sd.access.6.via",
+    "sink2.f1.sd.access.via",
+    "sink2.f2.sd.access.2.via",
+    "sink2.f2.sd.access.3.via",
+    "sink2.f2.sd.access.4.via",
+    "sink2.f2.sd.access.5.via",
+    "sink2.f2.sd.access.6.via",
+    "sink2.f2.sd.access.via",
+    "sink2.ibias.gate.access.via",
+    "sink2.ibias.sd.collect.via0",
+    "sink2.ibias.sd.collect.via1",
+    "tail.bnc.sd.access.2.via",
+    "tail.bnc.sd.access.via",
+    "tail.bp.gate.collect.via0",
+    "tail.bp.gate.collect.via1",
+    "tail.bp.gate.collect.via2",
+    "tail.tail.sd.collect.via0",
+    "tail.tail.sd.collect.via1",
+    "tail.tail.sd.collect.via10",
+    "tail.tail.sd.collect.via11",
+    "tail.tail.sd.collect.via2",
+    "tail.tail.sd.collect.via3",
+    "tail.tail.sd.collect.via4",
+    "tail.tail.sd.collect.via5",
+    "tail.tail.sd.collect.via6",
+    "tail.tail.sd.collect.via7",
+    "tail.tail.sd.collect.via8",
+    "tail.tail.sd.collect.via9",
+    "via.M.gate",
+    "via.O.bias2",
+    "via.P.bias2",
+)
+
 
 def place_folded_cascode(layout: Layout) -> NativeRows:
     """The rows that ROUTING routes, each gap the least that the picture
@@ -279,10 +537,55 @@ def drawable(p: FoldedCascodeParameters) -> None:
         )
 
 
+def cut_statements() -> tuple[Stated, ...]:
+    """The vias' cuts that the layout states (README.md, "Single cuts"):
+    two along x and two along y as the lowering's solve stands them with
+    every via open (`ALONG_X`, `ALONG_Y`), so that its solve decides none;
+    and inn's and inp's m2 at the least space, where the input pair's gate
+    accesses' second cuts fit only so."""
+    return (
+        two_cuts(ALONG_X, along="x"),
+        two_cuts(ALONG_Y, along="y"),
+        least_spaces(
+            ("inn", "inp"),
+            layers="m2",
+            why="the input pair's gate accesses' second cuts, on quad1, fit only "
+            "at the least space from the metal beside them",
+        ),
+    )
+
+
+# Why the layout allows other nets' conductors over the precise groups'
+# gates, as BUILD.bazel's _QUAD_METAL says why the groups fall short of
+# that rule (README.md, "Matching").
+_QUAD_METAL = (
+    "the ports' straps over the cell's height stand near the axis, over the "
+    "quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, "
+    "and the inputs'), and so do x's and out's columns, over the input pair "
+    "and the sinks too, and bnc's over the sinks; vss's strap fits between "
+    "none of their gates, and standing the straps beside the rows would make "
+    "the cell wider, with pins that no parent asks for there"
+)
+
+
+def unrelated_statements() -> tuple[Stated, ...]:
+    """The precise groups over whose gates the layout allows other nets'
+    conductors, whose routing the lowering would otherwise keep off them
+    (README.md, "Matching")."""
+    return tuple(
+        allow_unrelated_conductors(*group, why=_QUAD_METAL)
+        for group in (("M1", "M2"), ("M3", "M4"), ("M9", "M10"))
+    )
+
+
 def draw_folded_cascode(p: FoldedCascodeParameters, layout: Layout) -> Drawn:
     """Place the rows (`place_folded_cascode`) and route them from the
-    picture, for the finger counts that it is drawn for (`drawable`)."""
+    picture, for the finger counts that it is drawn for (`drawable`), with
+    the vias' cuts that the layout states (`cut_statements`) and the groups
+    over whose gates it allows other nets' conductors
+    (`unrelated_statements`)."""
     drawable(p)
+    layout.state(*cut_statements(), *unrelated_statements())
     native = place_folded_cascode(layout)
     expansion = expand(
         routing(),

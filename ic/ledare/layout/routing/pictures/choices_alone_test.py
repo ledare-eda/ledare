@@ -1,0 +1,165 @@
+"""Pins of whole choices keep every other choice
+(decisions/authored_routing.md, "The lowering's input, the IR and the
+statements, ..."), on some of Ledare's picture fixtures: each drawn, then
+again with each whole choice that its solve made stated alone at the value
+that the solve took, every other left to the lowering, each compared with
+the first, cell for cell: a group's room (`two_cuts`, or `single_cuts` at
+each of its vias), an order (`order`) and a gap between its rows or its
+frames (pinned). derived_gaps_test.py pins them all together on every
+fixture, as ic/framework_tests/derived_gaps_test.py does the blocks'; this
+pins each alone, which costs a draw a choice, on the fixtures whose solve
+gives a group of several vias one cut's room, which a statement of single
+cuts splits into a choice of one via each (`_one_cut`), and on two frames
+with gaps between their rows and between them and orders."""
+
+from __future__ import annotations
+
+import unittest
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
+
+from ic.ledare.layout.layout import Layout, Ordered
+from ic.ledare.layout.routing.pictures import fixture_goldens
+from ic.ledare.layout.routing.pictures.derived_gaps import (
+    chosen,
+    compared,
+    grouped,
+    placed,
+    stated,
+)
+from tools.python import sharded_unittest
+
+# Each case: a fixture's family and name, a PDK, whether its solve gives a
+# group of several vias one cut's room, which the test checks it still
+# does, and the kinds of its choices that it states alone. Frames top on
+# sky130A holds two of the orders that drew no cell alone until the room
+# that places frames again read the orders as the open drawing's does
+# (decisions/authored_routing.md, "The lowering's input, the IR and the
+# statements, ..."): its 43 orders alone, a draw each.
+EVERY = frozenset({"groups", "orders", "gaps"})
+CASES = (
+    ("crossings", "latch", "gf180mcuD", True, EVERY),
+    ("crossings", "latch", "sky130A", True, EVERY),
+    ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY),
+    ("frames", "mirrored gaps=auto", "sky130A", True, EVERY),
+    ("frames", "bottom gaps=at_least_2500_1000", "sky130A", False, EVERY),
+    ("frames", "top gaps=auto", "sky130A", False, frozenset({"orders"})),
+)
+
+
+class ChoicesAloneTest(unittest.TestCase):
+    """A case's fixture drawn, and again with each of its choices stated
+    alone."""
+
+    family: str
+    name: str
+    pdk: str
+    several_at_one: bool
+    kinds: frozenset[str]
+    fixture: fixture_goldens.Fixture
+    derived: Layout
+    groups: list[tuple[str, ...]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.fixture = next(
+            f for f in fixture_goldens.fixtures(cls.family) if f.name == cls.name
+        )
+        with grouped() as groups:
+            cls.derived = cls.fixture.drawn(cls.pdk)
+        cls.groups = groups
+
+    def assert_drawn_alike(
+        self,
+        what: str,
+        cuts: Mapping[str, str] = MappingProxyType({}),
+        orders: Sequence[Ordered] = (),
+        only: int | None = None,
+    ) -> Layout:
+        """The fixture drawn with ``cuts``, ``orders`` or the gap at place
+        ``only`` stated alone (`stated`), its cell the one that the
+        fixture draws open, and the ways of the cuts and the orders that its
+        solve took those that the open solve took."""
+        native = self.derived.native_rows
+        assert native is not None
+        with stated(
+            placed(native), cuts, orders, pin=only is not None, only=only
+        ) as changed:
+            alone = self.fixture.drawn(self.pdk)
+        self.assertEqual(len(changed), 1, changed)
+        result = compared(self.derived, alone, self.pdk)
+        self.assertTrue(result.same_cells, f"{what} stated alone: {result.unlike}")
+        self.assertEqual(alone._cuts_chosen, self.derived._cuts_chosen, what)
+        self.assertEqual(
+            sorted(map(str, alone._orders_chosen)),
+            sorted(map(str, self.derived._orders_chosen)),
+            what,
+        )
+        return alone
+
+    def stating(self, kind: str) -> None:
+        """Skip the test unless the case states its choices of ``kind``
+        alone."""
+        if kind not in self.kinds:
+            self.skipTest(f"the case states its {', '.join(sorted(self.kinds))} alone")
+
+    def test_each_group_stated_alone_draws_the_same_cell(self) -> None:
+        self.stating("groups")
+        rooms = chosen(self.derived)
+        groups = [g for g in self.groups if all(v in rooms for v in g)]
+        self.assertTrue(groups)
+        self.assertEqual(
+            any(len(g) > 1 and rooms[g[0]] == "one" for g in groups),
+            self.several_at_one,
+        )
+        for group in groups:
+            way = rooms[group[0]]
+            with self.subTest(group=group, way=way):
+                self.assert_drawn_alike(
+                    f"{', '.join(group)} at {way}", {v: rooms[v] for v in group}
+                )
+
+    def test_each_order_stated_alone_draws_the_same_cell(self) -> None:
+        self.stating("orders")
+        # The order stated is held at its side among the open orders, which
+        # are found without it (`_held_open`), so the solve takes every
+        # order that it took open, the stated one too.
+        taken = self.derived._orders_chosen
+        if not taken:
+            self.skipTest("the fixture's solve takes no order")
+        for order in taken:
+            with self.subTest(order=str(order)):
+                self.assert_drawn_alike(str(order), orders=[order])
+
+    def test_each_gap_pinned_alone_draws_the_same_cell(self) -> None:
+        self.stating("gaps")
+        native = self.derived.native_rows
+        assert native is not None
+        free = [i for i, f in enumerate((*native.free, *native.frames_free)) if f]
+        if not free:
+            self.skipTest("the fixture pins its gaps")
+        for i in free:
+            with self.subTest(gap=i):
+                self.assert_drawn_alike(f"gap {i}", only=i)
+
+
+for _family, _name, _pdk, _several, _kinds in CASES:
+    _class = "ChoicesAlone_" + "_".join(
+        "".join(c if c.isalnum() else "_" for c in part)
+        for part in (_family, _name, _pdk)
+    )
+    globals()[_class] = type(
+        _class,
+        (ChoicesAloneTest,),
+        {
+            "family": _family,
+            "name": _name,
+            "pdk": _pdk,
+            "several_at_one": _several,
+            "kinds": _kinds,
+        },
+    )
+del ChoicesAloneTest
+
+if __name__ == "__main__":
+    sharded_unittest.main()

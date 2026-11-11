@@ -6,17 +6,32 @@ that they draw for the redundant cuts' check (`Layout.finish`,
 nets or leaves a mirror image out; `finish` refuses a name that no
 lowering found (routing.md, "Single cuts"). On `segment_cases.three_vias`:
 a via that takes two cuts and two on pads that a second cut's pad fits
-neither way, of one net."""
+neither way, of one net. And the options by which the bounds at a pin's
+window, an access's envelope or a cell's edge read the pads of the choices
+that meet there, which a statement of single cuts at a group's vias splits
+into a choice of one via each (`_site_picks`)."""
 
 from __future__ import annotations
 
+import re
 import unittest
+from dataclasses import replace
 
 from ic.ledare.layout.cell import NamedCut, SingleCutsStatement
 from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
 from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.graph import Graph
-from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering, lower
+from ic.ledare.layout.routing.lowering import (
+    DrawnGraph,
+    _CutChoice,
+    _every_way,
+    _free_groups,
+    _free_picks,
+    _one_cut,
+    _site_picks,
+    apply_lowering,
+    lower,
+)
 from ic.ledare.pdk import pdk as pdks
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -182,6 +197,143 @@ class StaleSnapshotTest(unittest.TestCase):
         staged = lower(before.state(late), empty, {})
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             layout.apply(staged.routed)
+
+
+def _group(name: str, *vias: str) -> _CutChoice:
+    """An open group of ``vias``, of one cut layer, as the decide pass
+    takes it (`_every_way`): x, y and one cut."""
+    return _every_way(
+        _CutChoice(
+            name,
+            tuple((v, frozenset({"via1"})) for v in vias),
+            tuple((("via1", way),) for way in ("x", "y", None)),
+        )
+    )
+
+
+class SitePicksTest(unittest.TestCase):
+    """The picks by which a bound that couples the choices that meet at a
+    site reads their pads: each combination of their options, every way of
+    each, or of the ways that each keeps; refused past ``_JOINT``, where
+    the model would grow as 3 to the power of the choices."""
+
+    def test_one_choice_is_read_by_each_of_its_options(self) -> None:
+        group = _group("va", "va", "vb")
+        self.assertEqual(_site_picks([group], "site"), [{"va": k} for k in range(3)])
+
+    def test_several_are_read_by_each_combination_of_their_options(self) -> None:
+        # A group stated at one cut at both vias is a choice of one cut at
+        # each (`_one_cut`), which the decide pass takes every way of: every
+        # combination, or the one that the statements keep.
+        va, vb = (_every_way(_one_cut(v, {"via1"})) for v in ("va", "vb"))
+        picks = _site_picks([va, vb], "site")
+        self.assertEqual(len(picks), 9)
+        self.assertIn({"va": 1, "vb": 2}, picks)
+        self.assertEqual(_site_picks([va, vb], "site", kept=True), [{"va": 2, "vb": 2}])
+
+    def test_more_than_the_joint_limit_is_refused(self) -> None:
+        # Five open choices, 243 combinations, refused naming each choice's
+        # vias and the ways read, and the remedy: where the bound reads the
+        # ways kept, statements of rooms; where it reads every way, fewer
+        # vias. Twelve stated at one cut keep one.
+        open_ = [_group(f"v{i}", f"v{i}", f"w{i}") for i in range(5)]
+        each = "; ".join(f"v{i}, w{i} (x, y, one cut)" for i in range(5))
+        for kept, remedy in (
+            (
+                True,
+                "state the rooms of some of their vias (two_cuts, single_cuts), "
+                "which keep one way each",
+            ),
+            (
+                False,
+                "the bound reads every way of each, whatever is stated, so draw "
+                "fewer vias' pads here, of fewer choices",
+            ),
+        ):
+            with self.subTest(kept=kept):
+                message = (
+                    "site: the pads of 5 choices' vias meet here, whose bound "
+                    f"couples 243 combinations of their ways, more than 81: {each}; "
+                    f"{remedy}"
+                )
+                with self.assertRaisesRegex(LayoutError, f"^{re.escape(message)}$"):
+                    _site_picks(open_, "site", kept=kept)
+        stated = [_every_way(_one_cut(f"v{i}", {"via1"})) for i in range(12)]
+        self.assertEqual(len(_site_picks(stated, "site", kept=True)), 1)
+
+
+class FreePicksTest(unittest.TestCase):
+    """The picks by which what the lowering reads before the solve reads the
+    pads of the choices at a site: by the groups that their vias form
+    without statements, each group's choices at one way alike, so that a
+    group that a statement splits reads as it does open; each group alone
+    where the bound is a max or a min of the pads (`_free_groups`), each
+    combination of the groups' ways where it couples them (`_free_picks`),
+    refused past ``_JOINT``, counting groups."""
+
+    def test_a_group_split_by_its_statement_reads_as_the_group(self) -> None:
+        # va and vb, one group open; stated at one cut, a choice each, of
+        # that group still: both read alike at each way, as the group's own
+        # options read them, never one at x beside the other at one cut.
+        group = _group("va", "va", "vb")
+        split = [
+            replace(_every_way(_one_cut(v, {"via1"})), free="va") for v in ("va", "vb")
+        ]
+        self.assertEqual(_free_picks([group], "site"), [{"va": k} for k in range(3)])
+        self.assertEqual(
+            _free_picks(split, "site"), [{"va": k, "vb": k} for k in range(3)]
+        )
+
+    def test_separate_groups_read_every_combination_of_their_ways(self) -> None:
+        picks = _free_picks([_group("va", "va"), _group("vc", "vc")], "site")
+        self.assertEqual(len(picks), 9)
+        self.assertIn({"va": 0, "vc": 2}, picks)
+
+    def test_a_group_whose_choices_share_no_way_reads_their_own(self) -> None:
+        # As the draw pass's may, each at the way that it took.
+        x, one = (
+            replace(_every_way(_one_cut(v, {"via1"})), free="va", options=(o,))
+            for v, o in (
+                ("va", (("via1", "x"),)),
+                ("vb", (("via1", None),)),
+            )
+        )
+        self.assertEqual(_free_picks([x, one], "site"), [{"va": 0, "vb": 0}])
+
+    def test_a_max_or_a_min_reads_each_group_alone(self) -> None:
+        # Six groups, 729 combinations of their ways: each group's three
+        # ways by itself, which an edge or a window holds the least of.
+        found = _free_groups([_group(f"v{i}", f"v{i}") for i in range(6)], "site")
+        self.assertEqual(
+            [picks for _, picks in found],
+            [[{f"v{i}": k} for k in range(3)] for i in range(6)],
+        )
+
+    def test_more_than_the_joint_limit_is_refused_by_group(self) -> None:
+        # Four open groups and one that a statement splits into three
+        # choices, 243 combinations of five groups' ways, where a bound
+        # couples them: refused counting the groups, not the split's
+        # choices, each named by its vias, with a remedy that statements,
+        # which the reading ignores, have no part in.
+        split = [
+            replace(_every_way(_one_cut(v, {"via1"})), free="v4")
+            for v in ("v4", "w4", "x4")
+        ]
+        choices = [*(_group(f"v{i}", f"v{i}", f"w{i}") for i in range(4)), *split]
+        each = "; ".join(
+            [
+                *(f"v{i}, w{i} (x, y, one cut)" for i in range(4)),
+                "v4, w4, x4 (x, y, one cut)",
+            ]
+        )
+        message = (
+            "site: the pads of 5 groups' vias meet here, whose bound before the "
+            f"solve couples 243 combinations of their ways, more than 81: {each}; "
+            "the bound reads every way of each group, whatever is stated, so "
+            "draw fewer vias' pads here, of fewer groups"
+        )
+        with self.assertRaisesRegex(LayoutError, f"^{re.escape(message)}$"):
+            _free_picks(choices, "site")
 
 
 if __name__ == "__main__":

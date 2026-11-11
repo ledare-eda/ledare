@@ -48,6 +48,7 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+    completed_digest,
 )
 from ic.ledare.layout.routing.renaming import (
     drawn,
@@ -221,32 +222,41 @@ class DoubleTailPictureTest(unittest.TestCase):
             self.assertIn(access, text)
 
     def test_draws_on_both_pdks(self) -> None:
-        # The orders that draw() completes from the lowering's proof, by PDK,
-        # all in one pass, with their mirror images: the clkb gate accesses,
-        # and the risers K and L that land on them, against the lifts to high
-        # on N and P, the tracks they leave and the columns N and P, which
-        # stand nearer the latch_n gates that they rise from than a wire of
-        # their own minimum area since the pads of the vias that a run joins
-        # may overlap; and the m4 vias on O and Q, at high and low, beside the
-        # turns T (F+21) and U (L+3). On sky130A, the latch's output
-        # collectors below its fn and fp gates' accesses, on m1, which their
-        # orders against the latch_n row don't prove apart, as they keep the
-        # row's own layers apart. The rows, whose gaps are auto, as near as
-        # the rules let them, leave no room for N's top below the clkb access
-        # and K, so draw turns those orders by line, which contradict the
-        # rows' gaps, to the order left to right that the picture draws them
-        # in too, which holds; it needs the rows further apart for other
-        # constraints (place_double_tail). On gf180mcuD, since the first
-        # via1s on the latch_n gates' heads, and at their escapes' ends,
-        # enclose their cuts by 0.12 um (!317), their pads stand where the
-        # clkb access's orders against N's and P's lows were, and draw keeps
-        # the low tracks below the outputs' gate accesses and the fn and fp
-        # gate accesses below N's and P's lows instead, on m2, by line. The
+        # The orders that draw()'s one lowering takes of those that the
+        # picture leaves out, by PDK, each pair of drawn objects that the
+        # differences prove apart on no side, with the relation that the
+        # picture draws between them, and with their mirror images: 60 on
+        # gf180mcuD and 34 on sky130A, by a digest of the sorted list, which
+        # the failure lists to re-pin, and among them these. On both, the
+        # clkb gate accesses, and the risers K and L that land on them,
+        # beside the lifts to high on N and P, the tracks they leave and the
+        # columns N and P, which stand nearer the latch_n gates that they
+        # rise from than a wire of their own minimum area since the pads of
+        # the vias that a run joins may overlap: the picture draws them on
+        # different lines and in different columns, and the solve takes left
+        # to right, as N's top below the clkb access and K would need the
+        # rows further apart, whose span its objective counts before the
+        # picture's relation (decisions/authored_routing.md, "A picture's
+        # layout completes its orders in the lowering's solve"); the m4 vias
+        # on O and Q, at high and low, beside the turns T (F+21) and U
+        # (L+3); and the latch's output collectors below its fn and fp
+        # gates' accesses, which their orders against the latch_n row don't
+        # prove apart, as they keep the row's own layers apart, on m1, and
+        # on gf180mcuD on m2 too. On gf180mcuD, where the first via1s on the
+        # latch_n gates' heads, and at their escapes' ends, enclose their
+        # cuts by 0.12 um (!317), their pads stand where the clkb access's
+        # orders against N's and P's lows stand on sky130A, and the solve
+        # orders the low tracks below the outputs' gate accesses and the fn
+        # and fp gate accesses below N's and P's lows instead, on m2, by
+        # line; and, at G13's relaxed spaces, the latch_p tail2 collector's
+        # vias below the outputs' collectors' first vias, on m2. The
         # parameters state that fn's and fp's connections keep one cut, for
         # the dummy switches' outer contacts (parameters/gf180mcuD.txtpb),
-        # and these pictures draw them so too. On gf180mcuD at G13's relaxed
-        # spaces, first, the latch_p tail2 collector's vias below the
-        # outputs' collectors' first vias, on m2.
+        # and these pictures draw them so too. The others are mostly vdd's
+        # bottom rail's landings and runs below the precharge row's accesses
+        # and the vias and runs on the line between them, and on gf180mcuD
+        # the latch_p row's gates' accesses and N's and P's highs below its
+        # tail2 collector.
         beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
@@ -314,7 +324,12 @@ class DoubleTailPictureTest(unittest.TestCase):
                 (beside, (p, l)),
             ],
         }
-        for pdk_name, orders in completed.items():
+        taken = {
+            "gf180mcuD": (60, "fbeed740d5502e4a"),
+            "sky130A": (34, "04c6810d3a5f5dad"),
+        }
+        for pdk_name, among in completed.items():
+            count, digest = taken[pdk_name]
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(double_tail(params(pdk_name), pdk), pdk)
@@ -326,24 +341,33 @@ class DoubleTailPictureTest(unittest.TestCase):
                     *parameters_no_matched_enclosures(params(pdk_name)),
                 )
                 result = draw_double_tail(params(pdk_name), layout)
-                self.assertEqual(
-                    [(o.direction, o.items) for o in result.completed], orders
-                )
+                orders = [(o.direction, o.items) for o in result.completed]
+                self.assertEqual(len(orders), count)
+                for order in among:
+                    self.assertIn(order, orders)
+                got, listed = completed_digest(result.completed)
+                self.assertEqual(got, digest, listed)
 
     def test_draws_with_the_dummy_switches_on_both_pdks(self) -> None:
-        # The orders that draw() completes from the lowering's proof on the
-        # pictures with the dummy switches, by PDK, all in one pass, with
-        # their mirror images: M11's clkb accesses and MD11's clk accesses
-        # above what passes below them on the latch's lines, the outputs'
-        # gate accesses, the jogs on low+1 to E and H, the clk feeds on
-        # low+2 and the outputs' lower collectors; the inputs' gate accesses
-        # above the precharge's fp collector and fn feed on precharge+1,
-        # and the inputs' runs from their ports on input+3 above both and
-        # above the vias on F and G; and the m4 vias on O and Q beside the
-        # crossing's turns T (K+7) and U (H+4). On gf180mcuD, the clkb
-        # accesses also beside N's and P's highs and above their lows, and,
-        # first, at G13's relaxed spaces, the latch_p tail2 collector's vias
-        # below the outputs' collectors' first vias, on m2.
+        # The orders that draw()'s one lowering takes of those that the
+        # pictures with the dummy switches leave out, by PDK, with their
+        # mirror images: 102 on gf180mcuD and 66 on sky130A, by a digest of
+        # the sorted list, which the failure lists to re-pin, and among them
+        # these. M11's clkb accesses and MD11's clk accesses above what
+        # passes below them on the latch's lines, the outputs' gate accesses,
+        # the jogs on low+1 to E and H, the clk feeds on low+2 and the
+        # outputs' lower collectors; the inputs' gate accesses above the
+        # precharge's fp collector and fn feed on precharge+1, and the
+        # inputs' runs from their ports on input+3 above both and above the
+        # vias on F and G; and the m4 vias on O and Q beside the crossing's
+        # turns T (K+7) and U (H+4). On gf180mcuD, the clkb accesses also
+        # beside N's and P's highs and above their lows, and, at G13's
+        # relaxed spaces, the latch_p tail2 collector's vias below the
+        # outputs' collectors' first vias, on m2. The others are mostly vdd's
+        # bottom rail's landings and runs below the precharge row's
+        # collectors and the inputs' gate accesses and runs above them, and
+        # the input row's tail1 collector below the clk accesses, on m1 and
+        # m2.
         beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
@@ -404,16 +428,24 @@ class DoubleTailPictureTest(unittest.TestCase):
             "gf180mcuD": collectors + latch + rest,
             "sky130A": [o for o in latch if o not in gf_only] + rest,
         }
-        for pdk_name, orders in completed.items():
+        taken = {
+            "gf180mcuD": (102, "d530cf0c0c11e16d"),
+            "sky130A": (66, "e97c9cb6c09439ed"),
+        }
+        for pdk_name, among in completed.items():
+            count, digest = taken[pdk_name]
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name, dummy_switches=True)
                 layout = Layout(double_tail(p, pdk), pdk)
                 layout.state(*parameters_single_cuts(p))
                 result = draw_double_tail(p, layout)
-                self.assertEqual(
-                    [(o.direction, o.items) for o in result.completed], orders
-                )
+                orders = [(o.direction, o.items) for o in result.completed]
+                self.assertEqual(len(orders), count)
+                for order in among:
+                    self.assertIn(order, orders)
+                got, listed = completed_digest(result.completed)
+                self.assertEqual(got, digest, listed)
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         # An edit to one of the stacked stages or to the crossing alone may

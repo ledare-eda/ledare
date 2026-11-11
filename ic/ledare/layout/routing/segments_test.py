@@ -391,6 +391,8 @@ class SegmentsTest(unittest.TestCase):
                     rail.x1 + gap - tech.drawn_space("m1") - behind,
                     4400,
                 )
+                # One cut's pad, which the test is of: two would make room.
+                layout.state(single_cuts("link", at="v", why="the test's subject"))
                 drawn = apply_lowering(layout, graph, pins, {"wall": wall})
                 shapes = {o: s.rect for o, s in drawn.shapes if s.layer == "m1"}
                 (fill,) = [r for o, r in shapes.items() if o.startswith("$native_end:")]

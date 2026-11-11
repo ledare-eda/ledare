@@ -1806,6 +1806,30 @@ second stage's source rows, M7, butted, made the cell 1.5 % larger (2234 against
 2202 µm²), which the block declines (BUILD.bazel). sky130A answers LU.8
 unchecked.
 
+### Single cuts
+
+Since step 3 of [proposals/lowering.md](../../ledare/docs/proposals/lowering.md)
+the lowering makes room for a second cut at every via, deciding the gaps between
+rows in the solve that chooses the vias' cuts; but it places a frame's rows
+outside that solve until the proposal's step 5, and so widens them for no second
+cut. On sky130A, at the gaps that the routing needs, 1760 nm from the input pair
+down to the well tap and 1135 nm from the load up to the substrate tap, two of
+x's collectors kept one cut, the one under the pair (`input.x.sd.collect.spine`
+and its mirror images) and the one over the load (`load.x.sd.collect.spine`),
+where every connection of x had two before. The core states the least gaps at
+which both take two, found by trial, 5 nm less keeping one: the pair at least
+2160 nm above the well tap (`INPUT_TO_WELL_SKY130A`) and the load at least 1535
+nm below the substrate tap (`LOAD_TO_SUBSTRATE_SKY130A`); its other gaps derive.
+The cell is 42.26 × 32.49 µm, 1.94 µm less tall than before step 3, as the
+lowering derives the other gaps nearer. gf180mcuD's frames keep no via at one
+cut and state no gap.
+
+A frame's rows' gaps in the solve drew the same height without the statement,
+but a size variant on gf180mcuD, the driver at 24 fingers, then left two of y's
+`m1` runs 25 nm apart, a notch that `finish` refuses. *Rejected:* stating the
+two collectors' single cuts (`single_cuts`), which the sign-off's redundant cuts
+would report.
+
 ## Matching
 
 The measurements in this section are from the original SKY130 sizing. Current

@@ -14,16 +14,13 @@ from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import lowering, notch_case
 from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.graph import Graph, Via
 from ic.ledare.layout.routing.lowering import (
     Expr,
     Footprint,
     Lack,
-    Unproven,
     _check_separation,
     _fixed,
     _joined_gaps,
-    _named_vias,
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -72,11 +69,12 @@ class NotchTest(unittest.TestCase):
                     self.assertEqual(fills, [])
                     continue
                 self.assertEqual(gap, 180)
-                # The via1's cuts stand under the two pads.
+                # The via1's two cuts stand between the two pads' outer edges,
+                # where the solve places them in their window.
                 cuts = [s.rect for o, s in shapes if s.layer == "via1"]
                 self.assertEqual(len(cuts), 2)
-                self.assertTrue(left.contains(cuts[0]) or left.contains(cuts[1]))
-                self.assertTrue(right.contains(cuts[0]) or right.contains(cuts[1]))
+                for cut in cuts:
+                    self.assertTrue(left.x0 <= cut.x0 and cut.x1 <= right.x1, cut)
                 strip = Rect(
                     left.x1,
                     max(left.y0, right.y0),
@@ -143,9 +141,7 @@ class NotchTest(unittest.TestCase):
     ) -> None:
         # A fill between two vias' pads that the proof lacks apart from a
         # third via's, of another net: one lack for each of the fill's
-        # objects against it, marked a fill's, so that draw can order them
-        # against it; and what blames a via for the lack blames the third
-        # first.
+        # objects against it, marked a fill's.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(notch_case.build(pdk).block, pdk)
         owner = "$pad_join:via.a:via.b:0"
@@ -167,24 +163,13 @@ class NotchTest(unittest.TestCase):
             ],
         )
         self.assertEqual(len({message for _, message in found}), 1)
-        vias = tuple(Via(name, "m1", "m2") for name in ("via.a", "via.b", "via.c"))
-        nodes = {v.name: v for v in vias}
-        graph = Graph(vias, ())
-        error = Unproven(found[0][1], lacks)
-        plan = ("via.a", "via.b", "via.c")
-        self.assertEqual(_named_vias(error, graph, nodes, plan), {"via.c"})
-        # Where the other shape is no via of the plan, the message, which
-        # names the fill, blames the fill's own objects, from whose pads
-        # it grows.
-        self.assertEqual(_named_vias(error, graph, nodes, plan[:2]), {"via.a", "via.b"})
 
-    def test_a_native_fill_s_lack_against_native_metal_blames_its_pad(
+    def test_a_native_fill_s_lack_against_native_metal_names_its_pad(
         self,
     ) -> None:
         # A native end's fill from a run's pad, at via.p, which the proof
-        # lacks apart from another net's native rail: the rail is no via
-        # of the plan, so what blames a via blames the fill's pad's, as
-        # the lowering did before a fill's lack named its objects.
+        # lacks apart from another net's native rail: the lack names the
+        # fill's pad's via.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(notch_case.build(pdk).block, pdk)
         owner = "$native_end:run.p:via.p"
@@ -199,13 +184,6 @@ class NotchTest(unittest.TestCase):
         )
         lacks = [lack for lack, _ in found]
         self.assertEqual(lacks, [Lack("via.p", "m2", "rail", "m2", first_fill=owner)])
-        vias = (Via("via.p", "m1", "m2"), Via("via.q", "m1", "m2"))
-        nodes = {v.name: v for v in vias}
-        error = Unproven(found[0][1], lacks)
-        self.assertEqual(
-            _named_vias(error, Graph(vias, ()), nodes, ("via.p", "via.q")),
-            {"via.p"},
-        )
 
 
 if __name__ == "__main__":

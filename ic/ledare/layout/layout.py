@@ -101,6 +101,7 @@ from ic.ledare.layout import (
 )
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import (
+    AllowUnrelatedStatement,
     Cell,
     CellError,
     EndPadOutcome,
@@ -163,7 +164,9 @@ from ic.ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ic.ledare.layout.spacing import plate_problems as _plate_problems
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
+    AllowUnrelatedConductors,
     Cleared,
+    CutChoices,
     LeastEnclosures,
     LeastEndCaps,
     LeastSpaces,
@@ -171,11 +174,13 @@ from ic.ledare.layout.techniques import (
     NoEndPads,
     NoMatchedEnclosures,
     NoNotchFill,
+    Ordered,
     SameMetal,
     Shielded,
     SingleCuts,
     Spaced,
     Stated,
+    TwoCuts,
     Widened,
 )
 from ic.ledare.parameters_pb2 import EdgePin
@@ -225,6 +230,8 @@ __all__ = [
     "LeastEnclosures",
     "LeastSpaces",
     "NoMatchedEnclosures",
+    "AllowUnrelatedConductors",
+    "Ordered",
     "SameMetal",
     "Spaced",
     "Stated",
@@ -237,6 +244,8 @@ __all__ = [
     "least_enclosures",
     "least_spaces",
     "no_matched_enclosures",
+    "allow_unrelated_conductors",
+    "order",
     "same_metal",
     "shield",
     "spacing",
@@ -412,6 +421,30 @@ def single_cuts(
     return _written(techniques.single_cut_nets(nets, why, at))
 
 
+def two_cuts(at: str | Sequence[str], *, along: str) -> TwoCuts:
+    """A statement for `Layout.state`, before the routing is lowered: vias
+    of the routing `at` (a via, or vias), by the names of the routing
+    objects, whose cuts stand two side by side along `along`, "x" or "y",
+    at each of their cuts that a connection would have alone: the exact
+    value of the open choice that the lowering's solve otherwise makes
+    (proposals/lowering.md, "Open choices"), for a block whose solve is
+    too large or that pins what it chose (`DrawnGraph.routed.cuts_chosen`
+    reports it). Mirror images, and a crossing's coupled vias, are named
+    together along one axis; `single_cuts` states one cut, with its
+    reason. A LayoutError if it names no via, a via twice, or another
+    axis."""
+    return _written(techniques.two_cut_vias(at, along))
+
+
+def cut_choices(mode: str) -> CutChoices:
+    """A statement for `Layout.state`, before the routing is lowered: the
+    mode in which the lowering's solve chooses the vias' cuts, "auto", one
+    cut or two along either axis, its default, or "heuristic", one cut or
+    two along the wires' axis, a smaller solve that may keep more single
+    cuts. A LayoutError for another mode."""
+    return _written(CutChoices(mode))
+
+
 def no_matched_enclosures(
     devices: str | Sequence[str] = (), *, why: str
 ) -> NoMatchedEnclosures:
@@ -427,6 +460,42 @@ def no_matched_enclosures(
     "The matched cuts hold each matched device's contacts ..."). A
     LayoutError if it gives no reason."""
     return _written(techniques.no_matched_enclosure_devices(devices, why))
+
+
+def order(
+    first: str, second: str, relation: str, *, layers: str | Sequence[str] = ()
+) -> Ordered:
+    """A statement for `Layout.state`, before the routing is lowered: two
+    objects of the routing, by name (a picture's as ic/ledare/docs/pictures.md,
+    "How elements are named", gives them, or a native row's object), `first`
+    "left of", "right of", "below" or "above" `second`, on `layers` (a layer,
+    or layers; every layer by default): the exact value of an order that a
+    picture leaves open between them, or of the side of a via's larger pad
+    that comes near a shape, which the lowering's solve otherwise takes, and
+    reports as it took it (`Routed.orders_chosen`), so that a layout can pin
+    what it took; a lowering of a graph that has both objects states it
+    among the graph's orders. A LayoutError for another relation, or one
+    object named twice."""
+    on = (layers,) if isinstance(layers, str) else tuple(layers)
+    return _written(Ordered(first, second, relation, on))
+
+
+def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConductors:
+    """A statement for `Layout.state`, before the routing is lowered: the
+    matched group of devices `members`, all its members, that asks for no
+    unrelated conductors (GF180MCU's MP.10), over whose gates the layout
+    allows other nets' conductors, for `why`, a reason, which the sign-off
+    table names on the matching line: the routing lowering doesn't keep
+    other nets' routing off their gates, as it keeps it off the gates of
+    every other such group, within MP.10's 1 % of each member's gate area
+    (decisions/authored_routing.md, "The lowering keeps other nets' routing
+    off the gates of a matched group that asks for no unrelated conductors
+    ..."). Nothing else changes: the matching test measures the group, and
+    the target's known violations record a shortfall. A LayoutError if it
+    gives no reason, names fewer than two devices or one twice, or names
+    devices that aren't one matched group of the schematic's that asks for
+    no unrelated conductors."""
+    return _written(techniques.allowed_unrelated(members, why))
 
 
 def least_widths(
@@ -507,7 +576,11 @@ def least_spaces(
 
 _S = TypeVar(
     "_S",
+    TwoCuts,
+    CutChoices,
     NoMatchedEnclosures,
+    AllowUnrelatedConductors,
+    Ordered,
     Shielded,
     Cleared,
     Spaced,
@@ -720,6 +793,24 @@ def _single_vias(stated: Sequence[Stated]) -> dict[str, SingleCuts]:
     }
 
 
+def _two_cut_vias(stated: Sequence[Stated]) -> dict[str, tuple[str, TwoCuts]]:
+    """The routing's vias that `stated` names to stand two cuts
+    (`two_cuts`), by name, each with its axis and the statement that names
+    it."""
+    return {
+        via: (statement.along, statement)
+        for statement in stated
+        if isinstance(statement, TwoCuts)
+        for via in statement.at
+    }
+
+
+def _cut_mode(stated: Sequence[Stated]) -> str:
+    """The mode in which the lowering chooses the vias' cuts, as `stated`
+    states it (`cut_choices`), "auto" where it doesn't."""
+    return next((s.mode for s in stated if isinstance(s, CutChoices)), "auto")
+
+
 def _mosfets(schematic: Block) -> dict[str, circuit_pb2.Mosfet]:
     """The schematic's MOSFETs, by name."""
     return {
@@ -879,6 +970,28 @@ def _relaxation_images_problem(schematic: Block, stated: Sequence[Stated]) -> st
     return ""
 
 
+def _allowed_unrelated_problem(
+    schematic: Block, statement: AllowUnrelatedConductors
+) -> str:
+    """Why `statement` can't hold: its members aren't all the members of
+    one matched group of the schematic's that asks for no unrelated
+    conductors; "" if they are."""
+    groups = [
+        frozenset(intent.match.members)
+        for intent in schematic.module.netlist.intents
+        if intent.WhichOneof("kind") == "match"
+        and circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS in intent.match.geometry
+    ]
+    if frozenset(statement.members) in groups:
+        return ""
+    asking = ", ".join("/".join(sorted(g)) for g in groups) or "none"
+    return (
+        f"{statement}: its devices aren't all the members of one matched group "
+        f"of {schematic.name}'s that asks for no unrelated conductors (those "
+        f"that do: {asking})"
+    )
+
+
 def _no_matched_enclosures_problem(
     schematic: Block,
     tech: Tech,
@@ -981,7 +1094,18 @@ def _state_problem(
     if frozen:
         return f"{name} is finished and can't change"
     if native is None and not all(
-        isinstance(s, (SingleCuts, NoMatchedEnclosures, *techniques.RELAXATIONS))
+        isinstance(
+            s,
+            (
+                SingleCuts,
+                TwoCuts,
+                CutChoices,
+                NoMatchedEnclosures,
+                AllowUnrelatedConductors,
+                Ordered,
+                *techniques.RELAXATIONS,
+            ),
+        )
         for s in statements
     ):
         return f"{name}: state techniques after place_rows"
@@ -1069,8 +1193,12 @@ def _state_problem(
             wrong = _same_metal_problem(schematic, frozen, statement)
         if not wrong and isinstance(statement, SingleCuts):
             wrong = _single_cuts_problem(statement, stated, nets, name)
+        if not wrong and isinstance(statement, (TwoCuts, CutChoices)):
+            wrong = _cuts_problem(statement, stated)
         if not wrong and isinstance(statement, NoMatchedEnclosures):
             wrong = _no_matched_enclosures_problem(schematic, tech, statement, stated)
+        if not wrong and isinstance(statement, AllowUnrelatedConductors):
+            wrong = _allowed_unrelated_problem(schematic, statement)
         if not wrong and isinstance(statement, techniques.RELAXATIONS):
             unknown = sorted(set(statement.nets) - nets)
             layers = (
@@ -1097,12 +1225,38 @@ def _state_problem(
         return f"{name}: {wrong}"
     # A lowering that drew has made room at the vias that it found; a
     # cell that lowers several graphs states its vias before the first.
-    late = next((s for s in statements if isinstance(s, SingleCuts) and s.at), None)
+    late = next(
+        (
+            s
+            for s in statements
+            if (isinstance(s, SingleCuts) and s.at)
+            or isinstance(s, (TwoCuts, CutChoices))
+        ),
+        None,
+    )
     if late is not None and lowerings:
-        return (
-            f"{name}: {late}: state single cuts at vias before lowering the "
-            "routing that draws them"
+        what = (
+            "single cuts at vias" if isinstance(late, SingleCuts) else "the vias' cuts"
         )
+        return (
+            f"{name}: {late}: state {what} before lowering the routing that draws them"
+        )
+    return ""
+
+
+def _cuts_problem(statement: TwoCuts | CutChoices, stated: Sequence[Stated]) -> str:
+    """Why `statement` isn't stated with `stated`, which includes it: a
+    via that another statement of two cuts names, or of single cuts, which
+    states it one cut; a second mode; "" if it can be stated."""
+    for other in stated:
+        if other is statement or other == statement:
+            continue
+        if isinstance(statement, CutChoices) and isinstance(other, CutChoices):
+            return f"{statement}: the cuts' mode is stated already, by {other}"
+        if isinstance(statement, TwoCuts) and isinstance(other, (TwoCuts, SingleCuts)):
+            both = sorted(set(other.at) & set(statement.at))
+            if both:
+                return f"{statement}: {' and '.join(both)} already named, by {other}"
     return ""
 
 
@@ -1340,6 +1494,16 @@ class Snapshot:
         """As `Layout._single_vias`."""
         return _single_vias(self.stated)
 
+    def two_cut_vias(self) -> dict[str, tuple[str, TwoCuts]]:
+        """The routing's vias that the layout states stand two cuts, each
+        with its axis and the statement (`two_cuts`)."""
+        return _two_cut_vias(self.stated)
+
+    def cut_mode(self) -> str:
+        """The mode in which the lowering chooses the vias' cuts
+        (`cut_choices`), "auto" by default."""
+        return _cut_mode(self.stated)
+
     def mosfets(self) -> Mapping[str, circuit_pb2.Mosfet]:
         """The schematic's MOSFETs, by name."""
         return self.again.mosfets
@@ -1490,9 +1654,10 @@ class Routed:
     pins, by net; the wires that it ended at the cell's edge, by name and
     side, and those of them that may meet a neighbour's; the spacings, widths
     and statements of the same metal that it kept, for `finish` to check;
-    why it kept vias at one cut, by group; the metal of the vias that it
-    made two cuts at the least space; and the vias that statements of single
-    cuts name that its graph held, with the cuts that they drew."""
+    why it kept vias at one cut, by group; the way that it chose for each via
+    whose cuts it chose, "x", "y" or "one"; the vias that statements of
+    single cuts name that its graph held, with the cuts that they drew; and
+    the statements of orders whose two objects it held."""
 
     snapshot: Snapshot
     shapes: tuple[Shape, ...]
@@ -1501,9 +1666,11 @@ class Routed:
     meeting: tuple[tuple[Edge, Shape], ...] = ()
     kept: tuple[Spaced | Widened | SameMetal, ...] = ()
     cuts_kept: tuple[tuple[str, str], ...] = ()
-    at_least: tuple[tuple[str, Shape], ...] = ()
+    cuts_chosen: tuple[tuple[str, str], ...] = ()
+    orders_chosen: tuple[Ordered, ...] = ()
     vias_found: frozenset[str] = frozenset()
     named_cuts: tuple[NamedCut, ...] = ()
+    orders_found: tuple[Ordered, ...] = ()
 
 
 class Layout:
@@ -1517,9 +1684,8 @@ class Layout:
         except TechError as error:
             raise LayoutError(str(error)) from error
         self.cell = Cell(schematic.name)
-        # This layout's identity, which a snapshot of it keeps, so that
-        # `apply` takes what a lowering drew on a snapshot of this layout
-        # alone.
+        # This layout's identity, which a snapshot of it keeps, so that `apply`
+        # takes what a lowering drew on a snapshot of this layout alone.
         self._identity = object()
         self._ports = [port.name for port in schematic.module.ports]
         # Fingers drawn of each device; 1 for a drawn passive device.
@@ -1558,21 +1724,22 @@ class Layout:
         # (`state`), which `finish` checks from the drawn cell.
         self._stated: list[Stated] = []
         # Why the routing lowerings that drew kept vias at one cut, by group
-        # of mirror images (`routing.lowering._lower_doubled`), each from
-        # the try that drew, not those that failed before it. Nothing in
-        # Ledare reads it: it is for tests and probes that look for which
-        # nets to state, as the check names only the cuts.
+        # of mirror images (`routing.lowering._lower_cut_choices`), and the
+        # way that their solves chose each via's cuts, as `two_cuts` states
+        # it, "x", "y" or "one". Nothing in Ledare reads them: they are for
+        # tests and probes that look for which vias to state, as the check
+        # names only the cuts.
         self._cuts_kept: dict[str, str] = {}
-        # The metal of the vias that the lowering made two cuts at the
-        # least space from other nets, where its drawn space left no room
-        # for the second, by via, which G13's check of the cell accepts.
-        self._at_least: list[tuple[str, Shape]] = []
+        # The orders that the lowerings' solves took, as `order` states them.
+        self._orders_chosen: tuple[Ordered, ...] = ()
+        self._cuts_chosen: dict[str, str] = {}
         # How many routing lowerings drew; the vias that statements of
-        # single cuts name (`_single_vias`) that their graphs held; and the
-        # cuts that those vias drew, which `finish` records in the cell for
-        # the redundant cuts' check.
+        # single cuts name (`_single_vias`), and the orders stated, that their
+        # graphs held; and the cuts that those vias drew, which `finish`
+        # records in the cell for the redundant cuts' check.
         self._lowerings = 0
         self._vias_found: set[str] = set()
+        self._orders_found: set[Ordered] = set()
         self._named_cuts: list[NamedCut] = []
         # Additions made by G13 after all ordinary drawing is present.
         self._relaxed_lines: list[relaxed_rules.Widening] = []
@@ -1964,16 +2131,15 @@ class Layout:
 
     def apply(self, routed: Routed) -> None:
         """Draws what a routing lowering drew on a snapshot of this layout
-        (`routing.lower`, which draws nothing itself): the native rows as it
-        placed them again, where it widened them; its shapes and its
-        exports' pins; and what `finish` checks of it: the wires that it
-        ended at the cell's edge, the spacings, widths and statements of the
-        same metal that it kept, the cuts that it kept single, and the vias
-        that statements of single cuts name; and the techniques stated of the
-        snapshot (`Snapshot.state`), first, as `state` would state them.
-        Refused where it was drawn on a snapshot of another layout, or where
-        anything has been drawn, moved or stated here since the snapshot, as
-        the lowering read the layout as it stood then."""
+        (`routing.lower`, which draws nothing itself): the native rows where it
+        placed them again, wider; its shapes and its exports' pins; and what
+        `finish` checks of it: the wires that it ended at the cell's edge, the
+        spacings, widths and statements of the same metal that it kept, the cuts
+        that it kept single, and the vias and orders that statements name; and
+        the techniques stated of the snapshot (`Snapshot.state`), first, as
+        `state` would state them. Refused where it was drawn on a snapshot of
+        another layout, or where anything has been drawn, moved or stated here
+        since the snapshot, as the lowering read it as it stood then."""
         snapshot = routed.snapshot
         if not snapshot.origin.matches(self._origin()):
             raise LayoutError(
@@ -1997,9 +2163,11 @@ class Layout:
         self._meeting += routed.meeting
         self._keep_routed_spacings(routed.kept)
         self._cuts_kept.update(routed.cuts_kept)
-        self._at_least += routed.at_least
+        self._cuts_chosen.update(routed.cuts_chosen)
+        self._orders_chosen += routed.orders_chosen
         self._lowerings += 1
         self._vias_found |= routed.vias_found
+        self._orders_found.update(routed.orders_found)
         self._named_cuts += routed.named_cuts
 
     def state(self, *statements: Stated) -> None:
@@ -2149,6 +2317,12 @@ class Layout:
         """The statements of matched devices whose cuts keep their layers'
         own least enclosures (`no_matched_enclosures`), in the order stated."""
         return tuple(s for s in self._stated if isinstance(s, NoMatchedEnclosures))
+
+    def allowed_unrelated(self) -> tuple[AllowUnrelatedConductors, ...]:
+        """The statements of matched groups over whose gates the layout
+        allows other nets' conductors (`allow_unrelated_conductors`), in the
+        order stated."""
+        return tuple(s for s in self._stated if isinstance(s, AllowUnrelatedConductors))
 
     def _current(self) -> tuple[frozenset[str], ...]:
         """The schematic's matched groups that ask for the same current
@@ -3794,7 +3968,7 @@ class Layout:
             problems += _plate_problems(
                 self.tech, list(_flat(self.cell, self.schematic, "", {}))
             )
-        problems += self._unfound_vias()
+        problems += self._unfound_names()
         problems += pinning.unreached(
             self.cell.pins, self.cell.bbox, self.schematic.edges
         )
@@ -4007,6 +4181,11 @@ class Layout:
             NoMatchedEnclosuresStatement(s.devices, s.why)
             for s in self.no_matched_enclosures()
         ]
+        # The matched groups over whose gates the layout allows other nets'
+        # conductors, which the matching test reports with the group.
+        self.cell.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(s.members, s.why) for s in self.allowed_unrelated()
+        ]
         self.cell.no_end_pads = [
             RelaxationStatement(s.nets, s.layers, s.why)
             for s in self._stated
@@ -4041,11 +4220,7 @@ class Layout:
         vias and `via`'s stacks, and the rows' and the passives' contacts
         and taps, with each of its children's that its own metal lands
         on; a cut drawn with `add` is its author's."""
-        modules = {m.name: m for m in self.schematic.package.modules}
-        try:
-            images = symmetry.partial(modules, self.schematic.module.name)
-        except symmetry.SymmetryError:
-            images = {}
+        images, pad_images = _finishing_images(self.schematic)
         matched = circuit_intents.matched_members(self.schematic.module)
         matched_uses: Counter[str] = Counter(
             net
@@ -4168,7 +4343,7 @@ class Layout:
             list(recorded.values()),
             current,
             room_of(current),
-            net_images=images,
+            net_images=pad_images,
             matched_groups=matched_groups,
             no_end_pads=enclosed,
             no_notch_fill=unfilled,
@@ -4196,7 +4371,7 @@ class Layout:
             list(recorded.values()),
             current,
             room_of(current),
-            net_images=images,
+            net_images=pad_images,
             matched_groups=matched_groups,
             no_end_pads=pads,
             no_notch_fill=unfilled,
@@ -4266,7 +4441,7 @@ class Layout:
             gates,
             current,
             room_of(current),
-            net_images=images,
+            net_images=pad_images,
             matched=[c for c in matched_channels if c],
             least_end_caps=capped,
         )
@@ -4308,12 +4483,11 @@ class Layout:
             self.tech, gates, finished, room_of(finished), caps, capped
         )
         # The spaces between nets of the finished cell, at the drawn space
-        # but where a statement or a via's second cut keeps the least.
+        # but where a statement keeps the least.
         self.cell.g13_lines += relaxed_rules.space_findings(
             self.tech,
             _flat_by_instance(self.cell, self.schematic),
             room_of(finished),
-            [shape for _, shape in self._at_least],
         )
 
     def _unrelated_metal_gates(self) -> list[relaxed_rules.KeepOff]:
@@ -4348,12 +4522,22 @@ class Layout:
             if device in members
         ]
 
-    def _unfound_vias(self) -> list[str]:
-        """The statements of single cuts at vias (`at`) that name a via that
-        no routing lowering's graph held, as a picture edit that renames it
-        leaves it, each a problem; or each such statement, where no lowering
-        drew: a layout drawn directly has no routing objects to name."""
+    def _unfound_names(self) -> list[str]:
+        """The statements of single cuts at vias (`at`), of two cuts and of
+        orders that name a routing object that no lowering's graph held, as
+        a picture edit that renames it leaves it, or an order stated after
+        the lowerings that held its objects, each a problem; or each that
+        names vias or orders, where no lowering drew: a layout drawn
+        directly has no routing objects to name."""
         problems = []
+        for ordered in (s for s in self._stated if isinstance(s, Ordered)):
+            if ordered not in self._orders_found:
+                problems.append(
+                    f"{ordered}: no routing lowering of the layout held both "
+                    "objects that it names when it was stated: name them as the "
+                    "routing names them, and state it before the lowering that "
+                    "draws them"
+                )
         for statement in self.single_cuts():
             if not statement.at:
                 continue
@@ -4371,6 +4555,15 @@ class Layout:
                     f"{'is' if len(missing) == 1 else 'are'} no routing object "
                     "of the layout: name the vias as its routing names them, "
                     "and again after an edit renames them"
+                )
+        for two in (s for s in self._stated if isinstance(s, TwoCuts)):
+            missing = [v for v in two.at if v not in self._vias_found]
+            if missing:
+                problems.append(
+                    f"{two}: {' and '.join(missing)} "
+                    f"{'is' if len(missing) == 1 else 'are'} no via of the layout's "
+                    "routing: name the vias as its routing names them, and again "
+                    "after an edit renames them"
                 )
         return problems
 
@@ -4523,6 +4716,23 @@ def _fill_sensitive(kind: circuit_devices.Kind | None) -> bool:
             return False
         case _:
             assert_never(kind)
+
+
+def _finishing_images(schematic: Block) -> tuple[dict[str, str], dict[str, str]]:
+    """The mirror image of each net of ``schematic`` that has one
+    (`symmetry.partial`), none where its symmetry is no symmetry; and those
+    by which the finishing pairs pads and caps as mirror images: none where
+    the module states no symmetric or mirrored pairs, as it claims no
+    symmetry, and two of its pads may stand mirrored about the cell's
+    centre line by coincidence."""
+    modules = {m.name: m for m in schematic.package.modules}
+    module = schematic.module
+    try:
+        images = symmetry.partial(modules, module.name)
+        stated = symmetry.pairs(module) or symmetry.mirrored(module)
+    except symmetry.SymmetryError:
+        return {}, {}
+    return images, images if stated else {}
 
 
 def _matched_nets(device: circuit_pb2.Device) -> tuple[str, ...]:

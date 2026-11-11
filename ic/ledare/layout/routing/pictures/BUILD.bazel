@@ -223,6 +223,7 @@ py_library(
     deps = [
         "//ic/ledare/layout",
         "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/rows:placement",
     ],
 )
@@ -239,6 +240,47 @@ py_test(
     name = "derived_gaps_test",
     size = "medium",
     srcs = ["derived_gaps_test.py"],
+    deps = [
+        ":derived_gaps",
+        ":fixture_goldens",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# Some picture fixtures, each drawn, then again with each whole choice
+# that its solve made stated alone, a draw a choice. A class a fixture and
+# PDK, dealt to the shards. Medium: the longest shard, frames top's 43
+# orders on sky130A, took 24 s at a load average under 1 (2026-11-11);
+# four times it is past small's 60 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "choices_alone_test",
+    size = "medium",
+    srcs = ["choices_alone_test.py"],
+    shard_count = 6,
+    deps = [
+        ":derived_gaps",
+        ":fixture_goldens",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# Some picture fixtures drawn with the shapes drawn before the routing in
+# reverse, and at the gaps that they derive pinned. A class a fixture and
+# PDK, dealt to the shards; the longest, the crossings quad's, took 7 s.
+py_test(
+    name = "shapes_before_test",
+    size = "small",
+    srcs = ["shapes_before_test.py"],
+    shard_count = 5,
     deps = [
         ":derived_gaps",
         ":fixture_goldens",
@@ -1008,6 +1050,28 @@ py_test(
 
 # The same metal over a matched group's gates: the statement, expand's
 # check, the lowering's choices and conflicts, and finish's check.
+py_test(
+    name = "unrelated_conductors_test",
+    size = "small",
+    srcs = ["unrelated_conductors_test.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:techniques",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/taps:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff/matching",
+    ],
+)
+
 py_test(
     name = "same_metal_test",
     size = "small",

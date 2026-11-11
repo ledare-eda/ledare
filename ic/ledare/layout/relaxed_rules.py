@@ -74,9 +74,6 @@ COVERED = "already covered"
 STATED_PADS = "no_end_pads"
 STATED_ENCLOSURES = "least_enclosures"
 STATED_SPACES = "least_spaces"
-# Why two nets' metal stands at less than the relaxed space without a
-# statement: a via's second cut, which fits only at the least space.
-SECOND_CUT = "a via's second cut, which fits only at the least space"
 ON_PIN = "its net's pin, the metal that a parent lands on"
 STATED_CAPS = "least_end_caps"
 # Why a gate's end cap stays at the least, beside the measured blockers.
@@ -536,6 +533,14 @@ def _mirror_axes(box: Rect) -> tuple[tuple[str, int], ...]:
     """The axes about which a cell's mirrored shapes stand: its origin's
     vertical, and its box's centre lines."""
     return (("x", 0), ("x", box.cx), ("y", box.cy))
+
+
+def _stated_axes(box: Rect, images: Mapping[str, str]) -> tuple[tuple[str, int], ...]:
+    """The mirror axes (`_mirror_axes`) about which pads and caps take
+    their mirror images: none where the nets have no mirror images
+    (``images`` empty), as a block that states no symmetry has none, two
+    of whose pads may stand mirrored about a centre line by coincidence."""
+    return _mirror_axes(box) if images else ()
 
 
 @dataclass
@@ -1841,7 +1846,7 @@ def end_pads(
 
         def mirrored(number: int) -> Iterable[tuple[tuple[str, int], Hashable]]:
             cut, line, pad = found[number]
-            for axis, center in _mirror_axes(room.box):
+            for axis, center in _stated_axes(room.box, images):
                 yield (
                     (axis, center),
                     (
@@ -2296,7 +2301,6 @@ def space_findings(
     tech: Tech,
     placed: Sequence[tuple[str, Shape]],
     room: Room,
-    second_cuts: Sequence[Shape] = (),
 ) -> list[G13Line]:
     """G13's check of the finished cell's spaces: each pair of different
     nets' metal on a layer that stands nearer than Ledare's relaxed space
@@ -2306,12 +2310,8 @@ def space_findings(
     own): the cell's own pairs, its own against a child's, and two
     children's, but not two shapes of one child, which that child's check
     found. With what explains it: the `least_spaces` statement that covers
-    it, or a via's second cut that the lowering drew at the least space
-    (`second_cuts`, the metal of such vias, `Layout._at_least`) where the
-    part of each shape nearer than the relaxed space to the other lies
-    within that metal, its clearance the second cut's own; a finding that
-    neither explains is a pair that a drawer placed at the least without
-    saying why. Each finding is the pair's shape of the cell's own, or
+    it; a finding that none explains is a pair that a drawer placed at the
+    least without saying why. Each finding is the pair's shape of the cell's own, or
     either child's where neither is, with the relaxed space and the space
     that it stands at."""
     near = _Near(s for _, s in placed if s.layer in tech.metals and s.net)
@@ -2320,31 +2320,8 @@ def space_findings(
         for path, shape in placed
         if shape.layer in tech.metals
     }
-    seconds = _Near(second_cuts)
     result: list[G13Line] = []
     seen: set[tuple[int, int]] = set()
-
-    def excused(a: Shape, b: Shape, relaxed: int) -> bool:
-        # The part of one of the shapes nearer than the relaxed space to
-        # the other, bounded tightly (a point within the bounds along x
-        # stands at most `along_x` beyond the other's edge, which with
-        # their offset along y is nearer than the relaxed space), lies
-        # within a second cut's metal of its net.
-        dx, dy = _offsets(a.rect, b.rect)
-        along_x = math.isqrt(relaxed * relaxed - 1 - dy * dy)
-        along_y = math.isqrt(relaxed * relaxed - 1 - dx * dx)
-        for one, other in ((a, b), (b, a)):
-            part = _clipped(one.rect, other.rect.grown(along_x, along_y))
-            if part is None:
-                continue
-            pads = [
-                clip
-                for c in seconds.near((one.layer,), part, 0)
-                if c.net == one.net and (clip := _clipped(part, c.rect)) is not None
-            ]
-            if pads and covered(part, pads):
-                return True
-        return False
 
     # The cell's own shapes first, so that a finding is the cell's own
     # shape where the pair has one.
@@ -2374,20 +2351,9 @@ def space_findings(
                 result.append(
                     G13Line(a, relaxed, apart, STATED_SPACES, stated, "space")
                 )
-            elif excused(a, b, relaxed):
-                result.append(G13Line(a, relaxed, apart, OUTCOME, SECOND_CUT, "space"))
             else:
                 result.append(G13Line(a, relaxed, apart, kind="space"))
     return result
-
-
-def _clipped(a: Rect, b: Rect) -> Rect | None:
-    """Where `a` and `b` overlap, or None where they don't."""
-    x0, y0 = max(a.x0, b.x0), max(a.y0, b.y0)
-    x1, y1 = min(a.x1, b.x1), min(a.y1, b.y1)
-    if x0 >= x1 or y0 >= y1:
-        return None
-    return Rect(x0, y0, x1, y1)
 
 
 @dataclass(frozen=True)
@@ -2547,7 +2513,7 @@ def end_caps(
 
     def mirrored(number: int) -> Iterable[tuple[tuple[str, int], Hashable]]:
         gate, _, strip = found[number]
-        for axis, center in _mirror_axes(room.box):
+        for axis, center in _stated_axes(room.box, images):
             yield (
                 (axis, center),
                 (

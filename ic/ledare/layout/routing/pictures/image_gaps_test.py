@@ -183,13 +183,15 @@ _PINNED = {"gf180mcuD": 1600, "sky130A": 1000}
 
 
 # Images that the layout lets widen, placed apart by the authors'
-# at_least, each wide enough for the routing, so that no room widens them.
-_APART = {"gf180mcuD": (1600, 700), "sky130A": (1000, 600)}
+# at_least, each wide enough for the routing, so that no room widens them:
+# on gf180mcuD for its rooms along their lines too, as the pads' line ends
+# come before the rows' span.
+_APART = {"gf180mcuD": (1825, 700), "sky130A": (1000, 600)}
 
 
 class PlacedImagesTest(unittest.TestCase):
     def test_free_images_placed_apart_stand_as_wide_as_the_widest(self) -> None:
-        # a to b at least 1600 nm (1000 on sky130A), c to d at least 700
+        # a to b at least 1825 nm (1000 on sky130A), c to d at least 700
         # (600), so that the routing fits as placed: draw places c to d as
         # wide as a to b before it first lowers. Drawn as placed, M1's and
         # M2's centroids stood 450 nm apart on gf180mcuD and 200 nm on

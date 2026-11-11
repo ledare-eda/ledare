@@ -304,9 +304,9 @@ that it needs. [Details](decisions/authored_routing.md#authored-routing).
 **A drawer places shapes at Ledare's drawn space and proves them legal at the
 PDK's least.** `Tech.drawn_space` is where shapes are placed: on gf180mcuD two
 nets' metal and the rows' poly to COMP stand at Ledare's relaxed figures,
-derived from the PDK's, where no `least_spaces` statement or second cut keeps
-the least; `Tech.space`, the PDK's least, is what a check of legality reads. The
-descriptor holds the PDK's figures unchanged.
+derived from the PDK's, where no `least_spaces` statement keeps the least, a
+via's second cut's included; `Tech.space`, the PDK's least, is what a check of
+legality reads. The descriptor holds the PDK's figures unchanged.
 [Details](decisions/layout_library.md#the-layout-library).
 
 **Layout techniques need a statement, drawing rule, independent check and reward

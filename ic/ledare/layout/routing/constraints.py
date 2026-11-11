@@ -1,7 +1,7 @@
 """Metric relations and separation proofs for a chosen routing topology."""
 
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.layout import LayoutError
@@ -206,7 +206,7 @@ class Constraints:
         names: Sequence[str] = (),
         big: int = 0,
         left: Sequence[int] | None = None,
-    ) -> None:
+    ) -> list[str]:
         """At least one of ``options``, each differences ``b >= a +
         distance`` that hold together, as ``add`` states them, each with a
         reason of its own: a disjunction, which the metric solve holds by a
@@ -225,7 +225,8 @@ class Constraints:
         index, are stated here, where the others are known not to hold, as
         the pinned variables stand; ``freed`` states them all again, as
         they may hold with some of those variables free (the room between
-        native rows)."""
+        native rows). The binaries of the options stated, in their order;
+        none where one option or none is left."""
         self.added.append(
             (
                 "one_of",
@@ -250,12 +251,12 @@ class Constraints:
                 held.append((a, b, units, why, tuple(of)))
             else:
                 if not held:
-                    return  # this option holds wherever the point is
+                    return []  # this option holds wherever the point is
                 kept.append(tuple(held))
         if len(kept) == 1:
             for a, b, units, why, of in kept[0]:
                 self.add(a, b, units * self.grid, why, of)
-            return
+            return []
         if not kept:
             # No option can hold: a row that nothing meets, which says why.
             self.sums.append(
@@ -263,7 +264,7 @@ class Constraints:
                     (), 1, None, f"{reason}: none of its options can hold", tuple(names)
                 )
             )
-            return
+            return []
         units = -(-big // self.grid)
         rows: list[Row] = []
         binaries: list[str] = []
@@ -283,6 +284,7 @@ class Constraints:
         self.choices.append(
             _Choice(tuple(zip(kept, binaries, strict=True)), tuple(rows))
         )
+        return binaries
 
     def transient(
         self,
@@ -377,7 +379,7 @@ class Constraints:
         its options that ``coordinates``, its point, stand in, as the
         differences that it states, so that the clearance proofs that
         follow ask about that point's sides; and the coordinates without
-        the choices' binaries. The metric keeps its budget."""
+        the choices' binaries."""
         if not self.choices and not self._transient:
             return dict(coordinates)
         rows = {id(row) for choice in self.choices for row in choice.rows}
@@ -414,6 +416,51 @@ class Constraints:
             # its choices makes.
             self.metric.work = old.work
         return {n: v for n, v in coordinates.items() if n not in binaries}
+
+    def decide(
+        self,
+        levels: Sequence[tuple[str, Mapping[str, int]]],
+        preference: Mapping[str, int],
+        ties: Sequence[str],
+    ) -> dict[str, int]:
+        """The point at which the metric solve decides the variables of
+        ``ties``, binaries of open choices and the rows' offsets: ``levels``
+        the least they can be in turn, then the objective, the extent and
+        ``preference``, then ``ties`` each in turn as low as it can be;
+        the other coordinates stand anywhere that meets every relation, for
+        the caller to place the rows there and draw with the choices as
+        decided. Raises ConstraintError where nothing meets the relations,
+        with a conflict among them."""
+        self.check_differences()
+        solved = self._metric().solve(
+            self.objective,
+            self.extent,
+            ties,
+            rest=False,
+            levels=levels,
+            preference=preference,
+        )
+        return {n: v * self.grid for n, v in solved.items()}
+
+    def release(
+        self,
+        rows: Collection[Row],
+        auxiliary: Collection[str],
+        held: Sequence[Difference],
+    ) -> None:
+        """``rows``, rows of the solve's alone (``transient``) over
+        ``auxiliary`` variables, dropped with them and what they determine,
+        and ``held`` stated in their place, as the point that decided them
+        stands in it: the open choices that they made, as decided."""
+        dropped = {id(row) for row in rows}
+        self.sums = [row for row in self.sums if id(row) not in dropped]
+        self._transient = [row for row in self._transient if id(row) not in dropped]
+        gone = set(auxiliary)
+        self.auxiliary -= gone
+        self.variables -= gone
+        self._determined = [d for d in self._determined if not gone & set(d[0])]
+        for a, b, distance, why, of in held:
+            self.add(a, b, distance, why, of)
 
     def at_least_apart(
         self, gap: str, a: str, b: str, reason: str, names: Sequence[str] = ()
@@ -521,11 +568,9 @@ class Constraints:
             raise BoxDependent(results)
         return {n: v * self.grid for n, v in solved.items()}
 
-    def _metric(
-        self, order: Callable[[Row], tuple[object, ...]] | None = None
-    ) -> IntegerMetric:
+    def _metric(self) -> IntegerMetric:
         """The metric solve of the relations, its rows in the order that
-        they were added, or sorted by ``order``."""
+        they were added."""
         rows = [
             Row(
                 ((e.after, 1), (e.before, -1)),
@@ -538,8 +583,6 @@ class Constraints:
         ]
         rows.extend(self.sums)
         rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
-        if order is not None:
-            rows.sort(key=order)
         choices = {binary for choice in self.choices for _, binary in choice.options}
         choices |= self.auxiliary
         return IntegerMetric(
@@ -591,66 +634,6 @@ class Constraints:
                 )
             )
         self._differences_checked = True
-
-    def ordered_cycle(
-        self, rank: Callable[[str], tuple[object, ...]]
-    ) -> Conflict | None:
-        """A cycle of differences that adds up to more than nothing, found
-        as ``check_differences`` finds one, but with the variables and the
-        edges taken in the order of ``rank`` rather than as they were
-        added, so that it is the same cycle whatever the variables are
-        called where ``rank`` doesn't read their names; None where the
-        differences hold."""
-        names = sorted(self.variables, key=rank)
-        index = {n: i for i, n in enumerate(names)}
-        order = sorted(
-            range(len(self.edges)),
-            key=lambda k: (
-                rank(self.edges[k].before),
-                rank(self.edges[k].after),
-                self.edges[k].distance,
-            ),
-        )
-        found = _positive_cycle(
-            names,
-            [index[self.edges[k].before] for k in order],
-            [index[self.edges[k].after] for k in order],
-            [self.edges[k].distance for k in order],
-        )
-        if found is None:
-            return None
-        parents, last = found
-        return self._cycle(
-            {names[i]: self.edges[order[k]] for i, k in enumerate(parents) if k >= 0},
-            names[last],
-        )
-
-    def ordered_conflict(
-        self, rank: Callable[[str], tuple[object, ...]]
-    ) -> Conflict | None:
-        """Relations that can't all hold, found in the order of ``rank``, as
-        ``ordered_cycle`` finds a cycle of differences, or else, where a
-        reflection or the cell's extent relates them, as the metric solve
-        narrows its rows to a conflict, but with its rows taken in that
-        order (``IntegerMetric.conflict``, a deletion filter, keeps what it
-        can't drop in the order that it tries them), its choices' binaries
-        and determined variables as the solve's; None where they hold."""
-        cycle = self.ordered_cycle(rank)
-        if cycle is not None or not (self.sums or self.extent):
-            return cycle
-        metric = self._metric(
-            lambda r: (
-                sorted((rank(n), c) for n, c in r.terms),
-                r.lower,
-                r.upper is None,
-                r.upper or 0,
-            )
-        )
-        try:
-            metric.solve(self.objective, self.extent, rest=False)
-        except ConstraintError as error:
-            return error.conflict
-        return None
 
     def _cycle(self, parents: dict[str, Edge], last: str) -> Conflict:
         """The cycle that the predecessors lead to from ``last``, which a
