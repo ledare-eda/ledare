@@ -135,24 +135,24 @@ on the rows so placed, the wire length and the cell's bounded edges, until step
 its work limits ("The lowering decides every open choice inside one solve, ...")
 proves nothing of the set: it fails, saying to state some of the choices, and
 gives no conflict and no room. A choice at heuristic auto restricts the set, as
-rooms for the vias' cuts along their wires' axis alone
-(`cut_choices("heuristic")`, step 3 of proposals/lowering.md) leave out some
-legal layouts: the lowering then returns the best of the restricted set, and a
-conflict proves only that set empty, a restriction that the layout lifts by
-setting the choice to full auto (proposals/lowering.md, "Open choices"). So a
-change to the lowering keeps returning the same set's best, and a change to the
-IR, or to what expands into it, changes the set. Where today's loops decide by
-failing and solving again, the lowering returns what their search reached first,
-which needn't be the set's best ("The lowering decides every open choice inside
-one solve, ..."), until steps 3 and 5 of proposals/lowering.md move them into
-the solve. *Rejected:* the IR as a recipe, the layout whatever the lowering's
-steps reach (it depends on their path: a branch that only free gaps opened made
-the double tail on gf180mcuD draw otherwise at its derived gaps pinned than
-derived, proposals/lowering.md, "Why"); any member of the set rather than the
-best (which one would follow the solver's version and its enumeration); the
-whole set's best always, no choice restricted (exact disjunctions between vias
-could make a solve too large, which a stand-in avoids, at a cost in area that
-its mode states).
+`cut_choices("heuristic")` narrows each group's rooms to one cut's and two along
+one axis (its rule, "The lowering's objective is lexicographic: ...") and leaves
+out some legal layouts, a narrowing rather than a choice's value: the lowering
+then returns the best of the restricted set, and a conflict proves only that set
+empty, a restriction that the layout lifts by setting the choice to full auto
+(proposals/lowering.md, "Open choices"). So a change to the lowering keeps
+returning the same set's best, and a change to the IR, or to what expands into
+it, changes the set. Where today's loops decide by failing and solving again,
+the lowering returns what their search reached first, which needn't be the set's
+best ("The lowering decides every open choice inside one solve, ..."), until
+steps 3 and 5 of proposals/lowering.md move them into the solve. *Rejected:* the
+IR as a recipe, the layout whatever the lowering's steps reach (it depends on
+their path: a branch that only free gaps opened made the double tail on
+gf180mcuD draw otherwise at its derived gaps pinned than derived,
+proposals/lowering.md, "Why"); any member of the set rather than the best (which
+one would follow the solver's version and its enumeration); the whole set's best
+always, no choice restricted (exact disjunctions between vias could make a solve
+too large, which a stand-in avoids, at a cost in area that its mode states).
 
 **The IR fixes what is discrete; the lowering chooses what is continuous, and
 the discrete choices that the IR marks open.** Topology, layers, connectivity
@@ -271,7 +271,29 @@ statement that pins it. The contract is complete in that every discrete choice
 can be stated exactly: a via's room for its cuts and its axis, an order, a pad's
 side, a gap's mode; a via's group follows from the IR by a fixed rule, which a
 statement of its room takes it out of ("A via's group follows from the IR by a
-fixed rule, ..."). The coordinates are the solve's to derive under the
+fixed rule, ..."). Which choices are open is the IR's, and pinning a choice
+keeps the rest: a statement that gives a whole choice the value that the solve
+chose keeps every group and every other choice as they were, so that the solve
+takes the same values for them and draws the same cell, with any of them pinned
+or all (proposals/lowering.md, "The lockfile", the invariant). A whole choice is
+a group's room, stated for every via of the group that no other statement names,
+by `two_cuts` along the axis that the solve chose, or by `single_cuts` at all of
+them where it chose one cut's room; an order, by `order`; or a gap, pinned at
+the value that the solve gave it. The orders that a picture leaves open are
+found with every via's pads bounded by all its rooms, whether a statement gives
+its room or not, so that pinning a room frees no two shapes of an order that
+they took with it open. Statements that change the problem are outside the
+guarantee: `single_cuts` naming part of a group, which takes those vias out of
+it, so that the rest choose apart by the group rule ("A via's group follows from
+the IR by a fixed rule, ..."); `cut_choices("heuristic")`, which narrows each
+group's rooms (the heuristic's rule, "The lowering's objective is lexicographic:
+..."), a narrowing rather than a value; and the waiver of a group's keep-off
+(`allow_unrelated_conductors`), which drops a constraint. Today's code chooses
+the orders above the lowering (`draw`); step 3's code MR
+(`t3/lowering-one-solve`) finds them so. Its first form bounded a stated room's
+pads by that room alone: the folded cascode then drew 3748.5 rather than 3752.8
+µm² with its rooms stated as its solve chose them, without 50 of the 94 orders
+that its solve took. The coordinates are the solve's to derive under the
 objective, bounded by statements (`spacing`, `width`, `least_spaces`,
 `at_least`, `same_metal`, ...) and never stated as values: where a shape stands
 beside a matched group's gates under a statement of the same metal is such a
@@ -312,33 +334,79 @@ it states); a restriction of the set for the solve's cost that the contract
 doesn't write down.
 
 **The lowering's objective is lexicographic: the fewest connections by one cut,
-then the least span of the rows, then the least wire length, then the least
-reach of the cell's bounded edges, then the fewest choices other than the
-picture draws them, then the graph's order.** Each term counts only among the
-optima of those before it, and each is defined here, not by the code that
-computes it:
+then the fewest line ends at the vias' rooms, then the least span of the rows,
+then the least wire length, then the least reach of the cell's bounded edges,
+then the fewest choices other than the picture draws them, then the graph's
+order.** Each term counts only among the optima of those before it, and each is
+defined here, not by the code that computes it:
 
-- *Connections by one cut.* The connections that the drawn layout makes by one
-  cut, counted. A connection is the redundant cuts' check's (verification.md,
-  "The redundant cuts hold every connection to two cuts ..."): two shapes on the
-  layers either side of a cut layer, each a piece of one net's touching shapes,
-  joined by the cuts between them; those that a via makes whose room a statement
-  gives (`single_cuts`), which the block accepts, don't count. What the lowering
-  chooses, and a block states, is a via's room for its cuts, one for the via
-  across its stack: one cut's, or two side by side along x or along y, its pads
-  sized to hold them at each layer of its stack where no other cut joins the
-  same two shapes. The cuts drawn are a realization after the solve, as many as
-  fit in the shapes that its pads and the existing metal leave
-  (`_contact_cuts`). How an implementation finds the vias whose connections may
-  be by one cut, and counts them, is its own: today's code, and step 3's, take
-  them from a drawing with every via at one cut's room. The connections by one
-  cut that its solve counted must be the drawn layout's, but for those at vias
-  whose room a statement gives; where they differ, the lowering refuses the
-  result as its own fault, never drawing another optimum (today's code leaves
-  such a connection to the sign-off's redundant cuts check, and step 3's refuses
-  it, `_check_single_cuts`). Cuts that the realization draws beyond a via's room
-  are allowed at any via: an implementation whose realization joins a connection
-  of one cut's room by more counts it so, as the drawn layout has it.
+- *Connections by one cut.* The connections that the vias' rooms make by one
+  cut, counted. A connection is two pieces, one on each layer either side of a
+  cut layer, joined by the cuts between them. A piece is one net's conductor on
+  one layer: a connected component, by net and layer, of the IR's conductors and
+  of each placed object's own conductors as that object places them (a native
+  row's, a placed child's, a shape drawn before the routing), joined where the
+  IR joins them: the wires that meet at a point, a via's pads at its point, an
+  access's escape from its pin to its landing, a via's pad on the track that it
+  lands on, and a pin to the placed object's conductor that its window binds it
+  to. A placed object's metal moves rigidly with it, so that what touches within
+  it touches wherever the solve places it; what touches only as the solve places
+  objects, the pads of separate vias, separately placed objects that come to
+  touch, and the realization's fills and cuts, joins no pieces here, as each
+  only adds joins in the drawn layout, which the check below allows. A
+  connection is by one cut where one via joins it and that via's room is one
+  cut's; those that a via makes whose room a statement gives (`single_cuts`),
+  which the block accepts, don't count. What the lowering chooses, and a block
+  states, is a via's room for its cuts, one for the via across its stack: one
+  cut's, or two side by side along x or along y, its pads sized to hold them at
+  each layer of its stack where no other via joins the same two pieces. The cuts
+  drawn are a realization after the solve, as many as fit in the shapes that its
+  pads and the existing metal leave (`_contact_cuts`), and count for nothing
+  here, so that the objective depends on no realization, as no realization is a
+  choice; the redundant cuts' check still reads the drawn layout
+  (verification.md, "The redundant cuts hold every connection to two cuts ...").
+  The lowering checks its result one way: every connection that the drawn layout
+  makes by one cut, among those that hold a cut that this lowering draws,
+  matched to its via by the cut's owner and its cut layer, is one that its solve
+  counted, but those at vias whose one cut's room a statement gives
+  (`single_cuts`), which the block accepts; where one isn't, it refuses the
+  result as its own fault, never drawing another optimum (`_check_single_cuts`).
+  A connection that it counted and that the drawing joins by more, by the
+  realization's cuts or by shapes of one net that come to touch, is allowed, as
+  cuts beyond a via's room are at any via. Connections that the snapshot already
+  holds, as a cut that the layout draws directly, are the sign-off's redundant
+  cuts check's alone. Today's code counts on a drawing with every via at one
+  cut's room and its cuts realized, so that a connection that its realization
+  joined by more counts as none there, and it leaves a connection that the drawn
+  layout makes by one cut to the sign-off's redundant cuts check; its
+  realization draws no cut beyond a room of two; step 3's code MR
+  (`t3/lowering-one-solve`) counts by the rooms and checks the drawn layout so.
+- *Line ends.* Where the PDK asks for end pads at a via's cuts (its end-pad
+  guideline's layers, `Tech.end_pad_layers`), the cuts of a room of two that
+  stand across the line that the via lands on, counted: two cuts across a narrow
+  line make it a short line that ends at each cut, each end one that the
+  guideline asks a pad for, which the two pads' own corner and the shapes beside
+  the line rarely leave room for, where two along it continue it and end it at
+  most once. The line's direction is the IR's, by the first via of the via's
+  group in the graph's order and its lowest cut, the first of these that
+  applies: an access's landing, along its escape, so along y; a via at a pin
+  whose window is on the cut's layers, along the window's longer side, along x
+  where it is square; a via on a track, along the track; along the wires that
+  meet the via on the cut's lower layer, where there are some and they all run
+  one way; the same on its upper layer; else the lower layer's usual direction,
+  along x for the second, fourth and every even metal of the PDK's metal stack
+  (`Tech.metals`, counted from its first, bottom up), along y for the first,
+  third and every odd one, and for a layer that isn't in it. A room of one cut,
+  or of two along the line, counts nothing, and a group counts each of its vias'
+  cuts. On a PDK that asks for no end pads at a via's cuts, no room counts. The
+  heuristic mode (`cut_choices("heuristic")`) narrows each group's rooms to one
+  cut's and two along one axis, by this rule alone: the line's direction where
+  the PDK asks for end pads at its cuts, else the axis that its vias' wires all
+  run along (*Choices other than the picture draws them*), else x; a narrowing
+  of the set, which pins no choice. Today's code has no such term: it chooses a
+  via's axis outside the solve, by how far its pads come short of other nets'
+  shapes in its first solve's drawing, then by the wires below it (`_axes`);
+  step 3's code MR (`t3/lowering-one-solve`) counts the line ends in the solve.
 - *The rows' span.* The height from the bottom of the lowest native row to the
   top of the highest, the rows' own heights fixed: for one stack, the sum of the
   gaps between adjacent rows. With frames side by side, the frames' span in
@@ -420,29 +488,59 @@ computes it:
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
 keeping single cuts that only wider rows hold (the current DAC's 4 on gf180mcuD,
-the folded cascode's 18 to 49). The picture's drawing comes after the cell, so
-that it decides only among layouts that the other terms find equally good: with
-the orders in the solve, the probe drew the same cells and the same cuts on all
-57 layouts that drew whether the drawing stood there or before the wire length,
-where today's `draw` in effect puts it, keeping an order by line unless the rows
-would have to widen; only the orders differed (of the 408 that `draw` adds
-today, 78 took the other relation with the drawing after the cell, 54 with it
-before the wire length). Today's code computes the wire length, the cell's
-bounded edges and the coordinates' order so; it differs in the rest. It keeps
-the rows where they stand wherever its constraints hold there, and otherwise
-places them by a solve of their own (`_lowest_room`), each row from the bottom
-up as low as it can be, before any other term, which needn't give the least
-span; it chooses the vias' rooms and the orders outside the solve, with no term
-for single cuts or for the picture's drawing, and a via's axis at each layer of
-its stack rather than one across it: in the 59 layouts' lowerings that drew, 54
-of the 142 vias whose stacks it chose at more than one layer took different axes
-at them, in 25 layouts, where step 3's probe chose one a via and kept no
-connection by one cut beyond what statements name on any of the 59; it groups
-vias by their images in a drawing too ("A via's group follows from the IR by a
-fixed rule, ..."); and its binaries break no tie. Step 3 of
-proposals/lowering.md brings a stack of rows, the rooms and the orders in, and
-step 5 the frames. *Rejected:* the drawing before the wire length (a level of
-its own, for the same cells); the relation of an order by the graph's order
+the folded cascode's 18 to 49). They count by the rooms, as the solve doesn't
+model the realization: counted on the drawn layout, the objective depended on
+how many cuts `_contact_cuts` fit, and in step 3's code, with the line ends, a
+neighbour's room moved the mirror bank's vss track 0.24 µm on gf180mcuD, which
+left a landing's fill no places, one cut where the single-cut pass's drawing had
+17, and the final check refused the result. The line ends come right after them,
+as the end pads are a rule of the PDKs' guidelines (GF180MCU's DMF.5) for every
+layout's quality, as two cuts at every connection are, never a block's spec. On
+the 58 layouts of step 3's measurements that drew (the mirror bank's aside),
+which the amendment MR's description gives layout by layout, 800 cuts went
+without an end pad with the term there, against 928 without it and 732 with the
+loops before step 3; after the rows' span 888, as the span had already taken the
+room that rooms along their lines need, and after the wire length 942, as the
+wire length decides almost every via's axis. Its cost is area, inside every
+block's limit: on gf180mcuD the current DAC 4750 rather than 3772 µm², of its
+5072, the current mirrors about 12 % larger, the double tails 9 to 16 %, the
+StrongARMs and the power switch about 6 %. The picture's drawing comes after the
+cell, so that it decides only among layouts that the other terms find equally
+good: with the orders in the solve, the probe drew the same cells and the same
+cuts on all 57 layouts that drew whether the drawing stood there or before the
+wire length, where today's `draw` in effect puts it, keeping an order by line
+unless the rows would have to widen; only the orders differed (of the 408 that
+`draw` adds today, 78 took the other relation with the drawing after the cell,
+54 with it before the wire length). Today's code computes the wire length, the
+cell's bounded edges and the coordinates' order so; it differs in the rest. It
+keeps the rows where they stand wherever its constraints hold there, and
+otherwise places them by a solve of their own (`_lowest_room`), each row from
+the bottom up as low as it can be, before any other term, which needn't give the
+least span; it chooses the vias' rooms and the orders outside the solve, with no
+term for single cuts, for the line ends or for the picture's drawing, and a
+via's axis at each layer of its stack rather than one across it: in the 59
+layouts' lowerings that drew, 54 of the 142 vias whose stacks it chose at more
+than one layer took different axes at them, in 25 layouts, where step 3's probe
+chose one a via and kept no connection by one cut beyond what statements name on
+any of the 59; it groups vias by their images in a drawing too ("A via's group
+follows from the IR by a fixed rule, ..."); and its binaries break no tie. Step
+3 of proposals/lowering.md brings a stack of rows, the rooms and the orders in,
+and step 5 the frames. *Rejected:* statements of each block's rooms for its end
+pads (a rule of every layout's buried in hundreds of statements: the buck stage
+alone named 130 vias, the power switch 26); the line ends after the rows' span
+or the wire length (888 and 942 cuts without an end pad, against 800); the room
+of the pads on the drawn layout, the relaxed pads that stand nearer than the
+rules' space to other shapes, counted with the line ends or instead (it bought 4
+end pads on top of the line ends, and alone 4 of the 196 by which the one solve
+fell short of the loops before it); the fill as a room that the solve chooses
+and counts (a large model of `_contact_cuts`: as many cuts as fit, a matched
+via's cuts on its line across narrow shapes, two vias' fills that clash, matched
+metal too near another net, none of it linear); the fill's room held where the
+single-cut pass's drawing filled (the set would depend on an intermediate
+drawing); the single cuts counted on the drawn layout, the realization's cuts
+with them (the objective would depend on a realization that the solve doesn't
+model, as the mirror bank's above); the drawing before the wire length (a level
+of its own, for the same cells); the relation of an order by the graph's order
 alone (the binaries' order, not the drawing, would pick it); the rows' span
 before the single cuts (a second cut that a little more room holds would stay
 out); a term defined by the code that computes it, or on a drawing before the
