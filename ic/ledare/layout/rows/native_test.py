@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import itertools
 import math
 import unittest
@@ -14,6 +15,8 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
 from ic.ledare.layout.rows.declarations import RowsError, Sd, Transistors, row, tap
 from ic.ledare.layout.taps import taps as distance
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk_pb2
 
 
 class NativeTest(unittest.TestCase):
@@ -95,18 +98,23 @@ class NativeTest(unittest.TestCase):
                 self.assertEqual(set(result.shapes) - set(result.owners), set(implants))
                 # The furthest point of each row's diffusion from the
                 # contacts of the tap row beside it alone, as the sign-off
-                # check measures it, and what is left of its latch-up
-                # distance at its space to an n-well, less the tolerance by
-                # which the check may measure the rows placed again above
-                # their furthest point.
-                drawn = distance.Drawing.of(result.shapes)
+                # check measures it, with every gap at its least, and what
+                # is left of its latch-up distance there, less the tolerance
+                # by which the check may measure the rows placed again above
+                # their furthest point: at the largest step of the distance
+                # that a wider space to an n-well reaches, which every step
+                # holds, where it steps (`NativeRows.stepped`).
+                least = native.place(tech, declarations, testing.inverter(tech.pdk))
+                drawn = distance.Drawing.of(least.shapes)
                 spaces = distance.Distances(drawn)
-                by_name = {r.declaration.name: r for r in result.rows}
+                by_name = {r.declaration.name: r for r in least.rows}
                 expected = []
-                for r, t, lower, upper in (
-                    (nmos, ground, "ground", "nmos"),
-                    (pmos, power, "pmos", "power"),
+                stepped = []
+                for lower, upper, name, tap_name in (
+                    ("ground", "nmos", "nmos", "ground"),
+                    ("pmos", "power", "pmos", "power"),
                 ):
+                    r, t = by_name[name], by_name[tap_name]
                     alone = distance.Distances(
                         distance.Drawing(
                             drawn.wells,
@@ -115,20 +123,112 @@ class NativeTest(unittest.TestCase):
                         )
                     )
                     far = alone.furthest(r.active).distance
-                    limit, _, _ = distance.limit(tech, spaces, r.active, "core")
+                    steps = tech.tap_limits(
+                        "core", functools.partial(spaces.well_space, r.active)
+                    )
+                    limit = steps[-1][0]
                     slack = math.floor(limit - distance.TOLERANCE_NM - far)
+                    held = (
+                        f"row {name} within its latch-up distance at every step of it"
+                        if len(steps) > 1
+                        else f"row {name} within {tech.name}'s latch-up distance, "
+                        f"{limit / 1000:g} um, of tap row {tap_name}"
+                    )
                     expected.append(
                         native.Reach(
                             lower,
                             upper,
                             by_name[upper].offset - by_name[lower].offset + slack,
-                            f"row {r.declaration.name} within {tech.name}'s "
-                            f"latch-up distance, {limit / 1000:g} um, of tap row "
-                            f"{t.declaration.name}: {lower} and {upper} at most "
-                            f"{slack / 1000:g} um further apart than placed",
+                            f"{held}: {lower} and {upper} at most "
+                            f"{slack / 1000:g} um further apart than at their least",
                         )
                     )
+                    if len(steps) > 1:
+                        stepped.append((name, tuple(limit for limit, _ in steps)))
                 self.assertEqual(result.reaches, tuple(expected))
+                self.assertEqual(
+                    [(s.row, tuple(t.limit for t in s.steps)) for s in result.stepped],
+                    stepped,
+                )
+                self.assertEqual(
+                    (result.reaches, result.stepped), (least.reaches, least.stepped)
+                )
+
+    def test_a_step_needs_its_space_as_a_difference_of_rows_offsets(self) -> None:
+        # The inverter's rows at their least on gf180mcuD, where its
+        # n-diffusion stands under 1 um from the PMOS row's n-well, at which
+        # LU.4 allows 15 um and, from 1 um, DF.14 20 um: the NMOS row's step
+        # to 20 um needs the PMOS row's offset at least so far above its
+        # own, exact as the rows' x is fixed. Placed so, the PDK allows the
+        # NMOS row 20 um; a grid step nearer, 15 um.
+        tech = testing.tech("gf180mcuD")
+        declarations = (
+            tap("vdd", name="power"),
+            row("MP", name="pmos", sd="down"),
+            row("MN", name="nmos", sd="up"),
+            tap("vss", name="ground"),
+        )
+        devices = testing.inverter(tech.pdk)
+        least = native.place(tech, declarations, devices)
+        (stepped,) = [s for s in least.stepped if s.row == "nmos"]
+        low, high = stepped.steps
+        self.assertEqual((low.limit, high.limit, low.apart), (15_000, 20_000, ()))
+        (apart,) = high.apart
+        self.assertEqual((apart.lower, apart.upper), ("nmos", "pmos"))
+        _, pmos, nmos, _ = least.rows
+        # How far apart the two rows' offsets stand beyond the gap between
+        # their envelopes.
+        beyond = (pmos.offset - nmos.offset) - (pmos.envelope.y0 - nmos.envelope.y1)
+        for nearer, limit in ((0, 20_000), (tech.grid, 15_000)):
+            with self.subTest(nearer=nearer):
+                gap = apart.least - nearer - beyond
+                placed = native.place(tech, declarations, devices, gaps=(0, gap, 0))
+                _, upper, lower, _ = placed.rows
+                self.assertEqual(upper.offset - lower.offset, apart.least - nearer)
+                spaces = distance.Distances(distance.Drawing.of(placed.shapes))
+                allowed, _, _ = distance.limit(tech, spaces, lower.active, "core")
+                self.assertEqual(allowed, limit)
+                # The steps, measured with every gap at its least, are the
+                # same however the rows are placed.
+                self.assertEqual(placed.stepped, least.stepped)
+
+    def test_rows_measured_at_their_least_before_are_not_measured_again(
+        self,
+    ) -> None:
+        # The inverter's rows on gf180mcuD, its core devices' latch-up
+        # distance varied to one that no other test reads, so that none
+        # measured them before. Placed, then placed again with a gap stated
+        # and with a copy of the rules, as a lowering's snapshot places them
+        # (`Tech.with_least_rows`), they are measured at their least once;
+        # with another distance, or with poly kept at the PDK's least, anew.
+        def limited(limit: int) -> Tech:
+            def change(descriptor: pdk_pb2.Pdk) -> None:
+                rules = descriptor.signoff.tap_distance.limits.rules
+                del rules[:]
+                rules.add(device_class="core").steps.add(distance_nm=limit)
+
+            return testing.varied("gf180mcuD", change=change)
+
+        tech = limited(14_321)
+        declarations = (
+            tap("vdd", name="power"),
+            row("MP", name="pmos", sd="down"),
+            row("MN", name="nmos", sd="up"),
+            tap("vss", name="ground"),
+        )
+        devices = testing.inverter(tech.pdk)
+        with mock.patch.object(
+            native, "_least_measured", wraps=native._least_measured
+        ) as measured:
+            first = native.place(tech, declarations, devices)
+            copied = tech.with_least_rows(tech.least_rows)
+            again = native.place(copied, declarations, devices, gaps=(0, 500, 0))
+            self.assertEqual(measured.call_count, 1)
+            self.assertEqual(again.reaches, first.reaches)
+            native.place(limited(14_322), declarations, devices)
+            self.assertEqual(measured.call_count, 2)
+            native.place(tech.with_least_rows({"poly"}), declarations, devices)
+            self.assertEqual(measured.call_count, 3)
 
     def test_gaps_at_least_a_value_place_as_that_value(self) -> None:
         # at_least(n) and auto place the rows as n and 0 do, and say which

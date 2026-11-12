@@ -642,26 +642,35 @@ in folded_cascode_layout.py):
   second cuts only so, which the lowering's passes before that step drew without
   a statement (the 4 pairs of "Relaxed metal space"); without it the solve keeps
   them one cut each;
-- two cuts at each of the 244 vias whose cuts the solve chooses, as it stands
-  them with every via open, 82 along x and 162 along y (`ALONG_X`, `ALONG_Y`,
-  `two_cuts`), so that it decides none of them and draws the same cell and
-  orders.
+- two cuts at each of the 244 vias whose cuts the solve chooses, as it stood
+  them with every via open before the rows' latch-up distance was a step of the
+  solve's, 82 along x and 162 along y (`ALONG_X`, `ALONG_Y`, `two_cuts`), so
+  that it decides none of them.
+
+Since then the solve holds the rows to DF.14's 20 µm from their taps, which
+their space to the n-wells, 5.7 µm in the cell, allows, where it read LU.4's 15
+µm before, at the rows' least (decisions/rows.md, "As a lowering spreads the
+rows, ..."). Open, it then takes 21 of the 244 vias the other way, 71 along x
+and 173 along y, and draws the cell 1.775 µm taller, 3871 rather than 3798 µm²,
+with 120 of its landings left without an end pad rather than 108, its worst tap
+distance 0.86 of 20 µm rather than 0.75, and its systematic offset and its mean
+offset's 95 % bound, which it accepts, each 2 µV worse after layout. The layout
+keeps the rooms that its solve chose before, which draw the cell as it was.
 
 Measured on gf180mcuD in one process, the CPU time of the layout's draw, the
-lowering counting each connection by its vias' rooms, with the pads' line ends
-(proposals/lowering.md, step 3):
+lowering counting each connection by its vias' rooms, with the pads' line ends:
 
 |  | Every via open | Every via stated |
 | -- | -- | -- |
-| Draw | 80.5 s | 46.6 s |
-| Cell | 40.74 × 93.235 µm | the same |
-| End pads left out | 120 | 120 |
+| Draw | 77.8 s | 46.7 s |
+| Cell | 40.74 × 95.01 µm | 40.74 × 93.235 µm |
+| End pads left out | 120 | 108 |
 | Single cuts beyond those stated | 0 | 0 |
 
-Open, the solve stays within the lowering's work limits; the statement halves
-the draw's time. Without the statement of least spaces, the solve keeps the four
-via1s one cut each, past the parameters' statements, which the redundant cuts'
-check would fail.
+Open, the solve stays within the lowering's work limits; the statement keeps the
+smaller cell and draws it in 0.6 of the time. Without the statement of least
+spaces, the solve keeps the four via1s one cut each, past the parameters'
+statements, which the redundant cuts' check would fail.
 
 ## Matching
 

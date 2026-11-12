@@ -183,10 +183,12 @@ SYMMETRY = (
 _GAPS: tuple[Gap, ...] = (auto,) * 14
 
 # The vias whose cuts the lowering's solve chooses, as it chose them with
-# every via open (full auto): all 244 two cuts, 82 along x (`ALONG_X`) and
-# 162 along y (`ALONG_Y`), none one cut, stated so that its solve decides
-# none of them and draws the same cell, in 47 s of CPU rather than 81
-# (README.md, "Single cuts").
+# every via open (full auto) before the rows' latch-up distance was a step
+# of the solve's: all 244 two cuts, 82 along x (`ALONG_X`) and 162 along y
+# (`ALONG_Y`), none one cut, stated so that its solve decides none of them,
+# in 47 s of CPU rather than 78. Open, the solve now takes 21 of them the
+# other way and draws the cell 1.775 um taller, with 12 more landings left
+# without an end pad: the layout keeps these (README.md, "Single cuts").
 ALONG_X = (
     "landing.B.vss_tail+1",
     "landing.D.pcas+1",
@@ -539,7 +541,7 @@ def drawable(p: FoldedCascodeParameters) -> None:
 
 def cut_statements() -> tuple[Stated, ...]:
     """The vias' cuts that the layout states (README.md, "Single cuts"):
-    two along x and two along y as the lowering's solve stands them with
+    two along x and two along y as the lowering's solve stood them with
     every via open (`ALONG_X`, `ALONG_Y`), so that its solve decides none;
     and inn's and inp's m2 at the least space, where the input pair's gate
     accesses' second cuts fit only so."""

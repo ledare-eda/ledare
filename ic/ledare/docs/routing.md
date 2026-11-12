@@ -412,25 +412,27 @@ inside one solve, ..."): its single-cut pass finds the vias whose connections a
 cut makes alone, every gap free; its decide pass solves their rooms, the gaps
 and the orders that a picture leaves open under the objective ("The lowering's
 objective is lexicographic: ..."), each transistor row within the latch-up
-distance of the tap rows that hold it as placed, the one that holds it alone, or
-the two either side that hold it together, and each row as low as it can be
-among the optima, from the bottom up; and its draw pass places the rows again
-there on its snapshot (`Snapshot.widened`), every row's order and x kept, the
-routing's pins and objects of a row moved with it, and draws once, every choice
-as decided. Applying its result places them so in the layout. So a layout with
-derived gaps draws what the same gaps, stated, draw. A lowering or a `draw` that
-fails leaves the layout as it was given, as neither draws into it before one
-lowering succeeds; its error describes the rows as given, each gap's "placed"
-and the obstacles' coordinates. The rows are placed again, with their implants
-and wells, so read them from `layout.native_rows` or `DrawnGraph.native` after
-the routing, and draw nothing before it, which the layout refuses to leave
-behind; the lowering refuses pins and objects of the rows as they stood before.
-Where no gaps fit, or only gaps that the layout pins, the error says what can't
-hold whatever the gaps, or which pinned gap needs more room, the least gaps at
-which the constraints would hold, a diagnostic that places nothing
-(`lower(..., widen=False)` leads with the conflict where the rows stand
-instead); on pinned gaps, edit the routing or the gap, which the error gives
-where more room would do (see
+distance of the tap rows that hold it with every gap at its least, the one that
+holds it alone, or the two either side that hold it together, at a step of its
+limit that the solve chooses where the space to an n-well raises it
+(decisions/rows.md, "As a lowering spreads the rows, ..."), and each row as low
+as it can be among the optima, from the bottom up; and its draw pass places the
+rows again there on its snapshot (`Snapshot.widened`), every row's order and x
+kept, the routing's pins and objects of a row moved with it, and draws once,
+every choice as decided. Applying its result places them so in the layout. So a
+layout with derived gaps draws what the same gaps, stated, draw. A lowering or a
+`draw` that fails leaves the layout as it was given, as neither draws into it
+before one lowering succeeds; its error describes the rows as given, each gap's
+"placed" and the obstacles' coordinates. The rows are placed again, with their
+implants and wells, so read them from `layout.native_rows` or
+`DrawnGraph.native` after the routing, and draw nothing before it, which the
+layout refuses to leave behind; the lowering refuses pins and objects of the
+rows as they stood before. Where no gaps fit, or only gaps that the layout pins,
+the error says what can't hold whatever the gaps, or which pinned gap needs more
+room, the least gaps at which the constraints would hold, a diagnostic that
+places nothing (`lower(..., widen=False)` leads with the conflict where the rows
+stand instead); on pinned gaps, edit the routing or the gap, which the error
+gives where more room would do (see
 [When constraints contradict](#when-constraints-contradict)).
 
 ### Frames side by side
@@ -754,27 +756,28 @@ the loads, for a 0), so that `place_rows` given them places the rows there; each
 that widens is given with what it is placed at. They are the constraints solved
 again with the rows' offsets free: each gap at least as wide as placed, which
 keeps the rows as far apart as the rules between them want, and each transistor
-row within the latch-up distance of the tap rows that hold it, the one rule that
-keeps rows together; an access's bound by native metal in its lane holds unless
-the relations prove its landing clear wherever the rows move. Of the gaps that
-hold, the rows' span is the least, then each row as low as it can be, from the
-bottom up. That is the least for the relations that this lowering states before
-its choices, every via at one cut's room, with, where frames stand side by side,
-the orders that the picture leaves one relation, which the lowering finds
-whatever the gaps; it holds none of the solve's choices, a via's second cut or
-an order's side, so the layout may need more (decisions/authored_routing.md, "A
-lowering that can't hold on native rows says what room between them it needs").
-Where no gaps would let the constraints hold, such as a via ordered beyond its
-own row's bound, the error says that more room wouldn't, and which of them can't
-hold whatever the gaps, every row's order and x kept, each that moves with a row
-from its row's offset (`$row.tail >= pin.y + 0.315 um`); a conflict along the
-rows alone (x) says nothing of them. Where the room can't be determined, as
-where the least gaps that the solve finds hold only with some coordinate beyond
-half its box, which nothing anchors, or where its solve is unanchored, the error
-says why and gives no gaps. Where the layout pins some gaps and lets others
-widen (see [Native transistor rows](#native-transistor-rows)), the room keeps
-the pinned ones, and only where they must widen too, it says so of each: "tail
-to vss 445 nm (placed 160, pinned)".
+row within the latch-up distance of the tap rows that hold it, as every step of
+its limit holds it, the one rule that keeps rows together; an access's bound by
+native metal in its lane holds unless the relations prove its landing clear
+wherever the rows move. Of the gaps that hold, the rows' span is the least, then
+each row as low as it can be, from the bottom up. That is the least for the
+relations that this lowering states before its choices, every via at one cut's
+room, with, where frames stand side by side, the orders that the picture leaves
+one relation, which the lowering finds whatever the gaps; it holds none of the
+solve's choices, a via's second cut or an order's side, so the layout may need
+more (decisions/authored_routing.md, "A lowering that can't hold on native rows
+says what room between them it needs"). Where no gaps would let the constraints
+hold, such as a via ordered beyond its own row's bound, the error says that more
+room wouldn't, and which of them can't hold whatever the gaps, every row's order
+and x kept, each that moves with a row from its row's offset
+(`$row.tail >= pin.y + 0.315 um`); a conflict along the rows alone (x) says
+nothing of them. Where the room can't be determined, as where the least gaps
+that the solve finds hold only with some coordinate beyond half its box, which
+nothing anchors, or where its solve is unanchored, the error says why and gives
+no gaps. Where the layout pins some gaps and lets others widen (see
+[Native transistor rows](#native-transistor-rows)), the room keeps the pinned
+ones, and only where they must widen too, it says so of each: "tail to vss 445
+nm (placed 160, pinned)".
 
 Where frames stand side by side (`place_frames`), what moves with a row moves
 across with its frame too, from its frame's offset (`$frame.<name>`), so the

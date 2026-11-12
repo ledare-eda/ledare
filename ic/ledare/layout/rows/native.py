@@ -19,6 +19,8 @@ pinned, or at least a value, which a lowering widens.
 
 from __future__ import annotations
 
+import hashlib
+import math
 import re
 from bisect import bisect_left
 from collections import Counter
@@ -50,7 +52,14 @@ from ic.ledare.layout.rows.declarations import (
     located,
 )
 from ic.ledare.layout.rows.planning import Row as PlannedRow
-from ic.ledare.layout.rows.taps import Hold, check_distances, drawing, holds
+from ic.ledare.layout.rows.taps import (
+    Held,
+    Hold,
+    Limits,
+    check_distances,
+    drawing,
+    limits,
+)
 from ic.ledare.layout.spacing import (
     Obstacle,
     layer_space,
@@ -454,6 +463,39 @@ class Reach:
 
 
 @dataclass(frozen=True)
+class Apart:
+    """Row ``upper``'s offset at least ``least`` nm above row ``lower``'s: a
+    space between n-type diffusion and an n-well that a step of a row's
+    latch-up limit needs (`StepReach`), as the reason says."""
+
+    lower: str
+    upper: str
+    least: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class StepReach:
+    """A step of a row's latch-up limit as the solve takes it (`Stepped`):
+    the limit (nm), its reach (`Reach`), and the spaces from an n-well that
+    it needs, each a difference of rows' offsets (`Apart`)."""
+
+    limit: int
+    reach: Reach
+    apart: tuple[Apart, ...]
+
+
+@dataclass(frozen=True)
+class Stepped:
+    """Transistor row ``row``, whose latch-up limit steps as the rows move
+    apart: its steps, from the least limit up, one of which the solve takes
+    (decisions/rows.md, "As a lowering spreads the rows, ...")."""
+
+    row: str
+    steps: tuple[StepReach, ...]
+
+
+@dataclass(frozen=True)
 class NativeRing:
     """A guard ring as placed (`declarations.ring`): its `name`, its tap
     rows' `net` and `kind` ("ptap" or "ntap"), its top and bottom tap rows'
@@ -506,7 +548,11 @@ class NativeRows:
     object, and ``owners`` that of each of the rows' shapes (not the
     implants and wells, which span rows); ``reaches`` are the latch-up
     distances, which keep rows within reach of their taps, as every other
-    rule between rows keeps them apart. ``stated`` are the gaps as the
+    rule between rows keeps them apart, measured with every gap at its
+    least, and of a row whose limit steps as the rows move apart what every
+    step holds; ``stepped`` are those rows' steps, each a choice of the
+    solve's (decisions/rows.md, "As a lowering spreads the rows, ...").
+    ``stated`` are the gaps as the
     layout stated them, top to bottom, and ``free`` says which of them a
     lowering may widen (``AtLeast``); ``rail_widths`` is the compatibility
     input, by name, kept for placing legacy declarations again. New
@@ -564,6 +610,7 @@ class NativeRows:
     rings: tuple[NativeRing, ...] = ()
     least: tuple[int, ...] = ()
     edges: Mapping[Shape, _Edges] = MappingProxyType({})
+    stepped: tuple[Stepped, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:
@@ -666,26 +713,23 @@ def place(
     """Place a flat named picture top down, with minimum adjacent gaps in nm.
 
     Orientations must be stated. Omitted, every gap is ``auto``: as near as
-    the PDK's clearances let the rows be. Tap rails span the native diffusion width, and the
-    lowest row keeps its primitive origin; each is the least that holds a
-    via's pad, or as tall as `tap(..., rail_width=nm)` states. The legacy
-    ``rail_widths`` mapping is accepted for taps without a declared width;
-    giving both is an error. A
-    gap given as a number is pinned:
-    a route cannot move the rows apart there; one that is ``AtLeast`` a
-    number, the lowering may widen. ``stated`` are the gaps as the layout
-    stated them where the lowering places the rows again, wider, at ``gaps``.
-    A resistor row draws ``resistors``, the schematic's, by name (see
-    `_resistor_row`), and a capacitor row ``capacitors`` (see
-    `_capacitor_row`). The transistors of ``matched``, the schematic's
-    matched ones, have their cuts enclosed as the PDK asks for a matched
-    transistor's (`mos.Group.matched`), and the rows that hold the
-    members of ``current``, the schematic's matched groups that ask for
-    the same current direction, are turned for it where turning them can
-    (`planning.plan`). A gate's head holds two cuts at least, but on the
-    nets of ``single``, those that the block states keep single cuts
-    (`Layout.single_cuts`), one (`mos.mos_row`).
-    """
+    the PDK's clearances let the rows be. Tap rails span the native diffusion
+    width, and the lowest row keeps its primitive origin; each is the least
+    that holds a via's pad, or as tall as `tap(..., rail_width=nm)` states, or
+    the legacy ``rail_widths`` for taps without a declared width, not both.
+    A gap given as a number is pinned: a route cannot move the rows apart
+    there; one that is ``AtLeast`` a number, the lowering may widen. Where
+    the lowering places the rows again, wider, at ``gaps``, ``stated`` are
+    the gaps as the layout stated them. A resistor row
+    draws ``resistors``, the schematic's, by name (`_resistor_row`), and a
+    capacitor row ``capacitors`` (`_capacitor_row`). The transistors of
+    ``matched``, the schematic's matched ones, have their cuts enclosed as
+    the PDK asks for a matched transistor's (`mos.Group.matched`), and the
+    rows that hold the members of ``current``, the schematic's matched
+    groups that ask for the same current direction, are turned for it where
+    turning them can (`planning.plan`). A gate's head holds two cuts at
+    least, but on the nets of ``single``, those that the block states keep
+    single cuts (`Layout.single_cuts`), one (`mos.mos_row`)."""
     try:
         return _place(
             tech,
@@ -735,15 +779,14 @@ def place_frames(
     ``gaps`` gives one between each two neighbouring frames, as `place`
     takes a gap between rows: ``auto``, ``at_least(n)``, which a lowering
     may widen, or a number of nm, pinned; omitted, every one is ``auto``.
-    Where a lowering places the frames again (`Layout._widened`), ``at``
-    are each frame's gaps between its rows, and ``apart`` the gaps between
-    the frames where its solve put them, the pinned too: each frame then
-    stands there, refused where that breaks the gap stated before it or
-    the rules between their shapes (`_checked_apart`). ``rail_widths`` are as `place` takes them, by tap rows'
-    names, which are unique across the frames, as are all rows' names, and
-    ``matched`` and ``current`` as `place` takes them: each frame's rows
-    are turned for ``current`` by what they hold, apart from the other
-    frames'."""
+    Where a lowering places the frames again (`Layout._widened`), ``at`` are
+    each frame's gaps between its rows, and ``apart`` the gaps between the
+    frames where its solve put them, the pinned too: each frame then stands
+    there, refused where that breaks the gap stated before it or the rules
+    between their shapes (`_checked_apart`). ``rail_widths``, by tap rows'
+    names, unique across the frames as all rows' names are, ``matched`` and
+    ``current`` are as `place` takes them, each frame's rows turned for
+    ``current`` by what they hold, apart from the others'."""
     try:
         return _place_frames(
             tech,
@@ -807,27 +850,7 @@ def _place_frames(
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
         raise RowsError(f"place_frames repeats frame name {twice[0]!r}")
-    # Each row's frame, by the row's name, which is unique across the frames,
-    # as a picture names the rows by them; and each passive device's.
-    owner: dict[str, str] = {}
-    drawn: dict[str, str] = {}
-    for f in frames:
-        for r in f.rows:
-            name = getattr(r, "name", None)
-            if isinstance(name, str) and owner.setdefault(name, f.name) != f.name:
-                raise RowsError(
-                    f"place_frames places row {name!r} in frames {owner[name]!r} and "
-                    f"{f.name!r}: a row's name is unique across the frames, as a "
-                    "picture names the rows by them"
-                )
-            if isinstance(r, PassiveRow):
-                for device in r.names:
-                    if drawn.setdefault(device, f.name) != f.name:
-                        raise RowsError(
-                            f"place_frames draws {device} in frames "
-                            f"{drawn[device]!r} and {f.name!r}; a resistor or a "
-                            "capacitor is drawn once"
-                        )
+    _unique_rows(frames)
     # Omitted, every gap is auto: as near as the rules let the frames be,
     # and as far apart as the routing needs.
     stated: tuple[Gap, ...] = tuple(gaps) if gaps else (auto,) * (len(frames) - 1)
@@ -1458,6 +1481,7 @@ def _merged(
         tuple(ring for native in placed for ring in native.rings),
         tuple(g for native in placed for g in native.least),
         merged("edges"),
+        tuple(s for native in placed for s in native.stepped),
     )
 
 
@@ -1685,10 +1709,10 @@ def _place(
         for r, dy in zip(built, offsets, strict=True)
     ]
     placed_cells = [r for r in placed if isinstance(r, mos.Row)]
-    cell_offsets = [
-        dy for r, dy in zip(placed, offsets, strict=True) if isinstance(r, mos.Row)
-    ]
     held = check_distances(tech, planned, placed_cells, drawing(tech, placed), rising)
+    reaches, stepped = _least_limits(
+        tech, planned, built, rising, [r.name for r in reversed(cells)], offsets, held
+    )
     cell_names = [r.name for r in reversed(cells)]
     measured = {
         cell_names[h.row]: TapDistance(
@@ -1824,7 +1848,7 @@ def _place(
         MappingProxyType(object_layers),
         MappingProxyType(anchors),
         MappingProxyType(owners),
-        _reaches(tech, holds(held), cell_offsets, [r.name for r in reversed(cells)]),
+        reaches,
         stated,
         MappingProxyType(dict(rail_widths)),
         MappingProxyType(strips),
@@ -1834,6 +1858,7 @@ def _place(
         ),
         rings=tuple(placed_rings),
         least=tuple(reversed(stacking.least_apart(tech, built))),
+        stepped=stepped,
         edges=_drawn_edges(
             [*implants, *_ring_edges(placed_rings, cells, placed_cells)],
             placed,
@@ -2338,6 +2363,235 @@ def _passive_row(
     )
 
 
+def _unique_rows(frames: Sequence[Frame]) -> None:
+    """Refuse a row's name or a passive device in two of ``frames``: each
+    row's frame, by the row's name, which is unique across the frames, as a
+    picture names the rows by them; and each passive device's."""
+    owner: dict[str, str] = {}
+    drawn: dict[str, str] = {}
+    for f in frames:
+        for r in f.rows:
+            name = getattr(r, "name", None)
+            if isinstance(name, str) and owner.setdefault(name, f.name) != f.name:
+                raise RowsError(
+                    f"place_frames places row {name!r} in frames {owner[name]!r} and "
+                    f"{f.name!r}: a row's name is unique across the frames, as a "
+                    "picture names the rows by them"
+                )
+            if isinstance(r, PassiveRow):
+                for device in r.names:
+                    if drawn.setdefault(device, f.name) != f.name:
+                        raise RowsError(
+                            f"place_frames draws {device} in frames "
+                            f"{drawn[device]!r} and {f.name!r}; a resistor or a "
+                            "capacitor is drawn once"
+                        )
+
+
+# The rows' latch-up reaches and their limits' steps, measured with every gap
+# at its least (`_least_limits`), which placing the rows again reuses.
+_Least = tuple[tuple[Reach, ...], tuple[Stepped, ...]]
+
+
+# The rows' measures with every gap at its least (`_least_limits`), by a digest
+# of what each reads (`_least_key`), the PDK's descriptor among it: so that the
+# same rows placed again, as a lowering and its snapshots place them with
+# copies of the layout's Tech, are measured once, and rows drawn otherwise, with
+# other heads, wells, taps or rules, anew. The latest 256 are kept, more than a
+# layout measures, the oldest dropped first.
+_MEASURED: dict[str, _Least] = {}
+_KEPT = 256
+
+
+def _least_key(
+    tech: Tech,
+    planned: Sequence[planning.Row],
+    built: Sequence[stacking.Stacked],
+    rising: Collection[int],
+    names: Sequence[str],
+) -> str:
+    """A digest of what `_least_limits` reads: ``tech``'s descriptor, each
+    built row's geometry, as its representation gives it, the rows' figures
+    that ``tech`` keeps at the PDK's least, each planned row's net or its
+    bulk and its devices' class, the passive rows that end wells
+    (``rising``) and the rows' names."""
+    read = (
+        [repr(r) for r in built],
+        sorted(tech.least_rows),
+        [
+            (r.net,)
+            if isinstance(r, planning.TapRow)
+            else (r.bulk, r.groups[0].mosfet.device_class)
+            for r in planned
+        ],
+        sorted(rising),
+        list(names),
+    )
+    digest = hashlib.sha256(tech.pdk.descriptor.SerializeToString(deterministic=True))
+    digest.update(repr(read).encode())
+    return digest.hexdigest()
+
+
+def _least_limits(
+    tech: Tech,
+    planned: Sequence[planning.Row],
+    built: Sequence[stacking.Stacked],
+    rising: Collection[int],
+    names: Sequence[str],
+    offsets: Sequence[int],
+    held: Sequence[Held],
+) -> _Least:
+    """The latch-up reaches of the rows ``built`` (bottom up, ``names``
+    theirs) and their limits' steps, measured with every gap at its least,
+    as placement places them with no gap stated (decisions/rows.md, "As a
+    lowering spreads the rows, ..."), `_least_measured`'s. Where the rows
+    stand at their least already (``offsets``), the measures of ``held``,
+    `check_distances`'s there, are lent; rows measured before, as
+    `_least_key` reads them, aren't measured again (`_MEASURED`)."""
+    key = _least_key(tech, planned, built, rising, names)
+    if key not in _MEASURED:
+        if len(_MEASURED) >= _KEPT:
+            del _MEASURED[next(iter(_MEASURED))]
+        _MEASURED[key] = _least_measured(
+            tech, planned, built, rising, names, offsets, held
+        )
+    return _MEASURED[key]
+
+
+def _least_measured(
+    tech: Tech,
+    planned: Sequence[planning.Row],
+    built: Sequence[stacking.Stacked],
+    rising: Collection[int],
+    names: Sequence[str],
+    offsets: Sequence[int],
+    held: Sequence[Held],
+) -> _Least:
+    """`_least_limits`' measures, the rows ``built`` placed with every gap at
+    its least: each row of one step that needs no space its reach; each of
+    several steps, or of one that needs a space, its steps (`Stepped`,
+    `_steps`) and, among the reaches, what every step holds (`_every_step`);
+    one that no step holds, no step, which the solve can't hold."""
+    least = stacking.native_offsets(tech, built, (0,) * (len(built) - 1))
+    placed = [
+        _moved(r, dy) if isinstance(r, passives.Drawing) else building.shifted(r, 0, dy)
+        for r, dy in zip(built, least, strict=True)
+    ]
+    cells = [r for r in placed if isinstance(r, mos.Row)]
+    at = [dy for r, dy in zip(placed, least, strict=True) if isinstance(r, mos.Row)]
+    wells = [(s.rect, e) for s, e in stacking.wells(tech, placed)]
+    lent = held if list(offsets) == least else ()
+    reaches: list[Reach] = []
+    stepped: list[Stepped] = []
+    for row in limits(tech, planned, cells, drawing(tech, placed), rising, lent):
+        steps = _steps(tech, row, cells, at, wells, names)
+        if len(steps) == 1 and not steps[0].apart:
+            reaches.append(steps[0].reach)
+            continue
+        if steps:
+            reaches += _every_step(row, steps, at, names)
+        stepped.append(Stepped(names[row.row], tuple(steps)))
+    return tuple(reaches), tuple(stepped)
+
+
+def _steps(
+    tech: Tech,
+    row: Limits,
+    cells: Sequence[mos.Row],
+    at: Sequence[int],
+    wells: Sequence[tuple[Rect, tuple[stacking.Edge, stacking.Edge]]],
+    names: Sequence[str],
+) -> list[StepReach]:
+    """``row``'s steps (`taps.limits`) as the solve takes them, the rows
+    ``cells`` at their least (bottom up, at offsets ``at``): each its
+    limit's reach and the spaces from an n-well that it needs (`_apart`),
+    a step whose space the rows' order keeps out of reach left out."""
+    found: list[StepReach] = []
+    for step in row.steps:
+        apart = _apart(row.row, step.needs, cells, at, wells, names)
+        if apart is not None:
+            (reach,) = _reaches(tech, [step.hold], at, names)
+            found.append(StepReach(step.limit, reach, apart))
+    return found
+
+
+def _every_step(
+    row: Limits, steps: Sequence[StepReach], at: Sequence[int], names: Sequence[str]
+) -> list[Reach]:
+    """What every one of transistor row ``row``'s ``steps`` holds: the rows
+    that each step's reach spans, from the highest lower row to the lowest
+    upper one, at most the largest of the steps' slacks further apart than
+    at their least, which each step implies as no gap narrows below its
+    least (decisions/rows.md, "As a lowering spreads the rows, ..."); none
+    where they span no two rows in common."""
+    index = {name: k for k, name in enumerate(names)}
+    lower = max(index[s.reach.lower] for s in steps)
+    upper = min(index[s.reach.upper] for s in steps)
+    if lower >= upper:
+        return []
+    slack = max(
+        s.reach.most - (at[index[s.reach.upper]] - at[index[s.reach.lower]])
+        for s in steps
+    )
+    return [
+        Reach(
+            names[lower],
+            names[upper],
+            at[upper] - at[lower] + slack,
+            f"row {names[row.row]} within its latch-up distance at every step "
+            f"of it: {names[lower]} and {names[upper]} at most "
+            f"{slack / 1000:g} um further apart than at their least",
+        )
+    ]
+
+
+def _apart(
+    i: int,
+    needs: Sequence[tuple[int, int]],
+    cells: Sequence[mos.Row],
+    at: Sequence[int],
+    wells: Sequence[tuple[Rect, tuple[stacking.Edge, stacking.Edge]]],
+    names: Sequence[str],
+) -> tuple[Apart, ...] | None:
+    """What a step's ``needs`` ask of transistor row ``i``, the rows
+    ``cells`` at their least: every piece of n-type diffusion within a
+    need's reach of the row there, more than within it wherever the rows
+    stand further apart, at least the need's space from every n-well
+    nearer, a difference of the offsets of the rows that set the two's
+    edges, exact as the rows' x is fixed; None where the rows' order keeps
+    the two from moving apart (decisions/rows.md, "As a lowering spreads
+    the rows, ...")."""
+    index = {id(r): k for k, r in enumerate(cells)}
+    found: list[Apart] = []
+    for within, space in needs:
+        window = cells[i].active.grown(within)
+        for k, n in enumerate(cells):
+            a = n.active
+            if n.kind != "nmos" or a.distance(window) > 0:
+                continue
+            for w, (low, high) in wells:
+                if a.distance(w) >= space:
+                    continue
+                dx = max(0, w.x0 - a.x1, a.x0 - w.x1)
+                need = math.ceil(math.sqrt(space * space - dx * dx))
+                lo, hi = index[id(low.row)], index[id(high.row)]
+                why = (
+                    f"row {names[i]} at {space / 1000:g} um of n-diffusion from "
+                    f"an n-well: {names[k]}'s and the well"
+                )
+                if lo > k:
+                    # The well above the piece, its bottom set by row lo.
+                    least = (a.y1 - at[k]) + need - (low.y - at[lo])
+                    found.append(Apart(names[k], names[lo], least, why))
+                elif hi < k:
+                    # The well below it, its top set by row hi.
+                    least = (high.y - at[hi]) + need - (a.y0 - at[k])
+                    found.append(Apart(names[hi], names[k], least, why))
+                else:
+                    return None
+    return tuple(found)
+
+
 def _reaches(
     tech: Tech,
     held: Sequence[Hold],
@@ -2345,10 +2599,10 @@ def _reaches(
     names: Sequence[str],
 ) -> tuple[Reach, ...]:
     """The latch-up distances between the rows, bottom up as ``offsets``
-    and ``names`` are: for each transistor row, the rows that hold it within
-    the PDK's latch-up distance for its devices as the gaps widen
-    (`taps.holds`), which may move this much further apart, as the reason
-    says."""
+    and ``names`` are, the offsets with every gap at its least: for each
+    transistor row, the rows that hold it within the PDK's latch-up distance
+    for its devices as the gaps widen (`taps.holds`), which may move this
+    much further apart, as the reason says."""
     found: list[Reach] = []
     for hold in held:
         taps = " and ".join(names[j] for j in hold.taps)
@@ -2362,7 +2616,7 @@ def _reaches(
                 f"row {names[hold.row]} within {tech.name}'s latch-up distance, "
                 f"{hold.limit / 1000:g} um, of {rows} {taps}: {lower} and "
                 f"{upper} at most {hold.slack / 1000:g} um further apart than "
-                "placed",
+                "at their least",
             )
         )
     return tuple(found)

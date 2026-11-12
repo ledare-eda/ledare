@@ -251,16 +251,19 @@ differed by 0.9 MHz (409.1 against 408.2 MHz), 0.2 %, against a margin of 40 %,
 before step 8c.
 
 The cell is 22.50 × 25.415 µm and passes DRC and LVS. The gaps between the rows
-are `auto`, but the loads' and the quad's, at least 590 nm, so that the quad's
-upper row is held to DF.14's 20 µm from the ground's tap rather than LU.4's 15
-µm ([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The
-preamplifier's loads and quad are placed at least 590 nm apart on GF180MCU,
-..."): the lowering derives each, the least that the picture draws in, 160,
+are `auto`: the lowering derives each, the least that the picture draws in, 160,
 1105, 1100, 810 and 1055 nm from the top (the first what the rules ask between
 the supply's tap and the loads), where the gaps that were found by trial, before
 step 8c's metal around the matched contacts, were up to 5 nm wider than those
 that `auto` derived then and the cell 15 nm taller
-([routing.md](../../ledare/docs/routing.md#native-transistor-rows)).
+([routing.md](../../ledare/docs/routing.md#native-transistor-rows)). There the
+loads' n-well stands 1 µm or more from the quad's upper row's n-diffusion, so
+that the solve holds that row to DF.14's 20 µm from the ground's tap, a step of
+its latch-up distance, rather than LU.4's 15 µm, which the matched rows, each
+0.165 µm taller since their contacts are enclosed by 0.12 µm of m1, can't keep
+([decisions/rows.md](../../ledare/docs/decisions/rows.md), "As a lowering
+spreads the rows, ..."). Before the solve chose the step, the layout placed the
+loads and the quad at least 590 nm apart for it, which drew the same cell.
 
 The picture is drawn for the parameter file's number of the pair's fingers: it
 accesses the drain of each place of the quad on its own, which two fingers a

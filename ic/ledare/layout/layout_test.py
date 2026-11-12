@@ -56,9 +56,11 @@ from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import RowsError
 from ic.ledare.layout.taps import tap_distance_testing
+from ic.ledare.layout.taps import taps as distance
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.intents import (
     Mirrored,
     ParasiticSymmetry,
@@ -1255,6 +1257,56 @@ class SingleCutsTest(unittest.TestCase):
         self.assertLess(len(heads["before"]), len(heads["unstated"]))
         # Placed again at the gaps at which they stood.
         self.assertEqual(gaps["after"], gaps["unstated"])
+
+    def test_heads_drawn_again_measure_the_rows_again(self) -> None:
+        # The inverter's gate heads face each other between its rows, which
+        # stand nearer with a's heads at one cut, so that their n-diffusion
+        # stands nearer the n-well at their least: on sky130A's rules varied
+        # to step the latch-up distance from 6 um to 9 um at a space between
+        # the two, a's single cuts stated after the rows, as a layout or a
+        # snapshot states them, draw the heads again, and the rows' reaches
+        # and steps, measured with every gap at its least, are those of the
+        # rows placed with them stated before.
+        def space(pdk: pdk_lib.Pdk, stated: bool) -> float:
+            layout = Layout(inverter(units.um(1), pdk), pdk)
+            if stated:
+                layout.state(single_cuts("a", why="the test's subject"))
+            native = inverter_case.place_inverter(layout)
+            nmos = next(r for r in native.rows if r.declaration.name == "nmos")
+            drawn = distance.Drawing.of(native.shapes)
+            return distance.Distances(drawn).well_space(nmos.active, 50_000)
+
+        two, one = space(self.pdk, False), space(self.pdk, True)
+        self.assertNotEqual(two, one)
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        rules = descriptor.signoff.tap_distance.limits.rules
+        del rules[:]
+        rule = rules.add(device_class="core", well_space_within_nm=50_000)
+        rule.steps.add(distance_nm=6000)
+        rule.steps.add(well_space_nm=round((two + one) / 2), distance_nm=9000)
+        pdk = pdk_lib.Pdk(descriptor)
+        fresh = Layout(inverter(units.um(1), pdk), pdk)
+        fresh.state(single_cuts("a", why="the test's subject"))
+        expected = inverter_case.place_inverter(fresh)
+        for how in ("layout", "snapshot"):
+            with self.subTest(how=how):
+                layout = Layout(inverter(units.um(1), pdk), pdk)
+                placed = inverter_case.place_inverter(layout)
+                self.assertNotEqual(placed.stepped, expected.stepped)
+                if how == "layout":
+                    layout.state(single_cuts("a", why="the test's subject"))
+                    again = layout.native_rows
+                else:
+                    snapshot = layout.snapshot()
+                    again = snapshot.state(
+                        single_cuts("a", why="the test's subject")
+                    ).native_rows
+                assert again is not None
+                self.assertEqual(
+                    (again.reaches, again.stepped),
+                    (expected.reaches, expected.stepped),
+                )
 
     def test_stated_after_other_drawing_is_refused(self) -> None:
         layout = Layout(inverter(units.um(1), self.pdk), self.pdk)

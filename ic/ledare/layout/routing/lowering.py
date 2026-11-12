@@ -71,6 +71,7 @@ from ic.ledare.layout.rows.native import (
     NativeFrame,
     NativeRow,
     NativeRows,
+    Stepped,
 )
 from ic.ledare.layout.spacing import capacitor_spaces, layer_space, plate_obstacles
 from ic.ledare.layout.tech import Tech
@@ -5245,15 +5246,15 @@ def _room(
     each row moves up by as much as the gaps below it widen: every gap at
     least as wide as placed, which kept the rows as far apart as the rules
     between them want, so that, wider, it does too; and each transistor row
-    within the latch-up distance of the tap rows that hold it as placed
-    (``NativeRows.reaches``, from `taps.holds`): the one that holds it
-    alone, or the two either side together, the one rule that keeps rows
-    together.
-    The least gaps: the top row as low as it can be, the rows' span the
-    least, then each row in turn from the bottom up. The accesses' landings
-    are bounded by the native metal in their lanes but for what the
-    relations prove them clear of with the rows free: a proof that holds
-    only where the rows are placed may not hold further apart.
+    within the latch-up distance of the tap rows that hold it with every gap
+    at its least (``NativeRows.reaches``): the one alone, or the two either
+    side together, at the bound that every step holding it implies, the one
+    rule that keeps rows together, a step's spaces (``NativeRows.stepped``)
+    the solve's choice. The least gaps: the top row as low as it can be, the
+    rows' span the least, then each row in turn from the bottom up. The
+    accesses' landings are bounded by the native metal in their lanes but
+    for what the relations prove them clear of with the rows free: a proof
+    that holds only where the rows are placed may not hold further apart.
 
     ``given`` of the relations that ``constraints`` were given come before
     the accesses' ``bounds``, which are made again with the rows free. With
@@ -5595,13 +5596,13 @@ def _frames_later(
     dry: bool,
 ) -> None:
     """What joins the solve of frames side by side after the discovery: the
-    bounds that the layout's statements give the gaps between each frame's
-    rows (`_stated_gaps`) and between the frames (`_between_frames`), but in
-    the single-cut pass (``dry``), which frees every gap; and the rules
-    between the frames' shapes (`_frames_apart`)."""
+    statements' bounds on the gaps (`_stated_gaps`, `_between_frames`), but
+    in the single-cut pass (``dry``); the rules between the frames' shapes
+    (`_frames_apart`); and the rows' latch-up steps (`_stepped_limits`)."""
     _stated_gaps(constraints, placed, names, dry)
     pinned = {} if dry else _between_frames(constraints, placed)
     _frames_apart(constraints, tech, placed, big, pinned)
+    _stepped_limits(constraints, placed, big)
 
 
 def _between_frames(constraints: Constraints, placed: NativeRows) -> dict[int, int]:
@@ -8386,9 +8387,10 @@ def _rows_in_solve(
     the variables of its own; and what joins the solve after the discovery,
     which the lowering calls once it has found the orders that a picture
     leaves open: the bounds that statements give, but in the single-cut
-    pass (``dry``), which frees every gap (`_stated_gaps`), and the rules
-    between frames' shapes (`_frames_later`); none where the solve decides
-    no row's offset (``placed`` None)."""
+    pass (``dry``), which frees every gap (`_stated_gaps`), the steps of
+    the rows' latch-up limits (`_stepped_limits`), and the rules between
+    frames' shapes (`_frames_later`); none where the solve decides no row's
+    offset (``placed`` None)."""
     if placed is None:
         return [], [], [], lambda: None
     rows = names[: len(placed.rows)]
@@ -8396,8 +8398,70 @@ def _rows_in_solve(
         spans, ties, own = _frames_span(constraints, placed, rows)
         later = partial(_frames_later, constraints, tech, placed, rows, big, dry)
         return spans, ties, own, later
-    later = partial(_stated_gaps, constraints, placed, rows, dry)
+    later = partial(_stack_later, constraints, placed, rows, big, dry)
     return [("the rows' span", {names[0]: 1})], list(names[-2:0:-1]), [], later
+
+
+def _stack_later(
+    constraints: Constraints,
+    placed: NativeRows,
+    names: Sequence[str],
+    big: int,
+    dry: bool,
+) -> None:
+    """What joins the solve of a stack's rows, ``names`` their offsets'
+    variables, after the discovery: the bounds that the layout's statements
+    give the gaps, but in the single-cut pass (``dry``), which frees every
+    gap (`_stated_gaps`); and the steps of the rows' latch-up limits, which
+    the single-cut pass holds too (`_stepped_limits`)."""
+    _stated_gaps(constraints, placed, names, dry)
+    _stepped_limits(constraints, placed, big)
+
+
+def _stepped_limits(constraints: Constraints, placed: NativeRows, big: int) -> None:
+    """Each transistor row whose latch-up limit steps as the rows move apart
+    (``NativeRows.stepped``) at one of its steps, a choice of the solve's:
+    the step's reach, and the spaces from an n-well that it needs, each a
+    difference of rows' offsets (decisions/rows.md, "As a lowering spreads
+    the rows, ...")."""
+    # The rows whose steps need the same spaces, each held by the same rows
+    # at every step, share one choice's binaries: a point that keeps a
+    # step's spaces holds each of those rows' reaches at every step below
+    # it, which are no longer, so that the set is the one that a choice for
+    # each row gives, with fewer binaries.
+    shared: dict[object, list[Stepped]] = {}
+    for stepped in placed.stepped:
+        held = {(s.reach.lower, s.reach.upper) for s in stepped.steps}
+        needs = tuple(
+            (s.limit, tuple((a.lower, a.upper, a.least) for a in s.apart))
+            for s in stepped.steps
+        )
+        shared.setdefault(needs if len(held) == 1 else stepped.row, []).append(stepped)
+    for rows in shared.values():
+        options = [
+            [
+                *(_reached(r.steps[k].reach) for r in rows),
+                *(
+                    ("$row." + a.lower, "$row." + a.upper, a.least, a.reason, ())
+                    for a in rows[0].steps[k].apart
+                ),
+            ]
+            for k in range(len(rows[0].steps))
+        ]
+        which = ", ".join(r.row for r in rows)
+        constraints.one_of(
+            "limit." + rows[0].row,
+            options,
+            f"rows {which} at a step of their latch-up distance",
+            (),
+            big,
+        )
+
+
+def _reached(reach: native_rows.Reach) -> Difference:
+    """``reach`` as a difference: row ``upper`` at most ``most`` above row
+    ``lower``."""
+    return ("$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason, ())
 
 
 def _gap_rows(
@@ -8411,7 +8475,8 @@ def _gap_rows(
     placement gives it with no statement (``NativeRows.least``), which the
     rules between the rows' shapes and the wells' spaces set; each
     transistor row within the latch-up distance of the tap rows that hold
-    it as placed (``NativeRows.reaches``); each set of ``alike`` equal
+    it, as every step of its limit holds it, measured with every gap at its
+    least (``NativeRows.reaches``); each set of ``alike`` equal
     (`_held_alike`)."""
     rows = placed.rows
     for (u, v), least in zip(placed.adjacent, placed.least, strict=True):

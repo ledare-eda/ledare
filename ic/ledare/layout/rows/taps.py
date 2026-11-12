@@ -22,7 +22,9 @@ either side, alone or both together, around the wells that `stacking`
 draws, within what the PDK's rules allow its devices at its space to an
 n-well (`Tech.tap_distance`, which a PDK must give). And it says how far
 apart the rows may move before a row isn't (`holds`), for a lowering that
-widens the gaps between them. Errors start
+widens the gaps between them, at each step of the limit that a wider space
+to an n-well reaches, measured with every gap at its least (`limits`).
+Errors start
 with the row's source: the line of code that declared it, or, in the
 tests, a picture's "line 4".
 """
@@ -30,8 +32,9 @@ tests, a picture's "line 4".
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from functools import partial
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows import stacking
@@ -75,11 +78,7 @@ def drawing(tech: Tech, placed: Sequence[stacking.Stacked]) -> distance.Drawing:
     rows; and their NMOS rows' diffusion, n-type outside the wells."""
     rows = [r for r in placed if isinstance(r, mos.Row)]
     return distance.Drawing(
-        tuple(
-            s.rect
-            for s in stacking.implants_and_wells(tech, placed)
-            if s.layer == "nwell"
-        ),
+        tuple(s.rect for s, _ in stacking.wells(tech, placed)),
         tuple(
             s.rect
             for r in rows
@@ -272,6 +271,132 @@ def holds(held: Sequence[Held]) -> list[Hold]:
             found.append(Hold(h.row, below, above, slack, h.sides, h.limit))
         else:
             found.append(Hold(h.row, lower, upper, 0, (j,), h.limit))
+    return found
+
+
+@dataclass(frozen=True)
+class Step:
+    """A step of a transistor row's latch-up limit (`limits`): what the rules
+    allow at it (`limit`, nm), the spaces from an n-well that it needs
+    beyond the rows' as measured (`needs`, (reach, space) pairs, none for
+    the first, `Tech.tap_limits`), and what holds the row there as the rows
+    move apart (`hold`)."""
+
+    limit: int
+    needs: tuple[tuple[int, int], ...]
+    hold: Hold
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Transistor row `row`'s steps of its latch-up limit as the rows move
+    apart (`Step`), from the least limit up."""
+
+    row: int
+    steps: tuple[Step, ...]
+
+
+def limits(
+    tech: Tech,
+    rows: Sequence[Row],
+    placed: Sequence[mos.Row],
+    drawn: distance.Drawing,
+    breaks: Collection[int] = (),
+    held: Sequence[Held] = (),
+) -> list[Limits]:
+    """Each transistor row's steps of its latch-up limit as the rows move
+    apart from `placed` (`Tech.tap_limits`), measured in `drawn`, the rows'
+    `drawing`, as `check_distances` measures them: at each step, the tap
+    rows that `holds` gives at its limit, a step at which none holds the row
+    left out (decisions/rows.md, "As a lowering spreads the rows, ...").
+    `held`, `check_distances`'s of the same rows as placed, lends its
+    measures where given. It refuses no row, as `check_distances` refuses
+    the rows as placed."""
+    spaces = distance.Distances(drawn)
+    alone: dict[tuple[int, ...], distance.Distances] = {}
+
+    def of(taps: tuple[int, ...]) -> distance.Distances:
+        if taps not in alone:
+            only = distance.Drawing(
+                drawn.wells,
+                tuple(
+                    s.rect
+                    for j in taps
+                    for s in placed[j].shapes
+                    if s.layer == "contact"
+                ),
+                drawn.ncomp,
+            )
+            alone[taps] = distance.Distances(only)
+        return alone[taps]
+
+    lent = {h.row: h for h in held}
+    found: list[Limits] = []
+    for i, row in enumerate(rows):
+        if not isinstance(row, MosRow):
+            continue
+        active = placed[i].active
+        steps = tech.tap_limits(
+            row.groups[0].mosfet.device_class, partial(spaces.well_space, active)
+        )
+        measured = lent.get(i) or _measured(rows, placed, i, row.bulk, breaks, of)
+        if measured is None:
+            continue
+        sides, each = measured.sides, measured.alone
+        both, summed = measured.both, measured.summed
+        if (
+            both is None
+            and len(sides) == 2
+            and min(f.distance for f in each) > steps[0][0]
+        ):
+            both = of(sides).furthest(active)
+        if summed is None and both is not None and both.distance <= steps[-1][0]:
+            summed = distance.widest_sum(of(sides[:1]), of(sides[1:]), active)
+        found.append(Limits(i, tuple(_steps(i, steps, sides, each, both, summed))))
+    return found
+
+
+def _measured(
+    rows: Sequence[Row],
+    placed: Sequence[mos.Row],
+    i: int,
+    bulk: str,
+    breaks: Collection[int],
+    of: Callable[[tuple[int, ...]], distance.Distances],
+) -> Held | None:
+    """Transistor row `i`'s nearest tap rows that reach it below and above
+    it, and its furthest point's distance from each alone (`Held`), but
+    from both together, for `limits`; None where none reaches it."""
+    reach = reaching(rows, placed, i, bulk, breaks)
+    below = [j for j in reach if j < i]
+    above = [j for j in reach if j > i]
+    sides = (*([max(below)] if below else []), *([min(above)] if above else []))
+    if not sides:
+        return None
+    each = tuple(of((j,)).furthest(placed[i].active) for j in sides)
+    return Held(i, 0, sides, each, None, None, each[0])
+
+
+def _steps(
+    i: int,
+    steps: Sequence[tuple[int, tuple[tuple[int, int], ...]]],
+    sides: tuple[int, ...],
+    each: tuple[distance.Furthest, ...],
+    both: distance.Furthest | None,
+    summed: distance.Furthest | None,
+) -> list[Step]:
+    """Row `i`'s `steps` (`Tech.tap_limits`), each with the tap rows that
+    hold it at its limit (`holds`), from the measures of `limits`: the
+    nearer of `sides` alone, else both together; a step at which neither
+    holds it left out."""
+    found: list[Step] = []
+    for limit, needs in steps:
+        together = both if both is not None and both.distance <= limit else None
+        if min(f.distance for f in each) > limit and together is None:
+            continue
+        joint = summed if together is not None else None
+        (hold,) = holds([Held(i, limit, sides, each, together, joint, each[0])])
+        found.append(Step(limit, needs, hold))
     return found
 
 

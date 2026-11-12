@@ -194,21 +194,22 @@ class PreampPictureTest(unittest.TestCase):
         self.assertEqual(digest, "3355a46305df5eec", listed)
 
     def test_rows_too_near_report_the_room_that_the_picture_needs(self) -> None:
-        # The rows pinned as near as the rules let them, but for the loads
-        # and the quad at the 590 nm that place_preamp places them at least
-        # apart: the lowering's constraints need the least gaps that its
-        # error gives, as the rows are placed (the supply's tap and the loads
-        # 100 nm apart, which the rules ask, for a stated 0), with which the
-        # picture draws. Every gap as near as the
-        # rules let them puts the loads' n-well within 1 um of the upper quad
-        # row's n-diffusion, where LU.4 holds that row to 15 um from the
-        # ground's tap, which the matched rows, 0.165 um taller each since
-        # step 8c of proposals/done/signoff.md, can't keep, whatever the gaps:
-        # so the bound (preamp_layout._GAPS). Before, those gaps gave a room
-        # whose order between the load's outp gate and the upper quad's outn
-        # drain needed 50 nm more between the load and the quad by line. At
-        # G13's relaxed spaces the least gaps are 35 to 65 nm wider than at
-        # the PDK's least (100, 1175, 1340, 1040 and 1175 nm).
+        # The rows pinned as near as the rules let them, alone or but for
+        # the loads and the quad at least 590 nm apart, as the block placed
+        # them before the solve chose the step of the latch-up distance: the
+        # lowering's constraints need the least gaps that its error gives, as
+        # the rows are placed (the supply's tap and the loads 100 nm apart,
+        # which the rules ask, for a stated 0), with which the picture
+        # draws. There the loads' n-well stands 1 um or more from the upper
+        # quad row's n-diffusion, so that the solve holds that row to DF.14's
+        # 20 um from the ground's tap rather than LU.4's 15 um, which the
+        # matched rows, 0.165 um taller each since step 8c of proposals/done/
+        # signoff.md, can't keep (decisions/rows.md, "As a lowering spreads
+        # the rows, ..."). Before, those gaps gave a room whose order between
+        # the load's outp gate and the upper quad's outn drain needed 50 nm
+        # more between the load and the quad by line. At G13's relaxed spaces
+        # the least gaps are 35 to 65 nm wider than at the PDK's least (100,
+        # 1175, 1340, 1040 and 1175 nm).
         least = (100, 1235, 1375, 1105, 1235)
         pdk = pdks.load(PDK)
 
@@ -219,26 +220,20 @@ class PreampPictureTest(unittest.TestCase):
                 draw_preamp(params(), layout)
             return layout
 
-        with self.assertRaisesRegex(
-            ConstraintError,
-            "row quad1 within gf180mcuD's latch-up distance, 15 um, of tap row vss",
-        ) as caught:
-            drawn((0, 0, 0, 0, 0))
-        nowhere = caught.exception.room
-        assert nowhere is not None
-        self.assertIsNone(nowhere.gaps)
-        with self.assertRaises(ConstraintError) as caught:
-            drawn((0, 590, 0, 0, 0))
-        room = caught.exception.room
-        assert room is not None and room.gaps is not None
-        self.assertEqual(tuple(g.least for g in room.gaps), least)
-        self.assertTrue(
-            str(caught.exception).endswith(
-                "Layout.place_rows's gaps=[100, 1235, 1375, 1105, 1235] nm, top to "
-                "bottom."
-            ),
-            str(caught.exception),
-        )
+        for given in ((0, 0, 0, 0, 0), (0, 590, 0, 0, 0)):
+            with self.subTest(gaps=given):
+                with self.assertRaises(ConstraintError) as caught:
+                    drawn(given)
+                room = caught.exception.room
+                assert room is not None and room.gaps is not None
+                self.assertEqual(tuple(g.least for g in room.gaps), least)
+                self.assertTrue(
+                    str(caught.exception).endswith(
+                        "Layout.place_rows's gaps=[100, 1235, 1375, 1105, 1235] nm, "
+                        "top to bottom."
+                    ),
+                    str(caught.exception),
+                )
         fitting = drawn(least)
         native = fitting.native_rows
         assert native is not None

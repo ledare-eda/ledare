@@ -2283,30 +2283,6 @@ inputs' (0.274 against 0.265 fF) in the rows engine's order, as the tolerance's
 by 0.2 % (409.1 against 408.2 MHz). *Rejected:* the rows engine's order, the
 inputs next to the rail (above).
 
-**The preamplifier's loads and quad are placed at least 590 nm apart on
-GF180MCU, which the lowering widens to what the routing needs, so that the
-quad's upper row is held to DF.14's 20 µm from the ground's tap.** Its gaps are
-`auto` but this one. The tap distance that the lowering keeps as it widens the
-rows' gaps is read as they are placed (rows.md, "As a lowering spreads the rows,
-..."), where `auto` put the loads' n-well within 1 µm of the upper quad row's
-n-diffusion, so that LU.4's 15 µm held it. Since the matched transistors'
-contacts are enclosed by 0.12 µm of m1 (rows.md, "A matched device's contacts
-are enclosed by the PDK's figure on every side, ..."), each matched row 0.165 µm
-taller, the routing couldn't keep the upper row within 15 µm of the ground's
-tap, short by 0.25 µm. Placed at least 590 nm apart, the n-well stands 1 µm or
-more from it, and DF.14's 20 µm holds: the lowering widens the gap to the 1105
-nm that the routing needs, and the cell is the same for any bound from 590 to
-1105 nm (580 nm leaves 15 µm). Its two size variants of the framework tests that
-didn't draw (input length×2, bias length×2) draw with it. The bound works around
-the lowering's reading the tap distance as the rows are placed rather than as it
-widens them, and goes once the lowering re-reads it (framework_feedback.md, "The
-tap distance that a lowering keeps is the rule at the rows' placed space").
-*Rejected:* a tap row between the loads and the quad (a row and a rail more,
-with the picture's lines and the four tracks' crossings above it, for what a
-placement bound gives); moving the ground's tap above the tail (the tail and the
-bias diode's tracks below it would cross its rail); the gap pinned at 1105 nm (a
-bound says why, a pin would stop the routing widening it).
-
 **The preamplifier's tail rises on a column each side, not on the axis.** The
 axis carries `ibias`'s pin, which joins the tail's gate there and the bias
 diode's drains on a track below the tail's. So the tail's columns join its track

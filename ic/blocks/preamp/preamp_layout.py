@@ -56,7 +56,6 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    at_least,
     auto,
     layout,
     row,
@@ -175,23 +174,14 @@ SYMMETRY = (
 # rows, the upper row's gates and the lower row's drains and tail (1100);
 # between the quad and the tail, the lower row's gates and the tail's
 # (810); between the tail and the ground's tap, the tail's track and the
-# bias diode's (1055). The loads and the quad are placed at least 590 nm
-# apart, which the lowering widens to 1105: as placed, the loads'
-# n-well then stands 1 um or more from the upper row's n-diffusion, so that
-# its tap distance from the ground's tap, which the lowering keeps as it
-# widens the gaps, is DF.14's 20 um rather than LU.4's 15 um, which the rows
-# can't keep since the matched transistors' contacts are enclosed by 0.12 um
-# of m1 on every side (CO.6iii, step 8c of proposals/done/signoff.md), each
-# matched row 0.165 um taller; at 580 nm it is still 15 um (decisions/
-# blocks.md, the preamplifier's placement). The bound works around the
-# lowering's reading the tap distance as the rows are placed, not as it
-# widens them (decisions/rows.md, "As a lowering spreads the rows, ...";
-# proposals/framework_feedback.md, "The tap distance that a lowering keeps
-# is the rule at the rows' placed space"): it goes once the lowering
-# re-reads it.
-_GAPS: dict[str, tuple[Gap, ...]] = {
-    "gf180mcuD": (auto, at_least(590), auto, auto, auto)
-}
+# bias diode's (1055). There the loads' n-well stands 1 um or more from the
+# upper quad row's n-diffusion, so that the solve holds that row to DF.14's
+# 20 um from the ground's tap, a step of its latch-up distance, rather than
+# LU.4's 15 um, which the rows can't keep since the matched transistors'
+# contacts are enclosed by 0.12 um of m1 on every side (CO.6iii, step 8c of
+# proposals/done/signoff.md), each matched row 0.165 um taller (decisions/
+# rows.md, "As a lowering spreads the rows, ...").
+_GAPS: dict[str, tuple[Gap, ...]] = {"gf180mcuD": (auto,) * 5}
 
 
 def place_preamp(layout: Layout) -> NativeRows:
