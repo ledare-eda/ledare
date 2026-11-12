@@ -50,7 +50,10 @@ system. Without Qt, `scripts/pyqrc.py` turns the `.qrc` files into C++, as
 klayout.pri does; here it runs as a `py_binary` on Bazel's Python.
 
 The compiler is the Clang pinned in `MODULE.bazel`, as for the rest of the
-repository.
+repository. The launcher applies a Bazel transition to build `strmrun` and its
+dependencies in `opt` mode, even when the caller uses `fastbuild` or `dbg`.
+Optimization comes from the toolchain, including for expat and zlib, rather than
+from a hardcoded `-O2` on KLayout's own sources.
 
 ## Ruby
 
