@@ -229,17 +229,20 @@ py_library(
 )
 
 # The picture fixtures whose rows leave a gap to the lowering, each drawn,
-# then again at its derived gaps stated, a class a family. It complements
+# then again at its derived gaps stated, pinned and at least, a class a
+# family, dealt to the shards. It complements
 # //ic/framework_tests:derived_gaps_test, on the blocks' layouts, which
-# //ic/ledare/... doesn't run. Medium: 25 s at a load average of 16 to 22
-# (2026-11-05), most of it the frames fixtures', one class that sharding
-# wouldn't split; four times it is past small's 60 s. See
+# //ic/ledare/... doesn't run. Medium: the longest shard, the frames
+# fixtures' with the capacitors', took 69 s at a load average under 2
+# (2026-11-11), most of it the frames', one class that sharding doesn't
+# split; four times it is past small's 60 s. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
     name = "derived_gaps_test",
     size = "medium",
     srcs = ["derived_gaps_test.py"],
+    shard_count = 4,
     deps = [
         ":derived_gaps",
         ":fixture_goldens",
@@ -253,14 +256,15 @@ py_test(
 
 # Some picture fixtures, each drawn, then again with each whole choice
 # that its solve made stated alone, a draw a choice. A class a fixture and
-# PDK, dealt to the shards. Medium: the longest shard, frames top's 43
-# orders on sky130A, took 24 s at a load average under 1 (2026-11-11);
-# four times it is past small's 60 s. See
+# PDK, dealt to the shards. Large: the longest shard, frames top's 43
+# orders and 7 gaps on sky130A with bottom's, took 132 s at a load average
+# under 2 (2026-11-12), its orders 81 s, as the frames are placed in each
+# draw's solve; four times it is past medium's 300 s. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
     name = "choices_alone_test",
-    size = "medium",
+    size = "large",
     srcs = ["choices_alone_test.py"],
     shard_count = 6,
     deps = [
@@ -582,6 +586,7 @@ py_test(
     size = "medium",
     srcs = ["frames_test.py"],
     deps = [
+        ":derived_gaps",
         ":frame_cases",
         ":pictures",
         ":testing",
@@ -939,6 +944,7 @@ py_test(
     size = "small",
     srcs = ["room_test.py"],
     deps = [
+        ":frame_cases",
         ":landing_cases",
         ":pictures",
         "//ic/ledare/layout",

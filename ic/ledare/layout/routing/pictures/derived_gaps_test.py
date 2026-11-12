@@ -5,7 +5,10 @@ then again with the gaps between its rows, and between its frames,
 pinned where the first draw placed them (derived_gaps.py), and again with
 the ways of its vias' cuts that the solve chose stated too (`two_cuts`),
 each compared with the first: their cells, byte for byte, the orders that
-`draw` completed and the gaps where each placed the rows; and every
+`draw` completed and the gaps where each placed the rows; the orders'
+candidates and the arrays' rule's vias that the lowerings find, the same
+with the gaps pinned and with each stated at least its value (`at_least`),
+and on the widths fixtures, whose arrays the rule holds; and every
 family's fixtures with the ways of their cuts stated alone, the gaps and
 the orders left to the lowering, which takes the orders that it took.
 ic/framework_tests/derived_gaps_test.py holds the blocks' layouts to the
@@ -20,6 +23,7 @@ from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
+    discovered,
     placed,
     stated,
 )
@@ -38,20 +42,26 @@ class DerivedGapsTest(unittest.TestCase):
         checked = 0
         for fixture in fixture_goldens.fixtures(self.family):
             for pdk in fixture_goldens.PDKS:
-                derived = fixture.drawn(pdk)
+                with discovered() as found:
+                    derived = fixture.drawn(pdk)
                 native = derived.native_rows
                 if native is None or not native.any_free:
                     continue
                 checked += 1
                 with self.subTest(fixture=fixture.name, pdk=pdk):
                     gaps = placed(native)
-                    with stated(gaps) as changed:
+                    with stated(gaps) as changed, discovered() as found_pinned:
                         pinned = fixture.drawn(pdk)
                     self.assertEqual(len(changed), 1, changed)
                     result = compared(derived, pinned, pdk)
                     self.assertEqual(result.stated_gaps, replace(gaps, free=False))
                     self.assertTrue(result.same_orders)
                     self.assertTrue(result.same_cells, f"at {gaps}: {result.unlike}")
+                    # The discovery is the statements' to leave alone.
+                    self.assertEqual(found_pinned, found)
+                    with stated(gaps, least=True), discovered() as found_least:
+                        fixture.drawn(pdk)
+                    self.assertEqual(found_least, found)
                     with stated(gaps, chosen(derived), derived._orders_chosen):
                         fixed = fixture.drawn(pdk)
                     result = compared(derived, fixed, pdk)
@@ -63,6 +73,33 @@ class DerivedGapsTest(unittest.TestCase):
                     self.assertEqual(fixed._cuts_chosen, derived._cuts_chosen)
         # Each family has fixtures whose rows leave a gap to the lowering.
         self.assertGreater(checked, 0)
+
+    def test_the_arrays_rule_selects_its_vias_whatever_the_gaps_stated(
+        self,
+    ) -> None:
+        # The widths fixtures, whose gaps are pinned, the arrays' rule
+        # holding vias apart on gf180mcuD, with each gap stated at least
+        # its value instead: the vias that the rule holds, and the orders'
+        # candidates, are the same.
+        if self.family != "widths":
+            self.skipTest("the widths fixtures are the ones whose arrays it holds")
+        held = 0
+        for fixture in fixture_goldens.fixtures(self.family):
+            for pdk in fixture_goldens.PDKS:
+                with self.subTest(fixture=fixture.name, pdk=pdk):
+                    with discovered() as found:
+                        derived = fixture.drawn(pdk)
+                    native = derived.native_rows
+                    assert native is not None
+                    with stated(placed(native), least=True), discovered() as freed:
+                        fixture.drawn(pdk)
+                    self.assertEqual(freed, found)
+                    held += sum(
+                        len(getattr(f, "pairs", ()))
+                        for kind, f in found
+                        if kind == "arrays"
+                    )
+        self.assertGreater(held, 0)
 
     def test_fixtures_draw_the_cells_that_their_cuts_draw_stated(self) -> None:
         # With the rooms that the solve chose stated alone, each group's

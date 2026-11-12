@@ -267,18 +267,6 @@ def techniques(p: MillerOtaParameters) -> tuple[Stated, ...]:
     )
 
 
-# On sky130A, how far apart two pairs of the core's rows stand at least
-# (nm): the input pair above the well tap below it, and the load above the
-# substrate tap above it. The lowering decides the gaps between a frame's
-# rows outside its solve (decisions/authored_routing.md, "A gap between
-# native rows is pinned, ..."), so it widens them for no second cut: at the
-# gaps that the routing needs, 1760 and 1135 nm, x's collectors under the
-# pair and over the load kept one cut each, and these are the least gaps at
-# which both take two (README.md, "Single cuts").
-INPUT_TO_WELL_SKY130A = 2160
-LOAD_TO_SUBSTRATE_SKY130A = 1535
-
-
 # The tap rows whose rails carry no current, which `rail_width` doesn't
 # widen: the second stage's well tap between M7's rows on gf180mcuD, there
 # for GF180MCU's LU.7, as M7's sources strap to the taps above and below
@@ -372,10 +360,6 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
         row("M3 M4 | M3 M4", name="load", sd="up", dummies=1),
         row("M6 | M6", name="driver", sd="down", dummies=1),
         tap("vss", name="ground", rail_width=rail),
-        # The rows as far apart as x's collectors' second cuts need.
-        gaps=[auto] * 4
-        + [at_least(INPUT_TO_WELL_SKY130A), auto, at_least(LOAD_TO_SUBSTRATE_SKY130A)]
-        + [auto] * 2,
     )
     return layout.place_frames(
         core,

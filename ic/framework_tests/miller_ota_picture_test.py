@@ -132,18 +132,21 @@ ASYMMETRIC = {
 # picture leaves out, and their digest, which the failure lists to re-pin:
 # each pair of drawn objects that the differences prove apart on no side,
 # with the relation that the picture draws between them. The lowering
-# places the frames again at the room that its solve needs, from the
-# frames as near as the rules let them, which the routing doesn't fit,
-# within that one call (`lower`'s frames' room). On gf180mcuD, its
-# supplies' and out's wires 0.9 um wide (wire_width) and its rails as tall
-# (rail_width), out's lane to CC (K) on m4, and the second stage's middle
-# well tap (well_mid): 24, 20 of them by line on m1 and m2, the input
-# pair's tail's escapes below its gates' accesses, the well tap's landings
-# below the tail's collector, x's collectors' vias and buses against y's
-# in the input pair and in the load, and each bias source's gate access
-# against its out collector's escape; and 4 left to right, two of them at
-# the inputs' crossing on the tracks t0 to t3, on m2. One of those keeps
-# two pieces of one conductor apart: via.Q+13.well left of
+# places the frames in the same solve (decisions/authored_routing.md,
+# "Frames side by side are placed in the one solve, ..."). On gf180mcuD,
+# its supplies' and out's wires 0.9 um wide (wire_width) and its rails as
+# tall (rail_width), out's lane to CC (K) on m4, and the second stage's
+# middle well tap (well_mid): 32, 25 of them by line on m1 and m2, the
+# input pair's tail's escapes below its gates' accesses, the well tap's
+# landings below the tail's collector, x's collectors' vias and buses
+# against y's in the input pair and in the load, each bias source's gate
+# access against its out collector's escape, the top tap's landing below
+# the second stage's well tap's, and the compensation resistor's via at L
+# below out's collector and the substrate tap's landing in the second
+# stage; and 7 left to right, two of them at the inputs' crossing on the
+# tracks t0 to t3, on m2, three of y's bus in the load against out's
+# collector, and y's gate access against K's via at the load. One of
+# those keeps two pieces of one conductor apart: via.Q+13.well left of
 # wire.K.tail-well (on m4), the via up to the lane from M6's drains' track
 # and K's column, which the lane's m4 feed and its bend at K join
 # (ic/ledare/docs/proposals/framework_feedback.md, "A completion spaces a
@@ -151,7 +154,7 @@ ASYMMETRIC = {
 # to right at the inputs' crossing, on m2, and the compensation resistor's
 # terminal a's landing above the other landing on its row, on m3.
 DRAWS = {
-    "gf180mcuD": (24, "ec1df1012b94ac93"),
+    "gf180mcuD": (32, "3a4cfd2d67a85b3e"),
     "sky130A": (5, "cf78c5c0050edbd4"),
 }
 
@@ -179,16 +182,17 @@ DRAWS = {
 # (proposals/done/pdk_rules.md) four of them 70 nm narrower, as its matched
 # straps stand their mcons and m1 inside their ends. Since the lowering
 # chooses the vias' cuts in its one solve (step 3 of proposals/lowering.md),
-# on gf180mcuD the core's top rows stand 735 nm apart and its input row
-# 2245 nm from its well tap, and the second stage's rows 385 to 995 nm
-# apart; on sky130A the input pair 2160 nm above the well tap and the load
-# 1535 nm below the substrate tap, as the layout states for x's second
-# cuts (README.md, "Single cuts"), and its other gaps 140 to 480 nm
-# narrower.
+# on sky130A the input pair 2160 nm above the well tap and the load 1535 nm
+# below the substrate tap, as x's second cuts need, and its other gaps 140
+# to 480 nm narrower; and since it places the frames' rows in that solve
+# (step 5), where the line ends come before the rows' span, on gf180mcuD
+# the core's top rows stand 995 nm apart and its input row 2765 nm from
+# its well tap, and the second stage's rows 345 to 1255 nm apart, its
+# line ends none (README.md, "Single cuts").
 GAPS = {
     "gf180mcuD": (
         (5860, 1630),
-        (735, 240, 2245, 390, 1345, 255, 995, 385, 385, 995, 510, 945, 345, 1200),
+        (995, 285, 2765, 390, 1345, 255, 1255, 905, 905, 1255, 510, 945, 345, 1200),
     ),
     "sky130A": ((5000,), (340, 635, 140, 140, 2160, 870, 1535, 300, 500, 1200)),
 }

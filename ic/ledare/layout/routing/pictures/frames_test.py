@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 
 from ic.ledare import units
 from ic.ledare.layout.layout import (
@@ -35,6 +36,7 @@ from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
     Symmetry,
+    derived_gaps,
     draw,
     expand,
     frame_cases,
@@ -525,29 +527,31 @@ class ExpandTest(unittest.TestCase):
 # derives them there, on gf180mcuD at the space that the layout draws two
 # nets' metal apart (`Tech.drawn_space`), as DERIVED's are.
 PINNED = {
-    ("top", "gf180mcuD"): ((2260, 2500), (675, 720, 675, 705, 2020, 675, 1200)),
-    ("bottom", "gf180mcuD"): ((2260, 2500), (675, 1830, 675, 675, 1360, 675, 1200)),
-    ("top", "sky130A"): ((2000, 2500), (500, 370, 500, 525, 1440, 500, 1200)),
-    ("bottom", "sky130A"): ((2000, 2500), (500, 800, 500, 500, 370, 500, 1200)),
+    ("top", "gf180mcuD"): ((2260, 2500), (1115, 2325, 935, 965, 4325, 935, 1200)),
+    ("bottom", "gf180mcuD"): ((2260, 2500), (1195, 4865, 935, 935, 4655, 935, 1200)),
+    ("top", "sky130A"): ((2000, 2500), (1040, 3090, 660, 685, 4690, 660, 1200)),
+    ("bottom", "sky130A"): ((2000, 2500), (900, 5495, 660, 860, 4490, 860, 1200)),
 }
 
 # The gaps that the lowering derives between each case's frames, left to
-# right, and between each frame's rows, frame by frame, on each PDK, from
-# the frames placed as near as the rules allow, or BOTTOM's stated least,
-# on gf180mcuD at the layout's drawn space between two nets
-# (`Tech.drawn_space`): the frames' placement stays outside the one solve
-# (proposals/lowering.md, step 5), which keeps a via at one cut where the
-# rows as placed leave its second no room, so that no failure widens them
-# for it.
+# right, and between each frame's rows, frame by frame, on each PDK, in
+# its one solve with the frames' places (decisions/authored_routing.md,
+# "Frames side by side are placed in the one solve, ..."): every via two
+# cuts, the rows as far apart as their second cuts and the line ends ask,
+# before their span ("The lowering's objective is lexicographic: ..."), and
+# the frames as far apart as the rules between their shapes at those
+# heights, the routing between them, or BOTTOM's stated least ask; on
+# gf180mcuD at the layout's drawn space between two nets
+# (`Tech.drawn_space`).
 DERIVED = {
-    ("top", "gf180mcuD"): ((2260, 1725), (675, 720, 675, 705, 2020, 675, 1200)),
-    ("bottom", "gf180mcuD"): ((2500, 1655), (675, 1830, 675, 675, 1360, 675, 1200)),
-    ("wide", "gf180mcuD"): ((2260, 650), (675, 720, 675, 705, 2020, 675, 1200)),
-    ("top", "sky130A"): ((1620, 1550), (500, 370, 500, 525, 1440, 500, 1200)),
-    ("bottom", "sky130A"): ((2500, 2180), (500, 800, 500, 500, 370, 500, 1200)),
-    ("wide", "sky130A"): ((1620, 960), (500, 370, 500, 525, 1440, 500, 1200)),
-    ("level", "gf180mcuD"): ((2260, 1725), (675, 720, 4005, 705, 2020, 675, 1200)),
-    ("level", "sky130A"): ((1620, 1550), (500, 370, 3595, 525, 1440, 500, 1200)),
+    ("top", "gf180mcuD"): ((2260, 2105), (1115, 2325, 935, 965, 4325, 935, 1200)),
+    ("bottom", "gf180mcuD"): ((3330, 2120), (935, 5385, 935, 935, 5175, 935, 1200)),
+    ("wide", "gf180mcuD"): ((2260, 1420), (1115, 3325, 935, 965, 5325, 935, 1200)),
+    ("top", "sky130A"): ((1620, 1550), (1240, 2690, 660, 885, 4290, 860, 1200)),
+    ("bottom", "sky130A"): ((2500, 2180), (660, 5695, 660, 860, 4690, 860, 1200)),
+    ("wide", "sky130A"): ((1620, 960), (1040, 4090, 660, 685, 5690, 660, 1200)),
+    ("level", "gf180mcuD"): ((2260, 2105), (935, 1945, 4785, 965, 3765, 935, 1200)),
+    ("level", "sky130A"): ((1620, 1550), (660, 395, 4155, 885, 1415, 910, 1200)),
 }
 
 
@@ -555,16 +559,8 @@ def _frame(native: NativeRows, name: str, dx: int = 0) -> NativeRows:
     """The frame ``name`` of ``native``, as a placement of its own, moved
     ``dx`` across."""
     placed = next(f for f in native.frames if f.name == name)
-    own = NativeRows(
-        tuple(r for r in native.rows if r.frame == name),
-        placed.shapes,
-        {},
-        (),
-        {},
-        {},
-        "",
-        {},
-    )
+    rows = tuple(r for r in native.rows if r.frame == name)
+    own = replace(native, rows=rows, shapes=placed.shapes)
     return native_rows._shifted(own, dx, 0)
 
 
@@ -671,12 +667,16 @@ class LowerTest(unittest.TestCase):
                 self.assertEqual(after["power"], after["power2"])
 
     def test_the_error_gives_the_room_between_the_frames(self) -> None:
-        # The second gap pinned too narrow for out's column beside the
-        # capacitor's plate: the error names that gap, pinned, beside the
-        # rows' gaps that the routing needs, and says how to state them.
-        layout, native = _placed("top", "gf180mcuD", gaps=(2000, 1000))
+        # WIDE's second gap pinned at 0, where the rules let the frames
+        # stand as placed, too narrow for O's via at the resistor, which
+        # the picture draws right of the second stage's ground rail and
+        # left of the resistor: the error, its room counting the orders
+        # that the failed lowering stated, names that gap, pinned, beside
+        # the rows' gaps that the routing needs, and says how to state
+        # them.
+        layout, native = _placed("wide", "gf180mcuD", gaps=(2260, 0))
         with self.assertRaises(ConstraintError) as caught:
-            draw(layout, _expanded(native=native), native)
+            draw(layout, _expanded("wide", native=native), native)
         room = caught.exception.room
         assert room is not None and room.gaps is not None
         self.assertTrue(room.framed)
@@ -698,10 +698,26 @@ class LowerTest(unittest.TestCase):
             r"frames' own, top to bottom: first's gaps=\[\d+, \d+, \d+\]; "
             r"second's gaps=\[\d+, \d+, \d+\]; compensation's gaps=\[\d+\] nm\.",
         )
-        # Stated so, the frames hold the routing.
-        stated = [g.least for g in room.frames]
-        layout, native = _placed("top", "gf180mcuD", gaps=stated)
-        draw(layout, _expanded(native=native), native)
+        # Stated so, every gap pinned where the room puts it, the rows' and
+        # the frames', the frames hold the routing, each gap where stated;
+        # the compensation 5 nm nearer, they don't.
+        rows = tuple(
+            tuple(g.least for g in room.gaps if g.frame == f.name)
+            for f in native.frames
+        )
+        frames = tuple(g.least for g in room.frames)
+        self.assertEqual(frames, (2260, 900))
+        for apart in (900, 895):
+            at = derived_gaps.Gaps(rows, (frames[0], apart), False)
+            with self.subTest(apart=apart), derived_gaps.stated(at):
+                layout, native = _placed("wide", "gf180mcuD")
+                expansion = _expanded("wide", native=native)
+                if apart == 895:
+                    with self.assertRaises(ConstraintError):
+                        draw(layout, expansion, native)
+                    continue
+                drawn = draw(layout, expansion, native).native
+                self.assertEqual(_gaps(drawn), (at.frames, sum(rows, ())))
 
     def test_a_frames_rows_are_kept_clear_and_checked_on_their_own(self) -> None:
         # finish finds each frame's rows among its own shapes, its dummies and
@@ -812,14 +828,14 @@ class FreeGapsTest(unittest.TestCase):
         # whose clearance keeps it from the compensation's envelope less
         # far than the routing needs there; widened, its lower rows face
         # the wide resistor below the capacitor, which the rules keep
-        # further from them. The frames are placed again by the rules at
-        # those heights, further apart than the room that the lowering
-        # found: a grid step nearer, they would break a rule. On sky130A
-        # the block's nets keep single cuts, as the subject is the frames'
-        # placement, not the cuts: there the second stage's rows, their
-        # gates' heads two cuts tall, face the resistor as placed first,
-        # and with the heads alone of one cut, the room that the vias'
-        # second cuts need, not the rules, sets the gap.
+        # further from them. The solve stands the frames apart by the rules
+        # at those heights, further apart than the room of the rows as
+        # placed: none broken. On sky130A the block's nets keep single
+        # cuts, as the subject is the frames' placement, not the cuts:
+        # there the second stage's rows, their gates' heads two cuts tall,
+        # face the resistor as placed first, and with the heads alone of
+        # one cut, the rules set the gap, which a grid step nearer breaks;
+        # on gf180mcuD, the routing between the frames, wider.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 single = _NETS if pdk == "sky130A" else ()
@@ -846,7 +862,9 @@ class FreeGapsTest(unittest.TestCase):
                     0,
                 )
                 nearer = _frame(after, "compensation", -tech.grid)
-                self.assertGreater(native_rows._clearance(tech, left, nearer), 0)
+                self.assertEqual(
+                    native_rows._clearance(tech, left, nearer) > 0, pdk == "sky130A"
+                )
 
                 def faces(placed: NativeRows) -> bool:
                     # The second stage's lowest row within the resistor's
@@ -928,13 +946,26 @@ class FreeGapsTest(unittest.TestCase):
         layout, native = _placed("top", "gf180mcuD", gaps=(2000, auto))
         self.assertEqual(native.frames_free, (False, True))
         drawn = draw(layout, _expanded(native=native), native)
-        self.assertEqual(_gaps(drawn.native)[0], (2260, 1725))
+        self.assertEqual(_gaps(drawn.native)[0], (2260, 2105))
         for (name, pdk), pinned in PINNED.items():
             with self.subTest(name=name, pdk=pdk):
                 layout, native = _placed(name, pdk, gaps=frame_cases.PINNED)
                 self.assertEqual(native.frames_free, (False, False))
                 drawn = draw(layout, _expanded(name, pdk, native=native), native)
                 self.assertEqual(_gaps(drawn.native), pinned)
+
+    def test_a_pinned_gap_off_the_grid_draws_where_placement_snaps_it(
+        self,
+    ) -> None:
+        # TOP's stages pinned 2501 nm apart on a 5 nm grid, more than the
+        # rules ask there: placement snaps the second's offset up, 2505 nm,
+        # and the solve holds that one distance as the pinned gap's least and
+        # its stated alternative, where each rounded alone asked at least
+        # 2505 and at most 2500 nm.
+        layout, native = _placed("top", "gf180mcuD", gaps=(2501, auto))
+        self.assertEqual(_gaps(native)[0][0], 2505)
+        drawn = draw(layout, _expanded(native=native), native)
+        self.assertEqual(_gaps(drawn.native)[0][0], 2505)
 
     def test_frames_are_placed_again_with_a_gap_between_them_each(self) -> None:
         # Placed again, every gap between frames has its least, so that
@@ -949,19 +980,19 @@ class FreeGapsTest(unittest.TestCase):
             layout._widened(rows)
 
     def test_the_error_names_only_the_pinned_gaps_that_need_room(self) -> None:
-        # The second gap pinned too narrow, the first free: the room holds
-        # the pinned gap, so draw can't widen it, and the error names it,
-        # pinned, beside the free one, which it would widen.
-        layout, native = _placed("top", "gf180mcuD", gaps=(auto, 1000))
+        # WIDE's second gap pinned too narrow, the first free: the room
+        # holds the pinned gap, so draw can't widen it, and the error names
+        # it, pinned, beside the free one, which it would widen.
+        layout, native = _placed("wide", "gf180mcuD", gaps=(auto, 0))
         with self.assertRaises(ConstraintError) as caught:
-            draw(layout, _expanded(native=native), native)
+            draw(layout, _expanded("wide", native=native), native)
         room = caught.exception.room
         assert room is not None and room.gaps is not None
         self.assertFalse(room.widens)
         self.assertEqual([g.free for g in room.frames], [True, False])
         message = str(caught.exception)
         self.assertRegex(
-            message, r"frames second to compensation \d+ nm \(placed 1630, pinned\)"
+            message, r"frames second to compensation \d+ nm \(placed 0, pinned\)"
         )
         self.assertNotRegex(
             message, r"frames first to second \d+ nm \(placed \d+, pinned\)"
@@ -1009,7 +1040,13 @@ class FreeGapsTest(unittest.TestCase):
             _check_mirrored_rows(layout, _expanded("bottom", native=native), native)
         (before, _), rows = _gaps(native)
         widened = [*rows[:4], rows[4] + 4000, *rows[5:]]
-        again = layout._widened(widened, [0, 0])
+        # Placed again at the gaps that the rules ask at the new heights,
+        # where the lowering's solve puts them; refused at those as placed.
+        with self.assertRaisesRegex(
+            LayoutError, "placed again 0 nm apart, .* ask exactly 760 nm"
+        ):
+            layout._widened(widened, [0, 0])
+        again = layout._widened(widened, [760, 1580])
         (after, _), _ = _gaps(again)
         self.assertEqual((before, after), (2160, 760))
 

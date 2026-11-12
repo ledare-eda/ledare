@@ -8,6 +8,7 @@ where a lowering widens their gaps."""
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
@@ -18,7 +19,13 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap
+from ic.ledare.layout.rows.declarations import (
+    DeclarationError,
+    RowsError,
+    ring,
+    row,
+    tap,
+)
 from ic.ledare.layout.spacing import clearance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.schematic.schematic import Netlist, ground, inp, out, supply
@@ -162,7 +169,7 @@ class PlacementTest(unittest.TestCase):
                     devices,
                     align=("ground", "ground2"),
                     at=at,
-                    apart=(2000,),
+                    apart=(3000,),
                 )
                 legacy = native.place_frames(
                     tech,
@@ -170,7 +177,7 @@ class PlacementTest(unittest.TestCase):
                     devices,
                     align=("ground", "ground2"),
                     at=at,
-                    apart=(2000,),
+                    apart=(3000,),
                     rail_widths={
                         "power": 900,
                         "ground": 900,
@@ -450,11 +457,12 @@ class PlacementTest(unittest.TestCase):
                     self.assertEqual(pinned.frames_free, (False, False))
                     self.assertIn("stated as (auto, at_least(3000))", free.description)
 
-    def test_frames_placed_again_stand_at_least_the_rooms_gaps_apart(self) -> None:
-        # Where a lowering widens a gap between frames, it places them again
-        # with the gaps that it found as least values (apart): each free gap
-        # at least that, or its stated least, and a pinned one as stated,
-        # each frame further where the rules ask more.
+    def test_frames_placed_again_stand_where_the_solve_put_them(self) -> None:
+        # Where a lowering places the frames again, at the gaps between them
+        # that its solve found (apart), each frame stands there, the pinned
+        # too, refused where a free gap is less than its stated least or the
+        # rules' there, or a pinned one is other than the larger of its
+        # stated gap and the rules'.
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
@@ -476,56 +484,59 @@ class PlacementTest(unittest.TestCase):
                         )
                     )
 
-                self.assertEqual(
-                    again((native.auto, native.auto), [5000, 4000]), [5000, 4000]
-                )
-                # A pinned gap stays as stated, whatever the room found.
-                self.assertEqual(again((3000, native.auto), [5000, 4000]), [3000, 4000])
-                # A free gap's own least holds, and the rules', where the room
-                # found less.
-                self.assertEqual(
-                    again((native.at_least(4500), native.auto), [3000, 0]),
-                    [4500, rules[1]],
-                )
+                auto = native.auto
+                self.assertEqual(again((auto, auto), [5000, 4000]), [5000, 4000])
+                self.assertEqual(again((3000, auto), [3000, 4000]), [3000, 4000])
+                self.assertEqual(again((auto, auto), rules), rules)
+                self.assertEqual(again((0, 0), rules), rules)
+                for gaps, apart in (
+                    ((3000, auto), [5000, 4000]),
+                    ((native.at_least(4500), auto), [4000, 4000]),
+                    ((auto, auto), [rules[0] - tech.grid, rules[1]]),
+                    ((0, 0), [rules[0] + tech.grid, rules[1]]),
+                ):
+                    with self.subTest(gaps=gaps, apart=apart):
+                        with self.assertRaisesRegex(RowsError, "placed again"):
+                            again(gaps, apart)
 
     def test_frames_placed_again_keep_the_rules_at_their_new_heights(self) -> None:
         # A frame's rows placed further apart (at) face other shapes of the
         # frame beside it: the second stage's lower rows reach down to face
         # the wide resistor below the capacitor, which keeps them further
-        # than the capacitor keeps its upper rows, so the frames stand
-        # further apart than the gap that the lowering found (apart). Its
-        # gates' heads keep one cut (`single`): two make the stage's rows
-        # taller, which face the resistor as first placed.
+        # than the capacitor keeps its upper rows, so the frames placed
+        # again at the gaps between them as first placed (apart) break the
+        # rules there and are refused, and stand at the gaps that the rules
+        # ask there. Its gates' heads keep one cut (`single`): two make the
+        # stage's rows taller, which face the resistor as first placed.
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 mosfets, resistors, capacitors = _devices(tech, wide=True)
                 frames = [_first(), _second(), _compensation()]
-                first = native.place_frames(
-                    tech,
-                    frames,
-                    mosfets,
-                    resistors=resistors,
-                    capacitors=capacitors,
-                    align="top",
-                    single=("bias", "x"),
-                )
+
+                def placed(**kwargs: Any) -> native.NativeRows:
+                    return native.place_frames(
+                        tech,
+                        frames,
+                        mosfets,
+                        resistors=resistors,
+                        capacitors=capacitors,
+                        align="top",
+                        single=("bias", "x"),
+                        **kwargs,
+                    )
+
+                first = placed()
                 gaps = [
                     first.rows[u].envelope.y0 - first.rows[v].envelope.y1
                     for u, v in first.adjacent
                 ]
                 taller = [gaps[0:3], [g + 1000 for g in gaps[3:6]], gaps[6:]]
-                again = native.place_frames(
-                    tech,
-                    frames,
-                    mosfets,
-                    resistors=resistors,
-                    capacitors=capacitors,
-                    align="top",
-                    at=taller,
-                    apart=_between(first),
-                    single=("bias", "x"),
-                )
+                with self.assertRaisesRegex(RowsError, "ask at least"):
+                    placed(at=taller, apart=_between(first))
+                rules = _between(placed(at=taller))
+                again = placed(at=taller, apart=rules)
+                self.assertEqual(_between(again), rules)
                 self.assertGreater(_between(again)[1], _between(first)[1])
 
                 def faces(placed: native.NativeRows) -> bool:
@@ -639,20 +650,123 @@ def _part(placed: native.NativeRows, name: str) -> native.NativeRows:
     """The frame ``name`` of ``placed``, as a placement of its own."""
     frame = next(f for f in placed.frames if f.name == name)
     rows = tuple(r for r in placed.rows if r.frame == name)
-    return native.NativeRows(
-        rows,
-        frame.shapes,
-        {},
-        (),
-        {},
-        {},
-        "",
-        {},
-        owners={s: r for s, r in placed.owners.items() if r in frame.rows},
+    return replace(placed, rows=rows, shapes=frame.shapes)
+
+
+def _still(*shapes: Shape) -> native.NativeRows:
+    """A placement of ``shapes`` alone, of no row's, each standing where it
+    is."""
+    edges = {s: (("", s.rect.y0), ("", s.rect.y1)) for s in shapes}
+    return native.NativeRows((), shapes, {}, (), {}, {}, "", {}, edges=edges)
+
+
+def _pair(kind: str, rings: int) -> native.Frame:
+    """Two rows of one implant, the upper and the lower, of ``kind``
+    ("pmos" or "nmos") between their bulk's taps; in a guard ring of them
+    where ``rings`` is 1 or more, and in a ring of the other region's taps
+    around that where it is 2."""
+    net, other = ("vdd", "vss") if kind == "pmos" else ("vss", "vdd")
+    first, second = ("MP1", "MP2") if kind == "pmos" else ("MN1", "MN2")
+    rows = (
+        tap(net, name="top"),
+        row(first, name="upper", sd="up"),
+        row(second, name="lower", sd="up"),
+        tap(net, name="bottom"),
     )
+    if rings:
+        rows = ring(*rows, name="guard")
+    if rings > 1:
+        rows = ring(
+            tap(other, name="outer_top"),
+            *rows,
+            tap(other, name="outer_bottom"),
+            name="outer",
+        )
+    return native.frame("pair", *rows)
 
 
 class ImplantTest(unittest.TestCase):
+    def test_an_implants_edge_stands_with_the_row_that_sets_it(self) -> None:
+        # Two rows of one implant beside the compensation, alone, in a guard
+        # ring and in a ring around that ring, on each PDK. Placed again
+        # with the gap between the two pinned 1 um wider, each shape that
+        # no row owns, an implant, a well or a ring's tap, has its edges by
+        # the rows that set them (`NativeRows.edges`), cut by a ring's
+        # columns or drawn by its second ring too, and stands within them,
+        # exactly where no implant meets the other halfway, where it stands
+        # between the two rows' reaches. On sky130A the rows' gate
+        # contacts, below each, cut the PMOS rows' p+ into bands: the lower
+        # row's band's top, which the upper row's contacts set, moves with
+        # the upper row. sky130A's deck allows a hole in an n-well only over
+        # a deep n-well, so it rings no ring of the substrate's taps.
+        for pdk, kind, rings in itertools.product(
+            testing.PDKS, ("pmos", "nmos"), (0, 1, 2)
+        ):
+            if (pdk, kind, rings) == ("sky130A", "nmos", 2):
+                continue
+            with self.subTest(pdk=pdk, kind=kind, rings=rings):
+                self.assert_edges_hold(testing.tech(pdk), kind, rings)
+
+    def assert_edges_hold(self, tech: Tech, kind: str, rings: int) -> None:
+        """The unowned shapes of `_pair`'s ``kind`` and ``rings``, beside
+        the compensation, have their edges, and stand within them placed
+        again with the gap between its upper and its lower row 1 um
+        wider."""
+        mosfets, resistors, capacitors = _devices(tech)
+        pair = _pair(kind, rings)
+
+        def placed(at: Any = None) -> native.NativeRows:
+            return native.place_frames(
+                tech,
+                [pair, _compensation()],
+                mosfets,
+                resistors=resistors,
+                capacitors=capacitors,
+                align="top",
+                at=at,
+            )
+
+        first = placed()
+        names = [r.declaration.name for r in first.rows]
+        gaps = [
+            first.rows[u].envelope.y0 - first.rows[v].envelope.y1
+            for u, v in first.adjacent
+        ]
+        widened = first.adjacent.index((names.index("upper"), names.index("lower")))
+        gaps[widened] += 1000
+        own = len(pair.rows) - 1
+        again = placed([gaps[:own], gaps[own:]])
+        drawn = [s for s in first.shapes if s not in first.owners]
+        moved = [s for s in again.shapes if s not in again.owners]
+        self.assertEqual([s for s in drawn if s not in first.edges], [])
+        self.assertEqual(len(drawn), len(moved))
+        offset = {r.declaration.name: r.offset for r in again.rows}
+        by_contact = 0
+        for before, after in zip(drawn, moved, strict=True):
+            edges = native._edges(first, before)
+            (low, bottom), (high, top) = edges
+            self.assertEqual(native._edges(again, after), edges)
+            self.assertLessEqual(offset[low] + bottom, after.rect.y0)
+            self.assertGreaterEqual(offset[high] + top, after.rect.y1)
+            if before.layer == "pplus" and offset[high] + top == after.rect.y1:
+                by_contact += high == "upper" and after.rect.y1 < offset["upper"]
+        # A band below the upper row whose top that row's contacts set.
+        cut = bool(tech.rules.mos.poly_contact_to_pplus_nm) and kind == "pmos"
+        self.assertEqual(by_contact > 0, cut)
+
+    def test_frames_face_where_an_implants_farther_row_reads_it(self) -> None:
+        # An n+ implant whose bottom meets the p+ below it halfway, at 0 nm,
+        # read at the farther row's reach, 200 nm lower: a p+ implant of the
+        # frame beside it from 400 to 100 nm below faces it there, which its
+        # drawn edge doesn't, and the frames keep their implants from
+        # overlapping by the reach that the required gap reads.
+        tech = testing.tech("gf180mcuD")
+        nplus = Shape("nplus", Rect(0, 0, 1000, 1000))
+        left = replace(_still(nplus), edges={nplus: (("", -200), ("", 1000))})
+        right = _still(Shape("pplus", Rect(500, -400, 1500, -100)))
+        self.assertEqual(native._clearance(tech, [left], right), 500)
+        self.assertEqual(native._clearance(tech, [_still(nplus)], right), 0)
+
     def test_implants_of_two_kinds_dont_overlap(self) -> None:
         # No placement of rows and taps on these PDKs is set by it (see
         # native._IMPLANTS): two frames of an implant alone each show it.
@@ -662,7 +776,7 @@ class ImplantTest(unittest.TestCase):
         tech = testing.tech("gf180mcuD")
 
         def alone(layer: str, rect: Rect) -> native.NativeRows:
-            return native.NativeRows((), (Shape(layer, rect),), {}, (), {}, {}, "", {})
+            return _still(Shape(layer, rect))
 
         left = alone("nplus", Rect(0, 0, 1000, 1000))
         for layer, x0, need in (

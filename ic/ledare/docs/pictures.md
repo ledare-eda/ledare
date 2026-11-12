@@ -496,9 +496,7 @@ As between rows, the picture states no distances between frames: a gap that
 `place_frames` states `auto` (normally) or `at_least(n)` the lowering widens to
 the room that what the picture draws in it needs, in its one solve, which keeps
 the frames' shapes apart by the rules at the heights that it gives them
-([routing.md](routing.md#frames-side-by-side)); today's code places the frames
-again at the room of a failed solve, until step 5's code MR of
-[proposals/lowering.md](proposals/lowering.md). `:frames_check_test_<pdk>`
+([routing.md](routing.md#frames-side-by-side)). `:frames_check_test_<pdk>`
 checks the file's cases with DRC and LVS, at the gaps that the lowering derives
 and at gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms, the resistor
 over the capacitor), and WIDE, TOP's picture of a block whose resistor is wider

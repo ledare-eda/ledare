@@ -1,10 +1,9 @@
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: started; steps 1 to 3 are done, step 3 with step 4's gaps and step 5's
-orders, and step 5's contract is amended for the frames' gaps and the arrays'
-rule, its code to come, under its contract ("The lowering's input, the IR and
-the statements, and its definition of optimality are a stable contract ...",
-"The lowering's objective is lexicographic: ..."). The concepts of "What the IR
+Status: started; steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step
+5's orders, under its contract ("The lowering's input, the IR and the
+statements, and its definition of optimality are a stable contract ...", "The
+lowering's objective is lexicographic: ..."). The concepts of "What the IR
 means", "The line between the IR and the lowering", "One solve" and "A pure
 function" below are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
@@ -403,8 +402,8 @@ All of the lowering's code moves into one directory, a `lowering/` package in
   check (the keep-off, the same metal, the shields, the spacings, the widths);
   the realization from the solved geometry (the fills, the cuts, what it draws);
   the proofs (the separation proof, the graph's checks, the single connections'
-  final check); what remains for frames and arrays until step 5 takes it into
-  the solve; the lockfile, if step 7 comes; and the result's types;
+  final check); the frames' places and the arrays' rule in the solve; the
+  lockfile, if step 7 comes; and the result's types;
 - the metric solve and its native boundary: metric.py, and the native solver,
   cpsat.cc and cpsat.h, its binding (cpsat_binding.cc) and its stub
   (`_cpsat.pyi`);
@@ -465,7 +464,7 @@ the loop did, and its goldens move with it.
    the derived-gaps tests hold every fixture and block to: the folded cascode,
    its 244 rooms stated so, draws in 47 s of CPU, 81 s open. The current DAC's
    decide pass on gf180mcuD then takes 53.2 units, and the budget is 110 units.
-   Still outside the solve, for step 5: the frames' gaps and the arrays' rule;
+   The frames' gaps and the arrays' rule stayed outside the solve until step 5;
    and the realization draws no cut beyond a room of two
    ([decisions/authored_routing.md](../decisions/authored_routing.md) says why).
 4. **Merged into step 3.**
@@ -482,18 +481,32 @@ the loop did, and its goldens move with it.
    array's space where the decks would read them as one, in place of
    `_lower_clustered`'s re-solves: it has no mode, as it is no choice, and no
    re-solve for arrays occurred in the 59 layouts profiled, so no repeated cost
-   was measured to remove. Status: its contract is amended
+   was measured to remove. Status: done
    ([decisions/authored_routing.md](../decisions/authored_routing.md), "Frames
    side by side are placed in the one solve, ...", "Where the lowering's cuts
-   make a cluster ..."): a pinned gap between frames the larger of the stated
-   gap and the required gap that the rules give at the solve's heights, a free
-   one at least its stated least and at least the required gap, the first
-   frame's bottom row and each frame's aligned row held as placing the frames
-   again holds them, an implant's halfway edge read at the farther row's place,
-   a row's own objects related left to right across frames, and the orders'
-   candidates and the arrays' vias found in one discovery problem that no
-   statement changes, a drawn cluster that the rule didn't hold refused; its
-   code is to come.
+   make a cluster ..."). Each two shapes of two frames that the rules keep apart
+   are a choice of sides of the solve's, paired only within reach of each other
+   across; a pinned gap between frames is the larger of the stated gap and the
+   required gap that the rules give at the solve's heights, a free one at least
+   its stated least and at least the required gap; an implant's halfway edge is
+   read at the farther row's reach; a row's own objects are related left to
+   right across frames; and the orders' candidates, the arrays' vias and a
+   matched gate's crossing are found in one discovery problem that no gap
+   statement changes, which the single-cut pass reads too, a drawn cluster that
+   the rule didn't hold refused. `lower`'s placing the frames again and
+   `_lower_clustered`'s re-solves are gone. The 59 layouts draw in 642.5 s of
+   CPU, against main's 687.4 s, the matched groups' keep-off ruling out more of
+   its sides before the solve; the Miller OTA on gf180mcuD keeps no line end and
+   stands 1.56 µm taller, 2443 rather than 2334 µm², and on sky130A draws the
+   same cell without the two gaps that it stated for its second cuts; the frames
+   fixtures keep no connection by one cut. The arrays' rule holds 3 pairs of
+   vias, on the buck stage on gf180mcuD, and moves no cell. A follow-up MR of
+   this step measures the taps' reaches at the rows placed with no gap statement
+   and makes the latch-up limit's step, where a wider space to an n-well raises
+   it, a choice of the solve, so that no gap statement changes what the
+   discovery reads and the preamp's `at_least(590)` on gf180mcuD can go
+   (decisions/authored_routing.md, "The lowering's input, ...";
+   framework_feedback.md, "The tap distance that a lowering keeps ...").
 6. **Reporting and pinning.** The lowering reports the value of each open
    choice; a command states them in the layout file.
 7. **The lockfile, only if a block needs it:** its format (textproto), the

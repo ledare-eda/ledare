@@ -65,7 +65,13 @@ from ic.ledare.layout.routing.metric import (
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.transforms import transformed_side
-from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.rows import native as native_rows
+from ic.ledare.layout.rows.native import (
+    AtLeast,
+    NativeFrame,
+    NativeRow,
+    NativeRows,
+)
 from ic.ledare.layout.spacing import capacitor_spaces, layer_space, plate_obstacles
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
@@ -281,19 +287,51 @@ def _asked(spaced: _Asked, layer: str, a: str, b: str) -> _Least | None:
     return found
 
 
-# By a cut layer and the two vias whose cuts it keeps apart: the gap that
-# the clusters of the lowering's cuts ask between them (`_cluster_gaps`).
-_ClusterGaps = Mapping[tuple[str, frozenset[str]], int]
+@dataclass(frozen=True)
+class _Clusters:
+    """The arrays' rule as the one solve holds it (decisions/
+    authored_routing.md, "Where the lowering's cuts make a cluster ..."):
+    the pairs of vias, by cut layer, that it holds apart, which it selects
+    before the solve (`_array_rule`); each such layer's array's space and
+    a grid step past its reach (``gaps``); and the vias whose own cuts on
+    a layer stand nearer than the array's space, by via and layer
+    (``tight``): a width's block of cuts, and in a pass, a via that it
+    holds at a room of two (`held`)."""
 
+    pairs: frozenset[tuple[str, frozenset[str]]] = frozenset()
+    gaps: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    tight: frozenset[tuple[str, str]] = frozenset()
 
-class _Clustered(Exception):
-    """A lowering whose cuts the PDK's deck would read as an array with a
-    space under the array's: ``gaps``, with what it was solved with, the
-    gaps between its vias that it is solved again with."""
+    def gap(
+        self, a: Footprint, b: Footprint, tight: Collection[tuple[str, str]] = ()
+    ) -> int:
+        """The gap that the rule holds between ``a`` and ``b``, two cuts of
+        different vias on one layer, or 0: the array's space where both keep
+        it among their own cuts, else a grid step past the reach, ``tight``
+        held at a room of two here too."""
+        if a.layer != b.layer or a.owner == b.owner:
+            return 0
+        if (a.layer, frozenset((a.owner, b.owner))) not in self.pairs:
+            return 0
+        space, past = self.gaps[a.layer]
+        held = (a.owner, a.layer), (b.owner, b.layer)
+        if any(t in self.tight or t in tight for t in held):
+            return past
+        return space
 
-    def __init__(self, gaps: _ClusterGaps) -> None:
-        super().__init__("cuts read as an array under its space")
-        self.gaps = gaps
+    def held(self, choices: Sequence[_CutChoice]) -> _Clusters:
+        """The rule where each of ``choices`` with one option takes it: the
+        vias that it holds at a room of two tight on the cuts of its
+        room."""
+        tight = {
+            (via, cut)
+            for c in choices
+            if len(c.options) == 1
+            for via, cuts in c.members
+            for cut, way in c.options[0]
+            if way is not None and cut in cuts
+        }
+        return replace(self, tight=self.tight | tight)
 
 
 def _cut_gaps(a: Rect, b: Rect) -> tuple[int, int]:
@@ -441,12 +479,175 @@ def _cluster_gaps(
     return found
 
 
-def _clustered_gap(clustered: _ClusterGaps, a: Footprint, b: Footprint) -> int:
-    """The gap that the clusters of the lowering's cuts ask between ``a``
-    and ``b``, two cuts of different vias on one layer, or 0."""
-    if not clustered or a.layer != b.layer or a.owner == b.owner:
-        return 0
-    return clustered.get((a.layer, frozenset((a.owner, b.owner))), 0)
+def _array_rule(
+    tech: Tech,
+    constraints: Constraints,
+    footprints: Sequence[Footprint],
+) -> _Clusters:
+    """The pairs of vias that the arrays' rule holds apart, selected before
+    the solve (decisions/authored_routing.md, "Where the lowering's cuts
+    make a cluster ..."), on each cut layer whose array the descriptor
+    describes (`Cut.array_reach_nm`): a via whose own cuts are an array,
+    `array_cuts` by `array_cuts` or more, with every via whose cuts the
+    differences don't prove more than the reach from its own; and two vias
+    whose cuts a width makes a block of two by two or more, as no other
+    via's cuts stand in the solve, where the differences don't prove them
+    more than the reach apart, and the blocks so joined, transitively, hold
+    `array_cuts` squared cuts or more. Each via's cuts stand at every
+    room's, a single cut's grown to two along either axis, and the
+    differences are the discovery problem's (`_selected`), so that no
+    statement changes the pairs."""
+    by: dict[str, dict[str, list[Footprint]]] = defaultdict(lambda: defaultdict(list))
+    for f in footprints:
+        if (
+            tech.is_cut(f.layer)
+            and f.layer != "contact"
+            and tech.cut(f.layer).array_reach_nm
+        ):
+            by[f.layer][f.owner].append(f)
+    pairs: set[tuple[str, frozenset[str]]] = set()
+    gaps: dict[str, tuple[int, int]] = {}
+    tight: set[tuple[str, str]] = set()
+    for layer, vias in by.items():
+        cut = tech.cut(layer)
+        gaps[layer] = (cut.array_space_nm, cut.array_reach_nm + tech.grid)
+        tight |= {
+            (v, layer) for v, fs in vias.items() if _tight(fs, cut.array_space_nm)
+        }
+        pairs |= {(layer, pair) for pair in _arrays_near(tech, constraints, vias, cut)}
+    return _Clusters(frozenset(pairs), gaps, frozenset(tight))
+
+
+def _selected(
+    constraints: Constraints,
+    graph: Graph,
+    spaces: _OrderSpaces,
+    held: Collection[SpatialOrder],
+    footprints: Sequence[Footprint],
+    choices: Sequence[_CutChoice],
+) -> _OrderSpaces:
+    """``spaces`` with the vias that the arrays' rule holds apart
+    (`_array_rule`), selected in the discovery problem, which
+    ``constraints`` hold now (decisions/authored_routing.md, "The lowering's
+    input, the IR and the statements, ..."), held by the rooms of
+    ``choices`` (`_Clusters.held`): the gaps that the rule holds, its
+    result, aren't among them, so the graph's orders but ``held``'s that
+    keep two of its vias' cuts apart are stated again with them."""
+    clustered = _array_rule(spaces.tech, constraints, footprints)
+    spaces = spaces._replace(clustered=clustered.held(choices))
+    vias = {v for _, pair in clustered.pairs for v in pair}
+    for i, order in enumerate(graph.orders):
+        if order not in held and any(
+            f.owner in vias for item in order.items for f in spaces.extents[item]
+        ):
+            for difference in _order_differences(spaces, order, order.label(i)):
+                constraints.add(*difference)
+    return spaces
+
+
+def _tight(cuts: Sequence[Footprint], space: int) -> bool:
+    """Whether a via's ``cuts`` on a layer, at its point, stand nearer than
+    an array's ``space`` among themselves."""
+    return any(
+        _cut_distance(_offsets(a), _offsets(b)) < space
+        for a, b in combinations(cuts, 2)
+        if a.x0.variable == b.x0.variable and a.y0.variable == b.y0.variable
+    )
+
+
+def _offsets(f: Footprint) -> Rect:
+    """``f``'s rectangle about its variables."""
+    return Rect(f.x0.offset, f.y0.offset, f.x1.offset, f.y1.offset)
+
+
+def _arrays_near(
+    tech: Tech,
+    constraints: Constraints,
+    vias: Mapping[str, Sequence[Footprint]],
+    cut: pdk_pb2.Cut,
+) -> set[frozenset[str]]:
+    """The pairs of ``vias``, each a via's cuts on one cut layer, that the
+    arrays' rule holds there (`_array_rule`)."""
+    n, reach = cut.array_cuts, cut.array_reach_nm
+
+    def extent(fs: Sequence[Footprint]) -> int:
+        """How many cuts it has, across or up, the fewer."""
+        across = {(f.x0.variable, f.x0.offset) for f in fs}
+        up = {(f.y0.variable, f.y0.offset) for f in fs}
+        return min(len(across), len(up))
+
+    def box(fs: Sequence[Footprint]) -> Footprint:
+        """Its cuts' box, a single cut's grown to two along either axis,
+        as every room's."""
+        f = fs[0]
+        grow = (cut.size_nm + cut.space_nm + 1) // 2 if len(fs) == 1 else 0
+        return replace(
+            f,
+            x0=Expr(f.x0.variable, min(g.x0.offset for g in fs) - grow),
+            y0=Expr(f.y0.variable, min(g.y0.offset for g in fs) - grow),
+            x1=Expr(f.x1.variable, max(g.x1.offset for g in fs) + grow),
+            y1=Expr(f.y1.variable, max(g.y1.offset for g in fs) + grow),
+        )
+
+    blocks = {v for v, fs in vias.items() if extent(fs) >= 2}
+    arrays = {v for v in blocks if extent(vias[v]) >= n}
+    boxes = {v: box(fs) for v, fs in vias.items()}
+
+    def near(a: str, b: str) -> bool:
+        return not _separated(constraints, boxes[a], boxes[b], reach + tech.grid)
+
+    found = {
+        frozenset((a, b)) for a in sorted(arrays) for b in vias if b != a and near(a, b)
+    }
+    small = sorted(blocks)
+    parent = {v: v for v in small}
+
+    def root(v: str) -> str:
+        while parent[v] != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    joined = [(a, b) for a, b in combinations(small, 2) if near(a, b)]
+    for a, b in joined:
+        parent[root(b)] = root(a)
+    count: dict[str, int] = defaultdict(int)
+    for v in small:
+        count[root(v)] += len(vias[v])
+    return found | {frozenset(ab) for ab in joined if count[root(ab[0])] >= n * n}
+
+
+def _check_clusters(
+    tech: Tech, cuts: Sequence[tuple[str, Shape]], before: Sequence[Shape]
+) -> None:
+    """Refuse, as the lowering's fault, the drawn ``cuts``, each with its
+    via's name, where the PDK's decks would read some of them, with those
+    drawn ``before`` the lowering, as an array under its space
+    (`_cluster_gaps`) and two of its vias stand nearer than the gap that the
+    arrays' rule asks (decisions/authored_routing.md, "Where the lowering's
+    cuts make a cluster ..."): the rule's selection before the solve didn't
+    hold them, and the lowering never solves again for it."""
+    asked = _cluster_gaps(tech, [*cuts, *(("", shape) for shape in before)])
+    by: dict[tuple[str, str], list[Rect]] = defaultdict(list)
+    for owner, shape in cuts:
+        by[(owner, shape.layer)].append(shape.rect)
+    reach = {layer: tech.cut(layer).array_reach_nm for layer, _ in asked}
+    unheld = sorted(
+        (layer, sorted(pair), gap)
+        for (layer, pair), gap in asked.items()
+        if not all(
+            _cut_distance(r, q) >= gap
+            if gap <= reach[layer]
+            else max(_cut_gaps(r, q)) >= gap
+            for r, q in product(*(by[(v, layer)] for v in sorted(pair)))
+        )
+    )
+    if unheld:
+        raise LayoutError(
+            f"{tech.name}'s decks would read the lowering's cuts as an array under "
+            "its space, where the arrays' rule held no gap between the vias, a "
+            f"fault of the lowering: {unheld}"
+        )
 
 
 def _separated(
@@ -583,13 +784,6 @@ def _held_orders(snapshot: Snapshot, graph: Graph) -> tuple[SpatialOrder, ...]:
     picture's open orders hold at their stated side (`_held_open`)."""
     stated = {_spatial(s) for s in snapshot.stated if isinstance(s, Ordered)}
     return tuple(o for o in graph.orders if o in stated)
-
-
-def _unheld(snapshot: Snapshot, graph: Graph) -> Graph:
-    """``graph`` without the orders that a picture's open orders hold
-    (`_held_orders`)."""
-    held = _held_orders(snapshot, graph)
-    return replace(graph, orders=tuple(o for o in graph.orders if o not in held))
 
 
 def _side(
@@ -743,15 +937,12 @@ def _open_orders(
     differences: Callable[[SpatialOrder], list[Difference]],
     big: int,
     *,
-    frames: bool,
     choose: bool,
 ) -> _Opened:
     """The orders of `_order_candidates`' pairs in ``constraints``: a pair's
     one relation stated, as the graph's orders are, unless the differences
-    rule it out, which leaves the pair for the separation proof to report;
-    but on frames side by side, whose rows the solve doesn't place until
-    step 5 of proposals/lowering.md, it is stated for ``lower`` to place
-    them again at the room that it needs. Of a pair's two relations, those
+    rule it out, which leaves the pair for the separation proof to report.
+    Of a pair's two relations, those
     that the differences rule out drop out; one left is stated, as is one
     that holds wherever the coordinates stand; two are a choice of the
     solve's where ``choose``, each relation's rows relaxed by as little as
@@ -772,7 +963,7 @@ def _open_orders(
 
     for order in forced:
         found = differences(order)
-        if not frames and any(ruled_out(a, b, d) for a, b, d, _, _ in found):
+        if any(ruled_out(a, b, d) for a, b, d, _, _ in found):
             continue
         for difference in found:
             constraints.add(*difference)
@@ -952,7 +1143,7 @@ def _order_candidates(
     base: Sequence[Footprint],
     ways: Mapping[str, Mapping[str | None, Sequence[Shape]]],
     spaced: _Spaced,
-    clustered: _ClusterGaps,
+    clustered: _Clusters,
     one: Callable[[Footprint, Footprint], bool],
     given_orders: Sequence[SpatialOrder],
     relations: Relations,
@@ -992,7 +1183,7 @@ def _order_candidates(
         least = _least(spaced, a, b)
         if least is not None and least.distance > gap:
             gap = least.distance
-        return max(gap, _clustered_gap(clustered, a, b))
+        return max(gap, clustered.gap(a, b))
 
     def consider(a: Footprint, b: Footprint) -> None:
         gap = gap_of(a, b)
@@ -1211,86 +1402,78 @@ def lower(
     among them; on native rows, where they relate coordinates across the
     rows, with the room between the rows that they need too
     (``ConstraintError.room``): the least gaps at which they hold, which on
-    rows whose gaps are free in the solve widen none of those. Where frames
-    of rows stand side by side (``Layout.place_frames``), what moves with a
-    row moves across with its frame too, every row's x kept within its
-    frame, and the room gives the gaps between the frames beside each
-    frame's rows'. Their placement, the gaps between the frames and between
-    each frame's rows, stays outside the one solve until step 5 of
-    proposals/lowering.md: where the room, with the orders that the failed
-    solve stated, widens only gaps that the layout lets widen, it places
-    every frame again, those gaps the least between them, each frame as far
-    from the one before as they or the rules between their shapes at their
-    new heights ask, and lowers again there, at most ``_WIDENINGS`` times,
-    unless ``widen`` is False; the room holds each set of ``alike`` equal,
-    the error's as the one it widens by.
+    rows whose gaps are free in the solve widen none of those, and where
+    ``widen`` is False, the room with every gap free. Where frames of rows
+    stand side by side (``Layout.place_frames``), the gaps between the
+    frames and between each frame's rows that the layout lets widen are the
+    one solve's too, with the frames' offsets across (decisions/
+    authored_routing.md, "Frames side by side are placed in the one solve,
+    ..."): what moves with a row moves across with its frame, every row's x
+    kept within its frame, and the room gives the gaps between the frames
+    beside each frame's rows'; the room holds each set of ``alike`` equal.
     """
     _current(snapshot, pins, objects or {})
     graph, used = _stated_orders(snapshot, graph, objects or {})
-    unheld = _unheld(snapshot, graph) if relations is not None else graph
-    for _ in range(_WIDENINGS):
-        native = snapshot.native_rows
-        try:
-            drawn = _lower_cut_choices(
+    native = snapshot.native_rows
+    try:
+        drawn = _lower_cut_choices(
+            snapshot,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            object_spaces=object_spaces,
+            alike=alike,
+            relations=relations,
+        )
+    except ConstraintError as error:
+        conflict = error.conflict
+        # The failed trial's constraints, for the room that they need.
+        found = error.made
+        if found is None or not found[0].pinned or conflict is None or native is None:
+            raise
+        if any(m.coverage == "equal" for m in graph.same_metals):
+            # The room at one cut, the single-cut pass's constraints, with
+            # the crossings that the failed lowering's discovery found, the
+            # decide pass's where it or the draw pass failed (`_single_room`).
+            found = _single_room(
                 snapshot,
                 graph,
                 pins,
                 objects,
                 object_layers,
-                object_spaces=object_spaces,
-                alike=alike,
-                relations=relations,
+                object_spaces,
+                alike,
+                relations,
+                error.crossings,
             )
-            return replace(drawn, routed=replace(drawn.routed, orders_found=used))
-        except ConstraintError as error:
-            conflict = error.conflict
-            # The failed trial's constraints, for the room that they need.
-            found = error.made
-            if (
-                found is None
-                or not found[0].pinned
-                or conflict is None
-                or native is None
-            ):
+            if found is None:
                 raise
-            fit = (
-                room(
-                    snapshot,
-                    replace(unheld, orders=(*unheld.orders, *error.orders)),
-                    pins,
-                    objects,
-                    object_layers,
-                    object_spaces,
-                    alike=alike,
-                )
-                if widen and native.frames and native.any_free
-                else None
+        if native.frames and error.orders:
+            # Frames side by side: the room counts the orders that the
+            # failed lowering stated, which hold whatever the gaps.
+            stated = replace(graph, orders=(*graph.orders, *error.orders))
+            built = _built(
+                snapshot,
+                stated,
+                pins,
+                objects,
+                object_layers,
+                object_spaces,
+                alike,
+                error.crossings,
             )
-            if fit is None or not fit.widens or fit.gaps is None:
-                failed = ConstraintError.of(
-                    conflict, partial(_reported, found, native, conflict, alike)
-                ).with_traceback(error.__traceback__)
-                failed.made = found
-                failed.orders = error.orders
-                if widen and native.any_free:
-                    failed = failed.whatever_the_gaps()
-                raise failed from None
-            snapshot = snapshot.widened(
-                tuple(g.least for g in fit.gaps),
-                tuple(g.least for g in fit.frames),
-            )
-            assert snapshot.native_rows is not None
-            pins, objects = _moved(native, snapshot.native_rows, pins, objects or {})
-    raise LayoutError(
-        f"{snapshot.schematic.name}: the frames were placed again {_WIDENINGS} "
-        "times, each further apart, and the constraints still need more room"
-    )
-
-
-# How many times a lowering places frames side by side again, wider, before
-# it gives up: their placement stays outside the solve until step 5 of
-# proposals/lowering.md.
-_WIDENINGS = 8
+            found = built or found
+        failed = ConstraintError.of(
+            conflict, partial(_reported, found, native, conflict, alike)
+        ).with_traceback(error.__traceback__)
+        failed.made = found
+        failed.orders = error.orders
+        failed.crossings = error.crossings
+        if widen and native.any_free:
+            failed = failed.whatever_the_gaps()
+        raise failed from None
+    return replace(drawn, routed=replace(drawn.routed, orders_found=used))
 
 
 def _current(
@@ -1314,11 +1497,14 @@ def _current(
 
 class _Built(Exception):
     """A lowering's constraints are made (``_lower``'s ``build_only``):
-    ``made``, for the room that they need."""
+    ``made``, for the room that they need, and the shapes that cross a
+    matched band under equal coverage, as it found or took them
+    (``crossings``, `_kept_off`)."""
 
-    def __init__(self, made: _Made) -> None:
+    def __init__(self, made: _Made, crossings: frozenset[_Crossed]) -> None:
         super().__init__()
         self.made = made
+        self.crossings = crossings
 
 
 def room(
@@ -1341,8 +1527,104 @@ def room(
     held equal: the gaps that a picture's declarations keep each other's
     images, so that the rows stand as their images do."""
     native = snapshot.native_rows
-    if native is None:
+    made = _built(snapshot, graph, pins, objects, object_layers, object_spaces, alike)
+    if native is None or made is None:
         return None
+    return _lowest_room(*made, native, hold=True, alike=alike)
+
+
+def _built(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    alike: Sequence[Sequence[int]] = (),
+    crossings: Collection[_Crossed] | None = None,
+) -> _Made | None:
+    """The constraints that lowering ``graph`` on ``snapshot`` would state
+    on the rows as placed, every via one cut, for the room that they need
+    (``_lower``'s ``build_only``), the shapes that cross a matched band
+    under equal coverage those that the discovery problem proves
+    (`_kept_off`): as a failed lowering found them there (``crossings``),
+    else as the decide pass's finds them (`_discovery_crossings`), each set
+    of ``alike`` held equal; None where they couldn't be made."""
+    if crossings is None:
+        crossings = _discovery_crossings(
+            snapshot, graph, pins, objects, object_layers, object_spaces, alike
+        )
+        if crossings is None:
+            return None
+    built = _build(
+        snapshot, graph, pins, objects, object_layers, object_spaces, alike, crossings
+    )
+    return None if built is None else built.made
+
+
+def _discovery_crossings(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    alike: Sequence[Sequence[int]],
+) -> frozenset[_Crossed] | None:
+    """The shapes that cross a matched band under equal coverage as the
+    lowering of ``graph`` finds them in its discovery problem (`_kept_off`):
+    the decide pass's, of the single-cut pass's choices (`_choices_of`),
+    each with every way of its cuts (`_deciding`), built rather than
+    solved; where the single-cut pass fails, as it found them, which its
+    error's room reads (`_lower_cut_choices`). None where they couldn't be
+    found."""
+    try:
+        found = _choices_of(
+            snapshot,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            object_spaces=object_spaces,
+            alike=alike,
+        )
+        _deciding(
+            snapshot,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            object_spaces=object_spaces,
+            every=[_every_way(c) for c in found.choices],
+            alike=alike,
+            relations=None,
+            build_only=True,
+        )
+    except _Built as built:
+        return built.crossings
+    except ConstraintError as error:
+        return error.crossings
+    except WorkLimit:
+        raise
+    except LayoutError:
+        return None
+    else:  # pragma: no cover - _lower raises _Built when build_only
+        raise AssertionError("a decide pass that builds only drew")
+
+
+def _build(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    alike: Sequence[Sequence[int]],
+    crossings: Collection[_Crossed],
+) -> _Built | None:
+    """What ``_lower``'s ``build_only`` makes on ``snapshot`` on the rows
+    as placed, every via one cut, with ``crossings`` (`_built`); None
+    where it couldn't make it."""
     try:
         _lower(
             snapshot,
@@ -1352,16 +1634,17 @@ def room(
             object_layers,
             object_spaces=object_spaces,
             build_only=True,
+            crossings=crossings,
+            alike=alike,
         )
     except _Built as built:
-        made = built.made
+        return built
     except WorkLimit:
         raise
     except LayoutError:
         return None
     else:  # pragma: no cover - _lower raises _Built when build_only
         raise AssertionError("a lowering that builds only drew")
-    return _lowest_room(*made, native, hold=True, alike=alike)
 
 
 # A difference that the lowering states, b >= a + distance (Constraints.add).
@@ -1890,7 +2173,7 @@ class _OrderSpaces(NamedTuple):
     object_spaces: Mapping[str, Mapping[str, int]]
     default_space: int
     spaced: _Asked
-    clustered: _ClusterGaps
+    clustered: _Clusters
     gaps: dict[
         tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...] | None],
         int | None,
@@ -1977,7 +2260,7 @@ def _order_differences(
                     why = (
                         f"{reason}, {_um(gap)} um apart on {first.layer} by {least.by}"
                     )
-                array = _clustered_gap(clustered, first, second)
+                array = clustered.gap(first, second)
                 if array > gap:
                     gap = array
                     why = f"{reason}, {_um(gap)} um apart on {first.layer} as cuts of an array"
@@ -2205,7 +2488,7 @@ def _lacks(
     objects: Mapping[str, Rect],
     places: _Places,
     spaced: _Asked,
-    clustered: _ClusterGaps,
+    clustered: _Clusters,
     at: Callable[[Footprint], Shape],
     one: Callable[[Footprint, Footprint], bool],
 ) -> tuple[list[tuple[Lack, str]], int]:
@@ -2417,22 +2700,19 @@ def _opened_orders(
     moving: Callable[[str, Shape], Footprint],
     kind_pads: Mapping[str, Mapping[str | None, Sequence[Shape]]],
     spaced: _Asked,
-    clustered: _ClusterGaps,
+    clustered: _Clusters,
     terminals: Mapping[str, Shape],
     continued: Mapping[str, str],
     relations: Relations,
     order_spaces: _OrderSpaces,
     big: int,
-    frames: bool,
     dry: bool,
 ) -> tuple[_Opened, dict[str, int], list[str]]:
     """The orders that a picture leaves open (``relations``) and the solve
     states or chooses, in the graph's order (`_order_candidates`,
     `_open_orders`), with the objective's term of the choices other than the
     picture draws them and their ties (`_order_terms`): the pass that
-    decides nothing (``dry``) states those that it needn't choose, and on
-    frames side by side (``frames``) a ConstraintError carries the forced
-    orders, which the frames' room counts (`lower`)."""
+    decides nothing (``dry``) states those that it needn't choose."""
     held = _held_orders(snapshot, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = _held(snapshot, graph, terminals, sources_of, footprints, continued)
@@ -2458,13 +2738,12 @@ def _opened_orders(
             pairs,
             lambda order: _order_differences(order_spaces, order, order.label(0)),
             big,
-            frames=frames and not dry,
             choose=not dry,
         )
         opened = _held_open(opened, held, forced, pairs, constraints, order_spaces)
     except ConstraintError as error:
-        # Frames side by side are placed again at the room of the
-        # orders that it states (`lower`).
+        # The room of frames side by side counts the orders that it states
+        # (`lower`).
         error.orders = tuple(forced)
         raise
     images, order_preference, order_ties = _order_terms(opened, graph, places)
@@ -2477,7 +2756,7 @@ def _decide(
     constraints: Constraints,
     choices: Sequence[_CutChoice],
     decision: _Decision,
-    span: Mapping[str, int],
+    spans: Sequence[tuple[str, Mapping[str, int]]],
     opened: _Opened,
     order_preference: Mapping[str, int],
     order_ties: Sequence[str],
@@ -2486,71 +2765,98 @@ def _decide(
     row_names: Sequence[str],
     free_rows: Sequence[str],
     rows_at: Mapping[str, int],
+    discovered: tuple[_Clusters, frozenset[_Crossed]],
     dry: bool,
     drawing: bool,
+    own_variables: Sequence[str] = (),
 ) -> dict[str, int]:
     """The option that the solve takes of each of ``choices``: where any
     choice, gap or order is open, or a decide pass has choices, of their
     every way (`_every_way`), the solve under the objective's terms in
     their order (decisions/authored_routing.md, "The lowering's objective
     is lexicographic: ..."), which ends the decide pass, raising _Decided
-    with the choices, the rows' offsets and gaps and the orders, and fixes
-    the rows where it put them in the single-cut pass (``dry``); else each
-    choice's one option."""
+    (`_decided`), and fixes the rows where it put them in the single-cut
+    pass (``dry``), with the variables of its own that place them
+    (``own_variables``); else each choice's one option."""
     chosen: dict[str, int] = {
         c.name: next(iter(decision.options[c.name])) for c in choices
     }
-    if decision.levels or span or opened.choices or (choices and not drawing):
-        # The open choices first, by the objective's terms in their order,
-        # each choice in the graph's order, each row from the bottom up.
-        decided = constraints.decide(
-            [*decision.levels, ("the rows' span", span)],
-            {**decision.preference, **order_preference},
-            [*decision.ties, *order_ties, *row_ties],
+    if not (decision.levels or spans or opened.choices or (choices and not drawing)):
+        return chosen
+    # The open choices first, by the objective's terms in their order,
+    # each choice in the graph's order, each row from the bottom up.
+    decided = constraints.decide(
+        [*decision.levels, *spans],
+        {**decision.preference, **order_preference},
+        [*decision.ties, *order_ties, *row_ties],
+    )
+    for c in choices:
+        chosen[c.name] = next(
+            (
+                k
+                for k, (b, _) in decision.options[c.name].items()
+                if decided.get(b, 0) > 0
+            ),
+            chosen[c.name],
         )
-        for c in choices:
-            chosen[c.name] = next(
-                (
-                    k
-                    for k, (b, _) in decision.options[c.name].items()
-                    if decided.get(b, 0) > 0
-                ),
-                chosen[c.name],
-            )
-        if not dry:
-            # The decide pass ends here: the lowering draws on the rows
-            # placed again where it put them, each choice as decided
-            # (`_lower_decided`).
-            assert placed is not None or not free_rows
-            raise _Decided(
-                chosen,
-                {name: decided[name] for name in free_rows},
-                _gaps_at(placed, row_names, rows_at, decided)
-                if placed is not None and free_rows
-                else None,
-                opened.chosen(decided),
-            )
-        # The single-cut pass solves the rest with the rows fixed where
-        # they stand.
-        constraints.release(
-            (),
-            (),
-            [
-                ("$zero", name, decided[name], "the row as the solve placed it", ())
-                for name in free_rows
-            ]
-            + [
-                (
-                    name,
-                    "$zero",
-                    -decided[name],
-                    "the row as the solve placed it",
-                    (),
-                )
-                for name in free_rows
-            ],
+    if not dry:
+        # The decide pass ends here: the lowering draws on the rows placed
+        # again where it put them, each choice as decided, the arrays' rule
+        # holding its selection (`_lower_decided`).
+        raise _decided(
+            chosen, decided, opened, placed, free_rows, rows_at, discovered, row_names
         )
+    # The single-cut pass solves the rest with the rows fixed where they
+    # stand.
+    fixed = [*free_rows, *own_variables]
+    why = "the row as the solve placed it"
+    constraints.release(
+        (),
+        (),
+        [
+            *(("$zero", name, decided[name], why, ()) for name in fixed),
+            *((name, "$zero", -decided[name], why, ()) for name in fixed),
+        ],
+    )
     return chosen
+
+
+def _decided(
+    chosen: Mapping[str, int],
+    decided: Mapping[str, int],
+    opened: _Opened,
+    placed: NativeRows | None,
+    free_rows: Sequence[str],
+    rows_at: Mapping[str, int],
+    discovered: tuple[_Clusters, frozenset[_Crossed]],
+    row_names: Sequence[str],
+) -> _Decided:
+    """What a decide pass decided (`_Decided`): ``chosen``, each choice's
+    option; the offsets that ``decided``, its point, gives the rows and the
+    frames whose variables are ``free_rows``; the gaps between the rows
+    there, top to bottom, and between frames side by side, left to right,
+    or None where it put every row and frame where it stands; the orders
+    that it took of those that the picture leaves open; and what it found
+    in the discovery problem (``discovered``): the vias that the arrays' rule
+    holds apart, its selection, and the shapes that cross a matched band
+    under equal coverage."""
+    gaps: tuple[int, ...] | None = None
+    apart: tuple[int, ...] = ()
+    if placed is not None and free_rows:
+        if placed.frames:
+            found = _frame_gaps_at(placed, decided)
+            if found is not None:
+                gaps, apart = found
+        else:
+            gaps = _gaps_at(placed, row_names, rows_at, decided)
+    return _Decided(
+        dict(chosen),
+        {name: decided[name] for name in free_rows},
+        gaps,
+        opened.chosen(decided),
+        apart,
+        *discovered,
+    )
 
 
 def _lower(
@@ -2563,7 +2869,8 @@ def _lower(
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     build_only: bool = False,
     dry: bool = False,
-    clustered: _ClusterGaps | None = None,
+    clustered: _Clusters | None = None,
+    crossings: Collection[_Crossed] | None = None,
     choices: Sequence[_CutChoice] = (),
     free_gaps: bool = False,
     alike: Sequence[Sequence[int]] = (),
@@ -2594,11 +2901,11 @@ def _lower(
     draw (`_FirstPass`) and its constraints on the rows as given, whether
     or not its proof lacks a separation: what counts is the proof of the
     pass that draws, as no layout stands where that pass places it. The
-    orders and the separation proof keep the gaps
-    of ``clustered`` between the cuts of the vias that it names; where the
-    cuts as placed ask for more (`_cluster_gaps`), it raises _Clustered,
-    rather than draw them, with what to solve again with."""
-    clustered = clustered or {}
+    orders and the separation proof keep the gaps that the arrays' rule
+    holds between the vias of ``clustered``, else of the decide pass's
+    selection (`_selected`), but in the single-cut pass; the drawing
+    refuses cuts that the decks would read as an array that it doesn't
+    hold (`_check_clusters`)."""
     tech = snapshot.tech
     objects = objects or {}
     places = _places(snapshot, graph)
@@ -2677,10 +2984,10 @@ def _lower(
     )
     shape_rows = {s: "$row." + r for s, r in placed.owners.items()} if placed else {}
     shape_frames = _shape_frames(placed)
-    # The rows whose offsets the solve decides, where the layout lets any of
-    # their gaps widen, and in the single-cut pass whatever it pins: each
-    # but the bottom row, as the room frees them.
-    row_names, free_rows = _free_rows(placed, free_gaps, every=dry)
+    # The rows whose offsets the solve decides, in the single-cut and the
+    # decide passes, whatever the layout pins: each but the bottom row, as
+    # the room frees them.
+    row_names, free_rows = _free_rows(placed, free_gaps)
     constraints = Constraints(
         tech.grid, {k: v for k, v in rows_at.items() if k not in free_rows}
     )
@@ -3288,6 +3595,7 @@ def _lower(
     default_space = max(
         (tech.drawn_space(s.layer) for s in graph.segments), default=tech.grid
     )
+    # The arrays' rule, held by the rooms that the pass takes.
     order_spaces = _OrderSpaces(
         tech,
         extents,
@@ -3296,7 +3604,7 @@ def _lower(
         object_spaces,
         default_space,
         spaced,
-        clustered,
+        (clustered or _Clusters()).held(choices),
         {},
         {},
     )
@@ -3358,9 +3666,11 @@ def _lower(
         ),
     )
 
-    # The same metal over matched devices' gates: every shape kept off
-    # their gates, on a side of each that the solve chooses.
-    gates, ruled_out = _kept_off(
+    # The rows' gaps in the discovery problem, which the keep-off reads
+    # (`_discovered`); and the same metal over matched devices' gates: every
+    # shape kept off their gates, on a side of each that the solve chooses.
+    _discovered(constraints, placed if free_rows else None, row_names, alike)
+    gates, ruled_out, crossed = _kept_off(
         snapshot,
         graph,
         constraints,
@@ -3369,23 +3679,19 @@ def _lower(
         shape_rows,
         shape_frames,
         rows_at,
+        _classifying(graph, crossings, row_names, free_rows),
     )
     made: _Made = (constraints, len(constraints.added), bounds)
     if build_only:
-        raise _Built(made)
-    # The gaps that the layout lets widen, each at least as placed, those
-    # that it pins as placed, each transistor row within the latch-up
-    # distance of its taps, and each set of ``alike`` equal, as the room
-    # holds them (`_lowest_room`): the rows' span the least after the fewest
-    # single cuts, then each row from the bottom up. After the relations
-    # that a failure carries (``made``), as the room states them itself.
-    span: dict[str, int] = {}
-    row_ties: list[str] = []
-    if free_rows:
-        assert placed is not None
-        _gap_rows(constraints, placed, row_names, alike, every=dry)
-        span = {row_names[0]: 1}
-        row_ties = row_names[-2:0:-1]
+        raise _Built(made, crossed)
+    # The rows' span, the least after the fewest single cuts, then each row
+    # from the bottom up, and the statements' bounds held after the
+    # discovery (`_rows_in_solve`), after the relations that a failure
+    # carries (``made``), as the room states them itself.
+    big = _big([*base_shapes, *terminals.values()])
+    spans, row_ties, own_variables, later = _rows_in_solve(
+        constraints, tech, placed if free_rows else None, row_names, alike, big, dry
+    )
     opened = _Opened()
 
     def moving(owner: str, shape: Shape) -> Footprint:
@@ -3406,7 +3712,11 @@ def _lower(
     try:
         if ruled_out is not None:
             raise ConstraintError.of(ruled_out)
-        big = _big([*base_shapes, *terminals.values()])
+        if clustered is None and not dry:
+            order_spaces = _selected(
+                constraints, graph, order_spaces, stated_held, footprints, choices
+            )
+        clustered = order_spaces.clustered
         # The orders that the picture leaves open (``relations``), stated or
         # chosen in the solve with the cuts and the gaps, stated before the
         # accesses' bounds, whose proofs read them, as the draw pass's graph
@@ -3433,9 +3743,11 @@ def _lower(
                 relations,
                 order_spaces,
                 big,
-                placed is not None and bool(placed.frames),
                 dry,
             )
+        # The gaps' bounds that statements give, so that a pinned gap proves
+        # no pair apart that the solve takes an order for with it open.
+        later()
         access_edges, access_bounds = bounds(constraints)
         for edge in access_edges:
             constraints.add(*edge)
@@ -3489,7 +3801,7 @@ def _lower(
             constraints,
             choices,
             decision,
-            span,
+            spans,
             opened,
             order_preference,
             order_ties,
@@ -3498,8 +3810,10 @@ def _lower(
             row_names,
             free_rows,
             rows_at,
+            (clustered, crossed),
             dry,
             drawing,
+            own_variables,
         )
         if drawing:
             # The draw pass: each pad that its chosen way brings near another
@@ -3540,20 +3854,17 @@ def _lower(
             # rows placed again, which a layout that draws before its
             # routing refuses, and which pins its gaps for that.
             moved = {n: coordinates[n] - rows_at[n] for n in free_rows}
+            by_shape = _moves(moved, shape_frames, shape_rows)
+            by_pin = _moves(moved, pin_frames, pin_rows)
+            by_object = _moves(moved, object_frames, object_rows)
             base_shapes = tuple(
-                replace(s, rect=s.rect.moved(0, moved.get(shape_rows.get(s, ""), 0)))
-                for s in base_shapes
+                replace(s, rect=s.rect.moved(*by_shape(s))) for s in base_shapes
             )
             terminals = {
-                name: replace(
-                    t, rect=t.rect.moved(0, moved.get(pin_rows.get(name, ""), 0))
-                )
-                for name, t in terminals.items()
+                n: replace(t, rect=t.rect.moved(*by_pin(n)))
+                for n, t in terminals.items()
             }
-            objects = {
-                name: box.moved(0, moved.get(object_rows.get(name, ""), 0))
-                for name, box in objects.items()
-            }
+            objects = {n: box.moved(*by_object(n)) for n, box in objects.items()}
         # Each footprint as drawn at the chosen coordinates, once: the fills and
         # the pairs below ask each of them hundreds of times on a large picture.
         # By identity, each held with its shape, so that no other footprint
@@ -3626,18 +3937,11 @@ def _lower(
         footprints = _contact_cuts(
             tech, graph, nets, footprints, base_shapes, at, around
         )
-        # Cuts that the PDK's deck would read as an array under its space ask
-        # for gaps between their vias, which it is solved again with.
-        asked = _cluster_gaps(
+        _check_clusters(
             tech,
-            [(f.owner, at(f)) for f in footprints if tech.is_cut(f.layer)]
-            + [("", shape) for shape in base_shapes if tech.is_cut(shape.layer)],
+            [(f.owner, at(f)) for f in footprints if tech.is_cut(f.layer)],
+            [shape for shape in base_shapes if tech.is_cut(shape.layer)],
         )
-        more = {
-            pair: gap for pair, gap in asked.items() if gap > clustered.get(pair, 0)
-        }
-        if more:
-            raise _Clustered({**clustered, **more})
         return _drawn_graph(
             snapshot,
             graph,
@@ -3661,11 +3965,12 @@ def _lower(
             chosen_of,
         )
     except ConstraintError as error:
-        # The failed lowering's data, which the room reads (``made``), and the
-        # orders that it stated of those that a picture leaves open, which
-        # placing frames side by side again counts (`lower`).
+        # The failed lowering's data, which the room reads (``made``), the
+        # orders that it stated of those that a picture leaves open, and the
+        # crossings that its discovery found, which the room is built with (`lower`).
         error.made = made
         error.orders = error.orders or opened.stated
+        error.crossings = crossed if crossings is None else frozenset(crossings)
         raise
 
 
@@ -3692,7 +3997,8 @@ def _kept_off(
     shape_rows: Mapping[Shape, str],
     shape_frames: Mapping[Shape, str],
     rows_at: Mapping[str, int],
-) -> tuple[list[_Gate], Conflict | None]:
+    crossings: Collection[_Crossed] | None,
+) -> tuple[list[_Gate], Conflict | None, frozenset[_Crossed]]:
     """The gates that ``graph``'s statements of the same metal hold its
     metal over: each of the members' channels among the shapes drawn
     before the routing (``techniques.gates``), moving with its row and
@@ -3709,9 +4015,10 @@ def _kept_off(
     gates likewise, but for the shapes of a fixed extent that cross a
     band, columns and tracks (``_crossing``), which the solve places so
     that each member's share under them is the same
-    (``_covered_equally``). With them, the conflict of a choice whose
-    every option the other constraints' differences rule out, if one
-    is."""
+    (``_covered_equally``), as the discovery problem reads them, or as it
+    found them (``crossings``, `_classifying`), on rows that the gaps pin.
+    With them, the conflict of a choice whose every option the other
+    constraints' differences rule out, if one is, and the crossings."""
     statements = graph.same_metals
     # The matched groups that ask for no unrelated conductors, but those
     # that the layout allows them over (`allow_unrelated_conductors`): the
@@ -3744,11 +4051,29 @@ def _kept_off(
             own[m] = frozenset((known[m].d, known[m].g, known[m].s, known[m].b))
     intents = {name for name, _ in intent_groups}
     if not statements and not intent_groups:
-        return [], None
+        return [], None, frozenset()
     names = [m.name for m in statements]
     equal = {m.name for m in statements if m.coverage == "equal"}
     mosfets = snapshot.mosfets()
     gates: list[_Gate] = []
+
+    def gate_at(member: str, rect: Rect) -> Footprint:
+        # A member's gate, moving with its row and its frame.
+        shape = Shape("diff", rect, "")
+        row, frame = shape_rows.get(shape), shape_frames.get(shape)
+        up = rows_at.get(row, 0) if row else 0
+        across = rows_at.get(frame, 0) if frame else 0
+        x, y = frame or "$zero", row or "$zero"
+        return Footprint(
+            f"{member}'s gate",
+            "diff",
+            "",
+            Expr(x, rect.x0 - across),
+            Expr(y, rect.y0 - up),
+            Expr(x, rect.x1 - across),
+            Expr(y, rect.y1 - up),
+        )
+
     for m in statements:
         if not m.name or m.name.startswith("$") or names.count(m.name) > 1:
             raise LayoutError(
@@ -3773,19 +4098,7 @@ def _kept_off(
             )
         for member, channels in held.items():
             for rect in channels:
-                shape = Shape("diff", rect, "")
-                row, frame = shape_rows.get(shape), shape_frames.get(shape)
-                up = rows_at.get(row, 0) if row else 0
-                across = rows_at.get(frame, 0) if frame else 0
-                at = Footprint(
-                    f"{member}'s gate",
-                    "diff",
-                    "",
-                    Expr(frame or "$zero", rect.x0 - across),
-                    Expr(row or "$zero", rect.y0 - up),
-                    Expr(frame or "$zero", rect.x1 - across),
-                    Expr(row or "$zero", rect.y1 - up),
-                )
+                at = gate_at(member, rect)
                 gates.append(_Gate(m.name, m.coverage, member, rect, at))
     # Each member's gate area and the area of it under the conductors of
     # other nets that are drawn before the routing, which the routing's
@@ -3812,28 +4125,15 @@ def _kept_off(
                 for c in channels
             )
             for rect in channels:
-                shape = Shape("diff", rect, "")
-                row, frame = shape_rows.get(shape), shape_frames.get(shape)
-                up = rows_at.get(row, 0) if row else 0
-                across = rows_at.get(frame, 0) if frame else 0
-                at = Footprint(
-                    f"{member}'s gate",
-                    "diff",
-                    "",
-                    Expr(frame or "$zero", rect.x0 - across),
-                    Expr(row or "$zero", rect.y0 - up),
-                    Expr(frame or "$zero", rect.x1 - across),
-                    Expr(row or "$zero", rect.y1 - up),
-                )
-                gates.append(_Gate(name, "none", member, rect, at))
+                gates.append(_Gate(name, "none", member, rect, gate_at(member, rect)))
     if not gates:
-        return [], None
+        return [], None, frozenset()
     stated_gates = [g for g in gates if g.statement not in intents]
     try:
         constraints.check_differences()
     except ConstraintError:
         # The solve reports the contradiction; nothing can be proven.
-        return stated_gates, None
+        return stated_gates, None, frozenset()
     bands: dict[tuple[object, ...], list[_Gate]] = {}
     for gate in gates:
         a = gate.at
@@ -3848,6 +4148,7 @@ def _kept_off(
     pending: list[tuple[list[tuple[Difference, ...]], str, str]] = []
     # The shapes that cross the gates of each statement of equal coverage.
     crossing: dict[str, list[_Crossing]] = {}
+    crossed_bands: set[_Crossed] = set()
     grid = snapshot.tech.grid
     # Where the routing crosses an edge of a gate of a group that asks for
     # no unrelated conductors: by member, each crossing's variable, the
@@ -3910,7 +4211,7 @@ def _kept_off(
         if f.layer not in COVERING:
             continue
         what = f"{f.owner} ({f.layer}, {f.net})"
-        for whole in bands.values():
+        for key, whole in bands.items():
             statement = whole[0].statement
             intent = statement in intents
             # Of a group's gates, those of the members that f's net isn't
@@ -3938,11 +4239,14 @@ def _kept_off(
             )
             wide = f.x1.offset - f.x0.offset if f.x0.variable == f.x1.variable else None
             choices: list[tuple[list[tuple[Difference, ...]], str]] = []
-            if statement in equal:
+            if statement in equal and (
+                crossings is None or (f.owner, f.layer, key) in crossings
+            ):
                 # Equal coverage: the solve sets where it crosses them, and
                 # with it each member's share (_covered_equally).
                 crosses = _crossing(constraints, f, band)
                 if crosses is not None:
+                    crossed_bands.add((f.owner, f.layer, key))
                     if crosses[3]:
                         crossing.setdefault(statement, []).append(crosses)
                     continue
@@ -4129,7 +4433,7 @@ def _kept_off(
         )
     if budgets:
         constraints.transient(budgets, ())
-    return stated_gates, conflict
+    return stated_gates, conflict, frozenset(crossed_bands)
 
 
 # A choice of the same metal's, before it is stated: its options, its
@@ -4142,10 +4446,38 @@ _Pending = tuple[list[tuple[Difference, ...]], str, str]
 # gate that it can cover (_Span).
 _Crossing = tuple[Footprint, list[_Gate], str, list["_Span"]]
 
+# A shape's crossing of a band of a statement of equal coverage, as the
+# decide pass classifies it (`_kept_off`): its owner, its layer and the
+# band's key.
+_Crossed = tuple[str, str, tuple[object, ...]]
+
 # A gate's member, its extent along the axis on which a shape that crosses
 # it stands, from its frame or row, and how far across that axis the shape
 # covers it, wherever it stands along the axis.
 _Span = tuple[str, int, int, int]
+
+
+def _classifying(
+    graph: Graph,
+    crossings: Collection[_Crossed] | None,
+    names: Sequence[str],
+    free: Sequence[str],
+) -> Collection[_Crossed] | None:
+    """``crossings`` for `_kept_off`: the shapes that cross a matched band
+    under ``graph``'s statements of equal coverage as the discovery problem
+    found them, or None for the keep-off to find them in this lowering's
+    problem, which is the discovery problem where the rows' offsets are
+    free (``free``, of ``names``) or there are none; refused on pinned rows
+    where the graph states equal coverage, which would prove a crossing
+    that only pinned gaps prove (decisions/authored_routing.md, "The
+    lowering's input, the IR and the statements, ...")."""
+    equal = any(m.coverage == "equal" for m in graph.same_metals)
+    if crossings is None and equal and names and not free:
+        raise AssertionError(
+            "a lowering on pinned rows takes the crossings that the discovery "
+            "problem found, and finds none"
+        )
+    return crossings
 
 
 def _crossing(
@@ -4827,6 +5159,19 @@ def _moved(
     return new_pins, new_objects
 
 
+def _moves[K](
+    moved: Mapping[str, int], frames: Mapping[K, str], rows: Mapping[K, str]
+) -> Callable[[K], tuple[int, int]]:
+    """How far what stands on the rows moves, by its key, where the
+    single-cut pass moves the rows and the frames by ``moved``, by their
+    variables: across with its frame (``frames``), up with its row
+    (``rows``)."""
+    return lambda key: (
+        moved.get(frames.get(key, ""), 0),
+        moved.get(rows.get(key, ""), 0),
+    )
+
+
 def _reported(
     found: _Made,
     placed: NativeRows,
@@ -5063,16 +5408,11 @@ def _frames_room(
     alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """``_lowest_room`` where frames stand side by side: each frame's rows'
-    offsets freed but its aligned row's, its top row for frames aligned at
-    their tops, its bottom row for those aligned at their bottoms and the
-    row that the alignment names for those aligned at named rows' rails
-    (``NativeRows.aligned``), which stay where they are, so that the
-    alignment holds; and each frame's
-    offset across freed but the first's, each gap between the frames at
-    least as wide as placed, which kept them as far apart as the rules
-    between their shapes want where they stand: wider, at the heights that
-    the room finds, other shapes may face each other, so the layout places
-    the frames again by the rules there (``Layout._widened``). With
+    offsets freed but its aligned row's (``NativeRows.aligned``), held where
+    it stands, as the single-cut pass's relations, which free every row,
+    don't hold it, so that the alignment holds; and each frame's offset
+    across freed but the first's, each gap between the frames at least as
+    wide as placed, the rules between their shapes where they stand. With
     ``hold``, the gaps that the layout pins stay as they are, between the
     frames as between the rows. The least gaps: the frames' span the
     least, then their width, then each row in turn, from the aligned row
@@ -5094,6 +5434,10 @@ def _frames_room(
         )
     except LayoutError:
         return None  # the relations don't hold freed as they did pinned
+    for i in kept:
+        why = "the alignment, where it stands"
+        freed.add("$zero", names[i], rows[i].offset, why)
+        freed.add(names[i], "$zero", -rows[i].offset, why)
     for (u, v), loose in zip(placed.adjacent, placed.free, strict=True):
         upper, lower = rows[u], rows[v]
         apart = upper.offset - lower.offset
@@ -5129,7 +5473,7 @@ def _frames_room(
             freed.add(
                 "$floor",
                 "$row." + lowest.declaration.name,
-                f.envelope.y0 - lowest.offset,
+                lowest.offset - f.envelope.y0,
                 "the frames' span",
             )
         if not top:
@@ -5207,6 +5551,292 @@ def _frames_room(
         )
     )
     return Room(gaps, frames=between, framed=True)
+
+
+def _frame_rows(
+    constraints: Constraints,
+    placed: NativeRows,
+    names: Sequence[str],
+    alike: Sequence[Sequence[int]],
+) -> None:
+    """The relations of frames side by side in the discovery problem, whose
+    rows' and frames' offsets the one solve places (decisions/
+    authored_routing.md, "Frames side by side are placed in the one solve,
+    ..."): each frame's rows as a stack's (`_gap_rows`); each frame's
+    aligned row (`NativeRows.aligned`) level with the first frame's, as
+    placed, so that placing the frames again puts every row where the solve
+    put it; and each two neighbouring frames' envelopes at least 0 apart."""
+    _gap_rows(constraints, placed, names, alike)
+    rows = placed.rows
+    first, *others = placed.aligned
+    for k in others:
+        apart = rows[k].offset - rows[first].offset
+        why = (
+            f"frame {rows[k].frame}'s {rows[k].declaration.name} aligned with "
+            f"frame {rows[first].frame}'s {rows[first].declaration.name}"
+        )
+        constraints.add(names[first], names[k], apart, why)
+        constraints.add(names[k], names[first], -apart, why)
+    for a, b in pairwise(placed.frames):
+        constraints.add(
+            "$frame." + a.name,
+            "$frame." + b.name,
+            (a.envelope.x1 - a.offset) - (b.envelope.x0 - b.offset),
+            f"frame {b.name} right of frame {a.name}",
+        )
+
+
+def _frames_later(
+    constraints: Constraints,
+    tech: Tech,
+    placed: NativeRows,
+    names: Sequence[str],
+    big: int,
+    dry: bool,
+) -> None:
+    """What joins the solve of frames side by side after the discovery: the
+    bounds that the layout's statements give the gaps between each frame's
+    rows (`_stated_gaps`) and between the frames (`_between_frames`), but in
+    the single-cut pass (``dry``), which frees every gap; and the rules
+    between the frames' shapes (`_frames_apart`)."""
+    _stated_gaps(constraints, placed, names, dry)
+    pinned = {} if dry else _between_frames(constraints, placed)
+    _frames_apart(constraints, tech, placed, big, pinned)
+
+
+def _between_frames(constraints: Constraints, placed: NativeRows) -> dict[int, int]:
+    """Each gap between the frames at least its stated least, between their
+    envelopes, the frames' offsets across their variables ($frame.<name>);
+    and of the gaps that the layout pins, by the later frame's place, the
+    least distance between the frames' offsets that the stated gap asks,
+    which `_frames_apart` holds as the larger of it and what the rules
+    ask: on the grid, rounded up once, as placement snaps a frame's offset
+    up, so that the two bounds are one distance."""
+    frames = placed.frames
+    pinned: dict[int, int] = {}
+    for k, ((a, b), gap, loose) in enumerate(
+        zip(pairwise(frames), placed.frame_gaps, placed.frames_free, strict=True)
+    ):
+        least = gap.nm if isinstance(gap, AtLeast) else gap
+        distance = (a.envelope.x1 - a.offset) - (b.envelope.x0 - b.offset) + least
+        distance = -(-distance // constraints.grid) * constraints.grid
+        constraints.add(
+            "$frame." + a.name,
+            "$frame." + b.name,
+            distance,
+            f"frame {b.name} at least {_um(least)} um right of frame {a.name}",
+        )
+        if not loose:
+            pinned[k + 1] = distance
+    return pinned
+
+
+def _frames_apart(
+    constraints: Constraints,
+    tech: Tech,
+    placed: NativeRows,
+    big: int,
+    pinned: Mapping[int, int],
+) -> None:
+    """Each two shapes of two frames that placement's rules keep apart
+    (`native.facing`), apart across, the later frame right of the earlier
+    by what they ask, or up and down, the later's above the earlier's or
+    below it, or, a top plate's projection, enclosed by the metal: a choice
+    of the solve's, its options that the differences rule out dropped, a
+    pair with one left a row; only those whose need across exceeds the
+    least that the differences let the frames stand apart. Each gap
+    between frames that the layout pins (``pinned``) is the larger of the
+    stated gap and the required gap (decisions/authored_routing.md, "Frames
+    side by side are placed in the one solve, ..."): no wider than the
+    stated gap, or than what a pair of the later frame and any earlier one
+    that faces asks, a choice too (`_facing_at`)."""
+    frames = placed.frames
+    views = [
+        replace(
+            placed,
+            rows=tuple(r for r in placed.rows if r.frame == f.name),
+            shapes=f.shapes,
+        )
+        for f in frames
+    ]
+    widest: dict[int, list[list[Difference]]] = {k: [] for k in pinned}
+    grid = constraints.grid
+    n = 0
+    for k in range(1, len(frames)):
+        for i in range(k):
+            a, b = "$frame." + frames[i].name, "$frame." + frames[k].name
+            shift = frames[k].offset - frames[i].offset
+            low, _ = constraints.between(a, b)
+            nearer = (low if low is not None else -big) - shift
+            why = (
+                f"frames {frames[i].name} and {frames[k].name}: their shapes "
+                "apart by the rules between them"
+            )
+            for f in native_rows.facing(tech, [views[i]], views[k], nearer):
+                across = -(-(f.need + shift) // grid) * grid
+                options = _sides_apart(f, a, b, shift, across, why)
+                kept = [options[0]] + [
+                    o
+                    for o in options[1:]
+                    if all(
+                        (high := constraints.between(u, v)[1]) is None or high >= d
+                        for u, v, d, _, _ in o
+                    )
+                ]
+                if len(kept) == 1:
+                    for difference in kept[0]:
+                        constraints.add(*difference)
+                else:
+                    constraints.one_of(f"frames.{n}", kept, why, (), big)
+                    n += 1
+                if k in widest:
+                    widest[k].append(_facing_at(f, a, b, across, grid, why))
+    for k, distance in pinned.items():
+        a, b = "$frame." + frames[k - 1].name, "$frame." + frames[k].name
+        why = (
+            f"frame {frames[k].name} as stated from frame {frames[k - 1].name}, "
+            "or as the rules between their shapes ask"
+        )
+        options = [[(b, a, -distance, why, ())], *widest[k]]
+        if len(options) == 1:
+            constraints.add(*options[0][0])
+        else:
+            constraints.one_of(f"frames.pinned.{k}", options, why, (), big)
+
+
+def _sides_apart(
+    f: native_rows.Facing, a: str, b: str, shift: int, across: int, why: str
+) -> list[list[Difference]]:
+    """The ways that ``f``'s two shapes keep apart, each the differences
+    that it holds between the frames' offsets across (``a``, ``b``, ``b``'s
+    frame ``shift`` right of ``a``'s as placed) and the rows' offsets that
+    the shapes' edges move with (`native.Facing`): across, the later right
+    of the earlier by ``across``, on the grid; the later's shape above the
+    earlier's, or below it; and a top plate's projection enclosed by the
+    metal."""
+    (a_low, a_bottom), (a_high, a_top) = f.left_edges
+    (b_low, b_bottom), (b_high, b_top) = f.right_edges
+
+    def rows(lower: str, upper: str, distance: int) -> Difference:
+        # The row ``upper`` at least ``distance`` above the row ``lower``.
+        return ("$row." + lower, "$row." + upper, distance, why, ())
+
+    space = f.space
+    above = [rows(a_high, b_low, a_top + space - b_bottom)]
+    below = [rows(b_high, a_low, b_top + space - a_bottom)]
+    if not f.plate:
+        return [[(a, b, across, why, ())], above, below]
+    l, r = f.left, f.right
+    if f.plate == "left":
+        enclosed = [
+            (b, a, r.x0 - l.x0 - shift, why, ()),
+            (a, b, l.x1 - r.x1 + shift, why, ()),
+            rows(b_low, a_low, b_bottom - a_bottom),
+            rows(a_high, b_high, a_top - b_top),
+        ]
+    else:
+        enclosed = [
+            (a, b, l.x0 - r.x0 + shift, why, ()),
+            (b, a, r.x1 - l.x1 - shift, why, ()),
+            rows(a_low, b_low, a_bottom - b_bottom),
+            rows(b_high, a_high, b_top - a_top),
+        ]
+    return [[(a, b, across, why, ())], above, below, enclosed]
+
+
+def _facing_at(
+    f: native_rows.Facing, a: str, b: str, across: int, grid: int, why: str
+) -> list[Difference]:
+    """Where ``f``'s two shapes face each other, nearer than their space
+    across y, and the later frame stands no further right of the earlier
+    than they ask (``across``, as `_sides_apart` holds it): a pinned gap's
+    width that the rules set. Each strict bound is the least on the grid
+    above what it exceeds."""
+    (a_low, a_bottom), (a_high, a_top) = f.left_edges
+    (b_low, b_bottom), (b_high, b_top) = f.right_edges
+    space = f.space
+
+    def above(d: int) -> int:
+        return (d // grid + 1) * grid
+
+    return [
+        (b, a, -across, why, ()),
+        # The later's bottom below the earlier's top plus the space, and the
+        # earlier's bottom below the later's top plus the space.
+        ("$row." + b_low, "$row." + a_high, above(b_bottom - a_top - space), why, ()),
+        ("$row." + a_low, "$row." + b_high, above(a_bottom - b_top - space), why, ()),
+    ]
+
+
+def _frames_span(
+    constraints: Constraints, placed: NativeRows, names: Sequence[str]
+) -> tuple[list[tuple[str, Mapping[str, int]]], list[str], list[str]]:
+    """The objective's span of frames side by side, their height, from the
+    lowest of their rows' envelopes' bottoms to the highest of their tops,
+    and their width, to the last frame's offset across; the ties of their
+    gaps, between the frames from left to right and then each frame's
+    rows' from the bottom up, each a variable of its own ($gap.<row>, the
+    gap below the row); and the variables that it adds."""
+    rows = placed.rows
+    own: dict[str, list[int]] = {}
+    for i, r in enumerate(rows):
+        own.setdefault(r.frame, []).append(i)
+    ties = ["$frame." + f.name for f in placed.frames[1:]]
+    extra = ["$ceiling", "$floor"]
+    for f in placed.frames:
+        top, bottom = own[f.name][0], own[f.name][-1]
+        constraints.add(
+            names[top],
+            "$ceiling",
+            rows[top].envelope.y1 - rows[top].offset,
+            "the frames' span",
+        )
+        constraints.add(
+            "$floor",
+            names[bottom],
+            rows[bottom].offset - rows[bottom].envelope.y0,
+            "the frames' span",
+        )
+        for u, v in reversed(list(pairwise(own[f.name]))):
+            gap = "$gap." + rows[u].declaration.name
+            constraints.summed(
+                ((gap, 1), (names[u], -1), (names[v], 1)),
+                0,
+                f"the gap below {rows[u].declaration.name}",
+            )
+            ties.append(gap)
+            extra.append(gap)
+    levels: list[tuple[str, Mapping[str, int]]] = [
+        ("the rows' span", {"$ceiling": 1, "$floor": -1}),
+        ("the frames' width", {"$frame." + placed.frames[-1].name: 1}),
+    ]
+    return levels, ties, extra
+
+
+def _frame_gaps_at(
+    placed: NativeRows, at: Mapping[str, int]
+) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
+    """The gaps between each frame's rows (``NativeRows.adjacent``) and
+    between the frames, left to right, where ``at`` puts the rows' and the
+    frames' offsets; None where it puts every one where it stands."""
+    rows = placed.rows
+
+    def y(r: NativeRow) -> int:
+        return at.get("$row." + r.declaration.name, r.offset) - r.offset
+
+    def x(f: NativeFrame) -> int:
+        return at.get("$frame." + f.name, f.offset) - f.offset
+
+    if not any(y(r) for r in rows) and not any(x(f) for f in placed.frames):
+        return None
+    gaps = tuple(
+        rows[u].envelope.y0 - rows[v].envelope.y1 + y(rows[u]) - y(rows[v])
+        for u, v in placed.adjacent
+    )
+    apart = tuple(
+        b.envelope.x0 - a.envelope.x1 + x(b) - x(a) for a, b in pairwise(placed.frames)
+    )
+    return gaps, apart
 
 
 def _anchors(
@@ -6269,7 +6899,7 @@ def _check_separation(
     shapes: Callable[[Footprint], Shape] | None = None,
     plate: int = 0,
     edge: bool = False,
-    clustered: _ClusterGaps | None = None,
+    clustered: _Clusters | None = None,
 ) -> list[tuple[Lack, str]]:
     """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
     for two nets that a spacing keeps apart on their layer, by its
@@ -6319,7 +6949,7 @@ def _check_separation(
     least = None if edge else _least(spaced or {}, a, b)
     if least is not None and least.distance > gap:
         gap, by = least.distance, f" of {_um(least.distance)} um, by {least.by}"
-    array = 0 if edge else _clustered_gap(clustered or {}, a, b)
+    array = 0 if edge or clustered is None else clustered.gap(a, b)
     if array > gap:
         gap, by = array, f" of {_um(array)} um, as cuts of an array"
     if _separated(constraints, a, b, gap, (r, s)):
@@ -6638,75 +7268,26 @@ class _FirstPass:
     terminals: Mapping[str, Shape]
 
 
-# How many times a lowering solves again with the gaps that its cuts'
-# clusters ask for (`_lower_clustered`), before it refuses them: each solve
-# only adds gaps, so clusters that still ask after ten are ones that the
-# gaps don't part, which the decks would fail, better named than drawn.
-_CLUSTERINGS = 10
-
-
-def _lower_clustered(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None,
-    object_layers: Mapping[str, Sequence[str]] | None,
-    *,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
-    choices: Sequence[_CutChoice] = (),
-    alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
-) -> DrawnGraph:
-    """``_lower_decided``, solved again with the gaps between its vias that
-    the clusters of its cuts ask for (`_cluster_gaps`), until they ask for
-    none that it doesn't keep, the arrays' rule that step 5 of
-    proposals/lowering.md brings into the solve: a gap that needs an order
-    that neither the graph nor the solve gives fails its separation
-    proof."""
-    clustered: _ClusterGaps = {}
-    for _ in range(_CLUSTERINGS):
-        try:
-            return _lower_decided(
-                snapshot,
-                graph,
-                pins,
-                objects,
-                object_layers,
-                object_spaces=object_spaces,
-                clustered=clustered,
-                choices=choices,
-                alike=alike,
-                relations=relations,
-            )
-        except _Clustered as more:
-            clustered = more.gaps
-    raise LayoutError(
-        f"{snapshot.tech.name}'s deck would still read the lowering's cuts as an "
-        f"array under its space after {_CLUSTERINGS} solves with the gaps that "
-        f"they ask: {sorted((layer, sorted(vias)) for layer, vias in clustered)}"
-    )
-
-
+@dataclass(eq=False)
 class _Decided(Exception):
     """A lowering's decide pass (`_lower`): the option that the solve chose
     for each of its choices of vias' cuts, by name; each row's offset where
-    it put the rows whose gaps the layout lets widen, by its variable
-    ($row.<name>); the gaps between the rows there, top to bottom, or None
-    where it put every row where it stands; and the orders that it took of
-    those that a picture leaves open."""
+    it put the rows, and each frame's across, by its variable ($row.<name>,
+    $frame.<name>); the gaps between the rows there, top to bottom, or None
+    where it put every row where it stands; the orders that it took of
+    those that a picture leaves open; the gaps between frames side by side
+    there, left to right (``apart``); and what it found in the discovery
+    problem, which the draw pass holds too: the vias that the arrays' rule
+    holds apart, its selection (``clusters``), and the shapes that cross a
+    matched band under equal coverage (``crossings``, `_kept_off`)."""
 
-    def __init__(
-        self,
-        chosen: Mapping[str, int],
-        offsets: Mapping[str, int],
-        gaps: tuple[int, ...] | None,
-        orders: tuple[SpatialOrder, ...] = (),
-    ) -> None:
-        super().__init__("decided, not drawn")
-        self.chosen = chosen
-        self.offsets = offsets
-        self.gaps = gaps
-        self.orders = orders
+    chosen: Mapping[str, int]
+    offsets: Mapping[str, int]
+    gaps: tuple[int, ...] | None
+    orders: tuple[SpatialOrder, ...]
+    apart: tuple[int, ...]
+    clusters: _Clusters
+    crossings: frozenset[_Crossed]
 
 
 def _gaps_at(
@@ -6735,20 +7316,17 @@ def _placed_again(
     objects: Mapping[str, Rect],
 ) -> tuple[Snapshot, dict[str, Shape], dict[str, Rect]]:
     """``snapshot`` with its rows placed again at the gaps that ``decided``
-    gives (``Snapshot.widened``), every row's order and x kept, each moved
-    across as a whole, and ``pins`` and ``objects`` with them; a LayoutError
-    where a row stands elsewhere than the solve put it, which placing them
-    again moves as a whole."""
+    gives (``Snapshot.widened``), and where frames stand side by side the
+    frames at the gaps between them, every row's order and x kept, each
+    moved across as a whole, and ``pins`` and ``objects`` with them; a
+    LayoutError where a row or a frame stands elsewhere than the solve put
+    it (`_strays`)."""
     placed = snapshot.native_rows
     assert placed is not None and decided.gaps is not None
-    snapshot = snapshot.widened(decided.gaps, ())
+    snapshot = snapshot.widened(decided.gaps, decided.apart)
     again = snapshot.native_rows
     assert again is not None
-    stray = [
-        r.declaration.name
-        for r in again.rows
-        if r.offset != decided.offsets.get("$row." + r.declaration.name, r.offset)
-    ]
+    stray = _strays(again, decided.offsets)
     if stray:
         raise LayoutError(
             f"{snapshot.schematic.name}: rows {', '.join(stray)} placed again at the "
@@ -6759,6 +7337,21 @@ def _placed_again(
     return snapshot, moved_pins, moved_objects
 
 
+def _strays(again: NativeRows, offsets: Mapping[str, int]) -> list[str]:
+    """The rows and the frames of ``again``, the rows placed again, that
+    stand elsewhere than ``offsets``, the solve's, put them, by their
+    variables' names ($row.<name>, $frame.<name>)."""
+    return [
+        r.declaration.name
+        for r in again.rows
+        if r.offset != offsets.get("$row." + r.declaration.name, r.offset)
+    ] + [
+        "frame " + f.name
+        for f in again.frames
+        if f.offset != offsets.get("$frame." + f.name, f.offset)
+    ]
+
+
 def _lower_decided(
     snapshot: Snapshot,
     graph: Graph,
@@ -6767,7 +7360,6 @@ def _lower_decided(
     object_layers: Mapping[str, Sequence[str]] | None,
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None,
-    clustered: _ClusterGaps,
     choices: Sequence[_CutChoice],
     alike: Sequence[Sequence[int]],
     relations: Relations | None,
@@ -6775,21 +7367,20 @@ def _lower_decided(
     """``_lower`` in two passes where it has choices of vias' cuts, gaps
     that the layout lets widen, or orders that a picture leaves open
     (``relations``): the first, with each choice's every way
-    (`_every_way`), decides them (`_Decided`); the second draws on the rows
-    placed again there, each choice and order as decided, as the same rows
-    pinned and the same choices and orders stated draw. Else the first draws."""
+    (`_every_way`), decides them and what the discovery finds (`_Decided`);
+    the second draws on the rows placed again there, each choice, order and
+    finding as decided, as the same rows pinned and the same choices and
+    orders stated draw. Else the first draws."""
     every = [_every_way(c) for c in choices]
     try:
-        return _lower(
+        return _deciding(
             snapshot,
             graph,
             pins,
             objects,
             object_layers,
             object_spaces=object_spaces,
-            clustered=clustered,
-            choices=every,
-            free_gaps=True,
+            every=every,
             alike=alike,
             relations=relations,
         )
@@ -6804,7 +7395,8 @@ def _lower_decided(
         objects,
         object_layers,
         object_spaces=object_spaces,
-        clustered=clustered,
+        clustered=found.clusters,
+        crossings=found.crossings,
         choices=[replace(c, options=(c.options[found.chosen[c.name]],)) for c in every],
         alike=alike,
         drawing=True,
@@ -6818,13 +7410,48 @@ def _lower_decided(
     )
 
 
+def _deciding(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    *,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    every: Sequence[_CutChoice],
+    alike: Sequence[Sequence[int]],
+    relations: Relations | None,
+    build_only: bool = False,
+) -> DrawnGraph:
+    """The decide pass of `_lower_decided`, whose discovery problem the
+    room's crossings are found in too (`_discovery_crossings`): ``_lower``
+    with each choice's every way (``every``, `_every_way`), each via's pads
+    bounded by all its rooms, and every gap free; with ``build_only``, it
+    raises _Built once its constraints are made."""
+    return _lower(
+        snapshot,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces=object_spaces,
+        build_only=build_only,
+        choices=every,
+        free_gaps=True,
+        alike=alike,
+        relations=relations,
+    )
+
+
 @dataclass(frozen=True)
 class _Choices:
     """What the single-cut pass gives a lowering's solve (`_choices_of`):
     its constraints on the rows as given, for the room that a failure
-    reports; the graph's nodes by name; the vias whose cut a connection has
-    alone, with those cuts, but at the vias that statements of single cuts
-    name (``stated``); and the choices of those vias' cuts."""
+    reports, which `lower` builds again with the crossings that the failed
+    lowering's discovery found (`_single_room`); the graph's nodes by name;
+    the vias whose cut a connection has alone, with those cuts, but at the
+    vias that statements of single cuts name (``stated``); and the choices
+    of those vias' cuts."""
 
     single: _Made
     nodes: Mapping[str, Node]
@@ -6855,15 +7482,13 @@ def _choices_of(
     lack a separation, which the solve's orders complete; without, a lack is
     the graph's (`Unproven`)."""
     try:
-        _lower(
+        _single_cut(
             snapshot,
             graph,
             pins,
             objects,
             object_layers,
             object_spaces=object_spaces,
-            dry=True,
-            free_gaps=True,
             alike=alike,
             relations=relations,
         )
@@ -6887,6 +7512,82 @@ def _choices_of(
         frozenset(stated),
         choices,
     )
+
+
+def _single_cut(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    *,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    alike: Sequence[Sequence[int]],
+    relations: Relations | None,
+    build_only: bool = False,
+    crossings: Collection[_Crossed] | None = None,
+) -> DrawnGraph:
+    """The single-cut pass of `_choices_of`, ``_lower`` with every via one
+    cut and every gap free (``dry``), which raises _Dried once it has
+    solved; with ``build_only``, _Built once its constraints are made, the
+    room at one cut that a failed lowering reports, with ``crossings``
+    (`_single_room`)."""
+    return _lower(
+        snapshot,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces=object_spaces,
+        build_only=build_only,
+        dry=True,
+        crossings=crossings,
+        free_gaps=True,
+        alike=alike,
+        relations=relations,
+    )
+
+
+def _single_room(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    alike: Sequence[Sequence[int]],
+    relations: Relations | None,
+    crossings: Collection[_Crossed] | None,
+) -> _Made | None:
+    """The single-cut pass's constraints, which the room that a failed
+    lowering reports reads (`_lower_cut_choices`), built again with
+    ``crossings``, the shapes that cross a matched band under equal
+    coverage as the failed lowering's discovery found them: the room at
+    one cut, as designed, but for the crossings, which the discovery
+    problem gives (decisions/authored_routing.md, "The lowering's input,
+    the IR and the statements, ..."), the decide pass's where it or the
+    draw pass failed. None where they couldn't be made."""
+    try:
+        _single_cut(
+            snapshot,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            object_spaces=object_spaces,
+            alike=alike,
+            relations=relations,
+            build_only=True,
+            crossings=crossings,
+        )
+    except _Built as built:
+        return built.made
+    except WorkLimit:
+        raise
+    except LayoutError:
+        return None
+    else:  # pragma: no cover - _lower raises _Built when build_only
+        raise AssertionError("a single-cut pass that builds only drew")
 
 
 def _lower_cut_choices(
@@ -6924,7 +7625,7 @@ def _lower_cut_choices(
         relations=relations,
     )
     try:
-        drawn = _lower_clustered(
+        drawn = _lower_decided(
             snapshot,
             graph,
             pins,
@@ -6939,8 +7640,8 @@ def _lower_cut_choices(
         # The room that the failure reports is the single-cut pass's
         # constraints' on the rows as given, at which one cut at every via
         # holds, and so the solve, whose choices hold one cut among their
-        # options: the second solve's pads' edges are bounded alone by the
-        # least of their options until the choices bind them.
+        # options until they bind the pads; with the crossings that the
+        # error carries, the decide pass's (`lower`, `_single_room`).
         if error.made is not None:
             error.made = found.single
         raise
@@ -7612,20 +8313,91 @@ def _edge_bounds(rows: Sequence[Sequence[Difference]]) -> list[Difference]:
 
 
 def _free_rows(
-    placed: NativeRows | None, free_gaps: bool, every: bool = False
+    placed: NativeRows | None, free_gaps: bool
 ) -> tuple[list[str], list[str]]:
-    """The native rows' offsets' variables, top to bottom, and of them those
-    that the solve decides with ``free_gaps``, where the layout lets any of
-    the rows' gaps widen, or with ``every`` whatever it pins: every row's
-    but the bottom one's, which stays where it is, as the room frees them
-    (`_lowest_room`). Frames side by side keep theirs as placed: their
-    placement stays outside the one solve (`lower`'s widening)."""
-    if placed is None or placed.frames or len(placed.rows) < 2:
+    """The native rows' offsets' variables, top to bottom, and where frames
+    stand side by side the frames' across, and of them those that the solve
+    decides with ``free_gaps``: every row's but the bottom one's, which
+    stays where it is, as the room frees them (`_lowest_room`), or with
+    frames, as placing them again keeps them (`_frames_free`); every gap
+    free, the pinned held after the discovery (`_rows_in_solve`)."""
+    if placed is None or len(placed.rows) < 2:
         return [], []
+    if placed.frames:
+        return _frames_free(placed, free_gaps)
     names = ["$row." + r.declaration.name for r in placed.rows]
-    if not every and (not free_gaps or not placed.any_free):
-        return names, []
-    return names, names[:-1]
+    return names, names[:-1] if free_gaps else []
+
+
+def _frames_free(placed: NativeRows, free: bool) -> tuple[list[str], list[str]]:
+    """`_free_rows` of frames side by side: the rows' offsets' variables, top
+    to bottom, then the frames' across, left to right, and of them, where
+    ``free``, each but the first frame's bottom row's and the first frame's,
+    which stay where they are, as placing the frames again keeps them."""
+    names = ["$row." + r.declaration.name for r in placed.rows]
+    across = ["$frame." + f.name for f in placed.frames]
+    if not free:
+        return [*names, *across], []
+    first = placed.frames[0].name
+    bottom = max(i for i, r in enumerate(placed.rows) if r.frame == first)
+    return [*names, *across], [
+        *(n for i, n in enumerate(names) if i != bottom),
+        *across[1:],
+    ]
+
+
+def _discovered(
+    constraints: Constraints,
+    placed: NativeRows | None,
+    names: Sequence[str],
+    alike: Sequence[Sequence[int]],
+) -> None:
+    """The relations of the native rows whose offsets the solve decides, in
+    the discovery problem (decisions/authored_routing.md, "The lowering's
+    input, the IR and the statements, ..."), which the keep-off reads
+    (`_kept_off`), as the orders' candidates and the arrays' selection do:
+    a stack's gaps, or each frame's, at least the least that placement
+    gives them with no statement (`_gap_rows`), and frames side by side
+    related as `_frame_rows` relates them; none where the solve decides no
+    row's offset (``placed`` None)."""
+    if placed is None:
+        return
+    rows = names[: len(placed.rows)]
+    if placed.frames:
+        _frame_rows(constraints, placed, rows, alike)
+    else:
+        _gap_rows(constraints, placed, rows, alike)
+
+
+def _rows_in_solve(
+    constraints: Constraints,
+    tech: Tech,
+    placed: NativeRows | None,
+    names: Sequence[str],
+    alike: Sequence[Sequence[int]],
+    big: int,
+    dry: bool,
+) -> tuple[
+    list[tuple[str, Mapping[str, int]]], list[str], list[str], Callable[[], None]
+]:
+    """The objective's span of the native rows whose offsets the solve
+    decides, a stack's or frames' side by side (`_frames_span`), whose
+    relations in the discovery problem are `_discovered`'s, its ties and
+    the variables of its own; and what joins the solve after the discovery,
+    which the lowering calls once it has found the orders that a picture
+    leaves open: the bounds that statements give, but in the single-cut
+    pass (``dry``), which frees every gap (`_stated_gaps`), and the rules
+    between frames' shapes (`_frames_later`); none where the solve decides
+    no row's offset (``placed`` None)."""
+    if placed is None:
+        return [], [], [], lambda: None
+    rows = names[: len(placed.rows)]
+    if placed.frames:
+        spans, ties, own = _frames_span(constraints, placed, rows)
+        later = partial(_frames_later, constraints, tech, placed, rows, big, dry)
+        return spans, ties, own, later
+    later = partial(_stated_gaps, constraints, placed, rows, dry)
+    return [("the rows' span", {names[0]: 1})], list(names[-2:0:-1]), [], later
 
 
 def _gap_rows(
@@ -7633,30 +8405,44 @@ def _gap_rows(
     placed: NativeRows,
     names: Sequence[str],
     alike: Sequence[Sequence[int]],
-    every: bool = False,
 ) -> None:
-    """The relations between the rows' offsets, ``names``, as the room
-    states them (`_lowest_room`): each gap at least as wide as placed,
-    which kept the rows as far apart as the rules between them want, so
-    that, wider, it does too, and as placed where the layout pins it, but
-    with ``every``; each transistor row within the latch-up distance of the
-    tap rows that hold it as placed (``NativeRows.reaches``); each set of
-    ``alike`` equal (`_held_alike`)."""
-    free = (True,) * (len(placed.rows) - 1) if every else placed.free
-    free = free or (False,) * (len(placed.rows) - 1)
-    for upper, lower, u, v, loose in zip(
-        placed.rows, placed.rows[1:], names, names[1:], free, strict=False
-    ):
-        apart = upper.offset - lower.offset
-        between = f"{upper.declaration.name} above {lower.declaration.name}"
-        constraints.add(v, u, apart, f"{between} at least as far as placed")
-        if not loose:
-            constraints.add(u, v, -apart, f"{between} as placed, pinned")
+    """The relations between the rows' offsets, ``names``, of a stack or of
+    each frame, in the discovery problem: each gap at least the least that
+    placement gives it with no statement (``NativeRows.least``), which the
+    rules between the rows' shapes and the wells' spaces set; each
+    transistor row within the latch-up distance of the tap rows that hold
+    it as placed (``NativeRows.reaches``); each set of ``alike`` equal
+    (`_held_alike`)."""
+    rows = placed.rows
+    for (u, v), least in zip(placed.adjacent, placed.least, strict=True):
+        between = f"{rows[u].declaration.name} above {rows[v].declaration.name}"
+        constraints.add(names[v], names[u], least, f"{between} as far as the rules ask")
     for reach in placed.reaches:
         constraints.add(
             "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
         )
     _held_alike(constraints, placed, list(names), alike)
+
+
+def _stated_gaps(
+    constraints: Constraints, placed: NativeRows, names: Sequence[str], dry: bool
+) -> None:
+    """The bounds that the layout's statements give the gaps between the
+    rows' offsets, ``names``, after the discovery: each gap at least as
+    placed, which holds its stated least, and as placed where the layout
+    pins it; none in the single-cut pass (``dry``), which frees every gap."""
+    if dry:
+        return
+    rows = placed.rows
+    free = placed.free or (False,) * len(placed.adjacent)
+    for (u, v), loose in zip(placed.adjacent, free, strict=True):
+        apart = rows[u].offset - rows[v].offset
+        between = f"{rows[u].declaration.name} above {rows[v].declaration.name}"
+        constraints.add(
+            names[v], names[u], apart, f"{between} at least as far as placed"
+        )
+        if not loose:
+            constraints.add(names[u], names[v], -apart, f"{between} as placed, pinned")
 
 
 def _pin_windows(
@@ -7975,7 +8761,7 @@ def _near_sides(
     base: Sequence[tuple[Footprint, Shape]],
     ways: Mapping[str, Mapping[str | None, Sequence[Shape]]],
     spaced: _Spaced,
-    clustered: _ClusterGaps,
+    clustered: _Clusters,
     one_conductor: Callable[..., bool],
     holding: tuple[Mapping[str, tuple[str, str]], Mapping[str, tuple[str, str, int]]],
 ) -> list[_NearPair]:
@@ -8097,7 +8883,7 @@ def _near_sides(
                 least = _least(spaced, p, q)
                 if least is not None and least.distance > gap:
                     gap = least.distance
-                gap = max(gap, _clustered_gap(clustered, p, q))
+                gap = max(gap, clustered.gap(p, q, ((p.owner, p.layer),)))
                 if not gap:
                     continue
                 if any(

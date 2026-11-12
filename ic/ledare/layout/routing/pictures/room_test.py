@@ -37,7 +37,13 @@ from ic.ledare.layout.routing.metric import (
     Room,
     RowGap,
 )
-from ic.ledare.layout.routing.pictures import draw, expand, mirror_x, parse
+from ic.ledare.layout.routing.pictures import (
+    draw,
+    expand,
+    frame_cases,
+    mirror_x,
+    parse,
+)
 from ic.ledare.layout.routing.pictures.landing_cases import CASES
 from ic.ledare.layout.rows.native import Gap, NativeRow
 from ic.ledare.layout.taps import taps as tap_distance
@@ -692,6 +698,41 @@ def _lowest(
     return lowering._lowest_room(
         constraints, len(constraints.added), lambda _: ([], []), native, hold=hold
     )
+
+
+class FramesRoomTest(unittest.TestCase):
+    def test_the_frames_span_reaches_down_to_their_lowest_envelope(self) -> None:
+        # TOP's frames, aligned at their tops, on the rows' own relations:
+        # the room's span, which it makes least, runs from the aligned rows
+        # down to the lowest of the frames' envelopes where it puts their
+        # rows, each frame's envelope below its lowest row's offset.
+        loaded = pdks.load("gf180mcuD")
+        case = frame_cases.CASES["top"]
+        native = case.place(Layout(case.block(loaded), loaded))
+        offsets = {"$row." + r.declaration.name: r.offset for r in native.rows}
+        offsets.update({"$frame." + f.name: f.offset for f in native.frames})
+        constraints = Constraints(5, offsets)
+        found: list[dict[str, int]] = []
+        least = Constraints.least
+
+        def recorded(self: Constraints, *args: Any) -> dict[str, int]:
+            values = least(self, *args)
+            found.append(values)
+            return values
+
+        with mock.patch.object(Constraints, "least", recorded):
+            room = lowering._lowest_room(
+                constraints, len(constraints.added), lambda _: ([], []), native
+            )
+        assert room is not None and room.gaps is not None
+        (values,) = found
+        bottoms = []
+        for f in native.frames:
+            lowest = [r for r in native.rows if r.frame == f.name][-1]
+            at = values["$row." + lowest.declaration.name]
+            self.assertLess(f.envelope.y0, lowest.offset)
+            bottoms.append(f.envelope.y0 - lowest.offset + at)
+        self.assertEqual(values["$floor"], min(bottoms))
 
 
 class LowestRoomTest(unittest.TestCase):

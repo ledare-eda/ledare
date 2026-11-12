@@ -9,8 +9,9 @@ frames (pinned). derived_gaps_test.py pins them all together on every
 fixture, as ic/framework_tests/derived_gaps_test.py does the blocks'; this
 pins each alone, which costs a draw a choice, on the fixtures whose solve
 gives a group of several vias one cut's room, which a statement of single
-cuts splits into a choice of one via each (`_one_cut`), and on two frames
-with gaps between their rows and between them and orders."""
+cuts splits into a choice of one via each (`_one_cut`), on frames with
+gaps between their rows and between them and orders, and on stacks of
+rows with gaps that the lowering may widen."""
 
 from __future__ import annotations
 
@@ -31,19 +32,30 @@ from tools.python import sharded_unittest
 
 # Each case: a fixture's family and name, a PDK, whether its solve gives a
 # group of several vias one cut's room, which the test checks it still
-# does, and the kinds of its choices that it states alone. Frames top on
-# sky130A holds two of the orders that drew no cell alone until the room
-# that places frames again read the orders as the open drawing's does
-# (decisions/authored_routing.md, "The lowering's input, the IR and the
-# statements, ..."): its 43 orders alone, a draw each.
+# does, and the kinds of its choices that it states alone, one case a class
+# of its fixture and PDK. Frames top on sky130A's 43 orders alone, a draw
+# each; each gap of top, wide and level,
+# between rows and between frames, and of the capacitors' stacks, pinned
+# alone, as the decide pass finds its orders and the arrays' rule's vias
+# with every gap free (decisions/authored_routing.md, "The lowering's
+# input, the IR and the statements, ...").
 EVERY = frozenset({"groups", "orders", "gaps"})
 CASES = (
     ("crossings", "latch", "gf180mcuD", True, EVERY),
     ("crossings", "latch", "sky130A", True, EVERY),
     ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY),
-    ("frames", "mirrored gaps=auto", "sky130A", True, EVERY),
+    ("frames", "mirrored gaps=auto", "sky130A", False, EVERY),
     ("frames", "bottom gaps=at_least_2500_1000", "sky130A", False, EVERY),
-    ("frames", "top gaps=auto", "sky130A", False, frozenset({"orders"})),
+    ("frames", "top gaps=auto", "sky130A", False, frozenset({"orders", "gaps"})),
+    ("frames", "top gaps=auto", "gf180mcuD", False, frozenset({"gaps"})),
+    ("frames", "wide gaps=auto", "gf180mcuD", False, frozenset({"gaps"})),
+    ("frames", "wide gaps=auto", "sky130A", False, frozenset({"gaps"})),
+    ("frames", "level gaps=auto", "gf180mcuD", False, frozenset({"gaps"})),
+    ("frames", "level gaps=auto", "sky130A", False, frozenset({"gaps"})),
+    ("capacitors", "over", "gf180mcuD", False, frozenset({"gaps"})),
+    ("capacitors", "over", "sky130A", False, frozenset({"gaps"})),
+    ("capacitors", "among", "gf180mcuD", False, frozenset({"gaps"})),
+    ("capacitors", "among", "sky130A", False, frozenset({"gaps"})),
 )
 
 
@@ -148,6 +160,8 @@ for _family, _name, _pdk, _several, _kinds in CASES:
         "".join(c if c.isalnum() else "_" for c in part)
         for part in (_family, _name, _pdk)
     )
+    # A fixture and PDK listed twice would replace the first case's class.
+    assert _class not in globals(), f"{_class} is listed twice"
     globals()[_class] = type(
         _class,
         (ChoicesAloneTest,),
