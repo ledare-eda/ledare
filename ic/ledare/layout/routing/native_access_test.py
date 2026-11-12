@@ -29,7 +29,12 @@ from ic.ledare.layout.routing.authoring import (
     EscapeSide,
     Routing,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering, cut_room
+from ic.ledare.layout.routing.lowering import (
+    DrawnGraph,
+    Unproven,
+    apply_lowering,
+    cut_room,
+)
 from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
@@ -111,13 +116,72 @@ class NativeAccessTest(unittest.TestCase):
                             self.assertTrue(fills[0].touches(strap))
                             self.assertTrue(fills[0].touches(pad))
             # Where the strap overlaps the pad across the lane by less than
-            # m1's least width, a fill would be too narrow: refused.
+            # m1's least width, a fill would be too narrow: none is drawn,
+            # and the proof lacks the gap, which the strap leaves beside the
+            # landing's pad and its escape, one conductor with it.
             narrow = tech.width("m1") - tech.grid
             with self.assertRaisesRegex(
-                LayoutError,
-                r"\$native_notch:access:0: .* narrower than m1's least width",
-            ):
+                Unproven,
+                r"which the proof takes as one conductor, face each other "
+                r".* um apart, under m1's space .*: their common extent across "
+                r"it, .* um, is under m1's least width",
+            ) as raised:
                 _notch(pdk, "up", tech.grid, overlap=narrow)
+            self.assertEqual(
+                {(lack.first, lack.second) for lack in raised.exception.lacks},
+                {("escape", "existing geometry"), ("landing", "existing geometry")},
+            )
+
+    def test_a_narrow_notch_beside_a_landing_is_lacked(self) -> None:
+        # A strap of the landing's net beside its pad along x, a grid step
+        # under m1's space from it, on the bar's piece, and so one conductor
+        # with the pad: across their common extent of m1's width the gap is
+        # filled; a grid step less, no fill closes it, and the proof lacks
+        # it, where the lowering once drew it open for finish to name.
+        pdk = pdks.load("gf180mcuD")
+        fixture = segment_cases.prepare(pdk, "bend")
+        tech = fixture.layout.tech
+        half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
+        m1, m2 = _notch_pads(tech)
+        y = 300 - m1.y0
+        pad = m1.moved(0, y)
+        gap = tech.space("m1") - tech.grid
+        for across in (tech.width("m1"), tech.width("m1") - tech.grid):
+            with self.subTest(across=across):
+                layout = Layout(fixture.block, pdk)
+                layout.add("m1", Rect(-1000, 0, 1000, 400), "link")
+                strap = Rect(pad.x1 + gap, 200, pad.x1 + gap + 400, pad.y0 + across)
+                layout.add("m1", strap, "link")
+                pins = {
+                    "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
+                    "anchor": Shape("m2", m2.moved(0, y), "link"),
+                }
+                graph = core.Graph(
+                    (
+                        core.Pin("native", "native", native_area=True),
+                        core.Pin("anchor", "anchor"),
+                        core.Via("landing", "m1", "m2", at="anchor"),
+                    ),
+                    (core.Segment("escape", "m1", "native", "landing", "up"),),
+                    accesses=(core.NativeAccess("access", "native", "landing", "up"),),
+                )
+                if across < tech.width("m1"):
+                    with self.assertRaisesRegex(
+                        Unproven,
+                        r"landing \(m1, link\) and existing geometry \(m1, link\), "
+                        r"which the proof takes as one conductor, face each other "
+                        r"0\.225 um apart, .*: their common extent across it, "
+                        r"0\.225 um, is under m1's least width, 0\.23 um",
+                    ):
+                        apply_lowering(layout, graph, pins)
+                    continue
+                drawn = apply_lowering(layout, graph, pins)
+                fills = [
+                    s.rect for n, s in drawn.shapes if n.startswith("$native_fill:")
+                ]
+                self.assertEqual(
+                    fills, [Rect(pad.x1, pad.y0, strap.x0, pad.y0 + across)]
+                )
 
     def test_native_binding_uses_real_metal_and_rejects_empty_or_wrong_net(
         self,
