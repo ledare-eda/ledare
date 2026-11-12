@@ -1788,20 +1788,24 @@ maintain, and local and remote setups would differ); rewriting binaries to
 `/proc/self/fd/<n>`, a directory descriptor the wrapper keeps open (breaks when
 a program closes inherited descriptors).
 
-**KLayout built from source by Bazel, without Qt.** For PDK DRC decks written
-for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the build embeds a
-prebuilt relocatable Ruby (bazel-contrib/portable-ruby, as rules_ruby uses) and
-runs decks with `strmrun`. Without Qt there is no `RBA::Application`, which
-GF180MCU's deck asks for KLayout's version; a patch to the PDK skips that check.
-See `tools/klayout/README.md`. *Rejected:* the `klayout` pip package (built
-without Ruby, so it cannot run the decks); conda packages (none on conda-forge;
-litex-hub's is 0.28.17 from 2024, and the newest, 0.30.7 on a personal channel,
-is before the 0.30.9 that the GF180MCU deck wants for parallel runs);
-klayout.org's `.deb` and `.rpm` packages (need the host's Qt 5, Ruby and Python
-libraries); Nix or container images (need Nix or a container runtime on the
-host); building Ruby from source (its build bootstraps itself through a
-`miniruby`, which is a large Bazel port for no gain over a pinned prebuilt
-release).
+**KLayout built from source by Bazel, without Qt, in opt mode.** For PDK DRC
+decks written for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the
+build embeds a prebuilt relocatable Ruby (bazel-contrib/portable-ruby, as
+rules_ruby uses) and runs decks with `strmrun`. Without Qt there is no
+`RBA::Application`, which GF180MCU's deck asks for KLayout's version; a patch to
+the PDK skips that check. The launcher transitions `strmrun` and its
+dependencies to Bazel's `opt` mode, so that the toolchain optimizes the whole
+DRC engine even in a `fastbuild` or `dbg` build. See `tools/klayout/README.md`.
+*Rejected:* hardcoded `-O2` on KLayout's own sources (leaves expat and zlib
+unoptimized in `fastbuild`); `-c opt` for the whole repository (rebuilds
+unrelated tools); the `klayout` pip package (built without Ruby, so it cannot
+run the decks); conda packages (none on conda-forge; litex-hub's is 0.28.17 from
+2024, and the newest, 0.30.7 on a personal channel, is before the 0.30.9 that
+the GF180MCU deck wants for parallel runs); klayout.org's `.deb` and `.rpm`
+packages (need the host's Qt 5, Ruby and Python libraries); Nix or container
+images (need Nix or a container runtime on the host); building Ruby from source
+(its build bootstraps itself through a `miniruby`, which is a large Bazel port
+for no gain over a pinned prebuilt release).
 
 **Tools get the runfiles environment.** The wrappers of Magic, netgen and
 KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but binaries

@@ -19,11 +19,10 @@ DEFINES = [
     "KLAYOUT_TINY_VERSION=" + VERSION.split(".")[2],
 ]
 
-# klayout.pri builds with -std=c++11 when there is no Qt 6. -O2 keeps Bazel's
-# default fastbuild mode from producing an unoptimised DRC engine. The warnings
-# are upstream's to fix.
+# klayout.pri builds with -std=c++11 when there is no Qt 6. The launcher builds
+# KLayout and its dependencies in opt mode (defs.bzl). The warnings are
+# upstream's to fix.
 COPTS = [
-    "-O2",
     "-std=c++11",
     "-fvisibility=hidden",
     "-w",

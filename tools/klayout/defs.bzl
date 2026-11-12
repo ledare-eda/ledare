@@ -1,5 +1,14 @@
 """Bazel rules that wrap the KLayout build; see //tools/klayout."""
 
+def _opt_impl(_settings, _attr):
+    return {"//command_line_option:compilation_mode": "opt"}
+
+_opt = transition(
+    implementation = _opt_impl,
+    inputs = [],
+    outputs = ["//command_line_option:compilation_mode"],
+)
+
 def _runfile_path(ctx, file):
     """Returns the path of `file` below a runfiles root."""
     if file.short_path.startswith("../"):
@@ -7,6 +16,8 @@ def _runfile_path(ctx, file):
     return ctx.workspace_name + "/" + file.short_path
 
 def _klayout_binary_impl(ctx):
+    strmrun = ctx.attr.strmrun[0][DefaultInfo]
+
     # The directory that holds the standard library's top-level files, such as
     # set.rb.
     stdlib = [
@@ -30,13 +41,13 @@ def _klayout_binary_impl(ctx):
 
     runfiles = ctx.runfiles(
         files = [ctx.executable.strmrun] + ctx.files.ruby_stdlib,
-    ).merge(ctx.attr.strmrun[DefaultInfo].default_runfiles)
+    ).merge(strmrun.default_runfiles)
 
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
 klayout_binary = rule(
     implementation = _klayout_binary_impl,
-    doc = "A KLayout strmrun that finds Ruby's standard library in its runfiles.",
+    doc = "An optimized KLayout strmrun that finds Ruby's standard library in its runfiles.",
     executable = True,
     attrs = {
         "ruby_stdlib": attr.label(
@@ -45,9 +56,9 @@ klayout_binary = rule(
             mandatory = True,
         ),
         "strmrun": attr.label(
-            doc = "The strmrun executable.",
+            doc = "The strmrun executable, built with its dependencies in opt mode.",
             executable = True,
-            cfg = "target",
+            cfg = _opt,
             mandatory = True,
         ),
         "_launcher": attr.label(
