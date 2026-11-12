@@ -98,7 +98,11 @@ Each layer has one line style in both directions:
 
 The lowering doesn't generally treat an entire same-net path as one conductor
 for spacing. A direct run joins the objects on that run; a path through bends or
-other objects may still require spacing between them.
+other objects may still require spacing between them. So do a row's metal and a
+run of its net that the routing joins to it only through another layer, such as
+an `m1` run from a via on an `m2` track that a gate's landing joins: the run
+keeps `m1`'s space from the gate's metal, and the completion relates the two as
+it relates two nets' shapes.
 
 ## Labels
 

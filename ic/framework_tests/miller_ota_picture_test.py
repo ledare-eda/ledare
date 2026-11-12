@@ -136,18 +136,22 @@ ASYMMETRIC = {
 # "Frames side by side are placed in the one solve, ..."). On gf180mcuD,
 # its supplies' and out's wires 0.9 um wide (wire_width) and its rails as
 # tall (rail_width), out's lane to CC (K) on m4, and the second stage's
-# middle well tap (well_mid): 32, 24 of them by line on m1 and m2, the input
+# middle well tap (well_mid): 34, 24 of them by line on m1 and m2, the input
 # pair's tail's escapes below its gates' accesses, the well tap's landings
 # below the tail's collector, x's collectors' vias and buses against y's in the
 # input pair and in the load, each bias source's gate access against its out
 # collector's escape, the top tap's landing below the second stage's well
 # tap's, and the compensation resistor's via at L below out's collector's bus
-# and first via and the substrate tap's landing in the second stage; and 8 left
-# to right, two of them at the inputs' crossing on the tracks t0 to t3, on m2,
-# three of y's bus in the load against out's collector, named by the run's end
-# that faces it, the wire on line rz to L that continues the bus straight, the
-# compensation resistor's via at L against the collector's second via, and y's
-# gate access against K's via at the load. One of
+# and first via and the substrate tap's landing in the second stage; and 10
+# left to right, two of them at the inputs' crossing on the tracks t0 to t3, on
+# m2, three of y's bus in the load against out's collector, named by the run's
+# end that faces it, the wire on line rz to L that continues the bus straight,
+# the compensation resistor's via at L against the collector's second via, y's
+# gate access against K's via at the load, and that via and y's m1 wire from it
+# into RZ against the driver's gate metal, of y, which the picture joins to
+# them through m2 alone, so that the proof holds them apart on m1
+# (decisions/authored_routing.md, "The lowering fills the gap between two
+# shapes of one net ..."). One of
 # those keeps two pieces of one conductor apart: via.Q+13.well left of
 # wire.K.tail-well (on m4), the via up to the lane from M6's drains' track
 # and K's column, which the lane's m4 feed and its bend at K join
@@ -156,7 +160,7 @@ ASYMMETRIC = {
 # to right at the inputs' crossing, on m2, and the compensation resistor's
 # terminal a's landing above the other landing on its row, on m3.
 DRAWS = {
-    "gf180mcuD": (32, "324be08cc1dc2dbb"),
+    "gf180mcuD": (34, "64cf5681472bbaad"),
     "sky130A": (5, "cf78c5c0050edbd4"),
 }
 

@@ -35,9 +35,10 @@ from ic.ledare.layout.techniques import Ordered
 class Opened:
     """The orders that a picture leaves open, as the solve takes them
     (`_open_orders`): ``stated``, each a pair's one relation, or the one of
-    two that holds wherever the coordinates stand; ``choices``, each pair's
-    two relations by their binaries, by line first; and the rows that hold
-    each relation where its binary is 1."""
+    several that holds wherever the coordinates stand; ``choices``, each
+    pair's relations by their binaries, in the order that the completion's
+    rule gives them (`Completion`), today by line first; and the rows that
+    hold each relation where its binary is 1."""
 
     stated: tuple[SpatialOrder, ...] = ()
     choices: tuple[tuple[tuple[str, SpatialOrder], ...], ...] = ()
@@ -57,6 +58,48 @@ class Opened:
                 for options in self.choices
             ),
         )
+
+
+def _drawn(
+    drawn: tuple[SpatialOrder, ...], first: str, second: str
+) -> tuple[SpatialOrder, ...]:
+    """Today's options: the relations that the picture draws."""
+    return drawn
+
+
+def _left_to_right(order: SpatialOrder) -> int:
+    """Today's count: an order left to right, where the picture draws the
+    pair on different lines too."""
+    return int(order.direction == "left_to_right")
+
+
+@dataclass(frozen=True)
+class Completion:
+    """The rule by which the solve completes the orders that a picture
+    leaves open (decisions/authored_routing.md, "A picture's layout
+    completes its orders in the lowering's solve"): ``offered``, of two
+    objects that the proof lacks an order between, given the relations
+    that the picture draws between them (``drawn``, by line, then left to
+    right, or none), the relations that the solve may take, each an order
+    of the two; and ``counted``, what each counts in the objective's term of
+    the choices other than the picture draws them, where a pair offers more
+    than one ("The lowering's objective is lexicographic: ..."). A pair's
+    options are in order of what they count, then as offered, which its
+    tie takes first."""
+
+    offered: Callable[[tuple[SpatialOrder, ...], str, str], tuple[SpatialOrder, ...]]
+    counted: Callable[[SpatialOrder], int]
+
+
+# The completion's rule: the relations that the picture draws, by line first,
+# left to right counting 1. The lowering reads it where it completes a
+# picture's orders, so that a test can lower under another rule
+# (`unittest.mock.patch.object`): ic/framework_tests's soundness test lowers
+# the blocks' layouts with every relation of every pair offered, none
+# counted, and requires each to draw and finish as it does under this one
+# (decisions/authored_routing.md, "The separation proof holds whatever the
+# solve prefers, ...").
+COMPLETION = Completion(_drawn, _left_to_right)
 
 
 def ordered(order: SpatialOrder) -> Ordered:
@@ -200,15 +243,16 @@ def _holding_orders(
 def _order_terms(
     opened: Opened, graph: Graph, places: Places
 ) -> tuple[list[Row], dict[str, int], list[str]]:
-    """The objective's terms of ``opened``'s choices: each taken left to
-    right rather than by line counts 1, a choice and its images under the
-    graph's correspondences once, its images' binaries held to its own; and
-    the graph's order, by line first, each choice by its two items' places
+    """The objective's terms of ``opened``'s choices: each option counts
+    what the completion's rule counts it (`Completion.counted`), a choice
+    and its images under the graph's correspondences once, its images'
+    binaries held to its own; and the graph's order, each choice's first
+    option first, each choice by its two items' places
     (decisions/authored_routing.md, "The lowering's objective is
     lexicographic: ..."). The rows that hold the images alike, the
     preference and the ties."""
     by_ends = {frozenset((s.start, s.end)): s.name for s in graph.segments}
-    images: list[dict[str, str]] = []
+    images: list[tuple[dict[str, str], str]] = []
     for c in graph.correspondences:
         image = {a: b for a, b in c.pairs} | {b: a for a, b in c.pairs}
         for s in graph.segments:
@@ -216,10 +260,7 @@ def _order_terms(
                 found = by_ends.get(frozenset((image[s.start], image[s.end])))
                 if found is not None:
                     image[s.name] = found
-        images.append(image)
-
-    def kinds(options: Sequence[tuple[str, SpatialOrder]]) -> dict[bool, str]:
-        return {o.direction == "left_to_right": z for z, o in options}
+        images.append((image, c.transform))
 
     def key(options: Sequence[tuple[str, SpatialOrder]]) -> list[tuple[object, ...]]:
         return sorted(places.of(item) for item in options[0][1].items)
@@ -234,42 +275,74 @@ def _order_terms(
             k = parent[k]
         return k
 
+    rows: list[Row] = []
     for k, options in enumerate(choices):
-        for image in images:
+        for image, transform in images:
             items = options[0][1].items
             if not all(i in image for i in items):
                 continue
             other = at.get(frozenset(image[i] for i in items))
-            if (
-                other is not None
-                and kinds(choices[other]).keys() == kinds(options).keys()
-            ):
-                a, b = find(k), find(other)
-                if a != b:
-                    parent[max(a, b)] = min(a, b)
-    rows: list[Row] = []
+            if other is None:
+                continue
+            pairs = _imaged(options, choices[other], image, transform)
+            a, b = find(k), find(other)
+            if pairs is None or a == b:
+                continue
+            parent[max(a, b)] = min(a, b)
+            rows += [
+                Row(
+                    ((z, 1), (w, -1)),
+                    0,
+                    0,
+                    f"the orders of {' and '.join(items)}: as their images' "
+                    "under the picture's symmetry",
+                    tuple(items),
+                )
+                for z, w in pairs
+            ]
     preference: dict[str, int] = {}
     ties: list[str] = []
     for k, options in enumerate(choices):
-        own = kinds(options)
         if find(k) != k:
-            first = kinds(choices[find(k)])
-            rows += [
-                Row(
-                    ((z, 1), (first[beside], -1)),
-                    0,
-                    0,
-                    f"the orders of {' and '.join(options[0][1].items)}: as their "
-                    "images' under the picture's symmetry",
-                    tuple(options[0][1].items),
-                )
-                for beside, z in own.items()
-            ]
             continue
-        if True in own:
-            preference[own[True]] = 1
-            ties.append(own[True])
+        for z, o in options:
+            counted = COMPLETION.counted(o)
+            if counted:
+                preference[z] = counted
+        ties += [z for z, _ in options[1:]]
     return rows, preference, ties
+
+
+def _imaged(
+    own: Sequence[tuple[str, SpatialOrder]],
+    other: Sequence[tuple[str, SpatialOrder]],
+    image: Mapping[str, str],
+    transform: str,
+) -> list[tuple[str, str]] | None:
+    """Each of ``own``'s options' binaries with its image's of ``other``,
+    the choice of the pair's image under a correspondence (``image``, by
+    ``transform``): of the same direction, and where ``other`` offers both
+    senses of it, the one that the transform turns the option into, a
+    mirror about x reversing an order left to right, one about y an order
+    by line, a half turn both; None where the two don't offer alike."""
+    if len(own) != len(other):
+        return None
+    flips = {
+        "left_to_right": transform in ("mirror_x", "half_turn"),
+        "bottom_to_top": transform in ("mirror_y", "half_turn"),
+        "top_to_bottom": transform in ("mirror_y", "half_turn"),
+    }
+    pairs: list[tuple[str, str]] = []
+    for z, o in own:
+        alike = [(w, u) for w, u in other if u.direction == o.direction]
+        if len(alike) > 1:
+            first, second = (image[i] for i in o.items)
+            sense = (second, first) if flips[o.direction] else (first, second)
+            alike = [(w, u) for w, u in alike if u.items == sense]
+        if len(alike) != 1:
+            return None
+        pairs.append((z, alike[0][0]))
+    return pairs
 
 
 def _open_orders(
@@ -284,12 +357,12 @@ def _open_orders(
     """The orders of `_order_candidates`' pairs in ``constraints``: a pair's
     one relation stated, as the graph's orders are, unless the differences
     rule it out, which leaves the pair for the separation proof to report.
-    Of a pair's two relations, those
-    that the differences rule out drop out; one left is stated, as is one
-    that holds wherever the coordinates stand; two are a choice of the
-    solve's where ``choose``, each relation's rows relaxed by as little as
-    the differences allow where its binary is 0 (``big`` at most), and
-    otherwise left open, for a pass that decides nothing."""
+    Of a pair's several relations, those that the differences rule out
+    drop out; one left is stated, as is one that holds wherever the
+    coordinates stand; more are a choice of the solve's where ``choose``,
+    each relation's rows relaxed by as little as the differences allow
+    where its binary is 0 (``big`` at most), and otherwise left open, for a
+    pass that decides nothing."""
     grid = constraints.grid
     units_big = -(-big // grid)
     stated: list[SpatialOrder] = []
@@ -378,16 +451,18 @@ def _order_candidates(
     run_ends: Mapping[str, Segment],
 ) -> tuple[list[SpatialOrder], list[tuple[SpatialOrder, ...]]]:
     """The orders that a picture leaves open, a structure pass: every pair
-    of shapes that the differences prove apart on none of its four sides, a
-    choice via's pad at one cut about its point, with the relations that
-    the picture draws between their objects (``relations``), of a straight
-    run of several segments the run's (`_run_relations`, of ``run_ends``),
-    merged by the pair of objects, each relation along a straight run
-    naming the run's end that faces the other object (`_facing_end`), each
-    of its items' own shapes, which
-    the proof lacked one for (`SpatialOrder.own`), but those that an order
-    of the graph's already keeps apart on those layers: those with one
-    relation, forced; those with two, by line and left to right."""
+    of shapes that the proof holds apart (``one``, ``base`` with their
+    joints, `proofs.native_joints`) and that the differences prove apart on
+    none of its four sides, a choice via's pad at one cut about its point,
+    with the relations that the completion offers between their objects
+    (``relations``, `order_options`), of a straight run of several segments
+    the run's (`_run_relations`, of ``run_ends``), merged by the pair of
+    objects, each relation along a straight run naming the run's end that
+    faces the other object (`_facing_end`), each of its items' own shapes,
+    which the proof lacked one for (`SpatialOrder.own`), but those that an
+    order of the graph's already keeps apart on those layers: those with
+    one relation, forced; those with more, in the order of what each counts
+    (`Completion`), today by line and left to right."""
     routing: list[Footprint] = []
     for f in footprints:
         if f.owner in ways:
@@ -401,7 +476,7 @@ def _order_candidates(
                 )
         routing.append(f)
     constraints.check_differences()
-    found: dict[frozenset[str], dict[str, SpatialOrder]] = {}
+    found: dict[frozenset[str], dict[tuple[str, tuple[str, ...]], SpatialOrder]] = {}
 
     def gap_of(a: Footprint, b: Footprint) -> int:
         gap = layer_space(tech, a.layer, b.layer)
@@ -432,20 +507,24 @@ def _order_candidates(
             return
         merged = found.setdefault(frozenset(options[0].items), {})
         for o in options:
-            known = merged.get(o.direction)
+            relation = (o.direction, o.items)
+            known = merged.get(relation)
             if known is None:
-                merged[o.direction] = o
+                merged[relation] = o
             elif known.layers and o.layers:
                 layers = tuple(dict.fromkeys((*known.layers, *o.layers)))
-                merged[o.direction] = replace(known, layers=layers)
+                merged[relation] = replace(known, layers=layers)
             else:
-                merged[o.direction] = replace(known, layers=())
+                merged[relation] = replace(known, layers=())
 
     for a, b in facing(tech, routing):
         if not one(a, b):
             consider(a, b)
+    # A shape drawn before the routing, of another net or of the footprint's
+    # own that the proof doesn't take as one conductor with it, as the proof
+    # holds them apart (`proofs.lacks`).
     for a, b in facing(tech, routing, base):
-        if a.net != b.net:
+        if a.net != b.net or not one(a, b):
             consider(a, b)
 
     def given(order: SpatialOrder) -> bool:
@@ -464,7 +543,8 @@ def _order_candidates(
         named = [replace(_facing_end(o, run_ends), own=True) for o in merged.values()]
         if any(given(o) for o in named):
             continue
-        options = sorted(named, key=lambda o: o.direction == "left_to_right")
+        # By what each counts, then as offered (`Completion`).
+        options = sorted(named, key=COMPLETION.counted)
         if len(options) == 1:
             forced.append(options[0])
         else:
@@ -541,6 +621,7 @@ def opened_orders(
     constraints: Constraints,
     footprints: Sequence[Footprint],
     base_shapes: Sequence[Shape],
+    joints: Sequence[frozenset[str]],
     objects: Mapping[str, Rect],
     places: Places,
     moving: Callable[[str, Shape], Footprint],
@@ -560,7 +641,8 @@ def opened_orders(
     graph's straight ``runs``, `_open_orders`), with the objective's term
     of the choices other than the picture draws them and their ties
     (`_order_terms`): the pass that decides nothing (``dry``) states those
-    that it needn't choose."""
+    that it needn't choose. Each of ``base_shapes`` joins its ``joints``
+    (`proofs.native_joints`)."""
     held = held_orders(snapshot, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = proofs.held(snapshot, graph, terminals, sources_of, footprints, continued)
@@ -568,7 +650,10 @@ def opened_orders(
         snapshot.tech,
         constraints,
         footprints,
-        [moving(holder(objects, shape.rect, places), shape) for shape in base_shapes],
+        [
+            replace(moving(holder(objects, shape.rect, places), shape), joins=j)
+            for shape, j in zip(base_shapes, joints, strict=True)
+        ],
         kind_pads,
         spaced,
         clustered,
@@ -618,19 +703,23 @@ class _Relating(Protocol):
 def order_options(
     tech: Tech, expansion: _Relating, lack: Lack
 ) -> tuple[SpatialOrder, ...]:
-    """The relations that the picture draws between two objects that the
-    lowering's proof can't relate without an order (``lack``), the options
-    of the order that its solve completes: by line, else left to right, and
-    for a diagonal pair both, by line first, on the layer of the two
-    shapes, but a run's that joins them (`_completing`); none where the
-    picture relates them not."""
+    """The options of the order that the lowering's solve completes between
+    two objects that its proof can't relate without one (``lack``), by the
+    completion's rule (`COMPLETION`), today the relations that the picture
+    draws between them: by line, else left to right, and for a diagonal
+    pair both, by line first; none where the picture relates them not.
+    Each is on the layer of the two shapes, but a run's that joins them
+    (`_completing`)."""
+    drawn: list[SpatialOrder] = []
     order = expansion.relate(lack.first, lack.second)
-    if order is None:
+    if order is not None:
+        drawn.append(order)
+        beside = expansion.relate(lack.first, lack.second, beside=True)
+        if beside is not None and beside.direction != order.direction:
+            drawn.append(beside)
+    options = COMPLETION.offered(tuple(drawn), lack.first, lack.second)
+    if not options:
         return ()
-    options = [order]
-    beside = expansion.relate(lack.first, lack.second, beside=True)
-    if beside is not None and beside.direction != order.direction:
-        options.append(beside)
     if lack.first_layer == lack.second_layer and lack.first_layer:
         return tuple(
             replace(

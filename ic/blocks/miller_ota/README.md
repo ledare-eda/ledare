@@ -616,20 +616,25 @@ and the second stage, `out`'s (K) between the second stage and the compensation,
 on `m4` from a via on the end contact of M6's drains' track (see
 [`out`'s lane on m4](#outs-lane-on-m4)). `vss` runs along the bottom rails'
 line, from a landing beyond the core's bracket to the second stage's rail and on
-to RZ's tap's, and `y` along the line above it, below the driver, into RZ. Each
-frame stands as tall as its own routing needs, so the second stage's top rail
-stands 2.4 µm above the core's: `vdd` steps up from a landing on the core's
-beyond its bracket, on `m3` beside `vss`'s strap W, to the second stage's, taken
-on to the step on `m1`. On sky130A the core is one stack, the second stage split
-across its axis in rows of its own, M7 above the tail and M6 below the mirror,
-as the rows engine drew it there, with a well tap between the tail and the pair
-(`well_tail`), and the compensation a frame beside it, the core's ground rail
-and RZ's tap's rail level (`align=("ground", "rz")`); its wires are on `m4`, the
-metal above CC's bottom plate: `out` over the tap rows between the pair and the
-mirror, `y` from the axis between them too, below `out`, to a lane left of CC
-and down it to RZ, `vss` along the line of the two rails. The gf180mcuD core's
-column order doesn't fit sky130A's rows (composition.md, section 3), so the
-tail's columns stand outside the inner inputs' there.
+to RZ's tap's, and `y` along the line above it, below the driver, into RZ, its
+via down to RZ's `m1` right of the driver's gate metal, of `y`: the lowering's
+proof holds the `m1` run apart from that metal, which the picture joins to it
+through `m2`, and its order completion stands the via there, as the picture
+draws it (decisions/authored_routing.md, "The lowering fills the gap between two
+shapes of one net ..."). Each frame stands as tall as its own routing needs, so
+the second stage's top rail stands 2.4 µm above the core's: `vdd` steps up from
+a landing on the core's beyond its bracket, on `m3` beside `vss`'s strap W, to
+the second stage's, taken on to the step on `m1`. On sky130A the core is one
+stack, the second stage split across its axis in rows of its own, M7 above the
+tail and M6 below the mirror, as the rows engine drew it there, with a well tap
+between the tail and the pair (`well_tail`), and the compensation a frame beside
+it, the core's ground rail and RZ's tap's rail level (`align=("ground", "rz")`);
+its wires are on `m4`, the metal above CC's bottom plate: `out` over the tap
+rows between the pair and the mirror, `y` from the axis between them too, below
+`out`, to a lane left of CC and down it to RZ, `vss` along the line of the two
+rails. The gf180mcuD core's column order doesn't fit sky130A's rows
+(composition.md, section 3), so the tail's columns stand outside the inner
+inputs' there.
 
 What they draw, and why:
 

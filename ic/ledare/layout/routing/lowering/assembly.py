@@ -324,6 +324,7 @@ def _orders_opened(
             constraints,
             footprints,
             base_shapes,
+            assembled.joints,
             objects,
             places,
             moving,
@@ -397,22 +398,25 @@ def _near_pairs(
         assembled.moving,
     )
     kind_pads = assembled.pad_sets.kind_pads
+    if not choices:
+        return []
     # The graph's pins' sources, which the proof reads.
     sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    near_pairs = (
-        near_sides(
-            tech,
-            constraints,
-            footprints,
-            [(moving(holder(objects, s.rect, places), s), s) for s in base_shapes],
-            kind_pads,
-            spaced,
-            clustered,
-            partial(one_conductor, continued=continued, sources=sources),
-            holding(snapshot, graph, terminals, sources, continued),
-        )
-        if choices
-        else []
+    # The shapes drawn before the routing, each joining what stands at its
+    # pins, as the proof reads them (`native_joints`).
+    near_pairs = near_sides(
+        tech,
+        constraints,
+        footprints,
+        [
+            (replace(moving(holder(objects, s.rect, places), s), joins=j), s)
+            for s, j in zip(base_shapes, assembled.joints, strict=True)
+        ],
+        kind_pads,
+        spaced,
+        clustered,
+        partial(one_conductor, continued=continued, sources=sources),
+        holding(snapshot, graph, terminals, sources, continued),
     )
     # In the graph's order: by the pad's via, its layer, and the shape
     # that it comes near.
@@ -639,18 +643,22 @@ def _filled_and_proven(
         tracks,
         continued,
         base_shapes,
+        assembled.joints,
         footprints,
         coordinates,
         at,
     )
     # Every separation that the proof lacks: an error, the first named in
-    # full.
+    # full. The shapes drawn before the routing join what stands at their
+    # pins, as the fills read them: the routing's own footprints there,
+    # before any fill (`native_joints`).
     lacks, pairs = proofs.lacks(
         snapshot,
         constraints,
         coordinates,
         footprints,
         base_shapes,
+        assembled.joints,
         objects,
         places,
         spaced,

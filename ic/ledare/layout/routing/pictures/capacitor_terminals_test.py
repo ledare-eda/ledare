@@ -315,25 +315,39 @@ class DrawTest(unittest.TestCase):
         ]
         self.assertEqual(min(_apart(r, plate.rect) for r in others), 1200)
 
-    def test_its_own_net_may_join_the_bottom_plate(self) -> None:
+    def test_a_via_down_from_terminal_b_is_refused_on_the_plate(self) -> None:
+        # The plate's space is for other nets (above), but its own net's
+        # metal that the routing doesn't join to it keeps the layer's: a via
+        # at CC.b, whose terminal is the m4 over the plate's cuts, joins the
+        # terminal, not the plate below it, which no pin of the routing is
+        # on. Its m3 pad, on the plate, and its via3 cut, among the plate's
+        # cuts, which the solve may stand it nearer than their space, lack a
+        # separation from them (decisions/authored_routing.md, "The lowering
+        # fills the gap between two shapes of one net ...").
         layout, native = _placed("over", "sky130A")
         design = Design("joined")
         pin = design.pin("b", source="cc.CC.b")
         design.via("down", bottom="m3", top="m4", at=pin)
-        drawn = apply_lowering(
-            layout,
-            design.finish().graph(),
-            native.pins,
-            native.objects,
-            native.object_layers,
-            native.object_spaces,
-        )
-        plate = _plate(layout)
-        self.assertTrue(
-            any(
-                s.layer == "m3" and s.net == plate.net and s.rect.overlaps(plate.rect)
-                for _, s in drawn.shapes
+        with self.assertRaisesRegex(
+            Unproven,
+            r"down \(via3, out\) and native\.cc\.CC\.b \(via3, out\) lack a "
+            "proven separation, as shapes of one net that the routing doesn't "
+            "join on via3",
+        ) as raised:
+            apply_lowering(
+                layout,
+                design.finish().graph(),
+                native.pins,
+                native.objects,
+                native.object_layers,
+                native.object_spaces,
             )
+        self.assertIn(
+            ("down", "m3", "row.cc", "m3"),
+            {
+                (lack.first, lack.first_layer, lack.second, lack.second_layer)
+                for lack in raised.exception.lacks
+            },
         )
 
     def test_an_objects_own_space_is_on_a_metal_that_it_stands_for(self) -> None:

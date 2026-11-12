@@ -17,7 +17,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.graph import AccessBound, Pin, Segment, Via
-from ic.ledare.layout.routing.lowering import graph_rows, placing
+from ic.ledare.layout.routing.lowering import graph_rows, placing, proofs
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.cuts import matched_vias
 from ic.ledare.layout.routing.lowering.graph_rows import (
@@ -111,7 +111,10 @@ class Assembled(NamedTuple):
     that a picture leaves open; the accesses whose cuts the solve chooses,
     with their choices, and the accesses' bounds (`_accesses_bounded`); and
     each shape drawn before the routing as it moves with its row and its
-    frame (`_shape_moving`)."""
+    frame (`_shape_moving`); and the joints of each shape drawn before the
+    routing (`proofs.native_joints`), found once, of the routing's own
+    footprints, which the candidates, the pads' sides, the fills and the
+    proof all read."""
 
     constraints: Constraints
     footprints: list[Footprint]
@@ -124,6 +127,7 @@ class Assembled(NamedTuple):
     access_choice: dict[str, list[CutChoice]]
     bounds: partial[tuple[list[Edge], list[AccessBound]]]
     moving: Callable[[str, Shape], Footprint]
+    joints: list[frozenset[str]]
 
 
 def _pads(
@@ -1183,6 +1187,9 @@ def assembled(
         access_choice,
         bounds,
         partial(_shape_moving, constraints, held_rows),
+        # Before the solve and any fill, so that what the proof takes as
+        # one conductor is what the fills and the candidates do.
+        proofs.native_joints(tech, graph, read.terminals, footprints, read.base_shapes),
     )
 
 

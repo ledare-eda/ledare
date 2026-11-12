@@ -53,9 +53,16 @@ _REDUNDANT_CUT_DECLINES = {
             "at_most": 2,
             "why": "second cuts on x's vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
         },
+        # Among the 8, y's via down from the load line into RZ and the
+        # driver's gate landing each join their own m1 by one cut: the
+        # lowering's proof holds y's m1 run into RZ apart from the gate's
+        # metal, which the picture joins to it through m2 alone
+        # (decisions/authored_routing.md, "The lowering fills the gap between
+        # two shapes of one net ..."), and the statement, which names the
+        # net, keeps both at one cut.
         "y: via1": {
-            "at_most": 6,
-            "why": "the load's vias to y stand between native pins that the rows fix, and second cuts on the rest leave the bias source's gate access no room for its own",
+            "at_most": 8,
+            "why": "the load's vias to y stand between native pins that the rows fix, and second cuts on the rest leave the bias source's gate access no room for its own; as the statement names the net, its via down into RZ and the driver's gate landing, which no second cut was tried on, keep one too",
         },
         "y: via2": {
             "at_most": 4,

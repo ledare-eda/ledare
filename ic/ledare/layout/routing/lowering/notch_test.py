@@ -119,7 +119,9 @@ class NotchTest(unittest.TestCase):
                         else Rect(slide, shift, slide + 500, shift + 500)
                     )
                     a, b = _box("a", "n", low), _box("b", "n", high)
-                    fills = _joined_gaps(tech, [a, b], [], lambda f, g: True, _drawn)
+                    fills = _joined_gaps(
+                        tech, [a, b], [], [], lambda f, g: True, _drawn
+                    )
                     if across < width:
                         self.assertEqual(fills, [])
                         continue

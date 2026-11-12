@@ -1,0 +1,218 @@
+"""The separation proof's soundness on the blocks' picture layouts
+(decisions/authored_routing.md, "The separation proof holds whatever the
+solve prefers, ..."): every layout that a block's layout generator draws
+under the order completion's rule, from the block's parameters on each PDK
+and, given changes, from each size variant that they make of them, draws
+and finishes with the solve's preferences perturbed. It compares nothing
+with a golden file: the perturbation moves layouts, which may draw
+otherwise, but none that the proof accepts may fail `Layout.finish`, which
+a layout generator's `draw` calls. A layout that the perturbation fails is
+drawn again under the rule, and fails the test where that draws.
+
+It asks more than the proof's soundness: that the perturbed layout draws
+at all, its passes neither lacking a separation (`Unproven`) nor finding
+no solution, as well as that `finish` accepts it. Its message tells the
+two apart: `finish`'s refusal is a hole in the proof, the fills or the
+completion, which let the solve reach what doesn't finish; the passes'
+refusal is a layout that draws only by today's preferences. A notch
+between two shapes of one conductor that the fills leave open, where a fill
+would be narrower than the layer's least width or beside a fill, which
+`finish` names, is a hole that the decision knows of for now.
+
+    proof_soundness_test --layout=module:generator
+                         --parameters-file=<pdk>=<rlocation> ...
+                         [--changes=<change> ...] [@<rlocation>]
+
+The arguments are a size-variant golden test's (`layout_golden_test`'s
+`<name>_arguments`, whose golden file, source and target it doesn't
+read), or the same flags given in the BUILD file for a block whose size
+variants no golden test draws. Bazel shards draw disjoint round-robin
+subsets of the layouts, as the golden tests' do.
+
+The perturbation, while the completion offers the relations that the
+picture draws: every relation of every pair that the proof lacks an order
+between, by line and left to right, each way round, none counted, whatever
+the picture draws (`PERTURBED`). Once the completion's own rule offers
+every relation, none preferred, the perturbation is that rule with its
+tie-break's order reversed or shuffled: an `offered` that returns
+`open_orders.COMPLETION.offered`'s options in another order.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import functools
+import importlib
+import sys
+from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
+from unittest import mock
+
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
+from ic.ledare import arguments, parameters
+from ic.ledare.layout import block_golden, golden
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.layout import Layout, LayoutError, LayoutGenerator
+from ic.ledare.layout.routing.lowering import open_orders
+from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.pdk import pdk as pdk_lib
+
+
+def _every_relation(
+    drawn: tuple[SpatialOrder, ...], first: str, second: str
+) -> tuple[SpatialOrder, ...]:
+    """Every relation of ``first`` and ``second``: by line and left to
+    right, each way round, whatever the picture draws (``drawn``)."""
+    return tuple(
+        SpatialOrder(direction, items, f"open: {items[0]} {word} {items[1]}")
+        for direction, word in (
+            ("bottom_to_top", "below"),
+            ("left_to_right", "left of"),
+        )
+        for items in ((first, second), (second, first))
+    )
+
+
+def _none(order: SpatialOrder) -> int:
+    """No relation counts: none is preferred."""
+    return 0
+
+
+# The solve's preferences perturbed: every relation of every pair offered,
+# none preferred, the tie taking them as offered.
+PERTURBED = open_orders.Completion(_every_relation, _none)
+
+
+def layouts(
+    generator: LayoutGenerator[Message],
+    params: dict[str, Message],
+    changes: Sequence[str],
+) -> Iterator[tuple[str, Callable[[], Message], pdk_lib.Pdk]]:
+    """The layouts that the test draws, by name, each with what makes its
+    parameters and its PDK: the block's on each PDK, named after the PDK,
+    and each size variant that ``changes`` make of them, named as the size
+    variants' golden test names it (`block_golden.variants`)."""
+    for pdk_name, p in params.items():
+        pdk = pdk_lib.load(pdk_name)
+        yield pdk.name, functools.partial(copy.deepcopy, p), pdk
+        for variant, make in block_golden.variants(p, pdk.grid_nm, changes):
+            yield f"{pdk.name} {variant}", make, pdk
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+# What keeps a layout from drawing and finishing: `finish`'s refusal, a hole
+# in the proof, the fills or the completion; or the passes', before it.
+_FINISH = "finish refuses it, a hole in the proof, the fills or the completion"
+_PASSES = "the lowering's passes refuse it"
+
+
+def _error(
+    generator: LayoutGenerator[Message], make: Callable[[], Message], pdk: pdk_lib.Pdk
+) -> str:
+    """What keeps ``generator`` from drawing the layout of ``make``'s
+    parameters on ``pdk`` and finishing it, or nothing where it draws:
+    whether `Layout.finish` refuses it, of the layout or of a child that it
+    draws, or its passes do before it, and the error."""
+    finish = Layout.finish
+    refused: list[LayoutError] = []
+
+    def finishing(layout: Layout) -> Cell:
+        try:
+            return finish(layout)
+        except LayoutError as error:
+            refused.append(error)
+            raise
+
+    try:
+        with mock.patch.object(Layout, "finish", finishing):
+            generator.draw(make(), pdk)
+    except ValueError as error:
+        by = _FINISH if any(error is r for r in refused) else _PASSES
+        return f"{by}: {type(error).__name__}: {error}"
+    return ""
+
+
+def unsound(
+    generator: LayoutGenerator[Message],
+    make: Callable[[], Message],
+    pdk: pdk_lib.Pdk,
+    perturbed: open_orders.Completion = PERTURBED,
+) -> str:
+    """Why the layout fails the test, or nothing: what keeps it from
+    drawing and finishing under ``perturbed``, where it draws under the
+    completion's rule."""
+    with mock.patch.object(open_orders, "COMPLETION", perturbed):
+        error = _error(generator, make, pdk)
+    if not error or _error(generator, make, pdk):
+        return ""
+    return error
+
+
+def main(argv: Sequence[str]) -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--layout", required=True, help="module:generator")
+    p.add_argument(
+        "--parameters-file",
+        action="append",
+        default=[],
+        dest="parameters_files",
+        help="pdk=rlocation",
+    )
+    p.add_argument(
+        "--changes",
+        action="append",
+        default=[],
+        choices=list(block_golden.CHANGES),
+        help="draw the size variants that this change makes too",
+    )
+    # A size-variant golden test's, which this test doesn't read.
+    for flag in ("--golden", "--source", "--target"):
+        p.add_argument(flag, default="", help="a golden test's, unread")
+    args = arguments.parse(p, argv)
+    module, _, attribute = args.layout.partition(":")
+    generator = getattr(importlib.import_module(module), attribute)
+    if not isinstance(generator, LayoutGenerator):
+        raise TypeError(f"{args.layout} is not a layout generator")
+    params: dict[str, Message] = {}
+    for arg in args.parameters_files:
+        name, _, rlocation = arg.partition("=")
+        params[name] = parameters.parse(
+            _runfile(rlocation).read_text(),
+            generator.schematic.parameters_type,
+            rlocation,
+        )
+    shard = golden.Shard.from_env()
+    failed: list[str] = []
+    drawn = 0
+    for name, make, pdk in shard.select(layouts(generator, params, args.changes)):
+        why = unsound(generator, make, pdk)
+        drawn += 1
+        if why:
+            failed.append(f"{name}: {why}")
+    print(f"{drawn} layouts drawn with the completion perturbed")
+    if failed:
+        holes = sum(f": {_FINISH}: " in failure for failure in failed)
+        print(
+            f"{len(failed)} draw under the completion's rule but not with it "
+            f"perturbed, {holes} of them refused by finish, which the proof, "
+            "the fills or the completion let the solve reach, and "
+            f"{len(failed) - holes} by the lowering's passes:"
+        )
+        for failure in failed:
+            print(f"  {failure}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

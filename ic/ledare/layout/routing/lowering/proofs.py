@@ -1,7 +1,8 @@
 """The lowering's proofs: the graph's checks against its snapshot
 (`checked`), the separation proof (`separated`, `lacks`,
-`_check_separation`) and what it takes as one conductor, and the final
-check of the connections by one cut (`check_single_cuts`)."""
+`_check_separation`) and what it takes as one conductor (`one_conductor`,
+`native_joints`), and the final check of the connections by one cut
+(`check_single_cuts`)."""
 
 from __future__ import annotations
 
@@ -335,6 +336,7 @@ def lacks(
     coordinates: Mapping[str, int],
     footprints: Sequence[Footprint],
     base_shapes: tuple[Shape, ...],
+    joints: Sequence[frozenset[str]],
     objects: Mapping[str, Rect],
     places: Places,
     spaced: Asked,
@@ -342,9 +344,10 @@ def lacks(
     at: Callable[[Footprint], Shape],
     one: Callable[[Footprint, Footprint], bool],
 ) -> tuple[list[tuple[Lack, str]], int]:
-    """Every separation that the proof lacks, of two of ``footprints`` but
-    those that it takes as one conductor (``one``), and of one of them and
-    a shape drawn before the routing, of another net, or a capacitor's
+    """Every separation that the proof lacks, of two of ``footprints``, and
+    of one of them and a shape drawn before the routing, each with its
+    ``joints`` (`native_joints`), but those that it takes as one conductor
+    (``one``), of one net as of two, or of one of them and a capacitor's
     plate's edge; and how many pairs lack one, a fill's lack being one for
     each of its objects."""
     tech = snapshot.tech
@@ -380,24 +383,154 @@ def lacks(
     )
     for i, shape in enumerate(existing):
         footprint = fixed(holder(objects, shape.rect, places), shape)
-        base.append(footprint)
         if i >= len(base_shapes):
             edges.add(id(footprint))
-        elif shape in bottom:
-            plates[id(footprint)] = bottom[shape]
+        else:
+            footprint = replace(footprint, joins=joints[i])
+            if shape in bottom:
+                plates[id(footprint)] = bottom[shape]
+        base.append(footprint)
     for a, b in facing(tech, footprints, base):
         edge = id(b) in edges
         if edge and a.layer != b.layer:
             continue
-        plate = plates.get(id(b), 0) if a.layer == b.layer else 0
-        if a.net == b.net and not edge:
+        # A shape drawn before the routing of the footprint's own net is held
+        # apart from it as another routed shape of its net is, the layer's
+        # space, unless the proof takes the two as one conductor, where a
+        # fill closes a notch that they leave (`_joined_gaps`).
+        if not edge and a.net == b.net and one(a, b):
             continue
+        # A MIM capacitor's bottom plate keeps its space from other nets.
+        plate = plates.get(id(b), 0) if a.layer == b.layer and a.net != b.net else 0
         found = _check_separation(
             snapshot, constraints, coordinates, a, b, spaced, at, plate, edge
         )
         pairs += bool(found)
         lacks += found
     return lacks, pairs
+
+
+def native_joints(
+    tech: Tech,
+    graph: Graph,
+    terminals: Mapping[str, Shape],
+    footprints: Sequence[Footprint],
+    base_shapes: Sequence[Shape],
+) -> list[frozenset[str]]:
+    """The joints of each of ``base_shapes``, the shapes drawn before the
+    routing, by which the proof takes a routed footprint that shares one as
+    one conductor with it (`one_conductor`), as it takes two routed
+    footprints that share one (decisions/authored_routing.md, "The lowering
+    fills the gap between two shapes of one net ..."). They are, of a shape
+    of a net on a conductor, connections that the graph states on the
+    shape's layer, but for the last, an access's landing:
+
+    - the pins of the routing (``terminals``) whose terminals, on its layer
+      and of its net, lie on its native piece: the shapes drawn before the
+      routing of its net on its layer that touch it, joined in turn, as
+      `Layout.finish`'s connectivity reads them;
+    - one hop: the joints of each of ``footprints`` on its layer that
+      stands at one of those pins, the pin among its joints or an access's
+      landing from it;
+    - and the landing of every access from a pin of its net on its layer:
+      the access's pad and escape are joined to every piece of their net on
+      the landing's layer, not only to the piece that holds the pin, so a
+      fill there may join on that layer pieces that the graph joins only
+      through another layer. It is one net, never a short, and it is what
+      the fill between an access's pad and other native metal of its net
+      joins (`_native_notches`).
+
+    ``footprints`` are the routing's own, before any fill: a fill joins
+    what both its shapes join, so that one beside the piece would carry
+    the joints of what it stands beside to the piece, a second hop. The
+    proof, the fills and the candidates before the solve read the same
+    joints, which the lowering finds once (`graph_footprints.assembled`).
+
+    A shape on a cut layer has none, as no pin is on one: a routed cut
+    keeps the cut layer's space from every cut drawn before the routing, of
+    its net as of another."""
+    alias = {
+        n.name: n.at if isinstance(n, Via) and n.at is not None else n.name
+        for n in graph.nodes
+    }
+    # Each access's landing, by its joint, with the pins of the accesses
+    # that land there; and the landings by the pins' layer and net.
+    landing_pins: dict[str, set[str]] = {}
+    landings: dict[tuple[str, str], set[str]] = {}
+    for access in graph.accesses:
+        terminal = terminals.get(access.pin)
+        if terminal is None:
+            continue
+        landing_pins.setdefault(alias[access.landing], set()).add(access.pin)
+        landings.setdefault((terminal.layer, terminal.net), set()).add(
+            alias[access.landing]
+        )
+    root = _pieces(base_shapes)
+    # The pins on each piece, by its root, of a conductor alone.
+    by: dict[tuple[str, str], list[int]] = {}
+    for i, s in enumerate(base_shapes):
+        if s.net and tech.is_conductor(s.layer):
+            by.setdefault((s.layer, s.net), []).append(i)
+    piece_pins: dict[int, set[str]] = {}
+    pin_pieces: dict[str, set[int]] = {}
+    for pin, t in terminals.items():
+        for i in by.get((t.layer, t.net), ()):
+            if base_shapes[i].rect.overlaps(t.rect):
+                piece_pins.setdefault(root[i], set()).add(alias[pin])
+                pin_pieces.setdefault(alias[pin], set()).add(root[i])
+    joints: dict[int, set[str]] = {r: set(found) for r, found in piece_pins.items()}
+    # One hop: what stands at a pin of a piece on its layer, or at the
+    # landing of an access from it, joins the piece.
+    for f in footprints:
+        at_pins = {
+            j for j in f.joins if j in pin_pieces and terminals[j].layer == f.layer
+        } | {
+            pin
+            for j in f.joins
+            for pin in landing_pins.get(j, ())
+            if terminals[pin].layer == f.layer
+        }
+        for pin in at_pins:
+            for r in pin_pieces.get(alias[pin], ()):
+                if base_shapes[r].net == f.net:
+                    joints[r] |= f.joins
+    return [
+        frozenset((*joints.get(root[i], ()), *landings.get((s.layer, s.net), ())))
+        if s.net and tech.is_conductor(s.layer)
+        else frozenset()
+        for i, s in enumerate(base_shapes)
+    ]
+
+
+def _pieces(shapes: Sequence[Shape]) -> list[int]:
+    """Each of ``shapes``' piece, by the index of one shape of it: the
+    shapes of its net on its layer that touch it, joined in turn
+    (`Rect.touches`, as `Layout.finish`'s connectivity joins them)."""
+    parent = list(range(len(shapes)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    by: dict[tuple[str, str], list[int]] = {}
+    for i, s in enumerate(shapes):
+        if s.net:
+            by.setdefault((s.layer, s.net), []).append(i)
+    for members in by.values():
+        # By their left edges, to pair only those that can touch.
+        order = sorted(members, key=lambda i: shapes[i].rect.x0)
+        for k, i in enumerate(order):
+            r = shapes[i].rect
+            for j in order[k + 1 :]:
+                if shapes[j].rect.x0 > r.x1:
+                    break
+                if r.touches(shapes[j].rect):
+                    a, b = find(i), find(j)
+                    if a != b:
+                        parent[max(a, b)] = min(a, b)
+    return [find(i) for i in range(len(shapes))]
 
 
 def held(
@@ -599,11 +732,12 @@ def one_conductor(
     """Whether the separation proof takes ``a`` and ``b`` as one conductor,
     and so doesn't hold them apart, where a fill between them may close a
     notch that they leave (`_joined_gaps`): shapes of one object, or that
-    meet at a point of the graph (their joins); and of one net, what
-    touches a native terminal and a wire that continues it, which it joins
-    through the terminal, and a via's pad that a rail holds within it and
-    what else of its net touches the rail on that layer. ``sources`` are
-    the graph's pins' sources, ``held`` the vias whose pads a rail holds
+    meet at a point of the graph (their joins), a shape drawn before the
+    routing joining what its joints are (`native_joints`); and of one net,
+    what touches a native terminal and a wire that continues it, which it
+    joins through the terminal, and a via's pad that a rail holds within it
+    and what else of its net touches the rail on that layer. ``sources``
+    are the graph's pins' sources, ``held`` the vias whose pads a rail holds
     (`held`)."""
     if a.owner == b.owner or a.joins & b.joins:
         return True
@@ -716,6 +850,8 @@ def _check_separation(
     array = 0 if edge or clustered is None else clustered.gap(a, b)
     if array > gap:
         gap, by = array, f" of {um(array)} um, as cuts of an array"
+    if a.net == b.net and not edge:
+        by += f", as shapes of one net that the routing doesn't join on {a.layer}"
     if separated(constraints, a, b, gap, (r, s)):
         return []
     message = (

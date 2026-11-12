@@ -363,7 +363,9 @@ a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
   of the bottom plate's layer that space: `native.object_spaces` gives it, and
   an order against the bound keeps it on that layer
   (`lower(..., object_spaces=)`, which pictures pass). The lowering's proof
-  keeps unrelated metal from the plate itself; its own net may join it. On the
+  keeps unrelated metal from the plate itself; its own net's keeps the layer's
+  space from it, unless the proof takes the two as one conductor (see
+  [Lowering boundary and limits](#lowering-boundary-and-limits)). On the
   descriptor's no-straddle layers the bound instead carries zero space: shapes
   may abut the bound, and the proof requires disjointness from each top plate or
   enclosure of the whole plate.
@@ -1251,13 +1253,25 @@ where the gap is under the spacing, while preserving the chosen construction;
 the second is never narrower than the layer's least width, as two pads side by
 side on one run stand on its line, the smaller's extent across it within the
 other's, and other shapes get no fill as narrow; nor is the last. The proof
-holds a fill apart from what it doesn't take as one with it, another net's
-shapes and those of its own net that it isn't joined to, and a lack of its proof
-names the objects whose shapes it joins, so that `draw` can order them.
-`Layout.finish` names a gap under a conductor's least space between two shapes
-of one net that face each other, which nothing fills, a fill's own among them.
-`DrawnGraph` reports points, named emitted shapes, normalized run membership and
-native-access bounds for inspection.
+holds a routed shape the layer's space from every shape of its net that it
+doesn't take as one conductor, drawn before the routing too: a shape drawn
+before joins the pins whose terminals lie on its native piece (the shapes of its
+net and layer that touch it, in turn) and what of the routing, a fill aside,
+stands at them on its layer (`native_joints`); an access's landing pad and
+escape are joined to every piece of their net on the landing's layer, so a fill
+there may join on that layer pieces that the graph joins only through another
+layer, one net's, as the fill between an access's pad and other native metal of
+its net does. A routed cut keeps the cut layer's space from every cut drawn
+before the routing. Where the two are one, the lowering fills a notch between
+them as between two routed shapes; where they aren't, a picture's completion
+relates them as it relates two nets' shapes. The proof holds a fill apart from
+what it doesn't take as one with it, another net's shapes and those of its own
+net that it isn't joined to, and a lack of its proof names the objects whose
+shapes it joins, so that `draw` can order them. `Layout.finish` names a gap
+under a conductor's least space between two shapes of one net that face each
+other, which nothing fills, a fill's own among them. `DrawnGraph` reports
+points, named emitted shapes, normalized run membership and native-access bounds
+for inspection.
 
 This is conservative modeled clearance, not a complete DRC engine. The proof
 also keeps edges on the descriptor's `no_straddle` layers out from under a
@@ -1266,12 +1280,13 @@ plate, or encloses the whole plate. Coincident edges and abutment are allowed,
 without a capm.10 margin. A capacitor row's bound stands for those layers, so
 orders against it can give a route room outside. As with the bottom plate's
 space, a missing proof fails; the lowering chooses no detour. Arbitrary polygon
-unions, one net's corners nearer than the space and its wide metal's space,
-general hierarchy, automatic layer selection, topology search and placement of
-grouped or composed row stacks remain outside this interface. Terminal windows
-and fixed-object bounds must describe the actual placed geometry. Inspect the
-finished cell and run the normal verification flow. A geometrically reflected
-route can still have unequal surroundings and parasitics.
+unions, one conductor's corners nearer than the space and its wide metal's
+space, general hierarchy, automatic layer selection, topology search and
+placement of grouped or composed row stacks remain outside this interface.
+Terminal windows and fixed-object bounds must describe the actual placed
+geometry. Inspect the finished cell and run the normal verification flow. A
+geometrically reflected route can still have unequal surroundings and
+parasitics.
 
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing
