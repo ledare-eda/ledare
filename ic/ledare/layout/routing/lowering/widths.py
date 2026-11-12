@@ -9,13 +9,14 @@ from dataclasses import replace
 
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Segment, Via, Width
 from ic.ledare.layout.routing.lowering.graph_rows import Track
 from ic.ledare.layout.routing.lowering.placing import um
+from ic.ledare.layout.statements import widened, width_problem
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import widened, width_problem
 
 
 def widths(
@@ -135,7 +136,7 @@ def _widths_by_net(
                     f"{what}: {net} is sized by {other.name} too: a net's wires are "
                     "one width"
                 )
-        # A layer that no width sizes (techniques.layers_problem), or a net
+        # A layer that no width sizes (statements.layers_problem), or a net
         # that the layout states otherwise; a picture's width is named as
         # its statement is written, which the message begins with.
         wrong = snapshot.routed_width_problem(widened(w.nets, w.nm, w.layers))

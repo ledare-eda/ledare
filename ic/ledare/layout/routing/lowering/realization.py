@@ -8,8 +8,9 @@ from dataclasses import replace
 from functools import partial
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
-from ic.ledare.layout.layout import LayoutError, Routed, Snapshot
+from ic.ledare.layout.layout import Routed, Snapshot
 from ic.ledare.layout.routing.graph import (
     AccessBound,
     Boundary,
@@ -30,8 +31,8 @@ from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed
 from ic.ledare.layout.routing.lowering.proofs import one_conductor
 from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph
 from ic.ledare.layout.routing.lowering.via_choices import way
+from ic.ledare.layout.statements import SameMetal, Spaced, widened
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import SameMetal, Spaced, widened
 
 
 def filled(

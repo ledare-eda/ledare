@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.graph import Direction, Side
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]

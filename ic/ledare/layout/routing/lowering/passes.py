@@ -12,8 +12,9 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, Snapshot
+from ic.ledare.layout.layout import Layout, Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node
 from ic.ledare.layout.routing.lowering import assembly
 from ic.ledare.layout.routing.lowering.least_gaps import lowest_room, reported

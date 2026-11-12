@@ -8,17 +8,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.errors import LayoutError
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Spacing, Via
 from ic.ledare.layout.routing.lowering.placing import Footprint
-from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import (
+from ic.ledare.layout.statements import (
     LeastSpaces,
     Spaced,
     least_spacing,
     spaced,
     spacing_problem,
 )
+from ic.ledare.layout.tech import Tech
 
 
 @dataclass(frozen=True)

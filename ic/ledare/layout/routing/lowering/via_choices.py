@@ -12,11 +12,12 @@ from itertools import pairwise
 
 from ic.ledare.layout import cut_connections, primitives
 from ic.ledare.layout.cell import NamedCut, Shape
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.errors import LayoutError
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph, FirstPass
+from ic.ledare.layout.statements import TwoCuts
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import TwoCuts
 
 
 def one_cut(via: str, cuts: Collection[str]) -> CutChoice:

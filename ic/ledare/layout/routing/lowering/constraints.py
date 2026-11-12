@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
 from ic.ledare.layout.routing.lowering.metric import (
     CHOICE,

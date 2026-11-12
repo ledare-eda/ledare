@@ -9,8 +9,9 @@ from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -33,8 +34,8 @@ from ic.ledare.layout.routing.lowering.spacings import (
 )
 from ic.ledare.layout.routing.lowering.widths import widths
 from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.statements import LeastSpaces, Spaced
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import LeastSpaces, Spaced
 
 
 class Read(NamedTuple):

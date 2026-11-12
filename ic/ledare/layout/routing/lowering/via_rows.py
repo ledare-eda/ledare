@@ -12,8 +12,8 @@ from math import prod
 
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.graph import Graph, Via
 from ic.ledare.layout.routing.lowering import via_choices
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference

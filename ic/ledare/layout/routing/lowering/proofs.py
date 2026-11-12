@@ -15,8 +15,9 @@ from typing import NamedTuple
 from ic.ledare.layout import cut_connections
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import facing_gap
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,

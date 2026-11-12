@@ -11,12 +11,18 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import Literal
 
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.geometry import Rect, Transform
+
+# Where the schematic says that a parent joins a port, at an edge of the
+# cell: intent, which the cell's pins must keep (`pinning`), and the sides
+# on which a cell abuts its neighbours (`abutment`).
+Edge = Literal["top", "bottom", "left", "right"]
 
 
 class CellError(ValueError):

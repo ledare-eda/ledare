@@ -18,8 +18,8 @@ py_library(
         "transforms.py",
     ],
     deps = [
-        "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
     ],
 )
 

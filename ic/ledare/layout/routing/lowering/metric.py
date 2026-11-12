@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
 
 if TYPE_CHECKING:

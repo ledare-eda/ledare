@@ -27,8 +27,8 @@ from ic.ledare.layout.routing.lowering.results import Clusters, Lack, Relations
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.spacing import layer_space
+from ic.ledare.layout.statements import Ordered
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import Ordered
 
 
 @dataclass(frozen=True)
