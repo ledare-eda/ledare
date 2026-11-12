@@ -27,7 +27,7 @@ from ic.blocks.preamp.preamp_layout import (
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare.layout.layout import Gap, Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing import lowering
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,

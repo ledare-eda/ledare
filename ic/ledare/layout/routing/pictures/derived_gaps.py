@@ -34,7 +34,7 @@ from unittest import mock
 
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.layout import Layout, Ordered, TwoCuts, single_cuts, two_cuts
-from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing.lowering import array_rule, open_orders, passes
 from ic.ledare.layout.rows.native import (
     Align,
     Frame,
@@ -109,10 +109,10 @@ def grouped() -> Iterator[list[tuple[str, ...]]]:
     """The groups of vias whose cuts the lowerings drawn within it chose
     together, each a choice of the solve's, images or a crossing's coupled
     vias, or a via whose one cut's room the layout states, as their
-    single-cut passes found them (`lowering._choices_of`): each group once,
+    single-cut passes found them (`passes._choices_of`): each group once,
     its vias sorted, in the order found."""
     found: list[tuple[str, ...]] = []
-    choices_of = lowering._choices_of
+    choices_of = passes._choices_of
 
     def finding(*args: Any, **kwargs: Any) -> Any:
         choices = choices_of(*args, **kwargs)
@@ -122,7 +122,7 @@ def grouped() -> Iterator[list[tuple[str, ...]]]:
                 found.append(vias)
         return choices
 
-    with mock.patch.object(lowering, "_choices_of", finding):
+    with mock.patch.object(passes, "_choices_of", finding):
         yield found
 
 
@@ -131,11 +131,11 @@ def discovered() -> Iterator[list[tuple[str, object]]]:
     """What the lowerings drawn within it found in their discovery problems
     (decisions/authored_routing.md, "The lowering's input, the IR and the
     statements, ..."), in the order found: each pass's orders' candidates,
-    the forced and those of two relations (`lowering._order_candidates`),
+    the forced and those of two relations (`open_orders._order_candidates`),
     and each decide pass's vias that the arrays' rule holds apart
-    (`lowering._array_rule`)."""
+    (`array_rule._array_rule`)."""
     found: list[tuple[str, object]] = []
-    candidates, selection = lowering._order_candidates, lowering._array_rule
+    candidates, selection = open_orders._order_candidates, array_rule._array_rule
 
     def finding(*args: Any, **kwargs: Any) -> Any:
         forced, pairs = candidates(*args, **kwargs)
@@ -148,8 +148,8 @@ def discovered() -> Iterator[list[tuple[str, object]]]:
         return clusters
 
     with (
-        mock.patch.object(lowering, "_order_candidates", finding),
-        mock.patch.object(lowering, "_array_rule", selecting),
+        mock.patch.object(open_orders, "_order_candidates", finding),
+        mock.patch.object(array_rule, "_array_rule", selecting),
     ):
         yield found
 

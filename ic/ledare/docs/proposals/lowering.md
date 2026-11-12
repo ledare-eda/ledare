@@ -3,9 +3,10 @@
 Status: started; steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step
 5's orders, under its contract ("The lowering's input, the IR and the
 statements, and its definition of optimality are a stable contract ...", "The
-lowering's objective is lexicographic: ..."). The concepts of "What the IR
-means", "The line between the IR and the lowering", "One solve" and "A pure
-function" below are decisions in
+lowering's objective is lexicographic: ..."), and step 8's first part, the
+lowering's code in a package of its own ("The files"), before step 6. The
+concepts of "What the IR means", "The line between the IR and the lowering",
+"One solve" and "A pure function" below are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
 IR denotes the set of layouts that have what it states, ...", "The IR fixes what
 is discrete; ...", "The lowering decides every open choice inside one solve,
@@ -17,7 +18,7 @@ lockfile only if a block needs it (step 7), and each kind's default, the solve's
 choice under the contract's objective ("Open choices"). The rest is decided as
 each step records it in decisions/authored_routing.md.
 
-The lowering (`ic/ledare/layout/routing/lowering.py`) binds a routing graph, the
+The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
 proposal gives it a stated scope: what the IR means, what the lowering may
 decide, and how it decides it, so that each later change to it follows one rule
@@ -408,20 +409,40 @@ All of the lowering's code moves into one directory, a `lowering/` package in
   cpsat.cc and cpsat.h, its binding (cpsat_binding.cc) and its stub
   (`_cpsat.pyi`);
 - the constraints, constraints.py;
-- the order completion, from pictures/expansion.py (`_order_options` and what
-  only it uses), with the open choices;
-- the rest that is the lowering's alone: cut_room.py (in `ic/ledare/layout/`,
-  which only the lowering reads), renaming.py (the renaming invariance that the
-  lowering's tests hold it to), and the lowering's fixtures and corpora
+- the order completion, from pictures/expansion.py (`order_options` and
+  `_completing`, which only it uses), with the open choices, its expansion typed
+  by a Protocol of the two members that it reads, so that the lowering imports
+  nothing of the pictures;
+- the rest that is the lowering's alone: where cuts fit (cut_room.py, from
+  `ic/ledare/layout/`), and the lowering's fixtures and corpora
   (cluster_cases.py, notch_case.py, the metric's cases and corpus).
 
-The IR stays where it is (graph.py, orders.py), as the lowering's input, as do
-the pictures and authored routing that expand into it.
+The package's modules: passes.py and assembly.py; the open choices,
+via_choices.py, via_rows.py, sides.py and open_orders.py; the techniques,
+spacings.py, widths.py, keep_off.py and array_rule.py; row_places.py and
+least_gaps.py, the rows' and frames' places and the room that a failure reports;
+realization.py and cuts.py; proofs.py; graph_rows.py, what the IR states as rows
+of the solve; graph_order.py, placing.py and results.py.
+
+What stays:
+
+- the IR (graph.py, orders.py, transforms.py, in a library of its own,
+  `//ic/ledare/layout/routing:ir`), as the lowering's input, and the pictures
+  and authored routing that expand into it;
+- the connections that cuts make and the pieces that a layer's shapes make
+  (`ic/ledare/layout/cut_connections.py`, from cut_room.py): the redundant cuts'
+  and the matched cuts' checks read them, as the lowering does, and a check
+  mustn't depend on what it checks;
+- renaming.py, in `ic/ledare/layout/routing/`: it renames a picture's columns
+  and draws it (`relabelled`, `drawn`), so it imports the pictures, and the
+  lowering mustn't depend on the pictures, which expand into its input; its
+  users are the pictures' and the blocks' tests.
 
 The targets: no module over about 1,500 lines, and no function over about 100.
-`_lower` and every other function over 100 lines is broken up. A split by lines
-alone, before the steps, would keep the present coupling, so it comes after
-them.
+`assembly.lower` (`_lower` before the package) and every other function over 100
+lines is broken up. A split by lines alone would keep the coupling of the loops
+that steps 3 and 5 removed, so it comes after step 5, and before steps 6 and 7
+(step 8).
 
 ## Steps
 
@@ -516,10 +537,19 @@ the loop did, and its goldens move with it.
    search, the update, the check that it still works. Steps 1 to 6 are built and
    measured first; this step comes only if stating choices in the layout file
    isn't enough for some block.
-8. **The files**, the last step, as "The files" says: all of the lowering's code
-   in the `lowering/` package, lowering.py split by responsibility, and `_lower`
-   and every other function over 100 lines broken up, to no module over about
-   1,500 lines and no function over about 100.
+8. **The files**, as "The files" says: all of the lowering's code in the
+   `lowering/` package, lowering.py split by responsibility, and
+   `assembly.lower` and every other function over 100 lines broken up, to no
+   module over about 1,500 lines and no function over about 100. It comes after
+   step 5 and before steps 6 and 7: steps 3 and 5 removed the loops whose
+   coupling a split by lines alone would have kept, and step 6 adds a report
+   rather than removing a loop, so its reporting of each open choice is written
+   into the package's modules of the open choices rather than into one long
+   function. In two MRs: the package, the code moved as it was, its names that
+   cross modules public there; then the long functions broken up. Status: the
+   package is done, 19 modules from lowering.py, the largest assembly.py at
+   1,316 lines, 1,114 of them `assembly.lower`'s; the long functions are to
+   come.
 
 ## Open questions
 

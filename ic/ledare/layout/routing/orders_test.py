@@ -2,8 +2,8 @@
 
 import unittest
 
-from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.orders import bottom_to_top, left_to_right, top_to_bottom
 
 

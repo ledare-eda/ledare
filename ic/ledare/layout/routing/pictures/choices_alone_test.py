@@ -9,7 +9,7 @@ frames (pinned). derived_gaps_test.py pins them all together on every
 fixture, as ic/framework_tests/derived_gaps_test.py does the blocks'; this
 pins each alone, which costs a draw a choice, on the fixtures whose solve
 gives a group of several vias one cut's room, which a statement of single
-cuts splits into a choice of one via each (`_one_cut`), on frames with
+cuts splits into a choice of one via each (`one_cut`), on frames with
 gaps between their rows and between them and orders, and on stacks of
 rows with gaps that the lowering may widen."""
 

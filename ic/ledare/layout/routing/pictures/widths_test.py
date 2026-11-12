@@ -26,7 +26,7 @@ from ic.ledare.layout.layout import width as layout_width
 from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing.graph import Graph, Width
 from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     crossing_cases,
@@ -787,7 +787,7 @@ class RefusalsTest(unittest.TestCase):
         # metal isn't the routing's: at the terminal's layer, no array of
         # the width's but the room of two cuts that the solve chooses there,
         # as at any via of the lowering's, around which the realization
-        # adds none (`lowering._contact_cuts`); an array above it, where
+        # adds none (`lowering.cuts.contact_cuts`); an array above it, where
         # only stated widths meet.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)

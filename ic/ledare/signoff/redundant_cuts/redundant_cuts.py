@@ -18,8 +18,8 @@ cut that the PDK's answer names (`RedundantCutRules.cuts`):
 
 - a connection is a piece of the cut's conductor below and one of its
   conductor above, each the shapes of the layer and of one net that touch,
-  with the cuts of the layer between the two (`cut_room.connections`, by
-  which the lowering finds the vias that make one alone); one by a single
+  with the cuts of the layer between the two (`cut_connections.connections`,
+  by which the lowering finds the vias that make one alone); one by a single
   cut breaks the rule, whether or not a second would fit;
 - a single cut on a net that the cell that holds it states keeps single
   cuts (`Layout.single_cuts`, `Cell.single_cuts`) is the block's stated
@@ -48,7 +48,7 @@ from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell, Nets, Shape
-from ic.ledare.layout.cut_room import connections
+from ic.ledare.layout.cut_connections import connections
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import signoff_pb2

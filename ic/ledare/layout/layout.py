@@ -1722,8 +1722,8 @@ class Layout:
         # (`state`), which `finish` checks from the drawn cell.
         self._stated: list[Stated] = []
         # Why the routing lowerings that drew kept vias at one cut, by group
-        # of mirror images (`routing.lowering._lower_cut_choices`), and the
-        # way that their solves chose each via's cuts, as `two_cuts` states
+        # of mirror images (`routing.lowering.passes._lower_cut_choices`), and
+        # the way that their solves chose each via's cuts, as `two_cuts` states
         # it, "x", "y" or "one". Nothing in Ledare reads them: they are for
         # tests and probes that look for which vias to state, as the check
         # names only the cuts.

@@ -19,7 +19,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Routed, Snapshot, row, tap
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven
+from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven, open_orders
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -31,7 +31,6 @@ from ic.ledare.layout.routing.pictures import (
     overlay,
     parse,
 )
-from ic.ledare.layout.routing.pictures import expansion as expansions
 from ic.ledare.layout.routing.pictures.crossing_cases import CASES
 from ic.ledare.layout.routing.pictures.expansion import _said
 from ic.ledare.layout.routing.pictures.explain import between
@@ -163,14 +162,14 @@ def unproven(*layers: str) -> Unproven:
 
 class CompletionTest(unittest.TestCase):
     """The orders that the lowering's solve may take where the proof lacks
-    separations, as the picture draws them (`_order_options`): each on the
+    separations, as the picture draws them (`order_options`): each on the
     layer of the proof's two shapes; and draw, which lowers once."""
 
     def options(self, first: str, second: str) -> list[SpatialOrder]:
         layout, native = placed("MA MB")
         expansion = expand(parse(ACCESSES), native, name="t")
         return list(
-            expansions._order_options(
+            open_orders.order_options(
                 layout.tech,
                 replace(expansion, native=native),
                 Lack(OUTP, first, VSS, second),

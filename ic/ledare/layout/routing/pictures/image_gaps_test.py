@@ -27,7 +27,7 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing.lowering import room
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     draw,

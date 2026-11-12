@@ -1,0 +1,779 @@
+"""The lowering's proofs: the graph's checks against its snapshot
+(`checked`), the separation proof (`separated`, `lacks`,
+`_check_separation`) and what it takes as one conductor, and the final
+check of the connections by one cut (`check_single_cuts`)."""
+
+from __future__ import annotations
+
+from bisect import bisect_right
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from dataclasses import replace
+from typing import NamedTuple
+
+from ic.ledare.layout import cut_connections
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.routing.graph import (
+    Boundary,
+    Graph,
+    Junction,
+    Node,
+    Pin,
+    Segment,
+    Side,
+    Via,
+)
+from ic.ledare.layout.routing.lowering import spacings
+from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.graph_order import Places, holder
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, um, wide
+from ic.ledare.layout.routing.lowering.results import (
+    Clusters,
+    DrawnGraph,
+    FirstPass,
+    Lack,
+)
+from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
+from ic.ledare.layout.spacing import capacitor_spaces, layer_space, plate_obstacles
+from ic.ledare.layout.tech import Tech
+
+
+def proven(
+    constraints: Constraints, low: Expr, high: Expr, gap: int, *, metric: bool = True
+) -> bool:
+    # Most proofs already follow from the cheaper difference-only closure.
+    need = high.offset - low.offset + gap
+    distance = constraints.distance(high.variable, low.variable)
+    if distance is not None and distance >= need:
+        return True
+    if not metric:
+        return False
+    distance = constraints.bound(high.variable, low.variable)
+    return distance is not None and distance >= need
+
+
+def separated(
+    constraints: Constraints,
+    a: Footprint,
+    b: Footprint,
+    space: int,
+    at: tuple[Rect, Rect] | None = None,
+) -> bool:
+    """Whether ``constraints`` prove ``a`` and ``b`` ``space`` apart, on
+    one side of the other. A proof holds at every point that meets them,
+    so given their rectangles at one, ``at``, as the solve chose it, only
+    the sides on which they are that far apart there are tried: a large
+    picture's lowering asks millions of pairs, most of them apart on one
+    side alone."""
+    directions = ((b.x0, a.x1), (a.x0, b.x1), (b.y0, a.y1), (a.y0, b.y1))
+    if at is not None:
+        r, s = at
+        apart = (s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1)
+        directions = tuple(d for d, by in zip(directions, apart) if by >= space)
+    # Try every cheap proof before solving for any bound. The previous eager
+    # tuple evaluated all four MILPs even when separation was already proved.
+    return any(
+        proven(constraints, low, high, space, metric=False) for low, high in directions
+    ) or any(proven(constraints, low, high, space) for low, high in directions)
+
+
+class _Checked(NamedTuple):
+    """A graph as `checked` checks it against its snapshot."""
+
+    graph: Graph
+    names: list[str]
+    nodes: dict[str, Node]
+    terminals: dict[str, Shape]
+    layers: dict[str, set[str]]
+    alias: dict[str, str]
+    landings: dict[str, Via]
+    continued: dict[str, str]
+    boundaries: dict[str, Boundary]
+    reaching: dict[str, Junction]
+    nets: dict[str, str]
+
+
+def checked(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect],
+    object_layers: Mapping[str, Sequence[str]],
+    object_spaces: Mapping[str, Mapping[str, int]],
+) -> _Checked:
+    """``graph`` checked against ``snapshot``, ``pins`` and ``objects``,
+    with the objects' layers and spaces of their own, a LayoutError where
+    it doesn't hold together: the names of its nodes, segments and
+    objects; each node by name; the pins' terminals; the metals that each
+    node reaches; each point's alias, a via at a pin or a junction being
+    at it; the landings on tracks; the graph with each segment that
+    continues a rail as wide as the rail (`_continuing`), and those
+    segments; its boundaries and reaching junctions, by name; and each
+    node's net."""
+    tech = snapshot.tech
+    for name, on in object_layers.items():
+        if name not in objects or not on:
+            raise LayoutError(f"{name}: layers need an object, and at least one")
+    for name, by in object_spaces.items():
+        if name not in objects or not by:
+            raise LayoutError(f"{name}: spaces need an object, and at least one")
+        for layer, nm in by.items():
+            on = object_layers.get(name)
+            if (
+                (layer not in tech.metals and (nm != 0 or not tech.has(layer)))
+                or (on and layer not in on)
+                or not isinstance(nm, int)
+                or nm < 0
+            ):
+                raise LayoutError(
+                    f"{name}: a space of its own is on a layer that it stands for, "
+                    f"in nonnegative nm (positive only on metals), not {nm!r} on {layer}"
+                )
+    names = (
+        [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
+    )
+    if len(names) != len(set(names)) or any(not n or n.startswith("$") for n in names):
+        raise LayoutError(
+            "graph objects need unique, nonempty names without a $ prefix"
+        )
+    nodes = {n.name: n for n in graph.nodes}
+    terminals: dict[str, Shape] = {}
+    layers: dict[str, set[str]] = {}
+    links: dict[str, set[str]] = {n: set() for n in nodes}
+    # Coordinate co-location also identifies the intended physical joint.
+    alias = {n: n for n in nodes}
+    for n in graph.nodes:
+        if isinstance(n, Pin):
+            if n.source not in pins:
+                raise LayoutError(f"{n.name}: unknown terminal {n.source}")
+            terminals[n.name] = pins[n.source]
+            layers[n.name] = {pins[n.source].layer}
+        elif isinstance(n, (Junction, Boundary)):
+            layers[n.name] = {n.layer}
+        else:
+            if (
+                n.bottom not in tech.metals
+                or n.top not in tech.metals
+                or tech.metals.index(n.bottom) >= tech.metals.index(n.top)
+            ):
+                raise LayoutError(f"{n.name}: via needs ordered, distinct metal layers")
+            layers[n.name] = set(
+                tech.metals[tech.metals.index(n.bottom) : tech.metals.index(n.top) + 1]
+            )
+            if n.at is not None:
+                if n.at not in nodes or not isinstance(nodes[n.at], (Pin, Junction)):
+                    raise LayoutError(f"{n.name}: at must name a pin or junction")
+                links[n.name].add(n.at)
+                links[n.at].add(n.name)
+                alias[n.name] = n.at
+            if n.on is not None:
+                if n.at is not None or any(
+                    not isinstance(nodes.get(end), Via) for end in n.on
+                ):
+                    raise LayoutError(
+                        f"{n.name}: a landing stands on a track between two of its "
+                        "vias, at no pin or junction"
+                    )
+                links[n.name].add(n.on[0])
+                links[n.on[0]].add(n.name)
+    # The landings on tracks (Via.on), by name.
+    landings = {n.name: n for n in graph.nodes if isinstance(n, Via) and n.on}
+    for n in graph.nodes:
+        if (
+            isinstance(n, Via)
+            and n.at is not None
+            and not layers[n.at] <= layers[n.name]
+        ):
+            raise LayoutError(f"{n.name}: via does not reach the layer of {n.at}")
+        if isinstance(n, Via) and n.on is not None:
+            for end in n.on:
+                if n.bottom not in layers[end]:
+                    raise LayoutError(
+                        f"{n.name}: lands on a track of {n.bottom}, which {end} "
+                        "doesn't reach"
+                    )
+        if not layers[n.name] <= set(tech.metals):
+            raise LayoutError(f"{n.name}: routing endpoints must be on metal")
+    graph, continued = _continuing(snapshot, graph, nodes, terminals)
+    for s in graph.segments:
+        if s.direction not in ("right", "left", "up", "down"):
+            raise LayoutError(f"{s.name}: unknown direction {s.direction}")
+        if s.width and s.layer in tech.metals and s.width < tech.width(s.layer):
+            raise LayoutError(
+                f"{s.name}: {s.width / 1000:g} um wide, under {s.layer}'s least "
+                f"width, {tech.width(s.layer) / 1000:g} um"
+            )
+        for endpoint in (s.start, s.end):
+            if endpoint not in nodes or s.layer not in layers[endpoint]:
+                raise LayoutError(
+                    f"{s.name}: {endpoint} is not an endpoint on {s.layer}; declare a Via for a layer change"
+                )
+        links[s.start].add(s.end)
+        links[s.end].add(s.start)
+    boundaries = {n.name: n for n in graph.nodes if isinstance(n, Boundary)}
+    for b in boundaries.values():
+        incident = [s for s in graph.segments if b.name in (s.start, s.end)]
+        if b.side not in _OUTWARD:
+            raise LayoutError(f"{b.name}: unknown side {b.side}")
+        if len(incident) != 1 or _towards(incident[0], b.name) != _OUTWARD[b.side]:
+            raise LayoutError(
+                f"{b.name}: a boundary ends one segment, which runs "
+                f"{_OUTWARD[b.side]} to it, at the cell's {b.side} edge"
+            )
+    # The ends of segments at nothing, which only their counterparts hold.
+    reaching = {
+        n.name: n for n in graph.nodes if isinstance(n, Junction) and n.reaching
+    }
+    for r in reaching.values():
+        incident = [s for s in graph.segments if r.name in (s.start, s.end)]
+        if len(incident) != 1:
+            raise LayoutError(f"{r.name}: a reaching junction ends one segment")
+        if not any(r.name in pair for c in graph.correspondences for pair in c.pairs):
+            raise LayoutError(
+                f"{r.name}: a reaching junction needs a counterpart in a "
+                "correspondence, which holds it"
+            )
+    nets: dict[str, str] = {}
+    for name in sorted(nodes):
+        if name in nets:
+            continue
+        pending, component = [name], set()
+        while pending:
+            current = pending.pop()
+            if current not in component:
+                component.add(current)
+                pending.extend(links[current] - component)
+        found = {terminals[n].net for n in component if n in terminals}
+        if len(found) != 1 or not next(iter(found), ""):
+            raise LayoutError(
+                f"{sorted(component)}: graph component needs terminals on exactly one named net, got {sorted(found)}"
+            )
+        nets.update(dict.fromkeys(component, next(iter(found))))
+    return _Checked(
+        graph,
+        names,
+        nodes,
+        terminals,
+        layers,
+        alias,
+        landings,
+        continued,
+        boundaries,
+        reaching,
+        nets,
+    )
+
+
+def lacks(
+    snapshot: Snapshot,
+    constraints: Constraints,
+    coordinates: Mapping[str, int],
+    footprints: Sequence[Footprint],
+    base_shapes: tuple[Shape, ...],
+    objects: Mapping[str, Rect],
+    places: Places,
+    spaced: Asked,
+    clustered: Clusters,
+    at: Callable[[Footprint], Shape],
+    one: Callable[[Footprint, Footprint], bool],
+) -> tuple[list[tuple[Lack, str]], int]:
+    """Every separation that the proof lacks, of two of ``footprints`` but
+    those that it takes as one conductor (``one``), and of one of them and
+    a shape drawn before the routing, of another net, or a capacitor's
+    plate's edge; and how many pairs lack one, a fill's lack being one for
+    each of its objects."""
+    tech = snapshot.tech
+    lacks: list[tuple[Lack, str]] = []
+    # How many pairs lack one: a fill's lack is one for each of its objects.
+    pairs = 0
+    for a, b in facing(tech, footprints):
+        if one(a, b):
+            continue
+        found = _check_separation(
+            snapshot,
+            constraints,
+            coordinates,
+            a,
+            b,
+            spaced,
+            at,
+            clustered=clustered,
+        )
+        pairs += bool(found)
+        lacks += found
+    base: list[Footprint] = []
+    plates: dict[int, int] = {}
+    edges: set[int] = set()
+    bottom = capacitor_spaces(tech, base_shapes)
+    projected = (
+        plate_obstacles(tech, base_shapes)
+        if any(c.no_straddle for c in tech.rules.capacitors)
+        else []
+    )
+    existing = (
+        base_shapes + tuple(o.shape for o in projected) if projected else base_shapes
+    )
+    for i, shape in enumerate(existing):
+        footprint = fixed(holder(objects, shape.rect, places), shape)
+        base.append(footprint)
+        if i >= len(base_shapes):
+            edges.add(id(footprint))
+        elif shape in bottom:
+            plates[id(footprint)] = bottom[shape]
+    for a, b in facing(tech, footprints, base):
+        edge = id(b) in edges
+        if edge and a.layer != b.layer:
+            continue
+        plate = plates.get(id(b), 0) if a.layer == b.layer else 0
+        if a.net == b.net and not edge:
+            continue
+        found = _check_separation(
+            snapshot, constraints, coordinates, a, b, spaced, at, plate, edge
+        )
+        pairs += bool(found)
+        lacks += found
+    return lacks, pairs
+
+
+def held(
+    snapshot: Snapshot,
+    graph: Graph,
+    terminals: Mapping[str, Shape],
+    sources: Mapping[str, str],
+    footprints: Sequence[Footprint],
+    continued: Mapping[str, str],
+) -> dict[str, tuple[str, str]]:
+    """The vias whose pad on a tap row's rail's layer is the rail's metal,
+    wherever the via stands along it, each with the rail's source and that
+    layer: a via at a pin of the rail, whose window holds what is at the pin
+    on the rail's layer within the rail; and a via that a wire continuing
+    the rail ends at, whose pad that wire covers, centred on its end, within
+    its width across and the half width that it reaches past its end
+    along. So is a via at a pin of a resistor row's terminal, whose window
+    is the terminal's metal, which holds the pad, as a rail does.
+    ``sources`` are the graph's pins' sources."""
+    found, covered = holding(snapshot, graph, terminals, sources, continued)
+    for end, (source, layer, half) in covered.items():
+        pads = [f for f in footprints if f.owner == end and f.layer == layer]
+        if pads and all(
+            max(-f.x0.offset, f.x1.offset, -f.y0.offset, f.y1.offset) <= half
+            for f in pads
+        ):
+            found.setdefault(end, (source, layer))
+    return found
+
+
+def holding(
+    snapshot: Snapshot,
+    graph: Graph,
+    terminals: Mapping[str, Shape],
+    sources: Mapping[str, str],
+    continued: Mapping[str, str],
+) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str, int]]]:
+    """What `held` reads: the vias at a pin of a rail or of a resistor
+    row's terminal, whatever their pads, with the rail's or terminal's
+    source and layer; and the vias that a wire continuing a rail ends at,
+    with the rail's source, its layer and the half width within which the
+    wire covers a pad centred on its end."""
+    native = snapshot.native_rows
+    rails = (
+        {r.rail.name: r.rail.shape.layer for r in native.rows if r.rail}
+        if native
+        else {}
+    )
+    holding = dict(rails)
+    if native is not None:
+        holding |= {
+            c.name: c.shape.layer
+            for r in native.rows
+            for c in r.contacts
+            if c.kind == "terminal"
+        }
+    vias = {n.name for n in graph.nodes if isinstance(n, Via)}
+    found: dict[str, tuple[str, str]] = {}
+    for n in graph.nodes:
+        if isinstance(n, Via) and n.at is not None and sources.get(n.at) in holding:
+            found[n.name] = (sources[n.at], terminals[n.at].layer)
+    covered: dict[str, tuple[str, str, int]] = {}
+    for s in graph.segments:
+        if s.name not in continued or s.layer != rails.get(continued[s.name]):
+            continue
+        for end in (s.start, s.end):
+            if end in vias and end not in covered:
+                covered[end] = (continued[s.name], s.layer, s.width // 2)
+    return found, covered
+
+
+def _continuing(
+    snapshot: Snapshot,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    terminals: Mapping[str, Shape],
+) -> tuple[Graph, dict[str, str]]:
+    """``graph`` with each segment that continues a tap row's rail
+    (``Segment.continues``) as wide as the rail is tall, and those segments,
+    each with the rail's source. Its sides are the rail's, so that whatever
+    else touches the rail joins it through the rail's metal, with no gap
+    between them that the metal doesn't fill. Nothing but the mark makes a
+    segment continue a rail, and nothing but a rail, along it, left or
+    right, may be continued, on its own layer: from a pin of the rail, or
+    on from the end of a segment that continues it, the same way, beyond a
+    via or a junction there (a landing on the rail's continuation)."""
+    tech = snapshot.tech
+    native = snapshot.native_rows
+    rails = {r.rail.name for r in native.rows if r.rail} if native else set()
+    found: dict[str, str] = {}
+    widths: dict[str, int] = {}
+    # Where each continuing segment ends: the rail it continues, which way,
+    # how tall the rail is and its layer, for a segment that goes on from
+    # there.
+    ends: dict[str, tuple[str, str, int, str]] = {}
+    marked = [s for s in graph.segments if s.continues]
+    for s in marked:
+        node = nodes.get(s.start)
+        if not isinstance(node, Pin) or s.start not in terminals:
+            continue
+        if node.source not in rails:
+            raise LayoutError(
+                f"{s.name}: continues {node.source}, which is no tap row's rail: "
+                "only a rail is continued, on to the cell's edge"
+            )
+        if not s.horizontal:
+            raise LayoutError(
+                f"{s.name}: continues {node.source} {s.direction}, across it: a "
+                "rail is continued along it, left or right"
+            )
+        rail = terminals[s.start]
+        if s.layer != rail.layer:
+            raise LayoutError(
+                f"{s.name}: continues {node.source}, a rail on {rail.layer}, on "
+                f"{s.layer}: a rail is continued on its own layer"
+            )
+        found[s.name] = node.source
+        widths[s.name] = rail.rect.height
+        ends[s.end] = (node.source, s.direction, rail.rect.height, rail.layer)
+    pending = [s for s in marked if s.name not in found]
+    while pending:
+        following = [s for s in pending if s.start in ends]
+        if not following:
+            s = pending[0]
+            raise LayoutError(
+                f"{s.name}: continues a rail, but its start, {s.start}, is no "
+                "terminal's pin, nor the end of a segment that continues one"
+            )
+        for s in following:
+            source, direction, across, layer = ends[s.start]
+            if s.direction != direction:
+                raise LayoutError(
+                    f"{s.name}: continues {source} {s.direction}, from the end of "
+                    f"a segment that continues it {direction}: a rail is continued "
+                    "along it, one way"
+                )
+            if s.layer != layer:
+                raise LayoutError(
+                    f"{s.name}: continues {source}, a rail on {layer}, on "
+                    f"{s.layer}: a rail is continued on its own layer"
+                )
+            found[s.name] = source
+            widths[s.name] = across
+            ends[s.end] = (source, direction, across, layer)
+        pending = [s for s in pending if s.name not in found]
+    starts = [s.start for s in marked]
+    twice = sorted({n for n in starts if starts.count(n) > 1})
+    if twice:
+        raise LayoutError(
+            f"{twice[0]}: starts two segments that continue a rail; a rail is "
+            "continued one way from each point"
+        )
+    segments = []
+    for s in graph.segments:
+        if s.name not in found:
+            segments.append(s)
+            continue
+        source, across = found[s.name], widths[s.name]
+        if s.width and s.width != across:
+            raise LayoutError(
+                f"{s.name}: continues {source}, which is {across / 1000:g} um "
+                f"across it, but is {s.width / 1000:g} um wide"
+            )
+        if wide(tech, replace(s, width=across)) != across:
+            raise LayoutError(
+                f"{s.name}: continues {source}, which is {across / 1000:g} um "
+                "across it, an odd number of grid steps, which a wire centred on "
+                "its points can't be"
+            )
+        segments.append(replace(s, width=across))
+    return replace(graph, segments=tuple(segments)), found
+
+
+# The way a segment runs into a boundary on each side.
+_OUTWARD: dict[Side, str] = {
+    "top": "up",
+    "bottom": "down",
+    "left": "left",
+    "right": "right",
+}
+_OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
+
+
+def _towards(segment: Segment, node: str) -> str:
+    """The direction in which ``segment`` runs to its end ``node``."""
+    if node == segment.end:
+        return segment.direction
+    return _OPPOSITE[segment.direction]
+
+
+def one_conductor(
+    a: Footprint,
+    b: Footprint,
+    *,
+    continued: Mapping[str, str],
+    sources: Mapping[str, str],
+    held: Mapping[str, tuple[str, str]],
+) -> bool:
+    """Whether the separation proof takes ``a`` and ``b`` as one conductor,
+    and so doesn't hold them apart, where a fill between them may close a
+    notch that they leave (`_joined_gaps`): shapes of one object, or that
+    meet at a point of the graph (their joins); and of one net, what
+    touches a native terminal and a wire that continues it, which it joins
+    through the terminal, and a via's pad that a rail holds within it and
+    what else of its net touches the rail on that layer. ``sources`` are
+    the graph's pins' sources, ``held`` the vias whose pads a rail holds
+    (`held`)."""
+    if a.owner == b.owner or a.joins & b.joins:
+        return True
+    if a.net != b.net:
+        return False
+    # What touches a native terminal is joined, through it, to a wire that
+    # continues it.
+    if any(
+        continued.get(f.owner) in {sources[j] for j in g.joins if j in sources}
+        for f, g in ((a, b), (b, a))
+    ):
+        return True
+    # A via's pad that a rail holds within it adds no metal to the rail, so
+    # it needs no space from what else of its net touches the rail on that
+    # layer: a strap's foot, another landing's pad, a wire.
+    return a.layer == b.layer and any(
+        held.get(f.owner) == (rail, f.layer)
+        for f, g in ((a, b), (b, a))
+        for rail in {sources[j] for j in g.joins if j in sources}
+    )
+
+
+def facing(
+    tech: Tech, first: Sequence[Footprint], second: Sequence[Footprint] | None = None
+) -> Iterator[tuple[Footprint, Footprint]]:
+    """The pairs of shapes that ``_check_separation`` keeps apart, in the
+    order that it is asked them in: of ``first`` alone, each with those
+    after it (as ``itertools.combinations`` pairs them); or, given
+    ``second``, each of ``first`` with each of ``second``. Only those on
+    one layer, or on two that the rules keep a space between, which the
+    other pairs don't need: a large picture's lowering has millions of
+    them."""
+    others = first if second is None else second
+    layers = {f.layer for f in (*first, *others)}
+    facing = {
+        layer: [
+            i
+            for i, f in enumerate(others)
+            if f.layer == layer or layer_space(tech, layer, f.layer)
+        ]
+        for layer in layers
+    }
+    for i, a in enumerate(first):
+        found = facing[a.layer]
+        start = bisect_right(found, i) if second is None else 0
+        for j in found[start:]:
+            yield a, others[j]
+
+
+def _check_separation(
+    snapshot: Snapshot,
+    constraints: Constraints,
+    coordinates: Mapping[str, int],
+    a: Footprint,
+    b: Footprint,
+    spaced: SpacesAsked | None = None,
+    shapes: Callable[[Footprint], Shape] | None = None,
+    plate: int = 0,
+    edge: bool = False,
+    clustered: Clusters | None = None,
+) -> list[tuple[Lack, str]]:
+    """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
+    for two nets that a spacing keeps apart on their layer, by its
+    distance, or, for two vias' cuts that the PDK's deck would read in one
+    array with a space under the array's, by the gap that ``clustered``
+    gives them (``_cluster_gaps``), or,
+    where ``b`` is a MIM capacitor's bottom plate, by the
+    ``plate`` space that it keeps from ``a`` on another net; or enclosure
+    of its top plate where ``edge``, a projection with no spacing margin;
+    else what it lacks, with its message. The proof is sought
+    only on the sides on which the two are that far apart at the chosen
+    ``coordinates`` (``separated``), where ``shapes`` draws each, given
+    for many pairs to draw each footprint once."""
+    tech = snapshot.tech
+    gap = layer_space(tech, a.layer, b.layer)
+    if a.layer != b.layer and not gap:
+        return []
+    sa, sb = (
+        (shapes(a), shapes(b))
+        if shapes
+        else (a.shape(coordinates), b.shape(coordinates))
+    )
+    r, s = sa.rect, sb.rect
+    if (
+        edge
+        and r.contains(s)
+        and all(
+            proven(constraints, low, high, 0)
+            for low, high in ((b.x0, a.x0), (a.x1, b.x1), (b.y0, a.y0), (a.y1, b.y1))
+        )
+    ):
+        return []
+    if edge:
+        gap = 0
+    elif a.layer == b.layer and tech.is_conductor(a.layer):
+        gap = max(
+            gap,
+            tech.wide_space(a.layer, min(r.width, r.height)),
+            tech.wide_space(b.layer, min(s.width, s.height)),
+        )
+    by = ""
+    if edge:
+        by = " from a MIM top plate (or proven enclosure of the whole plate)"
+    if plate > gap:
+        gap = plate
+        by = f" of {um(plate)} um from a MIM capacitor's bottom plate on another net"
+    least = None if edge else spacings.least(spaced or {}, a, b)
+    if least is not None and least.distance > gap:
+        gap, by = least.distance, f" of {um(least.distance)} um, by {least.by}"
+    array = 0 if edge or clustered is None else clustered.gap(a, b)
+    if array > gap:
+        gap, by = array, f" of {um(array)} um, as cuts of an array"
+    if separated(constraints, a, b, gap, (r, s)):
+        return []
+    message = (
+        f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation{by}; "
+        "add a spatial order between the relevant segments, junctions or placed objects, "
+        "or change the explicit path. No detour was chosen."
+    )
+    # A fill's lack is its objects', whose shapes it joins: it stands within
+    # what they span, so that orders that keep the other shape from them
+    # give it room.
+    return [
+        (
+            Lack(
+                first,
+                a.layer,
+                second,
+                b.layer,
+                a.owner if a.of else "",
+                b.owner if b.of else "",
+            ),
+            message,
+        )
+        for first in a.of or (a.owner,)
+        for second in b.of or (b.owner,)
+    ]
+
+
+def check_single_cuts(
+    snapshot: Snapshot,
+    drawn: DrawnGraph,
+    nodes: Mapping[str, Node],
+    targets: Mapping[str, frozenset[str]],
+    stated: Collection[str],
+) -> None:
+    """A LayoutError, the lowering's own fault, where the connections by
+    one cut that ``drawn`` makes aren't those that its solve counted, but
+    at the vias that a statement of single cuts names (``stated``) or on
+    its nets (decisions/authored_routing.md, "The lowering's objective is
+    lexicographic: ..."): one of a via's that is none of ``targets``, whose
+    cuts the solve chose, and so went unchosen; one at a via whose room the
+    solve chose two cuts for; or none at a cut of a via's of ``targets``
+    whose room it chose one cut for, which it counted."""
+    found = _targets(
+        snapshot.tech,
+        drawn.routed.snapshot.shapes,
+        drawn.shapes,
+        nodes,
+        snapshot.single_nets(),
+    )
+    chosen = dict(drawn.routed.cuts_chosen)
+    wrong = sorted(
+        f"{v} ({', '.join(sorted(found[v]))}), which the single-cut pass didn't give"
+        for v in found
+        if v not in targets and v not in stated
+    )
+    for v, cuts in sorted(targets.items()):
+        counted = cuts if chosen.get(v, "one") == "one" else frozenset()
+        drew = frozenset(found.get(v, ()))
+        if drew - counted:
+            wrong.append(
+                f"{v}: the solve counted {', '.join(sorted(counted)) or 'none'} by one "
+                f"cut, the drawing makes {', '.join(sorted(drew)) or 'none'}"
+            )
+    if wrong:
+        raise LayoutError(
+            f"{snapshot.schematic.name}: the connections by one cut that the "
+            f"lowering drew aren't those that its solve counted, a fault of the "
+            f"lowering: {'; '.join(wrong)}"
+        )
+
+
+def _place(
+    first: FirstPass, nodes: Mapping[str, Node], via: str
+) -> tuple[int, int, str, str]:
+    """Where the first solve placed ``via``, lowest first, then leftmost,
+    with its layers, an order of vias that their names don't change."""
+    node = nodes[via]
+    assert isinstance(node, Via)
+    x, y = first.points[via]
+    return y, x, node.bottom, node.top
+
+
+def _targets(
+    tech: Tech,
+    base: Sequence[Shape],
+    routed: Sequence[tuple[str, Shape]],
+    nodes: Mapping[str, Node],
+    single: Collection[str],
+) -> dict[str, set[str]]:
+    """The vias whose cut, of a cut layer, a connection has alone in a
+    lowering's drawing (``routed``, each shape with its owner), with what
+    was drawn before it (``base``), by name, each with those cut layers: but
+    on the nets of ``single``. A connection is read as the redundant cuts'
+    check reads one (`cut_connections.connections`)."""
+    shapes = [*base, *(shape for _, shape in routed)]
+    by_layer: dict[str, list[Shape]] = {}
+    for shape in shapes:
+        by_layer.setdefault(shape.layer, []).append(shape)
+    owners = {
+        (shape.layer, shape.rect): owner
+        for owner, shape in routed
+        if isinstance(nodes.get(owner), Via)
+    }
+    found: dict[str, set[str]] = {}
+    for cut in tech.rules.cuts:
+        cuts = [s for s in by_layer.get(cut.name, ()) if (s.layer, s.rect) in owners]
+        if not cuts:
+            continue
+        drawn = by_layer.get(cut.name, [])
+        lows = {
+            layer: [(s.rect, s.net) for s in by_layer.get(layer, ())]
+            for layer in cut.below
+        }
+        highs = [(s.rect, s.net) for s in by_layer.get(cut.above, ())]
+        for _, members in cut_connections.connections(
+            [s.rect for s in drawn], lows, highs
+        ):
+            if len(members) != 1:
+                continue
+            shape = drawn[members[0]]
+            via = owners.get((shape.layer, shape.rect))
+            if via is None or shape.net in single:
+                continue
+            found.setdefault(via, set()).add(cut.name)
+    return found

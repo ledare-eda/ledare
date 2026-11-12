@@ -315,10 +315,10 @@ and its reports' program, the symmetry check's planner and the programs of the
 pool's checks. The layout generator, the matching check, which draws the
 children that it tests, the sweep and the tests depend on `name`. So the
 layout's code, the routing, and scipy and CP-SAT, with which the routing's
-lowering solves (routing/metric.py, routing/cpsat.h), are in none of those
-programs' sandboxes, about 1,300 actions of a sign-off rebuild, scipy's 1,538
-files alone in each, and an edit of a block's layout code that draws the same
-cells reruns none of them. The build holds the split: ty checks
+lowering solves (routing/lowering/metric.py, routing/lowering/cpsat.h), are in
+none of those programs' sandboxes, about 1,300 actions of a sign-off rebuild,
+scipy's 1,538 files alone in each, and an edit of a block's layout code that
+draws the same cells reruns none of them. The build holds the split: ty checks
 `name_schematic_code` with its own dependencies, so a module of `srcs` that
 imports one of `layout_srcs`, or a library of `layout_deps` alone, fails to
 build; and each block's `name_check_imports_test`, judged at analysis, holds

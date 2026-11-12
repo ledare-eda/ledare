@@ -28,7 +28,7 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,

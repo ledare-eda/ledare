@@ -30,14 +30,18 @@ from ic.ledare.layout.layout import (
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing import Design, _cpsat, lowering, segment_cases
-from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.lowering import apply_lowering, lower
-from ic.ledare.layout.routing.metric import (
-    ConstraintError,
-    Room,
-    RowGap,
+from ic.ledare.layout.routing import Design, segment_cases
+from ic.ledare.layout.routing.lowering import (
+    _cpsat,
+    apply_lowering,
+    assembly,
+    least_gaps,
+    lower,
+    passes,
+    results,
 )
+from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, RowGap
 from ic.ledare.layout.routing.pictures import (
     crossing_cases,
     derived_gaps,
@@ -340,7 +344,7 @@ class RoomTest(unittest.TestCase):
                 expansion = expand(
                     _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
                 )
-                real = lowering._check_single_cuts
+                real = passes.check_single_cuts
 
                 def fails_once_widened(*args: Any, **kwargs: Any) -> Any:
                     # The rows that the lowering drew on: its result's.
@@ -349,9 +353,7 @@ class RoomTest(unittest.TestCase):
                     return real(*args, **kwargs)
 
                 with (
-                    mock.patch.object(
-                        lowering, "_check_single_cuts", fails_once_widened
-                    ),
+                    mock.patch.object(passes, "check_single_cuts", fails_once_widened),
                     self.assertRaisesRegex(LayoutError, "a fault on the rows"),
                 ):
                     if how == "lower":
@@ -397,7 +399,7 @@ class RoomTest(unittest.TestCase):
         expansion = expand(
             _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
         )
-        with mock.patch.object(lowering, "_room", wraps=lowering._room) as found:
+        with mock.patch.object(least_gaps, "_room", wraps=least_gaps._room) as found:
             with self.assertRaises(ConstraintError) as caught:
                 apply_lowering(
                     layout,
@@ -522,8 +524,8 @@ class RoomTest(unittest.TestCase):
             layer="m2",
             direction="down",
         )
-        with self.assertRaises(lowering._Built) as built:
-            lowering._lower(
+        with self.assertRaises(results.Built) as built:
+            assembly.lower(
                 layout.snapshot(),
                 d.finish().graph(),
                 native.pins,
@@ -919,7 +921,7 @@ def _lowest(
     )
     for a, b, distance in relations:
         constraints.add(a, b, distance, f"{b} at least {distance} nm above {a}")
-    return lowering._lowest_room(
+    return least_gaps.lowest_room(
         constraints, len(constraints.added), lambda _: ([], []), native, hold=hold
     )
 
@@ -945,7 +947,7 @@ class FramesRoomTest(unittest.TestCase):
             return values
 
         with mock.patch.object(Constraints, "least", recorded):
-            room = lowering._lowest_room(
+            room = least_gaps.lowest_room(
                 constraints, len(constraints.added), lambda _: ([], []), native
             )
         assert room is not None and room.gaps is not None
@@ -998,7 +1000,7 @@ class LowestRoomTest(unittest.TestCase):
         constraints.reflected(
             "a", "b", upper.offset + tail.offset + 2000, "upper and tail", ()
         )
-        room = lowering._lowest_room(
+        room = least_gaps.lowest_room(
             constraints, len(constraints.added), lambda _: ([], []), native
         )
         assert room is not None and room.gaps is not None
@@ -1014,7 +1016,7 @@ class LowestRoomTest(unittest.TestCase):
         constraints.add("$zero", "a", 100, "a after the origin")
         constraints.add("$zero", "b", 0, "b after the origin")
         constraints.reflected("a", "b", 50, "a + b", ())
-        room = lowering._lowest_room(
+        room = least_gaps.lowest_room(
             constraints, len(constraints.added), lambda _: ([], []), native
         )
         assert room is not None
@@ -1065,7 +1067,7 @@ class LowestRoomTest(unittest.TestCase):
                         ((moved, 1), ("t", -1)), apart * 5, "offset less t"
                     )
                     factor(constraints)
-                    room = lowering._lowest_room(
+                    room = least_gaps.lowest_room(
                         constraints, len(constraints.added), lambda _: ([], []), native
                     )
                     assert room is not None
@@ -1101,7 +1103,7 @@ class LowestRoomTest(unittest.TestCase):
                         "$zero", "bad.y", (_cpsat.BOX // 2 + 1) * 5, "bad.y far up"
                     )
                     constraints.add("bad.y", "$top", 0, "bad.y within the top")
-                room = lowering._lowest_room(
+                room = least_gaps.lowest_room(
                     constraints, len(constraints.added), lambda _: ([], []), native
                 )
                 assert room is not None
@@ -1140,7 +1142,7 @@ class LowestRoomTest(unittest.TestCase):
                     "$zero", moved, (_cpsat.BOX // 2 + 1) * 5, "far from the origin"
                 )
                 constraints.summed((("z", 1),), 0, "z at the origin")
-                room = lowering._lowest_room(
+                room = least_gaps.lowest_room(
                     constraints, len(constraints.added), lambda _: ([], []), native
                 )
                 assert room is not None

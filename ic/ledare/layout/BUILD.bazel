@@ -188,29 +188,15 @@ py_test(
     deps = [":cells"],
 )
 
-# Where cuts fit within the shapes that a cut lands on, which the lowering
-# places a contact's via's cuts by and the redundant cuts' check reads, in a
-# library of its own: the programs that load the cells alone, as extraction
-# and LVS do, don't load it, so a change to it reruns neither.
+# The connections that cuts make, which the redundant cuts' check reads and
+# the lowering reads as the check does, and the pieces that a layer's shapes
+# make, which the matched cuts' check reads: apart from where the lowering
+# draws cuts (routing/lowering/cut_room.py), so that the checks don't depend
+# on the lowering.
 py_library(
-    name = "cut_room",
-    srcs = ["cut_room.py"],
+    name = "cut_connections",
+    srcs = ["cut_connections.py"],
     deps = [":cells"],
-)
-
-# Medium: its mirror test places 20,000 random cases and 1,000 symmetric
-# ones, each with its two mirror images, which took 25 s of the test's
-# 27 s on a quiet machine, near small's 60 s at a load of 40.
-py_test(
-    name = "cut_room_test",
-    size = "medium",
-    srcs = ["cut_room_test.py"],
-    deps = [
-        ":cells",
-        ":cut_room",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-    ],
 )
 
 py_test(

@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Literal, assert_type, cast
 
-from ic.ledare.layout import cut_room, primitives
+from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
@@ -29,8 +29,8 @@ from ic.ledare.layout.routing.authoring import (
     EscapeSide,
     Routing,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
-from ic.ledare.layout.routing.metric import UnspecifiedGeometry
+from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering, cut_room
+from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
 from ic.ledare.layout.tech import Tech
@@ -431,10 +431,10 @@ def _notch(
 class ContactCutsTest(unittest.TestCase):
     """A contact's via, an access's landing, is as many cuts as fit within
     the native metal that it lands on and the segment that it joins
-    (`lowering._contact_cuts`, `cut_room.places`), and two where only one
+    (`lowering.cuts.contact_cuts`, `cut_room.places`), and two where only one
     fits there, the lowering making room for the second
-    (`lowering._lower_cut_choices`): a gate's head of the tests' own, as tall
-    as a track of m2 along it and m1's enclosure of a via1's ends either
+    (`lowering.passes._lower_cut_choices`): a gate's head of the tests' own, as
+    tall as a track of m2 along it and m1's enclosure of a via1's ends either
     side, on sky130A over the li and mcons under it that the rows draw, its
     accesses up to the track."""
 
@@ -453,8 +453,8 @@ class ContactCutsTest(unittest.TestCase):
                     # Where the PDK asks for end pads at the cut, the room
                     # stands along the line that the access's landing
                     # stands on, y, whose ends a room across it would need
-                    # (`lowering._line_axis`): the landing's own pads hold
-                    # the cuts past the head.
+                    # (`lowering.via_choices._line_axis`): the landing's own
+                    # pads hold the cuts past the head.
                     self.assertEqual(len({c.cx for c in cuts}), 1)
                     continue
                 within = cut_room.ranges(
@@ -479,8 +479,8 @@ class ContactCutsTest(unittest.TestCase):
         order takes x where either way holds, the landing's own pads
         holding them past the head; where the PDK asks for end pads at the
         cut, along y, the line that the access's landing stands on, whose
-        ends a room across it would need (`lowering._line_axis`); on a net
-        that keeps single cuts (`single_cuts`), the one."""
+        ends a room across it would need (`lowering.via_choices._line_axis`);
+        on a net that keeps single cuts (`single_cuts`), the one."""
         for name in PDKS:
             for single in (False, True):
                 with self.subTest(name, single=single):
@@ -541,7 +541,7 @@ class ContactCutsTest(unittest.TestCase):
 class CutChoicesTest(unittest.TestCase):
     """The lowering makes room for a second cut at every via that would
     make a connection by one, its solve choosing the cuts
-    (`lowering._lower_cut_choices`; decisions/authored_routing.md, "The
+    (`lowering.passes._lower_cut_choices`; decisions/authored_routing.md, "The
     lowering makes room for a second cut at every via ..."): two along
     whichever axis holds, mirror images alike, one cut where neither way
     does; or in the mode or with the value that the layout states."""
@@ -551,9 +551,10 @@ class CutChoicesTest(unittest.TestCase):
         # long: the cuts stand along it, upright or level, the one way
         # whose pads its window holds; in the heuristic mode, which takes
         # two cuts along the line's axis or one where the PDK asks for end
-        # pads at the cut, the pin's longer side (`lowering._line_axis`),
-        # so too; else along the wires' axis or one, along the m2 wire,
-        # which runs along x, so that the upright pin's via keeps one cut.
+        # pads at the cut, the pin's longer side
+        # (`lowering.via_choices._line_axis`), so too; else along the wires'
+        # axis or one, along the m2 wire, which runs along x, so that the
+        # upright pin's via keeps one cut.
         for name in PDKS:
             tech = Tech(pdks.load(name))
             ends = tech.end_pad_layers(tech.cut_between("m1", "m2").name)

@@ -1,0 +1,570 @@
+"""An open choice, the orders that a picture leaves open
+(decisions/authored_routing.md, "A picture's layout completes its orders
+in the lowering's solve"): the orders that the layout states, the
+candidates in the discovery problem, the options that the order
+completion takes (`order_options`), and their rows and terms in the
+solve."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
+from functools import partial
+from typing import Protocol
+
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Snapshot
+from ic.ledare.layout.routing.graph import Graph, Pin
+from ic.ledare.layout.routing.lowering import proofs, spacings
+from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.graph_order import Places, holder
+from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
+from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
+from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
+from ic.ledare.layout.routing.lowering.results import Clusters, Lack, Relations
+from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
+from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.spacing import layer_space
+from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.techniques import Ordered
+
+
+@dataclass(frozen=True)
+class Opened:
+    """The orders that a picture leaves open, as the solve takes them
+    (`_open_orders`): ``stated``, each a pair's one relation, or the one of
+    two that holds wherever the coordinates stand; ``choices``, each pair's
+    two relations by their binaries, by line first; and the rows that hold
+    each relation where its binary is 1."""
+
+    stated: tuple[SpatialOrder, ...] = ()
+    choices: tuple[tuple[tuple[str, SpatialOrder], ...], ...] = ()
+    rows: tuple[Row, ...] = ()
+
+    @property
+    def binaries(self) -> list[str]:
+        return [z for options in self.choices for z, _ in options]
+
+    def chosen(self, decided: Mapping[str, int]) -> tuple[SpatialOrder, ...]:
+        """The stated orders, and of each choice the relation whose binary
+        ``decided`` sets."""
+        return (
+            *self.stated,
+            *(
+                next((o for z, o in options if decided.get(z, 0) > 0), options[0][1])
+                for options in self.choices
+            ),
+        )
+
+
+def ordered(order: SpatialOrder) -> Ordered:
+    """``order``, of two objects, as `order` states it."""
+    first, second = order.items
+    relation = {
+        "left_to_right": "left of",
+        "bottom_to_top": "below",
+        "top_to_bottom": "above",
+    }[order.direction]
+    return Ordered(first, second, relation, tuple(order.layers))
+
+
+def stated_orders(
+    snapshot: Snapshot, graph: Graph, objects: Mapping[str, Rect]
+) -> tuple[Graph, tuple[Ordered, ...]]:
+    """``graph`` with the orders that the layout states (`order`) between
+    two of its objects, or its native objects, among its orders; and those
+    statements, which `Layout.finish` refuses where no lowering held them."""
+    names = {
+        *(n.name for n in graph.nodes),
+        *(s.name for s in graph.segments),
+        *objects,
+    }
+    used = tuple(
+        s
+        for s in snapshot.stated
+        if isinstance(s, Ordered) and s.first in names and s.second in names
+    )
+    stated = tuple(map(_spatial, used))
+    return (replace(graph, orders=(*graph.orders, *stated)) if stated else graph), used
+
+
+def _spatial(s: Ordered) -> SpatialOrder:
+    """An order that the layout states (`order`) as the graph holds it, the
+    inverse of `ordered`."""
+    return SpatialOrder(
+        "left_to_right" if s.relation in ("left of", "right of") else "bottom_to_top",
+        (s.first, s.second)
+        if s.relation in ("left of", "below")
+        else (s.second, s.first),
+        layers=s.layers,
+    )
+
+
+def held_orders(snapshot: Snapshot, graph: Graph) -> tuple[SpatialOrder, ...]:
+    """The orders of ``graph`` that the layout states (`order`), which a
+    picture's open orders hold at their stated side (`_held_open`)."""
+    stated = {_spatial(s) for s in snapshot.stated if isinstance(s, Ordered)}
+    return tuple(o for o in graph.orders if o in stated)
+
+
+def _side(
+    order: SpatialOrder,
+) -> tuple[frozenset[str], str, tuple[tuple[str, str], ...], frozenset[str]]:
+    """An order's pair, axis and side, however its direction is spelt, and
+    the layers that it keeps the two apart on, none every layer."""
+    return frozenset(order.items), order.axis, order.edges(), frozenset(order.layers)
+
+
+def _held_open(
+    opened: Opened,
+    held: Sequence[SpatialOrder],
+    forced: Sequence[SpatialOrder],
+    pairs: Sequence[tuple[SpatialOrder, ...]],
+    constraints: Constraints,
+    spaces: OrderSpaces,
+) -> Opened:
+    """``opened`` with the orders that the layout states (``held``) held at
+    their stated side, as the contract's whole choices are pinned
+    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    statements, ..."): the open orders were found and resolved without
+    them, so that none proves a pair apart that the open orders take an
+    order for; a choice's other relations barred from the solve, as
+    `every_way` bars a room's, and the others stated after them all
+    (`_holding_orders`)."""
+    rows, late = _holding_orders(opened, held, forced, pairs)
+    for order in late:
+        for difference in order_differences(spaces, order, order.label(0)):
+            constraints.add(*difference)
+    return replace(opened, stated=(*opened.stated, *late), rows=(*opened.rows, *rows))
+
+
+def _holding_orders(
+    opened: Opened,
+    held: Sequence[SpatialOrder],
+    forced: Sequence[SpatialOrder],
+    pairs: Sequence[tuple[SpatialOrder, ...]],
+) -> tuple[list[Row], list[SpatialOrder]]:
+    """How the orders that the layout states (``held``) are held among the
+    open orders (``opened``, of the candidates ``forced`` and ``pairs``):
+    the rows that bar the other relations of a pair's choice where one of
+    them is the stated order, its side and its layers alike (`_side`); and
+    the stated orders that stand on their own, after them all: one whose
+    side and layers its pair's choice doesn't offer, whose pair resolves to
+    another relation or scope, or that holds no pair of the picture's. A
+    pair that the pass leaves open, or that the differences rule out, is
+    left as it is open."""
+    found = {frozenset(o.items) for o in forced} | {
+        frozenset(o[0].items) for o in pairs
+    }
+    stated = {frozenset(o.items): o for o in opened.stated}
+    choices = {frozenset(c[0][1].items): c for c in opened.choices}
+    rows: list[Row] = []
+    late: list[SpatialOrder] = []
+    for own in held:
+        pair = frozenset(own.items)
+        options = choices.get(pair, ())
+        barred = [z for z, o in options if _side(o) != _side(own)]
+        if len(barred) < len(options):
+            why = f"{own.label(0)}: stated {ordered(own).relation}"
+            rows += [Row(((z, 1),), 0, 0, why, tuple(own.items)) for z in barred]
+        elif (
+            options
+            or pair not in found
+            or (pair in stated and _side(stated[pair]) != _side(own))
+        ):
+            late.append(own)
+    return rows, late
+
+
+def _order_terms(
+    opened: Opened, graph: Graph, places: Places
+) -> tuple[list[Row], dict[str, int], list[str]]:
+    """The objective's terms of ``opened``'s choices: each taken left to
+    right rather than by line counts 1, a choice and its images under the
+    graph's correspondences once, its images' binaries held to its own; and
+    the graph's order, by line first, each choice by its two items' places
+    (decisions/authored_routing.md, "The lowering's objective is
+    lexicographic: ..."). The rows that hold the images alike, the
+    preference and the ties."""
+    by_ends = {frozenset((s.start, s.end)): s.name for s in graph.segments}
+    images: list[dict[str, str]] = []
+    for c in graph.correspondences:
+        image = {a: b for a, b in c.pairs} | {b: a for a, b in c.pairs}
+        for s in graph.segments:
+            if s.start in image and s.end in image:
+                found = by_ends.get(frozenset((image[s.start], image[s.end])))
+                if found is not None:
+                    image[s.name] = found
+        images.append(image)
+
+    def kinds(options: Sequence[tuple[str, SpatialOrder]]) -> dict[bool, str]:
+        return {o.direction == "left_to_right": z for z, o in options}
+
+    def key(options: Sequence[tuple[str, SpatialOrder]]) -> list[tuple[object, ...]]:
+        return sorted(places.of(item) for item in options[0][1].items)
+
+    choices = sorted(opened.choices, key=key)
+    at = {frozenset(options[0][1].items): k for k, options in enumerate(choices)}
+    parent = list(range(len(choices)))
+
+    def find(k: int) -> int:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for k, options in enumerate(choices):
+        for image in images:
+            items = options[0][1].items
+            if not all(i in image for i in items):
+                continue
+            other = at.get(frozenset(image[i] for i in items))
+            if (
+                other is not None
+                and kinds(choices[other]).keys() == kinds(options).keys()
+            ):
+                a, b = find(k), find(other)
+                if a != b:
+                    parent[max(a, b)] = min(a, b)
+    rows: list[Row] = []
+    preference: dict[str, int] = {}
+    ties: list[str] = []
+    for k, options in enumerate(choices):
+        own = kinds(options)
+        if find(k) != k:
+            first = kinds(choices[find(k)])
+            rows += [
+                Row(
+                    ((z, 1), (first[beside], -1)),
+                    0,
+                    0,
+                    f"the orders of {' and '.join(options[0][1].items)}: as their "
+                    "images' under the picture's symmetry",
+                    tuple(options[0][1].items),
+                )
+                for beside, z in own.items()
+            ]
+            continue
+        if True in own:
+            preference[own[True]] = 1
+            ties.append(own[True])
+    return rows, preference, ties
+
+
+def _open_orders(
+    constraints: Constraints,
+    forced: Sequence[SpatialOrder],
+    pairs: Sequence[tuple[SpatialOrder, ...]],
+    differences: Callable[[SpatialOrder], list[Difference]],
+    big: int,
+    *,
+    choose: bool,
+) -> Opened:
+    """The orders of `_order_candidates`' pairs in ``constraints``: a pair's
+    one relation stated, as the graph's orders are, unless the differences
+    rule it out, which leaves the pair for the separation proof to report.
+    Of a pair's two relations, those
+    that the differences rule out drop out; one left is stated, as is one
+    that holds wherever the coordinates stand; two are a choice of the
+    solve's where ``choose``, each relation's rows relaxed by as little as
+    the differences allow where its binary is 0 (``big`` at most), and
+    otherwise left open, for a pass that decides nothing."""
+    grid = constraints.grid
+    units_big = -(-big // grid)
+    stated: list[SpatialOrder] = []
+    choices: list[tuple[tuple[str, SpatialOrder], ...]] = []
+    rows: list[Row] = []
+
+    def ruled_out(a: str, b: str, distance: int) -> bool:
+        ua, ub, units = constraints.unpinned(a, b, distance)
+        if ua == ub:
+            return units > 0
+        back = constraints.distance(ub, ua)
+        return back is not None and back + units * grid > 0
+
+    for order in forced:
+        found = differences(order)
+        if any(ruled_out(a, b, d) for a, b, d, _, _ in found):
+            continue
+        for difference in found:
+            constraints.add(*difference)
+        stated.append(order)
+    for i, options in enumerate(pairs):
+        taken: list[tuple[str, SpatialOrder]] = []
+        rows_of: list[Row] = []
+        holds: SpatialOrder | None = None
+        for k, order in enumerate(options):
+            z = f"$binary.order.{i}.{k}"
+            rows_k: list[Row] = []
+            found = differences(order)
+            if any(ruled_out(a, b, d) for a, b, d, _, _ in found):
+                continue
+            for a, b, distance, why, of in found:
+                ua, ub, units = constraints.unpinned(a, b, distance)
+                if ua == ub:
+                    continue
+                low = constraints.distance(ua, ub)
+                slack = (
+                    units_big if low is None else min(units_big, units - low // grid)
+                )
+                if slack > 0:
+                    rows_k.append(
+                        Row(
+                            ((ub, 1), (ua, -1), (z, -slack)),
+                            units - slack,
+                            None,
+                            why,
+                            of,
+                        )
+                    )
+            if not rows_k:
+                holds = order
+                break
+            taken.append((z, order))
+            rows_of += rows_k
+        if holds is not None or len(taken) == 1:
+            order = holds if holds is not None else taken[0][1]
+            for difference in differences(order):
+                constraints.add(*difference)
+            stated.append(order)
+        elif taken and choose:
+            rows += rows_of
+            rows.append(
+                Row(
+                    tuple((z, 1) for z, _ in taken),
+                    1,
+                    None,
+                    f"the orders of {' and '.join(taken[0][1].items)}: one of the "
+                    "relations that the picture draws between them",
+                    tuple(taken[0][1].items),
+                )
+            )
+            choices.append(tuple(taken))
+    return Opened(tuple(stated), tuple(choices), tuple(rows))
+
+
+def _order_candidates(
+    tech: Tech,
+    constraints: Constraints,
+    footprints: Sequence[Footprint],
+    base: Sequence[Footprint],
+    ways: Mapping[str, Mapping[str | None, Sequence[Shape]]],
+    spaced: SpacesAsked,
+    clustered: Clusters,
+    one: Callable[[Footprint, Footprint], bool],
+    given_orders: Sequence[SpatialOrder],
+    relations: Relations,
+) -> tuple[list[SpatialOrder], list[tuple[SpatialOrder, ...]]]:
+    """The orders that a picture leaves open, a structure pass: every pair
+    of shapes that the differences prove apart on none of its four sides, a
+    choice via's pad at one cut about its point, with
+    the relations that the picture draws between their objects
+    (``relations``), merged by the pair of objects, but those that an order
+    of the graph's already keeps apart on those layers: those with one
+    relation, forced; those with two, by line and left to right."""
+    routing: list[Footprint] = []
+    for f in footprints:
+        if f.owner in ways:
+            boxes = [s.rect for s in ways[f.owner].get(None, ()) if s.layer == f.layer]
+            if boxes:
+                f = at(
+                    f.owner,
+                    f.owner,
+                    Shape(f.layer, Rect.bounding(boxes), f.net),
+                    f.joins,
+                )
+        routing.append(f)
+    constraints.check_differences()
+    found: dict[frozenset[str], dict[str, SpatialOrder]] = {}
+
+    def gap_of(a: Footprint, b: Footprint) -> int:
+        gap = layer_space(tech, a.layer, b.layer)
+        if a.layer != b.layer and not gap:
+            return 0
+        if a.layer == b.layer and tech.is_conductor(a.layer):
+            gap = max(
+                gap,
+                tech.wide_space(a.layer, static_width(a)),
+                tech.wide_space(b.layer, static_width(b)),
+            )
+        least = spacings.least(spaced, a, b)
+        if least is not None and least.distance > gap:
+            gap = least.distance
+        return max(gap, clustered.gap(a, b))
+
+    def consider(a: Footprint, b: Footprint) -> None:
+        gap = gap_of(a, b)
+        if not gap or any(
+            proven(constraints, low, high, gap, metric=False)
+            for low, high in ((b.x0, a.x1), (a.x0, b.x1), (b.y0, a.y1), (a.y0, b.y1))
+        ):
+            return
+        options = relations(Lack(a.owner, a.layer, b.owner, b.layer))
+        if not options:
+            return
+        merged = found.setdefault(frozenset(options[0].items), {})
+        for o in options:
+            known = merged.get(o.direction)
+            if known is None:
+                merged[o.direction] = o
+            elif known.layers and o.layers:
+                layers = tuple(dict.fromkeys((*known.layers, *o.layers)))
+                merged[o.direction] = replace(known, layers=layers)
+            else:
+                merged[o.direction] = replace(known, layers=())
+
+    for a, b in facing(tech, routing):
+        if not one(a, b):
+            consider(a, b)
+    for a, b in facing(tech, routing, base):
+        if a.net != b.net:
+            consider(a, b)
+
+    def given(order: SpatialOrder) -> bool:
+        return any(
+            o.items == order.items
+            and (
+                not o.layers
+                or (bool(order.layers) and set(order.layers) <= set(o.layers))
+            )
+            for o in given_orders
+        )
+
+    forced: list[SpatialOrder] = []
+    choices: list[tuple[SpatialOrder, ...]] = []
+    for merged in found.values():
+        if any(given(o) for o in merged.values()):
+            continue
+        options = sorted(merged.values(), key=lambda o: o.direction == "left_to_right")
+        if len(options) == 1:
+            forced.append(options[0])
+        else:
+            choices.append(tuple(options))
+    return forced, choices
+
+
+def opened_orders(
+    snapshot: Snapshot,
+    graph: Graph,
+    constraints: Constraints,
+    footprints: Sequence[Footprint],
+    base_shapes: Sequence[Shape],
+    objects: Mapping[str, Rect],
+    places: Places,
+    moving: Callable[[str, Shape], Footprint],
+    kind_pads: Mapping[str, Mapping[str | None, Sequence[Shape]]],
+    spaced: Asked,
+    clustered: Clusters,
+    terminals: Mapping[str, Shape],
+    continued: Mapping[str, str],
+    relations: Relations,
+    order_spaces: OrderSpaces,
+    big: int,
+    dry: bool,
+) -> tuple[Opened, dict[str, int], list[str]]:
+    """The orders that a picture leaves open (``relations``) and the solve
+    states or chooses, in the graph's order (`_order_candidates`,
+    `_open_orders`), with the objective's term of the choices other than the
+    picture draws them and their ties (`_order_terms`): the pass that
+    decides nothing (``dry``) states those that it needn't choose."""
+    held = held_orders(snapshot, graph)
+    sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
+    held_by = proofs.held(snapshot, graph, terminals, sources_of, footprints, continued)
+    forced, pairs = _order_candidates(
+        snapshot.tech,
+        constraints,
+        footprints,
+        [moving(holder(objects, shape.rect, places), shape) for shape in base_shapes],
+        kind_pads,
+        spaced,
+        clustered,
+        partial(one_conductor, continued=continued, sources=sources_of, held=held_by),
+        [o for o in graph.orders if o not in held],
+        relations,
+    )
+    # In the graph's order, by their two items' places.
+    forced.sort(key=lambda o: sorted(places.of(item) for item in o.items))
+    pairs.sort(key=lambda os: sorted(places.of(item) for item in os[0].items))
+    try:
+        opened = _open_orders(
+            constraints,
+            forced,
+            pairs,
+            lambda order: order_differences(order_spaces, order, order.label(0)),
+            big,
+            choose=not dry,
+        )
+        opened = _held_open(opened, held, forced, pairs, constraints, order_spaces)
+    except ConstraintError as error:
+        # The room of frames side by side counts the orders that it states
+        # (`lower`).
+        error.orders = tuple(forced)
+        raise
+    images, order_preference, order_ties = _order_terms(opened, graph, places)
+    if opened.rows:
+        constraints.transient((*opened.rows, *images), opened.binaries, ())
+    return opened, order_preference, order_ties
+
+
+class _Relating(Protocol):
+    """What the order completion reads of a picture's expansion
+    (pictures/expansion.py's `Expansion`): the order that the picture
+    states between two objects (`order_options`), and the layers of the
+    runs that join two vias, by their names."""
+
+    @property
+    def joined(self) -> Mapping[frozenset[str], frozenset[str]]: ...
+
+    def relate(
+        self, a: str, b: str, *, beside: bool = False
+    ) -> SpatialOrder | None: ...
+
+
+def order_options(
+    tech: Tech, expansion: _Relating, lack: Lack
+) -> tuple[SpatialOrder, ...]:
+    """The relations that the picture draws between two objects that the
+    lowering's proof can't relate without an order (``lack``), the options
+    of the order that its solve completes: by line, else left to right, and
+    for a diagonal pair both, by line first, on the layer of the two
+    shapes, but a run's that joins them (`_completing`); none where the
+    picture relates them not."""
+    order = expansion.relate(lack.first, lack.second)
+    if order is None:
+        return ()
+    options = [order]
+    beside = expansion.relate(lack.first, lack.second, beside=True)
+    if beside is not None and beside.direction != order.direction:
+        options.append(beside)
+    if lack.first_layer == lack.second_layer and lack.first_layer:
+        return tuple(
+            replace(
+                o,
+                layers=_completing(
+                    tech,
+                    lack.first_layer,
+                    expansion.joined.get(frozenset(o.items), frozenset()),
+                ),
+            )
+            for o in options
+        )
+    return tuple(replace(o, layers=()) for o in options)
+
+
+def _completing(tech: Tech, layer: str, runs: Collection[str] = ()) -> tuple[str, ...]:
+    """The layers of an order that keeps apart two shapes on ``layer``: that
+    layer alone, as on every layer it would also keep apart the objects'
+    other pads, which the proof didn't ask for (the StrongARM's input
+    fingers doubled on gf180mcuD then had no room with layered orders); with
+    a cut, the metals whose pads enclose it, which face wherever the cuts
+    do, but for the layers of ``runs`` that join the two objects, two vias,
+    whose pads on them are one conductor: a column, or a track, along which
+    the pads may overlap."""
+    if not tech.is_cut(layer):
+        return (layer,)
+    return (
+        layer,
+        *(m for m in tech.connects(layer) if m in tech.metals and m not in runs),
+    )

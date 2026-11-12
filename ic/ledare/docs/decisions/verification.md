@@ -5541,8 +5541,8 @@ action, reads the cell flat:
 
 - a connection is a piece of the cut's conductor below and one of its conductor
   above, each the layer's shapes of one net that touch, with the cuts between
-  them (`cut_room.connections`, by which the lowering finds the vias that make
-  one alone); one by a single cut is held;
+  them (`cut_connections.connections`, by which the lowering finds the vias that
+  make one alone); one by a single cut is held;
 - a single cut on a net that the cell that holds it states keeps single cuts, as
   the cell records its statements (`Cell.single_cuts`), is a shortfall that
   `guideline_declines` accepts by item and exact count: the report lists it

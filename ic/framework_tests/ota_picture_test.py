@@ -37,7 +37,7 @@ from ic.ledare.layout.routing import (
     Routing,
     lower,
 )
-from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Explained,

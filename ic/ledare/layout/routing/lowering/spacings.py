@@ -1,0 +1,202 @@
+"""A technique, the spacings: what a spacing asks between two nets' shapes
+on a layer, the layout's drawn space between them, and the spacings as
+statements for `finish` to check."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.routing.graph import Graph, Spacing, Via
+from ic.ledare.layout.routing.lowering.placing import Footprint
+from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.techniques import (
+    LeastSpaces,
+    Spaced,
+    least_spacing,
+    spaced,
+    spacing_problem,
+)
+
+
+@dataclass(frozen=True)
+class _Least:
+    """The distance that a spacing asks between two nets' shapes on a
+    layer, and the spacing, as a reason names it."""
+
+    distance: int
+    by: str
+
+
+# By the two nets and the layer.
+SpacesAsked = Mapping[tuple[frozenset[str], str], _Least]
+
+
+class Asked(dict[tuple[frozenset[str], str], _Least]):
+    """What spacings ask between two nets on a metal (`spaces_asked`), and the
+    space at which the layout draws any two nets' metal apart, its drawn
+    space by metal (`drawn`, `Tech.relaxed_space`), where no `least_spaces`
+    statement (`least`) lets them stand at the least."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.drawn: dict[str, int] = {}
+        self.least: tuple[LeastSpaces, ...] = ()
+        # What `least` finds between two nets on a layer: the proof asks it
+        # of millions of pairs.
+        self.found: dict[tuple[str, str, str], _Least | None] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self.drawn) or len(self) > 0
+
+    def between(self, tech: Tech, layer: str, a: str, b: str) -> int:
+        """The space at which the layout draws nets `a`'s and `b`'s shapes
+        apart on `layer`: its drawn space between two nets, where no
+        statement lets them stand at the least; else the least."""
+        drawn = self.drawn.get(layer)
+        if (
+            drawn is None
+            or not a
+            or not b
+            or a == b
+            or any(s.covers(a, b, layer) for s in self.least)
+        ):
+            return tech.space(layer)
+        return drawn
+
+
+# Why two nets' shapes stand further apart than the least.
+DRAWN = "Ledare's relaxed space, which least_spaces(...) would let stand at the least"
+
+
+def spaces_asked(
+    tech: Tech, spacings: Sequence[Spacing], statements: Sequence[LeastSpaces] = ()
+) -> Asked:
+    """What ``spacings`` ask, by the two nets and the metal (m2 and up): the
+    largest distance that any of them asks there; and the layout's drawn
+    space between any two nets on each metal, Ledare's relaxed space
+    (`Tech.relaxed_space`) on a PDK that gives the figure, but where a
+    `least_spaces` statement (`statements`) lets them stand at the least."""
+    found = Asked()
+    found.least = tuple(statements)
+    for layer in tech.metals:
+        relaxed = tech.relaxed_space(layer)
+        if relaxed is not None:
+            found.drawn[layer] = relaxed
+    for spacing in spacings:
+        by = (
+            spacing.name
+            if spacing.name.startswith("spacing(")
+            else f"spacing {spacing.name}"
+        )
+        for layer in tech.metals[1:]:
+            least = _Least(least_spacing(tech, layer, spacing.times), by)
+            for a in spacing.a:
+                for b in spacing.b:
+                    key = (frozenset((a, b)), layer)
+                    if key not in found or found[key].distance < least.distance:
+                        found[key] = least
+    return found
+
+
+def least(spaced: SpacesAsked, a: Footprint, b: Footprint) -> _Least | None:
+    """What a spacing asks between two shapes: on one layer, of the nets it
+    keeps apart; or, where that is less, the layout's drawn space between
+    two nets (`Asked.drawn`)."""
+    if a.layer != b.layer:
+        return None
+    if not isinstance(spaced, Asked):
+        return spaced.get((frozenset((a.net, b.net)), a.layer)) if spaced else None
+    key = (a.layer, a.net, b.net)
+    if key in spaced.found:
+        least = spaced.found[key]
+    else:
+        least = spaced.found[key] = _asked(spaced, a.layer, a.net, b.net)
+    return least
+
+
+def _asked(spaced: Asked, layer: str, a: str, b: str) -> _Least | None:
+    """What `least` finds between nets `a` and `b` on `layer`: what a
+    spacing asks, or the drawn space between two nets where that is more
+    and no `least_spaces` statement covers them."""
+    found = spaced.get((frozenset((a, b)), layer))
+    if not a or not b or a == b:
+        return found
+    drawn = spaced.drawn.get(layer)
+    if (
+        drawn is not None
+        and (found is None or found.distance < drawn)
+        and not any(s.covers(a, b, layer) for s in spaced.least)
+    ):
+        return _Least(drawn, DRAWN)
+    return found
+
+
+def check_spacings(
+    snapshot: Snapshot,
+    graph: Graph,
+    nets: Mapping[str, str],
+    pins: Mapping[str, Shape],
+    drawn: Sequence[Shape],
+) -> list[Spaced]:
+    """The spacings as statements for ``finish`` to check (``Spaced``),
+    once refused where one can't mean anything: without a unique name, as
+    written wrongly (``spacing_problem``), naming a net that neither the
+    graph nor the pins nor what is drawn before it has, whose two sets of
+    nets have no shapes on one metal from m2 up, in the graph or drawn
+    before it, which it would keep apart, or of a net from the shield that
+    the layout states for it."""
+    tech = snapshot.tech
+    known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
+    names = [s.name for s in graph.spacings]
+    upper = tech.metals[1:]
+    on: dict[str, set[str]] = {}
+    for s in graph.segments:
+        on.setdefault(nets[s.start], set()).add(s.layer)
+    for n in graph.nodes:
+        if isinstance(n, Via):
+            low, high = tech.metals.index(n.bottom), tech.metals.index(n.top)
+            on.setdefault(nets[n.name], set()).update(tech.metals[low : high + 1])
+    for shape in drawn:
+        on.setdefault(shape.net, set()).add(shape.layer)
+    statements: list[Spaced] = []
+    for spacing in graph.spacings:
+        if (
+            not spacing.name
+            or spacing.name.startswith("$")
+            or names.count(spacing.name) > 1
+        ):
+            raise LayoutError(
+                f"spacing {spacing.name!r}: spacings need unique, nonempty names "
+                "without a $ prefix"
+            )
+        wrong = spacing_problem(spacing.a, spacing.b, spacing.times)
+        if wrong:
+            raise LayoutError(f"spacing {spacing.name}: {wrong}")
+        unknown = sorted({*spacing.a, *spacing.b} - known)
+        if unknown:
+            raise LayoutError(
+                f"spacing {spacing.name}: {' and '.join(unknown)} "
+                f"{'is' if len(unknown) == 1 else 'are'} no net of the graph, its "
+                "pins or what is drawn before it"
+            )
+        shared = [
+            layer
+            for layer in upper
+            if any(layer in on.get(n, ()) for n in spacing.a)
+            and any(layer in on.get(n, ()) for n in spacing.b)
+        ]
+        if not shared:
+            raise LayoutError(
+                f"spacing {spacing.name}: {', '.join(spacing.a)} and "
+                f"{', '.join(spacing.b)} have no shapes on one metal of "
+                f"{', '.join(upper)}, so it keeps nothing apart"
+            )
+        statement = spaced(spacing.a, spacing.b, spacing.times)
+        wrong = snapshot.routed_spacing_problem(statement)
+        if wrong:
+            raise LayoutError(f"spacing {spacing.name}: {wrong}")
+        statements.append(statement)
+    return statements
