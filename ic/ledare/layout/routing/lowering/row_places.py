@@ -19,14 +19,9 @@ from ic.ledare.layout.routing.lowering.constraints import Constraints, Differenc
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike
 from ic.ledare.layout.routing.lowering.placing import um
 from ic.ledare.layout.routing.lowering.results import Decided
-from ic.ledare.layout.rows import native as native_rows
-from ic.ledare.layout.rows.native import (
-    AtLeast,
-    NativeFrame,
-    NativeRow,
-    NativeRows,
-    Stepped,
-)
+from ic.ledare.layout.rows.facing import Facing, facing
+from ic.ledare.layout.rows.native import NativeFrame, NativeRow, NativeRows
+from ic.ledare.layout.rows.placed import AtLeast, Reach, Stepped
 from ic.ledare.layout.tech import Tech
 
 
@@ -238,9 +233,9 @@ def _frames_apart(
     pinned: Mapping[int, int],
 ) -> None:
     """Each two shapes of two frames that placement's rules keep apart
-    (`native.facing`), apart across, the later frame right of the earlier
-    by what they ask, or up and down, the later's above the earlier's or
-    below it, or, a top plate's projection, enclosed by the metal: a choice
+    (`facing`), apart across, the later frame right of the earlier by what
+    they ask, or up and down, the later's above the earlier's or below it,
+    or, a top plate's projection, enclosed by the metal: a choice
     of the solve's, its options that the differences rule out dropped, a
     pair with one left a row; only those whose need across exceeds the
     least that the differences let the frames stand apart. Each gap
@@ -271,7 +266,7 @@ def _frames_apart(
                 f"frames {frames[i].name} and {frames[k].name}: their shapes "
                 "apart by the rules between them"
             )
-            for f in native_rows.facing(tech, [views[i]], views[k], nearer):
+            for f in facing(tech, [views[i]], views[k], nearer):
                 across = -(-(f.need + shift) // grid) * grid
                 options = _sides_apart(f, a, b, shift, across, why)
                 kept = [options[0]] + [
@@ -304,13 +299,13 @@ def _frames_apart(
 
 
 def _sides_apart(
-    f: native_rows.Facing, a: str, b: str, shift: int, across: int, why: str
+    f: Facing, a: str, b: str, shift: int, across: int, why: str
 ) -> list[list[Difference]]:
     """The ways that ``f``'s two shapes keep apart, each the differences
     that it holds between the frames' offsets across (``a``, ``b``, ``b``'s
     frame ``shift`` right of ``a``'s as placed) and the rows' offsets that
-    the shapes' edges move with (`native.Facing`): across, the later right
-    of the earlier by ``across``, on the grid; the later's shape above the
+    the shapes' edges move with (`Facing`): across, the later right of the
+    earlier by ``across``, on the grid; the later's shape above the
     earlier's, or below it; and a top plate's projection enclosed by the
     metal."""
     (a_low, a_bottom), (a_high, a_top) = f.left_edges
@@ -344,7 +339,7 @@ def _sides_apart(
 
 
 def _facing_at(
-    f: native_rows.Facing, a: str, b: str, across: int, grid: int, why: str
+    f: Facing, a: str, b: str, across: int, grid: int, why: str
 ) -> list[Difference]:
     """Where ``f``'s two shapes face each other, nearer than their space
     across y, and the later frame stands no further right of the earlier
@@ -645,7 +640,7 @@ def _stepped_limits(constraints: Constraints, placed: NativeRows, big: int) -> N
         )
 
 
-def _reached(reach: native_rows.Reach) -> Difference:
+def _reached(reach: Reach) -> Difference:
     """``reach`` as a difference: row ``upper`` at most ``most`` above row
     ``lower``."""
     return ("$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason, ())

@@ -955,7 +955,7 @@ implants apart, which no rule spaces but which mustn't overlap, as a frame
 starts at the one before's envelope, which leaves the rows' implants out, where
 `side_by_side` starts a block at the box of those before it (defensive: it sets
 no frame's place in `frame_cases.py`'s frames or in the Miller OTA's, the only
-block of the 59 with frames, on either PDK, `native._IMPLANTS`). These rules
+block of the 59 with frames, on either PDK, `facing._IMPLANTS`). These rules
 between the frames' shapes are what the one solve keeps between the frames at
 the heights that it gives them ("Frames side by side are placed in the one
 solve, ..."). But it stands at least the stated gap from the one before, between
