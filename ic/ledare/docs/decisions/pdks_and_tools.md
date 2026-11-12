@@ -195,9 +195,25 @@ checked on every PDK by a fixture ...").
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
 model files, in which each section of a library is a file of its own
 (netlists_and_simulation.md, "A deck includes each library section ...").
-*Rejected:* gdsfactory's PDK pip packages (`sky130` depends on the proprietary
-`gdsfactoryplus`; they would also be a second, separately versioned source of
-PDK data).
+GF180MCU's primitive and verification sources have independent pins (next
+entry). *Rejected:* gdsfactory's PDK pip packages (`sky130` depends on the
+proprietary `gdsfactoryplus`; they would also be a second, separately versioned
+source of PDK data).
+
+**GF180MCU primitive and verification sources have separate commit and archive
+hash pins, independent of Ciel, and are installed before local patches.** Each
+source repository can name a GitHub fork while a fix is proposed. The primitive
+installation replaces the models, fixed GDS, KLayout files and Xschem symbols
+and tests; the verification installation replaces its DRC, LVS and d25
+directories. Ciel continues to supply open_pdks' generated libraries and tool
+setup. The models and fixed GDS are installed without conversion, as open_pdks
+installs them, with the legacy model suffixes preserved. Each selected source
+directory replaces the old one, so deleted files cannot survive from Ciel. Local
+patches must apply to that revision, and the DRC package's findings identify the
+resulting files. *Rejected:* waiting for a new Ciel release for every upstream
+fix (prevents checking individual commits and proposed fixes); changing the Ciel
+pin to select a primitive revision (also moves open_pdks and other upstream
+inputs).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads

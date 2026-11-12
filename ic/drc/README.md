@@ -105,6 +105,77 @@ Density is disabled on GF180MCU. No LVS, simulation, current-density check or
 per-net voltage annotation is provided. The package does not decide whether
 another check or an exception completes a user's coverage.
 
+## Updating GF180MCU primitive sources
+
+`MODULE.bazel` pins
+[`fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr`](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr)
+independently of the Ciel build, with `gf180mcu_fd_pr_commit` and
+`gf180mcu_fd_pr_sha256` on `ciel_pdk`. The current pin is
+`5e4be8726e2ae8be099c4131f697a353d6457874`, upstream `main` checked on
+2026-11-12. `gf180mcu_fd_pr_repository` can select a GitHub fork while testing a
+proposed fix; its default is the repository above.
+
+The primitive archive supplies the models, fixed GDS, KLayout PCells, fill
+scripts, macros and technology files, and Xschem symbols and tests. They are
+installed in the same places as open_pdks installs them, before local patches
+are applied. Ciel still supplies open_pdks' generated Magic libraries, Magic and
+netgen setup and the compiled Xschem configuration. The verification repository
+has its own pin below. Changing the primitive pin does not update those sources.
+The imported `nodeinfo.json` records the selected primitive commit in
+`primitive`; its `reference` and `build` retain the Ciel build's provenance.
+
+To test another primitive revision, change its full commit SHA and the SHA-256
+of `https://github.com/<repository>/archive/<commit>.tar.gz`. Check each local
+patch against that revision. Drop a patch once upstream includes its fix, and
+update the finding's workaround, evidence and status. Refresh affected file
+hashes in `upstream_bugs.txtpb` only after checking the finding against the new
+source, then run:
+
+```sh
+timeout -k 60 -s INT 3600 bazel test //ic/drc/... //tools/pdk/... \
+  //third_party/eda/tests:ngspice_gf180_inverter_test
+```
+
+At this pin, the four primitive fill-script workarounds remain necessary:
+`gf180-fill-threads`, `gf180-fill-unused-cells`, `gf180-fill-metal-blockage` and
+`gf180-fill-feol-blockage`. From the Ciel primitive revision `e11a8c98`,
+upstream changed Xschem symbols and reduced the fill script's pad clearance from
+7 to 5 um, describing DCF.9 as RF guidance. That changes `fill_comp.rb`'s
+recorded hash; the models, fixed GDS, diode PCells and other files cited by
+primitive findings are unchanged.
+
+### Verification sources
+
+`gf180mcu_fd_pv_commit` and `gf180mcu_fd_pv_sha256` independently pin
+[`fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv`](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv),
+currently `6290c6342fdbf2849179bda6d345c72ed15b285b`, upstream `main` checked on
+2026-11-12. `gf180mcu_fd_pv_repository` can name a fork. Its `drc`, `lvs` and
+`d25` directories replace Ciel's copies before local patches; `nodeinfo.json`
+records the revision in `verification`, retaining Ciel's original `reference`.
+
+From the Ciel verification revision `035e6d1f`, the upstream changes fix DF.11's
+shared-edge measurement, CO.5a/b's implant enclosure, selected MV checks around
+LDMOS marking, asymmetric LDMOS LVS extraction, and CLI output paths. All eight
+local verification patches still apply unchanged. The DF.11 fix supersedes
+`gf180-gap-df11`: its own check and active finding are removed, and its
+jogged-edge fixtures now check the upstream output alone.
+
+Upstream also moved DCF.1a from `dummy_comp.rb` to `density.rb`. With the
+configured `decks=all,-density`, its former partial coverage is now none. The
+ledger records that loss; the separate own checks of intervening dummy rows
+remain. PL.4 and PL.5a/b also lose ordinary-region end-cap and spacing checks on
+LV/MV Poly2 or COMP touching OTP/YMTP markers: upstream now drops each
+interacting polygon whole. DF.6_MV makes the same change for OTP/YMTP/SRAM.
+Boundary fixtures reproduce missed 215 nm caps, 95/295 nm spacing and 395 nm MV
+S/D margins on Poly2 touching a remote marker. Exact 220, 100/300 and 400 nm
+controls pass; removing the marker restores the native findings. The own deck
+fills none of these losses. The ledger and `gf180-mv-exclusions` distinguish
+these reproduced Poly2 cases from the COMP-marker paths and other boundary
+interpretations still needing fixtures. When moving either source pin, use the
+checks above and test the foundry LVS deck on its callers' fixtures. Reconcile
+the ledger's outputs, source locations and hashes as well as the active
+findings.
+
 ## Rule ledger and coverage
 
 `rules.proto` defines `RuleLedger`. Each PDK's `rules.txtpb` records the

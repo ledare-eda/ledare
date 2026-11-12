@@ -135,7 +135,11 @@ class UpstreamBugsTest(unittest.TestCase):
                 by_id[id].confidence, upstream_bugs_pb2.UpstreamBug.interpretation
             )
             self.assertIn("fixture", by_id[id].finding)
-            self.assertFalse(by_id[id].reproducer)
+            if id != "gf180-mv-exclusions":
+                self.assertFalse(by_id[id].reproducer)
+        exclusions = by_id["gf180-mv-exclusions"]
+        self.assertIn("Committed fixtures reproduce", exclusions.finding)
+        self.assertEqual(exclusions.reproducer, "//ic/drc/gf180mcuD:deck_test")
         dummy = by_id["gf180-dummy-overlap"]
         self.assertEqual(dummy.confidence, upstream_bugs_pb2.UpstreamBug.interpretation)
         self.assertIn("Committed fixtures reproduce", dummy.finding)

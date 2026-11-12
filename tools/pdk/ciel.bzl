@@ -5,10 +5,14 @@ the same directory, since files in one (e.g. ngspice libraries in "common")
 refer to files in another (e.g. device models in "sky130_fd_pr").
 """
 
+load(":gf180mcu.bzl", "install_gf180mcu_pr", "install_gf180mcu_pv")
+
 def _ciel_pdk_impl(rctx):
     base = "https://github.com/fossi-foundation/ciel-releases/releases/download/%s-%s" % (rctx.attr.family, rctx.attr.commit)
     for archive, sha256 in rctx.attr.archives.items():
         rctx.download_and_extract(url = "%s/%s.tar.zst" % (base, archive), sha256 = sha256)
+    install_gf180mcu_pr(rctx)
+    install_gf180mcu_pv(rctx)
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
 
@@ -164,6 +168,12 @@ ciel_pdk = repository_rule(
         "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
         "extraction_patches": attr.label_list(doc = "Patches to the copy of each variant's Magic tech file that the parasitic extraction reads, <variant>/libs.tech/magic_extraction/<variant>.tech, relative to the PDK's root, with one leading path component stripped."),
         "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
+        "gf180mcu_fd_pr_commit": attr.string(doc = "Full commit SHA of the primitive sources to install over the Ciel build, before patches."),
+        "gf180mcu_fd_pr_repository": attr.string(default = "fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr", doc = "GitHub primitive repository; may name a fork while testing upstream fixes."),
+        "gf180mcu_fd_pr_sha256": attr.string(doc = "SHA-256 of the primitive source archive at gf180mcu_fd_pr_commit."),
+        "gf180mcu_fd_pv_commit": attr.string(doc = "Full commit SHA of the verification sources to install over the Ciel build, before patches."),
+        "gf180mcu_fd_pv_repository": attr.string(default = "fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv", doc = "GitHub verification repository; may name a fork while testing upstream fixes."),
+        "gf180mcu_fd_pv_sha256": attr.string(doc = "SHA-256 of the verification source archive at gf180mcu_fd_pv_commit."),
         "patches": attr.label_list(doc = "Patches to apply to the PDK, relative to its root, with one leading path component stripped."),
         "variants": attr.string_list(mandatory = True, doc = "PDK variants to expose as filegroups, e.g. sky130A."),
     },

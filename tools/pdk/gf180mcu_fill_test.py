@@ -13,7 +13,8 @@ patch them, on an empty cell 200 um square:
   COMP_BLK and Poly2_BLK, likewise.
 
 The right half is filled on every layer, so that the left's emptiness is
-the blockages'.
+the blockages'. A separate pad fixture distinguishes the selected primitive
+revision's 5 um COMP fill clearance from the Ciel base revision's 7 um.
 
 Usage: gf180mcu_fill_test.py <strmrun> <PDK_ROOT>, each a rlocation.
 """
@@ -48,7 +49,7 @@ def _runfile(path: str) -> Path:
 
 
 def _filled(
-    directory: Path, side: float, blocked: bool
+    directory: Path, side: float, blocked: bool, pad: bool = False
 ) -> tuple[subprocess.CompletedProcess[str], gdstk.Library]:
     """The run of the scripts over a cell `side` um square, a frame of
     Metal1 giving it its extent, with every blockage over its left half if
@@ -60,6 +61,8 @@ def _filled(
     if blocked:
         for layer in _LAYERS:
             top.add(gdstk.rectangle((0, 0), (side / 2, side), layer=layer, datatype=5))
+    if pad:
+        top.add(gdstk.rectangle((80, 80), (120, 120), layer=37, datatype=0))
     source, filled = directory / f"in{side:g}.gds", directory / f"out{side:g}.gds"
     library.write_gds(str(source))
     script = _runfile(PDK_ROOT).parent / _SCRIPT
@@ -120,6 +123,31 @@ class FillTest(unittest.TestCase):
                 self.assertTrue(any(x0 >= _SIDE / 2 for (x0, _), _ in dummies))
                 over = [b for b in dummies if b[0][0] < _SIDE / 2]
                 self.assertEqual(over, [])
+
+    def test_primitive_revision_pad_clearance(self) -> None:
+        """The separately pinned primitive sources, rather than Ciel's,
+        supply the fill script: upstream relaxed the pad margin to 5 um.
+        This is a fill setting, not a reading of DCF.9 for RF circuits.
+        """
+        result, library = _filled(
+            Path(self.directory.name), _SIDE, blocked=False, pad=True
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        (top,) = library.top_level()
+        assert isinstance(top, gdstk.Cell)
+        flat = top.copy("flat").flatten()
+        gaps: list[float] = []
+        for polygon in flat.polygons:
+            if (polygon.layer, polygon.datatype) != (22, 4):
+                continue
+            (x0, y0), (x1, y1) = polygon.bounding_box()
+            if y0 < 120 and y1 > 80:
+                gaps.append(max(80 - x1, x0 - 120))
+            if x0 < 120 and x1 > 80:
+                gaps.append(max(80 - y1, y0 - 120))
+        self.assertTrue(gaps)
+        self.assertGreaterEqual(min(gaps), 5.0)
+        self.assertLess(min(gaps), 7.0)
 
 
 if __name__ == "__main__":

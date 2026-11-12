@@ -402,6 +402,14 @@ ciel_pdk(
     commit = "1e3554706ddbb2529193bdabbc7128296f3cb44a",
     extraction_patches = ["//tools/pdk:gf180mcu_magic_extraction.patch"],
     family = "gf180mcu",
+    # Primitive sources can move independently of the Ciel/open_pdks build.
+    # fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr main, 2026-11-12.
+    gf180mcu_fd_pr_commit = "5e4be8726e2ae8be099c4131f697a353d6457874",
+    gf180mcu_fd_pr_sha256 = "fd7418d4bc318d0f3cf3ba57726b91803759ae8fb4f863fbfe216a381902c7f4",
+    # Verification decks have their own upstream pin, before local fixes.
+    # fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv main, 2026-11-12.
+    gf180mcu_fd_pv_commit = "6290c6342fdbf2849179bda6d345c72ed15b285b",
+    gf180mcu_fd_pv_sha256 = "c580aa72558348922d2634d6b4325147c7bc23cb8972ec5e88bbeece695f70ec",
     patches = [
         "//tools/pdk:gf180mcu_klayout_drc.patch",
         "//tools/pdk:gf180mcu_klayout_antenna_equality.patch",

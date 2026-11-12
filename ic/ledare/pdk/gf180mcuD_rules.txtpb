@@ -2847,6 +2847,21 @@ rules {
   }
 }
 rules {
+  id: "PL.4"
+  source: "16_Poly2_42.csv:8:PL.4"
+  ledger_case {
+    key: "16_Poly2_42.csv:8:PL.4"
+    name: "marker_boundary"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw OTP_MK (173/5), YMTP_MK (86/17)."
+        layers { name: "OTP_MK" gds_layer: 173 gds_datatype: 5 }
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+      }
+    }
+  }
+}
+rules {
   id: "PL.5a"
   source: "16_Poly2_42.csv:9:PL.5a"
   ledger_case {
@@ -12199,6 +12214,22 @@ rules {
     key: "14_COMP33_1.csv:17:DF.6"
     name: "remaining_geometry"
     has_check: "drc"
+  }
+}
+rules {
+  id: "DF.6"
+  source: "14_COMP33_1.csv:17:DF.6"
+  ledger_case {
+    key: "14_COMP33_1.csv:17:DF.6"
+    name: "marker_boundary"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw OTP_MK (173/5), YMTP_MK (86/17), SRAMCORE (108/5)."
+        layers { name: "OTP_MK" gds_layer: 173 gds_datatype: 5 }
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+        layers { name: "SRAMCORE" gds_layer: 108 gds_datatype: 5 }
+      }
+    }
   }
 }
 # PRES.9a's RES_MK and HRES.12a's: a Poly2 body without it is no
