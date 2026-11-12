@@ -193,5 +193,6 @@ py_test(
         ":testing",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/taps",
+        "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )

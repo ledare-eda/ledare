@@ -937,16 +937,21 @@ py_test(
 )
 
 # The room between native rows that a lowering's constraints need, where
-# they can't hold as the rows are placed. Small: it draws the TRACK case,
-# alone or between two tap rows, about twenty times, in a few seconds.
+# they can't hold as the rows are placed, and the latch-up distance's steps
+# that the solve chooses. Small: it draws the TRACK case, alone or between
+# two tap rows, about twenty-five times, and crossing_cases.py's quad six,
+# in about 25 s.
 py_test(
     name = "room_test",
     size = "small",
     srcs = ["room_test.py"],
     deps = [
+        ":crossing_cases",
+        ":derived_gaps",
         ":frame_cases",
         ":landing_cases",
         ":pictures",
+        "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:segment_cases",
@@ -954,6 +959,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
         "//ic/ledare/signoff",
     ],
 )

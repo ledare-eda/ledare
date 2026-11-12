@@ -133,10 +133,10 @@ class DistanceTest(unittest.TestCase):
             tap("vss", name="below"),
         )
         limit = tech.tap_distance("core", lambda _: math.inf)
-        # sky130A's 6 um. A row 5 um tall, each tap about 2.4 um from its
-        # nearer edge: 7.4 from its far one, and 4.9 from the line between
-        # them.
-        placed = _placed(tech, rows, (2000, 2000), width=5000)
+        # sky130A's 6 um. A row 7 um tall, each tap row as near as the rules
+        # let it, the rows at their least, as the reaches measure them: more
+        # than 6 um from its far edge, and less from the line between them.
+        placed = _placed(tech, rows, (0, 0), width=7000)
         measured = _measured(tech, placed, "n")
         self.assertLessEqual(measured.furthest.distance, limit)
         above, n, below = placed.rows
@@ -169,7 +169,9 @@ class DistanceTest(unittest.TestCase):
             tap("vss", name="below"),
         )
         limit = tech.tap_distance("core", lambda _: math.inf)
-        held, placed, drawn = _held(tech, rows, _devices(tech, 5000), (2000, 2000))
+        # A row 7 um tall, the rows at their least, as the reaches measure
+        # them (taps_on_both_sides_hold_a_row_together).
+        held, placed, drawn = _held(tech, rows, _devices(tech, 7000), (0, 0))
         (h,) = held
         below, n, above = placed
         far = distance.Distances(drawn).furthest(n.active).distance
@@ -181,16 +183,92 @@ class DistanceTest(unittest.TestCase):
         t = distance.TOLERANCE_NM
         slack = math.floor(2 * (limit - t) - summed)
         self.assertGreater(slack, math.floor(limit - t - far))
-        (reach,) = _placed(tech, rows, (2000, 2000), width=5000).reaches
+        (reach,) = _placed(tech, rows, (0, 0), width=7000).reaches
         self.assertEqual(reach.most, above.active.y0 - below.active.y0 + slack)
         for share in (0, slack // 2, slack):
             with self.subTest(share=share):
-                wider = _placed(
-                    tech, rows, (2000 + share, 2000 + slack - share), width=5000
-                )
+                wider = _placed(tech, rows, (share, slack - share), width=7000)
                 self.assertLessEqual(
                     _measured(tech, wider, "n").furthest.distance, limit
                 )
+
+    def test_a_row_held_together_at_one_step_and_alone_at_the_next(self) -> None:
+        """A row 7 um tall between two tap rows, the rows at their least,
+        below a PMOS row, on sky130A's rules varied to allow 6 um and 9 um
+        where n-diffusion stands far enough from an n-well: at 6 um neither
+        tap row holds it alone and the two together do, at 9 um the nearer
+        alone, with the PMOS row's well that far from its diffusion. Each
+        step is an option of the solve's (`NativeRows.stepped`), and the
+        reaches have what both hold: the rows that both steps' reaches span
+        at most the larger slack further apart than at their least."""
+        rows = (
+            tap("vdd", name="power"),
+            row("MP", name="p", sd="down"),
+            tap("vss", name="above"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="below"),
+        )
+        flat = _placed(testing.tech("sky130A"), rows, (0, 0, 0, 0), width=7000)
+        spaces = distance.Distances(distance.Drawing.of(flat.shapes))
+        step = math.ceil(spaces.well_space(flat.rows[3].active, 50_000)) + 500
+
+        def change(descriptor: pdk_pb2.Pdk) -> None:
+            rules = descriptor.signoff.tap_distance.limits.rules
+            del rules[:]
+            rule = rules.add(device_class="core", well_space_within_nm=50_000)
+            rule.steps.add(distance_nm=6000)
+            rule.steps.add(well_space_nm=step, distance_nm=9000)
+
+        placed = _placed(
+            testing.varied("sky130A", change=change), rows, (0,) * 4, width=7000
+        )
+        (stepped,) = [s for s in placed.stepped if s.row == "n"]
+        low, high = stepped.steps
+        self.assertEqual((low.limit, high.limit), (6000, 9000))
+        self.assertEqual((low.reach.lower, low.reach.upper), ("below", "above"))
+        self.assertIn("of tap rows below and above", low.reach.reason)
+        self.assertEqual(low.apart, ())
+        self.assertIn(
+            (high.reach.lower, high.reach.upper), (("below", "n"), ("n", "above"))
+        )
+        self.assertIn("of tap row ", high.reach.reason)
+        self.assertTrue(high.apart)
+        self.assertTrue(all(a.least > 0 for a in high.apart))
+        offset = {r.declaration.name: r.offset for r in placed.rows}
+        lower, upper = high.reach.lower, high.reach.upper
+        slack = max(
+            r.most - (offset[r.upper] - offset[r.lower])
+            for r in (low.reach, high.reach)
+        )
+        self.assertIn(
+            native.Reach(
+                lower,
+                upper,
+                offset[upper] - offset[lower] + slack,
+                f"row n within its latch-up distance at every step of it: {lower} "
+                f"and {upper} at most {slack / 1000:g} um further apart than at "
+                "their least",
+            ),
+            placed.reaches,
+        )
+
+    def test_equally_near_tap_rows_hold_a_row_by_the_lower(self) -> None:
+        """Where a row's two tap rows each hold it alone, as near, the lower
+        holds it at every step, whatever the rows are called: here the
+        lower, "z", which names would order after the upper, "a"
+        (decisions/rows.md, "As a lowering spreads the rows, ...")."""
+        near = distance.Furthest(3000.0, 0.0, 0.0)
+        held = taps.Held(1, 6000, (0, 2), (near, near), None, None, near)
+        (hold,) = taps.holds([held])
+        self.assertEqual((hold.lower, hold.upper, hold.taps), (0, 1, (0,)))
+        steps = taps._steps(
+            1, [(6000, ()), (9000, ((50_000, 1000),))], (0, 2), (near, near), None, None
+        )
+        self.assertEqual([s.hold.taps for s in steps], [(0,), (0,)])
+        (reach,) = native._reaches(
+            testing.tech("sky130A"), [hold], [0, 2000, 4000], ["z", "row", "a"]
+        )
+        self.assertEqual((reach.lower, reach.upper), ("z", "row"))
 
     def test_description_measures_both_taps_independently_of_the_limit(self) -> None:
         """The same symmetric geometry reports the same joint distance
@@ -246,7 +324,10 @@ class DistanceTest(unittest.TestCase):
                     self.assertLess(h.actual.distance, h.furthest.distance)
                     self.assertEqual(hold.taps, (h.sides[0],))
                 # Two single-tap solves and exactly one joint solve, even
-                # when feasibility already needed the joint measurement.
+                # when feasibility already needed the joint measurement; and
+                # none with every gap at its least, which the reaches read
+                # (`taps.limits`), as the rows placed above were measured so
+                # already (`native._least_limits`).
                 with mock.patch.object(
                     distance.Distances,
                     "furthest",

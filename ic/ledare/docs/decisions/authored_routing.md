@@ -283,34 +283,29 @@ stack or of a frame, at least the least that placement gives it with no
 statement, the gap at which `place_rows` places the two rows with every gap
 `auto` (the rules between the rows' own shapes and a well's space from the last
 well below, which the PDK gives), each transistor row within its taps' latch-up
-distance, and the gaps that the picture's declarations pair equal; the frames'
+distance as every step of its limit holds it, measured at the rows placed with
+every gap at that least (decisions/rows.md, "As a lowering spreads the rows,
+..."), and the gaps that the picture's declarations pair equal; the frames'
 heights free, each frame's aligned row level with the first frame's, and every
 two frames' envelopes at least 0 apart, the rules between their shapes, the
 solve's choices, bounding no difference there; and the arrays' gaps between the
 vias that the selection holds, which is the selection's result, so that it reads
 the problem without them. The bounds that statements give, a gap's stated least
 or its pinned value, the larger bound of a pinned gap between frames, a room's
-and an order's, join the solve only after the discovery: so pinning any gap at
-its solved value, or stating `at_least` at it, a room as the solve chose it or
-an order as it took it, leaves the problem identical, and with it the orders'
-candidates and the arrays' selection. The minima that the PDK gives, placement's
-with no statement, are the problem's; the bounds that statements give, the
-solve's alone. Today's code differs in the taps' latch-up reaches: it measures
-them, d, F, S and the limit L (decisions/rows.md, "As a lowering spreads the
-rows, ..."), at the rows as placed with their statements, so that a gap
-statement that changes a row's latch-up limit changes what the discovery reads,
-as the preamp's `at_least(590)` on gf180mcuD does, which stands the loads'
-n-well 1 µm from the quad's n-diffusion so that the quad's limit is DF.14's 20
-µm, not LU.4's 15 µm; it differs until the follow-up MR of
-proposals/lowering.md's step 5, which makes the limit's step a choice of the
-solve. Whether a shape crosses a matched gate under a statement of equal
-coverage, the solve placing it along the gates, or keeps off it (`_kept_off`) is
-read in the discovery problem too, without the arrays' gaps, as the arrays'
-selection reads it, before the bounds that gap statements give, so that no
-statement changes it: a crossing that only pinned gaps prove is kept off, as the
-discovery's gaps, at least the PDK's minima, leave its overlap with the gates
-open. No block has one, as the folded cascode, the one block with equal
-coverage, has free gaps; before step 5's code MR of proposals/lowering.md,
+and an order's, join the solve only after the discovery, as each transistor
+row's step of its latch-up limit does, a choice of the solve's: so pinning any
+gap at its solved value, or stating `at_least` at it, a room as the solve chose
+it or an order as it took it, leaves the problem identical, and with it the
+orders' candidates and the arrays' selection. The minima that the PDK gives,
+placement's with no statement, are the problem's; the bounds that statements
+give, the solve's alone. Whether a shape crosses a matched gate under a
+statement of equal coverage, the solve placing it along the gates, or keeps off
+it (`_kept_off`) is read in the discovery problem too, without the arrays' gaps,
+as the arrays' selection reads it, before the bounds that gap statements give,
+so that no statement changes it: a crossing that only pinned gaps prove is kept
+off, as the discovery's gaps, at least the PDK's minima, leave its overlap with
+the gates open. No block has one, as the folded cascode, the one block with
+equal coverage, has free gaps; before step 5's code MR of proposals/lowering.md,
 `same_metal_test`'s columns, whose ends stood at pins at absolute places over
 rows whose every gap was pinned, crossed so, and since then they run between
 pins of the rows, which move with them. In step 5's code, each gap of
@@ -379,7 +374,7 @@ statement of the same metal is such a coordinate, which the statement and the
 keep-off bound. A gap between rows is a relative dimension of the placement, not
 a coordinate, so a pinned gap states a dimension as `width(nets, nm)` states a
 wire's; a lockfile holds no dimension, either (proposals/lowering.md, "Not
-chosen"). Three rules restrict the set, written down so, which no statement
+chosen"). Four rules restrict the set, written down so, which no statement
 changes: the vias of a group choose alike; between frames side by side, an
 implant's edge that meets its neighbour's halfway between two rows stands, for
 the rule between the frames' shapes, at the farther row's place ("Frames side by
@@ -390,29 +385,39 @@ statement changes which vias it holds, two of its vias that each keep the
 array's space among their own cuts stand at least that space apart, one array at
 its space, which the decks accept, and any other two a grid step past the reach,
 which the decks read apart, as the lowering never repacks separate vias' cuts
-into one array ("Where the lowering's cuts make a cluster ..."). An intent that
-the block states is input too, which the lowering honours: a matched group that
-asks for no unrelated conductors has other nets' routing kept off its members'
-gates. Where a change to the lowering's choices hurts a block, the block states
-the choice that it needs, and the block is edited; the lowering doesn't change
-for one block, and a change to the contract is a decision here, which lists the
-blocks whose layouts it moves. The objective is a proxy for what a block cares
-about, as a choice that barely moves the area can matter electrically
-(proposals/lowering.md, "Open choices"), so any change in how the lowering
-chooses hurts some block, and the refactor of proposals/lowering.md began
-because it was unclear which side owned that: in its step 3, the StrongARM's
-matched gates on gf180mcuD, the mirror bank's coupling on sky130A, the buffer's
-join at a second stage 4.3 times the first and the power switch's least-width
-cuts regressed, each through a choice that ignored what the block needed, and
-its probe mended each with a statement of the block's or with the intent that
-the block states. Today's code follows the contract but for the taps' reaches,
-above, and the realization's cuts beyond a room of two, which it draws none of
-("The lowering's objective is lexicographic: ..." says why). *Rejected:* a
-lowering that models specs (coupling, matching and joins aren't linear geometry,
-and each term would move every block that it doesn't help); an objective that
-changes with each block's needs (each change would move every other block, and
-no block could rely on what it states); a restriction of the set for the solve's
-cost that the contract doesn't write down.
+into one array ("Where the lowering's cuts make a cluster ..."); and a
+transistor row's latch-up distance is read at the rows placed with every gap at
+its least, the tap rows that hold it at each step of its limit those that hold
+it there, so that no statement changes them, though a pinned gap may stand such
+a tap row further from the row than the other, and each step's space from an
+n-well asked of every piece of n-type diffusion within the rule's reach there,
+more than the rules ask where the rows stand further apart (decisions/rows.md,
+"As a lowering spreads the rows, ..."). An intent that the block states is input
+too, which the lowering honours: a matched group that asks for no unrelated
+conductors has other nets' routing kept off its members' gates. Where a change
+to the lowering's choices hurts a block, the block states the choice that it
+needs, and the block is edited; the lowering doesn't change for one block, and a
+change to the contract is a decision here, which lists the blocks whose layouts
+it moves. The objective is a proxy for what a block cares about, as a choice
+that barely moves the area can matter electrically (proposals/lowering.md, "Open
+choices"), so any change in how the lowering chooses hurts some block, and the
+refactor of proposals/lowering.md began because it was unclear which side owned
+that: in its step 3, the StrongARM's matched gates on gf180mcuD, the mirror
+bank's coupling on sky130A, the buffer's join at a second stage 4.3 times the
+first and the power switch's least-width cuts regressed, each through a choice
+that ignored what the block needed, and its probe mended each with a statement
+of the block's or with the intent that the block states. Today's code follows
+the contract but for the realization's cuts beyond a room of two, which it draws
+none of ("The lowering's objective is lexicographic: ..." says why). *Rejected:*
+a lowering that models specs (coupling, matching and joins aren't linear
+geometry, and each term would move every block that it doesn't help); an
+objective that changes with each block's needs (each change would move every
+other block, and no block could rely on what it states); a restriction of the
+set for the solve's cost that the contract doesn't write down; each of a row's
+holds, by either tap row alone or by both together, an option of the solve's (no
+bound would be the discovery's where either tap row could hold a row alone, as
+their reaches span no two rows in common; held at the least placement, none of
+the 59 layouts that proposals/lowering.md profiles refuses).
 
 **The lowering's objective is lexicographic: the fewest connections by one cut,
 then the fewest line ends at the vias' rooms, then the least span of the rows,
@@ -1627,35 +1632,39 @@ never other geometry, as the solve, not the room, places the frames. No layout
 of frames states such a pin (the Miller OTA's states none). The rules between
 rows enter as the gaps as placed, at least, as native placement made them the
 least that the rules allow and wider keeps every rule that keeps rows apart; and
-as the latch-up distance of each transistor row from the tap rows that hold it
-as placed (`taps.holds`): the one that holds it alone, or the two either side
-together, the one rule that keeps rows together. Of the gaps that hold, the
-rows' span is the least, then each row from the bottom up. An access's bound by
-native metal in its lane holds unless the relations prove the landing clear with
-the rows free, as a proof that holds where the rows are placed may not hold
-further apart. The room is the least for the relations that this lowering states
-before its choices, with every via at one cut's room, as the single-cut pass
-states them; where frames stand side by side, with the orders that the failed
-lowering stated, those that the picture leaves one relation, which the discovery
-problem finds whatever the gaps and whatever their statements, so that wider
-rows need them as much. It holds none of the solve's choices, a via's second
-cut, an order's side or a pad's: the layout may need more than the room, and its
-error drawn there then says what more. The room is a solve, run only when the
-error's message or room is asked for; a fault in finding it is said after the
-conflict, which it doesn't hide. Where no gaps would do, the error gives some of
-the constraints that can't hold whatever the gaps, the same freed; on rows whose
-gaps may widen, it leads with those, as the conflict where the rows stand, at
-the rules' least, is moot. The gaps that the layout lets widen, between native
-rows, between frames and between a frame's rows, are variables of the one solve
-("A gap between native rows is pinned, ...", "Frames side by side are placed in
-the one solve, ..."), so on frames, as on rows, the room says what pinned gaps
-need room. *Rejected:* the conflict's own sum (other constraints may need more:
-the preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the
-first turned orders' room by line (it counts orders that a later pass turned,
-which hold so: 100 to 370 nm too much on the StrongARM); trying gaps by trial (a
-lowering a try, and no least); variables for the offsets of rows whose gaps are
-pinned (they would add variables and change no layout); room for a lacking proof
-(an order comes first, and its conflict then says the room).
+as the latch-up distance of each transistor row from the tap rows that hold it,
+as every step of its limit holds it, measured at the rows placed with every gap
+at its least (decisions/rows.md, "As a lowering spreads the rows, ..."): the one
+that holds it alone, or the two either side together, the one rule that keeps
+rows together; a step that the space to an n-well raises the limit to is the
+solve's choice, not the room's, so the layout may need more. Of the gaps that
+hold, the rows' span is the least, then each row from the bottom up. An access's
+bound by native metal in its lane holds unless the relations prove the landing
+clear with the rows free, as a proof that holds where the rows are placed may
+not hold further apart. The room is the least for the relations that this
+lowering states before its choices, with every via at one cut's room, as the
+single-cut pass states them; where frames stand side by side, with the orders
+that the failed lowering stated, those that the picture leaves one relation,
+which the discovery problem finds whatever the gaps and whatever their
+statements, so that wider rows need them as much. It holds none of the solve's
+choices, a via's second cut, an order's side or a pad's: the layout may need
+more than the room, and its error drawn there then says what more. The room is a
+solve, run only when the error's message or room is asked for; a fault in
+finding it is said after the conflict, which it doesn't hide. Where no gaps
+would do, the error gives some of the constraints that can't hold whatever the
+gaps, the same freed; on rows whose gaps may widen, it leads with those, as the
+conflict where the rows stand, at the rules' least, is moot. The gaps that the
+layout lets widen, between native rows, between frames and between a frame's
+rows, are variables of the one solve ("A gap between native rows is pinned,
+...", "Frames side by side are placed in the one solve, ..."), so on frames, as
+on rows, the room says what pinned gaps need room. *Rejected:* the conflict's
+own sum (other constraints may need more: the preamplifier's quad, 0.055 um
+short by its conflict, needed 0.105 um); the first turned orders' room by line
+(it counts orders that a later pass turned, which hold so: 100 to 370 nm too
+much on the StrongARM); trying gaps by trial (a lowering a try, and no least);
+variables for the offsets of rows whose gaps are pinned (they would add
+variables and change no layout); room for a lacking proof (an order comes first,
+and its conflict then says the room).
 
 A room's solve breaks the ties of the rows' offsets alone, leaving the other
 variables anywhere in the box that the solver's coordinates stand in ("The

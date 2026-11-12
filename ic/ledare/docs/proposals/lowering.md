@@ -500,13 +500,16 @@ the loop did, and its goldens move with it.
    stands 1.56 µm taller, 2443 rather than 2334 µm², and on sky130A draws the
    same cell without the two gaps that it stated for its second cuts; the frames
    fixtures keep no connection by one cut. The arrays' rule holds 3 pairs of
-   vias, on the buck stage on gf180mcuD, and moves no cell. A follow-up MR of
-   this step measures the taps' reaches at the rows placed with no gap statement
-   and makes the latch-up limit's step, where a wider space to an n-well raises
-   it, a choice of the solve, so that no gap statement changes what the
-   discovery reads and the preamp's `at_least(590)` on gf180mcuD can go
-   (decisions/authored_routing.md, "The lowering's input, ...";
-   framework_feedback.md, "The tap distance that a lowering keeps ...").
+   vias, on the buck stage on gf180mcuD, and moves no cell. Its follow-up, done,
+   measures the taps' reaches with every gap at its least, each step of the
+   latch-up limit that a wider space to an n-well reaches a choice of the
+   solve's, so that no gap statement changes what the discovery reads
+   (decisions/rows.md, "As a lowering spreads the rows, ..."): 18 rows of four
+   of the 59 layouts have a step, each to DF.14's 20 µm on gf180mcuD, and no
+   cell moves; the preamp states no gap there, its cell the same, and the folded
+   cascode keeps the rooms that its open solve chose before, which now takes 21
+   of them the other way in a cell 1.775 µm taller. The 59 layouts draw in 647.2
+   s of CPU, against main's 645.9.
 6. **Reporting and pinning.** The lowering reports the value of each open
    choice; a command states them in the layout file.
 7. **The lockfile, only if a block needs it:** its format (textproto), the

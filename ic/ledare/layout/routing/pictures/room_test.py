@@ -12,10 +12,11 @@ import copy
 import dataclasses
 import math
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 from unittest import mock
 
+from ic.ledare import units
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
     Layout,
@@ -38,6 +39,8 @@ from ic.ledare.layout.routing.metric import (
     RowGap,
 )
 from ic.ledare.layout.routing.pictures import (
+    crossing_cases,
+    derived_gaps,
     draw,
     expand,
     frame_cases,
@@ -49,6 +52,7 @@ from ic.ledare.layout.rows.native import Gap, NativeRow
 from ic.ledare.layout.taps import taps as tap_distance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 from ic.ledare.signoff.tap_distance import tap_distance as signoff
 
 _CASE = CASES["track"]
@@ -105,9 +109,10 @@ def _refused(
     return caught.exception
 
 
-# TRACK's rows between two tap rows of vss: `top` above the upper row, as
-# far above it as centres it between the two tap rows' contacts
-# (`_TOP_GAP`), and columns beyond the rows that join the two rails.
+# TRACK's rows between two tap rows of vss, `top` above the upper row, whose
+# transistor's fingers are 4 um wide (`_tall`), so that with every gap at its
+# least neither tap row holds all of it within the distance that the two
+# together hold it at; and columns beyond the rows that join the two rails.
 _BETWEEN_TAPS = """
          V            L                                    R            W
 top      •────[──────────────── @vss ───────────────────────────────]───•
@@ -117,13 +122,49 @@ tail     ║    [       ║ ibias.sd+g @ibias  vss.sd↓         ║        ]   
          ║   tail.sd↓━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━tail.sd↓   ║
 vss      •────[──────────────── @vss ───────────────────────────────]───•
 """
-_TOP_GAP = {"gf180mcuD": 2840, "sky130A": 2535}
 # The rows are their own mirror images about the gate on the axis.
 _AXIS = ("tail.ibias.g", "tail.ibias.g")
+# How far above the upper row of TRACK's own block the top tap row stands
+# where that centres the row between the two tap rows' contacts as placed.
+_CENTRED = {"gf180mcuD": 2840, "sky130A": 2535}
 
 
-def _between_taps(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
-    layout = Layout(_CASE.block(pdk), pdk)
+def _tall(pdk: pdks.Pdk) -> Block:
+    """TRACK's block (`landing_cases.track`) with the upper row's transistor's
+    four fingers 4 um wide rather than 1."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    for name, device, d, g, s in (
+        (
+            "M0",
+            core.nmos(w=units.um(24), l=units.um(1), fingers=12),
+            "tail",
+            "ibias",
+            "vss",
+        ),
+        (
+            "M5",
+            core.nmos(w=units.um(4), l=units.um(1), fingers=2),
+            "ibias",
+            "ibias",
+            "vss",
+        ),
+        (
+            "M1",
+            core.nmos(w=units.um(16), l=core.min_length_nm, fingers=4),
+            "x",
+            "x",
+            "tail",
+        ),
+    ):
+        netlist.add(name, device, d=d, g=g, s=s, b="vss")
+    return netlist.build("between_taps", [inout("x"), inout("ibias"), ground("vss")])
+
+
+def _between_taps(
+    pdk: pdks.Pdk, gaps: Sequence[Gap], block: Callable[[pdks.Pdk], Block] = _tall
+) -> tuple[Layout, NativeRows]:
+    layout = Layout(block(pdk), pdk)
     # tail keeps single cuts, as the subject is the reach of two tap rows,
     # not the cuts: on sky130A, the room that tail's second cuts need around
     # the tail would move the tap rows further apart than they can hold the
@@ -143,10 +184,14 @@ def _between_taps(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRow
     return layout, native
 
 
-def _draw_between_taps(pdk: pdks.Pdk) -> Layout:
-    """`_BETWEEN_TAPS` drawn, the gaps around the tail as wide as it needs."""
-    gaps = (_TOP_GAP[pdk.name], at_least(0), at_least(0))
-    layout, native = _between_taps(pdk, gaps)
+def _draw_between_taps(
+    pdk: pdks.Pdk,
+    gaps: Sequence[Gap] = (at_least(0),) * 3,
+    block: Callable[[pdks.Pdk], Block] = _tall,
+) -> Layout:
+    """`_BETWEEN_TAPS` drawn of ``block``, its gaps as wide as it needs
+    beyond ``gaps``."""
+    layout, native = _between_taps(pdk, gaps, block)
     symmetry = (mirror_x(L="R", V="W", about=_AXIS),)
     expansion = expand(
         parse(_BETWEEN_TAPS), native, name="between_taps", symmetry=symmetry
@@ -154,6 +199,19 @@ def _draw_between_taps(pdk: pdks.Pdk) -> Layout:
     draw(layout, expansion, native)
     layout.finish()
     return layout
+
+
+def _stepped(pdk: pdks.Pdk, low: int, high: int, space: int) -> pdks.Pdk:
+    """`pdk` with a latch-up distance for its core devices of `low` nm, and
+    of `high` where n-diffusion within 50 um of a transistor's diffusion
+    stands `space` nm or more from an n-well."""
+    descriptor = copy.deepcopy(pdk.descriptor)
+    rules = descriptor.signoff.tap_distance.limits.rules
+    del rules[:]
+    rule = rules.add(device_class="core", well_space_within_nm=50_000)
+    rule.steps.add(distance_nm=low)
+    rule.steps.add(well_space_nm=space, distance_nm=high)
+    return dataclasses.replace(pdk, descriptor=descriptor)
 
 
 def _limited(pdk: pdks.Pdk, limit: int) -> pdks.Pdk:
@@ -515,23 +573,24 @@ class RoomTest(unittest.TestCase):
     def test_two_tap_rows_hold_a_row_together_by_what_is_left_of_twice_it(
         self,
     ) -> None:
-        # The upper row centred between two tap rows, neither of which
-        # holds it alone at a latch-up distance L: the routing's room moves
-        # them `spread` further apart, more than L - t - F (t the measure's
-        # tolerance, F the furthest point's distance from both together, as
-        # placed), so that a reach by that alone would refuse it, and no
-        # more than 2(L - t) - S (S the greatest sum of a point's distances
-        # to each), as each point is then no further than half the sum from
-        # the nearer: each keeps the row's distance, measured again, within
-        # L - t. The rows move apart and the finished cell passes the
-        # sign-off check. A nanometre less, or a grid step, and the reach
-        # refuses the room, named with how far it lets the two move: at a
-        # nanometre less, a reach that left t once, not twice, would draw.
-        for name in _TOP_GAP:
+        # The upper row between two tap rows, neither of which holds it
+        # alone at a latch-up distance L with every gap at its least: the
+        # routing's room moves them `spread` further apart than there, more
+        # than L - t - F (t the measure's tolerance, F the furthest point's
+        # distance from both together, at the rows' least), so that a reach
+        # by that alone would refuse it, and no more than 2(L - t) - S (S
+        # the greatest sum of a point's distances to each), as each point is
+        # then no further than half the sum from the nearer: each keeps the
+        # row's distance, measured again, within L - t. The rows move apart
+        # and the finished cell passes the sign-off check. A nanometre less,
+        # or a grid step, and the reach refuses the room, named with how far
+        # it lets the two move: at a nanometre less, a reach that left t
+        # once, not twice, would draw.
+        for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 grid = pdk.descriptor.grid_nm
-                _, placed = _between_taps(pdk, (_TOP_GAP[name], 0, 0))
+                _, placed = _between_taps(pdk, (0, 0, 0))
                 top, upper, _, vss = placed.rows
                 drawn = tap_distance.Drawing.of(placed.shapes)
 
@@ -577,9 +636,174 @@ class RoomTest(unittest.TestCase):
                             f"row upper within {name}'s latch-up distance, "
                             f"{lower / 1000:g} um, of tap rows vss and top: vss "
                             f"and top at most {slack / 1000:g} um further apart "
-                            "than placed",
+                            "than at their least",
                             str(caught.exception),
                         )
+
+
+def _alone(native: NativeRows, name: str) -> dict[str, float]:
+    """How far row ``name``'s furthest point is from each tap row's contacts
+    alone, by the tap row's name, as the rows are placed."""
+    drawn = tap_distance.Drawing.of(native.shapes)
+    active = next(r.active for r in native.rows if r.declaration.name == name)
+    found: dict[str, float] = {}
+    for r in native.rows:
+        if r.rail is not None and not r.contacts:
+            contacts = tuple(c for c in drawn.contacts if c.overlaps(r.active))
+            only = dataclasses.replace(drawn, contacts=contacts)
+            found[r.declaration.name] = (
+                tap_distance.Distances(only).furthest(active).distance
+            )
+    return found
+
+
+class PinnedTest(unittest.TestCase):
+    def test_a_gap_pinned_at_its_solved_value_keeps_the_reaches(self) -> None:
+        # TRACK's own rows between two tap rows, the top one as far above
+        # the upper row as centres it between their contacts as placed
+        # (`_CENTRED`): the solve widens the gaps below the upper row,
+        # which makes the top tap row the nearer, as placed with either of
+        # those gaps pinned at its solved value. The reaches, measured with
+        # every gap at its least, are the same, and so are the discovery's
+        # orders' candidates and the arrays' selection, and the cell
+        # (decisions/rows.md, "As a lowering spreads the rows, ...").
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(name)
+            given = (_CENTRED[name], at_least(0), at_least(0))
+            _, placed = _between_taps(pdk, given, _CASE.block)
+            alone = _alone(placed, "upper")
+            self.assertLessEqual(alone["vss"], alone["top"])
+            with derived_gaps.discovered() as found:
+                drawn = _draw_between_taps(pdk, given, _CASE.block)
+            assert drawn.native_rows is not None
+            solved = _gaps(drawn.native_rows)
+            for i in (1, 2):
+                with self.subTest(pdk=name, gap=i):
+                    pinned = [*given[:i], solved[i], *given[i + 1 :]]
+                    _, again = _between_taps(pdk, pinned, _CASE.block)
+                    alone = _alone(again, "upper")
+                    self.assertLess(alone["top"], alone["vss"])
+                    self.assertEqual(
+                        (again.reaches, again.stepped),
+                        (placed.reaches, placed.stepped),
+                    )
+                    with derived_gaps.discovered() as also:
+                        layout = _draw_between_taps(pdk, pinned, _CASE.block)
+                    self.assertEqual(also, found)
+                    self.assertTrue(
+                        derived_gaps.compared(drawn, layout, name).same_cells
+                    )
+
+
+class StepTest(unittest.TestCase):
+    """A row's latch-up distance that steps as the rows move apart, a
+    choice of the solve's, on crossing_cases.py's quad on gf180mcuD, every
+    gap free, as varied to allow 7 um and 12 um where n-diffusion stands far
+    enough from an n-well: the routing needs quad1 further above the
+    ground's tap than 7 um holds it, 6.28 um as the rows at their least
+    measure it, and no further than 12 um does; at its least, quad1 stands
+    within 7 um of the tap, as placement checks it."""
+
+    QUAD = crossing_cases.CASES["quad"]
+    FREE = (at_least(0),) * 5
+
+    def drawn(self, pdk: pdks.Pdk, gaps: Sequence[Gap] = FREE) -> NativeRows:
+        """The quad's rows drawn on ``pdk`` at ``gaps``."""
+        layout = Layout(self.QUAD.block(pdk), pdk)
+        native = layout.place_rows(
+            tap("vdd", name="vdd"),
+            row("M3 | M4", name="load", sd="down"),
+            row("M1 M2 | M1 M2", name="quad1", sd="up"),
+            row("M2 M1 | M2 M1", name="quad2", sd="up"),
+            row("M0 | M0", name="tail", sd="down"),
+            tap("vss", name="vss"),
+            gaps=gaps,
+        )
+        expansion = expand(
+            self.QUAD.routing(pdk.name),
+            native,
+            name="quad",
+            symmetry=self.QUAD.symmetry,
+        )
+        draw(layout, expansion, native)
+        assert layout.native_rows is not None
+        return layout.native_rows
+
+    def space(self, native: NativeRows) -> float:
+        """How far quad1's n-diffusion stands from an n-well."""
+        quad1 = next(r for r in native.rows if r.declaration.name == "quad1")
+        spaces = tap_distance.Distances(tap_distance.Drawing.of(native.shapes))
+        return spaces.well_space(quad1.active, 50_000)
+
+    def test_the_solve_takes_the_step_that_holds_a_row(self) -> None:
+        # Where 7 um holds quad1 nearer the ground's tap than the routing
+        # needs it, the solve takes 12 um, at which the loads' n-well
+        # stands far enough: the drawn rows stand quad1 beyond the first
+        # step's reach and within the second's, and its n-diffusion at
+        # least the step's 1 um from the well.
+        native = self.drawn(_stepped(pdks.load("gf180mcuD"), 7000, 12_000, 1000))
+        (stepped,) = [s for s in native.stepped if s.row == "quad1"]
+        low, high = stepped.steps
+        self.assertEqual((low.limit, high.limit), (7000, 12_000))
+        at = {r.declaration.name: r.offset for r in native.rows}
+        apart = at["quad1"] - at["vss"]
+        self.assertGreater(apart, low.reach.most)
+        self.assertLessEqual(apart, high.reach.most)
+        self.assertGreaterEqual(self.space(native), 1000)
+
+    def test_the_solve_widens_the_space_that_a_step_needs(self) -> None:
+        # 12 um from 4 um: the solve stands the loads further above quad1
+        # than the routing needs, so that quad1's n-diffusion stands 4 um
+        # from their n-well.
+        base = pdks.load("gf180mcuD")
+        near = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)))
+        native = self.drawn(_stepped(base, 7000, 12_000, 4000))
+        self.assertGreaterEqual(self.space(native), 4000)
+        self.assertGreater(_gaps(native)[1], near[1])
+
+    def test_a_step_left_alone_keeps_its_space(self) -> None:
+        # 12 um from 4 um, and below that 5 um, which doesn't hold quad1 even
+        # at the rows' least, 5.58 um from the ground's tap there; the loads
+        # at least 5 um above quad1 as placed, where its n-diffusion stands 4
+        # um and more from their n-well: the one step left is an option of
+        # its own, which needs its space, as a choice's does.
+        pdk = _stepped(pdks.load("gf180mcuD"), 5000, 12_000, 4000)
+        gaps = (at_least(0), at_least(5000), at_least(0), at_least(0), at_least(0))
+        native = self.drawn(pdk, gaps)
+        (stepped,) = [s for s in native.stepped if s.row == "quad1"]
+        (step,) = stepped.steps
+        self.assertEqual(step.limit, 12_000)
+        # quad1's n-diffusion, and quad2's, within 4 um of the loads' well at
+        # the rows' least.
+        self.assertEqual(
+            [(a.lower, a.upper) for a in step.apart],
+            [("quad2", "load"), ("quad1", "load")],
+        )
+        self.assertGreaterEqual(self.space(native), 4000)
+
+    def test_a_step_whose_space_a_pinned_gap_keeps_short_is_refused(self) -> None:
+        # The loads' gap above quad1 pinned at the 3.37 um that the routing
+        # draws them at, which keeps quad1's n-diffusion under 4 um from
+        # their n-well, where 12 um from 1 um draws: at 7 um alone, or with
+        # 12 um only from 4 um, nothing holds quad1 where the routing needs
+        # it, and the reach refuses it, or the choice of its step.
+        base = pdks.load("gf180mcuD")
+        pinned = (at_least(0), 3370, at_least(0), at_least(0), at_least(0))
+        self.assertLess(
+            self.space(self.drawn(_stepped(base, 7000, 12_000, 1000), pinned)), 4000
+        )
+        for pdk, why in (
+            (
+                _limited(base, 7000),
+                "row quad1 within gf180mcuD's latch-up distance, 7 um",
+            ),
+            (
+                _stepped(base, 7000, 12_000, 4000),
+                "at a step of their latch-up distance",
+            ),
+        ):
+            with self.subTest(why=why), self.assertRaisesRegex(ConstraintError, why):
+                self.drawn(pdk, pinned)
 
 
 def _gaps(native: NativeRows) -> tuple[int, ...]:

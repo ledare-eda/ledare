@@ -469,18 +469,18 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   lands on where their area makes them longer than a cut's, as the rail is there
   to hold them; it would move other blocks' landings too, and their cells.
 
-- **A tap row that holds a row alone as placed gives the lowering only its own
-  reach** (!296). `taps.holds` takes the one tap row's L − t − d where it holds
-  a row alone, though the tap row on the row's other side would allow the two
-  together more, max(L − t − F, 2(L − t) − S). The power switch's `vdd_lower`,
-  at its least gap below its row as placed, holds it alone, so at 6 µm the
-  lowering could widen that gap by 0.322 µm; a landing of `vdd`'s column there,
-  beside the gate contact's via, needed 15 nm more, and the cell didn't draw,
-  where with `mid` above the row the two together would allow at most about 3.7
-  µm, `vdd_lower`'s and `mid`'s contacts being about 8.3 µm apart. A column of
-  its own, W, drew instead, and lower. *Proposal:* where one tap row holds a row
-  alone, the reach also admits the pair's, as a disjunction that the lowering
-  resolves, or the pair's alone when the one's contradicts the routing.
+- **A tap row that holds a row alone at the rows' least gives the lowering only
+  its own reach** (!296). `taps.holds` takes the one tap row's L − t − d where
+  it holds a row alone, though the tap row on the row's other side would allow
+  the two together more, max(L − t − F, 2(L − t) − S). The power switch's
+  `vdd_lower`, at its least gap below its row as placed, holds it alone, so at 6
+  µm the lowering could widen that gap by 0.322 µm; a landing of `vdd`'s column
+  there, beside the gate contact's via, needed 15 nm more, and the cell didn't
+  draw, where with `mid` above the row the two together would allow at most
+  about 3.7 µm, `vdd_lower`'s and `mid`'s contacts being about 8.3 µm apart. A
+  column of its own, W, drew instead, and lower. *Proposal:* where one tap row
+  holds a row alone, the reach also admits the pair's, as a disjunction that the
+  lowering resolves, or the pair's alone when the one's contradicts the routing.
 
 - **A test's sizes of a block that no target declares have no sign-off test**
   (!300). The buffer's range of second stages in `buffer_layout_test` (the 0.5
@@ -573,19 +573,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   *Proposal:* the cuts between two straps drawn from the straps' final shapes,
   in one place, as many as fit, so that every strap that the rows draw holds
   x.18 by construction.
-
-- **The tap distance that a lowering keeps is the rule at the rows' placed
-  space** (!308). `taps.holds` reads each row's reach from the rows as placed,
-  where `auto` gaps put an n-well as near n-diffusion as the rules allow, so
-  LU.3 and LU.4's 15 µm holds it, though the drawn layout's gaps, wider, put the
-  well 1 µm or more away, where the rules allow 20 µm: 8c's preamplifier, its
-  matched rows 0.165 µm taller, couldn't keep its upper quad row within 15 µm of
-  its tap, where the sign-off test of the drawn cell held it to 20 µm. A
-  placement bound, the loads and the quad at least 590 nm apart, placed the well
-  that far, and the lowering widened the gap to the 1105 nm that the routing
-  needs, as it would for any bound up to it. *Proposal:* the lowering re-reads
-  the rule as it widens the gaps, which only grows the space and never lowers
-  what the rules allow, or reports that a placement bound would raise it.
 
 - **Two joins of a matched device's Metal1 that the lowering doesn't see**
   (!317). The lowering holds at the figure every via whose Metal1 its graph

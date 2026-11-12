@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import stacking, testing
+from ic.ledare.layout.rows import stacking, taps, testing
 from ic.ledare.layout.tech import Tech, TechError
 
 
@@ -82,6 +82,19 @@ def _reaches(tech: Tech) -> dict[int, int]:
     # On GF180MCU, 100 nm of poly is within the enclosure, 300 nm within
     # the rule, and 500 nm past it.
     return {100: enclosure, 300: 300 + tech.grid, 500: rule}
+
+
+def _two_wells() -> list[mos.Row]:
+    """Two wells' rows, each a PMOS row and its tap, apart, and an NMOS row
+    between them, wider than both."""
+    return [
+        _row("ntap", Rect(-4000, 0, 1000, 300)),
+        _row("pmos", Rect(-1000, 1000, 1000, 2000)),
+        _row("ptap", Rect(0, 3000, 1000, 3300)),
+        _row("nmos", Rect(-3000, 4000, 2000, 5000)),
+        _row("pmos", Rect(-500, 6000, 500, 7000)),
+        _row("ntap", Rect(0, 8000, 1000, 8300)),
+    ]
 
 
 class StackTest(unittest.TestCase):
@@ -673,14 +686,7 @@ class ImplantsAndWellsTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
-                placed = [
-                    _row("ntap", Rect(-4000, 0, 1000, 300)),
-                    _row("pmos", Rect(-1000, 1000, 1000, 2000)),
-                    _row("ptap", Rect(0, 3000, 1000, 3300)),
-                    _row("nmos", Rect(-3000, 4000, 2000, 5000)),
-                    _row("pmos", Rect(-500, 6000, 500, 7000)),
-                    _row("ntap", Rect(0, 8000, 1000, 8300)),
-                ]
+                placed = _two_wells()
                 diff = _enclosure(tech, "nwell", "diff")
                 tap = _enclosure(tech, "nwell", "tap")
                 reach = max(diff, tap)
@@ -702,6 +708,198 @@ class ImplantsAndWellsTest(unittest.TestCase):
                         ),
                     ],
                 )
+
+    def test_the_wells_alone_are_those_drawn_with_the_implants(self) -> None:
+        """The wells that `wells` draws without the implants, each with its
+        edges, are those that `edged` draws with them: of two wells' rows
+        and an NMOS row between them."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                placed = _two_wells()
+                edged = stacking.edged(tech, placed)
+                wells = stacking.wells(tech, placed)
+                self.assertEqual(len(wells), 2)
+                self.assertEqual(wells, [w for w in edged if w[0].layer == "nwell"])
+
+
+# The columns' taps, left and right, each 300 nm wide, of a ring 6 um wide
+# from 0 to 4.3 um (`_ring`) and of a ring around it 10 um wide from -2 um to
+# 6.3 um (`_around`).
+_INNER = (Rect(-3000, 0, -2700, 4300), Rect(2700, 0, 3000, 4300))
+_OUTER = (Rect(-5000, -2000, -4700, 6300), Rect(4700, -2000, 5000, 6300))
+
+
+def _ring(kind: str, inside: str) -> list[mos.Row]:
+    """A ring of `kind`'s taps 6 um wide around a row of `inside`."""
+    return [
+        _row(kind, Rect(-3000, 0, 3000, 300)),
+        _row(inside, Rect(-1000, 1500, 1000, 2500)),
+        _row(kind, Rect(-3000, 4000, 3000, 4300)),
+    ]
+
+
+def _around(kind: str, ring: list[mos.Row]) -> list[mos.Row]:
+    """`ring`'s rows in a ring of `kind`'s taps 10 um wide around it."""
+    return [
+        _row(kind, Rect(-5000, -2000, 5000, -1700)),
+        *ring,
+        _row(kind, Rect(-5000, 6000, 5000, 6300)),
+    ]
+
+
+def _nwells(
+    tech: Tech,
+    placed: Sequence[mos.Row],
+    columns: Sequence[stacking.RingColumns] = (),
+    seconds: Sequence[stacking.Second] = (),
+) -> list[tuple[Shape, tuple[stacking.Edge, stacking.Edge]]]:
+    """The n-wells that `edged` draws of `placed` with these rings, each
+    with its edges."""
+    return [
+        w
+        for w in stacking.edged(tech, placed, columns, seconds)
+        if w[0].layer == "nwell"
+    ]
+
+
+class RingWellsTest(unittest.TestCase):
+    """`edged` draws its wells from `wells`, then the rings': each well and
+    each edge's row is written here from the rules, and the tap distance's
+    drawing (`taps.drawing`), which reads no ring's wells, reads the wells
+    alone, as it read the n-wells of `implants_and_wells` before."""
+
+    def assert_drawn_alone(
+        self, tech: Tech, placed: Sequence[mos.Row], wells: Sequence[Rect]
+    ) -> None:
+        """`taps.drawing` reads `wells`, the n-wells of `implants_and_wells`
+        with no ring."""
+        drawn = taps.drawing(tech, placed).wells
+        self.assertEqual(drawn, tuple(wells))
+        before = stacking.implants_and_wells(tech, placed)
+        self.assertEqual(drawn, tuple(s.rect for s in before if s.layer == "nwell"))
+
+    def test_a_guard_rings_columns_leave_its_well_as_it_was(self) -> None:
+        """A ring of a well's taps around a PMOS row: one well from the
+        bottom tap row's diffusion to the top's, past each by the tap's
+        enclosure, each edge by that row, and across the rows past them by
+        the most that a row needs; the columns' implant, of their taps'
+        height grown by its enclosure, from the bottom tap row to the top."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                low, _, high = placed = _ring("ntap", "pmos")
+                tap = _enclosure(tech, "nwell", "tap")
+                reach = max(_enclosure(tech, "nwell", "diff"), tap)
+                columns = stacking.RingColumns(
+                    _INNER, "nplus", (-2500, 2500), (low, high)
+                )
+                well = Rect(-3000 - reach, -tap, 3000 + reach, 4300 + tap)
+                edges = (stacking.Edge(low, -tap), stacking.Edge(high, 4300 + tap))
+                self.assertEqual(
+                    _nwells(tech, placed, [columns]), [(Shape("nwell", well), edges)]
+                )
+                n = _enclosure(tech, "nplus", "tap")
+                span = (stacking.Edge(low, -n), stacking.Edge(high, 4300 + n))
+                drawn = stacking.edged(tech, placed, [columns])
+                for rect in (
+                    Rect(-3000 - n, -n, -2500, 4300 + n),
+                    Rect(2500, -n, 3000 + n, 4300 + n),
+                ):
+                    self.assertIn((Shape("nplus", rect), span), drawn)
+                self.assert_drawn_alone(tech, placed, [well])
+
+    def test_a_substrate_ring_stops_the_well_inside_at_the_inner_columns(
+        self,
+    ) -> None:
+        """A ring of the substrate's taps around a ring of a well's taps
+        around a PMOS row: the well, which would stand across all the rows,
+        stands past the inner ring's taps by the tap's enclosure alone, its
+        edges by the inner ring's tap rows."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                placed = _around("ptap", _ring("ntap", "pmos"))
+                outer_low, low, _, high, outer_high = placed
+                tap = _enclosure(tech, "nwell", "tap")
+                reach = max(_enclosure(tech, "nwell", "diff"), tap)
+                inner = Rect(-3000, 0, 3000, 4300)
+                second = stacking.Second("ptap", _OUTER, (outer_low, outer_high), inner)
+                edges = (stacking.Edge(low, -tap), stacking.Edge(high, 4300 + tap))
+                stopped = Rect(-3000 - tap, -tap, 3000 + tap, 4300 + tap)
+                self.assertEqual(
+                    _nwells(tech, placed, seconds=[second]),
+                    [(Shape("nwell", stopped), edges)],
+                )
+                across = Rect(-5000 - reach, -tap, 5000 + reach, 4300 + tap)
+                self.assertEqual(
+                    stacking.wells(tech, placed), [(Shape("nwell", across), edges)]
+                )
+                self.assert_drawn_alone(tech, placed, [across])
+
+    def test_a_well_ring_around_a_substrate_ring_draws_an_annulus(self) -> None:
+        """A ring of a well's taps around a ring of the substrate's taps
+        around an NMOS row, on each PDK whose deck allows a hole in an
+        n-well (no `LayoutRules.nwell_hole_rule`; elsewhere the rows refuse
+        the ring): a well over each of its tap rows, as without the ring,
+        and an annulus, each side its tap grown by the tap's enclosure,
+        outwards to the well's least width, each edge by the tap row that
+        it stands from."""
+        drew = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            if tech.rules.nwell_hole_rule:
+                continue
+            with self.subTest(name):
+                drew += 1
+                placed = _around("ntap", _ring("ptap", "nmos"))
+                low, _, _, _, high = placed
+                tap = _enclosure(tech, "nwell", "tap")
+                second = stacking.Second(
+                    "ntap", _OUTER, (low, high), Rect(-3000, 0, 3000, 4300)
+                )
+                side = max(tech.width("nwell"), 300 + 2 * tap)
+                x0, x1 = -4700 + tap - side, 4700 - tap + side
+                y0, y1 = -1700 + tap - side, 6000 - tap + side
+                over_low = Rect(-5000 - tap, -2000 - tap, 5000 + tap, -1700 + tap)
+                over_high = Rect(-5000 - tap, 6000 - tap, 5000 + tap, 6300 + tap)
+                self.assertEqual(
+                    _nwells(tech, placed, seconds=[second]),
+                    [
+                        (
+                            Shape("nwell", over_low),
+                            (
+                                stacking.Edge(low, -2000 - tap),
+                                stacking.Edge(low, -1700 + tap),
+                            ),
+                        ),
+                        (
+                            Shape("nwell", over_high),
+                            (
+                                stacking.Edge(high, 6000 - tap),
+                                stacking.Edge(high, 6300 + tap),
+                            ),
+                        ),
+                        (
+                            Shape("nwell", Rect(x0, y0, -4700 + tap, y1)),
+                            (stacking.Edge(low, y0), stacking.Edge(high, y1)),
+                        ),
+                        (
+                            Shape("nwell", Rect(4700 - tap, y0, x1, y1)),
+                            (stacking.Edge(low, y0), stacking.Edge(high, y1)),
+                        ),
+                        (
+                            Shape("nwell", Rect(x0, y0, x1, -1700 + tap)),
+                            (stacking.Edge(low, y0), stacking.Edge(low, -1700 + tap)),
+                        ),
+                        (
+                            Shape("nwell", Rect(x0, 6000 - tap, x1, y1)),
+                            (stacking.Edge(high, 6000 - tap), stacking.Edge(high, y1)),
+                        ),
+                    ],
+                )
+                self.assert_drawn_alone(tech, placed, [over_low, over_high])
+        self.assertTrue(drew)
 
 
 if __name__ == "__main__":

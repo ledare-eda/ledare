@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import itertools
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Literal, TypeVar
@@ -376,6 +377,52 @@ class Tech:
             )
         return min(distances)
 
+    def tap_limits(
+        self, device_class: str, well_space: Callable[[int], float]
+    ) -> list[tuple[int, tuple[tuple[int, int], ...]]]:
+        """What the class's rules allow (`tap_distance`) at the spaces from an
+        n-well that `well_space` gives, by reach, and at each wider space at
+        which a rule of several steps allows more: each distance with the
+        spaces that it needs beyond those, as (reach, space) pairs, none for
+        the first, from the least distance up, but those whose spaces cover
+        another's that allows as much. As a wider space never allows less
+        (tech_test.py's `DescriptorTest`), each distance holds wherever its
+        spaces do (decisions/rows.md, "As a lowering spreads the rows,
+        ...")."""
+        base = self.tap_distance(device_class, well_space)
+        ways: list[list[tuple[int, int] | None]] = []
+        for rule in self.pdk.descriptor.signoff.tap_distance.limits.rules:
+            if rule.device_class != device_class or len(rule.steps) < 2:
+                continue
+            within = rule.well_space_within_nm
+            space = well_space(within)
+            ways.append(
+                [None]
+                + [
+                    (within, s.well_space_nm)
+                    for s in rule.steps
+                    if s.well_space_nm > space
+                ]
+            )
+        found: dict[tuple[tuple[int, int], ...], int] = {(): base}
+        for combination in itertools.product(*ways):
+            needs = _needs(combination)
+            if needs not in found:
+                least = dict(needs)
+
+                def wider(within: int, least: dict[int, int] = least) -> float:
+                    return max(well_space(within), least.get(within, 0))
+
+                found[needs] = self.tap_distance(device_class, wider)
+        return sorted(
+            (allowed, needs)
+            for needs, allowed in found.items()
+            if not any(
+                other != needs and more >= allowed and _covers(needs, other)
+                for other, more in found.items()
+            )
+        )
+
     def holds_matched_cuts(self) -> bool:
         """Whether the descriptor gives figures for the metal around a
         matched device's cuts (`Signoff.matched_cuts`), by which the rows and
@@ -581,3 +628,23 @@ def _entry(entries: Sequence[E], below: str = "", implant: str = "") -> E | None
     most = max(named(entry) for entry in candidates)
     chosen = [entry for entry in candidates if named(entry) == most]
     return chosen[0] if len(chosen) == 1 else None
+
+
+def _needs(
+    combination: Sequence[tuple[int, int] | None],
+) -> tuple[tuple[int, int], ...]:
+    """The spaces that a combination of rules' steps needs, each rule's
+    space by its reach, or none for a rule at its step already: by reach,
+    the widest that any rule of that reach needs."""
+    widest: dict[int, int] = {}
+    for need in combination:
+        if need is not None:
+            within, space = need
+            widest[within] = max(widest.get(within, 0), space)
+    return tuple(sorted(widest.items()))
+
+
+def _covers(needs: Sequence[tuple[int, int]], other: Sequence[tuple[int, int]]) -> bool:
+    """Whether `needs` asks at least `other`'s spaces, each of its reaches."""
+    asked = dict(needs)
+    return all(asked.get(within, 0) >= space for within, space in other)

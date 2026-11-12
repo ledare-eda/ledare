@@ -36,7 +36,7 @@ from unittest import mock
 
 from google.protobuf.message import Message
 
-from ic.ledare.layout.layout import LayoutGenerator, TwoCuts
+from ic.ledare.layout.layout import LayoutGenerator, TwoCuts, two_cuts
 from ic.ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
@@ -263,12 +263,14 @@ class DerivedGapsTest(unittest.TestCase):
 
 
 class DerivedGapsFoldedCascode(unittest.TestCase):
-    """The folded cascode's layout on gf180mcuD, which states each via's
-    room as its solve chose it with every via open (`ALONG_X`, `ALONG_Y`),
-    drawn open, its statements of rooms dropped: the same rooms, cell and
-    orders, so that its pins are what the solve derives (proposals/
-    lowering.md, "The lockfile", the invariant). In a shard of its own, as
-    its open draw takes as long as a group of the others (BUILD.bazel)."""
+    """The folded cascode's layout on gf180mcuD drawn open, its statements
+    of rooms dropped, then with each via's room stated as that solve chose
+    it: the same rooms, cell and orders, so that its pins are what the
+    solve derives (proposals/lowering.md, "The lockfile", the invariant).
+    The block states the rooms that its open solve chose before the rows'
+    latch-up distance was a step of the solve's (`ALONG_X`, `ALONG_Y`),
+    whose cell it keeps (its README, "Single cuts"). In a shard of its own,
+    as its open draw takes as long as a group of the others (BUILD.bazel)."""
 
     def test_its_open_solve_draws_what_its_pins_draw(self) -> None:
         module = importlib.import_module(
@@ -278,16 +280,17 @@ class DerivedGapsFoldedCascode(unittest.TestCase):
             "ic.blocks.folded_cascode.folded_cascode_parameters"
         ).parameters("gf180mcuD")
         pdk = pdk_lib.load("gf180mcuD")
-        pinned = module.folded_cascode_layout.draw(params, pdk)
         rest = tuple(s for s in module.cut_statements() if not isinstance(s, TwoCuts))
         with mock.patch.object(module, "cut_statements", lambda: rest):
             opened = module.folded_cascode_layout.draw(params, pdk)
         rooms = chosen(opened)
-        self.assertEqual(
-            {axis: sorted(v for v, w in rooms.items() if w == axis) for axis in "xy"},
-            {"x": sorted(module.ALONG_X), "y": sorted(module.ALONG_Y)},
-        )
         self.assertNotIn("one", rooms.values())
+        along = tuple(
+            two_cuts(sorted(v for v, w in rooms.items() if w == axis), along=axis)
+            for axis in ("x", "y")
+        )
+        with mock.patch.object(module, "cut_statements", lambda: (*along, *rest)):
+            pinned = module.folded_cascode_layout.draw(params, pdk)
         result = compared(opened, pinned, pdk.name)
         self.assertTrue(result.same_cells, result.unlike)
         self.assertEqual(

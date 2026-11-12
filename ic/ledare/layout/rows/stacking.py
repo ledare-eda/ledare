@@ -445,28 +445,48 @@ def edged(
         return []
     left = min(r.extent.x0 for r in rows)
     right = max(r.extent.x1 for r in rows)
-    # The runs of rows between passive rows, bottom up.
+    implants = [
+        p
+        for segment in _segments(placed)
+        for p in _implants(tech, segment, left, right)
+    ]
+    for ring in columns:
+        implants = _columned(tech, implants, ring)
+    return implants + _seconds(tech, wells(tech, placed), seconds)
+
+
+def wells(tech: Tech, placed: Sequence[Stacked]) -> list[_Edged]:
+    """`edged`'s wells where no ring stands around a ring, each with its
+    bottom and top edges, drawn without the implants, which the tap
+    distance doesn't read: one over each run of `placed`'s rows in a well,
+    from edge to edge of the rows of transistors and taps, a passive row
+    ending its run."""
+    rows = [r for r in placed if isinstance(r, mos.Row)]
+    if not rows:
+        return []
+    left = min(r.extent.x0 for r in rows)
+    right = max(r.extent.x1 for r in rows)
+    enclosure = max((_well_reach(tech, r) for r in rows if in_well(r.kind)), default=0)
+    found: list[_Edged] = []
+    for segment in _segments(placed):
+        for bottom, top, low, high in _well_spans(tech, segment):
+            well = Shape(
+                "nwell", Rect(left - enclosure, bottom, right + enclosure, top)
+            )
+            found.append((well, (Edge(low, bottom), Edge(high, top))))
+    return found
+
+
+def _segments(placed: Sequence[Stacked]) -> list[list[mos.Row]]:
+    """The runs of `placed`'s rows of transistors and taps between passive
+    rows, bottom up."""
     segments: list[list[mos.Row]] = [[]]
     for r in placed:
         if isinstance(r, mos.Row):
             segments[-1].append(r)
         elif segments[-1]:
             segments.append([])
-    segments = [s for s in segments if s]
-    enclosure = max((_well_reach(tech, r) for r in rows if in_well(r.kind)), default=0)
-    implants = [
-        p for segment in segments for p in _implants(tech, segment, left, right)
-    ]
-    for ring in columns:
-        implants = _columned(tech, implants, ring)
-    wells: list[_Edged] = []
-    for segment in segments:
-        for bottom, top, low, high in _well_spans(tech, segment):
-            well = Shape(
-                "nwell", Rect(left - enclosure, bottom, right + enclosure, top)
-            )
-            wells.append((well, (Edge(low, bottom), Edge(high, top))))
-    return implants + _seconds(tech, wells, seconds)
+    return [s for s in segments if s]
 
 
 def _seconds(

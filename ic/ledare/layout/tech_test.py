@@ -577,6 +577,44 @@ class ErrorTest(unittest.TestCase):
             ):
                 self.tech.tap_distance(device_class, lambda _: 0)
 
+    def test_tap_limits_by_the_steps_that_a_wider_space_reaches(self) -> None:
+        """What the class's rules allow at the space, and at each wider space
+        at which a rule's step allows more, with the space that it needs by
+        the rule's reach, none where the space has reached the last step;
+        of two rules of several steps, their steps' combinations, but those
+        whose spaces cover another's that allows as much."""
+        for space, limits in (
+            (0, [(15_000, ()), (20_000, ((30_000, 1000),))]),
+            (999, [(15_000, ()), (20_000, ((30_000, 1000),))]),
+            (1000, [(20_000, ())]),
+            (math.inf, [(20_000, ())]),
+        ):
+            with self.subTest(space=space):
+                self.assertEqual(
+                    self.tech.tap_limits("core", lambda _, s=space: s), limits
+                )
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.tech.pdk.descriptor)
+        rules = descriptor.signoff.tap_distance.limits.rules
+        del rules[:]
+        for within, (low, high, space) in (
+            (5000, (10_000, 20_000, 1000)),
+            (9000, (15_000, 30_000, 2000)),
+        ):
+            rule = rules.add(device_class="core", well_space_within_nm=within)
+            rule.steps.add(distance_nm=low)
+            rule.steps.add(well_space_nm=space, distance_nm=high)
+        # The second rule's step alone allows no more than the first rule's
+        # 10 um: it is left out.
+        self.assertEqual(
+            Tech(pdk_lib.Pdk(descriptor)).tap_limits("core", lambda _: 0),
+            [
+                (10_000, ()),
+                (15_000, ((5000, 1000),)),
+                (20_000, ((5000, 1000), (9000, 2000))),
+            ],
+        )
+
     def test_a_tap_distance_whose_steps_dont_start_at_0_is_refused(self) -> None:
         """A rule must say what it allows at every well space."""
         descriptor = pdk_pb2.Pdk()
