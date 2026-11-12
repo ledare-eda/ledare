@@ -12,12 +12,17 @@ class SpatialOrder:
     """Items in order along an axis. With ``layers``, the order separates
     only the items' shapes on the same one of those layers, and any of their
     shapes from a layerless object: where they face. Without, it separates
-    every shape of each from every shape of the next."""
+    every shape of each from every shape of the next. A segment's shapes are
+    its own and its ends' pads; with ``own``, as the orders that the
+    lowering completes are, its own alone
+    (decisions/authored_routing.md, "A picture's layout completes its
+    orders in the lowering's solve")."""
 
     direction: Literal["left_to_right", "bottom_to_top", "top_to_bottom"]
     items: tuple[str, ...]
     name: str = ""
     layers: tuple[str, ...] = ()
+    own: bool = False
 
     @property
     def axis(self) -> Literal["x", "y"]:

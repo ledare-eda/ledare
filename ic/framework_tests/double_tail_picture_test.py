@@ -249,7 +249,10 @@ class DoubleTailPictureTest(unittest.TestCase):
         # orders the low tracks below the outputs' gate accesses and the fn
         # and fp gate accesses below N's and P's lows instead, on m2, by
         # line; and, at G13's relaxed spaces, the latch_p tail2 collector's
-        # vias below the outputs' collectors' first vias, on m2. The
+        # vias below the outputs' collectors' first vias, on m2. On sky130A,
+        # N's and P's lows stand below K and L, by line, as the orders keep
+        # the risers' own metal apart from them, not the clkb accesses' vias
+        # that the risers land on. The
         # parameters state that fn's and fp's connections keep one cut, for
         # the dummy switches' outer contacts (parameters/gf180mcuD.txtpb),
         # and these pictures draw them so too. The others are mostly vdd's
@@ -317,8 +320,8 @@ class DoubleTailPictureTest(unittest.TestCase):
                 (beside, ("via.P.high", l)),
                 (beside, (u, "via.Q.high")),
                 (beside, ("via.O.low", t)),
-                (beside, (k, "via.N.low")),
-                (beside, ("via.P.low", l)),
+                (above, ("via.N.low", k)),
+                (above, ("via.P.low", l)),
                 (beside, (u, "via.Q.low")),
                 (beside, (k, n)),
                 (beside, (p, l)),
@@ -326,7 +329,7 @@ class DoubleTailPictureTest(unittest.TestCase):
         }
         taken = {
             "gf180mcuD": (60, "fbeed740d5502e4a"),
-            "sky130A": (34, "04c6810d3a5f5dad"),
+            "sky130A": (34, "0b03707ad4301935"),
         }
         for pdk_name, among in completed.items():
             count, digest = taken[pdk_name]

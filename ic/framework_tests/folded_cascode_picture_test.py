@@ -81,14 +81,17 @@ PDK = "gf180mcuD"
 # nearer than the passes before it drew them, the fifth 3820 nm as they
 # did, the rows' span 5690 nm less; and with the pads' line ends, which
 # stand 162 of its 244 rooms along y, every gap but the fourth, eleventh,
-# twelfth and last 345 to 1050 nm wider, the span 6255 nm more.
+# twelfth and last 345 to 1050 nm wider, the span 6255 nm more. Since the
+# orders that the lowering completes keep their objects' own shapes apart,
+# a wire's but not its ends' pads, the second and the sixth are 60 and
+# 370 nm nearer.
 BLOCK_GAPS: tuple[Gap, ...] = (
     1015,
-    8565,
+    8505,
     545,
     510,
     4535,
-    1120,
+    750,
     1905,
     925,
     8050,
@@ -258,15 +261,15 @@ class BDrawTest(unittest.TestCase):
         # picture leaves out, each pair of drawn objects that the
         # differences prove apart on no side, with the relation that the
         # picture draws between them, 94 of them, by a digest of the sorted
-        # list, which the failure lists to re-pin: all but 6 on m2, 53 by
+        # list, which the failure lists to re-pin: all but 6 on m2, 59 by
         # line, most of them between a collector's bus or vias and an
-        # access's vias or a run on the line next to it, and 41 left to
+        # access's vias or a run on the line next to it, and 35 left to
         # right, most of them at the crossings, a via beside a run, diagonal
         # neighbours, which the picture draws on another line and in another
         # column.
         digest, listed = completed_digest(self.result.completed)
         self.assertEqual(len(self.result.completed), 94)
-        self.assertEqual(digest, "01d86732e2d3c95a", listed)
+        self.assertEqual(digest, "fad71d8d86075f45", listed)
 
 
 class CRelabelTest(unittest.TestCase):

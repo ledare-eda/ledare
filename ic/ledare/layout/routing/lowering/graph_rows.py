@@ -445,13 +445,15 @@ def correspondences(
 
 class OrderSpaces(NamedTuple):
     """What `order_differences` reads of a lowering's: each object's
-    footprints (``extents``), what widens some, the objects' layers and
+    footprints (``extents``), each segment's own (``own``, of an order of
+    its items' own shapes), what widens some, the objects' layers and
     spaces of their own, the space that a layerless object keeps, the
     stated spaces and the clusters' gaps; and its caches, of the space
     between two layers' shapes and of each shape's wide metal's."""
 
     tech: Tech
     extents: Mapping[str, list[Footprint]]
+    own: Mapping[str, list[Footprint]]
     widened_by: Mapping[str, str]
     object_layers: Mapping[str, Sequence[str]]
     object_spaces: Mapping[str, Mapping[str, int]]
@@ -479,12 +481,15 @@ def order_differences(
     spaces: OrderSpaces, order: SpatialOrder, label: str
 ) -> list[Edge]:
     """The differences that ``order`` states, as ``constraints.add``
-    takes them: every pair of its items' shapes kept the space that the
-    order's layers and theirs ask (`_order_gap`), each shape's wide metal's,
-    an object's own, a stated space and a cluster's gap, the largest."""
+    takes them: every pair of its items' shapes, of a segment its own alone
+    where the order is of its items' own (``order.own``), kept the space
+    that the order's layers and theirs ask (`_order_gap`), each shape's wide
+    metal's, an object's own, a stated space and a cluster's gap, the
+    largest."""
     (
         tech,
         extents,
+        own_extents,
         widened_by,
         object_layers,
         object_spaces,
@@ -511,14 +516,19 @@ def order_differences(
         "top_to_bottom": "above",
     }[order.direction]
     on = f" on {', '.join(order.layers)}" if order.layers else ""
+
+    def shapes(item: str) -> Sequence[Footprint]:
+        found = own_extents.get(item) if order.own else None
+        return extents[item] if found is None else found
+
     out: list[Edge] = []
     for a, b in order.edges():
         sizes = "".join(
             f", {item} {widened_by[item]}" for item in (a, b) if item in widened_by
         )
         reason = f"{label}: {a} {word} {b}{on}{sizes}"
-        for first in extents[a]:
-            for second in extents[b]:
+        for first in shapes(a):
+            for second in shapes(b):
                 key = (
                     order.layers,
                     _layers_of(object_layers, first),

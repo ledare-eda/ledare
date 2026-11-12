@@ -15,7 +15,7 @@ from typing import Protocol
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Snapshot
-from ic.ledare.layout.routing.graph import Graph, Pin
+from ic.ledare.layout.routing.graph import Graph, Pin, Segment
 from ic.ledare.layout.routing.lowering import proofs, spacings
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.graph_order import Places, holder
@@ -102,11 +102,20 @@ def _spatial(s: Ordered) -> SpatialOrder:
     )
 
 
-def held_orders(snapshot: Snapshot, graph: Graph) -> tuple[SpatialOrder, ...]:
+def held_orders(
+    snapshot: Snapshot, graph: Graph, completing: bool = True
+) -> tuple[SpatialOrder, ...]:
     """The orders of ``graph`` that the layout states (`order`), which a
-    picture's open orders hold at their stated side (`_held_open`)."""
+    picture's open orders hold at their stated side (`_held_open`): where
+    the lowering completes the orders (``completing``), all of them; where
+    it draws the orders that a pass completed, those that a completed order
+    holds, its side and its layers alike, as the pass held them."""
     stated = {_spatial(s) for s in snapshot.stated if isinstance(s, Ordered)}
-    return tuple(o for o in graph.orders if o in stated)
+    found = tuple(o for o in graph.orders if o in stated)
+    if completing:
+        return found
+    completed = {_side(o) for o in graph.orders if o.own}
+    return tuple(o for o in found if _side(o) in completed)
 
 
 def _side(
@@ -154,12 +163,22 @@ def _holding_orders(
     side and layers its pair's choice doesn't offer, whose pair resolves to
     another relation or scope, or that holds no pair of the picture's. A
     pair that the pass leaves open, or that the differences rule out, is
-    left as it is open."""
+    left as it is open. A choice, and the relation that a pair resolves to,
+    are found by any of the pair's relations' pairs, which along a straight
+    run name the run's end that faces the other object, and across it the
+    run's first segment (`_facing_end`)."""
     found = {frozenset(o.items) for o in forced} | {
-        frozenset(o[0].items) for o in pairs
+        frozenset(o.items) for options in pairs for o in options
     }
     stated = {frozenset(o.items): o for o in opened.stated}
-    choices = {frozenset(c[0][1].items): c for c in opened.choices}
+    resolved = set(opened.stated)
+    for options in pairs:
+        taken = next((o for o in options if o in resolved), None)
+        if taken is None:
+            continue
+        for o in options:
+            stated.setdefault(frozenset(o.items), taken)
+    choices = {frozenset(o.items): c for c in opened.choices for _, o in c}
     rows: list[Row] = []
     late: list[SpatialOrder] = []
     for own in held:
@@ -356,12 +375,17 @@ def _order_candidates(
     one: Callable[[Footprint, Footprint], bool],
     given_orders: Sequence[SpatialOrder],
     relations: Relations,
+    run_ends: Mapping[str, Segment],
 ) -> tuple[list[SpatialOrder], list[tuple[SpatialOrder, ...]]]:
     """The orders that a picture leaves open, a structure pass: every pair
     of shapes that the differences prove apart on none of its four sides, a
-    choice via's pad at one cut about its point, with
-    the relations that the picture draws between their objects
-    (``relations``), merged by the pair of objects, but those that an order
+    choice via's pad at one cut about its point, with the relations that
+    the picture draws between their objects (``relations``), of a straight
+    run of several segments the run's (`_run_relations`, of ``run_ends``),
+    merged by the pair of objects, each relation along a straight run
+    naming the run's end that faces the other object (`_facing_end`), each
+    of its items' own shapes, which
+    the proof lacked one for (`SpatialOrder.own`), but those that an order
     of the graph's already keeps apart on those layers: those with one
     relation, forced; those with two, by line and left to right."""
     routing: list[Footprint] = []
@@ -401,7 +425,9 @@ def _order_candidates(
             for low, high in ((b.x0, a.x1), (a.x0, b.x1), (b.y0, a.y1), (a.y0, b.y1))
         ):
             return
-        options = relations(Lack(a.owner, a.layer, b.owner, b.layer))
+        options = _run_relations(
+            Lack(a.owner, a.layer, b.owner, b.layer), relations, run_ends
+        )
         if not options:
             return
         merged = found.setdefault(frozenset(options[0].items), {})
@@ -435,14 +461,78 @@ def _order_candidates(
     forced: list[SpatialOrder] = []
     choices: list[tuple[SpatialOrder, ...]] = []
     for merged in found.values():
-        if any(given(o) for o in merged.values()):
+        named = [replace(_facing_end(o, run_ends), own=True) for o in merged.values()]
+        if any(given(o) for o in named):
             continue
-        options = sorted(merged.values(), key=lambda o: o.direction == "left_to_right")
+        options = sorted(named, key=lambda o: o.direction == "left_to_right")
         if len(options) == 1:
             forced.append(options[0])
         else:
             choices.append(tuple(options))
     return forced, choices
+
+
+def _facing_end(order: SpatialOrder, run_ends: Mapping[str, Segment]) -> SpatialOrder:
+    """``order``, of two objects, with the one before the other along its
+    axis, where that is a straight run of several segments along the axis,
+    named by the run's last segment (``run_ends``, by the run's first's
+    name): the candidates read a run as one footprint, which its first
+    segment owns (`_run_footprints`), but an order's differences read the
+    named segment's own, so an order that named the first would keep that
+    segment alone apart, and the proof, which reads the run, would lack the
+    rest. A run's segments run right or up (`straight_runs`): its last is
+    the end that faces what is after it, and its first, which the order
+    names already, the end that faces what is before it. Across the run,
+    every segment's footprint spans the run's, their widths equal. Its name
+    names the last too, as the constraints' reasons quote it."""
+    ((low, _),) = order.edges()
+    last = run_ends.get(low)
+    if last is None or last.horizontal != (order.axis == "x"):
+        return order
+
+    def named(word: str) -> str:
+        return last.name if word == low else word
+
+    return replace(
+        order,
+        items=tuple(map(named, order.items)),
+        name=" ".join(map(named, order.name.split(" "))),
+    )
+
+
+def _run_relations(
+    lack: Lack, relations: Relations, run_ends: Mapping[str, Segment]
+) -> tuple[SpatialOrder, ...]:
+    """The relations that the picture draws between ``lack``'s two objects
+    (``relations``), where one is a straight run of several segments, by
+    its first's name (``run_ends``), those that it draws between the other
+    and each of the run's ends that it relates to it alike: the run's own,
+    which the candidates read as one footprint, not its first segment's
+    alone, so that one that names the run's last segment (`_facing_end`) is
+    a relation that the picture draws. Its first segment left of an object
+    that the run passes under is no relation of the run's. An end that the
+    picture relates not, such as a collector's escape's stub, which it
+    draws as no object of its own, says nothing."""
+    options = relations(lack)
+    ends = {n: run_ends[n].name for n in (lack.first, lack.second) if n in run_ends}
+    if not options or not ends:
+        return options
+    first_of = {last: first for first, last in ends.items()}
+
+    def relation(o: SpatialOrder) -> tuple[str, tuple[tuple[str, str], ...]]:
+        return o.axis, tuple(
+            (first_of.get(a, a), first_of.get(b, b)) for a, b in o.edges()
+        )
+
+    kept = {relation(o) for o in options}
+    first = (lack.first, ends[lack.first]) if lack.first in ends else (lack.first,)
+    second = (lack.second, ends[lack.second]) if lack.second in ends else (lack.second,)
+    for a in first:
+        for b in second:
+            found = relations(replace(lack, first=a, second=b))
+            if found:
+                kept &= {relation(o) for o in found}
+    return tuple(o for o in options if relation(o) in kept)
 
 
 def opened_orders(
@@ -461,14 +551,16 @@ def opened_orders(
     continued: Mapping[str, str],
     relations: Relations,
     order_spaces: OrderSpaces,
+    runs: Sequence[tuple[Segment, ...]],
     big: int,
     dry: bool,
 ) -> tuple[Opened, dict[str, int], list[str]]:
     """The orders that a picture leaves open (``relations``) and the solve
-    states or chooses, in the graph's order (`_order_candidates`,
-    `_open_orders`), with the objective's term of the choices other than the
-    picture draws them and their ties (`_order_terms`): the pass that
-    decides nothing (``dry``) states those that it needn't choose."""
+    states or chooses, in the graph's order (`_order_candidates`, of the
+    graph's straight ``runs``, `_open_orders`), with the objective's term
+    of the choices other than the picture draws them and their ties
+    (`_order_terms`): the pass that decides nothing (``dry``) states those
+    that it needn't choose."""
     held = held_orders(snapshot, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = proofs.held(snapshot, graph, terminals, sources_of, footprints, continued)
@@ -483,6 +575,7 @@ def opened_orders(
         partial(one_conductor, continued=continued, sources=sources_of, held=held_by),
         [o for o in graph.orders if o not in held],
         relations,
+        {run[0].name: run[-1] for run in runs if len(run) > 1},
     )
     # In the graph's order, by their two items' places.
     forced.sort(key=lambda o: sorted(places.of(item) for item in o.items))
