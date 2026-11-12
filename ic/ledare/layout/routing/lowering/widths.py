@@ -41,45 +41,7 @@ def widths(
     if not graph.widths:
         return graph, frozenset(), {}
     tech = snapshot.tech
-    known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
-    names = [w.name for w in graph.widths]
-    by_net: dict[str, Width] = {}
-    for w in graph.widths:
-        what = w.name if w.name.startswith("width(") else f"width {w.name}"
-        if not w.name or w.name.startswith("$") or names.count(w.name) > 1:
-            raise LayoutError(
-                f"width {w.name!r}: widths need unique, nonempty names without a $ "
-                "prefix"
-            )
-        wrong = width_problem(w.nets, w.nm, w.layers)
-        if wrong:
-            raise LayoutError(f"{what}: {wrong}")
-        unknown = sorted(set(w.nets) - known)
-        if unknown:
-            raise LayoutError(
-                f"{what}: {' and '.join(unknown)} "
-                f"{'is' if len(unknown) == 1 else 'are'} no net of the graph, its "
-                "pins or what is drawn before it"
-            )
-        if w.nm % (2 * tech.grid):
-            raise LayoutError(
-                f"{what}: {um(w.nm)} um is an odd number of {tech.name}'s "
-                f"{tech.grid} nm grid steps, which a wire centred on its points "
-                "can't be"
-            )
-        for net in w.nets:
-            other = by_net.setdefault(net, w)
-            if other is not w:
-                raise LayoutError(
-                    f"{what}: {net} is sized by {other.name} too: a net's wires are "
-                    "one width"
-                )
-        # A layer that no width sizes (techniques.layers_problem), or a net
-        # that the layout states otherwise; a picture's width is named as
-        # its statement is written, which the message begins with.
-        wrong = snapshot.routed_width_problem(widened(w.nets, w.nm, w.layers))
-        if wrong:
-            raise LayoutError(wrong if wrong.startswith(what) else f"{what}: {wrong}")
+    by_net = _widths_by_net(snapshot, graph, nets, pins, drawn)
     upper = set(tech.metals[1:])
     segments: list[Segment] = []
     stated: set[str] = set()
@@ -124,6 +86,62 @@ def widths(
     # a wire or a via's pad, and a wire on one of them, in the whole cell
     # (techniques.narrow_wires).
     return replace(graph, segments=tuple(segments)), frozenset(stated), sized
+
+
+def _widths_by_net(
+    snapshot: Snapshot,
+    graph: Graph,
+    nets: Mapping[str, str],
+    pins: Mapping[str, Shape],
+    drawn: Sequence[Shape],
+) -> dict[str, Width]:
+    """The width that sizes each net, of ``graph``'s widths (`widths`), each
+    refused where it can't mean anything apart from the segments that it
+    sizes: without a unique name, as written wrongly, naming a net that
+    neither the graph nor its pins nor what is drawn before it has, an odd
+    number of grid steps, sizing a net that another width sizes too, or a
+    net of another width already stated to the layout."""
+    tech = snapshot.tech
+    known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
+    names = [w.name for w in graph.widths]
+    by_net: dict[str, Width] = {}
+    for w in graph.widths:
+        what = w.name if w.name.startswith("width(") else f"width {w.name}"
+        if not w.name or w.name.startswith("$") or names.count(w.name) > 1:
+            raise LayoutError(
+                f"width {w.name!r}: widths need unique, nonempty names without a $ "
+                "prefix"
+            )
+        wrong = width_problem(w.nets, w.nm, w.layers)
+        if wrong:
+            raise LayoutError(f"{what}: {wrong}")
+        unknown = sorted(set(w.nets) - known)
+        if unknown:
+            raise LayoutError(
+                f"{what}: {' and '.join(unknown)} "
+                f"{'is' if len(unknown) == 1 else 'are'} no net of the graph, its "
+                "pins or what is drawn before it"
+            )
+        if w.nm % (2 * tech.grid):
+            raise LayoutError(
+                f"{what}: {um(w.nm)} um is an odd number of {tech.name}'s "
+                f"{tech.grid} nm grid steps, which a wire centred on its points "
+                "can't be"
+            )
+        for net in w.nets:
+            other = by_net.setdefault(net, w)
+            if other is not w:
+                raise LayoutError(
+                    f"{what}: {net} is sized by {other.name} too: a net's wires are "
+                    "one width"
+                )
+        # A layer that no width sizes (techniques.layers_problem), or a net
+        # that the layout states otherwise; a picture's width is named as
+        # its statement is written, which the message begins with.
+        wrong = snapshot.routed_width_problem(widened(w.nets, w.nm, w.layers))
+        if wrong:
+            raise LayoutError(wrong if wrong.startswith(what) else f"{what}: {wrong}")
+    return by_net
 
 
 def named(widths: Sequence[Width], net: str) -> str:

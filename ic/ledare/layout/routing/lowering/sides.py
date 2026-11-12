@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -40,6 +41,96 @@ class NearPair:
     base: Shape | None = None
 
 
+def _nearest(constraints: Constraints, low: Expr, high: Expr) -> float:
+    """The least that ``low`` can stand above ``high`` by the
+    differences: how far apart they are at the nearest."""
+    a, b, _ = constraints.unpinned(high.variable, low.variable, 0)
+    if a == b:
+        return (
+            low.offset
+            - high.offset
+            + (
+                constraints.pinned.get(low.variable, 0)
+                - constraints.pinned.get(high.variable, 0)
+            )
+        )
+    least = constraints.distance(a, b)
+    if least is None:
+        return float("-inf")
+    shift = constraints.pinned.get(low.variable, 0) - constraints.pinned.get(
+        high.variable, 0
+    )
+    return least + shift + low.offset - high.offset
+
+
+class _Pad(NamedTuple):
+    """A pad of a via whose cuts the solve chooses, as `near_sides` reads
+    it: the ways of its cuts that make it larger than its one cut, each
+    with its box about the via's point; the pad at its largest; the layers
+    that the rules keep a space from it on; each way's pad about the via's
+    point; and what the proof takes the rails to hold where that way is
+    taken."""
+
+    larger: dict[str, Rect]
+    big: Footprint
+    layers: list[str]
+    way_pads: dict[str, Footprint]
+    way_held: dict[str, dict[str, tuple[str, str]]]
+
+
+def _pad_ways(
+    tech: Tech,
+    p: Footprint,
+    ways: Mapping[str, Mapping[str | None, Sequence[Shape]]],
+    largest: Mapping[int, Footprint],
+    by_layer: Mapping[str, Sequence[Footprint]],
+    holding: tuple[Mapping[str, tuple[str, str]], Mapping[str, tuple[str, str, int]]],
+) -> _Pad | None:
+    """``p``, a pad of a via whose cuts the solve chooses, as `near_sides`
+    reads it (`_Pad`); None where no way makes it larger than its one
+    cut."""
+    one = Rect.bounding(s.rect for s in ways[p.owner][None] if s.layer == p.layer)
+    larger = {
+        way: Rect.bounding(s.rect for s in pads if s.layer == p.layer)
+        for way, pads in ways[p.owner].items()
+        if way is not None
+    }
+    larger = {way: box for way, box in larger.items() if box != one}
+    if not larger:
+        return None
+    big = largest[id(p)]
+    layers = [
+        p.layer,
+        *(
+            lay
+            for lay in by_layer
+            if lay != p.layer and layer_space(tech, p.layer, lay)
+        ),
+    ]
+    held, covered = holding
+    # Each larger way's pad, about the via's point, and what the proof
+    # takes the rails to hold as it stands: a pad that a wire continuing
+    # a rail covers is the rail's metal while it stays within the wire.
+    way_pads = {
+        way: at(p.owner, p.owner, Shape(p.layer, box, p.net), p.joins)
+        for way, box in larger.items()
+    }
+    way_held = {
+        way: {
+            **held,
+            **{
+                v: (source, layer)
+                for v, (source, layer, half) in covered.items()
+                if v != p.owner
+                or max(-box.x0, box.x1, -box.y0, box.y1) <= half
+                or layer != p.layer
+            },
+        }
+        for way, box in larger.items()
+    }
+    return _Pad(larger, big, layers, way_pads, way_held)
+
+
 def near_sides(
     tech: Tech,
     constraints: Constraints,
@@ -69,27 +160,6 @@ def near_sides(
     takes a side of it, which the solve chooses where the way is taken
     (`choose_cuts`), by the graph's order where it is taken."""
 
-    def reach(low: Expr, high: Expr) -> float:
-        """The least that ``low`` can stand above ``high`` by the
-        differences: how far apart they are at the nearest."""
-        a, b, _ = constraints.unpinned(high.variable, low.variable, 0)
-        if a == b:
-            return (
-                low.offset
-                - high.offset
-                + (
-                    constraints.pinned.get(low.variable, 0)
-                    - constraints.pinned.get(high.variable, 0)
-                )
-            )
-        least = constraints.distance(a, b)
-        if least is None:
-            return float("-inf")
-        shift = constraints.pinned.get(low.variable, 0) - constraints.pinned.get(
-            high.variable, 0
-        )
-        return least + shift + low.offset - high.offset
-
     by_layer: dict[str, list[Footprint]] = {}
     for f in (*footprints, *(f for f, _ in base)):
         by_layer.setdefault(f.layer, []).append(f)
@@ -110,128 +180,124 @@ def near_sides(
     for p in footprints:
         if p.owner not in ways:
             continue
-        one = Rect.bounding(s.rect for s in ways[p.owner][None] if s.layer == p.layer)
-        larger = {
-            way: Rect.bounding(s.rect for s in pads if s.layer == p.layer)
-            for way, pads in ways[p.owner].items()
-            if way is not None
-        }
-        larger = {way: box for way, box in larger.items() if box != one}
-        if not larger:
+        pad = _pad_ways(tech, p, ways, largest, by_layer, holding)
+        if pad is None:
             continue
-        big = largest[id(p)]
-        layers = [
-            p.layer,
-            *(
-                lay
-                for lay in by_layer
-                if lay != p.layer and layer_space(tech, p.layer, lay)
-            ),
-        ]
-        held, covered = holding
-        # Each larger way's pad, about the via's point, and what the proof
-        # takes the rails to hold as it stands: a pad that a wire continuing
-        # a rail covers is the rail's metal while it stays within the wire.
-        way_pads = {
-            way: at(p.owner, p.owner, Shape(p.layer, box, p.net), p.joins)
-            for way, box in larger.items()
-        }
-        way_held = {
-            way: {
-                **held,
-                **{
-                    v: (source, layer)
-                    for v, (source, layer, half) in covered.items()
-                    if v != p.owner
-                    or max(-box.x0, box.x1, -box.y0, box.y1) <= half
-                    or layer != p.layer
-                },
-            }
-            for way, box in larger.items()
-        }
-        for layer in layers:
+        for layer in pad.layers:
             for q in by_layer.get(layer, ()):
-                apart = set(larger)
-                if id(q) in drawn_before:
-                    if q.net == p.net:
-                        continue
-                else:
-                    apart = {
-                        way
-                        for way in larger
-                        if not one_conductor(way_pads[way], q, held=way_held[way])
-                    }
-                    if not apart:
-                        continue
-                gap = layer_space(tech, p.layer, q.layer)
-                if p.layer == q.layer and tech.is_conductor(p.layer):
-                    gap = max(gap, tech.wide_space(q.layer, static_width(q)))
-                least = spacings.least(spaced, p, q)
-                if least is not None and least.distance > gap:
-                    gap = least.distance
-                gap = max(gap, clustered.gap(p, q, ((p.owner, p.layer),)))
-                if not gap:
-                    continue
-                if any(
-                    proven(constraints, upper, lower, gap, metric=False)
-                    for upper, lower in (
-                        (q.x0, big.x1),
-                        (big.x0, q.x1),
-                        (q.y0, big.y1),
-                        (big.y0, q.y1),
-                    )
-                ):
-                    continue
-                # Near wherever the differences let the two stand, the other
-                # at its largest: each of the pad's ways that may come near it
-                # wherever the solve places them, by its own pad, as the ways
-                # together, larger than any of them, would come near shapes
-                # that none of them does.
-                other = largest.get(id(q), q)
-                close = frozenset(
-                    way
-                    for way in apart
-                    if all(
-                        reach(pad_low, other_high) < gap
-                        and reach(other_low, pad_high) < gap
-                        for pad_low, pad_high, other_low, other_high in (
-                            (way_pads[way].x0, way_pads[way].x1, other.x0, other.x1),
-                            (way_pads[way].y0, way_pads[way].y1, other.y0, other.y1),
-                        )
-                    )
+                near = _near_pair(
+                    tech,
+                    constraints,
+                    p,
+                    q,
+                    pad,
+                    drawn_before,
+                    largest,
+                    spaced,
+                    clustered,
+                    one_conductor,
                 )
-                if not close:
-                    continue
-                why = (
-                    f"{p.owner}: its pads two cuts apart from {q.owner} "
-                    f"({q.layer}, {q.net}) on one side"
-                )
-                found.append(
-                    NearPair(
-                        p.owner,
-                        close,
-                        tuple(
-                            (
-                                lower.variable,
-                                upper.variable,
-                                lower.offset - upper.offset + gap,
-                                why,
-                                (p.owner, q.owner),
-                            )
-                            for upper, lower in (
-                                (q.x0, p.x1),
-                                (p.x0, q.x1),
-                                (q.y0, p.y1),
-                                (p.y0, q.y1),
-                            )
-                        ),
-                        why,
-                        p.layer,
-                        q,
-                        drawn_before.get(id(q)),
-                    )
-                )
+                if near is not None:
+                    found.append(near)
     return found
+
+
+def _near_pair(
+    tech: Tech,
+    constraints: Constraints,
+    p: Footprint,
+    q: Footprint,
+    pad: _Pad,
+    drawn_before: Mapping[int, Shape],
+    largest: Mapping[int, Footprint],
+    spaced: SpacesAsked,
+    clustered: Clusters,
+    one_conductor: Callable[..., bool],
+) -> NearPair | None:
+    """``p``'s pad near ``q`` (`near_sides`), with the ways that bring it
+    within the rules' space of ``q`` wherever the differences let the two
+    stand and the sides of ``q`` that it may stand on; None where the proof
+    takes them as one conductor, the rules keep no space between them, a
+    relation proves them apart, or no way brings the pad near."""
+    larger, big, way_pads, way_held = pad.larger, pad.big, pad.way_pads, pad.way_held
+    apart = set(larger)
+    if id(q) in drawn_before:
+        if q.net == p.net:
+            return None
+    else:
+        apart = {
+            way
+            for way in larger
+            if not one_conductor(way_pads[way], q, held=way_held[way])
+        }
+        if not apart:
+            return None
+    gap = layer_space(tech, p.layer, q.layer)
+    if p.layer == q.layer and tech.is_conductor(p.layer):
+        gap = max(gap, tech.wide_space(q.layer, static_width(q)))
+    least = spacings.least(spaced, p, q)
+    if least is not None and least.distance > gap:
+        gap = least.distance
+    gap = max(gap, clustered.gap(p, q, ((p.owner, p.layer),)))
+    if not gap:
+        return None
+    if any(
+        proven(constraints, upper, lower, gap, metric=False)
+        for upper, lower in (
+            (q.x0, big.x1),
+            (big.x0, q.x1),
+            (q.y0, big.y1),
+            (big.y0, q.y1),
+        )
+    ):
+        return None
+    # Near wherever the differences let the two stand, the other
+    # at its largest: each of the pad's ways that may come near it
+    # wherever the solve places them, by its own pad, as the ways
+    # together, larger than any of them, would come near shapes
+    # that none of them does.
+    other = largest.get(id(q), q)
+    close = frozenset(
+        way
+        for way in apart
+        if all(
+            _nearest(constraints, pad_low, other_high) < gap
+            and _nearest(constraints, other_low, pad_high) < gap
+            for pad_low, pad_high, other_low, other_high in (
+                (way_pads[way].x0, way_pads[way].x1, other.x0, other.x1),
+                (way_pads[way].y0, way_pads[way].y1, other.y0, other.y1),
+            )
+        )
+    )
+    if not close:
+        return None
+    why = (
+        f"{p.owner}: its pads two cuts apart from {q.owner} "
+        f"({q.layer}, {q.net}) on one side"
+    )
+    return NearPair(
+        p.owner,
+        close,
+        tuple(
+            (
+                lower.variable,
+                upper.variable,
+                lower.offset - upper.offset + gap,
+                why,
+                (p.owner, q.owner),
+            )
+            for upper, lower in (
+                (q.x0, p.x1),
+                (p.x0, q.x1),
+                (q.y0, p.y1),
+                (p.y0, q.y1),
+            )
+        ),
+        why,
+        p.layer,
+        q,
+        drawn_before.get(id(q)),
+    )
 
 
 def side_choice(

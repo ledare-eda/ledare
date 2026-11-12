@@ -135,7 +135,7 @@ class Built(Exception):
 Edge = tuple[str, str, int, str, tuple[str, ...]]
 
 # The bounds of native accesses' landings, by the constraints that prove
-# what they keep clear of (see assembly.lower's bounds).
+# what they keep clear of (see graph_footprints._accesses_bounded).
 Bounds = Callable[[Constraints], tuple[list[Edge], list[AccessBound]]]
 
 # A lowering's constraints, as many of what they were given (added) as came

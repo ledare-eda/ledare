@@ -42,6 +42,7 @@ from ic.ledare.layout.routing.lowering.via_choices import (
     room_targets,
     stated_vias,
 )
+from ic.ledare.layout.rows.native import NativeRows
 
 
 def apply_lowering(
@@ -156,53 +157,91 @@ def lower(
             relations=relations,
         )
     except ConstraintError as error:
-        conflict = error.conflict
-        # The failed trial's constraints, for the room that they need.
-        found = error.made
-        if found is None or not found[0].pinned or conflict is None or native is None:
+        failed = _failed_room(
+            snapshot,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            object_spaces,
+            native,
+            error,
+            alike=alike,
+            relations=relations,
+            widen=widen,
+        )
+        if failed is None:
             raise
-        if any(m.coverage == "equal" for m in graph.same_metals):
-            # The room at one cut, the single-cut pass's constraints, with
-            # the crossings that the failed lowering's discovery found, the
-            # decide pass's where it or the draw pass failed (`_single_room`).
-            found = _single_room(
-                snapshot,
-                graph,
-                pins,
-                objects,
-                object_layers,
-                object_spaces,
-                alike,
-                relations,
-                error.crossings,
-            )
-            if found is None:
-                raise
-        if native.frames and error.orders:
-            # Frames side by side: the room counts the orders that the
-            # failed lowering stated, which hold whatever the gaps.
-            stated = replace(graph, orders=(*graph.orders, *error.orders))
-            built = _built(
-                snapshot,
-                stated,
-                pins,
-                objects,
-                object_layers,
-                object_spaces,
-                alike,
-                error.crossings,
-            )
-            found = built or found
-        failed = ConstraintError.of(
-            conflict, partial(reported, found, native, conflict, alike)
-        ).with_traceback(error.__traceback__)
-        failed.made = found
-        failed.orders = error.orders
-        failed.crossings = error.crossings
-        if widen and native.any_free:
-            failed = failed.whatever_the_gaps()
         raise failed from None
     return replace(drawn, routed=replace(drawn.routed, orders_found=used))
+
+
+def _failed_room(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    native: NativeRows | None,
+    error: ConstraintError,
+    *,
+    alike: Sequence[Sequence[int]],
+    relations: Relations | None,
+    widen: bool,
+) -> ConstraintError | None:
+    """``lower``'s ``error``, the conflict of its lowering on ``native``,
+    with the room between the rows that its constraints need: the failed
+    lowering's own constraints, or the single-cut pass's built again with
+    the crossings that its discovery found where a statement of equal
+    coverage holds, or, for frames side by side, those with the orders that
+    it stated; None where ``lower`` raises ``error`` as it is."""
+    conflict = error.conflict
+    # The failed trial's constraints, for the room that they need.
+    found = error.made
+    if found is None or not found[0].pinned or conflict is None or native is None:
+        return None
+    if any(m.coverage == "equal" for m in graph.same_metals):
+        # The room at one cut, the single-cut pass's constraints, with
+        # the crossings that the failed lowering's discovery found, the
+        # decide pass's where it or the draw pass failed (`_single_room`).
+        found = _single_room(
+            snapshot,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            object_spaces,
+            alike,
+            relations,
+            error.crossings,
+        )
+        if found is None:
+            return None
+    if native.frames and error.orders:
+        # Frames side by side: the room counts the orders that the
+        # failed lowering stated, which hold whatever the gaps.
+        stated = replace(graph, orders=(*graph.orders, *error.orders))
+        built = _built(
+            snapshot,
+            stated,
+            pins,
+            objects,
+            object_layers,
+            object_spaces,
+            alike,
+            error.crossings,
+        )
+        found = built or found
+    failed = ConstraintError.of(
+        conflict, partial(reported, found, native, conflict, alike)
+    ).with_traceback(error.__traceback__)
+    failed.made = found
+    failed.orders = error.orders
+    failed.crossings = error.crossings
+    if widen and native.any_free:
+        failed = failed.whatever_the_gaps()
+    return failed
 
 
 def _current(

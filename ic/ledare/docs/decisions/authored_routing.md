@@ -1478,13 +1478,13 @@ candidates by the fill's own rectangle, its lowest x0, then y0, x1 and y1,
 before they choose or leave out any, which is the same fill wherever it is the
 same rectangle, as they once took the earlier in a list of footprints, the
 owners' names, and the one taken first. The cache of the footprints as drawn
-holds each footprint it keeps (`assembly.lower`'s `at`): keyed by identity
-alone, a fill or a cut made and dropped left its shape to the next made where it
-stood, and a Miller OTA size variant drew otherwise as the lowering's code was
-split into functions. *Rejected:* every pair of pads on one run rather than
-neighbours only (two shapes that face each other needn't be on one run); filling
-shapes that the proof doesn't take as one (above); raising where a fill would be
-too narrow, as a native notch's does (a lowering that `draw` repeats as it adds
+holds each footprint it keeps (`assembly._drawn_at`): keyed by identity alone, a
+fill or a cut made and dropped left its shape to the next made where it stood,
+and a Miller OTA size variant drew otherwise as the lowering's code was split
+into functions. *Rejected:* every pair of pads on one run rather than neighbours
+only (two shapes that face each other needn't be on one run); filling shapes
+that the proof doesn't take as one (above); raising where a fill would be too
+narrow, as a native notch's does (a lowering that `draw` repeats as it adds
 orders may stand the two so on its way only, and a raise there ends the draw; a
 native notch's raise is left as it is for now, "A native row's bound stands for
 the row's own layers"); the check in the lowering (native metal and direct

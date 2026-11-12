@@ -246,6 +246,135 @@ EXCEPTIONS = 10
 _Case = tuple[list[Rect], list[Rect], Rect, list[Rect]]
 
 
+def _mirrored(r: Rect, axis: int) -> Rect:
+    """``r``'s mirror image about x = 0 (``axis`` 0), else about y = 0."""
+    if axis == 0:
+        return Rect(-r.x1, r.y0, -r.x0, r.y1)
+    return Rect(r.x0, -r.y1, r.x1, -r.y0)
+
+
+def _length(rng: random.Random) -> int:
+    """A random length along a shape, on the grid."""
+    return rng.randrange(SIZE, 5 * PITCH, TECH.grid)
+
+
+def _width(rng: random.Random) -> int:
+    """A random width across a shape, on the grid."""
+    return rng.randrange(SIZE, 2 * PITCH, TECH.grid)
+
+
+def _near(rng: random.Random, r: Rect, dx: int, dy: int) -> Rect:
+    """A random shape whose corner is within ``dx`` and ``dy`` of ``r``'s."""
+    grid = TECH.grid
+    x0 = r.x0 + rng.randrange(-dx, dx, grid)
+    y0 = r.y0 + rng.randrange(-dy, dy, grid)
+    return Rect(x0, y0, x0 + _length(rng), y0 + _width(rng))
+
+
+def _case(rng: random.Random, i: int) -> _Case:
+    """A random case: a head, with a second below it in a third of the
+    cases, a track along it, with a second above it in another third, the
+    single cut on the head and up to two other cuts near it."""
+    grid = TECH.grid
+    x, y = rng.randrange(0, 2000, grid), rng.randrange(0, 2000, grid)
+    low = Rect(x, y, x + _length(rng), y + _width(rng))
+    lows = [low] + ([_near(rng, low, PITCH, PITCH)] if i % 3 == 1 else [])
+    highs = [_near(rng, low, PITCH, 60)]
+    highs += [_near(rng, highs[0], PITCH, PITCH)] if i % 3 == 2 else []
+    ox = rng.randrange(low.x0, low.x1, grid)
+    oy = rng.randrange(low.y0, low.y1, grid)
+    others = [
+        Rect(u, v, u + SIZE, v + SIZE)
+        for u, v in (
+            (
+                rng.randrange(low.x0 - PITCH, low.x1 + PITCH, grid),
+                rng.randrange(low.y0 - PITCH, low.y1 + PITCH, grid),
+            )
+            for _ in range(rng.randrange(0, 3))
+        )
+    ]
+    return lows, highs, Rect(ox, oy, ox + SIZE, oy + SIZE), others
+
+
+def _diagonal(r: Rect) -> Rect:
+    """``r``'s mirror image about the diagonal through the origin."""
+    return Rect(r.y0, r.x0, r.y1, r.x1)
+
+
+def _symmetric(rng: random.Random, i: int) -> _Case:
+    """Shapes and other cuts about a single cut, with their images
+    about the diagonal through its centre, turned a quarter about
+    it three times, or mirrored about its vertical, its horizontal
+    or both, by turns."""
+    grid = TECH.grid
+    d = rng.randrange(-PITCH, 2 * PITCH, grid)
+    origin = Rect(d, d, d + SIZE, d + SIZE)
+    bar = _near(rng, origin, 2 * PITCH, PITCH)
+    track = Rect(bar.x0 - 10, bar.y0 - 10, bar.x1 + 10, bar.y1 + 10)
+    u = rng.randrange(-2 * PITCH, 3 * PITCH, grid)
+    v = rng.randrange(-2 * PITCH, 3 * PITCH, grid)
+    other = Rect(u, v, u + SIZE, v + SIZE)
+    # Twice the single cut's centre, (c, c).
+    c = 2 * d + SIZE
+
+    def turn(r: Rect) -> Rect:
+        return Rect(c - r.y1, r.x0, c - r.y0, r.x1)
+
+    def across(r: Rect) -> Rect:
+        return Rect(c - r.x1, r.y0, c - r.x0, r.y1)
+
+    def along(r: Rect) -> Rect:
+        return Rect(r.x0, c - r.y1, r.x1, c - r.y0)
+
+    def half(r: Rect) -> Rect:
+        return turn(turn(r))
+
+    def three(r: Rect) -> Rect:
+        return turn(half(r))
+
+    def both(r: Rect) -> Rect:
+        return across(along(r))
+
+    kinds: list[list[Callable[[Rect], Rect]]] = [
+        [_diagonal],
+        [turn, half, three],
+        [across],
+        [along],
+        [across, along, both],
+    ]
+    images = kinds[i % 5]
+
+    def all_of(r: Rect) -> list[Rect]:
+        return [r, *(image(r) for image in images)]
+
+    return all_of(bar), all_of(track), origin, all_of(other)
+
+
+def _own_images(case: _Case) -> list[tuple[int | None, int | None]]:
+    """The mirror images about the single cut's centre, twice its
+    coordinates about its vertical, its horizontal or both, under
+    which the configuration is its own image."""
+    lows, highs, origin, others = case
+    cx, cy = origin.x0 + origin.x1, origin.y0 + origin.y1
+
+    def flipped(r: Rect, fx: int | None, fy: int | None) -> Rect:
+        x0, x1 = (fx - r.x1, fx - r.x0) if fx is not None else (r.x0, r.x1)
+        y0, y1 = (fy - r.y1, fy - r.y0) if fy is not None else (r.y0, r.y1)
+        return Rect(x0, y0, x1, y1)
+
+    def seen(rs: list[Rect]) -> list[tuple[int, int, int, int]]:
+        return sorted((r.x0, r.y0, r.x1, r.y1) for r in rs)
+
+    return [
+        (fx, fy)
+        for fx, fy in ((cx, None), (None, cy), (cx, cy))
+        if all(
+            seen([flipped(r, fx, fy) for r in rs]) == seen(rs)
+            for rs in (lows, highs, others)
+        )
+    ]
+
+
 class MirrorTest(unittest.TestCase):
     def test_mirror_images_of_random_heads_hold_mirror_images(self) -> None:
         """Heads, tracks along them, the single cut that their cuts replace
@@ -256,121 +385,9 @@ class MirrorTest(unittest.TestCase):
         y = 0: the places are mirror images too, the reviewed cases among
         them."""
         rng = random.Random(1)
-        grid = TECH.grid
-
-        def mirrored(r: Rect, axis: int) -> Rect:
-            if axis == 0:
-                return Rect(-r.x1, r.y0, -r.x0, r.y1)
-            return Rect(r.x0, -r.y1, r.x1, -r.y0)
-
-        def length() -> int:
-            return rng.randrange(SIZE, 5 * PITCH, grid)
-
-        def width() -> int:
-            return rng.randrange(SIZE, 2 * PITCH, grid)
-
-        def near(r: Rect, dx: int, dy: int) -> Rect:
-            x0 = r.x0 + rng.randrange(-dx, dx, grid)
-            y0 = r.y0 + rng.randrange(-dy, dy, grid)
-            return Rect(x0, y0, x0 + length(), y0 + width())
-
-        def case(i: int) -> _Case:
-            x, y = rng.randrange(0, 2000, grid), rng.randrange(0, 2000, grid)
-            low = Rect(x, y, x + length(), y + width())
-            lows = [low] + ([near(low, PITCH, PITCH)] if i % 3 == 1 else [])
-            highs = [near(low, PITCH, 60)]
-            highs += [near(highs[0], PITCH, PITCH)] if i % 3 == 2 else []
-            ox = rng.randrange(low.x0, low.x1, grid)
-            oy = rng.randrange(low.y0, low.y1, grid)
-            others = [
-                Rect(u, v, u + SIZE, v + SIZE)
-                for u, v in (
-                    (
-                        rng.randrange(low.x0 - PITCH, low.x1 + PITCH, grid),
-                        rng.randrange(low.y0 - PITCH, low.y1 + PITCH, grid),
-                    )
-                    for _ in range(rng.randrange(0, 3))
-                )
-            ]
-            return lows, highs, Rect(ox, oy, ox + SIZE, oy + SIZE), others
-
-        def diagonal(r: Rect) -> Rect:
-            return Rect(r.y0, r.x0, r.y1, r.x1)
-
-        def symmetric(i: int) -> _Case:
-            """Shapes and other cuts about a single cut, with their images
-            about the diagonal through its centre, turned a quarter about
-            it three times, or mirrored about its vertical, its horizontal
-            or both, by turns."""
-            d = rng.randrange(-PITCH, 2 * PITCH, grid)
-            origin = Rect(d, d, d + SIZE, d + SIZE)
-            bar = near(origin, 2 * PITCH, PITCH)
-            track = Rect(bar.x0 - 10, bar.y0 - 10, bar.x1 + 10, bar.y1 + 10)
-            u = rng.randrange(-2 * PITCH, 3 * PITCH, grid)
-            v = rng.randrange(-2 * PITCH, 3 * PITCH, grid)
-            other = Rect(u, v, u + SIZE, v + SIZE)
-            # Twice the single cut's centre, (c, c).
-            c = 2 * d + SIZE
-
-            def turn(r: Rect) -> Rect:
-                return Rect(c - r.y1, r.x0, c - r.y0, r.x1)
-
-            def across(r: Rect) -> Rect:
-                return Rect(c - r.x1, r.y0, c - r.x0, r.y1)
-
-            def along(r: Rect) -> Rect:
-                return Rect(r.x0, c - r.y1, r.x1, c - r.y0)
-
-            def half(r: Rect) -> Rect:
-                return turn(turn(r))
-
-            def three(r: Rect) -> Rect:
-                return turn(half(r))
-
-            def both(r: Rect) -> Rect:
-                return across(along(r))
-
-            kinds: list[list[Callable[[Rect], Rect]]] = [
-                [diagonal],
-                [turn, half, three],
-                [across],
-                [along],
-                [across, along, both],
-            ]
-            images = kinds[i % 5]
-
-            def all_of(r: Rect) -> list[Rect]:
-                return [r, *(image(r) for image in images)]
-
-            return all_of(bar), all_of(track), origin, all_of(other)
-
-        def own_images(case: _Case) -> list[tuple[int | None, int | None]]:
-            """The mirror images about the single cut's centre, twice its
-            coordinates about its vertical, its horizontal or both, under
-            which the configuration is its own image."""
-            lows, highs, origin, others = case
-            cx, cy = origin.x0 + origin.x1, origin.y0 + origin.y1
-
-            def flipped(r: Rect, fx: int | None, fy: int | None) -> Rect:
-                x0, x1 = (fx - r.x1, fx - r.x0) if fx is not None else (r.x0, r.x1)
-                y0, y1 = (fy - r.y1, fy - r.y0) if fy is not None else (r.y0, r.y1)
-                return Rect(x0, y0, x1, y1)
-
-            def seen(rs: list[Rect]) -> list[tuple[int, int, int, int]]:
-                return sorted((r.x0, r.y0, r.x1, r.y1) for r in rs)
-
-            return [
-                (fx, fy)
-                for fx, fy in ((cx, None), (None, cy), (cx, cy))
-                if all(
-                    seen([flipped(r, fx, fy) for r in rs]) == seen(rs)
-                    for rs in (lows, highs, others)
-                )
-            ]
-
         cases = [TIED_RANGES, CENTRED_OTHERS, DIAGONAL]
-        cases += [case(i) for i in range(MIRROR_CASES)]
-        cases += [symmetric(i) for i in range(5 * SYMMETRIC_CASES)]
+        cases += [_case(rng, i) for i in range(MIRROR_CASES)]
+        cases += [_symmetric(rng, i) for i in range(5 * SYMMETRIC_CASES)]
         placed = exceptions = selves = 0
         for lows, highs, origin, others in cases:
             found = _places(lows, highs, others, origin)
@@ -382,7 +399,7 @@ class MirrorTest(unittest.TestCase):
                 _fits(lows, highs, others),
                 (lows, highs, origin, others, found),
             )
-            own = own_images((lows, highs, origin, others))
+            own = _own_images((lows, highs, origin, others))
             selves += bool(own)
             have = set(found)
             if not all(
@@ -400,10 +417,10 @@ class MirrorTest(unittest.TestCase):
                 continue
             for axis in (0, 1):
                 image = _places(
-                    [mirrored(r, axis) for r in lows],
-                    [mirrored(r, axis) for r in highs],
-                    [mirrored(o, axis) for o in others],
-                    mirrored(origin, axis),
+                    [_mirrored(r, axis) for r in lows],
+                    [_mirrored(r, axis) for r in highs],
+                    [_mirrored(o, axis) for o in others],
+                    _mirrored(origin, axis),
                 )
                 expected = sorted(
                     (-p[0] - SIZE, p[1]) if axis == 0 else (p[0], -p[1] - SIZE)

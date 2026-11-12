@@ -344,7 +344,7 @@ def coupled_groups(
     the crossing's pads differently on the two nets, even though each lift
     still mirrors its image. And the vias of an access's envelope, its
     landing and those on its collector's track, which its bounds by the
-    native metal in its lane take together (`assembly.lower`'s ``bounds``),
+    native metal in its lane take together (`graph_footprints._accesses_bounded`),
     each way of one choice of theirs bounding them as drawn."""
     parent = {g: g for g in groups.values()}
 

@@ -4,7 +4,7 @@ between frames side by side, at which its constraints hold."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from itertools import pairwise
 
 from ic.ledare.layout.layout import LayoutError
@@ -253,6 +253,51 @@ def _frames_room(
         )
     except LayoutError:
         return None  # the relations don't hold freed as they did pinned
+    _frames_held(freed, placed, names, kept, hold)
+    ties = _frames_span_least(freed, placed, own, aligned, names, frames)
+    span = (
+        {"$floor": -1}
+        if top
+        else {"$ceiling": 1}
+        if bottom
+        else {"$ceiling": 1, "$floor": -1}
+    )
+    try:
+        held_alike(freed, placed, names, alike)
+        for edge in bounds(freed)[0]:
+            freed.add(*edge)
+        values = freed.least(span, {"$width": 1}, ties)
+    except ConstraintError as error:
+        return Room(None, conflict=error.conflict, framed=True)
+    except (BoxDependent, Unanchored) as error:
+        return Room(None, framed=True, undetermined=_undetermined(error))
+    except UnspecifiedGeometry:
+        return Room(None, framed=True)
+    except WorkLimit:
+        raise
+    except LayoutError:
+        return None  # the solver didn't settle it
+    for i in kept:
+        values[names[i]] = rows[i].offset
+    values[frames[0]] = placed.frames[0].offset
+    gaps, between = _frames_gaps(placed, names, values)
+    return Room(gaps, frames=between, framed=True)
+
+
+def _frames_held(
+    freed: Constraints,
+    placed: NativeRows,
+    names: Sequence[str],
+    kept: Collection[int],
+    hold: bool,
+) -> None:
+    """``freed``, the relations of frames side by side with their rows'
+    and frames' offsets freed (`_frames_room`), with each frame's aligned
+    row held where it stands (``kept``), each gap between the rows and
+    between the frames at least as wide as placed, and, with ``hold``,
+    those that the layout pins as they are, and the rows' latch-up
+    reaches."""
+    rows = placed.rows
     for i in kept:
         why = "the alignment, where it stands"
         freed.add("$zero", names[i], rows[i].offset, why)
@@ -281,9 +326,24 @@ def _frames_room(
         freed.add(
             "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
         )
-    # The frames' span, from the aligned rows to the furthest of the others'
-    # envelopes, below them and above them, and their width, to the last
-    # frame's envelope.
+
+
+def _frames_span_least(
+    freed: Constraints,
+    placed: NativeRows,
+    own: Mapping[str, Sequence[int]],
+    aligned: Mapping[str, int],
+    names: Sequence[str],
+    frames: Sequence[str],
+) -> list[str]:
+    """``freed`` with the frames' span (`_frames_room`), from the aligned
+    rows to the furthest of the others' envelopes, below them and above
+    them, and their width, to the last frame's envelope; and the ties by
+    which their least gaps are taken: each row from its frame's aligned
+    one on, as near it as it can be, then each frame but the first."""
+    rows = placed.rows
+    top = placed.align == "top"
+    bottom = placed.align == "bottom"
     ties: list[str] = []
     for f in placed.frames:
         indices = own[f.name]
@@ -315,31 +375,15 @@ def _frames_room(
     last = placed.frames[-1]
     freed.add(frames[-1], "$width", last.envelope.x1 - last.offset, "the frames' width")
     ties += frames[1:]
-    span = (
-        {"$floor": -1}
-        if top
-        else {"$ceiling": 1}
-        if bottom
-        else {"$ceiling": 1, "$floor": -1}
-    )
-    try:
-        held_alike(freed, placed, names, alike)
-        for edge in bounds(freed)[0]:
-            freed.add(*edge)
-        values = freed.least(span, {"$width": 1}, ties)
-    except ConstraintError as error:
-        return Room(None, conflict=error.conflict, framed=True)
-    except (BoxDependent, Unanchored) as error:
-        return Room(None, framed=True, undetermined=_undetermined(error))
-    except UnspecifiedGeometry:
-        return Room(None, framed=True)
-    except WorkLimit:
-        raise
-    except LayoutError:
-        return None  # the solver didn't settle it
-    for i in kept:
-        values[names[i]] = rows[i].offset
-    values[frames[0]] = placed.frames[0].offset
+    return ties
+
+
+def _frames_gaps(
+    placed: NativeRows, names: Sequence[str], values: Mapping[str, int]
+) -> tuple[tuple[RowGap, ...], tuple[FrameGap, ...]]:
+    """The gaps between each frame's rows and between the frames, left to
+    right, as placed and where ``values``, the least room's, put them."""
+    rows = placed.rows
     gaps = tuple(
         RowGap(
             rows[u].declaration.name,
@@ -369,4 +413,4 @@ def _frames_room(
             pairwise(placed.frames), placed.frames_free, strict=True
         )
     )
-    return Room(gaps, frames=between, framed=True)
+    return gaps, between
