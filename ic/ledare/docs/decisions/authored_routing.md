@@ -252,45 +252,66 @@ block's open choices made too large would run until Bazel's timeout stopped it,
 saying nothing of which choices to state).
 
 **The lowering is a pure function from data to data, and its caller applies the
-result to the `Layout`.** Its inputs are the IR, a snapshot of the placed
-geometry, the PDK's rules, the block's statements and the open choices'
-settings; its result is the shapes, the value chosen for each open choice, the
-rows' placement and what `Layout.finish` needs; or, where the set is proven
-empty, the conflict and the room; or, where its solve reached its work limits,
-that failure, which says to state some choices. It takes no mutable object to
-write into, so a trial's result is discarded and nothing needs undoing; caches
-that depend on the PDK alone (`Tech`'s cached properties, as `Tech.conductors`)
-stay. `lower` reads a snapshot of the layout (`Layout.snapshot`, a value that
-nothing drawn later changes) and returns what it drew with the graph as drawn
-(`DrawnGraph.routed`, a `Routed`): its shapes, its exports' pins, the wires at
-the cell's edge, the statements that it kept, the cuts that it kept single, the
-vias at the least space and those that statements name, with the snapshot that
-it drew on, whose rows it placed again where it widened them
-(`Snapshot.widened`). The caller applies it (`Layout.apply`), which refuses it
-where anything has been drawn or stated in the layout since the snapshot; a
-caller that only lowers and applies may use `apply_lowering`, the caller's side.
-`draw` lowers on snapshots too, where it stages the picture's techniques
-(`Snapshot.state`) and the rows that they place again, and applies them with the
-lowering that draws, so that a draw that fails leaves the layout as it was
-given. A result applies to the layout of its snapshot alone, as that layout
-stood: `apply` refuses it on another layout, or once anything there is drawn,
-moved or stated since; and a snapshot's rules keep the layout's own options as
-they stood (`Tech.with_least_rows`). The room reads a failed lowering's data
-from its failure: the constraints that it made, on its `ConstraintError`
-(`made`) and on the room's `Built`, and the orders that it stated (`orders`),
-which the frames' room counts. The result reports the open choices' values that
-the solve took: the vias that it kept at one cut's room (`cuts_kept`), each
-via's room (`cuts_chosen`) and the orders that it took (`orders_chosen`); step 6
-of proposals/lowering.md reports every choice's. A change adds nothing that the
-lowering writes outside its result. *Rejected:* drawing into the `Layout` with
-an undo for each trial, as the lowering did (whatever a trial leaves behind
-makes the drawing depend on the trials before it, and derived gaps would then
-draw otherwise than stated, "A gap between native rows is pinned, ..."); a copy
-of the `Layout` for each trial (a whole cell copied a trial, and the result
-still read back from a mutable object); the failed lowering's constraints in a
-list that the loops pass for it to fill, as before (an output parameter: the
-loops' state written by the lowering, rather than read from what it returns or
-raises).
+result to the `Layout`: it reads a request of plain values and returns plain
+values; where its solve decides the gaps between native rows, it returns that
+decision, the caller places the rows there, and a second request draws.** The
+request is what proposals/lowering.md lists ("A program on a general IR"): the
+graph; the statements, by the graph's names; the placed geometry and the native
+rows as data; and the rules, the PDK's descriptor, from which the lowering
+builds its `Tech`, and the schematic's nets in their order, its ports' edges and
+the devices and intents that the statements read. The result is the drawing,
+with what `Layout.finish` checks and the open choices' values; or the conflict,
+its rows naming the graph's objects and their statements as fields; or the work
+limit. The room that a conflict needs is a request of its own, the failed one
+with the orders and the crossings that its failure found, which builds again,
+without a solve, the constraints that the room reads. So the input is a stated
+list, which a program of its own could read and every client build alike. The
+rows' placement, about 9,700 lines, stays the caller's: where the decide pass
+decides gaps, the lowering returns its decision with what its passes found that
+the drawing reads, so that nothing is solved twice (each choice's options and
+the one taken, the gaps, the orders, the arrays' selection, the crossings, the
+vias that may keep one cut and those that statements name); the caller places
+the rows at those gaps, as `Layout` does, and asks for the drawing, a second
+request that holds the first whole, the decision and the rows as placed, and
+solves the draw pass alone. Where the decide pass leaves every row where it
+stands, the first request draws. The draw pass is the lowering with every choice
+stated on the rows pinned, so pinned equals derived holds across the two
+requests as across the passes ("The lowering's input, the IR and the statements,
+..."). The transaction is the caller's: it keeps the snapshot that it built the
+requests from (`Layout.snapshot`), places the rows again on it, not in the
+layout, and applies the drawing, the rows and the statements that it staged only
+once both requests succeed, refused where the layout has changed since
+(`Layout.apply`); a drawing that fails leaves the layout as it was, and a
+trial's result is discarded, with nothing to undo. Names are the clients' keys:
+the lowering reports each choice by the graph's names of what it is about, and
+reads nothing from a name's spelling. Protobuf messages are the boundary (the
+proposal's step 11), and the code keeps frozen dataclasses: a message's class
+isn't hashable, and the code tells the IR's kinds apart by their types; an order
+that the solve's tie-breaks read, the graph's or the netlist's, a message keeps
+in a repeated field. A change adds nothing that the lowering writes outside its
+result, or reads of its caller but the request. Today's code differs, until
+steps 9 to 11 of the proposal: `lower` reads a `Snapshot` (`Layout.snapshot`),
+its `Tech`, its schematic and its rows' `NativeRows`, places the rows again
+itself (`Snapshot.widened`) and returns them with the snapshot
+(`DrawnGraph.native`, `Routed.snapshot`); its error carries the room as a
+function and the constraints that the lowering made (`made`); `draw` passes the
+picture's relations as a function (`relations`), which step 10 replaces with the
+IR's rule; and the lowering parses the names of the rows' objects
+(graph_order.py), as `draw` parses a conflict's text. *Rejected:* drawing into
+the `Layout` with an undo for each trial, as before step 2 (what a trial leaves
+behind makes the drawing depend on the trials before it, and derived gaps would
+then draw otherwise than stated, "A gap between native rows is pinned, ..."); a
+copy of the `Layout` for each trial (a cell copied a trial, the result still
+read from a mutable object); the failed lowering's constraints in a list that
+the loops pass for it to fill (an output parameter); the caller's objects as the
+input, as step 2 left them (a snapshot holds identities, the layout's `Tech` and
+the rows' declarations, which no other program can read, and the input is
+whatever the code reaches, not a stated list); the rows' placement in the
+lowering, their declarations in the request (one request, but the placement's
+code in the program and an input shaped by the declarations); the rows moved as
+data between the passes (not exact: a ring's columns gain contacts as the rows
+part, and the latch-up check and the placement's refusals wouldn't run); the
+messages as the code's types (above).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -961,21 +982,23 @@ where that is a least, else pinned, with the reason beside it. The gaps that the
 layout lets widen are variables of the lowering's one solve, each at least as
 placed, the pinned held as placed, their span the objective's rows' span term
 ("The lowering's objective is lexicographic: ..."): its decide pass solves them
-with the vias' rooms and the orders, and its draw pass places the rows again
-there on its snapshot of the layout (`Snapshot.widened`), every row's order and
-x kept, and lowers once on them, every choice as decided; applying its result
-places them so in the layout (`Layout.apply`). Pinned rows take the same way:
-the gaps, the rooms and the orders that a layout derived, stated, draw the same
-layout, as `derived_gaps_test` holds Ledare's picture fixtures and, in
-ic/framework_tests, the blocks' layouts to (each drawn again with what it
-derived stated: the gaps pinned, `two_cuts` and `single_cuts` at the rooms,
-`order` at the orders that the solve took). Where the constraints can't hold at
-any gaps that the layout lets widen, the error's room says which pinned gap
-needs room ("A lowering that can't hold on native rows says what room between
-them it needs"). Gaps that the picture's declarations keep each other's images
-(a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are held equal
-in the solve and in its errors' rooms (`lower`'s `alike`), so that the rows
-stand as their images do. Without them it holds the points that the
+with the vias' rooms and the orders, and its draw pass lowers once on the rows
+placed again there, every row's order and x kept, every choice as decided;
+applying its result places them so in the layout (`Layout.apply`). Today the
+lowering places them again itself, on its snapshot of the layout
+(`Snapshot.widened`); once the request is data, its caller places them, between
+two requests ("The lowering is a pure function from data to data, ..."). Pinned
+rows take the same way: the gaps, the rooms and the orders that a layout
+derived, stated, draw the same layout, as `derived_gaps_test` holds Ledare's
+picture fixtures and, in ic/framework_tests, the blocks' layouts to (each drawn
+again with what it derived stated: the gaps pinned, `two_cuts` and `single_cuts`
+at the rooms, `order` at the orders that the solve took). Where the constraints
+can't hold at any gaps that the layout lets widen, the error's room says which
+pinned gap needs room ("A lowering that can't hold on native rows says what room
+between them it needs"). Gaps that the picture's declarations keep each other's
+images (a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are
+held equal in the solve and in its errors' rooms (`lower`'s `alike`), so that
+the rows stand as their images do. Without them it holds the points that the
 correspondences pair, but a row that no pair's place fixes stands where its
 tie-break puts it, each row as low as it can be, so its gaps can be one side's:
 the current DAC's array on GF180MCU, with ground's landings two cuts, came to
@@ -1007,16 +1030,16 @@ give them as drawn). Tap rails span native diffusion. Where frames of rows stand
 side by side (`Layout.place_frames`), each frame's gaps between its rows are its
 own, stated so, and the gaps between the frames are stated alike, every one
 `auto` where none are stated; the one solve decides those that the layout lets
-widen, with the frames' offsets across, and the lowering places every frame
-again on its snapshot where the solve put it ("Frames side by side are placed in
-the one solve, ..."). The current mirror and its framework specimen's M3
-collector validate the public boundary on both PDKs, and the mirror bank's rows
-with a dummy at each end; `frame_cases.py`'s frames, whose rows' gaps and the
-gaps between which widen, on both PDKs. A gap between native rows or between
-frames that the layout lets widen is a variable of the one solve, a continuous
-choice of the lowering's ("The IR fixes what is discrete; ...", "The lowering
-decides every open choice inside one solve, ..."). So the rows' offsets, which
-this entry and the room entry once rejected as variables of the solve, are its
+widen, with the frames' offsets across, and every frame is placed again where
+the solve put it, as the rows are ("Frames side by side are placed in the one
+solve, ..."). The current mirror and its framework specimen's M3 collector
+validate the public boundary on both PDKs, and the mirror bank's rows with a
+dummy at each end; `frame_cases.py`'s frames, whose rows' gaps and the gaps
+between which widen, on both PDKs. A gap between native rows or between frames
+that the layout lets widen is a variable of the one solve, a continuous choice
+of the lowering's ("The IR fixes what is discrete; ...", "The lowering decides
+every open choice inside one solve, ..."). So the rows' offsets, which this
+entry and the room entry once rejected as variables of the solve, are its
 variables for the gaps that the layout lets widen, and the frames' offsets
 across. What of that rejection still holds is below: a proof of separation over
 gaps that aren't fixed. The decide pass finds the orders that a picture leaves
