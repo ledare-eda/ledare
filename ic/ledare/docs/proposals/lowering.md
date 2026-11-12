@@ -16,7 +16,10 @@ is discrete; ...", "The lowering decides every open choice inside one solve,
 here too: the solve's limits on its work, not its time ("Without a lockfile"), a
 lockfile only if a block needs it (step 7), and each kind's default, the solve's
 choice under the contract's objective ("Open choices"). The rest is decided as
-each step records it in decisions/authored_routing.md.
+each step records it in decisions/authored_routing.md. Steps 9 to 11, proposed,
+come before step 6: the lowering's input and result as protobuf messages, so
+that it could run as a program of its own, on an IR that its clients expand into
+alike ("A program on a general IR").
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -265,6 +268,167 @@ travel on its error. A pure lowering needs no undo: a trial's result is
 discarded. Caches that depend on the PDK alone (`Tech`'s cached properties, as
 `Tech.conductors`) can stay.
 
+## A program on a general IR
+
+The lowering is pure, but its input is objects of its caller's process. It reads
+a snapshot (`Snapshot`) that holds the PDK's rules as a `Tech`, the schematic
+and the native rows. It also takes two arguments that only `draw` passes: the
+picture's relations, a function over the picture's expansion (`order_options`),
+and the gaps that the picture's declarations hold equal (`alike`), indices into
+the rows' gaps. Steps 9 to 11 make the lowering's input and result protobuf
+messages, so that it could run as a program of its own on a request. They also
+make its input an IR that its clients expand into alike: authored routing in
+Python, the pictures, and the routing documents that !481 explores, a stored
+form of a block's rows, tracks and columns that a stick view reads and edits.
+
+General means general across these clients, not a router's input. Each of them
+draws its wires on tracks on placed terminals, most often between and over
+native rows; authored routing also lands on placed passives' terminals without
+native rows (the voltage divider's). The IR keeps what they share: placed
+terminals, a landing on a track between two of its nodes (`Via.on`: a picture's
+`◆` on a collector, a document's column in brackets with a set of contacts), a
+rail's continuation, a free end, the techniques' statements. It keeps no
+client's syntax: a picture's lines and columns, a document's brackets, an
+expansion's names. And its rules are the least constrained that any of its
+clients needs: an IR whose rule were one client's would hold every client to it.
+A client that means more states it. A picture is fed a picture, and what its
+drawing restricts is the picture's statements, not the IR's rule.
+
+The request:
+
+- **The graph,** as today: nodes, segments, the orders that bind,
+  correspondences and the techniques' statements.
+- **The statements,** as messages keyed by the graph's names: the vias' cuts and
+  the cut mode, orders, least spaces, unrelated conductors, spacings, widths,
+  shields and the same metal; gaps held equal, by the rows' names, in place of
+  `alike`; and those of the orders' completion, below.
+- **The placed geometry:** the shapes drawn so far, their extent, the matched
+  passives' terminals, the edges that abut, the pins' places and whether the
+  cell is finished; and the native rows as data, where there are any:
+  - each row's place, envelope and frame, a passive row's clearance, and the
+    frames' alignment;
+  - which devices it encloses as matched, and which of its contacts are matched;
+  - its objects as typed records (its bound, rail, contacts' supports and metal,
+    by row, role and net, with their layers and own spaces), in place of names
+    that the lowering parses: graph_order.py's key reads `row.`, `metal.`,
+    `native.` and `.rail`;
+  - the shapes that it owns and the edges anchored to it;
+  - each gap's mode, and its stated bound kept apart from the placement's least;
+  - the reaches and the latch-up limit's steps, measured at the least placement.
+- **The rules:** the PDK's descriptor (`pdk_pb2`), from which the program builds
+  its `Tech`; and of the schematic, the nets in their order, the ports' edges,
+  and the devices and intents that the statements read.
+
+Step 9 lists every field of the snapshot and the rows that the lowering reads,
+and the request holds each; this list is what is known before it.
+
+**The orders' completion.** Where the separation proof lacks an order between
+two objects, the IR's rule completes it with every relation that keeps them
+apart: either one left of the other, or either one below the other. On two
+shapes of one layer it keeps apart that layer, and for a cut the metals that
+enclose it but a run's that joins the two (`_completing`); on two layers, every
+layer. A client narrows that with statements, by the objects' names:
+
+- an order, as today, which the solve holds;
+- of a pair, the relations that the completion may take, and the one that the
+  client prefers, which the objective's term of the choices counts the solve for
+  not taking. A pair with no relation stays the proof's, which refuses a drawing
+  that stands its two shapes nearer than their space (`Unproven`);
+- that a pair it names not has no relation, for a client that states its orders
+  itself.
+
+Each client states its own rule. Today it is in the lowering: authored routing
+in Python completes no order, and a picture completes one with the relations
+that it draws (decisions/authored_routing.md, "A picture's layout completes its
+orders in the lowering's solve."). In the IR:
+
+- A picture states nothing of the completion, which the IR's rule completes,
+  preferring no relation. What its drawing binds it states already, as orders: a
+  row's against the nearest item beyond its brackets, and those of its
+  expansion. An author who means a relation that the picture leaves open states
+  an `order`.
+- Authored routing states that no pair it names not has a relation.
+- A routing document states its written order, as the one relation where it
+  binds and preferred where it doesn't.
+
+So the lowering reads no line, column or frame, no client is held to another's
+rule, and no client states a relation per pair of its objects, which today's
+rule, stated so, would: a number that grows as the square of a picture's
+objects. The pictures' layouts move where the IR's rule completes otherwise.
+
+A probe on !486's lowering (0a8227050) widened the pictures' completion in the
+solve, on the 55 of the 59 block layouts that lower; !485's description gives
+its tables. !486 fixed the defect that an earlier probe found: the candidates
+and the proof read a straight run of several segments as one footprint, but an
+order that the completion took along the run, named by its first segment, held
+that segment alone. It also narrowed a completed order to its items' own shapes,
+not a wire's end pads. Against today's rule, 369 order choices and 88 of
+CP-SAT's deterministic units of work in the decide passes, the most in one
+layout 45 of its budget of 110, the IR's rule alone, every relation of every
+candidate pair and none preferred, took 682 choices and 78 units, the most 41,
+and drew all 55. Ten moved, none larger: the folded cascode on gf180mcuD 1.1 %
+smaller, the others within 0.1 % of their area. On the ten, DRC, LVS and the
+matching test pass, each one's extracted capacitance moved by about 0.5 % at
+most in total, and the difference between each differential pair's halves by
+about 0.05 fF at most; their post-layout specs didn't run. Of the 1,126 pairs
+that the pictures relate, 32 stood opposite to the drawing, against 8 under
+today's rule; 29 of the 32 took the reversed relation, and the 8 are pairs drawn
+on different lines that the solve stood side by side. The probe kept the
+expansion's orders, which a picture states in the IR too, so it covers pictures,
+not a client that binds less, as a routing document. It also found a hole in the
+separation proof, which step 10 closes first.
+
+The result:
+
+- the drawing, as today but without objects: the shapes, the pins, the wires at
+  the cell's edges, what `Layout.finish` checks, and the open choices' values
+  (step 6 reports every one's);
+- or the conflict, its rows carrying the graph's names and the statements that
+  they come from as fields, where `draw` parses their text today;
+- or the work limit.
+
+The room is a solve of its own, which today's error solves when it is read; it
+becomes a request of its own.
+
+**The rows placed again** are the one input that isn't data now. Between its
+decide pass and its draw pass, the lowering places the rows again at the solved
+gaps (`Snapshot.widened`). That runs the rows' placement, its planning,
+stacking, implants and wells, taps and rings: about 9,700 lines. The program
+places no rows. Where the solve decides gaps, it returns its decision and what
+its first passes found, so that nothing is solved twice: the option that it took
+of each choice (`Decided`), with each choice's options; the gaps, the orders,
+the arrays' selection and the crossings; and the vias that the single-cut pass
+found may keep one cut, and those that statements name, which the single
+connections' final check reads after the drawing. The caller places the rows
+there, as `Layout` does, and asks for the drawing: a second request that holds
+the first whole, the decision and the rows as placed, and solves the draw pass
+alone. So a lowering solves what it solves today, the single-cut, decide and
+draw passes once each; the requests split it where it places the rows again
+today, between the decide pass and the draw pass. The single-cut pass's
+constraints, which only the room of a failed drawing reads, are built again for
+the room's request, without a solve, as the room builds them today
+(`_single_room`). The draw pass already is the lowering with every choice
+stated, on the rows pinned. So the pins' guarantee holds across the two requests
+as it holds across the passes.
+
+The caller keeps what makes a lowering a transaction, outside the program: it
+holds the snapshot that it lowered on, places the rows again on it, not in the
+layout, and applies the drawing with the rows and the statements staged only
+once both requests succeed, refused as `Layout.apply` refuses a result where the
+layout has changed since the snapshot. A drawing that fails leaves the layout as
+it was, as `draw`'s does today.
+
+**Names are the clients' keys.** The program reports each choice by the graph's
+names of what it is about, and reads nothing from a name's spelling. A client
+keeps its names across edits: a document binds every row, rail, track and
+column, and a picture's names hold where they name its named columns and lines,
+not where they count ("Open questions").
+
+**The messages are the boundary,** and the code keeps its frozen dataclasses. A
+message's Python class can't replace them: it isn't hashable, and the code tells
+the IR's kinds apart by their types. Where the solve's tie-breaks read an order,
+the graph's or the netlist's, the messages keep it in repeated fields.
+
 ## Open choices
 
 Each kind of open choice is a setting that the layout file can state. Of these
@@ -444,7 +608,8 @@ The targets: no module over about 1,500 lines, and no function over about 100.
 `assembly.lower` (`_lower` before the package) and every other function over 100
 lines is broken up. A split by lines alone would keep the coupling of the loops
 that steps 3 and 5 removed, so it comes after step 5, and before steps 6 and 7
-(step 8).
+(step 8). Step 11 adds graph.proto to the IR's library, and lowering.proto, the
+program's binary and the requests' corpus to the package.
 
 ## Steps
 
@@ -452,111 +617,227 @@ Each step keeps every golden file byte for byte, or says in its MR which layouts
 it moves and why; a step that moves a loop into the solve may draw better than
 the loop did, and its goldens move with it.
 
-1. **Record the concepts, and profile.** What the IR means, the line, one solve
-   and purity, as decisions in decisions/authored_routing.md, editing the
-   entries that they change; and the [profile](#profile) of the slowest layouts,
-   before any step moves a loop, which orders the steps after purity by their
-   payoff.
-2. **Purity.** `lower` returns its result, and the caller applies it. No layout
-   moves.
-3. **Cuts, gaps and orders in one solve.** `_lower_doubled`'s passes, `lower`'s
-   widening for the gaps between rows and `draw`'s attempts move into the solve
-   together, under the contract's objective, with the statements that routing.md
-   marks to come and the pinned-equals-derived tests. They are one step as each
-   needs the others: the cuts chosen on rows placed outside the solve kept
-   single cuts that only wider rows hold, and a hold of the rows while `draw`
-   added and turned its orders around the solve regressed four blocks and took
-   most of the step's CPU. The payoff: the second cuts' search takes 229 of the
-   folded cascode's 301 s, as it runs again in every lowering that `draw`
-   repeats, and placing the rows again 4.5 of the low-offset OTA's 9.8 s.
-   Status: done. Each lowering is three passes, each one solve: the single-cut
-   pass, which finds the vias whose connections may be by one cut; the decide
-   pass, which chooses their rooms, the gaps that may widen and the orders that
-   a picture leaves open, under the objective; and the draw pass, on the rows
-   placed again there. `draw` lowers once, and `_lower_doubled`, its recovery,
-   step 3's hold and the widening retry but for frames are gone. All 59 layouts
-   draw in 558.5 s of CPU, against main's 632 s, step 1's ten in 389.5 s against
-   396 s, the folded cascode in 55 s against 300 s; the decide pass's binary
-   ties are broken in runs, which took the current DAC's on gf180mcuD from 291.5
-   to 44.2 units. Its statements are `two_cuts`, `cut_choices`, `order` and
-   `allow_unrelated_conductors`, the keep-off's waiver. The objective counts the
-   connections by one cut from the IR and the vias' rooms, the realization's
-   cuts for nothing, then the pads' line ends where the PDK asks for end pads,
-   and the decide pass takes each choice's every room, so that the rooms that
-   the solve chose, stated alone, draw the same cell by the same orders, which
-   the derived-gaps tests hold every fixture and block to: the folded cascode,
-   its 244 rooms stated so, draws in 47 s of CPU, 81 s open. The current DAC's
-   decide pass on gf180mcuD then takes 53.2 units, and the budget is 110 units.
-   The frames' gaps and the arrays' rule stayed outside the solve until step 5;
-   and the realization draws no cut beyond a room of two
-   ([decisions/authored_routing.md](../decisions/authored_routing.md) says why).
-4. **Merged into step 3.**
-5. **The frames' gaps and the arrays.** The gaps between frames side by side and
-   between a frame's rows stay outside the solve after step 3, where `lower`
-   places the frames again at the room that a failure gives, the orders that the
-   failed solve stated among its constraints: placing them again can stand them
-   further apart than a solved gap, as which shapes face each other across the
-   gap depends on the frames' heights. The plan is the pads' way in step 3: each
-   pair of shapes in any two frames that can face each other is a choice of two
-   sides, apart across or apart up and down, so that the solve keeps them apart
-   at whatever heights it gives the frames; only the Miller OTA places frames
-   side by side. The arrays' rule moves in too, cuts of different vias kept the
-   array's space where the decks would read them as one, in place of
-   `_lower_clustered`'s re-solves: it has no mode, as it is no choice, and no
-   re-solve for arrays occurred in the 59 layouts profiled, so no repeated cost
-   was measured to remove. Status: done
-   ([decisions/authored_routing.md](../decisions/authored_routing.md), "Frames
-   side by side are placed in the one solve, ...", "Where the lowering's cuts
-   make a cluster ..."). Each two shapes of two frames that the rules keep apart
-   are a choice of sides of the solve's, paired only within reach of each other
-   across; a pinned gap between frames is the larger of the stated gap and the
-   required gap that the rules give at the solve's heights, a free one at least
-   its stated least and at least the required gap; an implant's halfway edge is
-   read at the farther row's reach; a row's own objects are related left to
-   right across frames; and the orders' candidates, the arrays' vias and a
-   matched gate's crossing are found in one discovery problem that no gap
-   statement changes, which the single-cut pass reads too, a drawn cluster that
-   the rule didn't hold refused. `lower`'s placing the frames again and
-   `_lower_clustered`'s re-solves are gone. The 59 layouts draw in 642.5 s of
-   CPU, against main's 687.4 s, the matched groups' keep-off ruling out more of
-   its sides before the solve; the Miller OTA on gf180mcuD keeps no line end and
-   stands 1.56 µm taller, 2443 rather than 2334 µm², and on sky130A draws the
-   same cell without the two gaps that it stated for its second cuts; the frames
-   fixtures keep no connection by one cut. The arrays' rule holds 3 pairs of
-   vias, on the buck stage on gf180mcuD, and moves no cell. Its follow-up, done,
-   measures the taps' reaches with every gap at its least, each step of the
-   latch-up limit that a wider space to an n-well reaches a choice of the
-   solve's, so that no gap statement changes what the discovery reads
-   (decisions/rows.md, "As a lowering spreads the rows, ..."): 18 rows of four
-   of the 59 layouts have a step, each to DF.14's 20 µm on gf180mcuD, and no
-   cell moves; the preamp states no gap there, its cell the same, and the folded
-   cascode keeps the rooms that its open solve chose before, which now takes 21
-   of them the other way in a cell 1.775 µm taller. The 59 layouts draw in 647.2
-   s of CPU, against main's 645.9.
-6. **Reporting and pinning.** The lowering reports the value of each open
-   choice; a command states them in the layout file.
-7. **The lockfile, only if a block needs it:** its format (textproto), the
-   search, the update, the check that it still works. Steps 1 to 6 are built and
-   measured first; this step comes only if stating choices in the layout file
-   isn't enough for some block.
-8. **The files**, as "The files" says: all of the lowering's code in the
-   `lowering/` package, lowering.py split by responsibility, and
-   `assembly.lower` and every other function over 100 lines broken up, to no
-   module over about 1,500 lines and no function over about 100. It comes after
-   step 5 and before steps 6 and 7: steps 3 and 5 removed the loops whose
-   coupling a split by lines alone would have kept, and step 6 adds a report
-   rather than removing a loop, so its reporting of each open choice is written
-   into the package's modules of the open choices rather than into one long
-   function. In two MRs: the package, the code moved as it was, its names that
-   cross modules public there; then the long functions broken up. Status: done.
-   The package was 19 modules from lowering.py, the largest assembly.py at 1,316
-   lines, 1,114 of them `assembly.lower`'s. The second MR broke up 15 of the 17
-   functions over 100 lines, `assembly.lower` into a function of each of its
-   phases, and split assembly.py three ways, as it came to 2,268 lines: 21
-   modules from lowering.py, the largest keep_off.py at 1,422 lines,
-   `assembly.lower` at 87. The other two are left at about 100: `metric.solve`,
-   103 lines, one call of the native solver and the reading of its outcome, and
-   `cut_room.places`, 101, 45 of them its docstring.
+01. **Record the concepts, and profile.** What the IR means, the line, one solve
+    and purity, as decisions in decisions/authored_routing.md, editing the
+    entries that they change; and the [profile](#profile) of the slowest
+    layouts, before any step moves a loop, which orders the steps after purity
+    by their payoff.
+
+02. **Purity.** `lower` returns its result, and the caller applies it. No layout
+    moves.
+
+03. **Cuts, gaps and orders in one solve.** `_lower_doubled`'s passes, `lower`'s
+    widening for the gaps between rows and `draw`'s attempts move into the solve
+    together, under the contract's objective, with the statements that
+    routing.md marks to come and the pinned-equals-derived tests. They are one
+    step as each needs the others: the cuts chosen on rows placed outside the
+    solve kept single cuts that only wider rows hold, and a hold of the rows
+    while `draw` added and turned its orders around the solve regressed four
+    blocks and took most of the step's CPU. The payoff: the second cuts' search
+    takes 229 of the folded cascode's 301 s, as it runs again in every lowering
+    that `draw` repeats, and placing the rows again 4.5 of the low-offset OTA's
+    9.8 s. Status: done. Each lowering is three passes, each one solve: the
+    single-cut pass, which finds the vias whose connections may be by one cut;
+    the decide pass, which chooses their rooms, the gaps that may widen and the
+    orders that a picture leaves open, under the objective; and the draw pass,
+    on the rows placed again there. `draw` lowers once, and `_lower_doubled`,
+    its recovery, step 3's hold and the widening retry but for frames are gone.
+    All 59 layouts draw in 558.5 s of CPU, against main's 632 s, step 1's ten in
+    389.5 s against 396 s, the folded cascode in 55 s against 300 s; the decide
+    pass's binary ties are broken in runs, which took the current DAC's on
+    gf180mcuD from 291.5 to 44.2 units. Its statements are `two_cuts`,
+    `cut_choices`, `order` and `allow_unrelated_conductors`, the keep-off's
+    waiver. The objective counts the connections by one cut from the IR and the
+    vias' rooms, the realization's cuts for nothing, then the pads' line ends
+    where the PDK asks for end pads, and the decide pass takes each choice's
+    every room, so that the rooms that the solve chose, stated alone, draw the
+    same cell by the same orders, which the derived-gaps tests hold every
+    fixture and block to: the folded cascode, its 244 rooms stated so, draws in
+    47 s of CPU, 81 s open. The current DAC's decide pass on gf180mcuD then
+    takes 53.2 units, and the budget is 110 units. The frames' gaps and the
+    arrays' rule stayed outside the solve until step 5; and the realization
+    draws no cut beyond a room of two
+    ([decisions/authored_routing.md](../decisions/authored_routing.md) says
+    why).
+
+04. **Merged into step 3.**
+
+05. **The frames' gaps and the arrays.** The gaps between frames side by side
+    and between a frame's rows stay outside the solve after step 3, where
+    `lower` places the frames again at the room that a failure gives, the orders
+    that the failed solve stated among its constraints: placing them again can
+    stand them further apart than a solved gap, as which shapes face each other
+    across the gap depends on the frames' heights. The plan is the pads' way in
+    step 3: each pair of shapes in any two frames that can face each other is a
+    choice of two sides, apart across or apart up and down, so that the solve
+    keeps them apart at whatever heights it gives the frames; only the Miller
+    OTA places frames side by side. The arrays' rule moves in too, cuts of
+    different vias kept the array's space where the decks would read them as
+    one, in place of `_lower_clustered`'s re-solves: it has no mode, as it is no
+    choice, and no re-solve for arrays occurred in the 59 layouts profiled, so
+    no repeated cost was measured to remove. Status: done
+    ([decisions/authored_routing.md](../decisions/authored_routing.md), "Frames
+    side by side are placed in the one solve, ...", "Where the lowering's cuts
+    make a cluster ..."). Each two shapes of two frames that the rules keep
+    apart are a choice of sides of the solve's, paired only within reach of each
+    other across; a pinned gap between frames is the larger of the stated gap
+    and the required gap that the rules give at the solve's heights, a free one
+    at least its stated least and at least the required gap; an implant's
+    halfway edge is read at the farther row's reach; a row's own objects are
+    related left to right across frames; and the orders' candidates, the arrays'
+    vias and a matched gate's crossing are found in one discovery problem that
+    no gap statement changes, which the single-cut pass reads too, a drawn
+    cluster that the rule didn't hold refused. `lower`'s placing the frames
+    again and `_lower_clustered`'s re-solves are gone. The 59 layouts draw in
+    642.5 s of CPU, against main's 687.4 s, the matched groups' keep-off ruling
+    out more of its sides before the solve; the Miller OTA on gf180mcuD keeps no
+    line end and stands 1.56 µm taller, 2443 rather than 2334 µm², and on
+    sky130A draws the same cell without the two gaps that it stated for its
+    second cuts; the frames fixtures keep no connection by one cut. The arrays'
+    rule holds 3 pairs of vias, on the buck stage on gf180mcuD, and moves no
+    cell. Its follow-up, done, measures the taps' reaches with every gap at its
+    least, each step of the latch-up limit that a wider space to an n-well
+    reaches a choice of the solve's, so that no gap statement changes what the
+    discovery reads (decisions/rows.md, "As a lowering spreads the rows, ..."):
+    18 rows of four of the 59 layouts have a step, each to DF.14's 20 µm on
+    gf180mcuD, and no cell moves; the preamp states no gap there, its cell the
+    same, and the folded cascode keeps the rooms that its open solve chose
+    before, which now takes 21 of them the other way in a cell 1.775 µm taller.
+    The 59 layouts draw in 647.2 s of CPU, against main's 645.9.
+
+06. **Reporting and pinning.** The lowering reports the value of each open
+    choice; a command states them in the layout file.
+
+07. **The lockfile, only if a block needs it:** its format (textproto), the
+    search, the update, the check that it still works. Steps 1 to 6 are built
+    and measured first; this step comes only if stating choices in the layout
+    file isn't enough for some block.
+
+08. **The files**, as "The files" says: all of the lowering's code in the
+    `lowering/` package, lowering.py split by responsibility, and
+    `assembly.lower` and every other function over 100 lines broken up, to no
+    module over about 1,500 lines and no function over about 100. It comes after
+    step 5 and before steps 6 and 7: steps 3 and 5 removed the loops whose
+    coupling a split by lines alone would have kept, and step 6 adds a report
+    rather than removing a loop, so its reporting of each open choice is written
+    into the package's modules of the open choices rather than into one long
+    function. In two MRs: the package, the code moved as it was, its names that
+    cross modules public there; then the long functions broken up. Status: done.
+    The package was 19 modules from lowering.py, the largest assembly.py at
+    1,316 lines, 1,114 of them `assembly.lower`'s. The second MR broke up 15 of
+    the 17 functions over 100 lines, `assembly.lower` into a function of each of
+    its phases, and split assembly.py three ways, as it came to 2,268 lines: 21
+    modules from lowering.py, the largest keep_off.py at 1,422 lines,
+    `assembly.lower` at 87. The other two are left at about 100: `metric.solve`,
+    103 lines, one call of the native solver and the reading of its outcome, and
+    `cut_room.places`, 101, 45 of them its docstring.
+
+09. **The request as a value.** Its contract first:
+    decisions/authored_routing.md, "The lowering is a pure function from data to
+    data, ...", says what the request holds and that the rows are placed between
+    two requests. The lowering reads the request of "A program on a general IR",
+    as frozen dataclasses that `Layout` and `draw` build. It reads no
+    `Snapshot`, `Layout` or `Tech` of its caller, but for the picture's
+    relations, which step 10 replaces:
+
+    - It builds its `Tech` from the descriptor.
+    - The statements' checks that it asks of the snapshot today
+      (`Snapshot.same_metal_problem` and the like) read the request.
+    - Its result holds no snapshot and no rows (`Routed.snapshot`,
+      `DrawnGraph.native`), and its error no callable or mutable state
+      (`ConstraintError`'s room, `made` and `_locate`).
+    - A lowering whose solve decides gaps returns its decision. The caller
+      places the rows and asks for the drawing: the two requests, and the
+      caller's transaction.
+    - The pure functions that it calls of the rows and the techniques come into
+      the package or a library that both read: the facing of two frames' rows
+      (`native.facing`, which the frames' discovery calls at a bound of its
+      own), and the gates of matched devices (`techniques.gates`,
+      `fingers.channels`), which the keep-off reads.
+    - Its library imports none of layout.py, techniques.py and the rows'
+      placement.
+
+    No layout moves, and that is shown, not only argued: the goldens byte for
+    byte; every solve's model, hashed on main and after as in step 8, the same;
+    and the derived-gaps tests, pinned equal to derived, through the two
+    requests.
+
+10. **The general IR.** A fix of the separation proof comes first, in an MR of
+    its own, as the IR's rule draws a layout that `finish` refuses without it.
+    The probe found it on a size variant, the Miller OTA on gf180mcuD with its
+    driver's fingers doubled: the solve stood y's wire, which runs on below the
+    driver into RZ, 25 nm from the driver's own gate metal of net y, which the
+    row draws, and `finish` refused the gap as narrower than m1's space. The
+    proof skips a routed shape against native metal of its own net
+    (`proofs.lacks`), and the only fill between them is an access's pad to its
+    native bar (`realization._native_joins`), so nothing in the solve keeps the
+    two touching or a space apart; today's options only hide it. The MR:
+
+    - holds a routed shape and native metal of its net a space apart in the
+      proof, unless it takes them as one conductor, and fills the notch where it
+      does, as between two routed shapes of one net
+      (decisions/authored_routing.md, "The lowering fills the gap between two
+      shapes of one net ...");
+    - audits, for each check that `finish` and DRC apply to routed metal, what
+      in the lowering guarantees it;
+    - adds a standing test of soundness, which lowers the blocks and their size
+      variants with the solve's preferences perturbed and requires that each
+      draws and passes `finish`. Until a picture's completion is the IR's rule,
+      the perturbation opens every relation; after it, it reverses or shuffles
+      the final tie-break.
+
+    It lands before a picture's completion becomes the IR's rule. The step's
+    contract comes next, in decisions/authored_routing.md: the completion's
+    options by the IR's rule and the clients' statements, and the objective's
+    term of a preferred relation; and that a picture states nothing of the
+    completion. Then:
+
+    - A picture's completion becomes the IR's rule: every relation that keeps a
+      candidate pair apart, none preferred, the ties taking by line first, in
+      the graph's order, and each choice held alike with its images under the
+      graph's correspondences, relation by relation, each by its sense under the
+      transform. The picture's rule goes, its frames' with it
+      (`Expansion.relate`, `_framed_apart`). This moves layouts, as the probe's
+      ten moved, so it is an MR of its own, the first after the fix, with the
+      goldens that move and their checks: DRC, LVS, the matching test and the
+      post-layout specs.
+    - The order completion takes its options by the IR's rule, narrowed by the
+      statements. The picture's relations leave `lower`'s arguments, and with
+      them the pictures' `Expansion` that the order completion reads through a
+      Protocol; authored routing states that a pair it names not has none. The
+      objective's term counts a choice that doesn't take its client's preferred
+      relation, its ties taking that relation first. The Protocol's second
+      member, the layers of the runs that join two vias (`joined`), which keeps
+      a joining run's layer out of the orders between their pads, is derived
+      from the graph's straight runs.
+    - Gaps held equal become a statement by the rows' names, in place of
+      `alike`.
+    - The rows' objects become typed records.
+    - Labels become fields, not prefixes: the `order.` label, the `width(` and
+      `spacing(` reasons.
+    - A conflict's rows, and an unanchored object's axis, become fields that the
+      pictures read where they parse text today.
+    - `Correspondence.free` is open to authored routing.
+    - What pictures/derived_gaps.py records by patching three private functions
+      (the vias' groups, the orders' candidates, the arrays' selection) becomes
+      fields of the result.
+
+    The step's later MRs move no layout, shown as in step 9, with the completed
+    orders of each picture the same.
+
+11. **The messages and the program.**
+
+    - graph.proto beside graph.py, in the IR's library, and lowering.proto in
+      the package: the request, the drawing's request and the room's, and their
+      results.
+    - The conversions, each tested both ways.
+    - A binary that reads a request and writes its result.
+    - A corpus of the 59 layouts' requests, as metric_corpus.binpb is the
+      solver's, and a test that the binary's results equal the library's on it,
+      through both requests and the room, failures included.
+
+Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
+choice's value as a field of their result, by the graph's names.
 
 ## Open questions
 
@@ -567,10 +848,37 @@ the loop did, and its goldens move with it.
   changes when a column is inserted between, and choices that relate two
   objects, or that the expansion makes, need keys too. Keys of net, terminal and
   label names and the relation ("clkb's gate access left of outp's via") would
-  hold; a choice without such a key is searched again on update.
+  hold; a choice without such a key is searched again on update. A routing
+  document (!481) binds a name to every row, rail, track and column, and names a
+  via of a column by its column and its track, which an edit elsewhere doesn't
+  move. The general IR keeps the clients' names as its own ("A program on a
+  general IR").
+- **Which orders are open, in a client's terms.** The order completion's
+  candidates are the pairs that the separation proof can't relate in the
+  discovery problem. So which orders a block leaves open isn't read from its
+  picture or its document. A client learns them from a lowering's report (step
+  6), as a document's `left_of` and `above` would need to.
+- **How much authored routing restricts.** Whether authored routing should leave
+  the pairs it names not to the completion rather than to the proof is authored
+  routing's question, not the IR's. It would move the layouts drawn so, as
+  stating nothing moves the pictures'; the probe didn't run it.
+- **A routing document's cuts.** A document states `cuts = 2` with no `along`,
+  two cuts on an axis that the solve chooses, and counts on every join of the
+  layout or of some nets (`cuts(n, nets = ...)`). Today's statements are
+  narrower: `two_cuts` names the axis, a via's choice is two cuts along x, along
+  y or one cut, and a statement may name only a via that the lowering chooses
+  for (one whose connection may be by one cut). Either a document states only
+  what today's statements say, or the contract gains a statement of the count
+  with the axis open, and says what a count on every join means where the
+  lowering chooses nothing.
 - **Sweeps.** A sweep's variants have no targets; a base variant's lockfile
   could give each variant a start, its entries kept where they still work there,
-  rather than pins.
+  rather than pins. The IR's rule moves a block's choices more with its sizes:
+  in the probe, 18 of the 115 size variants that drew, of the 11 blocks that
+  have them, completed a relation otherwise than their block's layout, 117 of
+  the 10,491 pairs that both completed, among them the double tail's 10 of 21
+  and the StrongARM's 5 of 19; under today's rule, none did. Where small edits
+  should make small changes, a lockfile pins what an edit would move.
 - **Each kind's modes beyond its default.** The contract fixes the defaults
   (routing.md, "The lowering's choices and their statements"); a mode beyond
   them, as `cut_choices("heuristic")`, comes with the block that needs it.
@@ -596,3 +904,42 @@ the loop did, and its goldens move with it.
   large would run until Bazel's timeout stopped it, saying nothing of which
   choices to state.
 - **Splitting lowering.py first.** See [The files](#the-files).
+- **The rows' placement inside the program,** with the rows' declarations in its
+  request. It would take one request rather than two, but it would bring about
+  9,700 lines of the rows' placement into the program, and an input shaped by
+  the rows' declarations.
+- **The rows moved as data between the passes,** each shape with its row or by
+  the edges anchored to it. It isn't exact: a ring's columns gain contacts as
+  the rows part, and the latch-up check and the placement's refusals wouldn't
+  run.
+- **The messages as the code's types.** See
+  [A program on a general IR](#a-program-on-a-general-ir).
+- **A sketch in the IR:** each object's place in the client's grid, an interval
+  of x ranks and one of y ranks, from which the completion took its options by
+  today's rule for pictures. It would make that rule the IR's, and hold every
+  client that gave places to it, a document whose written order a cost may
+  override among them. A client's rule is its statements.
+- **Today's rule as a picture's statements:** each pair that the picture
+  relates, with the relations that it draws and the one that it prefers. They
+  hold every pair that it relates, as the completion's candidates are found only
+  in the discovery problem: a number that grows as the square of its objects.
+  Nor has the rule a compact form without the picture's shape: it relates
+  nothing by line across frames side by side, as lines say nothing of heights
+  there, though an object outside the frames relates by line to objects in both,
+  so its relations by line aren't one order of lines, as ranks of each object on
+  each axis would give. Of the rules whose size variants ran, only it completed
+  every size variant's relations as its block's layout's ("Sweeps", Open
+  questions).
+- **An arrangement that a picture prefers:** an interval of ranks of each object
+  on each axis, linear in its objects, from which the objective's term of the
+  choices prefers the relations that it draws, binding nothing. The probe ran
+  the nearest that it could: every relation of every candidate pair, those that
+  the picture draws preferred. It took about the work of the IR's rule alone,
+  moved eight layouts where that moved ten, and completed a relation otherwise
+  than the block's layout in 5 size variants, all the StrongARM's, where the
+  IR's rule did in 18: fewer, not none. So it isn't chosen for now; a picture
+  could state one later, where it is shown to draw meaningfully better.
+- **Sets of contacts in the IR,** such as a routing document's
+  `contacts(row, net)`, which holds at any finger count. The clients expand them
+  on the placed rows, as a picture expands a collector, and the IR keeps one
+  node for each terminal, which the lowering reads.
