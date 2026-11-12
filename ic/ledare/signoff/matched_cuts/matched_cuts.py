@@ -75,7 +75,7 @@ from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell, Nets
-from ic.ledare.layout.cut_room import pieces
+from ic.ledare.layout.cut_connections import pieces
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2

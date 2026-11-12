@@ -1213,15 +1213,15 @@ and its tie-breaks may choose dimensions, but clearance proofs query the
 original constraints, with each choice's option that the point stands in
 (`Constraints.settle`), rather than treating a chosen optimum as an author
 order. The metric solver, CP-SAT on one worker with presolve but without its
-dual reductions, behind a native boundary (`routing/cpsat.h`), runs a solve's
-levels in one call, each solve after the first from the point before it, within
-10 of its deterministic units and 100,000 conflicts a solve and 20 units a solve
-object, and its point is checked with exact integer arithmetic before Ledare
-accepts geometry. Every solve and query ranges over a box: coordinates stand
-within ±2^31 grid units, so every drawing lies in it, and a clearance's minimum
-is over it, which bounds every drawing whatever its sign. Where nothing else
-bounds it, it is near the box's edge, which fails the clearance; where the box
-binds a variable through another, it may be anywhere, and still bounds every
+dual reductions, behind a native boundary (`routing/lowering/cpsat.h`), runs a
+solve's levels in one call, each solve after the first from the point before it,
+within 10 of its deterministic units and 100,000 conflicts a solve and 20 units
+a solve object, and its point is checked with exact integer arithmetic before
+Ledare accepts geometry. Every solve and query ranges over a box: coordinates
+stand within ±2^31 grid units, so every drawing lies in it, and a clearance's
+minimum is over it, which bounds every drawing whatever its sign. Where nothing
+else bounds it, it is near the box's edge, which fails the clearance; where the
+box binds a variable through another, it may be anywhere, and still bounds every
 drawing. A solve whose ties or objective end beyond half the box is
 `Unanchored`. A separation proof is sought only on the sides on which the chosen
 coordinates keep the two shapes apart, where a sound proof holds too. Narrowing
@@ -1279,11 +1279,11 @@ layouts across all future PDK and framework changes.
 ## Implementation and migration
 
 The supported package separates `authoring.py`, `graph.py`, `transforms.py`,
-`orders.py`, `constraints.py`, `metric.py` and `lowering.py`. Neither production
-code nor its tests depend on the research package or blocks. Tests use placed
-passive devices and synthetic native metal; the tests of routing on native rows
-that use real blocks, the current mirror's among them, are in
-`ic/framework_tests`. The terminal-window utility lives in
+`orders.py` and the lowering's package, `lowering/`, with its `constraints.py`
+and `metric.py`. Neither production code nor its tests depend on the research
+package or blocks. Tests use placed passive devices and synthetic native metal;
+the tests of routing on native rows that use real blocks, the current mirror's
+among them, are in `ic/framework_tests`. The terminal-window utility lives in
 `layout/native_ports.py`, shared with rows; `routing/native_ports.py` preserves
 its earlier import and LayoutError contract.
 

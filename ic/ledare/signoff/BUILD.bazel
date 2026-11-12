@@ -281,7 +281,7 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:cut_room",
+        "//ic/ledare/layout:cut_connections",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/taps",

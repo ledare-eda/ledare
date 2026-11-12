@@ -1,0 +1,225 @@
+"""The lowering's results, and what its passes hand each other: what a
+lowering drew (`DrawnGraph`), the separations that its proof lacks
+(`Lack`, `Unproven`), the relations that a picture draws (`Relations`), a
+pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`), and the data
+that they carry: a lowering's constraints (`Made`), a choice of vias' cuts
+(`CutChoice`) and the arrays' rule's selection (`Clusters`)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.layout import Routed
+from ic.ledare.layout.routing.graph import AccessBound
+from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
+from ic.ledare.layout.routing.lowering.placing import Footprint
+from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.rows.native import NativeRows
+
+
+@dataclass(frozen=True)
+class Clusters:
+    """The arrays' rule as the one solve holds it (decisions/
+    authored_routing.md, "Where the lowering's cuts make a cluster ..."):
+    the pairs of vias, by cut layer, that it holds apart, which it selects
+    before the solve (`_array_rule`); each such layer's array's space and
+    a grid step past its reach (``gaps``); and the vias whose own cuts on
+    a layer stand nearer than the array's space, by via and layer
+    (``tight``): a width's block of cuts, and in a pass, a via that it
+    holds at a room of two (`held`)."""
+
+    pairs: frozenset[tuple[str, frozenset[str]]] = frozenset()
+    gaps: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    tight: frozenset[tuple[str, str]] = frozenset()
+
+    def gap(
+        self, a: Footprint, b: Footprint, tight: Collection[tuple[str, str]] = ()
+    ) -> int:
+        """The gap that the rule holds between ``a`` and ``b``, two cuts of
+        different vias on one layer, or 0: the array's space where both keep
+        it among their own cuts, else a grid step past the reach, ``tight``
+        held at a room of two here too."""
+        if a.layer != b.layer or a.owner == b.owner:
+            return 0
+        if (a.layer, frozenset((a.owner, b.owner))) not in self.pairs:
+            return 0
+        space, past = self.gaps[a.layer]
+        held = (a.owner, a.layer), (b.owner, b.layer)
+        if any(t in self.tight or t in tight for t in held):
+            return past
+        return space
+
+    def held(self, choices: Sequence[CutChoice]) -> Clusters:
+        """The rule where each of ``choices`` with one option takes it: the
+        vias that it holds at a room of two tight on the cuts of its
+        room."""
+        tight = {
+            (via, cut)
+            for c in choices
+            if len(c.options) == 1
+            for via, cuts in c.members
+            for cut, way in c.options[0]
+            if way is not None and cut in cuts
+        }
+        return replace(self, tight=self.tight | tight)
+
+
+@dataclass(frozen=True)
+class Lack:
+    """Two shapes that the separation proof lacks apart: each one's owner,
+    as the lowering names it, and layer; for a fill, one of the objects
+    whose shapes it joins (`Footprint.of`), with the fill's owner, else
+    "": a fill's lack names the objects whose pads it joins, not the shape
+    too near it (`draw`)."""
+
+    first: str
+    first_layer: str
+    second: str
+    second_layer: str
+    first_fill: str = ""
+    second_fill: str = ""
+
+
+class Unproven(UnspecifiedGeometry):
+    """Every separation that one lowering's proof lacks, in the graph's
+    order; the message names the first."""
+
+    def __init__(self, message: str, lacks: Sequence[Lack]) -> None:
+        super().__init__(message)
+        self.lacks = tuple(lacks)
+
+
+# The relations that a picture draws between two objects that the
+# separation proof can't relate (`Lack`), the orders that the lowering's
+# solve takes between them: one, a pair in one line or one column; by line,
+# then left to right, a diagonal pair; none where the picture relates them
+# not (pictures/expansion.py, ``order_options``).
+Relations = Callable[[Lack], tuple[SpatialOrder, ...]]
+
+
+@dataclass(frozen=True)
+class DrawnGraph:
+    points: tuple[tuple[str, int, int], ...]
+    shapes: tuple[tuple[str, Shape], ...]
+    constraints: int
+    runs: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    access_bounds: tuple[AccessBound, ...] = ()
+    # The native rows that the lowering drew on: those of the layout's
+    # snapshot, which it may have placed again, wider (Snapshot.widened).
+    native: NativeRows | None = None
+    # The orders that a picture leaves open, as the lowering's solve stated
+    # or chose them (``relations``), which the separation proof needed.
+    orders: tuple[SpatialOrder, ...] = ()
+    # What it drew, which its caller applies to the layout (Layout.apply):
+    # with the snapshot that it drew on, so no part of what the lowering
+    # drew to compare (its shapes and points are).
+    routed: Routed = field(kw_only=True, compare=False, repr=False)
+
+
+class Built(Exception):
+    """A lowering's constraints are made (``assembly.lower``'s ``build_only``):
+    ``made``, for the room that they need, and the shapes that cross a
+    matched band under equal coverage, as it found or took them
+    (``crossings``, `kept_off`)."""
+
+    def __init__(self, made: Made, crossings: frozenset[Crossed]) -> None:
+        super().__init__()
+        self.made = made
+        self.crossings = crossings
+
+
+# A difference that the lowering states, b >= a + distance (Constraints.add).
+Edge = tuple[str, str, int, str, tuple[str, ...]]
+
+# The bounds of native accesses' landings, by the constraints that prove
+# what they keep clear of (see assembly.lower's bounds).
+Bounds = Callable[[Constraints], tuple[list[Edge], list[AccessBound]]]
+
+# A lowering's constraints, as many of what they were given (added) as came
+# before the accesses' bounds, and those bounds.
+Made = tuple[Constraints, int, Bounds]
+
+
+@dataclass(frozen=True)
+class CutChoice:
+    """Vias whose cuts the solve chooses together, an open choice of its
+    (decisions/authored_routing.md, "The lowering makes room for a second
+    cut at every via ..."), named after its first via: mirror images, or a
+    crossing's coupled vias, each with the cuts of its stack that a
+    connection has alone at it; the options, each a way of those cuts, by
+    cut, two along "x" or "y" or one cut (None), alike at each cut, in the
+    order in which the graph's order takes the first that the objective
+    allows; the axis that the vias' wires all run along, which the
+    objective prefers, None where they run along both or none; and the
+    axis of the line that their cuts stand on where the PDK asks for end
+    pads at them, which the pads' line ends count rooms across
+    (`_line_axis`, `choose_cuts`); the ways that the solve never takes,
+    which the decide pass holds for what it reads before the solve
+    (`every_way`); and the group that its vias form without statements,
+    by which that reads them (``free``, `free_groups`), its own name where
+    none splits it."""
+
+    name: str
+    members: tuple[tuple[str, frozenset[str]], ...]
+    options: tuple[tuple[tuple[str, str | None], ...], ...]
+    axis: str | None = None
+    line: str | None = None
+    left_out: frozenset[str | None] = frozenset()
+    free: str = ""
+
+
+# A shape's crossing of a band of a statement of equal coverage, as the
+# decide pass classifies it (`kept_off`): its owner, its layer and the
+# band's key.
+Crossed = tuple[str, str, tuple[object, ...]]
+
+
+class Dried(Exception):
+    """A lowering solved and its cuts placed, not drawn (``assembly.lower``'s
+    ``dry``): ``first``, what it would draw; and ``made``, its constraints
+    on the rows as given, for the room that a failure reports."""
+
+    def __init__(self, first: FirstPass, made: Made) -> None:
+        super().__init__("solved, not drawn")
+        self.first = first
+        self.made = made
+
+
+@dataclass(frozen=True)
+class FirstPass:
+    """A lowering solved with every via one cut, before it draws
+    (`assembly.lower`'s ``dry``, the single-cut pass of `_lower_cut_choices`):
+    each node's point, by name; the shapes that it would draw, each with its
+    owner; what was drawn before it; each node's net; and the native pins'
+    shapes, by node."""
+
+    points: Mapping[str, tuple[int, int]]
+    drawn: tuple[tuple[str, Shape], ...]
+    base: tuple[Shape, ...]
+    nets: Mapping[str, str]
+    terminals: Mapping[str, Shape]
+
+
+@dataclass(eq=False)
+class Decided(Exception):
+    """A lowering's decide pass (`assembly.lower`): the option that the solve
+    chose for each of its choices of vias' cuts, by name; each row's offset
+    where it put the rows, and each frame's across, by its variable
+    ($row.<name>, $frame.<name>); the gaps between the rows there, top to
+    bottom, or None where it put every row where it stands; the orders that it
+    took of those that a picture leaves open; the gaps between frames side by
+    side there, left to right (``apart``); and what it found in the discovery
+    problem, which the draw pass holds too: the vias that the arrays' rule
+    holds apart, its selection (``clusters``), and the shapes that cross a
+    matched band under equal coverage (``crossings``, `kept_off`)."""
+
+    chosen: Mapping[str, int]
+    offsets: Mapping[str, int]
+    gaps: tuple[int, ...] | None
+    orders: tuple[SpatialOrder, ...]
+    apart: tuple[int, ...]
+    clusters: Clusters
+    crossings: frozenset[Crossed]

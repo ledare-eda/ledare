@@ -1662,8 +1662,8 @@ every warning an error, in the repository's own headers alone, which its
 `HeaderFilterRegex` names, as rules_lint 2.9.0 quotes its own filter so that
 clang-tidy takes it for a file. Errors are `absl::Status` and `absl::StatusOr`,
 never exceptions: a Python binding returns a status as a message, which Python
-raises (routing/cpsat_binding.cc), nanobind's own conversions alone throwing
-within it. *Rejected:* cpplint (rules_lint has no linter for it, and
+raises (routing/lowering/cpsat_binding.cc), nanobind's own conversions alone
+throwing within it. *Rejected:* cpplint (rules_lint has no linter for it, and
 clang-tidy's `google-*` checks hold what it would); clang-format alone (it
 checks no names).
 

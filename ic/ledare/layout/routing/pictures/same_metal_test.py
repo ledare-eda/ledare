@@ -34,19 +34,24 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowering
-from ic.ledare.layout.routing.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering import (
-    Expr,
-    Footprint,
-    _check_kept_off,
+    apply_lowering,
+    assembly,
+    keep_off,
+    passes,
+    results,
+)
+from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.keep_off import (
+    Gate,
     _covered_equally,
     _crossing,
-    _Gate,
     _propagated,
     _ruled_out,
-    apply_lowering,
+    check_kept_off,
 )
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
 from ic.ledare.layout.routing.orders import SpatialOrder, left_to_right
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -425,9 +430,9 @@ _EQUAL_OFF = (core.SameMetal("off", ("M1", "M2"), "equal"),)
 @contextlib.contextmanager
 def _crossings_found() -> Iterator[list[str]]:
     """The owners of the shapes that a lowering finds to cross a matched
-    band under equal coverage (`lowering._crossing`), as it finds them."""
+    band under equal coverage (`keep_off._crossing`), as it finds them."""
     found: list[str] = []
-    crossing = lowering._crossing
+    crossing = keep_off._crossing
 
     def recorded(*args: Any) -> Any:
         crosses = crossing(*args)
@@ -435,7 +440,7 @@ def _crossings_found() -> Iterator[list[str]]:
             found.append(args[1].owner)
         return crosses
 
-    with mock.patch.object(lowering, "_crossing", recorded):
+    with mock.patch.object(keep_off, "_crossing", recorded):
         yield found
 
 
@@ -677,9 +682,9 @@ class EqualTest(unittest.TestCase):
             ),
             same_metals=_EQUAL_OFF,
         )
-        stating = lowering._lower_cut_choices
+        stating = passes._lower_cut_choices
         rebuilt: list[object] = []
-        built = lowering._built
+        built = passes._built
 
         def stated(*args: Any, **kwargs: Any) -> Any:
             try:
@@ -693,8 +698,8 @@ class EqualTest(unittest.TestCase):
             return rebuilt[-1]
 
         with (
-            mock.patch.object(lowering, "_lower_cut_choices", stated),
-            mock.patch.object(lowering, "_built", rebuild),
+            mock.patch.object(passes, "_lower_cut_choices", stated),
+            mock.patch.object(passes, "_built", rebuild),
             _crossings_found() as found,
             self.assertRaises(ConstraintError),
         ):
@@ -723,7 +728,7 @@ class EqualTest(unittest.TestCase):
         pins = self.FIXED_PAD
         decided: list[object] = []
         roomed: list[object] = []
-        lower, build = lowering._lower, lowering._build
+        lower, build = assembly.lower, passes._build
 
         def deciding(*args: Any, **kwargs: Any) -> Any:
             # The decide pass's: every gap free, neither dry nor built only.
@@ -732,7 +737,7 @@ class EqualTest(unittest.TestCase):
             )
             try:
                 return lower(*args, **kwargs)
-            except lowering._Decided as decision:
+            except results.Decided as decision:
                 decided.extend([decision.crossings] if found else [])
                 raise
 
@@ -742,8 +747,8 @@ class EqualTest(unittest.TestCase):
             return build(*args)
 
         with (
-            mock.patch.object(lowering, "_lower", deciding),
-            mock.patch.object(lowering, "_build", built),
+            mock.patch.object(assembly, "lower", deciding),
+            mock.patch.object(passes, "_build", built),
         ):
             self.assertIsNotNone(lowering.room(layout.snapshot(), graph, pins))
             apply_lowering(layout, graph, pins)
@@ -773,7 +778,7 @@ class EqualTest(unittest.TestCase):
         }
         decided: list[object] = []
         kept: dict[int, object] = {}
-        lower, keep = lowering._lower, lowering._kept_off
+        lower, keep = assembly.lower, assembly.kept_off
 
         def deciding(*args: Any, **kwargs: Any) -> Any:
             # The decide pass's: every gap free, neither dry nor built only.
@@ -793,8 +798,8 @@ class EqualTest(unittest.TestCase):
             return gates, ruled_out, crossed
 
         with (
-            mock.patch.object(lowering, "_lower", deciding),
-            mock.patch.object(lowering, "_kept_off", keeping),
+            mock.patch.object(assembly, "lower", deciding),
+            mock.patch.object(assembly, "kept_off", keeping),
             self.assertRaises(ConstraintError) as raised,
         ):
             apply_lowering(
@@ -847,8 +852,8 @@ class PlacedTest(unittest.TestCase):
         ("M2", Rect(1780, 4040, 2780, 5040)),
     )
 
-    def _gates(self) -> list[_Gate]:
-        return [_Gate("s", "equal", m, rect, _at(rect)) for m, rect in self.GATES]
+    def _gates(self) -> list[Gate]:
+        return [Gate("s", "equal", m, rect, _at(rect)) for m, rect in self.GATES]
 
     def _solved(
         self, f: Footprint, variable: str, low: int, high: int, over: int, equal: bool
@@ -948,9 +953,9 @@ class FilledTest(unittest.TestCase):
             Expr("$zero", channel.x1),
             Expr("$zero", channel.y1),
         )
-        gates = [_Gate("off", "none", "M2", channel, at)]
-        _check_kept_off(gates, [("$pad_join:a", Shape("via1", channel, "x"))], ())
-        _check_kept_off(
+        gates = [Gate("off", "none", "M2", channel, at)]
+        check_kept_off(gates, [("$pad_join:a", Shape("via1", channel, "x"))], ())
+        check_kept_off(
             gates,
             [("$pad_join:a", Shape("m2", Rect(1260, 4500, 1500, 4600), "x"))],
             (),
@@ -960,7 +965,7 @@ class FilledTest(unittest.TestCase):
             r"off: \$pad_join:a \(m2, x\) at .* stands over M2's gate at .*: the "
             "lowering draws it after the solve",
         ):
-            _check_kept_off(
+            check_kept_off(
                 gates,
                 [("$pad_join:a", Shape("m2", Rect(1000, 4500, 1400, 4600), "x"))],
                 (),
@@ -972,7 +977,7 @@ class FilledTest(unittest.TestCase):
         # of M1's gate are half its area, not all of it, against all of
         # M2's under one.
         gates = [
-            _Gate("equal", "equal", member, channel, _at(channel))
+            Gate("equal", "equal", member, channel, _at(channel))
             for member, channel in (
                 ("M1", Rect(0, 0, 1000, 1000)),
                 ("M2", Rect(2000, 0, 3000, 1000)),
@@ -980,7 +985,7 @@ class FilledTest(unittest.TestCase):
         ]
         half = Shape("m2", Rect(0, 0, 500, 1000), "x")
         whole = Shape("m2", Rect(2000, 0, 3000, 1000), "x")
-        _check_kept_off(
+        check_kept_off(
             gates, [("a", whole)], [Shape("m2", Rect(0, 0, 1000, 1000), "x")]
         )
         with self.assertRaisesRegex(
@@ -988,7 +993,7 @@ class FilledTest(unittest.TestCase):
             r"m2 over 100 % of M2's, 50 % of M1's gate area, 50 % apart, past 1 %, "
             "as drawn, though the solve placed the routing that crosses the gates",
         ):
-            _check_kept_off(gates, [("a", half), ("b", half), ("c", whole)], ())
+            check_kept_off(gates, [("a", half), ("b", half), ("c", whole)], ())
 
 
 class FinishTest(unittest.TestCase):

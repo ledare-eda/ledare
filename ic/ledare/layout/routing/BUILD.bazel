@@ -1,104 +1,25 @@
-load("@nanobind_bazel//:helpers.bzl", "nb_common_opts")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//third_party/ortools:native.bzl", "NATIVE", "native_extension")
 
 package(default_visibility = ["//ic/ledare:users"])
 
-# The metric solve's solver, CP-SAT behind a native boundary
-# (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."): C++
-# that builds its models from Python's arrays (cpsat.h), and its binding,
-# ic.ledare.layout.routing._cpsat, built as OR-Tools needs, in a
-# configuration of their own (third_party/ortools/native.bzl).
-cc_library(
-    name = "cpsat_library",
-    srcs = ["cpsat.cc"],
-    hdrs = ["cpsat.h"],
-    copts = ["-std=c++20"],
-    target_compatible_with = NATIVE,
-    visibility = ["//visibility:private"],
-    deps = [
-        "@abseil-cpp//absl/container:flat_hash_map",
-        "@abseil-cpp//absl/numeric:int128",
-        "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/strings",
-        "@abseil-cpp//absl/types:span",
-        "@or-tools//ortools/sat:cp_model_cc_proto",
-        "@or-tools//ortools/sat:cp_model_checker",
-        "@or-tools//ortools/sat:cp_model_solver",
-        "@or-tools//ortools/sat:sat_parameters_cc_proto",
-    ],
-)
-
-cc_binary(
-    name = "_cpsat.so",
-    srcs = ["cpsat_binding.cc"],
-    copts = ["-std=c++20"] + nb_common_opts(),
-    linkshared = True,
-    linkstatic = True,
-    target_compatible_with = NATIVE,
-    visibility = ["//visibility:private"],
-    deps = [
-        ":cpsat_library",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/types:span",
-        "@nanobind_bazel//:nanobind",
-    ],
-)
-
-native_extension(
-    name = "cpsat_extension",
-    extension = ":_cpsat.so",
-)
-
-# The binding's types for ty, which can't read the extension.
+# The routing IR, which pictures and authored routing expand into and the
+# lowering binds to placed geometry: a library of its own, which the
+# lowering reads without the package's __init__.py, which re-exports the
+# lowering.
 py_library(
-    name = "cpsat",
-    data = [":cpsat_extension"],
-    pyi_srcs = ["_cpsat.pyi"],
-)
-
-# Metric solves of the ten profiled layouts and HiGHS's faults, which the
-# native solver must solve as recorded (metric_corpus.proto).
-proto_library(
-    name = "metric_corpus_proto",
-    srcs = ["metric_corpus.proto"],
-)
-
-py_proto_library(
-    name = "metric_corpus_py_pb2",
-    visibility = ["//scratch:__subpackages__"],
-    deps = [":metric_corpus_proto"],
-)
-
-py_test(
-    name = "metric_corpus_test",
-    size = "small",
-    srcs = ["metric_corpus_test.py"],
-    data = ["metric_corpus.binpb"],
-    deps = [
-        ":cpsat",
-        ":metric_corpus_py_pb2",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
+    name = "ir",
+    srcs = [
+        "graph.py",
+        "orders.py",
+        "transforms.py",
     ],
-)
-
-py_test(
-    name = "cpsat_test",
-    size = "small",
-    srcs = ["cpsat_test.py"],
-    data = ["_cpsat.pyi"],
     deps = [
-        ":cpsat",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
     ],
 )
 
@@ -108,25 +29,16 @@ py_library(
         "__init__.py",
         "assistance.py",
         "authoring.py",
-        "constraints.py",
-        "graph.py",
-        "lowering.py",
-        "metric.py",
         "native_ports.py",
-        "orders.py",
-        "transforms.py",
     ],
     deps = [
-        ":cpsat",
+        ":ir",
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:cut_room",
         "//ic/ledare/layout:techniques",
-        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/layout/routing/lowering",
         "//ic/ledare/schematic",
-        "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 
@@ -150,11 +62,12 @@ py_library(
         size = "small",
         srcs = [name + "_test.py"],
         deps = [
+            ":ir",
             ":routing",
             ":segment_cases",
             "//ic/ledare/layout",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:cut_room",
+            "//ic/ledare/layout/routing/lowering",
             "//ic/ledare/pdk:gf180mcuD_descriptor",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/pdk:sky130A_descriptor",
@@ -164,147 +77,10 @@ py_library(
     )
     for name in [
         "authoring",
-        "capacitor_edges",
-        "conflict",
-        "constraints",
-        "crossing_cuts",
-        "held_orders",
-        "matched_vias",
         "native_access",
         "orders",
-        "segments",
-        "single_cut_vias",
-        "site_bounds",
     ]
 ]
-
-# Two-cut vias either side of an axis over a via between them, whose
-# notches the lowering fills: the fill and finish's check of what nothing
-# fills (notch_test), and DRC and LVS of the specimen on each PDK.
-py_library(
-    name = "notch_case",
-    testonly = True,
-    srcs = ["notch_case.py"],
-    deps = [
-        ":routing",
-        "//ic/ledare:units",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "notch_test",
-    size = "small",
-    srcs = ["notch_test.py"],
-    deps = [
-        ":notch_case",
-        ":routing",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-# Groups of via2 cuts placed by hand that gf180mcuD's decks read as an
-# array or don't (cluster_cases.py): the lowering's reading of them, and
-# DRC of them on gf180mcuD, whose decks give the reading (the PDK's and the
-# DRC package's), one KLayout run a case.
-py_library(
-    name = "cluster_cases",
-    testonly = True,
-    srcs = ["cluster_cases.py"],
-    deps = ["//ic/ledare/layout:cells"],
-)
-
-py_test(
-    name = "cluster_gaps_test",
-    size = "small",
-    srcs = ["cluster_gaps_test.py"],
-    deps = [
-        ":cluster_cases",
-        ":routing",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-py_test(
-    name = "cluster_gaps_check_test",
-    size = "large",
-    srcs = ["cluster_gaps_check_test.py"],
-    deps = [
-        ":cluster_cases",
-        ":routing",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:gds",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_verification",
-        "//ic/ledare/signoff/drc:drc_check",
-    ],
-)
-
-[
-    py_test(
-        name = "notch_check_test_" + pdk,
-        size = "medium",
-        srcs = ["notch_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "notch_check_test.py",
-        deps = [
-            ":notch_case",
-            "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/signoff/drc:drc_check",
-            "//ic/ledare/signoff/lvs:lvs_check",
-            "//ic/ledare/pdk:" + pdk + "_verification",
-            "//ic/ledare/sim:netlister",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "sky130A",
-        "gf180mcuD",
-    ]
-]
-
-# Rows of metric solves that HiGHS 1.8.0 got wrong, for metric_test.
-proto_library(
-    name = "metric_cases_proto",
-    srcs = ["metric_cases.proto"],
-)
-
-py_proto_library(
-    name = "metric_cases_py_pb2",
-    deps = [":metric_cases_proto"],
-)
-
-py_test(
-    name = "metric_test",
-    size = "small",
-    srcs = ["metric_test.py"],
-    data = ["metric_cases.txtpb"],
-    deps = [
-        ":metric_cases_py_pb2",
-        ":routing",
-        "//ic/ledare/layout",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
-    ],
-)
 
 [
     py_test(

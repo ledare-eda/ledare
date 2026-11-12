@@ -1348,7 +1348,8 @@ class SingleCutsTest(unittest.TestCase):
         """Statements that name vias (`at`) may share a net, each with its
         reason, but not a via, nor a net with a statement of the net whole;
         and a net stated at vias doesn't need its image stated, as the
-        lowering holds the vias' images (`lowering._stated_vias`)."""
+        lowering holds the vias' images (`lowering.via_choices.stated_vias`).
+        """
         layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
         stated = single_cuts("bias", at="v1", why="the test's subject")
         layout.state(stated)

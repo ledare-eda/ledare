@@ -231,7 +231,7 @@ stood: `apply` refuses it on another layout, or once anything there is drawn,
 moved or stated since; and a snapshot's rules keep the layout's own options as
 they stood (`Tech.with_least_rows`). The room reads a failed lowering's data
 from its failure: the constraints that it made, on its `ConstraintError`
-(`made`) and on the room's `_Built`, and the orders that it stated (`orders`),
+(`made`) and on the room's `Built`, and the orders that it stated (`orders`),
 which the frames' room counts. The result reports the open choices' values that
 the solve took: the vias that it kept at one cut's room (`cuts_kept`), each
 via's room (`cuts_chosen`) and the orders that it took (`orders_chosen`); step 6
@@ -300,7 +300,7 @@ orders' candidates and the arrays' selection. The minima that the PDK gives,
 placement's with no statement, are the problem's; the bounds that statements
 give, the solve's alone. Whether a shape crosses a matched gate under a
 statement of equal coverage, the solve placing it along the gates, or keeps off
-it (`_kept_off`) is read in the discovery problem too, without the arrays' gaps,
+it (`kept_off`) is read in the discovery problem too, without the arrays' gaps,
 as the arrays' selection reads it, before the bounds that gap statements give,
 so that no statement changes it: a crossing that only pinned gaps prove is kept
 off, as the discovery's gaps, at least the PDK's minima, leave its overlap with
@@ -329,7 +329,7 @@ rule, "The lowering's objective is lexicographic: ..."), a narrowing rather than
 a value; and the waiver of a group's keep-off (`allow_unrelated_conductors`),
 which drops a constraint. The lowering's decide pass so takes each choice's
 every room, those that a statement or the mode leaves out barred from its solve
-alone (`_every_way`). A first form of the one solve bounded a stated room's pads
+alone (`every_way`). A first form of the one solve bounded a stated room's pads
 by that room alone: the folded cascode then drew 3748.5 rather than 3752.8 µm²
 with its rooms stated as its solve chose them, without 50 of the 94 orders that
 its solve took; one that bounded the pads by all rooms but read a run's least
@@ -343,22 +343,22 @@ its options, a row each that holds where it is taken; a run's two ends, whose
 least length the pads at both set together, an access's envelope, whose lane is
 the union of its pads', and a rail's pin that centres the vias that land on it,
 by each combination of the options of the choices that meet there, a joint
-option whose rows hold where each takes its option (`_site_picks`,
+option whose rows hold where each takes its option (`site_picks`,
 `_joint_rows`). Before the solve, a cell's edge, a pin's window and a run's
 length hold as far as the least that any way reaches, read by the groups that
 the vias form without statements, each group's vias at one way alike
-(`_free_groups`): an edge or a window, a max or a min of the pads, by each group
+(`free_groups`): an edge or a window, a max or a min of the pads, by each group
 alone, the groups being independent; a run's ends and a rail's pin, which couple
-them, by each combination of the groups' ways (`_free_picks`). So a group that
+them, by each combination of the groups' ways (`free_picks`). So a group that
 `single_cuts` names whole, a choice a via in the solve, reads as it does open:
 what the lowering reads before the solve doesn't depend on statements, which bar
 options in the solve alone. An envelope reads the ways that statements keep: its
 unstated vias are one group whichever of them a statement names, the group rule
-joining them over a stated one (`_coupled_groups`), and each stated one keeps
-one way, so that other choices meet there only through the vias at the access's
-pin. Under today's construction an access reads at most 27 combinations and a
-run's ends 81; past 81 the lowering refuses the site, naming each choice's vias,
-or before the solve each group's, and the ways that it reads, with the remedy:
+joining them over a stated one (`coupled_groups`), and each stated one keeps one
+way, so that other choices meet there only through the vias at the access's pin.
+Under today's construction an access reads at most 27 combinations and a run's
+ends 81; past 81 the lowering refuses the site, naming each choice's vias, or
+before the solve each group's, and the ways that it reads, with the remedy:
 statements of rooms where they keep fewer ways, else fewer vias' pads there. A
 form that read the other choices at their one cut bounded a cell's edge 260 nm
 past two such pads at y where they reach 190, and one that read a run between a
@@ -447,7 +447,7 @@ defined here, not by the code that computes it:
   cut's, or two side by side along x or along y, its pads sized to hold them at
   each layer of its stack where no other via joins the same two pieces. The cuts
   drawn are a realization after the solve, as many as fit in the shapes that its
-  pads and the existing metal leave (`_contact_cuts`), and count for nothing
+  pads and the existing metal leave (`contact_cuts`), and count for nothing
   here, so that the objective depends on no realization, as no realization is a
   choice; the redundant cuts' check still reads the drawn layout
   (verification.md, "The redundant cuts hold every connection to two cuts ...").
@@ -456,7 +456,7 @@ defined here, not by the code that computes it:
   matched to its via by the cut's owner and its cut layer, is one that its solve
   counted, but those at vias whose one cut's room a statement gives
   (`single_cuts`), which the block accepts; where one isn't, it refuses the
-  result as its own fault, never drawing another optimum (`_check_single_cuts`).
+  result as its own fault, never drawing another optimum (`check_single_cuts`).
   A connection that it counted and that the drawing joins by more, by the
   realization's cuts or by shapes of one net that come to touch, is allowed, as
   cuts beyond a via's room are at any via. Connections that the snapshot already
@@ -576,7 +576,7 @@ and step 3's probe found the rooms chosen on rows placed outside the solve
 keeping single cuts that only wider rows hold (the current DAC's 4 on gf180mcuD,
 the folded cascode's 18 to 49). They count by the rooms, as the solve doesn't
 model the realization: counted on the drawn layout, the objective depended on
-how many cuts `_contact_cuts` fit, and in step 3's code, with the line ends, a
+how many cuts `contact_cuts` fit, and in step 3's code, with the line ends, a
 neighbour's room moved the mirror bank's vss track 0.24 µm on gf180mcuD, which
 left a landing's fill no places, one cut where the single-cut pass's drawing had
 17, and the final check refused the result. The line ends come right after them,
@@ -610,7 +610,7 @@ of the pads on the drawn layout, the relaxed pads that stand nearer than the
 rules' space to other shapes, counted with the line ends or instead (it bought 4
 end pads on top of the line ends, and alone 4 of the 196 by which the one solve
 fell short of the loops before it); the fill as a room that the solve chooses
-and counts (a large model of `_contact_cuts`: as many cuts as fit, a matched
+and counts (a large model of `contact_cuts`: as many cuts as fit, a matched
 via's cuts on its line across narrow shapes, two vias' fills that clash, matched
 metal too near another net, none of it linear); the fill's room held where the
 single-cut pass's drawing filled (the set would depend on an intermediate
@@ -1304,7 +1304,7 @@ each after the first from the point before it, over a box that every drawing
 lies in; an optimum counts only where its bound proves it exactly, and every
 point is checked in exact integers.** Every solve and clearance query of
 `IntegerMetric`, and the narrowing of a conflict, go to it
-(`ic.ledare.layout.routing._cpsat`, cpsat.h); the lowering's constraint
+(`ic.ledare.layout.routing.lowering._cpsat`, cpsat.h); the lowering's constraint
 generation stays in Python. HiGHS, which it replaced, gave wrong answers that
 Ledare kept adding rules around: 1.8 to 1.10's presolve called feasible rows
 infeasible, 1.12 to 1.15.1's called worse points optimal, and 1.11.0, the pin,
@@ -1394,7 +1394,7 @@ each coordinate in turn, and the point it ends at depends on that order. The
 lowering gives the graph's (`Constraints.ties`): first the solve's own
 variables, the cell's edges by side (bottom, left, right, top) and the pulls of
 reaching ends by their correspondence's place in the graph and their pair's
-place in it (`_reach`), where they came when names were the order ("A picture's
+place in it (`reach`), where they came when names were the order ("A picture's
 run may end at nothing where its mirror image holds it" was drawn so), though no
 layout depends on it today; then the coordinates, in the order in which the
 design adds its objects, which for a picture's expansion is kind by kind, each
@@ -1444,7 +1444,7 @@ the net's metal leaves the gap open; `finish` names such a gap that nothing
 fills.** The proof holds apart the routed shapes that it doesn't take as one
 conductor, of one net as of two, and takes as one those of one object, those
 that meet at a point of the graph and, of one net, those that a native terminal
-or a rail joins (`_one_conductor`); it proves nothing of the metal that those
+or a rail joins (`one_conductor`); it proves nothing of the metal that those
 leave between them, which a fill between two pads side by side on one run alone
 missed on the folded cascode's `ibias`, two pads either side of the axis over a
 less tall one between them (!327). So two such shapes on a conductor that face
@@ -1478,19 +1478,19 @@ candidates by the fill's own rectangle, its lowest x0, then y0, x1 and y1,
 before they choose or leave out any, which is the same fill wherever it is the
 same rectangle, as they once took the earlier in a list of footprints, the
 owners' names, and the one taken first. The cache of the footprints as drawn
-holds each footprint it keeps (`_lower`'s `at`): keyed by identity alone, a fill
-or a cut made and dropped left its shape to the next made where it stood, and a
-Miller OTA size variant drew otherwise as the lowering's code was split into
-functions. *Rejected:* every pair of pads on one run rather than neighbours only
-(two shapes that face each other needn't be on one run); filling shapes that the
-proof doesn't take as one (above); raising where a fill would be too narrow, as
-a native notch's does (a lowering that `draw` repeats as it adds orders may
-stand the two so on its way only, and a raise there ends the draw; a native
-notch's raise is left as it is for now, "A native row's bound stands for the
-row's own layers"); the check in the lowering (native metal and direct drawing,
-which it doesn't see, would escape it); leaving the notch to DRC (its author
-learns of it a DRC run later, and a block states single cuts for it, as the
-folded cascode did `f1`'s and `f2`'s).
+holds each footprint it keeps (`assembly.lower`'s `at`): keyed by identity
+alone, a fill or a cut made and dropped left its shape to the next made where it
+stood, and a Miller OTA size variant drew otherwise as the lowering's code was
+split into functions. *Rejected:* every pair of pads on one run rather than
+neighbours only (two shapes that face each other needn't be on one run); filling
+shapes that the proof doesn't take as one (above); raising where a fill would be
+too narrow, as a native notch's does (a lowering that `draw` repeats as it adds
+orders may stand the two so on its way only, and a raise there ends the draw; a
+native notch's raise is left as it is for now, "A native row's bound stands for
+the row's own layers"); the check in the lowering (native metal and direct
+drawing, which it doesn't see, would escape it); leaving the notch to DRC (its
+author learns of it a DRC run later, and a block states single cuts for it, as
+the folded cascode did `f1`'s and `f2`'s).
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the
@@ -1697,7 +1697,7 @@ below: a wrong optimum would claim clearance that the drawn shapes lack, and
 only DRC would catch it. A sound proof holds at every feasible point, the chosen
 one among them, so `_check_separation` asks for one only on the sides of the
 other shape on which a shape stands the space apart at the chosen coordinates
-(`_separated`): no proof can claim a clearance that the drawn shapes lack, and a
+(`separated`): no proof can claim a clearance that the drawn shapes lack, and a
 large picture's lowering asks far fewer, most pairs being apart on one side
 alone. The proofs that decide an access lane's envelope come before the solve,
 from exact difference paths, and don't rest on the solver. *Rejected:* asking
@@ -1826,106 +1826,107 @@ two landings on neighbouring tap rows, each a 6 x 6 array at 0.36 um, stood 0.30
 um apart, and the deck found V2.2b between them (buck_stage's W, reproduced on
 the widths fixture's NEIGHBOURS case), as four landings of 2 x 2 cuts in a
 square would be, which make an array only together (SQUARE). How the decks read
-a cluster is the drawn cuts' check's (`lowering._cluster_gaps`), which reads
-each cut layer's cuts, those that the lowering draws and those drawn before it,
-as the two decks that Ledare runs read them together, from the descriptor
-(`Cut.array_reach_nm`, `array_extent_nm`): the clusters that the decks' growing,
-merging and shrinking makes, computed as that closing on the cuts' shared grid
-(`_closed`), which joins cuts that face each other at most the reach apart, and
-diagonal neighbours where other cuts' grown squares fill between them, as a
-stagger's rows, but not those whose grown squares meet only at a corner, as a
-checkerboard's, which both decks pass (their runs on cluster_cases.py's groups,
-which cluster_gaps_check_test repeats); a cluster of `array_cuts` squared cuts
-or more, at least the extent across both ways, an array, from the DRC package's
-1.82 um, narrow parts kept, where the PDK's deck reads from 1.86 um and drops a
-cluster with a part narrower than that, and the package's deck holds only such a
-cluster's 4 x 4 cores; and every cut at most the reach from an array's, either
-way, held to the array's space corner to corner, as the package's deck holds a
-diagonal neighbour that the PDK's projection misses. The lowering keeps apart
-all the same the cuts of a cluster's narrow parts, which neither deck reads as
-an array, whether the cluster holds no 4 x 4 core or holds one beside them
-(cluster_cases' THIN and CORED, MISSES): an allowance, stricter than both decks.
-Where the vias stand is the solve's, so the rule selects its pairs before the
-solve, in the discovery problem without the arrays' gaps, which are its result
-("The lowering's input, the IR and the statements, ..."), so that pinning a
-choice never changes which vias it holds. Its vertices are, on each cut layer
-whose array the descriptor describes (`Cut.array_reach_nm`), each via's cuts
-there, as its stated width's region or its rooms make them, a single cut read at
-every room, grown to two along either axis; the cuts drawn before the lowering
-take no part in it, as the lowering places none of them, and count in the final
-check alone. Two vias can stand within the reach where no difference of the
-problem proves the boxes of their cuts more than the reach apart on one side, a
-grid step past it (`b.x0 ≥ a.x1 + reach + grid`, or the like on another side),
-as the decks join two cuts that stand at most the reach apart across x and
-across y. The rule holds apart, at their gap, each two vias of these: a via
-whose own cuts are an array, `array_cuts` by `array_cuts` or more, and every via
-that can stand within the reach of it; and two vias whose cuts a width makes a
-block of two by two or more and which can stand within the reach of each other,
-where the blocks that can, transitively, make a component of `array_cuts`
-squared cuts or more, the extent across left unread, which is conservative: the
-component says whether its pairs are held, and only its pairs that can stand
-within the reach are, never two that it joins through others. A via of one row
-or column of cuts, a room's or one cut, joins no component, and an array that
-only such vias would make together, a field or a stagger of single cuts, is
-outside the rule's input: no layout draws one, and the final check refuses one,
-naming its vias, for the block to part them by its routing. Each two vias that
-the rule holds keep their gap, the array's space where both keep it among their
-own cuts, else a grid step past the reach, by the room that the solve takes for
-each, which the orders and the separation proof keep, a gap that needs an order
-the graph doesn't give failing the proof for `draw` to complete it; the
-selection holds in the decide and the draw passes. After the solve, the drawn
-cuts' check reads every cut on those layers, the lowering's and those drawn
-before it, as the decks read them (the closing above), and refuses, as the
-lowering's fault, naming the vias, a cluster that the decks would read as an
-array under its space in which two vias' cuts stand nearer than the gap that the
-rule asks of them, the array's space corner to corner, or within the reach
-across both axes where the gap is past it; it never solves again: in step 5's
-code no layout has one. The rule holds 3 pairs of vias on the buck stage on
-gf180mcuD and none on the Miller OTA, the folded cascode or the power switch,
-nor on sky130A, whose descriptor describes no array: the discovery problem holds
-the graph's own orders, a picture's among them, which prove most pairs farther
-apart than the reach. The rule moves no cell: the buck stage, the folded cascode
-and the power switch draw as on main, and the widths fixtures, NEIGHBOURS and
-SQUARE among them, which main solved again, and the Miller OTA's cell moves by
-its frames alone. Step 5's probe, which selected in the single-cut pass before
-the graph's orders, held 470, 139, 84 and 3 pairs. Before step 5, the lowering
-solved again with the gaps that the drawn cuts asked, until none asked more,
-which only the widths fixtures NEIGHBOURS and SQUARE on gf180mcuD did, once
-each. Whether cuts of different vias form an array is no open choice but the
-rule of the set that this entry's title states, which the contract writes down
-("The lowering's input, the IR and the statements, ..."): two vias that each
-keep the array's space among their own cuts may stand at that space, one array
-at its space, which the decks accept, so the rule doesn't prevent an array; it
-never repacks separate vias' cuts into one, and parts any other two past the
-reach. No statement changes it, as no block has needed separate vias repacked
-into one array, and a choice there would add a disjunction for every pair of
-nearby vias. A lowering without such a cluster solved once before step 5; when
-this was built, the reading took 0.02 s on gf180mcuD's folded cascode, whose
-lowering then took 176 s. The descriptor gives no reach for contacts, as the
-lowering draws none and the rows keep their contacts apart by their own figure
-(rows.md, "A tap row draws as many rows of contacts as it states, ..."). No
-golden of a block or a size variant moved; the widths golden gained the two
-cases. *Rejected:* respacing the vias' cuts into one array (a via's cuts would
-depend on neighbours that the solve places after it draws them, and arrays of
-fewer than 4 x 4 would lose cuts to keep a space that alone they don't need);
-the array's space between any two vias that could count an array both ways
-(pairs alone missed four small vias that make one together, and held a 4 x 3
-array and a cut, which no deck selects, a pitch apart); a cut and the array's
-space as the reach, Ledare's conservative figure, as the rows' for contacts
-(joined cuts 0.40 to 0.62 um apart, which no deck joins); clusters of the cuts
-at most the reach apart either way (joined the crossings fixture's latches'
-chains of two cuts' vias, which meet only at corners and which both decks pass,
-and drew them 0.52 to 0.62 um wider); clusters of facing cuts alone (missed a
-stagger, which the PDK's deck reads as an array); the PDK's selector alone
-(drops the clusters with narrow parts, whose 4 x 4 cores the package's deck
-holds); solving again with the gaps that the drawn cuts ask, as before step 5 (a
-loop that decides by failing, whose result follows its search); every via of a
-layer selected by the vias that can stand within reach of each other,
-transitively, a component's cuts counted (a first form of step 5's probe: the
-folded cascode on gf180mcuD could then not hold, its single-cut via2s on one
-column held at the array's space); an exact disjunction for each pair (whether a
-cluster is an array is its count's, no pair's); a selection read with the rooms
-and gaps that statements give (a pin would change which vias the rule holds).
+a cluster is the drawn cuts' check's (`lowering.array_rule._cluster_gaps`),
+which reads each cut layer's cuts, those that the lowering draws and those drawn
+before it, as the two decks that Ledare runs read them together, from the
+descriptor (`Cut.array_reach_nm`, `array_extent_nm`): the clusters that the
+decks' growing, merging and shrinking makes, computed as that closing on the
+cuts' shared grid (`_closed`), which joins cuts that face each other at most the
+reach apart, and diagonal neighbours where other cuts' grown squares fill
+between them, as a stagger's rows, but not those whose grown squares meet only
+at a corner, as a checkerboard's, which both decks pass (their runs on
+cluster_cases.py's groups, which cluster_gaps_check_test repeats); a cluster of
+`array_cuts` squared cuts or more, at least the extent across both ways, an
+array, from the DRC package's 1.82 um, narrow parts kept, where the PDK's deck
+reads from 1.86 um and drops a cluster with a part narrower than that, and the
+package's deck holds only such a cluster's 4 x 4 cores; and every cut at most
+the reach from an array's, either way, held to the array's space corner to
+corner, as the package's deck holds a diagonal neighbour that the PDK's
+projection misses. The lowering keeps apart all the same the cuts of a cluster's
+narrow parts, which neither deck reads as an array, whether the cluster holds no
+4 x 4 core or holds one beside them (cluster_cases' THIN and CORED, MISSES): an
+allowance, stricter than both decks. Where the vias stand is the solve's, so the
+rule selects its pairs before the solve, in the discovery problem without the
+arrays' gaps, which are its result ("The lowering's input, the IR and the
+statements, ..."), so that pinning a choice never changes which vias it holds.
+Its vertices are, on each cut layer whose array the descriptor describes
+(`Cut.array_reach_nm`), each via's cuts there, as its stated width's region or
+its rooms make them, a single cut read at every room, grown to two along either
+axis; the cuts drawn before the lowering take no part in it, as the lowering
+places none of them, and count in the final check alone. Two vias can stand
+within the reach where no difference of the problem proves the boxes of their
+cuts more than the reach apart on one side, a grid step past it
+(`b.x0 ≥ a.x1 + reach + grid`, or the like on another side), as the decks join
+two cuts that stand at most the reach apart across x and across y. The rule
+holds apart, at their gap, each two vias of these: a via whose own cuts are an
+array, `array_cuts` by `array_cuts` or more, and every via that can stand within
+the reach of it; and two vias whose cuts a width makes a block of two by two or
+more and which can stand within the reach of each other, where the blocks that
+can, transitively, make a component of `array_cuts` squared cuts or more, the
+extent across left unread, which is conservative: the component says whether its
+pairs are held, and only its pairs that can stand within the reach are, never
+two that it joins through others. A via of one row or column of cuts, a room's
+or one cut, joins no component, and an array that only such vias would make
+together, a field or a stagger of single cuts, is outside the rule's input: no
+layout draws one, and the final check refuses one, naming its vias, for the
+block to part them by its routing. Each two vias that the rule holds keep their
+gap, the array's space where both keep it among their own cuts, else a grid step
+past the reach, by the room that the solve takes for each, which the orders and
+the separation proof keep, a gap that needs an order the graph doesn't give
+failing the proof for `draw` to complete it; the selection holds in the decide
+and the draw passes. After the solve, the drawn cuts' check reads every cut on
+those layers, the lowering's and those drawn before it, as the decks read them
+(the closing above), and refuses, as the lowering's fault, naming the vias, a
+cluster that the decks would read as an array under its space in which two vias'
+cuts stand nearer than the gap that the rule asks of them, the array's space
+corner to corner, or within the reach across both axes where the gap is past it;
+it never solves again: in step 5's code no layout has one. The rule holds 3
+pairs of vias on the buck stage on gf180mcuD and none on the Miller OTA, the
+folded cascode or the power switch, nor on sky130A, whose descriptor describes
+no array: the discovery problem holds the graph's own orders, a picture's among
+them, which prove most pairs farther apart than the reach. The rule moves no
+cell: the buck stage, the folded cascode and the power switch draw as on main,
+and the widths fixtures, NEIGHBOURS and SQUARE among them, which main solved
+again, and the Miller OTA's cell moves by its frames alone. Step 5's probe,
+which selected in the single-cut pass before the graph's orders, held 470, 139,
+84 and 3 pairs. Before step 5, the lowering solved again with the gaps that the
+drawn cuts asked, until none asked more, which only the widths fixtures
+NEIGHBOURS and SQUARE on gf180mcuD did, once each. Whether cuts of different
+vias form an array is no open choice but the rule of the set that this entry's
+title states, which the contract writes down ("The lowering's input, the IR and
+the statements, ..."): two vias that each keep the array's space among their own
+cuts may stand at that space, one array at its space, which the decks accept, so
+the rule doesn't prevent an array; it never repacks separate vias' cuts into
+one, and parts any other two past the reach. No statement changes it, as no
+block has needed separate vias repacked into one array, and a choice there would
+add a disjunction for every pair of nearby vias. A lowering without such a
+cluster solved once before step 5; when this was built, the reading took 0.02 s
+on gf180mcuD's folded cascode, whose lowering then took 176 s. The descriptor
+gives no reach for contacts, as the lowering draws none and the rows keep their
+contacts apart by their own figure (rows.md, "A tap row draws as many rows of
+contacts as it states, ..."). No golden of a block or a size variant moved; the
+widths golden gained the two cases. *Rejected:* respacing the vias' cuts into
+one array (a via's cuts would depend on neighbours that the solve places after
+it draws them, and arrays of fewer than 4 x 4 would lose cuts to keep a space
+that alone they don't need); the array's space between any two vias that could
+count an array both ways (pairs alone missed four small vias that make one
+together, and held a 4 x 3 array and a cut, which no deck selects, a pitch
+apart); a cut and the array's space as the reach, Ledare's conservative figure,
+as the rows' for contacts (joined cuts 0.40 to 0.62 um apart, which no deck
+joins); clusters of the cuts at most the reach apart either way (joined the
+crossings fixture's latches' chains of two cuts' vias, which meet only at
+corners and which both decks pass, and drew them 0.52 to 0.62 um wider);
+clusters of facing cuts alone (missed a stagger, which the PDK's deck reads as
+an array); the PDK's selector alone (drops the clusters with narrow parts, whose
+4 x 4 cores the package's deck holds); solving again with the gaps that the
+drawn cuts ask, as before step 5 (a loop that decides by failing, whose result
+follows its search); every via of a layer selected by the vias that can stand
+within reach of each other, transitively, a component's cuts counted (a first
+form of step 5's probe: the folded cascode on gf180mcuD could then not hold, its
+single-cut via2s on one column held at the array's space); an exact disjunction
+for each pair (whether a cluster is an array is its count's, no pair's); a
+selection read with the rooms and gaps that statements give (a pin would change
+which vias the rule holds).
 
 **A width is a statement on nets, `width(nets, nm)`, which the lowering draws
 exactly, with arrays of cuts where wide wires meet; `layers=` limits it to the
@@ -1963,39 +1964,40 @@ hold every connection to two cuts ..."), and the lowering makes room for the
 second by default, so that a single via is a choice that a block states
 (`single_cuts`, routing.md, "Single cuts"), never what the routing left. Its
 single-cut pass solves the graph first with every via at one cut's room, which
-finds the vias whose cut a connection has alone (`cut_room.connections`, as the
-check reads one), but on the nets stated whole and at the vias that a statement
-names (`at`, `_stated_vias`): it refuses a name of its graph's that isn't a via,
-a via that isn't on the statement's nets, and one whose mirror image among those
-vias, by the groups of "A via's group follows from the IR by a fixed rule, ...",
-isn't named too, and records the cuts that the named vias draw, by their owner,
-for the check (`Cell.named_cuts`), `finish` refusing a name that no lowering
-that drew found. The single-cut pass reads the discovery problem's bounds ("The
-lowering's input, the IR and the statements, ..."), every gap at least the least
-that placement gives it with no statement, with the rules between frames'
-shapes, and no statement of a gap: so which vias are choices is the IR's and the
-statements' that change the problem (`single_cuts`), never a gap statement's, as
-the pins' guarantee asks. Each such via is then a choice of the one solve, with
-its group: room for two cuts side by side along x, along y, or one cut's
-(`_cut_choices`), each option's pads sized for it at every cut of the via's
-stack that a connection has alone (`_two_cuts`), so that the solve keeps each
-option's pads apart from everything as it keeps any pad, and takes the fewest
-connections by one cut first ("The lowering's objective is lexicographic: ...").
-An option whose pads a native pin's window or the native metal in an access's
-lane can't hold is out before the solve, and a choice whose every option is out
-is an error naming what rules each out, never a room without its bounds. A via
-of two cuts that lands on a rail stands at the rail's middle across it, as its
-one cut's pad, which filled the rail, did, so that images that no correspondence
-pairs stand alike. `cut_choices("heuristic")` narrows each group by the
-heuristic's rule ("The lowering's objective is lexicographic: ...", the line
-ends); `two_cuts(at, along=...)` states a room. The connections by one cut that
-the solve counted must be the drawn layout's (`_check_single_cuts`).
+finds the vias whose cut a connection has alone (`cut_connections.connections`,
+as the check reads one), but on the nets stated whole and at the vias that a
+statement names (`at`, `stated_vias`): it refuses a name of its graph's that
+isn't a via, a via that isn't on the statement's nets, and one whose mirror
+image among those vias, by the groups of "A via's group follows from the IR by a
+fixed rule, ...", isn't named too, and records the cuts that the named vias
+draw, by their owner, for the check (`Cell.named_cuts`), `finish` refusing a
+name that no lowering that drew found. The single-cut pass reads the discovery
+problem's bounds ("The lowering's input, the IR and the statements, ..."), every
+gap at least the least that placement gives it with no statement, with the rules
+between frames' shapes, and no statement of a gap: so which vias are choices is
+the IR's and the statements' that change the problem (`single_cuts`), never a
+gap statement's, as the pins' guarantee asks. Each such via is then a choice of
+the one solve, with its group: room for two cuts side by side along x, along y,
+or one cut's (`via_choices.cut_choices`), each option's pads sized for it at
+every cut of the via's stack that a connection has alone (`via_rows.two_cuts`),
+so that the solve keeps each option's pads apart from everything as it keeps any
+pad, and takes the fewest connections by one cut first ("The lowering's
+objective is lexicographic: ..."). An option whose pads a native pin's window or
+the native metal in an access's lane can't hold is out before the solve, and a
+choice whose every option is out is an error naming what rules each out, never a
+room without its bounds. A via of two cuts that lands on a rail stands at the
+rail's middle across it, as its one cut's pad, which filled the rail, did, so
+that images that no correspondence pairs stand alike. `cut_choices("heuristic")`
+narrows each group by the heuristic's rule ("The lowering's objective is
+lexicographic: ...", the line ends); `two_cuts(at, along=...)` states a room.
+The connections by one cut that the solve counted must be the drawn layout's
+(`check_single_cuts`).
 
 **A crossing's second cuts and the lifts it overlaps at both ends of mirrored
 segments take their rooms together.** Vias that lift at opposite ends of two
 mirrored segments need not be mirror images themselves. Their pads overlap the
 segments' end pads: a room taken at one end alone could change the two nets'
-metal areas differently. `_coupled_groups` joins the crossing's two vias and, as
+metal areas differently. `coupled_groups` joins the crossing's two vias and, as
 a separate group by bottom and top layer, the lifts at all four ends, found from
 their attachments and the segments' correspondence; coordinates keep only their
 stated correspondences. The double tail's construction without its stated single
@@ -2010,46 +2012,46 @@ within the shapes that its one cut lands on, where the solve put them: an
 access's landing within the rows' metal, which it must land on, with the via's
 pad and escape, and the segment that it joins; any other within its pads and the
 wires that meet them; each cut the layer's space from every cut drawn before the
-lowering and every one cut that it drew (`lowering._contact_cuts`), as a stated
-net's single cuts are where its shapes hold more, at no area: a statement gives
-a via one cut's room, what is chosen, and these cuts are its realization. Where
-two don't fit, the one cut stays where it was. The places follow the rule by
-which `cut_room.fits` reads room for a second cut (`layout/cut_room.py`): the
-more of the largest array that fits in one pair of shapes, centred, half a grid
-step towards the via's one cut where the slack is odd, and cuts placed from that
-cut outward; and where neither holds two, the two free places furthest apart.
-Mirror images of the shapes give mirror images of the cuts, but for a via whose
-shapes are their own mirror image where no two such cuts fit, which takes cuts
-that aren't, up to a pitch from their images (!310 gives the figures). Contacts'
-vias of one net whose cuts land on one shape below and one above, two accesses
-on one head under one track, share it, each filling its side of the line halfway
-between their one cuts; two vias whose cuts would still come within the space
-keep their one cut. An access's landing keeps the layer's space from native
-metal of its net that it overlaps across its lane by less than the layer's least
-width, as from another net's (`_unjoinable`): no fill could join the two there.
-What making room cost each block, and the vias left at one cut and why, is the
-merge request's (!325). *Rejected:* "a second cut fits", one cut where the
-shapes hold one, as !310 drew it (the routing's least-width crossings, almost
-every routing via, stayed single with no complaint: the reason for two by
-default); the pads grown into free space, nothing moved (the same single vias
-wherever the neighbours leave no free space); three rules for the axis, one per
-layout, the smallest that adds no matching shortfall, as the measurement before
-this change chose (a choice per layout, not per via, and mirror images that no
-correspondence pairs went unlike, six layouts' symmetry tests failing); the axis
-from the wires alone (on the inverter it reached past the cell, a third larger);
-a cap, two cuts, or no fill past two (SKY130's x.18 and GF180MCU's notes ask for
-redundant cuts, and more need no area); filling a via's first cut only where it
-is its connection's only cut (it would leave single cuts where a connection
-already has others, which a designer may prefer for fewer cuts, but the check
-reads a connection, not a via); the room of a shared head taken in the graph's
-order, as !310 first drew it (which via takes it would follow the order in which
-the design adds its objects, so moving one access past another would move cuts
-between them); a via's two cuts' pads left free across a rail that its one cut's
-pad filled (two tap rows' landings that no correspondence pairs stood alike
-rather than as each other's images, and the rows that the room derives off
-theirs, on the mirror bank on gf180mcuD); the cuts as regions of the via before
-the first solve (where a via stands, and what stands beside it, are the
-solve's).
+lowering and every one cut that it drew (`lowering.cuts.contact_cuts`), as a
+stated net's single cuts are where its shapes hold more, at no area: a statement
+gives a via one cut's room, what is chosen, and these cuts are its realization.
+Where two don't fit, the one cut stays where it was. The places follow the rule
+by which `cut_room.fits` reads room for a second cut
+(`routing/lowering/cut_room.py`): the more of the largest array that fits in one
+pair of shapes, centred, half a grid step towards the via's one cut where the
+slack is odd, and cuts placed from that cut outward; and where neither holds
+two, the two free places furthest apart. Mirror images of the shapes give mirror
+images of the cuts, but for a via whose shapes are their own mirror image where
+no two such cuts fit, which takes cuts that aren't, up to a pitch from their
+images (!310 gives the figures). Contacts' vias of one net whose cuts land on
+one shape below and one above, two accesses on one head under one track, share
+it, each filling its side of the line halfway between their one cuts; two vias
+whose cuts would still come within the space keep their one cut. An access's
+landing keeps the layer's space from native metal of its net that it overlaps
+across its lane by less than the layer's least width, as from another net's
+(`_unjoinable`): no fill could join the two there. What making room cost each
+block, and the vias left at one cut and why, is the merge request's (!325).
+*Rejected:* "a second cut fits", one cut where the shapes hold one, as !310 drew
+it (the routing's least-width crossings, almost every routing via, stayed single
+with no complaint: the reason for two by default); the pads grown into free
+space, nothing moved (the same single vias wherever the neighbours leave no free
+space); three rules for the axis, one per layout, the smallest that adds no
+matching shortfall, as the measurement before this change chose (a choice per
+layout, not per via, and mirror images that no correspondence pairs went unlike,
+six layouts' symmetry tests failing); the axis from the wires alone (on the
+inverter it reached past the cell, a third larger); a cap, two cuts, or no fill
+past two (SKY130's x.18 and GF180MCU's notes ask for redundant cuts, and more
+need no area); filling a via's first cut only where it is its connection's only
+cut (it would leave single cuts where a connection already has others, which a
+designer may prefer for fewer cuts, but the check reads a connection, not a
+via); the room of a shared head taken in the graph's order, as !310 first drew
+it (which via takes it would follow the order in which the design adds its
+objects, so moving one access past another would move cuts between them); a
+via's two cuts' pads left free across a rail that its one cut's pad filled (two
+tap rows' landings that no correspondence pairs stood alike rather than as each
+other's images, and the rows that the room derives off theirs, on the mirror
+bank on gf180mcuD); the cuts as regions of the via before the first solve (where
+a via stands, and what stands beside it, are the solve's).
 
 **A via's group follows from the IR by a fixed rule, its members choosing their
 cuts' room alike: mirror images that a correspondence pairs, a crossing's two
@@ -2352,9 +2354,9 @@ depth that the solve places (`$crossing.N`); any other on one side of each gate.
 All of a member's crossings together cover at most 1 % of its gate area, less
 what other nets' metal drawn before the routing covers already, in one row of
 the solve a member, as MP.10 counts a member's whole area under every intruder
-(`_kept_off`), and the drawn cell is checked against it after the solve
-(`_check_kept_off`). Where no place fits, the lowering's conflict names the
-group and the shape. A block whose group can't be kept so states
+(`kept_off`), and the drawn cell is checked against it after the solve
+(`check_kept_off`). Where no place fits, the lowering's conflict names the group
+and the shape. A block whose group can't be kept so states
 `allow_unrelated_conductors(*members, why=...)`, a picture statement and the
 layout's (routing.md, "The lowering's choices and their statements"): it names
 one matched group by all its members, is refused unless they are a group whose
@@ -3272,7 +3274,7 @@ whose shapes are on layers that the rules keep apart and that the differences
 prove apart on none of their four sides, are an order's candidates
 (`_order_candidates`, a structure pass before the solve, a choice via's pad at
 one cut about its point), with the relations that the picture draws between them
-(`expansion._order_options`): by line, and where the picture draws the two on
+(`lowering.order_options`): by line, and where the picture draws the two on
 different lines and in different columns, left to right too. A pair with one
 relation gets that order, stated; one with two is a choice of the solve, a
 disjunction of the two orders (`_open_orders`), the objective counting each that

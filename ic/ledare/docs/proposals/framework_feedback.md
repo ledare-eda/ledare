@@ -335,8 +335,8 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   terminal, landed on at both ends, and no overlay is needed; and a width that
   sizes a named net's `m1` runs where they aren't a row's contacts' lanes, for a
   run that can't move to `m2`. Terminal landings now fill the available
-  first-cut room (`lowering._contact_cuts`); the two blocks still draw their two
-  landings and overlays.
+  first-cut room (`lowering.cuts.contact_cuts`); the two blocks still draw their
+  two landings and overlays.
 
 - **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench, samples)` in
   `@spec`, !192). No sweep or command line can scale it, so an 800-sample
@@ -592,7 +592,7 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   matched nets before they draw their rails.
 
 - **A filled via thins its cuts by its own surroundings, so mirror images may
-  keep unlike counts** (!317). `_contact_cuts` drops a matched via's cuts,
+  keep unlike counts** (!317). `contact_cuts` drops a matched via's cuts,
   furthest from its one cut first, until its metal keeps its space from what
   stands beside it; where two vias that the picture draws as mirror images have
   unlike neighbours, they keep unlike counts, which only the symmetry test would
@@ -601,7 +601,7 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
 
 - **The fill between pads side by side on one run draws metal that the wire
   already covers** (!331). The lowering's first fill between two via pads on one
-  run (`$pad_join:<run>:<i>`, the loop in `_lower` before `_joined_gaps`) fills
+  run (`$pad_join:<run>:<i>`, the loop in `filled` before `_joined_gaps`) fills
   their gap whatever covers it, as where the run's wire is as tall as the pads
   (`segments_test`'s pads on a gf180mcuD run along x); every such pair shares
   its run's join, so `_joined_gaps` alone would fill each gap that is open. The
@@ -1201,14 +1201,14 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   `NativeRows` that every caller passes and `renaming.reversing` renames one by
   one, and `room_test` calls `_lower` positionally, so the new argument failed
   its type check until it was made keyword-only. Frames side by side (!217) made
-  `_anchored` return five mappings (the rows' and frames' offsets, each pin's
-  and object's row, and each one's frame), and the x of native geometry, from
-  `$zero` before, from its frame's offset in seven places of `_lower` and its
-  helpers: pin windows, a rail's continuing wire, objects, shapes that move in a
-  proof, correspondences' centres, the cell's edges and pins moved with the
-  rows. *Proposal:* `lower` and `room` take one value of named objects with
-  their layers and spaces, which `NativeRows` gives, each object's row and frame
-  among them.
+  `anchored` return five mappings (the rows' and frames' offsets, each pin's and
+  object's row, and each one's frame), and the x of native geometry, from
+  `$zero` before, from its frame's offset in seven places of `assembly.lower`
+  and its helpers: pin windows, a rail's continuing wire, objects, shapes that
+  move in a proof, correspondences' centres, the cell's edges and pins moved
+  with the rows. *Proposal:* `lower` and `room` take one value of named objects
+  with their layers and spaces, which `NativeRows` gives, each object's row and
+  frame among them.
 
 - **Passive rows still need kind-specific branches after placement** (!216).
   `PassiveRow` and `_passive_row` now share their terminals, optional rail and
@@ -1221,19 +1221,19 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   !220). So that every one-frame picture reads, errs and expands as it did, and
   every one-frame layout's room is what it was, `picture.py` reads frames' rows
   and rails by readers of their own (`_frame_bands`, `_frame_rails`,
-  `_frame_rail_labels`) beside `_bands` and the rail lines, and `lowering.py`
-  finds the frames' room by `_frames_room` beside `_lowest_room`, which solves
-  by differences' least values where it can, where the frames' room always runs
-  the metric solve, as its objective needs sums. A fix in one reader or solver
-  misses the other. And two widening loops, `lower`'s and `draw`'s, each of
-  which decides whether a gap may widen and calls `Layout._widened`: !220
-  changed the room's hold in `_frames_room` alone, but had to change the
-  question whether any gap may widen in five places (both loops, `_reported` and
-  `_check_mirrored_rows`), now `NativeRows.any_free`, and the call in both
-  loops. *Proposal:* one reader and one solver, a one-frame picture and layout
-  being one frame, in a change that may move one-frame rooms' tie-breaks and
-  messages, with the goldens and the picture tests as its check; and one
-  widening loop that `lower` and `draw` share.
+  `_frame_rail_labels`) beside `_bands` and the rail lines, and the lowering
+  (`least_gaps.py`) finds the frames' room by `_frames_room` beside
+  `lowest_room`, which solves by differences' least values where it can, where
+  the frames' room always runs the metric solve, as its objective needs sums. A
+  fix in one reader or solver misses the other. And two widening loops,
+  `lower`'s and `draw`'s, each of which decides whether a gap may widen and
+  calls `Layout._widened`: !220 changed the room's hold in `_frames_room` alone,
+  but had to change the question whether any gap may widen in five places (both
+  loops, `reported` and `_check_mirrored_rows`), now `NativeRows.any_free`, and
+  the call in both loops. *Proposal:* one reader and one solver, a one-frame
+  picture and layout being one frame, in a change that may move one-frame rooms'
+  tie-breaks and messages, with the goldens and the picture tests as its check;
+  and one widening loop that `lower` and `draw` share.
 
 - **A finger doesn't say which diffusion its source and drain are** (!238).
   `fingers.Finger` gives the side of its channel that its source is on, and

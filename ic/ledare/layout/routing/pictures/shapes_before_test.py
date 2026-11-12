@@ -1,6 +1,6 @@
 """The pads' sides near shapes drawn before the routing break their ties by
 the keys of the native objects that hold those shapes, in their holders'
-frames (`_Places.shape`), as the graph's order breaks the solve's other ties
+frames (`Places.shape`), as the graph's order breaks the solve's other ties
 (decisions/authored_routing.md, "The metric solve breaks its ties in the
 graph's order"): never by the order in which the layout drew the shapes,
 nor by where their rows stand. On some of Ledare's picture fixtures, those
@@ -26,8 +26,8 @@ from unittest import mock
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.layout import Layout, Snapshot
-from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.graph import Graph
+from ic.ledare.layout.routing.lowering import graph_order, placing
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.routing.pictures.derived_gaps import (
     Gaps,
@@ -71,7 +71,7 @@ Named = tuple[str, str, str, tuple[int, int, int, int]]
 class Read:
     """What the first lowering of a drawing reads of the shapes drawn before
     the routing on the routing's layers: the gaps between its rows; the
-    shapes in the order of their keys (`_Places.shape`); and the keys of
+    shapes in the order of their keys (`Places.shape`); and the keys of
     those that a native object holds, sorted."""
 
     gaps: Gaps
@@ -83,9 +83,9 @@ class Read:
 def first_keys() -> Iterator[list[Read]]:
     """What the first lowering drawn within it reads (`Read`)."""
     found: list[Read] = []
-    places = lowering._places
+    places = graph_order.places
 
-    def keying(snapshot: Snapshot, graph: Graph) -> lowering._Places:
+    def keying(snapshot: Snapshot, graph: Graph) -> graph_order.Places:
         made = places(snapshot, graph)
         native = snapshot.native_rows
         if not found and native is not None:
@@ -108,13 +108,13 @@ def first_keys() -> Iterator[list[Read]]:
 
             keyed = sorted(
                 (
-                    made.shape(lowering._fixed(holder, s), s),
+                    made.shape(placing.fixed(holder, s), s),
                     named(s),
                     holder in made.native,
                 )
                 for s in snapshot.shapes
                 if s.layer in made.layers
-                for holder in [lowering._holder(native.objects, s.rect, made)]
+                for holder in [graph_order.holder(native.objects, s.rect, made)]
             )
             found.append(
                 Read(
@@ -125,7 +125,7 @@ def first_keys() -> Iterator[list[Read]]:
             )
         return made
 
-    with mock.patch.object(lowering, "_places", keying):
+    with mock.patch.object(graph_order, "places", keying):
         yield found
 
 

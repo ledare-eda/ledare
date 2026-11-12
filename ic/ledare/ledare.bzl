@@ -4136,7 +4136,11 @@ def _block_checks(
         for pdk in PDKS
         for copy in ("models", "mismatch_models")
     ]
-    drawing = ["//ic/ledare/layout/routing", "//ic/ledare/layout/routing:cpsat_extension"] if layout_files else []
+    drawing = [
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/routing/lowering:cpsat_extension",
+    ] if layout_files else []
     if checking:
         no_dependency_test(
             name = name + "_check_imports_test",

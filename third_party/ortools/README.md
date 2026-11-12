@@ -1,11 +1,12 @@
 # OR-Tools
 
 MODULE.bazel takes OR-Tools from GitHub at a pinned commit of its main branch,
-for CP-SAT, the metric solve's solver (`ic/ledare/layout/routing/cpsat.h`;
-decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."), and builds
-only the C++ library that CP-SAT needs, in a configuration of its own
-(`native.bzl`; decisions/pdks_and_tools.md, "OR-Tools' CP-SAT is built from
-source by Bazel, ...").
+for CP-SAT, the metric solve's solver
+(`ic/ledare/layout/routing/lowering/cpsat.h`; decisions/authored_routing.md,
+"The metric solve runs CP-SAT, ..."), and builds only the C++ library that
+CP-SAT needs, in a configuration of its own (`native.bzl`;
+decisions/pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel,
+...").
 
 ## The pin
 
@@ -20,8 +21,8 @@ by checksum, rather than copying them in, as neither carries a license.
 
 Move to v10.0's tag once it exists, with this package's patches, dropping each
 that the tag makes moot, and check that `reproducers_test`,
-`//ic/ledare/layout/routing:cpsat_test` and `metric_corpus_test` pass and the
-layouts' goldens hold.
+`//ic/ledare/layout/routing/lowering:cpsat_test` and `metric_corpus_test` pass
+and the layouts' goldens hold.
 
 ## Patches
 

@@ -20,7 +20,7 @@ MEASURING = [
 ]
 
 HEAVY = [
-    "//ic/ledare/layout/routing:cpsat_extension",
+    "//ic/ledare/layout/routing/lowering:cpsat_extension",
     "//ic/ledare/pdk:gf180mcuD_mismatch_models",
     "//ic/ledare/pdk:gf180mcuD_models",
     "//ic/ledare/pdk:sky130A_mismatch_models",

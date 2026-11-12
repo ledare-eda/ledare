@@ -352,7 +352,7 @@ _PROTO_MODULES = {
     "ic.ledare.layout.golden_pb2": "//ic/ledare/layout:golden_py_pb2",
     "ic.ledare.layout.layout_test_pb2": "//ic/ledare/layout:layout_test_py_pb2",
     "ic.ledare.layout.routing.inspection_pb2": "//ic/ledare/layout/routing:inspection_py_pb2",
-    "ic.ledare.layout.routing.metric_cases_pb2": "//ic/ledare/layout/routing:metric_cases_py_pb2",
+    "ic.ledare.layout.routing.lowering.metric_cases_pb2": "//ic/ledare/layout/routing/lowering:metric_cases_py_pb2",
     "ic.ledare.layout.routing.pictures.supplies_test_pb2": "//ic/ledare/layout/routing/pictures:supplies_test_py_pb2",
     "ic.ledare.parameters_pb2": "//ic/ledare:parameters_py_pb2",
     "ic.ledare.parameters_test_pb2": "//ic/ledare:parameters_test_py_pb2",

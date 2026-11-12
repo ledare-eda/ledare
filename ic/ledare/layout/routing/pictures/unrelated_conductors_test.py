@@ -16,7 +16,7 @@ from ic.ledare.layout import cell as cells
 from ic.ledare.layout import layout as layout_lib
 from ic.ledare.layout import techniques
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     Stated,

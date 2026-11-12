@@ -48,13 +48,10 @@ from ic.ledare.layout.routing.lowering import (
     Lack,
     Unproven,
     lower,
+    order_options,
     straight_runs,
 )
-from ic.ledare.layout.routing.metric import (
-    ConstraintError,
-    Room,
-    Unanchored,
-)
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, Unanchored
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -549,7 +546,7 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     between two objects that the separation proof can't relate without
     them, are the lowering's to take in its one solve with the vias' cuts
     and the rows' gaps, among the relations that the picture draws between
-    the two (`_order_options`): one where they share a line or a column, by
+    the two (`order_options`): one where they share a line or a column, by
     line or left to right where they don't, by line where both are as good
     (decisions/authored_routing.md, "A picture's layout completes its orders
     in the lowering's solve"). A pair that the picture relates not, or
@@ -654,7 +651,7 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
             native.object_layers,
             native.object_spaces,
             alike=alike,
-            relations=partial(_order_options, snapshot.tech, checked),
+            relations=partial(order_options, snapshot.tech, checked),
         )
     except ConstraintError as error:
         located = error.located(checked.located)
@@ -676,47 +673,16 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     )
 
 
-def _order_options(
-    tech: Tech, expansion: Expansion, lack: Lack
-) -> tuple[SpatialOrder, ...]:
-    """The relations that the picture draws between two objects that the
-    lowering's proof can't relate without an order (``lack``), the options
-    of the order that its solve completes: by line, else left to right, and
-    for a diagonal pair both, by line first, on the layer of the two
-    shapes, but a run's that joins them (`_completing`); none where the
-    picture relates them not."""
-    order = expansion.relate(lack.first, lack.second)
-    if order is None:
-        return ()
-    options = [order]
-    beside = expansion.relate(lack.first, lack.second, beside=True)
-    if beside is not None and beside.direction != order.direction:
-        options.append(beside)
-    if lack.first_layer == lack.second_layer and lack.first_layer:
-        return tuple(
-            replace(
-                o,
-                layers=_completing(
-                    tech,
-                    lack.first_layer,
-                    expansion.joined.get(frozenset(o.items), frozenset()),
-                ),
-            )
-            for o in options
-        )
-    return tuple(replace(o, layers=()) for o in options)
-
-
 def _unrelated(expansion: Expansion, tech: Tech, error: Unproven) -> Unproven:
     """``error``, naming the pairs of its lacks that the picture relates by
-    no order (`_order_options`), whose separation the lowering's solve
+    no order (`order_options`), whose separation the lowering's solve
     can't complete: the block's author relates them (decisions/
     authored_routing.md, "A picture's layout completes its orders in the
     lowering's solve")."""
     pairs = [
         f"{expansion.located(lack.first)} and {expansion.located(lack.second)}"
         for lack in error.lacks
-        if not _order_options(tech, expansion, lack)
+        if not order_options(tech, expansion, lack)
     ]
     if not pairs:
         return error
@@ -867,23 +833,6 @@ def _on_its_axis(expansion: Expansion, error: ConstraintError) -> ConstraintErro
             break
         notes.append(note)
     return error.noted("\n".join(notes)) if notes else error
-
-
-def _completing(tech: Tech, layer: str, runs: Collection[str] = ()) -> tuple[str, ...]:
-    """The layers of an order that keeps apart two shapes on ``layer``: that
-    layer alone, as on every layer it would also keep apart the objects'
-    other pads, which the proof didn't ask for (the StrongARM's input
-    fingers doubled on gf180mcuD then had no room with layered orders); with
-    a cut, the metals whose pads enclose it, which face wherever the cuts
-    do, but for the layers of ``runs`` that join the two objects, two vias,
-    whose pads on them are one conductor: a column, or a track, along which
-    the pads may overlap."""
-    if not tech.is_cut(layer):
-        return (layer,)
-    return (
-        layer,
-        *(m for m in tech.connects(layer) if m in tech.metals and m not in runs),
-    )
 
 
 def _check(

@@ -21,8 +21,8 @@ from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
 from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import DrawnGraph
-from ic.ledare.layout.routing.metric import Conflict, ConstraintError, Row
+from ic.ledare.layout.routing.lowering import DrawnGraph, open_orders
+from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Row
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -328,15 +328,15 @@ class ColumnTest(unittest.TestCase):
         pdk = pdks.load("gf180mcuD")
         layout = Layout(CASES["latch"].block(pdk), pdk)
         self.assertEqual(
-            expansions._completing(layout.tech, "via2"), ("via2", "m2", "m3")
+            open_orders._completing(layout.tech, "via2"), ("via2", "m2", "m3")
         )
         self.assertEqual(
-            expansions._completing(layout.tech, "via2", {"m3"}), ("via2", "m2")
+            open_orders._completing(layout.tech, "via2", {"m3"}), ("via2", "m2")
         )
-        self.assertEqual(expansions._completing(layout.tech, "m2", {"m3"}), ("m2",))
+        self.assertEqual(open_orders._completing(layout.tech, "m2", {"m3"}), ("m2",))
         # Runs on both of a cut's metals, were two to join the same vias.
         self.assertEqual(
-            expansions._completing(layout.tech, "via2", {"m2", "m3"}), ("via2",)
+            open_orders._completing(layout.tech, "via2", {"m2", "m3"}), ("via2",)
         )
 
     def test_draw_offers_their_order_where_the_proof_lacks_them(self) -> None:
@@ -353,7 +353,7 @@ class ColumnTest(unittest.TestCase):
         self.assertEqual(
             [
                 (o.direction, o.items, o.layers)
-                for o in expansions._order_options(layout.tech, expanded, lack)
+                for o in open_orders.order_options(layout.tech, expanded, lack)
             ],
             [("bottom_to_top", ("vdd.landing", "via.A.L3"), ("via2", "m2"))],
         )
@@ -394,7 +394,7 @@ class ColumnTest(unittest.TestCase):
         layout = Layout(case.block(pdk), pdk)
         expanded = expand(parse(TRACKS), case.place(layout), name="test")
         lack = Lack("via.A.L1", "via2", "via.B.L1", "via2")
-        (order,) = expansions._order_options(layout.tech, expanded, lack)
+        (order,) = open_orders.order_options(layout.tech, expanded, lack)
         self.assertEqual(
             (order.direction, order.items, order.layers),
             ("left_to_right", ("via.A.L1", "via.B.L1"), ("via2", "m3")),
@@ -472,7 +472,7 @@ class OrderOptionsTest(unittest.TestCase):
     def options(self, a: str, b: str) -> list[tuple[str, tuple[str, ...]]]:
         return [
             (o.direction, o.items)
-            for o in expansions._order_options(
+            for o in open_orders.order_options(
                 self.layout.tech, self.expanded, Lack(a, "m2", b, "m2")
             )
         ]
@@ -506,7 +506,7 @@ class OrderOptionsTest(unittest.TestCase):
             for o in drawn.completed
             if o.layers
             and len(
-                options := expansions._order_options(
+                options := open_orders.order_options(
                     tech,
                     self.expanded,
                     Lack(o.items[0], o.layers[0], o.items[1], o.layers[0]),
@@ -550,7 +550,7 @@ class OrderOptionsTest(unittest.TestCase):
             for o in drawn.completed
             if len(o.layers) > 1
             and len(
-                expansions._order_options(
+                open_orders.order_options(
                     tech,
                     self.expanded,
                     Lack(o.items[0], o.layers[0], o.items[1], o.layers[0]),

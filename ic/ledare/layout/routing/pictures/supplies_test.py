@@ -24,7 +24,7 @@ from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.layout import layout as declares_layout
 from ic.ledare.layout.routing import Design, Layer, Unproven
 from ic.ledare.layout.routing.lowering import apply_lowering
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
