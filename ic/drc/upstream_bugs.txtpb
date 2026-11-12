@@ -595,7 +595,7 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+    sha256: "2f0235387e796a96158b681201d852c1c2bd093cec2f14fd15ef803cda4bd061"
   }
   rule: "DF.13"
   rule_text: "Maximum distance of N-well tap from PCOMP in N-well: 20 um (LV), 15 um (MV)."
@@ -829,7 +829,7 @@ bugs {
   deck: "gf180mcu.lvs"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/lvs/gf180mcu.lvs"
-    sha256: "4e51ce2f7dc3fd789c70926e44707123c86167abeff14299dcfaf4101cb876b5"
+    sha256: "c019f15e52ce0e911291e2dacb0edd9d2492929e95324a749c3a6060d9cacd06"
   }
   rule: "tool compatibility (no rule)"
   rule_text: "Log each step with the process\'s memory use."
@@ -963,12 +963,12 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
-    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+    sha256: "e1ecf7aef5a3376a8371a8b9578c3479ba925ed7c2cc4f1a8688f1e96ba8ec08"
   }
   rule: "PL.11"
   rule_text: "V5_Xtor must enclose 5V device"
   finding: "The code selects V5_XTOR marks not interacting Dualgate or OTP_MK; it does not find a 5 V device lacking V5_XTOR. A missing or partially enclosing mark is not validated by PL.11."
-  code_location: "poly2.rb:183-184"
+  code_location: "poly2.rb:186-187"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "PL.11"
@@ -983,22 +983,26 @@ bugs {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+    sha256: "2f0235387e796a96158b681201d852c1c2bd093cec2f14fd15ef803cda4bd061"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
-    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+    sha256: "e1ecf7aef5a3376a8371a8b9578c3479ba925ed7c2cc4f1a8688f1e96ba8ec08"
   }
-  rule: "NW.2a; DF.4d; PL.5a; PL.5b"
-  rule_text: "Min. Nwell Space (Outside DNWELL) [Equi-potential], Merge if the space is less than Min. (Nwell overlap of NCOMP) outside DNWELL Space from field Poly2 to unrelated COMP Spacer from field Poly2 to Guard-ring Space from field Poly2 to related COMP"
-  finding: "Equal-potential Nwell spacing is suppressed in YMTP but only different-potential spacing has a replacement. DF.4d excludes NEO_EE_MK in its MV branch although the published NeoEE exception is LV only. PL.5a/b use outside(sramcore) on whole MV Poly2, removing ordinary-region portions of boundary-crossing interconnect. Source interpretation requiring fixtures before reporting: show an underspaced equal-potential YMTP Nwell pair, an insufficiently enclosed MV NeoEE NCOMP, and an underspaced MV Poly2 crossing a SramCore boundary escaping the respective checks, with passing controls."
-  code_location: "nwell.rb:71-81; comp.rb:334-337; poly2.rb:118-132"
+  rule: "NW.2a; DF.4d; DF.6; PL.4; PL.5a; PL.5b"
+  rule_text: "Min. Nwell Space (Outside DNWELL) [Equi-potential], Merge if the space is less than Min. (Nwell overlap of NCOMP) outside DNWELL Min. COMP extend beyond gate (it also means source/drain overhang) Extension beyond COMP to form Poly2 end cap Space from field Poly2 to unrelated COMP Spacer from field Poly2 to Guard-ring Space from field Poly2 to related COMP"
+  finding: "Equal-potential Nwell spacing is suppressed in YMTP but only different-potential spacing has a replacement. DF.4d excludes NEO_EE_MK in its MV branch although the published NeoEE exception is LV only. PL.4 and PL.5a/b use not_interacting(otp_mk).not_interacting(ymtp_mk) on LV/MV Poly2 and COMP, removing whole polygons touching either marker and their ordinary-region end-cap and spacing checks. DF.6_MV likewise drops whole COMP/Poly2 polygons touching OTP/YMTP/SRAM instead of clipping those regions; its LV selector is unchanged. These additional losses were introduced by verification revision 6290c634. Committed fixtures reproduce missing PL.4 on 215 nm LV/MV caps outside OTP/YMTP (220 nm controls), missing PL.5a/b on 95 nm LV and 295 nm MV gaps outside OTP/YMTP (100/300 nm controls), and missing DF.6_MV on 395 nm margins outside OTP/YMTP/SRAM (400 nm controls). The remote marker touches or crosses Poly2; MV YMTP uses edge contact to avoid its separate interconnect prohibition. Removing only the marker restores each native finding; exact-limit controls pass both revisions. The own deck misses these cases too. The corresponding COMP-marker interactions remain source interpretations needing fixtures. PL.5a/b also use outside(sramcore) on whole MV Poly2, removing ordinary-region portions of boundary-crossing interconnect. The other cases remain source interpretations requiring fixtures before reporting: show an underspaced equal-potential YMTP Nwell pair, an insufficiently enclosed MV NeoEE NCOMP, and an underspaced MV Poly2 crossing a SramCore boundary escaping the respective checks, with passing controls."
+  code_location: "nwell.rb:71-81; comp.rb:334-337,430-436; poly2.rb:33-34,95-135"
   confidence: interpretation
+  reproducer: "//ic/drc/gf180mcuD:deck_test"
   status: not_reported
   deck_outputs: "DF.4d_LV"
   deck_outputs: "DF.4d_MV"
+  deck_outputs: "DF.6_MV"
   deck_outputs: "NW.2a_LV"
   deck_outputs: "NW.2a_MV"
+  deck_outputs: "PL.4_LV"
+  deck_outputs: "PL.4_MV"
   deck_outputs: "PL.5a_LV"
   deck_outputs: "PL.5a_MV"
   deck_outputs: "PL.5b_LV"
@@ -1152,11 +1156,11 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+    sha256: "2f0235387e796a96158b681201d852c1c2bd093cec2f14fd15ef803cda4bd061"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
-    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+    sha256: "e1ecf7aef5a3376a8371a8b9578c3479ba925ed7c2cc4f1a8688f1e96ba8ec08"
   }
   rule: "drm_04_1.rst:28"
   rule_text: "BJT should follow LV design rule, unless state in special rules."
@@ -1288,7 +1292,7 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb"
-    sha256: "f2f46c908e2c97d7d7491ca602d91b4c29a97e3b60130446998e59acc38a8cc8"
+    sha256: "63f8f3ea05676683a19b4fde02a1f76200b70bbeb49b9f3a7d857eb43e6df769"
   }
   rule: "DCF.8b; DCF.11b; DCF.13"
   rule_text: "There must be at least one row of dummy COMP (or substrate tie) between RES_MK layer and the transistor channel active if RES_MK layer\'s both side (x and y) dimensions are greater than: There must be at least one row of dummy COMP (or substrate tie) between NDMY layer and the transistor channel active if NDMY layer\'s both side (x and y) dimensions are greater than: Dummy COMP should not exist under IND_MK layer There must be at least one row of dummy COMP (or substrate tie) between IND_MK layer and the transistor channel active if IND_MK layer\'s both side (x and y) dimensions are greater than:"
@@ -1304,7 +1308,7 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb"
-    sha256: "f2f46c908e2c97d7d7491ca602d91b4c29a97e3b60130446998e59acc38a8cc8"
+    sha256: "63f8f3ea05676683a19b4fde02a1f76200b70bbeb49b9f3a7d857eb43e6df769"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb"
@@ -1347,7 +1351,7 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb"
-    sha256: "f2f46c908e2c97d7d7491ca602d91b4c29a97e3b60130446998e59acc38a8cc8"
+    sha256: "63f8f3ea05676683a19b4fde02a1f76200b70bbeb49b9f3a7d857eb43e6df769"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb"
@@ -1360,7 +1364,7 @@ bugs {
   rule: "DCF.4; DCF.5; DCF.6a; DCF.6b; DCF.6c; DCF.6d; DCF.8a; DCF.11a; DCF.12; DPF.4; DPF.5; DPF.6a; DPF.6b; DPF.6c; DPF.6d; DPF.8; DPF.9; DPF.11; DPF.14; DPF.15; DPF.16; DPF.17; DPF.18; DPF.19; DM.3; DM.8"
   rule_text: "Space from dummy COMP to COMP (circuit COMP). Space from dummy COMP to poly2 Space from dummy COMP to Nwell boundary Space from dummy COMP to DNWELL boundary Space from dummy COMP to LVPWELL boundary Space from dummy COMP to Dualgate boundary Space from dummy COMP to Resistor marking layer (RES_MK). Dummy COMP should not exit under RES_MK Dummy COMP cannot exit under “NDMY” marking layer and space from dummy COMP to dummy COMP excluding layer (NDMY) (2) Minimum dummy COMP space to IND_MK layer Space of dummy poly2 to COMP Space of dummy poly2 to poly2 Space of dummy poly2 to Nwell boundary Space of dummy poly2 to DNWELL boundary Space of dummy poly2 to LVPWELL boundary Space of dummy poly2 to Dualgate boundary Space from dummy poly2 to Resistor marking layer (RES_MK). Space of dummy poly2 to Pad Space to dummy COMP exclude layer Minimum dummy poly2 space to IND_MK layer Dummy poly2 should not exist under IND_MK layer Minimum dummy poly2 space to MTPMARK layer Dummy poly2 should not exist under MTPMARK layer Dummy poly2 cannot exit under the marking layer “PMNDMY” Space from dummy poly2 to dummy poly2 excluding layer (PMNDMY) (2) Minimum space between dummy metal and circuit Metal line There should not be any dummy metal pattern fill in the following areas (i) MIM CAP area (recognized by Fuse Top) (ii) Poly fuse area (recognized by POLYFUSE) (iii) Metal fuse area (recognized by FUSEWINDOW_D) (iv) Dummy metal exclusion area (recognized by PMNDMY) (v) MTP mark area (recognized by MTPMK) (vi) OTP mark area ( recognized by OTP_MK) Space from these Structures"
   finding: "Separation-only checks do not establish forbidden containment/overlap or both sides of well-boundary clearances. Committed fixtures reproduce four misses: COMP dummy inside NDMY (DCF.11a), poly dummy inside IND_MK (DPF.14 and uncoded DPF.15), metal dummy inside circuit M1 (DM1.3), and metal dummy inside PMNDMY (DM1.8). Each fixture has a spacing control on both sides of the figure. The other listed containment and well-boundary cases remain source interpretations; distinct zero-overlap DPF.17/18 declarations are absent."
-  code_location: "dummy_comp.rb:67-116; dummy_poly2.rb:45-131; dummy_metal.rb:38-66"
+  code_location: "dummy_comp.rb:37-86; dummy_poly2.rb:45-131; dummy_metal.rb:38-66"
   confidence: interpretation
   reproducer: "//ic/drc/gf180mcuD:deck_test"
   status: not_reported
@@ -1506,7 +1510,7 @@ bugs {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+    sha256: "2f0235387e796a96158b681201d852c1c2bd093cec2f14fd15ef803cda4bd061"
   }
   rule: "SK.1; SK.2; SK.3; SK.4; SK.5; SK.6; SK.7; SK.8; SK.9; SK.10; SK.11; SK.12; SK.14; SK.15; SK.16; SK.17"
   rule_text: "Min “Schottky_diode” marking layer width Min “Schottky_diode” marking layer space Min “Schottky_diode” marking layer enclose schottky diode anode and cathode COMP Schottky diode shall need both cathode and anode a\\) Only Cathode COMP or only Anode COMP under “Schottky_diode” Marking is not allowed B\\) “Schottky_diode” without COMP is not allowed. Min/Max schottky diode\'s anode COMP to cathode COMP space Min. Schottky diode Anode COMP to Nplus space Min. Schottky diode Anode COMP to Pplus space Min. Schottky diode outside DNWELL is not allowed Min. DNWELL enclose schottky diode Anode COMP Min. “Schottky_diode” space to PCOMP Min. “Schottky_diode” space to LVPWELL Poly2 intersect with Schottky_diode mark layer is not allowed a\\) Two anode COMP area must be separated by cathode COMP in the anode width direction (two anode comp can not exist side by side without having cathode COMP in between). B\\) Cathode COMP length cannot be shorter than that of anode COMP length. Min. Anode COMP to Nwell space Min/Max schottky diode anode width (shorter dimension of schottky diode anode COMP) (This is for model accuracy of schottky diode) Each anode must have cathode on both sides of anode width direction"
@@ -1570,7 +1574,7 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+    sha256: "2f0235387e796a96158b681201d852c1c2bd093cec2f14fd15ef803cda4bd061"
   }
   rule: "EE.DF.4d_LV; EE.DF.16_LV"
   rule_text: "Minimum Nwell overlap of NCOMP and minimum outside-Nwell space to NCOMP in NeoEE: 0 um."
@@ -2013,31 +2017,14 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+    sha256: "2f0235387e796a96158b681201d852c1c2bd093cec2f14fd15ef803cda4bd061"
   }
   rule: "DF.6"
   rule_text: "Minimum COMP extension beyond gate and source/drain overhang."
   finding: "Gate at a COMP end is absent from the PDK edge enclosure."
-  code_location: "comp.rb:401-435, enclosing input"
+  code_location: "comp.rb:401-436, enclosing input"
   confidence: reproduced
   reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_df6"
-  status: not_reported
-}
-
-bugs {
-  id: "gf180-gap-df11"
-  pdk: "gf180mcuD"
-  deck: "gf180mcu.drc"
-  files {
-    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
-    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
-  }
-  rule: "DF.11"
-  rule_text: "Minimum length of a butting COMP edge: 0.3 um."
-  finding: "The PDK measures whole-COMP width rather than the short butt edge."
-  code_location: "comp.rb:539, whole COMP width"
-  confidence: reproduced
-  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_df11"
   status: not_reported
 }
 
@@ -2047,12 +2034,12 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
-    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+    sha256: "e1ecf7aef5a3376a8371a8b9578c3479ba925ed7c2cc4f1a8688f1e96ba8ec08"
   }
   rule: "PL.6"
   rule_text: "90 degree Poly2 bends on COMP are not allowed."
   finding: "The PDK requires a 0.1 um corner square wholly inside COMP."
-  code_location: "poly2.rb:138-142, corner square"
+  code_location: "poly2.rb:141-145, corner square"
   confidence: reproduced
   reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_pl6"
   status: not_reported
@@ -2119,7 +2106,7 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb"
-    sha256: "1b2a96860b3e88e6767ac91c940b66e66a64f9dfbf36a2f3dec351feea02d344"
+    sha256: "8b464c190da3ebeddbf1ac78b240fe22251918d88e4084a31b0976cd01f4fe8d"
   }
   rule: "CO.2b"
   rule_text: "Contact space in a 4 by 4 array: 0.28 um."
@@ -2208,7 +2195,7 @@ bugs {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
-    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+    sha256: "e1ecf7aef5a3376a8371a8b9578c3479ba925ed7c2cc4f1a8688f1e96ba8ec08"
   }
   rule: "PL.3b"
   rule_text: "Gate space on COMP for low active sheet resistivity."
@@ -2608,7 +2595,7 @@ bugs {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_comp.rb"
-    sha256: "54196c58d7e59cc667ea3051133531345a26bef417d5ff296ee4dffdbf0cdc6a"
+    sha256: "ba8c779504c863f9d61ac2d1a2d8b87e5aa9937c953b9ec548bb752367243e12"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_poly2.rb"

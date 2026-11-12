@@ -751,6 +751,41 @@ def transistor(
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
 
 
+def transistor_marker_boundary(
+    path: Path,
+    kind: str,
+    bad: bool,
+    *,
+    marker: tuple[int, int] | None,
+    medium_voltage: bool,
+) -> None:
+    """Put an ordinary end cap or S/D edge far from a Poly2 marker boundary."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    if kind == "poly_endcap":
+        comp_left = 0.0
+        end = 0.215 if bad else 0.22
+    elif kind == "comp_gate_extension":
+        comp_left = 1 - (0.395 if bad else 0.4)
+        end = 0.3
+    else:
+        raise ValueError(kind)
+    _box(cell, COMP, comp_left, 0, 3, 2)
+    _box(cell, NPLUS, comp_left - 0.3, -0.3, 3.3, 2.3)
+    _box(cell, COMP, 10, 0, 12, 2)
+    _box(cell, PPLUS, 9.75, -0.25, 12.25, 2.25)
+    length = 0.7 if medium_voltage else 0.3
+    _box(cell, POLY, 1, -end, 1 + length, 10)
+    if marker is not None:
+        # Edge contact avoids the separate prohibition of MV interconnect
+        # inside YMTP; all other markers cross the remote Poly2 end.
+        left = 1 + length if medium_voltage and marker == (86, 17) else 0
+        _box(cell, marker[0], left, 8, 5, 12, marker[1])
+    if medium_voltage:
+        _box(cell, DUALGATE, -1, -1, 4, 13)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
 def unsalicided_poly_implant(path: Path, implant: int, bad: bool) -> None:
     """Keep SAB legal around Poly2 while varying implant overlap."""
     library = gdstk.Library(unit=1e-6, precision=1e-9)
@@ -811,6 +846,31 @@ def field_poly_comp(path: Path, bad: bool) -> None:
     _box(cell, COMP, 0, 0, 2, 2)
     _ncomp_context(cell, (0, 0, 2, 2))
     _box(cell, POLY, 2 + gap, 0, 3 + gap, 2)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def field_poly_marker_boundary(
+    path: Path,
+    bad: bool,
+    *,
+    marker: tuple[int, int] | None,
+    medium_voltage: bool,
+) -> None:
+    """Keep the COMP gap outside a marker touching the same Poly2 polygon."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    limit = 0.3 if medium_voltage else 0.1
+    gap = limit - 0.005 if bad else limit
+    _box(cell, COMP, 0, 0, 2, 2)
+    _ncomp_context(cell, (0, 0, 2, 2))
+    _box(cell, POLY, 2 + gap, 0, 3 + gap, 10)
+    if marker is not None:
+        # MV interconnect inside YMTP is separately prohibited. An edge
+        # touch reproduces the same whole-polygon loss without that error.
+        left = 3 + gap if medium_voltage and marker == (86, 17) else 1
+        _box(cell, marker[0], left, 8, 5, 12, marker[1])
+    if medium_voltage:
+        _box(cell, DUALGATE, -1, -1, 10, 13)
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
 
 
@@ -1135,7 +1195,9 @@ def metal_hierarchy(path: Path, bad: bool) -> None:
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
 
 
-def forbidden_contact(path: Path, kind: str, bad: bool) -> None:
+def forbidden_contact(
+    path: Path, kind: str, bad: bool, comp_enclosure: float = 0.8
+) -> None:
     """Keep contact size and M1 enclosure legal around the forbidden place."""
     library = gdstk.Library(unit=1e-6, precision=1e-9)
     cell = library.new_cell("fixture")
@@ -1171,5 +1233,5 @@ def forbidden_contact(path: Path, kind: str, bad: bool) -> None:
         x = 1.5 + (0.095 if bad else 0.1)
     else:
         raise ValueError(kind)
-    _box(cell, CONTACT, x, 0.8, x + 0.22, 1.02)
+    _box(cell, CONTACT, x, comp_enclosure, x + 0.22, comp_enclosure + 0.22)
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))

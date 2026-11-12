@@ -59,6 +59,12 @@ on all five metals: a via can hide an unslotted wide line from the PDK's second
 width opening, which the package now reports. This is bug
 `gf180-mslot-via-width`. The ledger retains the other PDK slotting cases.
 
+DF.11's former own check is retired: upstream `bf4a8ce8828c` replaced the
+whole-COMP width measurement with the length of each shared NCOMP/PCOMP edge.
+The 295/300 nm jogged boundary, disjoint butts and transformed-child fixtures
+now run as `deck_test::test_df11_jogged_butt_edges`, checking the PDK output
+alone. The active `gf180-gap-df11` finding is removed.
+
 - `DF.6_LV/MV`: a gate over a COMP end can evade the PDK's edge enclosure.
   `test_df6` uses both voltage classes, a transformed child and an interior-gate
   control. `test_df6_compound_gate` covers a merged orthogonal COMP gate under
@@ -69,9 +75,6 @@ width opening, which the package now reports. This is bug
   selector picks one gate-width direction per merged body, so it can read the
   perpendicular arm's legal end cap as an S/D side and duplicate the finding
   under DF.6.
-- `DF.11`: the PDK checks the width of all COMP, not the short edge of a jogged
-  NCOMP/PCOMP butt. `test_df11` puts the shared edge at 295 and 300 nm, with a
-  rotated child.
 - `DF.13_LV/MV`: the PDK's octagonal halo admits active beyond the exact 20 or
   15 um reach. The own deck tests Euclidean edge-pair distance for each
   candidate polygon. `test_df13` uses the exact 16-12-20 and 12-9-15 triangles,

@@ -654,6 +654,31 @@ class DeckTest(unittest.TestCase):
         """
         self.check_forbidden_contact("pplus_overlap", "CO.5b")
 
+    def test_co5_implant_and_comp_enclosures(self) -> None:
+        """CO.5 holds implant overlap, leaving the COMP edge to CO.4.
+
+        The 100 nm implant overlap is legal at 70 and 95 nm COMP
+        enclosure; 65 nm breaks CO.4 alone. The older deck also
+        required 100 nm COMP enclosure and rejected the legal cases.
+        """
+        for kind in ("nplus_overlap", "pplus_overlap"):
+            for enclosure in (0.065, 0.070, 0.095):
+                with self.subTest(kind=kind, enclosure=enclosure):
+                    name = f"{kind}_{enclosure}"
+                    gds = self.directory / f"{name}.gds"
+                    f.forbidden_contact(gds, kind, False, comp_enclosure=enclosure)
+                    report = runner.check(
+                        rule_configuration("gf180mcuD"),
+                        gds,
+                        "fixture",
+                        self.directory / name,
+                        Resources.for_pdk("gf180mcuD"),
+                    )
+                    marked = {
+                        r.name for d in report.decks for r in d.rules if r.violations
+                    }
+                    self.assertEqual(marked, {"CO.4"} if enclosure < 0.070 else set())
+
     def check_top_metal(self, kind: str, output: str) -> None:
         for bad in (True, False):
             with self.subTest(kind=kind, bad=bad):
@@ -1311,6 +1336,54 @@ class DeckTest(unittest.TestCase):
         self.check_transistor("poly_endcap", "PL.4_LV")
         self.check_transistor("poly_endcap", "PL.4_MV", medium_voltage=True)
 
+    def test_pl4_marker_boundary_gap(self) -> None:
+        """Remote OTP/YMTP interactions hide 215 nm ordinary end caps.
+
+        LV/MV 220 nm controls pass; removing only the marker restores the
+        native finding below the limit. The own deck fills neither loss.
+        """
+        for marker in (None, (173, 5), (86, 17)):
+            for medium_voltage in (False, True):
+                self.check_transistor_marker_boundary(
+                    "poly_endcap", marker, medium_voltage
+                )
+
+    def test_df6_marker_boundary_gap(self) -> None:
+        """Remote OTP/YMTP/SRAM interactions hide 395 nm MV S/D margins.
+
+        Exact 400 nm controls pass, and marker-free undersized controls
+        restore DF.6_MV. The own deck misses these conventional margins.
+        """
+        for marker in (None, (173, 5), (86, 17), (108, 5)):
+            self.check_transistor_marker_boundary("comp_gate_extension", marker, True)
+
+    def check_transistor_marker_boundary(
+        self, kind: str, marker: tuple[int, int] | None, medium_voltage: bool
+    ) -> None:
+        for bad in (True, False):
+            with self.subTest(kind=kind, marker=marker, mv=medium_voltage, bad=bad):
+                name = f"transistor_boundary_{kind}_{marker}_{medium_voltage}_{bad}"
+                gds = self.directory / f"{name}.gds"
+                f.transistor_marker_boundary(
+                    gds, kind, bad, marker=marker, medium_voltage=medium_voltage
+                )
+                report = runner.check(
+                    rule_configuration("gf180mcuD"),
+                    gds,
+                    "fixture",
+                    self.directory / name,
+                    Resources.for_pdk("gf180mcuD"),
+                )
+                rule = "PL.4" if kind == "poly_endcap" else "DF.6"
+                voltage = "MV" if medium_voltage else "LV"
+                expected = {f"{rule}_{voltage}"} if bad and marker is None else set()
+                for deck in report.decks:
+                    self.assertEqual(
+                        {r.name for r in deck.rules if r.violations},
+                        expected if deck.configuration.id == "klayout_drc" else set(),
+                        deck.configuration.id,
+                    )
+
     def test_pl5a_pl5b_field_spacing(self) -> None:
         """A 95/100 nm field-poly gap tests both identically coded outputs.
 
@@ -1331,6 +1404,44 @@ class DeckTest(unittest.TestCase):
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"PL.5a_LV", "PL.5b_LV"} if bad else set())
+
+    def test_pl5a_pl5b_marker_boundary_gap(self) -> None:
+        """OTP/YMTP interactions hide ordinary-region LV/MV COMP gaps.
+
+        The 95/295 nm gaps lie far outside the marker. Removing only the
+        marker restores both native findings; exact 100/300 nm controls
+        pass. MV YMTP touches an edge rather than overlapping, avoiding
+        its separate interconnect prohibition. The own deck fills none.
+        """
+        for marker in (None, (173, 5), (86, 17)):
+            for medium_voltage in (False, True):
+                for bad in (True, False):
+                    with self.subTest(marker=marker, mv=medium_voltage, bad=bad):
+                        name = f"field_poly_boundary_{marker}_{medium_voltage}_{bad}"
+                        gds = self.directory / f"{name}.gds"
+                        f.field_poly_marker_boundary(
+                            gds, bad, marker=marker, medium_voltage=medium_voltage
+                        )
+                        report = runner.check(
+                            rule_configuration("gf180mcuD"),
+                            gds,
+                            "fixture",
+                            self.directory / name,
+                            Resources.for_pdk("gf180mcuD"),
+                        )
+                        marked = {
+                            r.name
+                            for d in report.decks
+                            for r in d.rules
+                            if r.violations
+                        }
+                        voltage = "MV" if medium_voltage else "LV"
+                        expected = (
+                            {f"PL.5a_{voltage}", f"PL.5b_{voltage}"}
+                            if bad and marker is None
+                            else set()
+                        )
+                        self.assertEqual(marked, expected)
 
     def test_pl6_gate_bend(self) -> None:
         """A 90 degree L gate is forbidden; a straight gate meets PL.6.
@@ -1708,6 +1819,39 @@ class DeckTest(unittest.TestCase):
         220 nm active width limits are already satisfied.
         """
         self.check_basic("comp_butt_width", "DF.11")
+
+    def test_df11_jogged_butt_edges(self) -> None:
+        """The upstream check now measures shared edges on wide COMP.
+
+        Keep the former own-deck 295/300 nm fixtures, two disjoint
+        butts, rotations and a mirrored child with the PDK deck alone.
+        """
+        for draw in (cells.butted_edge, cells.disjoint_butted_edges):
+            for length in (0.295, 0.300):
+                for rotation in (0, 90):
+                    with self.subTest(
+                        draw=draw.__name__, length=length, rotation=rotation
+                    ):
+                        name = f"{draw.__name__}_{length}_{rotation}"
+                        gds = self.directory / f"{name}.gds"
+                        cells.write(gds, draw(length), rotation, True)
+                        report = runner.check(
+                            rule_configuration("gf180mcuD"),
+                            gds,
+                            "fixture",
+                            self.directory / name,
+                            Resources.for_pdk("gf180mcuD"),
+                        )
+                        marked = {
+                            (deck.configuration.id, rule.name)
+                            for deck in report.decks
+                            for rule in deck.rules
+                            if rule.violations
+                        }
+                        self.assertEqual(
+                            marked,
+                            {("klayout_drc", "DF.11")} if length < 0.300 else set(),
+                        )
 
     def test_df16(self) -> None:
         """An NCOMP outside Nwell straddles the 430 nm LV spacing.

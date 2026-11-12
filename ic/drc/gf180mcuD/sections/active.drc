@@ -36,13 +36,6 @@ end
 df6_lv.output("DF.6_LV", "DF.6_LV, the package's coding: ordinary gate at COMP end lacks 0.240 um source/drain overhang")
 df6_mv.output("DF.6_MV", "DF.6_MV, the package's coding: ordinary gate at COMP end lacks 0.400 um source/drain overhang")
 
-# DF.11: the PDK checks the width of the entire butted COMP. An
-# implant jog can make the actual NCOMP/PCOMP shared edge short.
-butt_edges = ncomp.edges.interacting(pcomp.edges).with_length(nil, 0.300)
-pdk_df11 = comp.interacting(ncomp.interacting(pcomp)).width(0.300).polygons(0.001)
-butt_edges.not_interacting(pdk_df11).output(
-  "DF.11", "DF.11, the package's coding: butting NCOMP/PCOMP edge shorter than 0.300 um")
-
 # DF.13: the PDK grows an octagon in 0.5 um steps. Its halo identifies
 # potentially missed shapes; separation checks their exact Euclidean gap.
 lv_pactive = pactive.not_interacting(dualgate | v5_xtor)

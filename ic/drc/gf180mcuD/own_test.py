@@ -734,17 +734,6 @@ class OwnTest(unittest.TestCase):
             self.check(cell, rule)
             self.check(f.jogged_implant_well_case(implant, 0.160))
 
-    def test_df11(self) -> None:
-        """A step in a butt boundary shortens one edge of wide COMP.
-
-        The 295/300 nm boundary, rotation and a transformed child test
-        the true shared edge without shrinking the entire COMP.
-        """
-        self.check(f.butted_edge(0.295), "DF.11", 90, True)
-        self.check(f.butted_edge(0.300))
-        self.check(f.disjoint_butted_edges(0.295), "DF.11")
-        self.check(f.disjoint_butted_edges(0.300))
-
     def test_pl6(self) -> None:
         """A bent Poly2 corner straddles a stepped COMP shoulder.
 

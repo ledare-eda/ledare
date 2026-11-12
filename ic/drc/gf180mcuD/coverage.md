@@ -3,8 +3,8 @@
 | Coverage | Entries |
 |---|---:|
 | full | 350 |
-| partial | 219 |
-| none | 400 |
+| partial | 218 |
+| none | 401 |
 | not_applicable | 51 |
 | Not yet read | 0 |
 
@@ -141,7 +141,7 @@ The manuals' full inventory is not checked yet.
 |---|---:|---:|
 | not_geometric | 0 | 25 |
 | needs_annotations | 10 | 19 |
-| whole_chip | 1 | 117 |
+| whole_chip | 0 | 118 |
 | flagged | 8 | 100 |
 | other_check | 70 | 34 |
 | no_figure | 2 | 5 |
@@ -851,12 +851,12 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: DF.7_LV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:453.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:454.
 
 - Output: DF.7_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:468.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:469.
 
-Reading detail: rule_decks/comp.rb:453: DF.7_LV
+Reading detail: rule_decks/comp.rb:454: DF.7_LV
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
@@ -893,12 +893,12 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: DF.8_LV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:483.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:484.
 
 - Output: DF.8_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:498.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:499.
 
-Reading detail: rule_decks/comp.rb:483: DF.8_LV
+Reading detail: rule_decks/comp.rb:484: DF.8_LV
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
@@ -936,9 +936,9 @@ Fixture references: gf180mcuD/deck_test.py::test_df9.
 Deck klayout_drc: full.
 
 - Output: DF.9. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:512.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:513.
 
-Reading detail: rule_decks/comp.rb:512: DF.9
+Reading detail: rule_decks/comp.rb:513: DF.9
 
 Deck own: none.
 
@@ -964,9 +964,9 @@ Fixture references: gf180mcuD/deck_test.py::test_df10.
 Deck klayout_drc: full.
 
 - Output: DF.10. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:525.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:526.
 
-Reading detail: rule_decks/comp.rb:525: DF.10
+Reading detail: rule_decks/comp.rb:526: DF.10
 
 Deck own: none.
 
@@ -993,30 +993,25 @@ Confidence: Short butting edges and two disjoint butts have dedicated
 failing and meeting fixtures.
 
 Fixture references: gf180mcuD/deck_test.py::test_df11_coded_butt_width,
-gf180mcuD/own_test.py::test_df11.
+gf180mcuD/deck_test.py::test_df11_jogged_butt_edges.
 
-Deck klayout_drc: partial. Its limits: checks the width (0.3) of every
-COMP that holds a butted NCOMP, not the butting edge's length: misses a
-butting edge shorter than 0.3 made by a jogged implant boundary across a
-wide COMP; stricter where that COMP is narrower elsewhere (a 0.22 um
-transistor in the same COMP is flagged)
+Deck klayout_drc: full.
 
 - Output: DF.11. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:539.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:540.
 
-Reading detail: rule_decks/comp.rb:539: DF.11
+Reading detail: rule_decks/comp.rb:540: DF.11
 
-Deck own: partial.
-
-- Output: DF.11. Source: gf180mcuD/sections/active.drc:43.
+Deck own: none.
 
 Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
-Interpretation: The own check measures each NCOMP/PCOMP common edge
-separately. Disjoint common edges are independent edges, so each short
-member is reported.
+Interpretation: The upstream check measures each straight NCOMP/PCOMP
+common edge separately. Disjoint common edges are independent edges, so
+each short member is reported; adjoining perpendicular segments are not
+summed. The former own-deck fixtures now exercise the PDK output alone.
 
 ### DF.12
 
@@ -1079,9 +1074,9 @@ Reading detail: rule_decks/comp.rb:578: DF.13_LV
 
 Deck own: partial.
 
-- Output: DF.13_LV. Source: gf180mcuD/sections/active.drc:72.
+- Output: DF.13_LV. Source: gf180mcuD/sections/active.drc:65.
 
-- Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:74.
+- Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:67.
 
 Deck guidelines: none.
 
@@ -1466,12 +1461,12 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: PL.7_LV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:151.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:154.
 
 - Output: PL.7_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:163.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:166.
 
-Reading detail: rule_decks/poly2.rb:151: PL.7_LV
+Reading detail: rule_decks/poly2.rb:154: PL.7_LV
 
 Deck own: none.
 
@@ -1499,9 +1494,9 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: PL.9. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:173.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:176.
 
-Reading detail: rule_decks/poly2.rb:173: PL.9
+Reading detail: rule_decks/poly2.rb:176: PL.9
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
@@ -1533,9 +1528,9 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: PL.12. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:194.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:197.
 
-Reading detail: rule_decks/poly2.rb:194: PL.12
+Reading detail: rule_decks/poly2.rb:197: PL.12
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
@@ -3430,7 +3425,8 @@ Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
-Fixture references: gf180mcuD/deck_test.py::test_co5a.
+Fixture references: gf180mcuD/deck_test.py::test_co5a,
+gf180mcuD/deck_test.py::test_co5_implant_and_comp_enclosures.
 
 Deck klayout_drc: full.
 
@@ -3446,8 +3442,9 @@ Deck guidelines: none.
 All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
 (31/0).
 
-Interpretation: Stricter: the contact is enclosed by the butted NCOMP by
-0.1, so also 0.1 from the outer COMP edge, where CO.4 asks 0.07.
+Interpretation: Contacts on butted NCOMP are enclosed by Nplus by 0.100
+um; the COMP edge remains governed by CO.4's 0.070 um. Upstream now checks
+the implant itself rather than the NCOMP outline.
 
 ### CO.5b
 
@@ -3467,7 +3464,8 @@ Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
-Fixture references: gf180mcuD/deck_test.py::test_co5b.
+Fixture references: gf180mcuD/deck_test.py::test_co5b,
+gf180mcuD/deck_test.py::test_co5_implant_and_comp_enclosures.
 
 Deck klayout_drc: full.
 
@@ -3483,7 +3481,8 @@ Deck guidelines: none.
 All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
 (31/0).
 
-Interpretation: Stricter, as CO.5a.
+Interpretation: Contacts on butted PCOMP are enclosed by Pplus by 0.100
+um; the COMP edge remains governed by CO.4's 0.070 um, as for CO.5a.
 
 ### CO.6
 
@@ -10527,7 +10526,7 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: PL.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:145.
 
 Reading detail: The row restates the 90 degree bend prohibition except
 YMTP_MK; PL.6 expressly removes that exception area.
@@ -11058,7 +11057,7 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: DCF.2b. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:62.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:32.
 
 Deck own: none.
 
@@ -12200,7 +12199,7 @@ unclassified. A lone V5_XTOR already fails PL.11.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:199.
 
 - Output: PL.11. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:184.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:187.
 
 Deck own: partial. Its limits: Generic LV geometry remains with the PDK
 deck.
@@ -12409,9 +12408,9 @@ devices missing V5_XTOR. A partially covering or absent mark on a 5 V
 device is not detected; the intended voltage also needs annotation.
 
 - Output: PL.11. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:184.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:187.
 
-Reading detail: rule_decks/poly2.rb:184: PL.11
+Reading detail: rule_decks/poly2.rb:187: PL.11
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
@@ -12843,57 +12842,6 @@ is checked, but unmarked intended 5V/6V operation cannot be distinguished
 from permitted LV native devices without voltage intent.
 
 All required layers: NAT (5/0), Dualgate (55/0), COMP (22/0).
-
-### whole_chip
-
-#### DCF.1a
-
-Entry: 51_Dummy_COMP_136.csv:4:DCF.1a.
-
-> All area between active polygons (COMP) (with spacing greater than equal
-> to this rule) must be filled with “Dummy COMP” except area marked by
-> NDMY, RES_MK, Pad and IND_MK, as well as the Region define by DCF.6a,
-> 6b, 6c, 6d, 6e. Use rules DCF.1c to DCF.13 to drawn “Dummy COMP”
-
-Source: 51_Dummy_COMP_136.csv, CSV record 4.
-
-Published figure: 20 um.
-
-Published flags: For DRC.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source interpretation; the manual and derivation do not settle
-every topology without a dedicated fixture.
-
-Deck klayout_drc: partial. Its limits: The test erodes the layout extent
-by 10 um and approximates local fill with square morphological opening; it
-omits border areas and does not establish every 20 um gap, frame or
-test-pattern case.
-
-- Output: DCF.1a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:47.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_geometry (whole_chip): The test erodes the layout extent by
-10 um and approximates local fill with square morphological opening; it
-omits border areas and does not establish every 20 um gap, frame or
-test-pattern case.
-
-All required layers: COMP (22/0).
-
-All required areas: dummy COMP fill.
-
-Exemption contexts: NDMY area, RES_MK area, Pad area, IND_MK area.
-
-Interpretation: The manual table prints 20 without a unit. The pinned
-KLayout derivation applies 10 um erosion and expansion to identify empty
-gaps at least 20 um wide; the package uses that linear reading for the
-nearby-row checks.
 
 ### flagged
 
@@ -17770,23 +17718,30 @@ Published figure: 0.24 | 0.4 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Source interpretation of enclosure/whole-polygon selection; no
-dedicated rule fixture confirms all boundary topologies.
+Confidence: Fixtures confirm ordinary S/D checks and the MV OTP/YMTP/SRAM
+Poly2 boundary losses; COMP-marker interactions and slanted boundaries
+remain source interpretations.
 
 Fixture references: gf180mcuD/deck_test.py::test_df6_coded_gate_extension,
+gf180mcuD/deck_test.py::test_df6_marker_boundary_gap,
 gf180mcuD/own_test.py::test_df6_nonrectangular_poly,
 gf180mcuD/own_test.py::test_df6_compound_gate.
 
 Deck klayout_drc: partial. Its limits: OTP, YMTP and 5 V SRAM use O.DF.6,
 Y.DF.6_MV and S.DF.6_MV; LDMOS uses its channel/drain rules. The ordinary
 LV/MV enclosing operations still miss a gate extending completely off a
-COMP end, with no source/drain overhang.
+COMP end, with no source/drain overhang. DF.6_MV now uses not_interacting
+on both COMP and Poly2 against OTP/YMTP/SRAM markers, dropping an entire
+interacting polygon and its ordinary-region S/D checks. Fixtures reproduce
+missed 395 nm margins on Poly2 touching any of those markers, with passing
+400 nm and marker-free controls; COMP-marker interactions remain a source
+interpretation. The LV selector still clips these regions instead.
 
 - Output: DF.6_LV. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:414.
 
 - Output: DF.6_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:435.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:436.
 
 Reading detail: rule_decks/comp.rb:414: DF.6_LV
 
@@ -17797,11 +17752,18 @@ special-device tables at the pinned manual revision.
 Reading detail: OTP, YMTP and 5 V SRAM use O.DF.6, Y.DF.6_MV and
 S.DF.6_MV; LDMOS uses its channel/drain rules. The ordinary LV/MV
 enclosing operations still miss a gate extending completely off a COMP
-end, with no source/drain overhang.
+end, with no source/drain overhang. DF.6_MV now uses not_interacting on
+both COMP and Poly2 against OTP/YMTP/SRAM markers, dropping an entire
+interacting polygon and its ordinary-region S/D checks. Fixtures reproduce
+missed 395 nm margins on Poly2 touching any of those markers, with passing
+400 nm and marker-free controls; COMP-marker interactions remain a source
+interpretation. The LV selector still clips these regions instead.
 
 Deck own: partial. Its limits: Slanted boundaries remain untested; the own
 selector and fixtures cover merged orthogonal COMP gate bodies under
-straight, split or nonrectangular Poly2.
+straight, split or nonrectangular Poly2. The own check does not fill the
+ordinary 395 nm MV S/D margin missed by the native marker-boundary
+selectors.
 
 - Output: DF.6_LV. Source: gf180mcuD/sections/active.drc:36.
 
@@ -17819,6 +17781,19 @@ gates under split or nonrectangular Poly2 are fixture-tested, including
 straps, contact landings and connected interconnect; slanted boundaries
 remain untested.
 
+Case marker_boundary (not_coded): DF.6_MV drops whole COMP or Poly2
+polygons touching OTP/YMTP/SRAM, including ordinary S/D checks far outside
+the marker. Poly2 boundary fixtures miss 395 nm margins, pass 400 nm and
+restore the finding when only the marker is removed. COMP-marker
+interactions remain a source interpretation. The LV selector still clips
+the regions.
+
+Case marker_boundary needs, beyond the entry's needs below:
+
+- All required layers: Dualgate (55/0).
+
+- At least one of: OTP_MK (173/5), YMTP_MK (86/17), SRAMCORE (108/5).
+
 All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: A Poly2 end inside COMP short of its edge is flagged (by
@@ -17826,6 +17801,8 @@ DF.6 itself when under 0.24 from the edge, else by PL.6). The DF.6_MV
 source block runs with decks=all,-density under variant D. The MV inputs
 use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates
 where the figures differ.
+
+Upstream findings: gf180-mv-exclusions.
 
 #### PL.4
 
@@ -17840,17 +17817,24 @@ Published figure: 0.22 | 0.22 | 0.22 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Source interpretation of enclosure/whole-polygon selection; no
-dedicated rule fixture confirms all boundary topologies.
+Confidence: Fixtures confirm ordinary 215/220 nm caps and the LV/MV
+OTP/YMTP Poly2 boundary losses; COMP-marker interactions and the remaining
+special-device boundary topologies are source interpretations.
 
 Fixture references: gf180mcuD/deck_test.py::test_pl4_coded_endcap,
+gf180mcuD/deck_test.py::test_pl4_marker_boundary_gap,
 gf180mcuD/own_test.py::test_pl4_partial_endcap.
 
 Deck klayout_drc: partial. Its limits: OTP and YMTP use O.PL.4 = 0.14 um
 and Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline
 enclosed alone misses Poly2 not extending outside COMP when COMP is not
 enclosed by that Poly2; DF.6 and PL.6 do not establish a complete end-cap
-check for every topology.
+check for every topology. The ordinary LV/MV selectors now drop whole
+Poly2 and COMP polygons touching OTP_MK or YMTP_MK, losing ordinary
+end-cap checks elsewhere on those polygons. Fixtures reproduce missed 215
+nm caps on Poly2 touching either marker, with passing 220 nm controls and
+findings restored when the marker alone is removed; the corresponding
+COMP-marker path remains a source interpretation.
 
 - Output: DF.6_LV. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:414.
@@ -17859,16 +17843,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:414.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:100.
 
 - Output: PL.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:145.
 
 - Output: PL.4_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:106.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:107.
 
 Reading detail: rule_decks/poly2.rb:100: PL.4_LV
 
 Reading detail: rule_decks/comp.rb:414: DF.6_LV
 
-Reading detail: rule_decks/poly2.rb:142: PL.6
+Reading detail: rule_decks/poly2.rb:145: PL.6
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
@@ -17877,7 +17861,13 @@ special-device tables at the pinned manual revision.
 Reading detail: OTP and YMTP use O.PL.4 = 0.14 um and Y.PL.4_MV = 0.16 um;
 LDMOS uses MDN.10b/c and MDP.9b/c. Baseline enclosed alone misses Poly2
 not extending outside COMP when COMP is not enclosed by that Poly2; DF.6
-and PL.6 do not establish a complete end-cap check for every topology.
+and PL.6 do not establish a complete end-cap check for every topology. The
+ordinary LV/MV selectors now drop whole Poly2 and COMP polygons touching
+OTP_MK or YMTP_MK, losing ordinary end-cap checks elsewhere on those
+polygons. Fixtures reproduce missed 215 nm caps on Poly2 touching either
+marker, with passing 220 nm controls and findings restored when the marker
+alone is removed; the corresponding COMP-marker path remains a source
+interpretation.
 
 Deck own: none.
 
@@ -17888,6 +17878,16 @@ rejects an end 0.100 um inside, and PL.4 rejects a 0.215 um cap while
 accepting 0.220 um. O.PL.4 and Y.PL.4_MV use 0.14 and 0.16 um; LDMOS uses
 MDN.10b/c and MDP.9b/c, outside these fixtures.
 
+Case marker_boundary (not_coded): The ordinary LV/MV selectors drop whole
+Poly2 or COMP polygons touching OTP_MK or YMTP_MK, including ordinary end
+caps far outside the marker. Poly2 boundary fixtures miss 215 nm caps,
+pass 220 nm and restore the finding when only the marker is removed. The
+COMP-marker path remains a source interpretation.
+
+Case marker_boundary needs, beyond the entry's needs below:
+
+- At least one of: OTP_MK (173/5), YMTP_MK (86/17).
+
 All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: PL.4 is COMP enclosed by Poly2; a Poly2 ending inside the
@@ -17896,6 +17896,8 @@ it is under 0.24 um from the COMP edge and PL.6 when its corners are 0.1
 um or more inside. The PL.4_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
 distinguishes 5 V from 6 V gates where the figures differ.
+
+Upstream findings: gf180-mv-exclusions.
 
 #### PL.5a
 
@@ -17911,43 +17913,61 @@ Published figure: 0.1 | 0.3 | 0.3 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Source interpretation of enclosure/whole-polygon selection; no
-dedicated rule fixture confirms all boundary topologies.
+Confidence: Fixtures confirm ordinary spacing and the LV/MV OTP/YMTP Poly2
+boundary misses; the SRAM and COMP-marker boundary selections remain
+source interpretations without dedicated fixtures.
 
-Fixture references: gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing.
+Fixture references: gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing,
+gf180mcuD/deck_test.py::test_pl5a_pl5b_marker_boundary_gap.
 
 Deck klayout_drc: partial. Its limits: OTP permits zero space and
-YMTP/SRAM have their own space figures. The ordinary MV input uses
-outside(sramcore) on whole Poly2 polygons: an interconnect crossing a SRAM
-boundary is dropped whole, including its ordinary-region part and spacing
-to external COMP.
+YMTP/SRAM have their own space figures. The ordinary LV and MV inputs use
+not_interacting(otp_mk).not_interacting(ymtp_mk), dropping whole Poly2
+polygons that touch or cross either marker, including their
+ordinary-region spacing to external COMP. The shared COMP selector also
+drops whole polygons touching OTP/YMTP; that operand remains a source
+interpretation. Fixtures reproduce missed 95/295 nm gaps outside OTP/YMTP,
+with passing 100/300 nm controls and findings restored by removing the
+marker. The MV input also uses outside(sramcore), dropping whole
+boundary-crossing Poly2 polygons; that SRAM case still requires a fixture.
 
 - Output: PL.5a_LV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:112.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:113.
 
 - Output: PL.5a_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:119.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:121.
 
-Reading detail: rule_decks/poly2.rb:112: PL.5a_LV
+Reading detail: rule_decks/poly2.rb:113: PL.5a_LV
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Reading detail: OTP permits zero space and YMTP/SRAM have their own space
-figures. The ordinary MV input uses outside(sramcore) on whole Poly2
-polygons: an interconnect crossing a SRAM boundary is dropped whole,
-including its ordinary-region part and spacing to external COMP.
+figures. The ordinary LV and MV inputs use
+not_interacting(otp_mk).not_interacting(ymtp_mk), dropping whole Poly2
+polygons that touch or cross either marker, including their
+ordinary-region spacing to external COMP. The shared COMP selector also
+drops whole polygons touching OTP/YMTP; that operand remains a source
+interpretation. Fixtures reproduce missed 95/295 nm gaps outside OTP/YMTP,
+with passing 100/300 nm controls and findings restored by removing the
+marker. The MV input also uses outside(sramcore), dropping whole
+boundary-crossing Poly2 polygons; that SRAM case still requires a fixture.
 
 Deck own: none.
 
 Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): OTP permits zero space and YMTP/SRAM
-have their own space figures. The ordinary MV input uses outside(sramcore)
-on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
-dropped whole, including its ordinary-region part and spacing to external
-COMP.
+have their own space figures. The ordinary LV and MV inputs use
+not_interacting(otp_mk).not_interacting(ymtp_mk), dropping whole Poly2
+polygons that touch or cross either marker, including their
+ordinary-region spacing to external COMP. The shared COMP selector also
+drops whole polygons touching OTP/YMTP; that operand remains a source
+interpretation. Fixtures reproduce missed 95/295 nm gaps outside OTP/YMTP,
+with passing 100/300 nm controls and findings restored by removing the
+marker. The MV input also uses outside(sramcore), dropping whole
+boundary-crossing Poly2 polygons; that SRAM case still requires a fixture.
 
 Case unchecked_geometry needs, beyond the entry's needs below:
 
@@ -17975,43 +17995,61 @@ Published figure: 0.1 | 0.3 | 0.3 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Source interpretation of enclosure/whole-polygon selection; no
-dedicated rule fixture confirms all boundary topologies.
+Confidence: Fixtures confirm ordinary spacing and the LV/MV OTP/YMTP Poly2
+boundary misses; the SRAM and COMP-marker boundary selections remain
+source interpretations without dedicated fixtures.
 
-Fixture references: gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing.
+Fixture references: gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing,
+gf180mcuD/deck_test.py::test_pl5a_pl5b_marker_boundary_gap.
 
 Deck klayout_drc: partial. Its limits: OTP permits zero space and
-YMTP/SRAM have their own space figures. The ordinary MV input uses
-outside(sramcore) on whole Poly2 polygons: an interconnect crossing a SRAM
-boundary is dropped whole, including its ordinary-region part and spacing
-to external COMP.
+YMTP/SRAM have their own space figures. The ordinary LV and MV inputs use
+not_interacting(otp_mk).not_interacting(ymtp_mk), dropping whole Poly2
+polygons that touch or cross either marker, including their
+ordinary-region spacing to external COMP. The shared COMP selector also
+drops whole polygons touching OTP/YMTP; that operand remains a source
+interpretation. Fixtures reproduce missed 95/295 nm gaps outside OTP/YMTP,
+with passing 100/300 nm controls and findings restored by removing the
+marker. The MV input also uses outside(sramcore), dropping whole
+boundary-crossing Poly2 polygons; that SRAM case still requires a fixture.
 
 - Output: PL.5b_LV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:126.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:128.
 
 - Output: PL.5b_MV. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:132.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:135.
 
-Reading detail: rule_decks/poly2.rb:126: PL.5b_LV
+Reading detail: rule_decks/poly2.rb:128: PL.5b_LV
 
 Reading detail: Follow-up: compared the selected input derivation,
 numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Reading detail: OTP permits zero space and YMTP/SRAM have their own space
-figures. The ordinary MV input uses outside(sramcore) on whole Poly2
-polygons: an interconnect crossing a SRAM boundary is dropped whole,
-including its ordinary-region part and spacing to external COMP.
+figures. The ordinary LV and MV inputs use
+not_interacting(otp_mk).not_interacting(ymtp_mk), dropping whole Poly2
+polygons that touch or cross either marker, including their
+ordinary-region spacing to external COMP. The shared COMP selector also
+drops whole polygons touching OTP/YMTP; that operand remains a source
+interpretation. Fixtures reproduce missed 95/295 nm gaps outside OTP/YMTP,
+with passing 100/300 nm controls and findings restored by removing the
+marker. The MV input also uses outside(sramcore), dropping whole
+boundary-crossing Poly2 polygons; that SRAM case still requires a fixture.
 
 Deck own: none.
 
 Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): OTP permits zero space and YMTP/SRAM
-have their own space figures. The ordinary MV input uses outside(sramcore)
-on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
-dropped whole, including its ordinary-region part and spacing to external
-COMP.
+have their own space figures. The ordinary LV and MV inputs use
+not_interacting(otp_mk).not_interacting(ymtp_mk), dropping whole Poly2
+polygons that touch or cross either marker, including their
+ordinary-region spacing to external COMP. The shared COMP selector also
+drops whole polygons touching OTP/YMTP; that operand remains a source
+interpretation. Fixtures reproduce missed 95/295 nm gaps outside OTP/YMTP,
+with passing 100/300 nm controls and findings restored by removing the
+marker. The MV input also uses outside(sramcore), dropping whole
+boundary-crossing Poly2 polygons; that SRAM case still requires a fixture.
 
 Case unchecked_geometry needs, beyond the entry's needs below:
 
@@ -18048,15 +18086,15 @@ um of the COMP edge isn't flagged: the check needs the 0.2 um square
 around the corner wholly inside the COMP
 
 - Output: PL.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:145.
 
-Reading detail: rule_decks/poly2.rb:142: PL.6
+Reading detail: rule_decks/poly2.rb:145: PL.6
 
 Deck own: partial. Its limits: ordinary rectangular Poly2 ends are
 excluded; special-device boundaries are not covered by this package
 selector.
 
-- Output: PL.6. Source: gf180mcuD/sections/active.drc:83.
+- Output: PL.6. Source: gf180mcuD/sections/active.drc:76.
 
 Deck guidelines: none.
 
@@ -20892,7 +20930,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.4. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:68.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:38.
 
 Deck own: none.
 
@@ -20933,7 +20971,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.5. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:74.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:44.
 
 Deck own: none.
 
@@ -20974,7 +21012,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.6a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:80.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:50.
 
 Deck own: none.
 
@@ -21015,7 +21053,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.6b. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:86.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:56.
 
 Deck own: none.
 
@@ -21056,7 +21094,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.6c. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:92.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:62.
 
 Deck own: none.
 
@@ -21097,7 +21135,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.6d. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:98.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:68.
 
 Deck own: none.
 
@@ -21140,7 +21178,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.8a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:104.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:74.
 
 Deck own: none.
 
@@ -21184,7 +21222,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.11a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:110.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:80.
 
 Deck own: none.
 
@@ -21225,7 +21263,7 @@ is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
 - Output: DCF.12. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:116.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:86.
 
 Deck own: none.
 
@@ -24577,6 +24615,50 @@ Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
 
 All required layers: Metal5 (81/0).
+
+#### DCF.1a
+
+Entry: 51_Dummy_COMP_136.csv:4:DCF.1a.
+
+> All area between active polygons (COMP) (with spacing greater than equal
+> to this rule) must be filled with “Dummy COMP” except area marked by
+> NDMY, RES_MK, Pad and IND_MK, as well as the Region define by DCF.6a,
+> 6b, 6c, 6d, 6e. Use rules DCF.1c to DCF.13 to drawn “Dummy COMP”
+
+Source: 51_Dummy_COMP_136.csv, CSV record 4.
+
+Published figure: 20 um.
+
+Published flags: For DRC.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: Source interpretation; the manual and derivation do not settle
+every topology without a dedicated fixture.
+
+Deck klayout_drc: none. Its limits: Upstream moved DCF.1a to density.rb,
+which decks=all,-density disables. The configured decks do not check the
+20 um empty-field fill requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (whole_chip): Upstream moved DCF.1a to density.rb,
+which decks=all,-density disables. The configured decks do not check the
+20 um empty-field fill requirement.
+
+All required layers: COMP (22/0).
+
+All required areas: dummy COMP fill.
+
+Exemption contexts: NDMY area, RES_MK area, Pad area, IND_MK area.
+
+Interpretation: The manual table prints 20 without a unit. The
+now-disabled density derivation applies 10 um erosion and expansion to
+identify empty gaps at least 20 um wide; the package retains that linear
+reading for the separate nearby-row checks.
 
 #### DCF.1b
 
@@ -28234,17 +28316,17 @@ lines 4-4.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck klayout_drc: none. Its limits: DCF.1a approximates selected empty
-areas only; global density and complete frame/die fill requirements are
-not checked by the configured decks.
+Deck klayout_drc: none. Its limits: DCF.1a and the global-density checks
+are disabled by decks=all,-density; complete empty-field, frame and die
+fill requirements are not checked by the configured decks.
 
 Deck own: none.
 
 Deck guidelines: none.
 
-Case unchecked_geometry (whole_chip): DCF.1a approximates selected empty
-areas only; global density and complete frame/die fill requirements are
-not checked by the configured decks.
+Case unchecked_geometry (whole_chip): DCF.1a and the global-density checks
+are disabled by decks=all,-density; complete empty-field, frame and die
+fill requirements are not checked by the configured decks.
 
 At least one of: COMP_Dummy (22/4), Poly2_Dummy (30/4), Metal1_Dummy
 (34/4), Metal2_Dummy (36/4), Metal3_Dummy (42/4), Metal4_Dummy (46/4),
@@ -41286,7 +41368,7 @@ bends, but the SH.5 advice also covers analog blocks and non-90-degree
 bends.
 
 - Output: PL.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:145.
 
 Deck own: none.
 
