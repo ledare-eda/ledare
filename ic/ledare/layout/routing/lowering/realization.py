@@ -57,8 +57,11 @@ def filled(
     metal that holds its pin, and between two shapes of one net that the
     proof takes as one conductor, a routed one and one drawn before the
     routing among them, each of ``base_shapes`` joining its ``joints``
-    (`proofs.native_joints`), as the proof reads them. Returns what the
-    proof takes as one conductor, with the fills."""
+    (`proofs.native_joints`), as the proof reads them. No fill is narrower
+    across its gap than the layer's least width: where one would be, the
+    gap stays open, which the proof lacks (`proofs.lacks`), as it lacks a
+    gap that a fill leaves beside a shape that it takes as one with it.
+    Returns what the proof takes as one conductor, with the fills."""
     tech = snapshot.tech
     # A narrow escape can leave two sub-spacing notches between a wide native
     # bar and its via pad. Close only that selected, connected native joint.
@@ -128,7 +131,8 @@ def _native_joins(
 ) -> None:
     """``footprints`` with the fill between each access's pad and its
     native bar appended, where a narrow escape leaves a notch under the
-    layer's space between them (`filled`)."""
+    layer's space between them, and they overlap across the lane by the
+    layer's least width (`filled`)."""
     for access in graph.accesses:
         terminal = terminals[access.pin]
         native = max(
@@ -162,7 +166,9 @@ def _native_joins(
             )
         else:
             continue
-        if right <= left:
+        if right - left < tech.width(terminal.layer):
+            # A fill as narrow would be a width violation: the notch stays
+            # open, which the proof lacks (`proofs.lacks`).
             continue
         joins = frozenset(
             j
@@ -196,7 +202,8 @@ def _pad_joins(
 ) -> None:
     """``footprints`` with the fill between two via pads side by side on
     one straight run appended, where they face each other across a gap
-    under the space (`filled`)."""
+    under the space within a common extent across the run of the layer's
+    least width (`filled`)."""
     for run in runs:
         first = run[0]
         joints = {alias[n] for s in run for n in (s.start, s.end)}
@@ -231,7 +238,9 @@ def _pad_joins(
                 continue
             lo = max(ar.y0, br.y0) if horizontal else max(ar.x0, br.x0)
             hi = min(ar.y1, br.y1) if horizontal else min(ar.x1, br.x1)
-            if hi <= lo:
+            if hi - lo < tech.width(first.layer):
+                # A fill as narrow would be a width violation: the notch
+                # stays open, which the proof lacks (`proofs.lacks`).
                 continue
             fill, _ = _between(a, b, ar, br, "x" if horizontal else "y")
             footprints.append(replace(fill, owner=f"$pad_join:{first.name}:{i}"))
@@ -434,9 +443,9 @@ def _joined_gaps(
     one run among it, which `_pad_joins` draws first, whatever else covers
     their gap) or drawn before the routing, covers it already, or that
     extent is under the layer's least width, where a fill would trade the
-    notch for a width violation. Two pads either side of the axis on one
-    run leave such a gap where what joins them between is less tall than
-    they are. The proof holds the layer's space between shapes of one net
+    notch for a width violation and the proof lacks the gap instead
+    (`proofs.lacks`). Two pads either side of the axis on one run leave
+    such a gap where what joins them between is less tall than they are. The proof holds the layer's space between shapes of one net
     that it doesn't take as one, as between two nets', so no fill joins
     what the routing doesn't, but beside an access's landing, whose pad and
     escape it takes as one with every piece of their net on the landing's
@@ -444,13 +453,13 @@ def _joined_gaps(
 
     The nearest pairs first, then by the fill's own rectangle, its lowest
     x0, then y0, x1 and y1, each fill covering what one after it would. A
-    fill isn't paired with other shapes in turn, so it may leave a gap of
-    its own; `Layout.finish` names what no fill closes under the layer's
-    least space (`connectivity.notches`), and DRC what stays open under the
-    wide metal's. A fill's edges are those of its two shapes, so that the
-    proof follows them wherever the solve could put them, a shape drawn
-    before the routing's where it stands, and it joins what they join; it
-    names the routing's objects whose shapes it joins (``Footprint.of``).
+    fill isn't paired with other shapes in turn: a gap that it leaves
+    beside a shape that the proof takes as one with it, the proof lacks,
+    as it lacks one that no fill closes for its width. A fill's edges are
+    those of its two shapes, so that the proof follows them wherever the
+    solve could put them, a shape drawn before the routing's where it
+    stands, and it joins what they join; it names the routing's objects
+    whose shapes it joins (``Footprint.of``).
     ``at`` draws each footprint where the solve put it."""
     groups: dict[tuple[str, str], list[Footprint]] = {}
     for f in footprints:
@@ -483,9 +492,7 @@ def _joined_gaps(
         for _, _, fill, rect, axis in sorted(pairs, key=lambda p: (p[0], p[1])):
             if (rect.height if axis == "x" else rect.width) < least:
                 # A fill as narrow would trade the notch for a width
-                # violation: the gap stays open, for finish to name under
-                # the least space, and for DRC between it and the wide
-                # metal's.
+                # violation: the gap stays open, which the proof lacks.
                 continue
             near = [
                 m
@@ -619,7 +626,9 @@ def _native_notches(
     layer, and native metal of its net, but for the metal that holds its
     pin, which the pad faces across its lane under the spacing: the facing
     gap, within their common extent across the lane, unless a same-net
-    shape covers it, each joining what the pad joins and what the metal
+    shape covers it or that extent is under the layer's least width, where
+    a fill would be a width violation and the proof lacks the gap instead
+    (`proofs.lacks`), each joining what the pad joins and what the metal
     does (`_held_pins`). The proof keeps no spacing between shapes of one
     net that it takes as one conductor, as these are (`native_joints`).
     ``at`` draws each of ``footprints`` at ``coordinates``."""
@@ -648,17 +657,12 @@ def _native_notches(
             low, high = Expr(access.landing + ".y", pad.y1), Expr("$zero", r.y0)
         else:
             continue
-        name = f"$native_notch:{access.name}:{len(fills)}"
         if right - left < tech.width(layer):
-            # A fill as narrow would trade the notch for a width violation.
-            raise LayoutError(
-                f"{name}: {access.name}'s pad and native {layer} ({s.net}) {r} "
-                f"leave a notch under the spacing that is {right - left} nm "
-                f"across, narrower than {layer}'s least width "
-                f"{tech.width(layer)} nm: move the access's landing"
-            )
+            # A fill as narrow would trade the notch for a width violation:
+            # the notch stays open, which the proof lacks.
+            continue
         fill = Footprint(
-            name,
+            f"$native_notch:{access.name}:{len(fills)}",
             layer,
             terminal.net,
             Expr("$zero", left),
@@ -703,9 +707,10 @@ def _native_ends(
 ) -> list[Footprint]:
     """The fills between each via pad on a run that leaves a native pin and
     the native metal that holds the pin, on the run's layer and of the pin's
-    net, where their facing gap is under the spacing: the facing gap, within
-    their common transverse extent, unless a same-net shape covers it, one
-    of these too, taken in the order of their own rectangles, the lowest x0,
+    net, where their facing gap is under the spacing and their common
+    transverse extent is at least the layer's least width: the facing gap,
+    within that extent, unless a same-net shape covers it, one of these
+    too, taken in the order of their own rectangles, the lowest x0,
     then y0, x1 and y1, so that what they draw is a function of the solved
     geometry alone. ``at`` draws each of ``footprints`` at ``coordinates``."""
     candidates: list[tuple[tuple[int, int, int, int], Footprint, Shape]] = []
@@ -773,8 +778,10 @@ def _native_end(
     held: frozenset[str],
 ) -> Footprint | None:
     """The fill between ``native`` and ``pad`` along ``run``'s direction, if
-    they face across a gap under the spacing, joining the pad and the pins
-    ``held`` on the native metal."""
+    they face across a gap under the spacing within a common extent across
+    of the layer's least width, joining the pad and the pins ``held`` on
+    the native metal; a fill as narrow would be a width violation, and the
+    proof lacks the gap instead (`proofs.lacks`)."""
     r = pad.shape(coordinates).rect
     horizontal = run.horizontal
     # Along the run: the native metal's edge, fixed, and the pad's, which
@@ -792,7 +799,7 @@ def _native_end(
     n0, n1 = (native.y0, native.y1) if horizontal else (native.x0, native.x1)
     p0, p1 = (r.y0, r.y1) if horizontal else (r.x0, r.x1)
     e0, e1 = (pad.y0, pad.y1) if horizontal else (pad.x0, pad.x1)
-    if min(n1, p1) <= max(n0, p0):
+    if min(n1, p1) - max(n0, p0) < tech.width(pad.layer):
         return None
     across = (
         e0 if p0 >= n0 else Expr("$zero", n0),

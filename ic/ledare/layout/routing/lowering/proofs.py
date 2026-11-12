@@ -1,7 +1,8 @@
 """The lowering's proofs: the graph's checks against its snapshot
 (`checked`), the separation proof (`separated`, `lacks`,
-`_check_separation`) and what it takes as one conductor (`one_conductor`,
-`native_joints`), and the final check of the connections by one cut
+`_check_separation`), what it takes as one conductor (`one_conductor`,
+`native_joints`) and the gaps between such shapes that no fill closes
+(`_unfilled`), and the final check of the connections by one cut
 (`check_single_cuts`)."""
 
 from __future__ import annotations
@@ -13,7 +14,8 @@ from typing import NamedTuple
 
 from ic.ledare.layout import cut_connections
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.connectivity import facing_gap
+from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import LayoutError, Snapshot
 from ic.ledare.layout.routing.graph import (
     Boundary,
@@ -348,14 +350,19 @@ def lacks(
     of one of them and a shape drawn before the routing, each with its
     ``joints`` (`native_joints`), but those that it takes as one conductor
     (``one``), of one net as of two, or of one of them and a capacitor's
-    plate's edge; and how many pairs lack one, a fill's lack being one for
-    each of its objects."""
+    plate's edge; of two that it takes as one, a gap between them that no
+    fill closes (`_unfilled`); and how many pairs lack one, a fill's lack
+    being one for each of its objects."""
     tech = snapshot.tech
     lacks: list[tuple[Lack, str]] = []
     # How many pairs lack one: a fill's lack is one for each of its objects.
     pairs = 0
+    metal = _Metal(footprints, base_shapes, at)
     for a, b in facing(tech, footprints):
         if one(a, b):
+            found = _unfilled(tech, a, b, at, metal)
+            pairs += bool(found)
+            lacks += found
             continue
         found = _check_separation(
             snapshot,
@@ -397,8 +404,12 @@ def lacks(
         # A shape drawn before the routing of the footprint's own net is held
         # apart from it as another routed shape of its net is, the layer's
         # space, unless the proof takes the two as one conductor, where a
-        # fill closes a notch that they leave (`_joined_gaps`).
+        # fill closes a notch that they leave (`_joined_gaps`), or the proof
+        # lacks it.
         if not edge and a.net == b.net and one(a, b):
+            found = _unfilled(tech, a, b, at, metal)
+            pairs += bool(found)
+            lacks += found
             continue
         # A MIM capacitor's bottom plate keeps its space from other nets.
         plate = plates.get(id(b), 0) if a.layer == b.layer and a.net != b.net else 0
@@ -408,6 +419,111 @@ def lacks(
         pairs += bool(found)
         lacks += found
     return lacks, pairs
+
+
+class _Metal:
+    """Each net's metal on each layer as the solve placed it, the routing's
+    footprints, fills among them, and the shapes drawn before the routing,
+    which `_unfilled` reads only where two shapes of one conductor face
+    each other across a gap, and so gathers once, at the first."""
+
+    def __init__(
+        self,
+        footprints: Sequence[Footprint],
+        base_shapes: Sequence[Shape],
+        at: Callable[[Footprint], Shape],
+    ) -> None:
+        self._footprints = footprints
+        self._base_shapes = base_shapes
+        self._at = at
+        self._by: dict[tuple[str, str], list[Rect]] | None = None
+
+    def near(self, layer: str, net: str, strip: Rect) -> list[Rect]:
+        """The net's metal on ``layer`` that overlaps ``strip``."""
+        if self._by is None:
+            self._by = {}
+            for shape in (
+                *(self._at(f) for f in self._footprints),
+                *self._base_shapes,
+            ):
+                self._by.setdefault((shape.layer, shape.net), []).append(shape.rect)
+        return [r for r in self._by.get((layer, net), ()) if r.overlaps(strip)]
+
+
+def _unfilled(
+    tech: Tech,
+    a: Footprint,
+    b: Footprint,
+    at: Callable[[Footprint], Shape],
+    metal: _Metal,
+) -> list[tuple[Lack, str]]:
+    """Nothing, if ``a`` and ``b``, which the proof takes as one conductor,
+    leave no gap between them that the fills don't close; else what it
+    lacks, with its message: where the solve put them, on a conductor, they
+    face each other along x or y across a gap under the layer's space, or
+    the wide metal's, which the net's metal, routed, the fills among it, or
+    drawn before the routing (``metal``), doesn't cover. No fill closes a
+    gap whose common extent across is under the layer's least width, where
+    a fill would be a width violation, nor one beside a fill, which isn't
+    filled against other shapes in turn (`realization._joined_gaps`), so
+    that the proof refuses the drawing that would leave either open, where
+    `Layout.finish` or DRC would find it (decisions/authored_routing.md,
+    "The separation proof holds whatever the solve prefers, ...")."""
+    layer = a.layer
+    if layer != b.layer or a.net != b.net or not tech.is_conductor(layer):
+        return []
+    r, s = at(a).rect, at(b).rect
+    space = max(
+        tech.space(layer),
+        tech.wide_space(layer, min(r.width, r.height)),
+        tech.wide_space(layer, min(s.width, s.height)),
+    )
+    found = facing_gap(r, s, space)
+    if found is None or covered(found.strip, metal.near(layer, a.net, found.strip)):
+        return []
+    least = tech.width(layer)
+    whys: list[str] = []
+    if a.of or b.of:
+        whys.append(
+            "one of them is a fill, which isn't filled against other shapes in turn"
+        )
+    if found.across < least:
+        whys.append(
+            f"their common extent across it, {um(found.across)} um, is under "
+            f"{layer}'s least width, {um(least)} um, which a fill would be"
+        )
+    why = " and ".join(whys) or "no fill closes it"
+    message = (
+        f"{a.owner} ({layer}, {a.net}) and {b.owner} ({layer}, {b.net}), "
+        f"which the proof takes as one conductor, face each other "
+        f"{um(found.gap)} um apart, under {layer}'s space of {um(space)} um, "
+        f"and nothing fills the gap between them: {why}; add a spatial order "
+        "between the relevant segments, junctions or placed objects that "
+        "keeps them apart, or change the explicit path. No detour was chosen."
+    )
+    return _lacked(a, b, message)
+
+
+def _lacked(a: Footprint, b: Footprint, message: str) -> list[tuple[Lack, str]]:
+    """What the proof lacks of ``a`` and ``b``, with ``message``: a fill's
+    lack is its objects', whose shapes it joins (``Footprint.of``), as it
+    stands within what they span, so that orders that keep the other shape
+    from them give it room."""
+    return [
+        (
+            Lack(
+                first,
+                a.layer,
+                second,
+                b.layer,
+                a.owner if a.of else "",
+                b.owner if b.of else "",
+            ),
+            message,
+        )
+        for first in a.of or (a.owner,)
+        for second in b.of or (b.owner,)
+    ]
 
 
 def native_joints(
@@ -859,24 +975,7 @@ def _check_separation(
         "add a spatial order between the relevant segments, junctions or placed objects, "
         "or change the explicit path. No detour was chosen."
     )
-    # A fill's lack is its objects', whose shapes it joins: it stands within
-    # what they span, so that orders that keep the other shape from them
-    # give it room.
-    return [
-        (
-            Lack(
-                first,
-                a.layer,
-                second,
-                b.layer,
-                a.owner if a.of else "",
-                b.owner if b.of else "",
-            ),
-            message,
-        )
-        for first in a.of or (a.owner,)
-        for second in b.of or (b.owner,)
-    ]
+    return _lacked(a, b, message)
 
 
 def check_single_cuts(

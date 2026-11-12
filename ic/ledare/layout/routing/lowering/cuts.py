@@ -11,7 +11,8 @@ from dataclasses import dataclass, replace
 from itertools import combinations
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.connectivity import facing_gap
+from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering import cut_room
@@ -202,8 +203,12 @@ def contact_cuts(
     layer's space from every other net's shape there; where it doesn't, the
     cuts furthest from the one cut go, until it does or one is left, which
     stays where it was. Metal of one net that comes nearer such a
-    rectangle than the layer's space, which the separation proof doesn't
-    cover, is joined to it.
+    rectangle than the layer's space, or the wide metal's, which the
+    separation proof doesn't cover, is joined to it (`_joined`); a matched
+    via whose metal it would join across less than the layer's least
+    width, or whose joins would leave a gap of their own beside its net's
+    metal, keeps its one cut (`_unjoined`), as one whose metal comes too
+    near another net's does.
 
     Nothing reads the graph's order. Contacts' vias of one net whose cuts
     land on one shape below and one above, two gates' accesses on one head
@@ -247,6 +252,13 @@ def contact_cuts(
     for n in _apart(tech, contacts, metal):
         del filled[n]
         del metal[n]
+    # A via whose metal its net's metal would leave a gap beside, which no
+    # join closes, keeps its one cut; again until none does, as the metal
+    # that one leaves out may have covered another's gap.
+    while refused := _unjoined(tech, metal, base, routed, at):
+        for n in refused:
+            del filled[n]
+            del metal[n]
     out, added = _cuts_drawn(footprints, contacts, filled, metal)
     out += added
     out += _joined(tech, [at(f) for f in added], base, out, at)
@@ -536,6 +548,107 @@ def _keeps_space(
     return True
 
 
+def _bridges(tech: Tech, shape: Shape, mine: Sequence[Rect]) -> tuple[list[Rect], bool]:
+    """The metal that joins ``shape`` to each of ``mine``, metal of its net
+    on its layer, that faces it along x or along y across a gap under the
+    layer's space, or the wide metal's, which that metal doesn't cover
+    already: the gap, within their common extent across it; and whether one
+    of them would be narrower across than the layer's least width, a width
+    violation, which none is drawn."""
+    a, layer = shape.rect, shape.layer
+    least = tech.width(layer)
+    bridges: list[Rect] = []
+    narrow = False
+    for b in mine:
+        found = facing_gap(a, b, _gap_space(tech, layer, a, b))
+        if found is None or covered(
+            found.strip, [m for m in (a, *mine) if m.overlaps(found.strip)]
+        ):
+            continue
+        if found.across < least:
+            narrow = True
+        else:
+            bridges.append(found.strip)
+    return bridges, narrow
+
+
+def _gap_space(tech: Tech, layer: str, a: Rect, b: Rect) -> int:
+    """The space that `a` and `b` on `layer` keep, the layer's or, where
+    either is wide metal, the wide metal's."""
+    return max(
+        tech.space(layer),
+        tech.wide_space(layer, min(a.width, a.height)),
+        tech.wide_space(layer, min(b.width, b.height)),
+    )
+
+
+def _own_net(
+    shape: Shape,
+    base: Mapping[str, Sequence[Shape]],
+    footprints: Sequence[Footprint],
+    at: Callable[[Footprint], Shape],
+) -> list[Rect]:
+    """The metal of ``shape``'s net on its layer, drawn before the lowering
+    (``base``) or by it (``footprints``, as ``at`` draws them)."""
+    return [
+        *(s.rect for s in base.get(shape.layer, ()) if s.net == shape.net),
+        *(
+            at(f).rect
+            for f in footprints
+            if f.layer == shape.layer and f.net == shape.net
+        ),
+    ]
+
+
+def _unjoined(
+    tech: Tech,
+    metal: Mapping[int, list[Shape]],
+    base: Mapping[str, Sequence[Shape]],
+    routed: Mapping[str, Sequence[Footprint]],
+    at: Callable[[Footprint], Shape],
+) -> set[int]:
+    """The matched contacts, by their place in `contact_cuts`' list, beside
+    whose metal (``metal``) the metal of its net, drawn before the lowering
+    (``base``), by it (``routed``, as ``at`` draws it) or another contact's,
+    would leave a gap that `_joined` doesn't close: one whose common extent
+    across is under the layer's least width, which no join as narrow
+    closes, or one between a join and metal of the net, which isn't joined
+    in turn."""
+    refused: set[int] = set()
+    for i, shapes in sorted(metal.items()):
+        for shape in shapes:
+            others = [
+                *_own_net(shape, base, routed.get(shape.layer, ()), at),
+                *(
+                    m.rect
+                    for j, more in metal.items()
+                    if j != i
+                    for m in more
+                    if m.layer == shape.layer and m.net == shape.net
+                ),
+            ]
+            bridges, narrow = _bridges(tech, shape, others)
+            if narrow or _beside(tech, shape.layer, bridges, [shape.rect, *others]):
+                refused.add(i)
+    return refused
+
+
+def _beside(
+    tech: Tech, layer: str, bridges: Sequence[Rect], metal: Sequence[Rect]
+) -> bool:
+    """Whether one of ``bridges`` faces one of ``metal``, of its net on
+    ``layer``, across a gap under the space that neither covers."""
+    drawn = [*metal, *bridges]
+    for bridge in bridges:
+        for other in metal:
+            found = facing_gap(bridge, other, _gap_space(tech, layer, bridge, other))
+            if found is not None and not covered(
+                found.strip, [d for d in drawn if d.overlaps(found.strip)]
+            ):
+                return True
+    return False
+
+
 def _joined(
     tech: Tech,
     added: Sequence[Shape],
@@ -544,45 +657,28 @@ def _joined(
     at: Callable[[Footprint], Shape],
 ) -> list[Footprint]:
     """Metal that joins each of `added` to every shape of its net on its
-    layer that stands nearer it than the layer's space along x or along y,
-    across what they share of the other axis: a notch that DRC would find,
-    which nothing of another net can stand in, as it would be nearer than
-    the space to both."""
+    layer that stands nearer it than the layer's space, or the wide
+    metal's, along x or along y, across what they share of the other axis,
+    where the net's metal doesn't cover that gap already and it is at least
+    the layer's least width (`_bridges`): a notch
+    that DRC would find, which nothing of another net can stand in, as it
+    would be nearer than the space to both. A join as narrow would be a
+    width violation; `contact_cuts` keeps the cuts that would need one at
+    one (`_unjoined`)."""
     joins: dict[tuple[str, Rect], Footprint] = {}
     for shape in added:
-        a = shape.rect
-        mine = [
-            *(s.rect for s in base.get(shape.layer, ()) if s.net == shape.net),
-            *(
-                at(f).rect
-                for f in footprints
-                if f.layer == shape.layer and f.net == shape.net
-            ),
-        ]
-        space = tech.space(shape.layer)
-        for b in mine:
-            if b.overlaps(a) or b.touches(a):
-                continue
-            bridge = None
-            low, high = max(a.y0, b.y0), min(a.y1, b.y1)
-            if high > low and 0 < max(b.x0 - a.x1, a.x0 - b.x1) < space:
-                x0, x1 = (a.x1, b.x0) if b.x0 > a.x1 else (b.x1, a.x0)
-                bridge = Rect(x0, low, x1, high)
-            low, high = max(a.x0, b.x0), min(a.x1, b.x1)
-            if high > low and 0 < max(b.y0 - a.y1, a.y0 - b.y1) < space:
-                y0, y1 = (a.y1, b.y0) if b.y0 > a.y1 else (b.y1, a.y0)
-                bridge = Rect(low, y0, high, y1)
-            if bridge is not None:
-                joins[shape.layer, bridge] = Footprint(
-                    "$matched_join",
-                    shape.layer,
-                    shape.net,
-                    Expr("$zero", bridge.x0),
-                    Expr("$zero", bridge.y0),
-                    Expr("$zero", bridge.x1),
-                    Expr("$zero", bridge.y1),
-                    frozenset(),
-                )
+        bridges, _ = _bridges(tech, shape, _own_net(shape, base, footprints, at))
+        for bridge in bridges:
+            joins[shape.layer, bridge] = Footprint(
+                "$matched_join",
+                shape.layer,
+                shape.net,
+                Expr("$zero", bridge.x0),
+                Expr("$zero", bridge.y0),
+                Expr("$zero", bridge.x1),
+                Expr("$zero", bridge.y1),
+                frozenset(),
+            )
     return [joins[key] for key in sorted(joins)]
 
 

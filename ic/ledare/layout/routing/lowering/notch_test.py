@@ -1,7 +1,7 @@
 """The lowering's fill between two shapes of one net that its proof takes as
-one conductor, and `Layout.finish`'s check of the notches that nothing
-fills, on two-cut vias either side of an axis over a via between them
-(notch_case.py)."""
+one conductor, the proof's lack of a notch that nothing fills and
+`Layout.finish`'s check of it, on two-cut vias either side of an axis over
+a via between them (notch_case.py)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,13 @@ from unittest import mock
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import Layout, LayoutError
-from ic.ledare.layout.routing.lowering import Lack, notch_case, realization
+from ic.ledare.layout.routing.lowering import (
+    Lack,
+    Unproven,
+    notch_case,
+    proofs,
+    realization,
+)
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed
 from ic.ledare.layout.routing.lowering.proofs import _check_separation
@@ -84,12 +90,31 @@ class NotchTest(unittest.TestCase):
                 self.assertIn(strip, fills)
                 self.assertTrue(all(strip.contains(r) for r in fills), fills)
 
-    def test_finish_names_the_notches_that_nothing_fills(self) -> None:
-        # Without the fill, finish fails where the gap is open above and
-        # below the run between, as DRC's M2.2a would.
+    def test_the_proof_lacks_the_notches_that_nothing_fills(self) -> None:
+        # Without the fill, the proof lacks the gap between the two pads,
+        # which it takes as one conductor and so doesn't hold apart: open
+        # above and below the run between, as DRC's M2.2a would find it.
         pdk = pdks.load("gf180mcuD")
         with (
             mock.patch.object(realization, "_joined_gaps", return_value=[]),
+            self.assertRaisesRegex(
+                Unproven,
+                r"left \(m2, n\) and right \(m2, n\), which the proof takes as "
+                r"one conductor, face each other 0\.18 um apart, under m2's "
+                r"space of 0\.28 um, and nothing fills the gap between them: no "
+                r"fill closes it",
+            ) as raised,
+        ):
+            notch_case.build(pdk)
+        self.assertEqual(raised.exception.lacks, (Lack("left", "m2", "right", "m2"),))
+
+    def test_finish_names_the_notches_that_nothing_fills(self) -> None:
+        # Without the fill, and without the proof's check of it, finish
+        # fails where the gap is open, as DRC's M2.2a would.
+        pdk = pdks.load("gf180mcuD")
+        with (
+            mock.patch.object(realization, "_joined_gaps", return_value=[]),
+            mock.patch.object(proofs, "_unfilled", return_value=[]),
             self.assertRaisesRegex(
                 LayoutError,
                 r"n leaves a gap narrower than m2's space, 0\.28 um: m2 "

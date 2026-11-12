@@ -21,8 +21,10 @@ than its layer's space, which DRC's space rule finds whatever the nets
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
+from typing import NamedTuple
 
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform, covered
@@ -85,7 +87,7 @@ class Problem:
     """A short, an open, a stray shape or a floating piece of a net,
     described for a person."""
 
-    kind: str  # "short", "open", "shape", "floating" or "notch"
+    kind: str  # "short", "open", "shape", "floating", "notch" or "narrow"
     message: str
 
 
@@ -422,10 +424,10 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
                 b = on[j]
                 if j <= i or b.net != a.net:
                     continue
-                found = _facing_gap(a.rect, b.rect, space)
+                found = facing_gap(a.rect, b.rect, space)
                 if found is None:
                     continue
-                gap, strip = found
+                gap, strip, _ = found
                 near = [on[k].rect for k in sorted(index.near(strip))]
                 if covered(strip, [r for r in near if r.overlaps(strip)]):
                     continue
@@ -442,22 +444,127 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
     return problems
 
 
-def _facing_gap(a: Rect, b: Rect, space: int) -> tuple[int, Rect] | None:
+def narrow(
+    shapes: Iterable[Shape], metal: Iterable[Shape], tech: Tech
+) -> list[Problem]:
+    """The shapes of ``shapes`` on a conductor (`Tech.conductors`) that
+    stand narrower along x or along y than their layer's least width, where
+    the union of the metal of their net on their layer (``metal``) doesn't
+    hold them within a band of that width along that axis, on every line
+    along it through them (`_held`): a width that DRC finds. A fill
+    between two shapes of one net is as narrow along its gap as the gap,
+    but the two hold it in a band as wide as they are, and a shape split
+    from a wider one is as wide as their union (decisions/authored_routing.md,
+    "The lowering fills the gap between two shapes of one net ..."). Only
+    the lines along x or y through a shape are read, not a neck that two
+    wider shapes make where they overlap: DRC checks those."""
+    conductors = set(tech.conductors)
+    by: dict[tuple[str, str], list[Rect]] = defaultdict(list)
+    for shape in metal:
+        if shape.layer in conductors:
+            by[shape.layer, shape.net].append(shape.rect)
+    problems: list[Problem] = []
+    for shape in shapes:
+        if shape.layer not in conductors:
+            continue
+        least = tech.layer(shape.layer).min_width_nm
+        r = shape.rect
+        mine = by.get((shape.layer, shape.net), [])
+        for axis, extent in (("x", r.width), ("y", r.height)):
+            if extent >= least or _held(r, mine, axis, least):
+                continue
+            problems.append(
+                Problem(
+                    "narrow",
+                    f"{shape.net} has {_where(shape)} {extent / 1000:g} um "
+                    f"{'wide' if axis == 'x' else 'tall'}, under "
+                    f"{shape.layer}'s least width, {least / 1000:g} um, and "
+                    "the metal of its net holds it in no band as wide "
+                    f"along {axis}, which DRC finds",
+                )
+            )
+            break
+    return problems
+
+
+def _held(r: Rect, metal: Sequence[Rect], axis: str, least: int) -> bool:
+    """Whether the union of ``metal`` holds ``r`` within a band ``least``
+    wide along ``axis``, on every line along it through ``r``: on each, the
+    metal covers a stretch at least that long that holds ``r``'s."""
+    if axis == "y":
+        r, metal = _flipped(r), [_flipped(m) for m in metal]
+    reach = Rect(r.x1 - least, r.y0, r.x0 + least, r.y1)
+    near = [m for m in metal if m.overlaps(reach)]
+    xs = sorted(
+        {e for m in near for e in (m.x0, m.x1) if reach.x0 < e < reach.x1}
+        | {reach.x0, reach.x1}
+    )
+    ys = sorted(
+        {e for m in near for e in (m.y0, m.y1) if r.y0 < e < r.y1} | {r.y0, r.y1}
+    )
+    # Between two of `ys`, the metal is the same on every line along x, so
+    # one stretch holds for all of them; and between two of `xs`, a slab is
+    # covered all or not at all.
+    for y0, y1 in pairwise(ys):
+
+        def full(x0: int, x1: int, y0: int = y0, y1: int = y1) -> bool:
+            slab = Rect(x0, y0, x1, y1)
+            return covered(slab, [m for m in near if m.overlaps(slab)])
+
+        left = r.x0
+        for x in reversed([x for x in xs if x < r.x0]):
+            if not full(x, left):
+                break
+            left = x
+        right = r.x1
+        for x in [x for x in xs if x > r.x1]:
+            if not full(right, x):
+                break
+            right = x
+        if right - left < least:
+            return False
+    return True
+
+
+def _flipped(r: Rect) -> Rect:
+    """``r`` mirrored about the line x = y, its x and y swapped."""
+    return Rect(r.y0, r.x0, r.y1, r.x1)
+
+
+class Facing(NamedTuple):
+    """Two rectangles that face each other along x or along y across a gap
+    (`facing_gap`): how far apart, the strip between their facing edges
+    within their common extent across them, and that extent."""
+
+    gap: int
+    strip: Rect
+    across: int
+
+
+def facing_gap(a: Rect, b: Rect, space: int) -> Facing | None:
     """How far apart `a` and `b` face each other along x or along y, under
-    `space`, and the strip between their facing edges within their common
-    extent across them; None where they don't so face."""
+    `space`, the strip between their facing edges within their common
+    extent across them, and that extent; None where they don't so face."""
     across_y = (max(a.y0, b.y0), min(a.y1, b.y1))
     across_x = (max(a.x0, b.x0), min(a.x1, b.x1))
     if across_y[1] > across_y[0]:
         left, right = (a, b) if a.x0 <= b.x0 else (b, a)
         gap = right.x0 - left.x1
         if 0 < gap < space:
-            return gap, Rect(left.x1, across_y[0], right.x0, across_y[1])
+            return Facing(
+                gap,
+                Rect(left.x1, across_y[0], right.x0, across_y[1]),
+                across_y[1] - across_y[0],
+            )
     if across_x[1] > across_x[0]:
         low, high = (a, b) if a.y0 <= b.y0 else (b, a)
         gap = high.y0 - low.y1
         if 0 < gap < space:
-            return gap, Rect(across_x[0], low.y1, across_x[1], high.y0)
+            return Facing(
+                gap,
+                Rect(across_x[0], low.y1, across_x[1], high.y0),
+                across_x[1] - across_x[0],
+            )
     return None
 
 

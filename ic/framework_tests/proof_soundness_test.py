@@ -14,10 +14,11 @@ at all, its passes neither lacking a separation (`Unproven`) nor finding
 no solution, as well as that `finish` accepts it. Its message tells the
 two apart: `finish`'s refusal is a hole in the proof, the fills or the
 completion, which let the solve reach what doesn't finish; the passes'
-refusal is a layout that draws only by today's preferences. A notch
-between two shapes of one conductor that the fills leave open, where a fill
-would be narrower than the layer's least width or beside a fill, which
-`finish` names, is a hole that the decision knows of for now.
+refusal is a layout that draws only by today's preferences. And as
+`finish` reads no width, the test holds the metal that each lowering
+draws to its layer's least width, along x and y, as the union of its
+net's metal on the layer holds it (`connectivity.narrow`): a perturbed
+layout with narrower metal fails the test whatever today's rule draws.
 
     proof_soundness_test --layout=module:generator
                          --parameters-file=<pdk>=<rlocation> ...
@@ -53,9 +54,9 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters
-from ic.ledare.layout import block_golden, golden
+from ic.ledare.layout import block_golden, connectivity, golden
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.layout import Layout, LayoutError, LayoutGenerator
+from ic.ledare.layout.layout import Layout, LayoutError, LayoutGenerator, Routed
 from ic.ledare.layout.routing.lowering import open_orders
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.pdk import pdk as pdk_lib
@@ -111,9 +112,12 @@ def _runfile(rlocation: str) -> Path:
 
 
 # What keeps a layout from drawing and finishing: `finish`'s refusal, a hole
-# in the proof, the fills or the completion; or the passes', before it.
+# in the proof, the fills or the completion; or the passes', before it. And
+# metal that a lowering draws narrower than its layer's least width, which
+# `finish` doesn't read.
 _FINISH = "finish refuses it, a hole in the proof, the fills or the completion"
 _PASSES = "the lowering's passes refuse it"
+_NARROW = "a lowering draws metal under its layer's least width, which DRC refuses"
 
 
 def _error(
@@ -122,9 +126,13 @@ def _error(
     """What keeps ``generator`` from drawing the layout of ``make``'s
     parameters on ``pdk`` and finishing it, or nothing where it draws:
     whether `Layout.finish` refuses it, of the layout or of a child that it
-    draws, or its passes do before it, and the error."""
-    finish = Layout.finish
+    draws, or its passes do before it, and the error; or, where it draws,
+    whether a lowering that it applies, of the layout or of a child, draws
+    metal that the union of its net's metal holds narrower than its
+    layer's least width (`connectivity.narrow`)."""
+    finish, apply = Layout.finish, Layout.apply
     refused: list[LayoutError] = []
+    lowered: list[Routed] = []
 
     def finishing(layout: Layout) -> Cell:
         try:
@@ -133,12 +141,30 @@ def _error(
             refused.append(error)
             raise
 
+    def applying(layout: Layout, routed: Routed) -> None:
+        lowered.append(routed)
+        apply(layout, routed)
+
     try:
-        with mock.patch.object(Layout, "finish", finishing):
+        with (
+            mock.patch.object(Layout, "finish", finishing),
+            mock.patch.object(Layout, "apply", applying),
+        ):
             generator.draw(make(), pdk)
     except ValueError as error:
         by = _FINISH if any(error is r for r in refused) else _PASSES
         return f"{by}: {type(error).__name__}: {error}"
+    narrow = [
+        problem.message
+        for routed in lowered
+        for problem in connectivity.narrow(
+            routed.shapes,
+            (*routed.snapshot.shapes, *routed.shapes),
+            routed.snapshot.tech,
+        )
+    ]
+    if narrow:
+        return f"{_NARROW}: {'; '.join(narrow)}"
     return ""
 
 
@@ -150,10 +176,11 @@ def unsound(
 ) -> str:
     """Why the layout fails the test, or nothing: what keeps it from
     drawing and finishing under ``perturbed``, where it draws under the
-    completion's rule."""
+    completion's rule; or metal narrower than its layer's least width that
+    a lowering draws under ``perturbed``, whatever the rule draws."""
     with mock.patch.object(open_orders, "COMPLETION", perturbed):
         error = _error(generator, make, pdk)
-    if not error or _error(generator, make, pdk):
+    if not error or (not error.startswith(_NARROW) and _error(generator, make, pdk)):
         return ""
     return error
 
@@ -202,11 +229,14 @@ def main(argv: Sequence[str]) -> int:
     print(f"{drawn} layouts drawn with the completion perturbed")
     if failed:
         holes = sum(f": {_FINISH}: " in failure for failure in failed)
+        narrow = sum(f": {_NARROW}: " in failure for failure in failed)
         print(
-            f"{len(failed)} draw under the completion's rule but not with it "
-            f"perturbed, {holes} of them refused by finish, which the proof, "
-            "the fills or the completion let the solve reach, and "
-            f"{len(failed) - holes} by the lowering's passes:"
+            f"{len(failed)} fail with the completion perturbed: "
+            f"{narrow} draw metal under a layer's least width; of those that "
+            "draw under the completion's rule but not with it perturbed, "
+            f"{holes} are refused by finish, which the proof, the fills or the "
+            "completion let the solve reach, and "
+            f"{len(failed) - holes - narrow} by the lowering's passes:"
         )
         for failure in failed:
             print(f"  {failure}")

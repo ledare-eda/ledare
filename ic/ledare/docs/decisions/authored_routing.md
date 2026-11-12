@@ -146,44 +146,58 @@ restricted (exact disjunctions between vias could make a solve too large, which
 a stand-in avoids, at a cost in area that its mode states).
 
 **The separation proof holds whatever the solve prefers: every layout that it
-lets the solve reach finishes, under any objective and any tie-break, but for a
-notch between two shapes of one conductor that the fills leave open, where a
-fill would be narrower than the layer's least width or beside a fill, which
-`finish` names, for now; a standing test lowers the blocks' picture layouts and
-their size variants with the solve's preferences perturbed, and requires each
-that draws under the order completion's rule to draw and finish so too.** The
-objective and the graph's order pick one point of the set that the IR denotes
-(above); the proof, the fills and the completion's candidates are what hold
-every point of it to the PDK's rules, and a hole in them shows only where the
-chosen point stands in it, which today's preferences may never choose. Those
-notches are holes of this kind that the proof doesn't yet close ("The lowering
-fills the gap between two shapes of one net ..."). The proof once held no routed
-shape apart from its net's metal drawn before the routing, a hole that no
-block's layout showed until a probe that offered the completion every relation
-of every pair drew a Miller OTA size variant that `finish` refused ("The
-lowering fills the gap between two shapes of one net ..."). So
-ic/framework_tests's `<layout>_proof_soundness_test`, a target for each picture
-layout, a block's or a variant's, sharded as its size variants' golden test is,
-draws the layout on each of its PDKs, and each size variant that the golden
-tests draw, with the completion's rule replaced: `open_orders.COMPLETION`, a
-module attribute that the lowering reads where it completes a picture's orders,
-which the test patches (`unittest.mock.patch.object`). Today the perturbation
-offers every relation of every pair that the proof lacks an order between, by
-line and left to right each way round, none counted; a layout that fails so, and
-draws under the rule, fails the test, which compares nothing with a golden file,
-as the perturbation moves layouts. Once the completion's own rule offers every
-relation, none preferred, the perturbation is its tie-break's order reversed, or
-shuffled with a fixed seed: a rule whose `offered` returns the completion's
-options in another order. A change to the proof, the fills or the completion
-keeps the test passing; where it fails, the change closes the hole that it
-names. It asks more than soundness: that the perturbed layout draws, its passes
-neither lacking a separation (`Unproven`) nor finding no solution, as well as
-that `finish` accepts it, so that a picture's layout doesn't rest on today's
-preferences to draw at all; its message tells `finish`'s refusal, a hole in the
-proof, the fills or the completion, from the passes', a layout that draws only
-by today's preferences. It checks what `finish` checks, not DRC: a hole that DRC
-alone would see, as two shapes of one conductor whose corners stand nearer than
-the space, it misses. *Rejected:* the golden tests alone (they pin what today's
+lets the solve reach finishes, under any objective and any tie-break, and no
+fill or join that the lowering draws is narrower than its layer's least width; a
+standing test lowers the blocks' picture layouts and their size variants with
+the solve's preferences perturbed, and requires each that draws under the order
+completion's rule to draw and finish so too, and none to draw metal that
+narrow.** The objective and the graph's order pick one point of the set that the
+IR denotes (above). The proof's separations hold at every point of it, and with
+them the fills and the completion's candidates keep the drawing at the chosen
+point to the PDK's rules; a hole in them shows only where the chosen point
+stands in the set, which today's preferences may never choose. Of two shapes
+that it takes as one conductor, the proof proves nothing over the set: it checks
+the gap between them at the point that the solve chose, and lacks one there that
+no fill closes ("The lowering fills the gap between two shapes of one net ...").
+That check filters what is drawn; it is no proof. The proof reads the chosen
+point to pick the side on which it proves two other shapes apart too, but the
+bound that it proves there holds at every point, where this check holds at the
+chosen one alone: what it lets through finishes wherever the solve stands, but
+its refusal may still end a lowering under another objective, which is what this
+test finds. Nor does it read one conductor's corners nearer than the space, or
+its necks, two of its shapes overlapping across less than the least width. The
+proof once held no routed shape apart from its net's metal drawn before the
+routing, a hole that no block's layout showed until a probe that offered the
+completion every relation of every pair drew a Miller OTA size variant that
+`finish` refused ("The lowering fills the gap between two shapes of one net
+..."). So ic/framework_tests's `<layout>_proof_soundness_test`, a target for
+each picture layout, a block's or a variant's, sharded as its size variants'
+golden test is, draws the layout on each of its PDKs, and each size variant that
+the golden tests draw, with the completion's rule replaced:
+`open_orders.COMPLETION`, a module attribute that the lowering reads where it
+completes a picture's orders, which the test patches
+(`unittest.mock.patch.object`). Today the perturbation offers every relation of
+every pair that the proof lacks an order between, by line and left to right each
+way round, none counted; a layout that fails so, and draws under the rule, fails
+the test, which compares nothing with a golden file, as the perturbation moves
+layouts. Once the completion's own rule offers every relation, none preferred,
+the perturbation is its tie-break's order reversed, or shuffled with a fixed
+seed: a rule whose `offered` returns the completion's options in another order.
+A change to the proof, the fills or the completion keeps the test passing; where
+it fails, the change closes the hole that it names. It asks more than soundness:
+that the perturbed layout draws, its passes neither lacking a separation
+(`Unproven`) nor finding no solution, as well as that `finish` accepts it, so
+that a picture's layout doesn't rest on today's preferences to draw at all; its
+message tells `finish`'s refusal, a hole in the proof, the fills or the
+completion, from the passes', a layout that draws only by today's preferences.
+It checks what `finish` checks, and the width of the metal that each lowering
+draws, which `finish` doesn't read: no shape narrower along x or y than its
+layer's least width where the union of its net's metal on the layer holds it in
+no band as wide (`connectivity.narrow`), as two shapes hold a fill between them,
+a perturbed layout with such metal failing whatever the rule draws. Not the rest
+of DRC: a hole that DRC alone would see, as two shapes of one conductor whose
+corners stand nearer than the space, or that overlap across less than the least
+width, it misses. *Rejected:* the golden tests alone (they pin what today's
 preferences draw, not what the proof allows); DRC on every size variant (minutes
 a variant, and it finds what the drawing breaks, not that the proof let it); a
 parameter of `lower` or `draw` that sets the rule (a public option that only a
@@ -1513,33 +1527,34 @@ merely seems least, either of which could break a tie otherwise.
 
 **The lowering fills the gap between two shapes of one net that its proof takes
 as one conductor, routed or drawn before the routing, where they face each other
-nearer than their layer's space and the net's metal leaves the gap open; the
-proof holds those of one net that it doesn't take as one the layer's space
-apart, a routed cut each cut drawn before the routing; `finish` names a gap that
-nothing fills.** The proof holds apart the shapes that it doesn't take as one
-conductor, of one net as of two, a routed shape and one drawn before the routing
-(a native row's metal, a placed child's, an earlier lowering's) as two routed
-shapes, and takes as one those of one object, those that meet at a point of the
-graph and, of one net, those that a native terminal or a rail joins
-(`one_conductor`). A shape drawn before the routing meets the graph at its
-joints (`native_joints`): the pins whose terminals, of its net on its layer, lie
-on its native piece, the shapes drawn before of its net and layer that touch it,
-joined in turn, as `finish`'s connectivity reads them; one hop, the joints of
-each of the routing's own footprints on its layer that stands at one of those
-pins, at it or at an access's landing from it; and the landing of every access
-from a pin of its net on its layer. The first two are connections that the graph
-states on the shape's layer; the last isn't: an access's landing pad and escape
-are joined to every piece of their net on the landing's layer, not only to the
-piece that holds the access's pin, so a fill there may join on that layer pieces
-that the graph joins only through another layer. It is one net, never a short,
-and it is what the fill between an access's pad and other native metal of its
-net (`_native_notches`) already joins. The hop reads no fill: a fill joins what
-both its shapes join, so one beside the piece would carry to it the joints of
-the shape that it stands beside, a second hop, and the proof would take as one
-with the piece a shape at that shape's far end, which the fills, reading the
-joints without it, leave unfilled beside the piece. The rule reads no
-coordinate, so the lowering finds the joints once, before the solve
-(`graph_footprints.assembled`), and the order completion's candidates
+nearer than their layer's space and the net's metal leaves the gap open, never
+narrower across it than the layer's least width; the proof lacks such a gap that
+no fill closes, and holds those of one net that it doesn't take as one the
+layer's space apart, a routed cut each cut drawn before the routing; `finish`
+names a gap that nothing fills.** The proof holds apart the shapes that it
+doesn't take as one conductor, of one net as of two, a routed shape and one
+drawn before the routing (a native row's metal, a placed child's, an earlier
+lowering's) as two routed shapes, and takes as one those of one object, those
+that meet at a point of the graph and, of one net, those that a native terminal
+or a rail joins (`one_conductor`). A shape drawn before the routing meets the
+graph at its joints (`native_joints`): the pins whose terminals, of its net on
+its layer, lie on its native piece, the shapes drawn before of its net and layer
+that touch it, joined in turn, as `finish`'s connectivity reads them; one hop,
+the joints of each of the routing's own footprints on its layer that stands at
+one of those pins, at it or at an access's landing from it; and the landing of
+every access from a pin of its net on its layer. The first two are connections
+that the graph states on the shape's layer; the last isn't: an access's landing
+pad and escape are joined to every piece of their net on the landing's layer,
+not only to the piece that holds the access's pin, so a fill there may join on
+that layer pieces that the graph joins only through another layer. It is one
+net, never a short, and it is what the fill between an access's pad and other
+native metal of its net (`_native_notches`) already joins. The hop reads no
+fill: a fill joins what both its shapes join, so one beside the piece would
+carry to it the joints of the shape that it stands beside, a second hop, and the
+proof would take as one with the piece a shape at that shape's far end, which
+the fills, reading the joints without it, leave unfilled beside the piece. The
+rule reads no coordinate, so the lowering finds the joints once, before the
+solve (`graph_footprints.assembled`), and the order completion's candidates
 (`_order_candidates`), the sides of a via's pads by its rooms (`near_sides`),
 the fills and the proof all read them; the candidates and the sides relate a
 routed shape and its net's metal that the proof doesn't take as one as they
@@ -1560,40 +1575,55 @@ of them drawn before the routing, that face each other along x or y across a gap
 under the space, or the wide metal's, get the gap filled within their common
 extent across it (`_joined_gaps`), the nearest pairs first, unless the net's
 metal, routed or drawn before, covers it already, or that extent is under the
-layer's least width, where a fill would trade the notch for a width violation,
-and `finish` names the notch, which with a fill's own gap (below) is how a
-layout that the proof accepts may fail to finish, for now ("The separation proof
-holds whatever the solve prefers, ..."); the native fills (below, and "A native
-row's bound stands for the row's own layers") take their own cases first. A
-fill's edges are its two shapes', a shape drawn before the routing's where it
-stands, it joins what they join, and the proof holds it apart from what it
-doesn't take as one with it, so that the solve makes room for it: a lack of its
-proof names the routing's objects whose shapes it joins (`Footprint.of`), as a
-native fill's names its pad's. A fill isn't paired with other shapes in turn, so
-it may leave a gap of its own. Two shapes that the proof doesn't take as one
-aren't filled: it holds them the layer's space apart, so they stand no nearer,
-and a fill would join on the layer what the routing joins elsewhere, a
-connection that the construction doesn't state, as a fill beside an access's
-landing alone may (above). What no fill closes, `finish` names
-(layout_library.md, "Every shape has a net, ..."). The fill between two pads
-side by side on one run, which came first, still runs before, for now: it also
-fills a gap that the wire covers, which `_joined_gaps` alone wouldn't, and the
-layouts with one would draw a shape fewer, the same metal
-(proposals/framework_feedback.md, "The fill between pads side by side on one run
-draws metal that the wire already covers"). A fill, as every realization after
-the solve, is a function of the solved geometry alone, never of the order in
-which code makes shapes or of a name, so it takes no part in the tie-break ("The
-lowering's objective is lexicographic: ..."): `_joined_gaps`, among pairs as
-near, the fills between pads side by side on one run, between two pads at one
-centre, and `_native_ends`, of two nested candidates, each order their
-candidates by the fill's own rectangle, its lowest x0, then y0, x1 and y1,
-before they choose or leave out any, which is the same fill wherever it is the
-same rectangle, as they once took the earlier in a list of footprints, the
-owners' names, and the one taken first. The cache of the footprints as drawn
-holds each footprint it keeps (`assembly._drawn_at`): keyed by identity alone, a
-fill or a cut made and dropped left its shape to the next made where it stood,
-and a Miller OTA size variant drew otherwise as the lowering's code was split
-into functions.
+layer's least width, where a fill would trade the notch for a width violation;
+the native fills (below, and "A native row's bound stands for the row's own
+layers") take their own cases first, each held to the width alike, and the
+matched vias' joins too ("A matched device's first vias, ..."). A fill's edges
+are its two shapes', a shape drawn before the routing's where it stands, it
+joins what they join, and the proof holds it apart from what it doesn't take as
+one with it, so that the solve makes room for it: a lack of its proof names the
+routing's objects whose shapes it joins (`Footprint.of`), as a native fill's
+names its pad's. A fill isn't paired with other shapes in turn, so it may leave
+a gap of its own, which the proof lacks (below). Two shapes that the proof
+doesn't take as one aren't filled: it holds them the layer's space apart, so
+they stand no nearer, and a fill would join on the layer what the routing joins
+elsewhere, a connection that the construction doesn't state, as a fill beside an
+access's landing alone may (above). The fill between two pads side by side on
+one run, which came first, still runs before, for now: it also fills a gap that
+the wire covers, which `_joined_gaps` alone wouldn't, and the layouts with one
+would draw a shape fewer, the same metal (proposals/framework_feedback.md, "The
+fill between pads side by side on one run draws metal that the wire already
+covers"). A fill, as every realization after the solve, is a function of the
+solved geometry alone, never of the order in which code makes shapes or of a
+name, so it takes no part in the tie-break ("The lowering's objective is
+lexicographic: ..."): `_joined_gaps`, among pairs as near, the fills between
+pads side by side on one run, between two pads at one centre, and
+`_native_ends`, of two nested candidates, each order their candidates by the
+fill's own rectangle, its lowest x0, then y0, x1 and y1, before they choose or
+leave out any, which is the same fill wherever it is the same rectangle, as they
+once took the earlier in a list of footprints, the owners' names, and the one
+taken first. The cache of the footprints as drawn holds each footprint it keeps
+(`assembly._drawn_at`): keyed by identity alone, a fill or a cut made and
+dropped left its shape to the next made where it stood, and a Miller OTA size
+variant drew otherwise as the lowering's code was split into functions.
+
+A gap that no fill closes, too narrow to fill or beside a fill, the proof lacks
+(`proofs._unfilled`): of two shapes that it takes as one conductor on a
+conductor, which face each other along x or y across a gap under the space, or
+the wide metal's, a gap that the net's metal, the fills among it, doesn't cover
+is a lack of the two, a fill's naming its objects, so that an order can part
+them a space apart, and `Unproven` names it before `finish` could. It checks the
+point that the solve chose, a filter of what is drawn rather than a proof over
+every point ("The separation proof holds whatever the solve prefers, ..."): it
+refuses what wouldn't finish wherever the solve stands, and the soundness test
+finds a layout that then draws only by today's preferences. A gap beside a fill
+faces it within the fill's gap, so where the least width is at least the space,
+as on every metal of both PDKs but gf180mcuD's `m5`, it is too narrow to fill.
+No layout that the blocks, their size variants or Ledare's fixtures draw had a
+fill too narrow or such a gap, under the completion's rule or the soundness
+test's perturbation (measured in !491); `native_access_test`'s strap beside a
+landing is one. What the lowering doesn't see, native metal and direct drawing,
+`finish` names (layout_library.md, "Every shape has a net, ...").
 
 Holding a routed shape apart from its net's metal drawn before the routing only
 where their nets differed let the solve reach a gap that `finish` refuses, a
@@ -1626,13 +1656,26 @@ other native metal of its net that `native_access_test` draws is `Unproven`);
 pieces joined across layers by the cuts drawn before the routing (it takes as
 one what the graph joins on another layer only: a via at a capacitor's terminal
 b, on the metal above the plate, with the plate below it); raising where a fill
-would be too narrow, as a native notch's does (a lowering that `draw` repeats as
-it adds orders may stand the two so on its way only, and a raise there ends the
-draw; a native notch's raise is left as it is for now, "A native row's bound
-stands for the row's own layers"); the check in the lowering (native metal and
-direct drawing, which it doesn't see, would escape it); leaving the notch to DRC
-(its author learns of it a DRC run later, and a block states single cuts for it,
-as the folded cascode did `f1`'s and `f2`'s).
+would be too narrow, as a native notch's did (a dry pass, whose geometry no
+layout stands at, may stand the two so, and a raise there ends the lowering,
+where a lack ends only the pass that draws); the check in the lowering in place
+of `finish`'s (native metal and direct drawing, which it doesn't see, would
+escape it); leaving the notch to DRC (its author learns of it a DRC run later,
+and a block states single cuts for it, as the folded cascode did `f1`'s and
+`f2`'s); leaving a gap that no fill closes to `finish`, as before (the solve
+reached it with the proof's consent, and `finish` names the gap, not the objects
+that an order would part); holding two shapes that the proof takes as one a
+space apart or across each other by the least width at every point, a guarantee
+that reads no chosen point (the constraints can't hold it of some pairs in
+layouts that draw and pass DRC, the buck stage's and the low-offset OTA's on
+sky130A among them, measured in !491, so it would refuse them); a choice of the
+solve's between the two for each such pair (a binary for each, as above);
+widening a fill too narrow where it is clear (the widened part stands beyond
+both of its shapes, where nothing of the solve's keeps room, so that a lack of
+its proof names objects that no order between them may give it room); filling a
+fill's own gap in turn (where the width is at least the space, such a fill is
+narrower than the width itself, and only its union with the fills beside it is
+as wide, which the fills don't read).
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the
@@ -1863,16 +1906,17 @@ never meets, which made pictures infeasible and cost channels height
 spacing kept two routes apart by accident, the proof asks for orders, which a
 picture's lowering completes in its solve and authored code states; and the
 lowering fills a notch between an access's pad and other native metal of its net
-across its lane, as it fills the one between a pad and its own bar, refusing a
-fill narrower than the layer's least width. Rails, contacts' supports and
-per-net boxes still stand for every layer. *Rejected:* an order against a row
-that leaves the shapes off its layers free (a picture's columns moved over its
-rows, no longer where it draws them, the authored double tails lacked proofs,
-and solves slowed); the layers as part of `objects`' values (every reader of a
-row's bound would change); inferring a row's layers in the lowering from the
-shapes inside its bound (objects are names for bounds, and the proof reads the
-shapes); for the notch, what "The lowering fills the notch between a pad and the
-native metal that its run leaves" rejects.
+across its lane, as it fills the one between a pad and its own bar, but where a
+fill would be narrower than the layer's least width, which the proof lacks ("The
+lowering fills the gap between two shapes of one net ..."). Rails, contacts'
+supports and per-net boxes still stand for every layer. *Rejected:* an order
+against a row that leaves the shapes off its layers free (a picture's columns
+moved over its rows, no longer where it draws them, the authored double tails
+lacked proofs, and solves slowed); the layers as part of `objects`' values
+(every reader of a row's bound would change); inferring a row's layers in the
+lowering from the shapes inside its bound (objects are names for bounds, and the
+proof reads the shapes); for the notch, what "The lowering fills the notch
+between a pad and the native metal that its run leaves" rejects.
 
 ## Routing statements
 
@@ -2282,8 +2326,13 @@ pins that the rows mark as a matched device's metal (`NativeRows.matched`):
   drawn before the lowering or by it; where it doesn't, the cuts furthest from
   the one cut go, as many as stand as far, so that mirror images stay mirror
   images, until it does or one is left, which stays; two nets' such metal nearer
-  than the space keep their one cut each; metal of its net nearer than the space
-  is joined to it (`_joined`), a notch that the proof doesn't cover;
+  than the space keep their one cut each; metal of its net nearer than the
+  space, or the wide metal's, is joined to it across their common extent where
+  the net's metal doesn't cover that gap already (`_joined`), a notch that the
+  proof doesn't cover, and where a join would be narrower than the layer's least
+  width, or would leave a gap beside metal of the net that nothing joins, the
+  via keeps its one cut (`_unjoined`), as where its metal comes too near another
+  net's;
 - a via at a matched resistor's terminal stands within the terminal's metal by
   the figure, which encloses it there, so its pad below stays one cut's, and the
   orders between two such vias stay as they were: the rows, and

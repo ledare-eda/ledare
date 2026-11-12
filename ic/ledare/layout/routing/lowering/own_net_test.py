@@ -230,7 +230,8 @@ class ProofTest(unittest.TestCase):
         # w's pad, where the solve placed it, facing C, which holds no pin:
         # held m1's space apart, a grid step nearer lacks a separation, as
         # another net's metal would. With a pin on C that w stands at, the
-        # two are one conductor, however near.
+        # two are one conductor, however near: touching, or a fill between
+        # them (ProofTest's next tests hold a gap that nothing fills).
         for gap, lacking in ((SPACE, False), (SPACE - GRID, True)):
             with self.subTest(gap=gap):
                 pad = Rect(C.x0 - gap - 400, 500, C.x0 - gap, 900)
@@ -243,14 +244,98 @@ class ProofTest(unittest.TestCase):
                     found,
                     [Lack("w", "m1", "existing geometry", "m1")] if lacking else [],
                 )
-        pad = Rect(C.x0 - SPACE + GRID - 400, 500, C.x0 - SPACE + GRID, 900)
-        found = _lacks(
-            [_routed("w", "m1", pad, frozenset({"c"}))],
-            (Shape("m1", C, NET),),
-            graph=Graph((Pin("c", "c"),), ()),
-            terminals={"c": Shape("m1", Rect(3100, 100, 3300, 300), NET)},
+        for gap in (0, SPACE - GRID):
+            with self.subTest(gap=gap, one=True):
+                pad = Rect(C.x0 - gap - 400, 500, C.x0 - gap, 900)
+                footprints = [_routed("w", "m1", pad, frozenset({"c"}))]
+                if gap:
+                    fill = Rect(pad.x1, pad.y0, C.x0, pad.y1)
+                    footprints.append(_routed("$fill", "m1", fill, frozenset({"c"})))
+                found = _lacks(
+                    footprints,
+                    (Shape("m1", C, NET),),
+                    graph=Graph((Pin("c", "c"),), ()),
+                    terminals={"c": Shape("m1", Rect(3100, 100, 3300, 300), NET)},
+                )
+                self.assertEqual(found, [])
+
+    def test_a_gap_of_one_conductor_that_no_fill_closes_is_lacked(self) -> None:
+        # w's pad faces C, on which pin c stands that w stands at, a grid
+        # step under m1's space: one conductor, which the proof doesn't hold
+        # apart. Where nothing fills the gap between them, as their common
+        # extent across it is a grid step under m1's width, it lacks the
+        # gap, which finish would name; across m1's width, but with nothing
+        # drawn in the gap, alike; and with the net's metal over it, no
+        # more.
+        gap = SPACE - GRID
+        graph = Graph((Pin("c", "c"),), ())
+        terminals = {"c": Shape("m1", Rect(3100, 100, 3300, 300), NET)}
+        for across, covered, lacking in (
+            (WIDTH - GRID, False, True),
+            (WIDTH, False, True),
+            (WIDTH - GRID, True, False),
+        ):
+            with self.subTest(across=across, covered=covered):
+                pad = Rect(C.x0 - gap - 400, C.y1 - across, C.x0 - gap, C.y1 + 400)
+                footprints = [_routed("w", "m1", pad, frozenset({"c"}))]
+                if covered:
+                    footprints.append(
+                        _routed("over", "m1", Rect(0, 0, C.x1, C.y1), frozenset({"c"}))
+                    )
+                found = _lacks(
+                    footprints,
+                    (Shape("m1", C, NET),),
+                    graph=graph,
+                    terminals=terminals,
+                )
+                self.assertEqual(
+                    found,
+                    [Lack("w", "m1", "existing geometry", "m1")] if lacking else [],
+                )
+
+    def test_a_gap_beside_a_fill_is_lacked(self) -> None:
+        # u and v, routed shapes of one conductor through joint j, a grid
+        # step under m1's space apart, the gap between them filled; w, one
+        # with them, below both as near, the gaps between it and each filled
+        # too, as `_joined_gaps` would. The gap between w and the fill, as
+        # between the two fills beside it, nothing fills, as a fill isn't
+        # filled against other shapes in turn: the proof lacks it, naming
+        # the fill's objects.
+        gap = SPACE - GRID
+        u = Rect(0, 0, 1000, 1000)
+        v = Rect(1000 + gap, 0, 2000 + gap, 1000)
+        w = Rect(u.x1 - WIDTH, -gap - 400, v.x0 + WIDTH, -gap)
+        fill = Footprint(
+            "$pad_join:u:v:0",
+            "m1",
+            NET,
+            Expr("u.x", u.x1),
+            Expr("u.y", u.y0),
+            Expr("v.x", v.x0),
+            Expr("v.y", v.y1),
+            frozenset({"j"}),
+            ("u", "v"),
         )
-        self.assertEqual(found, [])
+        joined = frozenset({"j"})
+        found = _lacks(
+            [
+                _routed("u", "m1", u, joined),
+                _routed("v", "m1", v, joined),
+                fill,
+                _routed("uw", "m1", Rect(w.x0, w.y1, u.x1, u.y0), joined),
+                _routed("vw", "m1", Rect(v.x0, w.y1, w.x1, v.y0), joined),
+                _routed("w", "m1", w, joined),
+            ],
+            (),
+        )
+        self.assertEqual(
+            found,
+            [
+                Lack("u", "m1", "w", "m1", first_fill="$pad_join:u:v:0"),
+                Lack("v", "m1", "w", "m1", first_fill="$pad_join:u:v:0"),
+                Lack("uw", "m1", "vw", "m1"),
+            ],
+        )
 
     def test_a_fill_beside_the_piece_carries_its_joints_no_further(self) -> None:
         # Pin a on A2, n's m1, from which f rises to n and g runs left, past
@@ -261,7 +346,8 @@ class ProofTest(unittest.TestCase):
         # h, which stands at m, is no more one with A2 for that: the proof,
         # the fills and the candidates read the joints of the routing's own
         # shapes, before any fill, and the proof lacks h's separation, where
-        # it once read the fill's and let `finish` find the gap.
+        # it once read the fill's and let `finish` find the gap; and the gap
+        # between h and the fill, which nothing fills.
         gap = SPACE - GRID
         layout = _layout()
         piece = Rect(0, 0, 4000, 400)
@@ -285,7 +371,11 @@ class ProofTest(unittest.TestCase):
         with self.assertRaises(Unproven) as raised:
             apply_lowering(layout, graph, pins, {"floor": floor})
         self.assertEqual(
-            raised.exception.lacks, (Lack("h", "m1", "existing geometry", "m1"),)
+            raised.exception.lacks,
+            (
+                Lack("h", "m1", "g", "m1", second_fill="$native_fill:g:0"),
+                Lack("h", "m1", "existing geometry", "m1"),
+            ),
         )
 
     def test_a_routed_cut_keeps_the_cut_space_from_its_net_s(self) -> None:

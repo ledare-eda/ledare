@@ -1,5 +1,6 @@
-"""Tests the checks of shorts and opens by net, of floating conductors, and
-of one net's notches and gaps narrower than its layer's space."""
+"""Tests the checks of shorts and opens by net, of floating conductors, of
+one net's notches and gaps narrower than its layer's space, and of shapes
+narrower than their layer's width that their net's metal doesn't abut."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from ic.ledare.layout.connectivity import (
     Problem,
     check,
     floating,
+    narrow,
     notches,
 )
 from ic.ledare.layout.geometry import Rect
@@ -408,6 +410,65 @@ class NotchesTest(unittest.TestCase):
         ):
             with self.subTest(shapes=shapes):
                 self.assertEqual(self._notches(*shapes), [])
+
+
+class NarrowTest(unittest.TestCase):
+    """On SKY130's m1, whose least width is 0.14 um."""
+
+    def setUp(self) -> None:
+        self.tech = Tech(pdk_lib.load("sky130A"))
+
+    def _narrow(self, shape: Shape, *metal: Shape) -> list[str]:
+        return [p.message for p in narrow([shape], [shape, *metal], self.tech)]
+
+    def test_a_fill_between_two_shapes_is_held_across_its_gap(self) -> None:
+        # A fill 0.1 um long between two pads: as narrow as its gap along x,
+        # which the pads widen, held to the width across; across a grid step
+        # under the width, too narrow.
+        left, right = _m1("a", 0, 0, 300, 800), _m1("a", 400, 0, 700, 800)
+        self.assertEqual(self._narrow(_m1("a", 300, 0, 400, 140), left, right), [])
+        self.assertEqual(
+            self._narrow(_m1("a", 300, 0, 400, 135), left, right),
+            [
+                "a has m1 (0.3, 0)-(0.4, 0.135) um 0.135 um tall, under m1's least "
+                "width, 0.14 um, and the metal of its net holds it in no band as "
+                "wide along y, which DRC finds"
+            ],
+        )
+
+    def test_a_shape_is_as_wide_as_its_net_s_union(self) -> None:
+        # A strip 0.1 um wide beside the rest of a 0.4 um wide rectangle, or
+        # beside two shapes, each holding part of its length, of one net:
+        # the union is wide enough on every line through it.
+        stub = _m1("a", 300, 0, 400, 800)
+        for metal in (
+            (_m1("a", 0, 0, 300, 800),),
+            (_m1("a", 0, 0, 300, 400), _m1("a", 400, 400, 700, 800)),
+            (_m1("a", 0, 0, 300, 400), _m1("a", 0, 400, 300, 800)),
+        ):
+            with self.subTest(metal=metal):
+                self.assertEqual(self._narrow(stub, *metal), [])
+
+    def test_a_sliver_of_its_net_is_narrow(self) -> None:
+        # The strip alone, beside metal of its net that holds part of its
+        # length only, or beside another net's metal or another layer's.
+        stub = _m1("a", 300, 0, 400, 800)
+        for metal in (
+            (),
+            (_m1("a", 400, 100, 700, 800),),
+            (_m1("b", 0, 0, 300, 800),),
+            (Shape("m2", Rect(0, 0, 300, 800), "a"),),
+        ):
+            with self.subTest(metal=metal):
+                (message,) = self._narrow(stub, *metal)
+                self.assertIn("0.1 um wide", message)
+
+    def test_shapes_as_wide_as_the_layer_s_width_or_off_conductors(self) -> None:
+        self.assertEqual(self._narrow(_m1("a", 0, 0, 140, 140)), [])
+        self.assertEqual(
+            self._narrow(Shape("via1", Rect(0, 0, 100, 100), "a")),
+            [],
+        )
 
 
 if __name__ == "__main__":

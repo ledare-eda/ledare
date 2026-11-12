@@ -1502,14 +1502,15 @@ shows a `LayoutError` with its traceback.
   other, which nothing drawn fills
   (`b leaves a gap narrower than m2's space, 0.28 um: m2 (...)-(...) um and m2 (...)-(...) um face each other 0.18 um apart, ...`),
   a notch or a space that DRC would find, which the routing's lowering fills
-  between shapes that it joins: move one shape, or draw the gap's metal. A
-  placed block's pin ends no piece in its parent: where a floating piece holds
-  one (`it holds X1's pin of p, ...`), the block's port reaches none of its
-  devices, so connect the parent's net to a terminal, or delete the pin and what
-  it is on in the block. Coordinates are in um, in the cell's frame (rows are
-  centred on x = 0). After the problems comes the rows' description, as
-  `describe()` prints it, to tell which row is where. A layout that `finish`
-  rejects has no GDS, so it can't be rendered either.
+  between shapes that it joins, its proof lacking one that no fill closes, so
+  that `finish` names those of native metal and direct drawing: move one shape,
+  or draw the gap's metal. A placed block's pin ends no piece in its parent:
+  where a floating piece holds one (`it holds X1's pin of p, ...`), the block's
+  port reaches none of its devices, so connect the parent's net to a terminal,
+  or delete the pin and what it is on in the block. Coordinates are in um, in
+  the cell's frame (rows are centred on x = 0). After the problems comes the
+  rows' description, as `describe()` prints it, to tell which row is where. A
+  layout that `finish` rejects has no GDS, so it can't be rendered either.
 
 `layout.describe()` also gives each transistor row's furthest diffusion point
 from its holding taps, its distance and PDK limit, and the holding tap rows'

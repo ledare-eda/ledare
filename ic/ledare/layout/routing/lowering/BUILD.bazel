@@ -207,6 +207,7 @@ py_test(
         "conflict",
         "constraints",
         "crossing_cuts",
+        "fill_widths",
         "held_orders",
         "matched_vias",
         "own_net",
@@ -234,8 +235,9 @@ py_test(
 )
 
 # Two-cut vias either side of an axis over a via between them, whose
-# notches the lowering fills: the fill and finish's check of what nothing
-# fills (notch_test), and DRC and LVS of the specimen on each PDK.
+# notches the lowering fills: the fill, the proof's lack of what nothing
+# fills and finish's check of it (notch_test), and DRC and LVS of the
+# specimen on each PDK.
 py_library(
     name = "notch_case",
     testonly = True,
