@@ -12,7 +12,7 @@ from pprint import pformat
 from typing import Literal
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.orders import SpatialOrder
 
 Direction = Literal["right", "left", "up", "down"]

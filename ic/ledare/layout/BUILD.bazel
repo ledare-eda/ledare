@@ -17,11 +17,13 @@ py_library(
         ":abutment",
         ":cell_py_pb2",
         ":cells",
+        ":errors",
         ":fingers",
         ":intervening_rows",
         ":latchup",
         ":pinning",
         ":relaxed_rules",
+        ":statements",
         ":techniques",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
@@ -119,10 +121,7 @@ py_library(
 py_library(
     name = "abutment",
     srcs = ["abutment.py"],
-    deps = [
-        ":cells",
-        "//ic/ledare/layout/rows:placement",
-    ],
+    deps = [":cells"],
 )
 
 # Checks of the techniques that a cell's native rows state, or that
@@ -135,8 +134,31 @@ py_library(
     deps = [
         ":cells",
         ":fingers",
+        ":statements",
         "//ic/ledare/layout/rows:placement",
     ],
+)
+
+# The statements that a layout and its routing state (Layout.state), and
+# the pure functions on them: what is wrong with one, what a block's
+# statements state, and the gates that a statement of the same metal
+# reads. Plain values, apart from layout.py, techniques.py and the rows'
+# placement, which the routing lowering reads.
+py_library(
+    name = "statements",
+    srcs = ["statements.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        "//ic/ledare/circuit:circuit_py_pb2",
+    ],
+)
+
+# LayoutError, which layout.py re-exports, apart from it for the routing IR
+# and the lowering.
+py_library(
+    name = "errors",
+    srcs = ["errors.py"],
 )
 
 proto_library(

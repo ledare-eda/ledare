@@ -11,8 +11,9 @@ from functools import partial
 from itertools import pairwise
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Pin
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike

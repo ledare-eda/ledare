@@ -120,6 +120,7 @@ from ic.ledare.layout.cell import (
     TransistorRowRecord,
 )
 from ic.ledare.layout.connectivity import PlacedPin
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.fill import fill_exclusion
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import mirroring as rows_mirroring
@@ -162,6 +163,19 @@ from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ic.ledare.layout.spacing import plate_problems as _plate_problems
+from ic.ledare.layout.statements import block_same_metal_problem as _same_metal_problem
+from ic.ledare.layout.statements import block_width_problem as _width_problem
+from ic.ledare.layout.statements import cut_mode as _cut_mode
+from ic.ledare.layout.statements import generated_problem as _generated_problem
+from ic.ledare.layout.statements import mosfets as _mosfets
+from ic.ledare.layout.statements import (
+    routed_spacing_problem as _routed_spacing_problem,
+)
+from ic.ledare.layout.statements import routed_width_problem as _routed_width_problem
+from ic.ledare.layout.statements import single_nets as _single_nets
+from ic.ledare.layout.statements import single_vias as _single_vias
+from ic.ledare.layout.statements import spaced_from_shield as _spaced_from_shield
+from ic.ledare.layout.statements import stated_two_cut_vias as _two_cut_vias
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
     AllowUnrelatedConductors,
@@ -338,11 +352,6 @@ def _transistor_rows(native: NativeRows) -> list[TransistorRowRecord]:
         for placed in native.rows
         if placed.plan is not None
     ]
-
-
-class LayoutError(ValueError):
-    """A layout generator did something its schematic or PDK doesn't allow,
-    or its layout doesn't connect as the schematic says."""
 
 
 def shield(net: str, *, by: str) -> Shielded:
@@ -676,79 +685,6 @@ def _relaxation_problem(
     return ""
 
 
-def _width_problem(
-    tech: Tech,
-    statement: Widened,
-    stated: Sequence[Stated],
-    nets: Collection[str],
-    name: str,
-) -> str:
-    """Why `statement` isn't stated with `stated`, which includes it, in
-    `name`, whose nets are `nets`, on `tech`: a layer that isn't a metal
-    from "m2" up (`techniques.layers_problem`), a net that isn't one of
-    them, or one that another width statement sizes otherwise, as wide on
-    other layers included; "" if it can be stated."""
-    wrong = techniques.layers_problem(tech, statement)
-    if wrong:
-        return wrong
-    unknown = sorted(set(statement.nets) - set(nets))
-    if unknown:
-        return (
-            f"{statement}: {' and '.join(unknown)} "
-            f"{'is not a net' if len(unknown) == 1 else 'are not nets'} of {name}"
-        )
-    for other in stated:
-        if not isinstance(other, Widened) or (
-            other.nm == statement.nm and other.layers == statement.layers
-        ):
-            continue
-        both = sorted(set(other.nets) & set(statement.nets))
-        if not both:
-            continue
-        are = "is" if len(both) == 1 else "are"
-        if other.nm != statement.nm:
-            return (
-                f"{statement}: {' and '.join(both)} {are} already "
-                f"{other.nm / 1000:g} um wide ({other}): a net's wires are one width"
-            )
-        return (
-            f"{statement}: {' and '.join(both)} {are} already sized on "
-            f"{', '.join(other.layers) or 'every metal from m2 up'} ({other}): "
-            "one statement sizes a net's wires"
-        )
-    return ""
-
-
-def _spaced_from_shield(statement: Stated, stated: Sequence[Stated]) -> str:
-    """Why `statement`, a shield or a spacing, isn't stated with `stated`,
-    which includes it: a spacing of a net from its own shield, which stands
-    within room for another wire of it (`unshielded_columns`). A spacing
-    contradicts that once it asks for the room, from 3 times the least
-    spacing on a layer whose wires are as wide as its spacing, and short of
-    it only narrows it, so stating both is contradictory or close to
-    redundant; "" if it can be stated."""
-    for held in stated:
-        if not isinstance(held, Shielded):
-            continue
-        for apart in stated:
-            if (
-                isinstance(apart, Spaced)
-                and statement in (held, apart)
-                and (
-                    (held.net in apart.a and held.by in apart.b)
-                    or (held.net in apart.b and held.by in apart.a)
-                )
-            ):
-                return (
-                    f"{apart}: {held.by} shields {held.net} ({held}) within room "
-                    "for another wire of it, which a spacing of the two "
-                    "contradicts once it asks for that room (from 3 times the "
-                    "least spacing, where a layer's wires are as wide as its "
-                    "spacing) and short of it narrows: state one or the other"
-                )
-    return ""
-
-
 def _written(statement: _S) -> _S:
     wrong = techniques.stated_problem(statement)
     if wrong:
@@ -769,135 +705,6 @@ _SEARCH_BOUND = 2000
 
 class _Bounded(Exception):
     """A search of connect's reached its bound (`_SEARCH_BOUND`)."""
-
-
-def _single_nets(stated: Sequence[Stated]) -> frozenset[str]:
-    """The nets whose connections keep single cuts, as `stated` states them
-    whole (`single_cuts` without `at`)."""
-    return frozenset(
-        net
-        for statement in stated
-        if isinstance(statement, SingleCuts) and not statement.at
-        for net in statement.nets
-    )
-
-
-def _single_vias(stated: Sequence[Stated]) -> dict[str, SingleCuts]:
-    """The routing's vias that `stated` names to keep one cut (`single_cuts`'s
-    `at`), by name, each with the statement that names it."""
-    return {
-        via: statement
-        for statement in stated
-        if isinstance(statement, SingleCuts)
-        for via in statement.at
-    }
-
-
-def _two_cut_vias(stated: Sequence[Stated]) -> dict[str, tuple[str, TwoCuts]]:
-    """The routing's vias that `stated` names to stand two cuts
-    (`two_cuts`), by name, each with its axis and the statement that names
-    it."""
-    return {
-        via: (statement.along, statement)
-        for statement in stated
-        if isinstance(statement, TwoCuts)
-        for via in statement.at
-    }
-
-
-def _cut_mode(stated: Sequence[Stated]) -> str:
-    """The mode in which the lowering chooses the vias' cuts, as `stated`
-    states it (`cut_choices`), "auto" where it doesn't."""
-    return next((s.mode for s in stated if isinstance(s, CutChoices)), "auto")
-
-
-def _mosfets(schematic: Block) -> dict[str, circuit_pb2.Mosfet]:
-    """The schematic's MOSFETs, by name."""
-    return {
-        device.name: device.mosfet
-        for device in schematic.module.netlist.devices
-        if device.WhichOneof("kind") == "mosfet"
-    }
-
-
-def _same_metal_problem(schematic: Block, frozen: bool, statement: SameMetal) -> str:
-    """Why `statement` isn't stated of `schematic`: a member that isn't its
-    MOSFET, or members that aren't one of its matched groups that asks for
-    the same metal (`EqualMetalCoverage`, which the moderate and precise
-    presets include), the intent that it serves; "" if it can be stated."""
-    if frozen:
-        return f"{statement}: {schematic.name} is finished"
-    mosfets = _mosfets(schematic)
-    unknown = [m for m in statement.members if m not in mosfets]
-    if unknown:
-        return (
-            f"{statement}: {' and '.join(unknown)} "
-            f"{'is not a MOSFET' if len(unknown) == 1 else 'are not MOSFETs'} "
-            f"of {schematic.name}"
-        )
-    members = set(statement.members)
-    groups = [
-        intent.match
-        for intent in schematic.module.netlist.intents
-        if intent.WhichOneof("kind") == "match" and set(intent.match.members) == members
-    ]
-    if not groups:
-        return (
-            f"{statement}: {' and '.join(statement.members)} aren't a matched "
-            f"group of {schematic.name}'s, whose intent it serves"
-        )
-    if not any(
-        circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE in g.geometry for g in groups
-    ):
-        return (
-            f"{statement}: the group {'/'.join(statement.members)} doesn't ask "
-            "for the same metal (EqualMetalCoverage, which the moderate and "
-            "precise presets include), the intent that it serves"
-        )
-    return ""
-
-
-def _routed_spacing_problem(
-    schematic: Block, frozen: bool, stated: Sequence[Stated], statement: Spaced
-) -> str:
-    """Why the routing lowering can't keep `statement` in `schematic`'s
-    layout, with `stated` (a spacing of a net from its own shield,
-    `_spaced_from_shield`); "" if it can."""
-    if frozen:
-        return f"{statement}: {schematic.name} is finished"
-    return _spaced_from_shield(statement, [*stated, statement])
-
-
-def _routed_width_problem(
-    tech: Tech,
-    schematic: Block,
-    frozen: bool,
-    stated: Sequence[Stated],
-    statement: Widened,
-) -> str:
-    """Why the routing lowering can't draw `statement` in `schematic`'s
-    layout, with `stated` (a net of another width, stated already); "" if
-    it can."""
-    if frozen:
-        return f"{statement}: {schematic.name} is finished"
-    return _width_problem(
-        tech,
-        statement,
-        [*stated, statement],
-        set(schematic.module.netlist.nets),
-        schematic.name,
-    )
-
-
-def _generated_problem(pdk: Pdk, tech: Tech, schematic: Block, shape: Shape) -> str:
-    """Why `shape` can't be drawn as routing in `schematic`'s layout on
-    `tech`: a layer that the PDK hasn't, or a net that the schematic hasn't;
-    "" if it can."""
-    if not tech.has(shape.layer):
-        return f"{pdk.name} has no layer {shape.layer!r}"
-    if shape.net and shape.net not in schematic.module.netlist.nets:
-        return f"{schematic.name} has no net {shape.net!r}"
-    return ""
 
 
 def _single_images_problem(schematic: Block, stated: Sequence[Stated]) -> str:
@@ -1190,7 +997,7 @@ def _state_problem(
         if not wrong and isinstance(statement, (Shielded, Spaced)):
             wrong = _spaced_from_shield(statement, stated)
         if not wrong and isinstance(statement, SameMetal):
-            wrong = _same_metal_problem(schematic, frozen, statement)
+            wrong = _same_metal_problem(schematic.module, name, frozen, statement)
         if not wrong and isinstance(statement, SingleCuts):
             wrong = _single_cuts_problem(statement, stated, nets, name)
         if not wrong and isinstance(statement, (TwoCuts, CutChoices)):
@@ -1508,20 +1315,27 @@ class Snapshot:
 
     def same_metal_problem(self, statement: SameMetal) -> str:
         """As `Layout._same_metal_problem`."""
-        return _same_metal_problem(self.schematic, self.frozen, statement)
+        return _same_metal_problem(
+            self.schematic.module, self.schematic.name, self.frozen, statement
+        )
 
     def routed_spacing_problem(self, statement: Spaced) -> str:
         """Why the routing lowering can't keep `statement` here (a spacing of
         a net from its own shield, `_spaced_from_shield`); "" if it can."""
         return _routed_spacing_problem(
-            self.schematic, self.frozen, self.stated, statement
+            self.schematic.name, self.frozen, self.stated, statement
         )
 
     def routed_width_problem(self, statement: Widened) -> str:
         """Why the routing lowering can't draw `statement` here (a net of
         another width, stated already); "" if it can."""
         return _routed_width_problem(
-            self.tech, self.schematic, self.frozen, self.stated, statement
+            self.tech,
+            self.schematic.module,
+            self.schematic.name,
+            self.frozen,
+            self.stated,
+            statement,
         )
 
     def check_open(self) -> None:
@@ -1535,7 +1349,9 @@ class Snapshot:
         `Layout._add_generated` would: in a finished cell (CellError), on a
         layer that the PDK hasn't, or on a net that the schematic hasn't."""
         self.check_open()
-        wrong = _generated_problem(self.pdk, self.tech, self.schematic, shape)
+        wrong = _generated_problem(
+            self.tech, self.schematic.module, self.schematic.name, shape
+        )
         if wrong:
             raise LayoutError(wrong)
 
@@ -2279,7 +2095,9 @@ class Layout:
         that asks for the same metal (`EqualMetalCoverage`, which the
         moderate and precise presets include), the intent that it serves;
         "" if it can be stated."""
-        return _same_metal_problem(self.schematic, self.cell.frozen, statement)
+        return _same_metal_problem(
+            self.schematic.module, self.schematic.name, self.cell.frozen, statement
+        )
 
     def _keep_routed_spacings(
         self, statements: Sequence[Spaced | Widened | SameMetal]
@@ -2294,7 +2112,7 @@ class Layout:
 
     def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
         """The schematic's MOSFETs, by name."""
-        return _mosfets(self.schematic)
+        return _mosfets(self.schematic.module)
 
     def _matched(self) -> frozenset[str]:
         """The schematic's devices, by name, whose cuts the rows and the
@@ -3316,7 +3134,10 @@ class Layout:
     ) -> None:
         """Record a route lowered from Ledare's routing vocabulary."""
         wrong = _generated_problem(
-            self.pdk, self.tech, self.schematic, Shape(layer, rect, net)
+            self.tech,
+            self.schematic.module,
+            self.schematic.name,
+            Shape(layer, rect, net),
         )
         if wrong:
             raise LayoutError(wrong)

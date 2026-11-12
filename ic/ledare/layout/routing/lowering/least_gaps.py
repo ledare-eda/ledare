@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from itertools import pairwise
 
-from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,

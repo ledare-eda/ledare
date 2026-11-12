@@ -22,6 +22,7 @@ from types import FrameType
 from typing import Literal, get_args
 
 from ic.ledare.layout import mos
+from ic.ledare.layout.cell import Edge
 
 __all__ = [
     "CellRow",
@@ -132,10 +133,6 @@ class DeclarationError(RowsError):
 
 
 Sd = Literal["up", "down"]  # sources and drains up or down
-# Where the schematic says that a parent joins a port, at an edge of the
-# cell: intent, which the cell's pins must keep (`pinning`), and the sides
-# on which a cell abuts its neighbours (`abutment`).
-Edge = Literal["top", "bottom", "left", "right"]
 
 # Where a declaration was written: "" until `__post_init__` sets it from
 # the caller, None for nowhere that a message can name.

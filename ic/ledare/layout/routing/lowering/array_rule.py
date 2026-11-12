@@ -16,8 +16,8 @@ import numpy as np
 from scipy import ndimage
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences

@@ -15,8 +15,9 @@ from math import gcd
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, union_area
-from ic.ledare.layout.layout import LayoutError, Snapshot
+from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
@@ -31,7 +32,7 @@ from ic.ledare.layout.routing.lowering.metric import (
 )
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, um
 from ic.ledare.layout.routing.lowering.results import Crossed
-from ic.ledare.layout.techniques import (
+from ic.ledare.layout.statements import (
     COVERING,
     EQUAL_METAL,
     AllowUnrelatedConductors,
@@ -40,7 +41,7 @@ from ic.ledare.layout.techniques import (
     stated_problem,
     unequal_shares,
 )
-from ic.ledare.layout.techniques import gates as techniques_gates
+from ic.ledare.layout.statements import gates as statements_gates
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,9 @@ def kept_off(
 ) -> tuple[list[Gate], Conflict | None, frozenset[Crossed]]:
     """The gates that ``graph``'s statements of the same metal hold its
     metal over: each of the members' channels among the shapes drawn
-    before the routing (``techniques.gates``), moving with its row and
+    before the routing (``statements.gates``), moving with its row and
     frame; and ``constraints`` that keep each of ``footprints`` on
-    a conductor that the matching test reads (``techniques.COVERING``) off
+    a conductor that the matching test reads (``statements.COVERING``) off
     them, where the differences don't already. The gates of one extent in
     y, of one row, are a band, from left to right. A footprint that the
     differences hold across a band in y, as a column over its row, stands
@@ -321,7 +322,7 @@ def _stated_gates(
         wrong = stated_problem(statement) or snapshot.same_metal_problem(statement)
         if wrong:
             raise LayoutError(f"same_metal {m.name}: {wrong}")
-        held = techniques_gates(base_shapes, statement, mosfets)
+        held = statements_gates(base_shapes, statement, mosfets)
         short = [
             f"{member} has {len(channels)} of its "
             f"{mosfets[member].fingers * mosfets[member].multiplier} fingers"
@@ -355,7 +356,7 @@ def _intent_gates(
     area: dict[str, int] = {}
     fixed: dict[str, int] = {}
     for name, members in intent_groups:
-        held = techniques_gates(base_shapes, SameMetal(members, "none"), mosfets)
+        held = statements_gates(base_shapes, SameMetal(members, "none"), mosfets)
         for member, channels in held.items():
             area[member] = sum(c.width * c.height for c in channels)
             fixed[member] = sum(
@@ -828,7 +829,7 @@ def _covered_equally(
     the graph's ``number``, which names its variables, over ``members``'
     ``gates``: on each conductor that the matching test
     reads, the members' shares of their gate area under metal within its
-    tolerance of each other (``techniques.EQUAL_METAL``). A member's share
+    tolerance of each other (``statements.EQUAL_METAL``). A member's share
     is the area of its gates under the shapes drawn before the routing,
     which move with the gates, and under the shapes that cross a band of
     them, ``crossing``, which the solve places along an axis
