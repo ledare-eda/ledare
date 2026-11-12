@@ -26,7 +26,7 @@ from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_rows import Track
 from ic.ledare.layout.routing.lowering.keep_off import Gate, check_kept_off
 from ic.ledare.layout.routing.lowering.open_orders import Opened, ordered
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed
 from ic.ledare.layout.routing.lowering.proofs import one_conductor
 from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph
 from ic.ledare.layout.routing.lowering.via_choices import way
@@ -45,6 +45,7 @@ def filled(
     tracks: Mapping[str, Track],
     continued: Mapping[str, str],
     base_shapes: Sequence[Shape],
+    joints: Sequence[frozenset[str]],
     footprints: list[Footprint],
     coordinates: Mapping[str, int],
     at: Callable[[Footprint], Shape],
@@ -52,10 +53,12 @@ def filled(
     """``footprints``, as the solve placed them (``at``), with the fills of
     the small same-net notches that the drawing leaves appended: between an
     access's pad and its native bar or other native metal of its net,
-    between two via pads on one run, between two shapes of one net that the
-    proof takes as one conductor, and between a run's pad and the native
-    metal that holds its pin. Returns what the proof takes as one conductor,
-    with the fills."""
+    between two via pads on one run, between a run's pad and the native
+    metal that holds its pin, and between two shapes of one net that the
+    proof takes as one conductor, a routed one and one drawn before the
+    routing among them, each of ``base_shapes`` joining its ``joints``
+    (`proofs.native_joints`), as the proof reads them. Returns what the
+    proof takes as one conductor, with the fills."""
     tech = snapshot.tech
     # A narrow escape can leave two sub-spacing notches between a wide native
     # bar and its via pad. Close only that selected, connected native joint.
@@ -83,15 +86,6 @@ def filled(
     # Fill only their facing-edge gap, within their common transverse extent.
     # Each fill is checked against other routes and native metal below.
     _pad_joins(tech, nodes, alias, runs, tracks, footprints, coordinates)
-    # And between any two shapes of one net that the proof takes as one
-    # conductor, and so doesn't hold apart, where they face each other
-    # across a gap under the space that the net's metal leaves open: two
-    # pads either side of the axis on one run, over what joins them between
-    # that is less tall than they are.
-    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    held = proofs.held(snapshot, graph, terminals, sources, footprints, continued)
-    one = partial(one_conductor, continued=continued, sources=sources, held=held)
-    footprints += _joined_gaps(tech, footprints, base_shapes, one, at)
     # And between a via pad on a run that leaves a native pin and the native
     # metal of the pin's net that holds the pin, the run's start: a wire from
     # a rail's end that lifts just past it leaves a sub-spacing slot between
@@ -108,6 +102,17 @@ def filled(
         coordinates,
         at,
     )
+    # And between any two shapes of one net that the proof takes as one
+    # conductor, and so doesn't hold apart, where they face each other
+    # across a gap under the space that the net's metal leaves open: two
+    # pads either side of the axis on one run, over what joins them between
+    # that is less tall than they are; or a routed shape and one drawn before
+    # the routing, which joins what stands at its pins (`native_joints`),
+    # where the native fills above leave the gap.
+    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
+    held = proofs.held(snapshot, graph, terminals, sources, footprints, continued)
+    one = partial(one_conductor, continued=continued, sources=sources, held=held)
+    footprints += _joined_gaps(tech, footprints, base_shapes, joints, one, at)
     return one
 
 
@@ -415,45 +420,62 @@ def _joined_gaps(
     tech: Tech,
     footprints: Sequence[Footprint],
     base_shapes: Sequence[Shape],
+    joints: Sequence[frozenset[str]],
     one: Callable[[Footprint, Footprint], bool],
     at: Callable[[Footprint], Shape],
 ) -> list[Footprint]:
-    """The fills between two of ``footprints`` of one net on one conductor
-    that the proof takes as one conductor (``one``), and so doesn't hold
-    apart, where they face each other along x or y across a gap under the
-    layer's space, or the wide metal's: the gap, within their common extent
-    across it, unless the net's metal, routed (the fills between pads side
-    by side on one run among it, which `_pad_joins` draws first, whatever
-    else covers their gap) or drawn before the routing (``base_shapes``),
-    covers it already, or that extent is under the layer's least width, where a
-    fill would trade the notch for a width violation. Two pads either side of
-    the axis on one run leave such a gap where what joins them between is less
-    tall than they are. The proof holds the layer's space between shapes of one
-    net that it doesn't take as one, as between two nets', so no fill joins
-    what the routing doesn't.
+    """The fills between two of ``footprints`` of one net on one conductor,
+    or one of them and a shape drawn before the routing of its net there
+    (``base_shapes``, each with its ``joints``, `native_joints`), that the
+    proof takes as one conductor (``one``), and so doesn't hold apart, where
+    they face each other along x or y across a gap under the layer's space,
+    or the wide metal's: the gap, within their common extent across it,
+    unless the net's metal, routed (the fills between pads side by side on
+    one run among it, which `_pad_joins` draws first, whatever else covers
+    their gap) or drawn before the routing, covers it already, or that
+    extent is under the layer's least width, where a fill would trade the
+    notch for a width violation. Two pads either side of the axis on one
+    run leave such a gap where what joins them between is less tall than
+    they are. The proof holds the layer's space between shapes of one net
+    that it doesn't take as one, as between two nets', so no fill joins
+    what the routing doesn't, but beside an access's landing, whose pad and
+    escape it takes as one with every piece of their net on the landing's
+    layer (`proofs.native_joints`).
 
     The nearest pairs first, then by the fill's own rectangle, its lowest
-    x0, then y0, x1 and y1, each fill covering what one after it would. A fill isn't paired with other
-    shapes in turn, so it may leave a gap of its own; `Layout.finish`
-    names what no fill closes under the layer's least space
-    (`connectivity.notches`), and DRC what stays open under the wide
-    metal's. A fill's edges are
-    those of its two shapes, so that the proof follows them wherever the
-    solve could put them, and it joins what they join; it names the
-    objects whose shapes it joins (``Footprint.of``). ``at`` draws each
-    footprint where the solve put it."""
+    x0, then y0, x1 and y1, each fill covering what one after it would. A
+    fill isn't paired with other shapes in turn, so it may leave a gap of
+    its own; `Layout.finish` names what no fill closes under the layer's
+    least space (`connectivity.notches`), and DRC what stays open under the
+    wide metal's. A fill's edges are those of its two shapes, so that the
+    proof follows them wherever the solve could put them, a shape drawn
+    before the routing's where it stands, and it joins what they join; it
+    names the routing's objects whose shapes it joins (``Footprint.of``).
+    ``at`` draws each footprint where the solve put it."""
     groups: dict[tuple[str, str], list[Footprint]] = {}
     for f in footprints:
         if tech.is_conductor(f.layer):
             groups.setdefault((f.layer, f.net), []).append(f)
-    native: dict[tuple[str, str], list[Rect]] = {}
-    for s in base_shapes:
-        native.setdefault((s.layer, s.net), []).append(s.rect)
+    native: dict[tuple[str, str], list[tuple[Shape, frozenset[str]]]] = {}
+    for s, j in zip(base_shapes, joints, strict=True):
+        native.setdefault((s.layer, s.net), []).append((s, j))
     fills: list[Footprint] = []
     for (layer, net), members in groups.items():
-        rects = [at(f).rect for f in members]
-        pairs = _facing_pairs(tech, layer, members, rects, one)
         mine = native.get((layer, net), [])
+        rects = [at(f).rect for f in members]
+        # The shapes drawn before the routing, after the routed ones, as
+        # footprints where they stand, each with its joints.
+        drawn = [
+            replace(fixed(f"$native:{k}", s), joins=j) for k, (s, j) in enumerate(mine)
+        ]
+        pairs = _facing_pairs(
+            tech,
+            layer,
+            [*members, *drawn],
+            [*rects, *(s.rect for s, _ in mine)],
+            one,
+            len(members),
+        )
         added: list[Rect] = []
         least = tech.width(layer)
         # The nearest first, and of those as near, by the fill's own
@@ -465,7 +487,11 @@ def _joined_gaps(
                 # the least space, and for DRC between it and the wide
                 # metal's.
                 continue
-            near = [m for m in (*rects, *added, *mine) if m.overlaps(rect)]
+            near = [
+                m
+                for m in (*rects, *added, *(s.rect for s, _ in mine))
+                if m.overlaps(rect)
+            ]
             if covered(rect, near):
                 continue
             fills.append(replace(fill, owner=f"{fill.owner}:{len(fills)}"))
@@ -479,12 +505,17 @@ def _facing_pairs(
     members: Sequence[Footprint],
     rects: Sequence[Rect],
     one: Callable[[Footprint, Footprint], bool],
+    routed: int,
 ) -> list[tuple[int, tuple[int, int, int, int], Footprint, Rect, str]]:
     """The pairs of ``members``, one net's footprints on ``layer`` drawn at
-    ``rects``, that face each other along x or y across a gap under the
-    layer's space, or the wide metal's, and that the proof takes as one
-    conductor (``one``), each as `_joined_gaps` orders them, its gap and
-    its fill's rectangle first, with the fill, its rectangle and its axis."""
+    ``rects``, the first ``routed`` of them the routing's and the others
+    drawn before it, that face each other along x or y across a gap under
+    the layer's space, or the wide metal's, and that the proof takes as one
+    conductor (``one``), of which one at least is the routing's, each as
+    `_joined_gaps` orders them, its gap and its fill's rectangle first,
+    with the fill, its rectangle and its axis. A fill beside a shape drawn
+    before the routing names the routing's object alone (``Footprint.of``),
+    as the native fills do."""
     widest = max(
         (tech.wide_space(layer, min(r.width, r.height)) for r in rects),
         default=0,
@@ -499,6 +530,8 @@ def _facing_pairs(
             s = rects[j]
             if s.x0 >= r.x1 + reach:
                 break
+            if i >= routed and j >= routed:
+                continue
             space = max(
                 tech.space(layer),
                 tech.wide_space(layer, min(r.width, r.height)),
@@ -519,6 +552,12 @@ def _facing_pairs(
                 fill, rect = _between(
                     members[low], members[high], rects[low], rects[high], axis
                 )
+                if high >= routed:
+                    # Beside a shape drawn before the routing.
+                    of = members[low].of or (members[low].owner,)
+                    fill = replace(
+                        fill, owner=f"$native_fill:{members[low].owner}", of=of
+                    )
                 pairs.append(
                     (
                         gap_x if axis == "x" else gap_y,
@@ -582,7 +621,8 @@ def _native_notches(
     gap, within their common extent across the lane, unless a same-net
     shape covers it, each joining what the pad joins and what the metal
     does (`_held_pins`). The proof keeps no spacing between shapes of one
-    net. ``at`` draws each of ``footprints`` at ``coordinates``."""
+    net that it takes as one conductor, as these are (`native_joints`).
+    ``at`` draws each of ``footprints`` at ``coordinates``."""
     terminal = terminals[access.pin]
     layer, space = terminal.layer, tech.space(terminal.layer)
     pad = Rect.bounding(s.rect for s in caps[access.landing] if s.layer == layer)

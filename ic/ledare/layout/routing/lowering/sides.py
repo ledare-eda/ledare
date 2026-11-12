@@ -146,7 +146,8 @@ def near_sides(
     ways of its cuts (``ways``, by via, its pads one cut and two along
     either axis) that make it larger than its one cut's, and the shapes
     that they come near: of every footprint and every shape drawn before
-    the routing (``base``, moving with its row), those of another net, or
+    the routing (``base``, moving with its row, each with its joints,
+    `native_joints`), those of another net, or
     of the via's own that the proof doesn't take as one conductor with it,
     on a layer that the rules keep a space from the pad's, which no
     relation proves apart from the pad at its largest, and which the pad
@@ -221,10 +222,10 @@ def _near_pair(
     relation proves them apart, or no way brings the pad near."""
     larger, big, way_pads, way_held = pad.larger, pad.big, pad.way_pads, pad.way_held
     apart = set(larger)
-    if id(q) in drawn_before:
-        if q.net == p.net:
-            return None
-    else:
+    # A shape drawn before the routing of another net is kept from every
+    # way; one of the pad's net, as a routed shape, from the ways that the
+    # proof doesn't take as one conductor with it (`native_joints`).
+    if id(q) not in drawn_before or q.net == p.net:
         apart = {
             way
             for way in larger

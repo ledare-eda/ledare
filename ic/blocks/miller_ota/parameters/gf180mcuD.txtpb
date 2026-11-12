@@ -116,5 +116,7 @@ single_cuts {
   nets: [ "y" ]
   why: "the load's vias to y stand between native pins that the rows "
        "fix, and second cuts on the rest leave the bias source's gate "
-       "access no room for its own"
+       "access no room for its own; as the statement names the net, its "
+       "via down into RZ and the driver's gate landing, which no second "
+       "cut was tried on, keep one too"
 }

@@ -558,7 +558,9 @@ class LayersTest(unittest.TestCase):
         # One statement sizes a net that two lowerings draw, one on m2 and
         # the other on m3: neither refuses the layer that it doesn't draw,
         # and finish's check of the whole cell finds both sized; with one
-        # lowering alone, it finds m3 unsized.
+        # lowering alone, it finds m3 unsized. The first's run leaves its
+        # pad away from the second's via, whose m2 pad the proof holds
+        # apart from the net's metal that the routing doesn't join there.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)
         native = layout.place_rows(
@@ -577,8 +579,8 @@ class LayersTest(unittest.TestCase):
             contact = d.pin("c", source=f"pad{k}")
             if k == 0:
                 via = d.via("v", bottom="m1", top="m2", at=contact)
-                edge = d.boundary("edge", layer="m2", side="right")
-                d.wire("run", via, edge, layer="m2", direction="right")
+                edge = d.boundary("edge", layer="m2", side="left")
+                d.wire("run", via, edge, layer="m2", direction="left")
             else:
                 via = d.via("v", bottom="m1", top="m3", at=contact)
                 edge = d.boundary("edge", layer="m3", side="top")

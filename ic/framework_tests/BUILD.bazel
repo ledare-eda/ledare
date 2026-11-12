@@ -832,6 +832,171 @@ layout_golden_test(
     shard_count = 2,
 )
 
+# The separation proof's soundness (decisions/authored_routing.md, "The
+# separation proof holds whatever the solve prefers, ..."): each picture
+# layout, a block's or a variant's on each of its PDKs and its size
+# variants, drawn with the order completion perturbed, every relation of
+# every pair offered and none preferred, must draw and finish wherever it
+# does under the completion's rule (proof_soundness_test.py). Of the
+# layouts whose size variants a golden test above draws, from that test's
+# arguments, sharded as it is; the double tail's authored construction
+# completes no order, which the perturbation would leave as it is. Their
+# sizes follow decisions/netlists_and_simulation.md, "A test's size is the
+# least whose timeout ...", by their longest shards' times in two runs of 165
+# and 243 tests that started at a low load: the OTA's, the fast OTA's and the
+# preamplifier's took 12 to 15 s, so they are small; the
+# StrongARM's 51 s, the Miller OTA's and the low-offset OTA's 54 s, the mirror
+# bank's 55 s, the four tracks' 59 s and the resistor preamplifier's 60 s, so
+# they are medium; and the double tail's 78 s and the current DAC's 199 s, so
+# they are large.
+[
+    py_test(
+        name = layout + "_proof_soundness_test",
+        size = size,
+        srcs = ["proof_soundness_test.py"],
+        args = ["@$(rlocationpath :" + layout + "_size_variants_golden_arguments)"],
+        data = [":" + layout + "_size_variants_golden_arguments"],
+        main = "proof_soundness_test.py",
+        shard_count = shards,
+        deps = [
+            block,
+            "//ic/ledare:arguments",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:block_golden",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:golden",
+            "//ic/ledare/layout/routing:ir",
+            "//ic/ledare/layout/routing/lowering",
+            "//ic/ledare/pdk",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
+    )
+    for layout, (block, processes, size, shards) in {
+        "current_dac": ("//ic/blocks/current_dac", _PDKS, "large", 3),
+        "double_tail": ("//ic/blocks/double_tail:double_tail_library", _PDKS, "large", 2),
+        "miller_ota": ("//ic/blocks/miller_ota", _PDKS, "medium", 4),
+        "mirror_bank": ("//ic/blocks/mirror_bank", _PDKS, "medium", 1),
+        "ota": ("//ic/blocks/ota", _PDKS, "small", 1),
+        "ota_fast": ("//ic/blocks/ota:ota_fast", _PDKS, "small", 1),
+        "ota_low_offset": ("//ic/blocks/ota:ota_low_offset", _PDKS, "medium", 4),
+        "preamp": (
+            "//ic/blocks/preamp",
+            ["gf180mcuD"],
+            "small",
+            1,
+        ),
+        "resistor_preamp": (
+            "//ic/blocks/resistor_preamp",
+            ["sky130A"],
+            "medium",
+            1,
+        ),
+        "strongarm": ("//ic/blocks/strongarm", _PDKS, "medium", 2),
+        "strongarm_four_tracks": (
+            "//ic/blocks/strongarm:strongarm_four_tracks_library",
+            _PDKS,
+            "medium",
+            2,
+        ),
+    }.items()
+]
+
+# And of the other picture layouts, the blocks' and the variants' whose
+# sizes no golden test varies, from their parameters on each PDK, given
+# here: the layout generator, ic.blocks.<package>.<package>_layout's
+# <package>_layout, and the built parameters of <name> on each PDK, a PDK
+# a shard. Sized alike: in the same runs, the current mirrors', the
+# inverter's and the voltage dividers' took 1 to 2 s and the power switch's
+# 7 s, so they are small; the buck stage's 62 s, so it is medium; and the
+# folded cascode's 105 s, so it is large.
+[
+    py_test(
+        name = name + "_proof_soundness_test",
+        size = size,
+        srcs = ["proof_soundness_test.py"],
+        args = ["--layout=ic.blocks.%s.%s_layout:%s_layout" % (package, package, package)] + [
+            "--parameters-file=%s=$(rlocationpath //ic/blocks/%s:%s_%s_parameters)" % (
+                pdk,
+                package,
+                name,
+                pdk,
+            )
+            for pdk in processes
+        ],
+        data = [
+            "//ic/blocks/%s:%s_%s_parameters" % (package, name, pdk)
+            for pdk in processes
+        ],
+        main = "proof_soundness_test.py",
+        shard_count = len(processes),
+        deps = [
+            block,
+            "//ic/ledare:arguments",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:block_golden",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:golden",
+            "//ic/ledare/layout/routing:ir",
+            "//ic/ledare/layout/routing/lowering",
+            "//ic/ledare/pdk",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
+    )
+    for name, (package, block, processes, size) in {
+        "buck_stage": ("buck_stage", "//ic/blocks/buck_stage", _PDKS, "medium"),
+        "current_mirror": ("current_mirror", "//ic/blocks/current_mirror", _PDKS, "small"),
+        "current_mirror_length0p9": (
+            "current_mirror",
+            "//ic/blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_length1p1": (
+            "current_mirror",
+            "//ic/blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_ratio1": (
+            "current_mirror",
+            "//ic/blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_width3p6": (
+            "current_mirror",
+            "//ic/blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_width4p4": (
+            "current_mirror",
+            "//ic/blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "folded_cascode": (
+            "folded_cascode",
+            "//ic/blocks/folded_cascode:folded_cascode_library",
+            ["gf180mcuD"],
+            "large",
+        ),
+        "inverter": ("inverter", "//ic/blocks/inverter", _PDKS, "small"),
+        "power_switch": ("power_switch", "//ic/blocks/power_switch", _PDKS, "small"),
+        "voltage_divider": ("voltage_divider", "//ic/blocks/voltage_divider", _PDKS, "small"),
+        "voltage_divider_units2_2": (
+            "voltage_divider",
+            "//ic/blocks/voltage_divider",
+            _PDKS,
+            "small",
+        ),
+    }.items()
+]
+
 # The arguments that a golden test's rule writes of a variant, from its
 # LedareBlockInfo, as of a block: its block's layout generator and its own
 # parameters, which choose the layout's other technique (the four tracks'

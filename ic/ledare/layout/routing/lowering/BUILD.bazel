@@ -203,11 +203,13 @@ py_test(
     )
     for name in [
         "capacitor_edges",
+        "completion",
         "conflict",
         "constraints",
         "crossing_cuts",
         "held_orders",
         "matched_vias",
+        "own_net",
         "own_orders",
         "run_orders",
         "segments",
