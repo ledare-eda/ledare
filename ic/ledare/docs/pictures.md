@@ -1441,8 +1441,11 @@ chooses, by line where both cost alike (decisions/authored_routing.md, "A
 picture's layout completes its orders in the lowering's solve"); on the layer of
 the two shapes (for a cut, with the metals around it, but for the layer of a run
 that joins the two, a column or a track, whose pads on it may overlap; for
-shapes on two layers, on every layer). `Drawn.completed` holds the orders that
-the solve took, which the block's picture test in `ic/framework_tests` pins, and
+shapes on two layers, on every layer), of the two objects' own shapes, a wire's
+but not its ends' pads, which the proof checks on their own, and of a straight
+run of several wires, the run's, named along it by its wire that faces the other
+object. `Drawn.completed` holds the orders that the solve took, which the
+block's picture test in `ic/framework_tests` pins, and
 `order(first, second, relation)` states one: on sky130A, the double tail's N
 column stands beside the clkb riser K, which the rows leave no room to stand
 above. The expansion's own orders are never chosen.

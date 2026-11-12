@@ -208,6 +208,8 @@ py_test(
         "crossing_cuts",
         "held_orders",
         "matched_vias",
+        "own_orders",
+        "run_orders",
         "segments",
         "single_cut_vias",
         "site_bounds",

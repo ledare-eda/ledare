@@ -3292,15 +3292,16 @@ scale, so the picture can't tell which diagonal neighbours end up close; the
 differences can. An order keeps apart the two shapes' layer, and for a cut the
 metals whose pads enclose it, but for the layer of a run that joins the two, a
 column or a track, whose pads on it are one conductor; shapes on two layers get
-an order on every layer. A row's own objects, its bound, its rail, its contacts'
-supports, its metal and the straps that the picture draws on it, stand where the
-picture draws the row, so that across frames side by side the completion relates
-them left to right to what stands in another frame's columns, the one relation
-that the picture draws there ("One picture draws frames side by side, ...",
-"Frames side by side are placed in the one solve, ..."); within a frame, the
-row's orders against what stands beyond its brackets keep them ("A row is
-ordered against the nearest item beyond each of its brackets, ..."), and the
-completion relates them to nothing. A candidate that the picture relates not
+an order on every layer. What a completed order holds, of a straight run and of
+a wire's ends, is the next entry's. A row's own objects, its bound, its rail,
+its contacts' supports, its metal and the straps that the picture draws on it,
+stand where the picture draws the row, so that across frames side by side the
+completion relates them left to right to what stands in another frame's columns,
+the one relation that the picture draws there ("One picture draws frames side by
+side, ...", "Frames side by side are placed in the one solve, ..."); within a
+frame, the row's orders against what stands beyond its brackets keep them ("A
+row is ordered against the nearest item beyond each of its brackets, ..."), and
+the completion relates them to nothing. A candidate that the picture relates not
 stays the proof's, on the drawn layout, as before step 5: the lowering refuses a
 drawn layout that stands its two shapes nearer than their space (`Unproven`),
 naming the pair and saying that the picture relates them not, so that the
@@ -3348,6 +3349,44 @@ orders, on the StrongARM with its input fingers doubled on GF180MCU, one such
 order cost 100 nm in a stack that had 20 nm of room left); on every layer the
 two objects share (two vias' m3 pads, which the proof finds apart, would still
 be kept apart).
+
+**A completed order holds the shapes that the proof lacked an order for: of a
+straight run of several segments, the run, related as the picture draws the
+whole run and named along it by its end that faces the other object; of a wire,
+its own shapes, not its ends' pads.** The candidates and the proof read a
+straight run as one footprint, which its first segment owns (`_run_footprints`),
+but an order's differences read the segment that it names, and an order of a
+wire every shape of it, its ends' pads too (`_extents`). So an order that named
+a run's first segment held that segment alone, where the proof needed the run
+apart: a probe that widened the completion's options found the Miller OTA on
+gf180mcuD refused (`Unproven`), x's bus left of y's via, as its first segment
+was, though the bus ran on past the via. And an order of a wire held its end
+vias' pads apart from the other object too, which the proof hadn't asked for.
+The completion so takes the relations that the picture draws between the other
+object and each of the run's ends alike (`_run_relations`), which are the run's;
+an order along the run names its last segment where the run is before the other
+object, as runs run right or up (`straight_runs`), and its first otherwise,
+which faces the other already (`_facing_end`); across the run, any segment spans
+the run's width. A completed order keeps its items' own shapes apart
+(`SpatialOrder.own`); the proof checks a wire's ends' pads on their own,
+refusing a drawing where a pair lacks a separation (`Unproven`). An `order` that
+pins a completed one is held by it in the draw pass too (`held_orders`), so that
+pinning it draws the same cell, and a pair's relation, chosen or not, is found
+by any of its relations' names (`_holding_orders`). On gf180mcuD, the
+StrongARM's clkb feed from K runs under the clock's gate vias, and its first
+segment is left of them, which the solve took as it cost nothing and held
+nothing of the run; the run below them, which held its first segment's ends,
+clkb's gate via among them, below them too, grew the four tracks' cell to 322.0
+µm², past the 321.25 µm² that its use allows. With both rules it draws 316.3
+µm², and of the 59 block layouts nine moved, five smaller and none larger.
+*Rejected:* an object for the run's union (no client names it, so `order`
+couldn't state it, and a layout's completed orders would name it); relating the
+run's first segment alone (it offers a relation that the picture doesn't draw
+for the run, the first segment left of what the run passes under); every order
+keeping its items' own shapes alone, the expansion's and authored ones too (an
+order that they state keeps every shape of its items apart, routing.md, "Orders
+and counterpart construction"); a larger area for the four tracks (the limit is
+the use's).
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed

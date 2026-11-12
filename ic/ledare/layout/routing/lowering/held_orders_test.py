@@ -44,6 +44,30 @@ class HoldingTest(unittest.TestCase):
                 self.assertEqual([r.terms for r in rows], [(("$z.left", 1),)])
                 self.assertEqual(late, [])
 
+    def test_a_choice_is_found_by_either_relations_pair(self) -> None:
+        # Along a straight run, the relation names the run's end that faces
+        # the other object, C, and across it the run's first, A
+        # (`_facing_end`): a statement of the one along the run is held at
+        # its side.
+        along = SpatialOrder("left_to_right", ("C", "B"), layers=LAYERS)
+        opened = Opened(choices=((("$z.below", below()), ("$z.left", along)),))
+        rows, late = _holding_orders(opened, [along], [], [(below(), along)])
+        self.assertEqual([r.terms for r in rows], [(("$z.below", 1),)])
+        self.assertEqual(late, [])
+
+    def test_a_resolved_pair_is_found_by_either_relations_pair(self) -> None:
+        # The pair resolved to its relation along the run, C left of B,
+        # which names the run's end: a statement of the other relation,
+        # across the run, by its first segment A, stands on its own, and a
+        # statement of the resolved one bars nothing, as it holds.
+        along = SpatialOrder("left_to_right", ("C", "B"), layers=LAYERS)
+        opened = Opened(stated=(along,))
+        for own, late in ((below(), [below()]), (along, [])):
+            with self.subTest(own=own):
+                rows, found = _holding_orders(opened, [own], [], [(below(), along)])
+                self.assertEqual(rows, [])
+                self.assertEqual(found, late)
+
     def test_another_scope_stands_on_its_own(self) -> None:
         for layers in (("m1",), (*LAYERS, "m3"), ()):
             with self.subTest(layers=layers):

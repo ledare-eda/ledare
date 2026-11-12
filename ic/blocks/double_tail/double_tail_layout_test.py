@@ -103,8 +103,10 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # switches, and the authored construction, with the variant
         # double_tail_authored's single cuts. The pictures' area on
         # gf180mcuD is at G13's relaxed spaces, with the rooms that the
-        # pads' line ends stand along their lines.
-        areas = {"gf180mcuD": 267.09, "sky130A": 166.67}
+        # pads' line ends stand along their lines, and with the orders that
+        # the lowering completes keeping their objects' own shapes apart
+        # alone (267.09 um^2 before).
+        areas = {"gf180mcuD": 260.94, "sky130A": 166.67}
         for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name, routing="pictures"):

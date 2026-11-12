@@ -126,23 +126,24 @@ COVERED = (
 # with the relation that the picture draws between them, on the rows where
 # the solve puts their gaps (GAPS). On both: each switch row's outn
 # collector below vss's landing on the tap row above it, the landing below
-# the gate access and the feed on the line above its rail and above Q's
-# via on the line below it, on m1 and m2; and r3's xb collector and r4's
-# ibias access right of ground's runs from U into their rows, on m2. On
-# sky130A 48, all of them by line but those 4, vss's runs from Q to V on
+# the gate access and the feed on the line above its rail and above Q's via
+# on the line below it, on m1 and m2; and r3's xb collector and r4's ibias
+# access below ground's runs from U into their rows, on m2, which run on
+# past them. On sky130A 48, all of them by line, vss's runs from Q to V on
 # the tap rows by line against the same collectors, vias and accesses. On
-# gf180mcuD 112, 72 by line and 40 left to right, where vss's wires are
-# 0.5 um wide and the first via1s on the matched rows' metal, and on the
-# tap rails that the routing joins to it, enclose their cuts by 0.12 um
-# (!317): those runs to V right of what sky130A orders below and above
-# them; the switches' collectors against each other and against P's runs
-# beside their rows; and in the array, the ibias accesses against ground's
-# runs from U and vss's to V on the tap rows, r3's xb collector against
-# its vss collector's vias, and the bits' drains' accesses right of
-# ground's runs from U.
+# gf180mcuD 112, 100 by line and 12 left to right, where vss's wires are
+# 0.5 um wide and the first via1s on the matched rows' metal, and on the tap
+# rails that the routing joins to it, enclose their cuts by 0.12 um (!317):
+# left to right, the top switch row's outn collector's vias left of vss's
+# landing and run to V on the tap row above it, which sky130A orders below
+# them, and r0's and r5's ibias accesses between ground's runs from U and
+# vss's to V on their tap rows; by line, also the switches' collectors
+# against each other and against P's runs beside their rows, and in the
+# array r3's xb collector below its vss collector's vias and the bits'
+# drains' accesses below and above ground's runs from U.
 DRAWS = {
-    "gf180mcuD": (112, "31c2abac64e1b995"),
-    "sky130A": (48, "bee7ac449c9a2cc6"),
+    "gf180mcuD": (112, "8fa7ca57e20b069f"),
+    "sky130A": (48, "c5240e398dd01ca3"),
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
@@ -175,14 +176,17 @@ DRAWS = {
 # array's as they were. With the pads' line ends, which come before the
 # rows' span, on gf180mcuD every gap is 520 to 1560 nm wider again, for the
 # rooms that stand along their lines, the middle channel 1870 nm, the rows
-# beside the tap rows 910 nm from them, the cell 11.9 um taller.
+# beside the tap rows 910 nm from them, the cell 11.9 um taller. Since the
+# orders that the lowering completes keep their objects' own shapes apart,
+# a wire's but not its ends' pads, the switches' first, third and fifth
+# gaps on gf180mcuD are 740 nm narrower.
 GAPS = {
     "gf180mcuD": (
-        3455,
+        2715,
         1885,
-        3455,
+        2715,
         1885,
-        4415,
+        3675,
         2375,
         910,
         1485,

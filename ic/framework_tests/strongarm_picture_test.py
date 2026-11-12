@@ -246,7 +246,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # gaps, which are auto: each pair of drawn objects that the
         # differences prove apart on no side, with the relation that the
         # picture draws between them, each with its mirror image, 100 on
-        # gf180mcuD, 85 by line and 15 left to right, and 56 on sky130A, 32
+        # gf180mcuD, 89 by line and 11 left to right, and 56 on sky130A, 32
         # and 24. On both, the PMOS row's internal nodes' collectors below
         # vdd's landings on its rail, on m1 and m2, and the internal nodes'
         # landing columns' tops and the runs to them below those landings
@@ -258,9 +258,11 @@ class StrongArmPictureTest(unittest.TestCase):
         # drains' in the PMOS row, on m1 and m2; the internal node's step in
         # (the run on line 18 to its landing column) below G's via on the
         # gates' channel's track above it and left of the one on the track
-        # below, and clkb's feed from K left of the clock's gates' vias, on
-        # m2; the latch's outputs' drain accesses below M1's and M10's, the
-        # clock's jog vias on C and D below those accesses, and the
+        # below, and clkb's feed from K below the clock's gates' vias, on
+        # m2, as it runs on under them (left of them, its first segment's
+        # relation, held that segment alone until an order along a run named
+        # the run's end); the latch's outputs' drain accesses below M1's and
+        # M10's, the clock's jog vias on C and D below those accesses, and the
         # crossing's middle track, G's and H's vias and its runs, above the
         # lower track's and below the upper track's, on m2. C's top is
         # below outn's trunk's foot there, two m2 to m3 vias that the
@@ -294,7 +296,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     ("bottom_to_top", ("via.I+18.pmos+5", "via.G.pmos+4"), ("m2",)),
                     ("left_to_right", ("via.I+18.pmos+5", "via.G.pmos+6"), ("m2",)),
                     (
-                        "left_to_right",
+                        "bottom_to_top",
                         ("wire.pmos+3.K-A+2", "pmos.clk.gate.collect.via3"),
                         ("m2",),
                     ),
@@ -314,7 +316,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "e97f3b646ae12a91", "sky130A": "05dc6f2e0b3c9c9b"}
+        digests = {"gf180mcuD": "edd4fdb570187ad9", "sky130A": "09b04b1083a1ca54"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -413,7 +415,9 @@ class StrongArmPictureTest(unittest.TestCase):
         # it to 1410 nm, so it has no bound, and clkb's gate track, which
         # stands in it between the clock's gate track and the outputs'
         # accesses, widened it to 1425 nm, 1330 nm since the reset switches
-        # are two fingers and 1400 nm at G13's relaxed spaces, and on sky130A
+        # are two fingers, 1400 nm at G13's relaxed spaces and 1290 nm since
+        # the orders that the lowering completes keep their objects' own
+        # shapes apart alone, not their wires' ends' pads, and on sky130A
         # from 1025 to 1390 nm, and to 905 nm since G22's li around its
         # matched mcons shortened their m1. Since the clock is no longer kept
         # from the outputs, nothing widens the jog's channel past the 860 nm
@@ -429,7 +433,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # room's from the rules' gaps), and on gf180mcuD the tail's channel
         # a grid step narrower draws with the clock's via one cut; but on
         # gf180mcuD the gates' channel derives 260 nm wider than the least
-        # that draws, 1400 nm, and the tail's 110 nm, for the rooms that
+        # that draws, 1290 nm, and the tail's 110 nm, for the rooms that
         # stand along their lines, as the pads' line ends come before the
         # rows' span. The
         # decision allows gaps that aren't the least
@@ -438,11 +442,11 @@ class StrongArmPictureTest(unittest.TestCase):
         # cuts, the channel between the pair and the ground tap row above it
         # on gf180mcuD derived 235 nm, where the rules' 160 nm drew too.
         derived = {
-            "gf180mcuD": (100, 1660, 860, 160, 1445, 160),
+            "gf180mcuD": (100, 1550, 860, 160, 1445, 160),
             "sky130A": (65, 905, 555, 65, 300, 65),
         }
         # The least gates' channel that draws.
-        least = {"gf180mcuD": 1400, "sky130A": 905}
+        least = {"gf180mcuD": 1290, "sky130A": 905}
         for pdk_name, gaps_derived in derived.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -508,10 +512,12 @@ class StrongArmPictureTest(unittest.TestCase):
         # gate accesses, it widened 140 nm too until the dummy switches,
         # whose clkb gate track stands between the two and sets the channel,
         # 905 nm on sky130A with the spacing and without since G22 (1390 nm
-        # before it, 1025 and 885 nm before the dummy switches), and 1400 nm
-        # on gf180mcuD (1330 nm before G13's relaxed spaces, 1425 nm with
-        # one-finger reset switches; 1410 and 1130 nm before the dummy
-        # switches). With every via two cuts but on the nets that
+        # before it, 1025 and 885 nm before the dummy switches), and 1290 nm
+        # on gf180mcuD (1400 nm before the orders that the lowering completes
+        # kept their objects' own shapes apart alone, 1330 nm before G13's
+        # relaxed spaces, 1425 nm with one-finger reset switches; 1410 and
+        # 1130 nm before the dummy switches). With every via two cuts but on
+        # the nets that
         # its parameters state keep single cuts, the tail's channel on
         # gf180mcuD and the gates' on sky130A are wider than with single
         # cuts (875 nm on gf180mcuD), as the derived gaps are
@@ -519,8 +525,8 @@ class StrongArmPictureTest(unittest.TestCase):
         # without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (100, 1660, 1110, 160, 1445, 160),
-                (100, 1660, 860, 160, 1445, 160),
+                (100, 1550, 1110, 160, 1445, 160),
+                (100, 1550, 860, 160, 1445, 160),
             ),
             "sky130A": (
                 (65, 905, 695, 65, 300, 65),
@@ -683,7 +689,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "4243ae722eebaedb", "sky130A": "ec5145e5d499ba2b"}
+        digests = {"gf180mcuD": "1026d45e7bef7feb", "sky130A": "d13b914c6ed155bc"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)

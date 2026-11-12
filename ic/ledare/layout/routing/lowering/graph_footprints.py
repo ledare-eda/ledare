@@ -916,10 +916,12 @@ def _extents(
     pad_sets: _Pads,
     footprints: Sequence[Footprint],
     local_segments: Mapping[str, Footprint],
-) -> dict[str, list[Footprint]]:
+) -> tuple[dict[str, list[Footprint]], dict[str, list[Footprint]]]:
     """The footprints of each node, segment and object, which the orders
     keep apart (`OrderSpaces`): a node's pads, a segment's own and its
-    ends', and an object's box, which moves with its row and frame."""
+    ends', and an object's box, which moves with its row and frame; and each
+    segment's own, which an order of its items' own shapes keeps apart
+    (`SpatialOrder.own`)."""
     graph, names, alias, layers, objects = (
         read.graph,
         read.names,
@@ -956,6 +958,7 @@ def _extents(
                 for f in choice_fps[v]
                 if n.name == v or f.layer in layers[n.name]
             )
+    own = {s.name: list(extents[s.name]) for s in graph.segments}
     for s in graph.segments:
         extents[s.name].extend(extents[s.start] + extents[s.end])
     for name, rect in objects.items():
@@ -976,7 +979,7 @@ def _extents(
                 Expr(row or "$zero", rect.y1 - at),
             )
         ]
-    return extents
+    return extents, own
 
 
 def _orders(
@@ -984,6 +987,7 @@ def _orders(
     held_rows: RowsHeld,
     constraints: Constraints,
     extents: Mapping[str, list[Footprint]],
+    own: Mapping[str, list[Footprint]],
     clustered: Clusters | None,
     choices: Sequence[CutChoice],
     relations: Relations | None,
@@ -1021,6 +1025,7 @@ def _orders(
     order_spaces = OrderSpaces(
         tech,
         extents,
+        own,
         widened_by,
         object_layers,
         object_spaces,
@@ -1030,7 +1035,7 @@ def _orders(
         {},
         {},
     )
-    stated_held = held_orders(snapshot, graph) if relations is not None else ()
+    stated_held = held_orders(snapshot, graph, completing=relations is not None)
     graph_orders(constraints, graph, order_spaces, stated_held)
     correspondences(constraints, graph, nodes, terminals, pin_rows, pin_frames, rows_at)
     pulls = reach(constraints, graph, reaching)
@@ -1161,9 +1166,9 @@ def assembled(
     _windows(read, held_rows, pad_sets, within, option_rows, constraints)
     _anchored_nodes(read, held_rows, constraints)
     _cell_edges(read, held_rows, pad_sets, constraints, option_rows)
-    extents = _extents(read, held_rows, pad_sets, footprints, local_segments)
+    extents, own = _extents(read, held_rows, pad_sets, footprints, local_segments)
     default_space, order_spaces, stated_held = _orders(
-        read, held_rows, constraints, extents, clustered, choices, relations
+        read, held_rows, constraints, extents, own, clustered, choices, relations
     )
     access_choice, bounds = _accesses_bounded(read, held_rows, pad_sets, default_space)
     return Assembled(

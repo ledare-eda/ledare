@@ -1177,14 +1177,19 @@ A picture's orders that its expansion leaves out are completed in the solve
 (decisions/authored_routing.md, "A picture's layout completes its orders in the
 lowering's solve"): where two objects need an order and the picture draws them
 on different lines and in different columns, the solve chooses between their
-order by line and left to right, preferring by line. A block states one with
-`order(first, second, relation)`, a picture statement and the layout's, its
-relation `"left of"`, `"right of"`, `"below"` or `"above"`, on `layers=` where
-it names them, which the solve holds at that side among the orders that the
-picture leaves open, found as if it weren't stated; it also settles a larger
-pad's side of a shape that it comes near, between the via and the shape's
-object. The layout reports the orders that the solve took, the stated ones among
-them (`DrawnGraph.routed.orders_chosen`), as `order` would state them.
+order by line and left to right, preferring by line. Such an order keeps apart
+the two objects' own shapes, a wire's but not its ends' pads, which the proof
+checks on their own; of a straight run of several wires, the run's, as the
+picture draws the whole run, named along it by its wire that faces the other
+object. A block states one with `order(first, second, relation)`, a picture
+statement and the layout's, its relation `"left of"`, `"right of"`, `"below"` or
+`"above"`, on `layers=` where it names them, which the solve holds at that side
+among the orders that the picture leaves open, found as if it weren't stated; it
+also settles a larger pad's side of a shape that it comes near, between the via
+and the shape's object. The layout reports the orders that the solve took, the
+stated ones among them (`DrawnGraph.routed.orders_chosen`), as `order` would
+state them; one that pins an order that the solve took holds what that order
+holds.
 
 A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
 other nets' routing kept off its members' gates, all of a member's crossings
