@@ -9,9 +9,10 @@ load("//third_party/ortools:native.bzl", "NATIVE", "native_extension")
 
 package(default_visibility = ["//ic/ledare:users"])
 
-# The lowering (docs/proposals/lowering.md, "The files"): its passes, the
-# one solve's assembly, the open choices, the techniques, the realization
-# and the proofs, the metric solve and the constraints, and where cuts fit
+# The lowering (docs/proposals/lowering.md, "The files"): its passes, what
+# it reads of its graph, the graph's footprints and relations, the one
+# solve's assembly, the open choices, the techniques, the realization and
+# the proofs, the metric solve and the constraints, and where cuts fit
 # (cut_room.py). One library: metric.py reads the lowering's types, as its
 # errors carry what a failed lowering made, and every layout that lowers
 # loads all of it.
@@ -24,6 +25,7 @@ py_library(
         "constraints.py",
         "cut_room.py",
         "cuts.py",
+        "graph_footprints.py",
         "graph_order.py",
         "graph_rows.py",
         "keep_off.py",
@@ -33,6 +35,7 @@ py_library(
         "passes.py",
         "placing.py",
         "proofs.py",
+        "reading.py",
         "realization.py",
         "results.py",
         "row_places.py",

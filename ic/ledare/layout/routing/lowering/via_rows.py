@@ -188,11 +188,12 @@ def site_picks(
     one cut's (on gf180mcuD an unlanded m2 pad is 520 by 280 nm at one cut,
     380 by 800 at two along y). Each of one choice is its option's, of
     several a joint option (`OptionRows`). A bound that is a max or a min
-    of the pads reads each choice alone instead, by option (`assembly.lower`);
-    a LayoutError where more than ``_JOINT`` combinations couple, naming each
-    choice's vias and the ways that the bound reads, with the remedy: with
-    ``kept``, statements of their rooms, which keep a way each; without, which
-    reads every way whatever is stated, fewer vias' pads there."""
+    of the pads reads each choice alone instead, by option
+    (`graph_footprints._cell_edges`); a LayoutError where more than
+    ``_JOINT`` combinations couple, naming each choice's vias and the ways
+    that the bound reads, with the remedy: with ``kept``, statements of
+    their rooms, which keep a way each; without, which reads every way
+    whatever is stated, fewer vias' pads there."""
     ways = [
         [
             k
@@ -404,6 +405,31 @@ class Decision:
     sides: tuple[tuple[int, tuple[tuple[int, str], ...]], ...] = ()
 
 
+@dataclass
+class _Choosing:
+    """What `choose_cuts` states of its choices, as it goes: its rows and
+    their binaries, the variables that others determine, the binaries'
+    ties and the pads' sides', the objective's terms (the cuts that each
+    option keeps single, its line ends and the preference), each choice's
+    kept options with their binaries and differences (``out``), and each
+    near pair's sides' binaries."""
+
+    rows: list[Row] = field(default_factory=list)
+    binaries: list[str] = field(default_factory=list)
+    determined: list[Determined] = field(default_factory=list)
+    ties: list[str] = field(default_factory=list)
+    side_ties: list[str] = field(default_factory=list)
+    side_binaries: list[tuple[int, tuple[tuple[int, str], ...]]] = field(
+        default_factory=list
+    )
+    singles: dict[str, int] = field(default_factory=dict)
+    lines: dict[str, int] = field(default_factory=dict)
+    preference: dict[str, int] = field(default_factory=dict)
+    out: dict[str, dict[int, tuple[str, list[Difference]]]] = field(
+        default_factory=dict
+    )
+
+
 def choose_cuts(
     constraints: Constraints,
     graph: Graph,
@@ -435,164 +461,185 @@ def choose_cuts(
     grid = constraints.grid
     order = {n.name: i for i, n in enumerate(graph.nodes)}
     units_big = -(-big // grid)
-    singles: dict[str, int] = {}
-    lines: dict[str, int] = {}
-    preference: dict[str, int] = {}
-    ties: list[str] = []
-    rows: list[Row] = []
-    binaries: list[str] = []
-    determined: list[Determined] = []
-    out: dict[str, dict[int, tuple[str, list[Difference]]]] = {}
+    st = _Choosing()
     for c in sorted(choices, key=lambda c: sorted(order[v] for v, _ in c.members)):
-        dropped = option_rows.dropped.get(c.name, {})
-        keep = [
-            k
-            for k in range(len(c.options))
-            if k not in dropped and via_choices.way(c.options[k]) not in c.left_out
-        ]
-        if not keep:
-            # An error, never an option without the bounds that rule it out
-            # (decisions/authored_routing.md, "The lowering's objective is
-            # lexicographic: ...").
-            raise UnspecifiedGeometry(
-                f"{c.name}: native metal rules out every room for its cuts: "
-                + "; ".join(
-                    why
-                    for k, why in dropped.items()
-                    if via_choices.way(c.options[k]) not in c.left_out
-                )
-            )
-        options = {
-            k: (f"$binary.cuts.{c.name}.{k}", list(option_rows.by[c.name][k]))
-            for k in keep
-        }
-        out[c.name] = options
-        if len(keep) == 1:
-            (k,) = keep
-            for difference in options[k][1]:
-                constraints.add(*difference)
-            options[k] = (options[k][0], [])
-            continue
-        mine = [options[k][0] for k in keep]
-        binaries += mine
-        names = tuple(v for v, _ in c.members)
-        rows.append(
-            Row(
-                tuple((b, 1) for b in mine),
-                1,
-                1,
-                f"{c.name}: one way of its cuts",
-                names,
-            )
-        )
-        by: dict[tuple[str, str], dict[int, int]] = {}
-        said: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {}
-        for k in keep:
-            for a, b, distance, why, of in options[k][1]:
-                a, b, units = constraints.unpinned(a, b, distance)
-                if a == b:
-                    continue
-                found = by.setdefault((a, b), {})
-                found[k] = max(found.get(k, units), units)
-                said.setdefault((a, b), (why, tuple(of)))
-        for (a, b), units_by in by.items():
-            terms: list[tuple[str, int]] = [(b, 1), (a, -1)]
-            for k, binary in zip(keep, mine, strict=True):
-                units = units_by.get(k, -units_big)
-                if units:
-                    terms.append((binary, -units))
-            why, of = said[(a, b)]
-            rows.append(Row(tuple(terms), 0, None, why, of))
-        _option_terms(c, keep, mine, singles, lines, preference)
-        # The graph's order takes the first option that the terms allow,
-        # each later one's binary as low as it can be, from the last.
-        ties += mine[:0:-1]
-        determined.append((tuple(mine[1:]), (mine[0],)))
-        for v, _ in c.members:
-            if edges.get(v):
-                determined.append(((f"{v}.x", f"{v}.y", *mine), tuple(edges[v])))
-    rows += _joint_rows(constraints, option_rows, out, units_big)
+        _choice_stated(constraints, c, option_rows, edges, units_big, st)
+    st.rows += _joint_rows(constraints, option_rows, st.out, units_big)
     group_of = {v: c for c in choices for v, _ in c.members}
-    side_ties: list[str] = []
-    side_binaries: list[tuple[int, tuple[tuple[int, str], ...]]] = []
     for i, pair in enumerate(near):
-        c = group_of[pair.via]
-        options = out[c.name]
-        single = len(options) == 1
-        taking = [
-            b
-            for k, (b, _) in options.items()
-            if via_choices.way(c.options[k]) in pair.ways
-        ]
-        if not taking:
-            continue
-        sides: list[tuple[int, str]] = []
-        side_rows: list[Row] = []
-        held = False
-        for j, (a, b, distance, why, of) in enumerate(pair.sides):
-            a, b, units = constraints.unpinned(a, b, distance)
-            if a == b:
-                if units > 0:
-                    continue  # the differences rule this side out
-                held = True
-                break
-            back = constraints.distance(b, a)
-            if back is not None and back + units * grid > 0:
-                continue  # the differences rule this side out
-            low = constraints.distance(a, b)
-            slack = units_big if low is None else min(units_big, units - low // grid)
-            if slack <= 0:
-                held = True
-                break  # it stands on this side wherever the rows let it
-            side = f"$binary.side.{i}.{j}"
-            sides.append((j, side))
-            side_rows.append(
-                Row(((b, 1), (a, -1), (side, -slack)), units - slack, None, why, of)
-            )
-        if held:
-            continue
-        rows.extend(side_rows)
-        # One side where the way is taken, none where it isn't: none left
-        # where the differences rule every side out, so that the way can't be
-        # taken.
-        total = 1 if single else 0
-        rows.append(
-            Row(
-                (
-                    *((side, 1) for _, side in sides),
-                    *(() if single else ((b, -1) for b in taking)),
-                ),
-                total,
-                total,
-                pair.why,
-                (pair.via,),
-            )
-        )
-        if sides:
-            mine = [side for _, side in sides]
-            binaries += mine
-            # Left, right, below, above: the first that the terms before
-            # allow, in the pairs' order (``near``'s).
-            side_ties += mine[:0:-1]
-            side_binaries.append((i, tuple(sides)))
-    if rows:
-        constraints.transient(rows, binaries, determined)
+        _near_stated(constraints, i, pair, group_of[pair.via], units_big, st)
+    if st.rows:
+        constraints.transient(st.rows, st.binaries, st.determined)
     return Decision(
         tuple(
             (name, terms)
             for name, terms in (
-                ("the fewest single cuts", singles),
-                ("the pads' line ends", lines),
+                ("the fewest single cuts", st.singles),
+                ("the pads' line ends", st.lines),
             )
             if terms
         ),
-        preference,
-        (*ties, *side_ties),
-        out,
-        tuple(rows),
-        tuple(binaries),
-        tuple(side_binaries),
+        st.preference,
+        (*st.ties, *st.side_ties),
+        st.out,
+        tuple(st.rows),
+        tuple(st.binaries),
+        tuple(st.side_binaries),
     )
+
+
+def _choice_stated(
+    constraints: Constraints,
+    c: CutChoice,
+    option_rows: OptionRows,
+    edges: Mapping[str, Sequence[str]],
+    units_big: int,
+    st: _Choosing,
+) -> None:
+    """``c`` as rows of the solve (`choose_cuts`): its options that the
+    placed geometry leaves, a binary each, one of them 1, each difference
+    of theirs one row, its objective's terms and ties, and its pads' edges
+    determined by its vias' points and its binaries; a choice of one option
+    states its differences; an UnspecifiedGeometry where the geometry rules
+    out every option."""
+    dropped = option_rows.dropped.get(c.name, {})
+    keep = [
+        k
+        for k in range(len(c.options))
+        if k not in dropped and via_choices.way(c.options[k]) not in c.left_out
+    ]
+    if not keep:
+        # An error, never an option without the bounds that rule it out
+        # (decisions/authored_routing.md, "The lowering's objective is
+        # lexicographic: ...").
+        raise UnspecifiedGeometry(
+            f"{c.name}: native metal rules out every room for its cuts: "
+            + "; ".join(
+                why
+                for k, why in dropped.items()
+                if via_choices.way(c.options[k]) not in c.left_out
+            )
+        )
+    options = {
+        k: (f"$binary.cuts.{c.name}.{k}", list(option_rows.by[c.name][k])) for k in keep
+    }
+    st.out[c.name] = options
+    if len(keep) == 1:
+        (k,) = keep
+        for difference in options[k][1]:
+            constraints.add(*difference)
+        options[k] = (options[k][0], [])
+        return
+    mine = [options[k][0] for k in keep]
+    st.binaries += mine
+    names = tuple(v for v, _ in c.members)
+    st.rows.append(
+        Row(
+            tuple((b, 1) for b in mine),
+            1,
+            1,
+            f"{c.name}: one way of its cuts",
+            names,
+        )
+    )
+    by: dict[tuple[str, str], dict[int, int]] = {}
+    said: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {}
+    for k in keep:
+        for a, b, distance, why, of in options[k][1]:
+            a, b, units = constraints.unpinned(a, b, distance)
+            if a == b:
+                continue
+            found = by.setdefault((a, b), {})
+            found[k] = max(found.get(k, units), units)
+            said.setdefault((a, b), (why, tuple(of)))
+    for (a, b), units_by in by.items():
+        terms: list[tuple[str, int]] = [(b, 1), (a, -1)]
+        for k, binary in zip(keep, mine, strict=True):
+            units = units_by.get(k, -units_big)
+            if units:
+                terms.append((binary, -units))
+        why, of = said[(a, b)]
+        st.rows.append(Row(tuple(terms), 0, None, why, of))
+    _option_terms(c, keep, mine, st.singles, st.lines, st.preference)
+    # The graph's order takes the first option that the terms allow,
+    # each later one's binary as low as it can be, from the last.
+    st.ties += mine[:0:-1]
+    st.determined.append((tuple(mine[1:]), (mine[0],)))
+    for v, _ in c.members:
+        if edges.get(v):
+            st.determined.append(((f"{v}.x", f"{v}.y", *mine), tuple(edges[v])))
+
+
+def _near_stated(
+    constraints: Constraints,
+    i: int,
+    pair: NearPair,
+    c: CutChoice,
+    units_big: int,
+    st: _Choosing,
+) -> None:
+    """``pair``, the ``i``th pad that its way brings near another shape, of
+    a via of ``c``, as rows of the solve (`choose_cuts`): a side of the shape
+    that it stands on, a binary each but for those that the differences
+    rule out, one exactly where a way that brings it near is taken; nothing
+    where the differences already hold it on a side."""
+    grid = constraints.grid
+    options = st.out[c.name]
+    single = len(options) == 1
+    taking = [
+        b for k, (b, _) in options.items() if via_choices.way(c.options[k]) in pair.ways
+    ]
+    if not taking:
+        return
+    sides: list[tuple[int, str]] = []
+    side_rows: list[Row] = []
+    held = False
+    for j, (a, b, distance, why, of) in enumerate(pair.sides):
+        a, b, units = constraints.unpinned(a, b, distance)
+        if a == b:
+            if units > 0:
+                continue  # the differences rule this side out
+            held = True
+            break
+        back = constraints.distance(b, a)
+        if back is not None and back + units * grid > 0:
+            continue  # the differences rule this side out
+        low = constraints.distance(a, b)
+        slack = units_big if low is None else min(units_big, units - low // grid)
+        if slack <= 0:
+            held = True
+            break  # it stands on this side wherever the rows let it
+        side = f"$binary.side.{i}.{j}"
+        sides.append((j, side))
+        side_rows.append(
+            Row(((b, 1), (a, -1), (side, -slack)), units - slack, None, why, of)
+        )
+    if held:
+        return
+    st.rows.extend(side_rows)
+    # One side where the way is taken, none where it isn't: none left
+    # where the differences rule every side out, so that the way can't be
+    # taken.
+    total = 1 if single else 0
+    st.rows.append(
+        Row(
+            (
+                *((side, 1) for _, side in sides),
+                *(() if single else ((b, -1) for b in taking)),
+            ),
+            total,
+            total,
+            pair.why,
+            (pair.via,),
+        )
+    )
+    if sides:
+        mine = [side for _, side in sides]
+        st.binaries += mine
+        # Left, right, below, above: the first that the terms before
+        # allow, in the pairs' order (``near``'s).
+        st.side_ties += mine[:0:-1]
+        st.side_binaries.append((i, tuple(sides)))
 
 
 def _option_terms(

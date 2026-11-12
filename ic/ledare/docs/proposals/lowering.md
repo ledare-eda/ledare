@@ -3,10 +3,10 @@
 Status: started; steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step
 5's orders, under its contract ("The lowering's input, the IR and the
 statements, and its definition of optimality are a stable contract ...", "The
-lowering's objective is lexicographic: ..."), and step 8's first part, the
-lowering's code in a package of its own ("The files"), before step 6. The
-concepts of "What the IR means", "The line between the IR and the lowering",
-"One solve" and "A pure function" below are decisions in
+lowering's objective is lexicographic: ..."), and step 8 ("The files"), before
+step 6: the lowering's code in a package of its own, its long functions broken
+up. The concepts of "What the IR means", "The line between the IR and the
+lowering", "One solve" and "A pure function" below are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
 IR denotes the set of layouts that have what it states, ...", "The IR fixes what
 is discrete; ...", "The lowering decides every open choice inside one solve,
@@ -417,12 +417,14 @@ All of the lowering's code moves into one directory, a `lowering/` package in
   `ic/ledare/layout/`), and the lowering's fixtures and corpora
   (cluster_cases.py, notch_case.py, the metric's cases and corpus).
 
-The package's modules: passes.py and assembly.py; the open choices,
-via_choices.py, via_rows.py, sides.py and open_orders.py; the techniques,
-spacings.py, widths.py, keep_off.py and array_rule.py; row_places.py and
-least_gaps.py, the rows' and frames' places and the room that a failure reports;
-realization.py and cuts.py; proofs.py; graph_rows.py, what the IR states as rows
-of the solve; graph_order.py, placing.py and results.py.
+The package's modules: passes.py and assembly.py, with reading.py, what a
+lowering reads of its graph, and graph_footprints.py, the graph's footprints and
+relations in its solve; the open choices, via_choices.py, via_rows.py, sides.py
+and open_orders.py; the techniques, spacings.py, widths.py, keep_off.py and
+array_rule.py; row_places.py and least_gaps.py, the rows' and frames' places and
+the room that a failure reports; realization.py and cuts.py; proofs.py;
+graph_rows.py, what the IR states as rows of the solve; graph_order.py,
+placing.py and results.py.
 
 What stays:
 
@@ -546,10 +548,15 @@ the loop did, and its goldens move with it.
    rather than removing a loop, so its reporting of each open choice is written
    into the package's modules of the open choices rather than into one long
    function. In two MRs: the package, the code moved as it was, its names that
-   cross modules public there; then the long functions broken up. Status: the
-   package is done, 19 modules from lowering.py, the largest assembly.py at
-   1,316 lines, 1,114 of them `assembly.lower`'s; the long functions are to
-   come.
+   cross modules public there; then the long functions broken up. Status: done.
+   The package was 19 modules from lowering.py, the largest assembly.py at 1,316
+   lines, 1,114 of them `assembly.lower`'s. The second MR broke up 15 of the 17
+   functions over 100 lines, `assembly.lower` into a function of each of its
+   phases, and split assembly.py three ways, as it came to 2,268 lines: 21
+   modules from lowering.py, the largest keep_off.py at 1,422 lines,
+   `assembly.lower` at 87. The other two are left at about 100: `metric.solve`,
+   103 lines, one call of the native solver and the reading of its outcome, and
+   `cut_room.places`, 101, 45 of them its docstring.
 
 ## Open questions
 

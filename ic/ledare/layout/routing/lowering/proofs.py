@@ -31,7 +31,6 @@ from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, um
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     DrawnGraph,
-    FirstPass,
     Lack,
 )
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
@@ -112,6 +111,47 @@ def checked(
     segments; its boundaries and reaching junctions, by name; and each
     node's net."""
     tech = snapshot.tech
+    _check_objects(tech, objects, object_layers, object_spaces)
+    names = (
+        [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
+    )
+    if len(names) != len(set(names)) or any(not n or n.startswith("$") for n in names):
+        raise LayoutError(
+            "graph objects need unique, nonempty names without a $ prefix"
+        )
+    nodes = {n.name: n for n in graph.nodes}
+    terminals, layers, links, alias = _nodes_checked(tech, graph, pins, nodes)
+    # The landings on tracks (Via.on), by name.
+    landings = {n.name: n for n in graph.nodes if isinstance(n, Via) and n.on}
+    _check_reaches(tech, graph, layers)
+    graph, continued = _continuing(snapshot, graph, nodes, terminals)
+    _check_segments(tech, graph, nodes, layers, links)
+    boundaries, reaching = _ends_checked(graph)
+    nets = _nets(nodes, links, terminals)
+    return _Checked(
+        graph,
+        names,
+        nodes,
+        terminals,
+        layers,
+        alias,
+        landings,
+        continued,
+        boundaries,
+        reaching,
+        nets,
+    )
+
+
+def _check_objects(
+    tech: Tech,
+    objects: Mapping[str, Rect],
+    object_layers: Mapping[str, Sequence[str]],
+    object_spaces: Mapping[str, Mapping[str, int]],
+) -> None:
+    """Refuse a layer or a space of its own of an object that ``objects``
+    lacks, or none, and a space of its own on a layer that the object
+    doesn't stand for, or not in nonnegative nm (`checked`)."""
     for name, on in object_layers.items():
         if name not in objects or not on:
             raise LayoutError(f"{name}: layers need an object, and at least one")
@@ -130,14 +170,16 @@ def checked(
                     f"{name}: a space of its own is on a layer that it stands for, "
                     f"in nonnegative nm (positive only on metals), not {nm!r} on {layer}"
                 )
-    names = (
-        [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
-    )
-    if len(names) != len(set(names)) or any(not n or n.startswith("$") for n in names):
-        raise LayoutError(
-            "graph objects need unique, nonempty names without a $ prefix"
-        )
-    nodes = {n.name: n for n in graph.nodes}
+
+
+def _nodes_checked(
+    tech: Tech, graph: Graph, pins: Mapping[str, Shape], nodes: Mapping[str, Node]
+) -> tuple[dict[str, Shape], dict[str, set[str]], dict[str, set[str]], dict[str, str]]:
+    """The pins' terminals, the metals that each node reaches, each node's
+    links to the nodes that it stands at or on, and each point's alias, a
+    via at a pin or a junction being at it (`checked`); a LayoutError for a
+    pin of no terminal, a via's layers out of order, a via at what is no
+    pin or junction, and a landing on no track."""
     terminals: dict[str, Shape] = {}
     layers: dict[str, set[str]] = {}
     links: dict[str, set[str]] = {n: set() for n in nodes}
@@ -177,8 +219,13 @@ def checked(
                     )
                 links[n.name].add(n.on[0])
                 links[n.on[0]].add(n.name)
-    # The landings on tracks (Via.on), by name.
-    landings = {n.name: n for n in graph.nodes if isinstance(n, Via) and n.on}
+    return terminals, layers, links, alias
+
+
+def _check_reaches(tech: Tech, graph: Graph, layers: Mapping[str, set[str]]) -> None:
+    """Refuse a via that doesn't reach the layer of what it stands at, a
+    landing on a track of a layer that the track's ends don't reach, and a
+    node off the metals (`checked`)."""
     for n in graph.nodes:
         if (
             isinstance(n, Via)
@@ -195,7 +242,18 @@ def checked(
                     )
         if not layers[n.name] <= set(tech.metals):
             raise LayoutError(f"{n.name}: routing endpoints must be on metal")
-    graph, continued = _continuing(snapshot, graph, nodes, terminals)
+
+
+def _check_segments(
+    tech: Tech,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    layers: Mapping[str, set[str]],
+    links: Mapping[str, set[str]],
+) -> None:
+    """Refuse a segment of an unknown direction, under its layer's least
+    width, or whose ends don't reach its layer; and link each segment's
+    ends (`checked`)."""
     for s in graph.segments:
         if s.direction not in ("right", "left", "up", "down"):
             raise LayoutError(f"{s.name}: unknown direction {s.direction}")
@@ -211,6 +269,13 @@ def checked(
                 )
         links[s.start].add(s.end)
         links[s.end].add(s.start)
+
+
+def _ends_checked(graph: Graph) -> tuple[dict[str, Boundary], dict[str, Junction]]:
+    """``graph``'s boundaries and its reaching junctions, the ends of
+    segments at nothing, by name (`checked`); a LayoutError for a boundary
+    that doesn't end one segment running out to its edge, and a reaching
+    junction that ends more than one segment or has no counterpart."""
     boundaries = {n.name: n for n in graph.nodes if isinstance(n, Boundary)}
     for b in boundaries.values():
         incident = [s for s in graph.segments if b.name in (s.start, s.end)]
@@ -234,6 +299,17 @@ def checked(
                 f"{r.name}: a reaching junction needs a counterpart in a "
                 "correspondence, which holds it"
             )
+    return boundaries, reaching
+
+
+def _nets(
+    nodes: Mapping[str, Node],
+    links: Mapping[str, set[str]],
+    terminals: Mapping[str, Shape],
+) -> dict[str, str]:
+    """Each node's net, the one of the terminals that its component of the
+    graph's links reaches (`checked`); a LayoutError for a component with
+    none, or more than one."""
     nets: dict[str, str] = {}
     for name in sorted(nodes):
         if name in nets:
@@ -250,19 +326,7 @@ def checked(
                 f"{sorted(component)}: graph component needs terminals on exactly one named net, got {sorted(found)}"
             )
         nets.update(dict.fromkeys(component, next(iter(found))))
-    return _Checked(
-        graph,
-        names,
-        nodes,
-        terminals,
-        layers,
-        alias,
-        landings,
-        continued,
-        boundaries,
-        reaching,
-        nets,
-    )
+    return nets
 
 
 def lacks(
@@ -721,17 +785,6 @@ def check_single_cuts(
             f"lowering drew aren't those that its solve counted, a fault of the "
             f"lowering: {'; '.join(wrong)}"
         )
-
-
-def _place(
-    first: FirstPass, nodes: Mapping[str, Node], via: str
-) -> tuple[int, int, str, str]:
-    """Where the first solve placed ``via``, lowest first, then leftmost,
-    with its layers, an order of vias that their names don't change."""
-    node = nodes[via]
-    assert isinstance(node, Via)
-    x, y = first.points[via]
-    return y, x, node.bottom, node.top
 
 
 def _targets(

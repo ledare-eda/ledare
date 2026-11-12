@@ -6,7 +6,7 @@ above a matched device's metal, enclosed as the PDK asks
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
@@ -228,50 +228,142 @@ def contact_cuts(
     for via in graph.nodes:
         if not isinstance(via, Via):
             continue
-        cut = tech.stack(via.bottom, via.top)[0]
-        net = nets[via.name]
-        own = [f for f in routed.get(cut.name, ()) if f.owner == via.name]
-        if len(own) != 1:
-            continue
-        (single,) = own
-        r = at(single).rect
-        if via.name in landings and not any(
-            s.net == net and s.rect.overlaps(r) for s in base.get(via.bottom, ())
-        ):
-            continue
+        contact = _contact(tech, via, nets, routed, base, at, around, landings)
+        if contact is not None:
+            contacts.append(contact)
+    filled = _fitting_cuts(tech, contacts, base, routed, at)
+    # Two vias' cuts nearer than the space, which the line halfway between
+    # vias that share their shapes, and metal's space between vias of two
+    # nets, keep apart: both keep their one cut, as neither comes first.
+    for n in _clashing(contacts, filled):
+        del filled[n]
+    # The metal that encloses a matched via's cuts by the figure, on each
+    # layer, where it keeps the layer's space from every other net's shape;
+    # else the cuts furthest from the one cut go, those as far alike, so
+    # that mirror images stay mirror images.
+    metal = _matched_metal(tech, contacts, filled, base, routed, at)
+    # Two nets' such metal nearer each other than the space: both keep their
+    # one cut, as neither comes first.
+    for n in _apart(tech, contacts, metal):
+        del filled[n]
+        del metal[n]
+    out, added = _cuts_drawn(footprints, contacts, filled, metal)
+    out += added
+    out += _joined(tech, [at(f) for f in added], base, out, at)
+    return out
 
-        def landed(layer: str) -> tuple[Rect, ...]:
-            routes = [at(f).rect for f in routed.get(layer, ()) if f.net == net]
-            native = [s.rect for s in base.get(layer, ()) if s.net == net]
-            return tuple(sorted({d for d in [*routes, *native] if d.overlaps(r)}))
 
-        figures = around.get(via.name, {}).get(cut.name, {})
-        least = (
-            tech.snap_up(figures.get(via.bottom, 0)),
-            tech.snap_up(figures.get(cut.above, 0)),
-        )
-        below = _sides_and_ends(tech, via.bottom, cut.name)
-        above = _sides_and_ends(tech, cut.above, cut.name)
-        lows, highs = landed(via.bottom), landed(cut.above)
-        if least[0]:
-            below = (max(below[0], least[0]), max(below[1], least[0]))
-            lows = _on_line(lows, r, least[0])
-        if least[1]:
-            above = (max(above[0], least[1]), max(above[1], least[1]))
-            highs = _on_line(highs, r, least[1])
-        contacts.append(
-            _Contact(
-                single,
-                cut,
-                r,
-                net,
-                lows,
-                highs,
-                cut_room.Enclosures(below=below, above=above),
-                least,
-                (via.bottom, cut.above),
+def _cuts_drawn(
+    footprints: Sequence[Footprint],
+    contacts: Sequence[_Contact],
+    filled: Mapping[int, list[Rect]],
+    metal: Mapping[int, list[Shape]],
+) -> tuple[list[Footprint], list[Footprint]]:
+    """``footprints`` with each contact's one cut of ``filled`` replaced by
+    its cuts, where the solve placed them; and the metal that encloses each
+    matched contact's cuts (``metal``), as footprints of its via
+    (`contact_cuts`)."""
+    placed = {
+        id(contacts[i].single): [
+            replace(
+                contacts[i].single,
+                x0=Expr("$zero", r.x0),
+                y0=Expr("$zero", r.y0),
+                x1=Expr("$zero", r.x1),
+                y1=Expr("$zero", r.y1),
             )
+            for r in cuts
+        ]
+        for i, cuts in filled.items()
+    }
+    out = [g for f in footprints for g in placed.get(id(f), [f])]
+    added = [
+        Footprint(
+            contacts[i].single.owner,
+            shape.layer,
+            shape.net,
+            Expr("$zero", shape.rect.x0),
+            Expr("$zero", shape.rect.y0),
+            Expr("$zero", shape.rect.x1),
+            Expr("$zero", shape.rect.y1),
+            frozenset(),
         )
+        for i, shapes in sorted(metal.items())
+        for shape in shapes
+    ]
+    return out, added
+
+
+def _contact(
+    tech: Tech,
+    via: Via,
+    nets: Mapping[str, str],
+    routed: Mapping[str, list[Footprint]],
+    base: Mapping[str, list[Shape]],
+    at: Callable[[Footprint], Shape],
+    around: Mapping[str, Mapping[str, Mapping[str, int]]],
+    landings: Collection[str],
+) -> _Contact | None:
+    """``via``'s first cut as `contact_cuts` fills it (`_Contact`): its one
+    cut, the shapes of its net that it lands on below and above, each on its
+    one cut's line where a matched via's figure holds it, and how far each
+    must enclose its cuts; None where it has no one cut of its own, or an
+    access's landing lands on no native metal of its net."""
+    cut = tech.stack(via.bottom, via.top)[0]
+    net = nets[via.name]
+    own = [f for f in routed.get(cut.name, ()) if f.owner == via.name]
+    if len(own) != 1:
+        return None
+    (single,) = own
+    r = at(single).rect
+    if via.name in landings and not any(
+        s.net == net and s.rect.overlaps(r) for s in base.get(via.bottom, ())
+    ):
+        return None
+
+    def landed(layer: str) -> tuple[Rect, ...]:
+        routes = [at(f).rect for f in routed.get(layer, ()) if f.net == net]
+        native = [s.rect for s in base.get(layer, ()) if s.net == net]
+        return tuple(sorted({d for d in [*routes, *native] if d.overlaps(r)}))
+
+    figures = around.get(via.name, {}).get(cut.name, {})
+    least = (
+        tech.snap_up(figures.get(via.bottom, 0)),
+        tech.snap_up(figures.get(cut.above, 0)),
+    )
+    below = _sides_and_ends(tech, via.bottom, cut.name)
+    above = _sides_and_ends(tech, cut.above, cut.name)
+    lows, highs = landed(via.bottom), landed(cut.above)
+    if least[0]:
+        below = (max(below[0], least[0]), max(below[1], least[0]))
+        lows = _on_line(lows, r, least[0])
+    if least[1]:
+        above = (max(above[0], least[1]), max(above[1], least[1]))
+        highs = _on_line(highs, r, least[1])
+    return _Contact(
+        single,
+        cut,
+        r,
+        net,
+        lows,
+        highs,
+        cut_room.Enclosures(below=below, above=above),
+        least,
+        (via.bottom, cut.above),
+    )
+
+
+def _fitting_cuts(
+    tech: Tech,
+    contacts: Sequence[_Contact],
+    base: Mapping[str, list[Shape]],
+    routed: Mapping[str, list[Footprint]],
+    at: Callable[[Footprint], Shape],
+) -> dict[int, list[Rect]]:
+    """The cuts of each of ``contacts`` where two or more fit, by its place
+    in ``contacts`` (`contact_cuts`): within its shapes below and above,
+    each the cut layer's space from every other cut, and on its side of the
+    line halfway between it and the contacts that share its shapes."""
     filled: dict[int, list[Rect]] = {}
     for i, c in enumerate(contacts):
         size, space = c.cut.size_nm, c.cut.space_nm
@@ -308,10 +400,15 @@ def contact_cuts(
         )
         if len(found) >= 2:
             filled[i] = [Rect(x, y, x + size, y + size) for x, y in found]
-    # Two vias' cuts nearer than the space, which the line halfway between
-    # vias that share their shapes, and metal's space between vias of two
-    # nets, keep apart: both keep their one cut, as neither comes first.
-    clashing = {
+    return filled
+
+
+def _clashing(
+    contacts: Sequence[_Contact], filled: Mapping[int, list[Rect]]
+) -> set[int]:
+    """The contacts of ``filled`` whose cuts stand nearer another's than the
+    space, which both keep one cut, as neither comes first (`contact_cuts`)."""
+    return {
         n
         for i, j in combinations(sorted(filled), 2)
         if contacts[i].cut.name == contacts[j].cut.name
@@ -324,12 +421,21 @@ def contact_cuts(
         )
         for n in (i, j)
     }
-    for n in clashing:
-        del filled[n]
-    # The metal that encloses a matched via's cuts by the figure, on each
-    # layer, where it keeps the layer's space from every other net's shape;
-    # else the cuts furthest from the one cut go, those as far alike, so
-    # that mirror images stay mirror images.
+
+
+def _matched_metal(
+    tech: Tech,
+    contacts: Sequence[_Contact],
+    filled: dict[int, list[Rect]],
+    base: Mapping[str, list[Shape]],
+    routed: Mapping[str, list[Footprint]],
+    at: Callable[[Footprint], Shape],
+) -> dict[int, list[Shape]]:
+    """The metal that encloses each matched contact's cuts of ``filled`` by
+    the PDK's figure, on each layer, where it keeps the layer's space from
+    every other net's shape; else ``filled`` with the cuts furthest from its
+    one cut dropped, those as far alike, until it does, and without the
+    contact where one cut is left (`contact_cuts`)."""
     metal: dict[int, list[Shape]] = {}
     for i in sorted(filled):
         c = contacts[i]
@@ -352,9 +458,16 @@ def contact_cuts(
             continue
         filled[i] = cuts
         metal[i] = drawn
-    # Two nets' such metal nearer each other than the space: both keep their
-    # one cut, as neither comes first.
-    apart = {
+    return metal
+
+
+def _apart(
+    tech: Tech, contacts: Sequence[_Contact], metal: Mapping[int, list[Shape]]
+) -> set[int]:
+    """The matched contacts whose metal stands nearer another net's than the
+    layer's space, which both keep one cut, as neither comes first
+    (`contact_cuts`)."""
+    return {
         n
         for i, j in combinations(sorted(metal), 2)
         if contacts[i].net != contacts[j].net
@@ -365,40 +478,6 @@ def contact_cuts(
         )
         for n in (i, j)
     }
-    for n in apart:
-        del filled[n]
-        del metal[n]
-    placed = {
-        id(contacts[i].single): [
-            replace(
-                contacts[i].single,
-                x0=Expr("$zero", r.x0),
-                y0=Expr("$zero", r.y0),
-                x1=Expr("$zero", r.x1),
-                y1=Expr("$zero", r.y1),
-            )
-            for r in cuts
-        ]
-        for i, cuts in filled.items()
-    }
-    out = [g for f in footprints for g in placed.get(id(f), [f])]
-    added = [
-        Footprint(
-            contacts[i].single.owner,
-            shape.layer,
-            shape.net,
-            Expr("$zero", shape.rect.x0),
-            Expr("$zero", shape.rect.y0),
-            Expr("$zero", shape.rect.x1),
-            Expr("$zero", shape.rect.y1),
-            frozenset(),
-        )
-        for i, shapes in sorted(metal.items())
-        for shape in shapes
-    ]
-    out += added
-    out += _joined(tech, [at(f) for f in added], base, out, at)
-    return out
 
 
 def _on_line(shapes: Sequence[Rect], cut: Rect, least: int) -> tuple[Rect, ...]:

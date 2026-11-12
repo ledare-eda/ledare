@@ -18,6 +18,7 @@ from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
     Junction,
+    NativeAccess,
     Node,
     Segment,
     Side,
@@ -142,21 +143,7 @@ def access_bounds(
     the access ``only`` alone where given, else of each access but
     those whose cuts the solve chooses (``access_choice``), which the
     caller bounds by option."""
-    (
-        tech,
-        graph,
-        nodes,
-        caps,
-        access_choice,
-        placed_shapes,
-        placed_terminals,
-        drawn_by_layer,
-        default_space,
-        spaced,
-        shape_rows,
-        shape_frames,
-        rows_at,
-    ) = lanes
+    graph, caps, access_choice = lanes.graph, lanes.caps, lanes.access_choice
     access_bounds: list[AccessBound] = []
     access_edges: list[Edge] = []
     caps_here = capsf or caps.__getitem__
@@ -165,142 +152,207 @@ def access_bounds(
             continue
         if only is None and access.name in access_choice:
             continue
-        if (
-            access.side not in ("up", "down")
-            or access.pin not in placed_terminals
-            or not isinstance(nodes.get(access.landing), Via)
-        ):
-            raise LayoutError(
-                f"{access.name}: access needs a native pin, via and vertical side"
-            )
-        terminal = placed_terminals[access.pin]
-        if not any(
-            s.layer == terminal.layer
-            and s.net == terminal.net
-            and s.rect.contains(terminal.rect)
-            for s in placed_shapes
-        ):
-            raise LayoutError(
-                f"{access.name}: native access window is not covered by existing same-net metal"
-            )
-        if not any(
-            s.start == access.pin
-            and s.end == access.landing
-            and s.layer == terminal.layer
-            and s.direction == access.side
-            for s in graph.segments
-        ):
-            raise LayoutError(f"{access.name}: missing selected straight native escape")
-        native = [s.rect for s in caps_here(access.pin) if s.layer == terminal.layer]
-        pad = Rect.bounding(native)
-        low_x, high_x = terminal.rect.x0 - pad.x0, terminal.rect.x1 - pad.x1
-        if low_x != high_x:
-            raise LayoutError(
-                f"{access.name}: native access currently requires a fixed x lane"
-            )
-        # Reserve the whole landing envelope, just as an explicit order against
-        # a placed object does. This is intentionally conservative across layers.
-        if any(not isinstance(nodes.get(n), Via) for n in access.envelope):
-            raise LayoutError(f"{access.name}: access envelope needs via references")
-        for n in access.envelope:
-            if (
-                proofs.distance(access.landing + ".y", n + ".y") != 0
-                or proofs.distance(n + ".y", access.landing + ".y") != 0
-            ):
-                raise LayoutError(
-                    f"{access.name}: access envelope vias must share the collector track"
-                )
-        landing = Rect.bounding(
-            s.rect for n in (access.landing, *access.envelope) for s in caps_here(n)
+        terminal, low_x, landing = _access_lane(lanes, proofs, access, caps_here)
+        below, above = _lane_metal(
+            lanes, proofs, access, caps_here, terminal, low_x, landing
         )
-        below: list[Shape] = []
-        above: list[Shape] = []
-        own_pads = [s for s in caps_here(access.landing) if s.layer == terminal.layer]
-        feet = [
-            (at(access.landing, access.landing, own, frozenset()), own)
-            for own in own_pads
-        ]
-        for shape in drawn_by_layer.get(terminal.layer, ()):
-            r = shape.rect
-            if shape.net == terminal.net and not _unjoinable(
-                tech,
-                terminal.layer,
-                r,
-                terminal.rect,
-                (low_x + landing.x0, low_x + landing.x1),
-            ):
-                continue
-            # Metal outside the landing's lane needn't be proven clear:
-            # the bound is for what it lands between. As the proof would
-            # first, check the differences, whose cycle is the error.
-            if feet:
-                proofs.check_differences()
-            if (
-                r.x1 + default_space <= low_x + landing.x0
-                or low_x + landing.x1 + default_space <= r.x0
-            ):
-                continue
-            if feet and all(
-                separated(
-                    proofs,
-                    foot,
-                    moving(proofs, "native", shape, shape_rows, rows_at, shape_frames),
-                    max(
-                        spaced.between(tech, shape.layer, terminal.net, shape.net),
-                        tech.wide_space(shape.layer, min(r.width, r.height)),
-                        tech.wide_space(
-                            own.layer, min(own.rect.width, own.rect.height)
-                        ),
-                    ),
-                )
-                for foot, own in feet
-            ):
-                # An authored relation already selects a safe side. Do not add a
-                # stronger cross-layer envelope margin to that proven clearance.
-                continue
-            if r.y1 <= terminal.rect.y0:
-                below.append(shape)
-            elif r.y0 >= terminal.rect.y1:
-                above.append(shape)
-            else:
-                raise UnspecifiedGeometry(
-                    f"{access.name}: native {shape.layer} ({shape.net}) {r} obstructs "
-                    "the selected access lane alongside its window; select another native window"
-                )
-        if below:
-            obstacle = max(
-                below, key=lambda s: (s.rect.y1, s.net, s.rect.x0, s.rect.x1)
-            )
-            limit = obstacle.rect.y1 + default_space - landing.y0
-            # From the offset of the row that the obstacle is of.
-            row = shape_rows.get(obstacle, "$zero")
-            access_edges.append(
-                (
-                    row,
-                    access.landing + ".y",
-                    limit - rows_at.get(row, 0),
-                    f"{access.name}: access above native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
-                    (access.name,),
-                )
-            )
-            access_bounds.append(AccessBound(access.name, obstacle, "above", limit))
-        if above:
-            obstacle = min(
-                above, key=lambda s: (s.rect.y0, s.net, s.rect.x0, s.rect.x1)
-            )
-            limit = obstacle.rect.y0 - default_space - landing.y1
-            row = shape_rows.get(obstacle, "$zero")
-            access_edges.append(
-                (
-                    access.landing + ".y",
-                    row,
-                    rows_at.get(row, 0) - limit,
-                    f"{access.name}: access below native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
-                    (access.name,),
-                )
-            )
-            access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
+        _lane_bounds(lanes, access, landing, below, above, access_edges, access_bounds)
     return access_edges, access_bounds
+
+
+def _access_lane(
+    lanes: Lanes,
+    proofs: Constraints,
+    access: NativeAccess,
+    caps_here: Callable[[str], Sequence[Shape]],
+) -> tuple[Shape, int, Rect]:
+    """``access``'s pin's terminal, the x of its landing's lane, from its
+    pads, and the landing's envelope about its point (`access_bounds`); a
+    LayoutError for an access without a native pin, a via, a vertical side,
+    native metal of its net over its window, its straight escape, a fixed
+    lane, or an envelope of vias on its landing's track."""
+    graph, nodes, placed_shapes, placed_terminals = (
+        lanes.graph,
+        lanes.nodes,
+        lanes.placed_shapes,
+        lanes.placed_terminals,
+    )
+    if (
+        access.side not in ("up", "down")
+        or access.pin not in placed_terminals
+        or not isinstance(nodes.get(access.landing), Via)
+    ):
+        raise LayoutError(
+            f"{access.name}: access needs a native pin, via and vertical side"
+        )
+    terminal = placed_terminals[access.pin]
+    if not any(
+        s.layer == terminal.layer
+        and s.net == terminal.net
+        and s.rect.contains(terminal.rect)
+        for s in placed_shapes
+    ):
+        raise LayoutError(
+            f"{access.name}: native access window is not covered by existing same-net metal"
+        )
+    if not any(
+        s.start == access.pin
+        and s.end == access.landing
+        and s.layer == terminal.layer
+        and s.direction == access.side
+        for s in graph.segments
+    ):
+        raise LayoutError(f"{access.name}: missing selected straight native escape")
+    native = [s.rect for s in caps_here(access.pin) if s.layer == terminal.layer]
+    pad = Rect.bounding(native)
+    low_x, high_x = terminal.rect.x0 - pad.x0, terminal.rect.x1 - pad.x1
+    if low_x != high_x:
+        raise LayoutError(
+            f"{access.name}: native access currently requires a fixed x lane"
+        )
+    # Reserve the whole landing envelope, just as an explicit order against
+    # a placed object does. This is intentionally conservative across layers.
+    if any(not isinstance(nodes.get(n), Via) for n in access.envelope):
+        raise LayoutError(f"{access.name}: access envelope needs via references")
+    for n in access.envelope:
+        if (
+            proofs.distance(access.landing + ".y", n + ".y") != 0
+            or proofs.distance(n + ".y", access.landing + ".y") != 0
+        ):
+            raise LayoutError(
+                f"{access.name}: access envelope vias must share the collector track"
+            )
+    landing = Rect.bounding(
+        s.rect for n in (access.landing, *access.envelope) for s in caps_here(n)
+    )
+    return terminal, low_x, landing
+
+
+def _lane_metal(
+    lanes: Lanes,
+    proofs: Constraints,
+    access: NativeAccess,
+    caps_here: Callable[[str], Sequence[Shape]],
+    terminal: Shape,
+    low_x: int,
+    landing: Rect,
+) -> tuple[list[Shape], list[Shape]]:
+    """The native metal on ``access``'s pin's layer in its landing's lane
+    that ``proofs`` don't prove its landing clear of, below its window and
+    above it (`access_bounds`); an UnspecifiedGeometry for metal in the lane
+    beside its window."""
+    tech, drawn_by_layer, default_space, spaced = (
+        lanes.tech,
+        lanes.drawn_by_layer,
+        lanes.default_space,
+        lanes.spaced,
+    )
+    shape_rows, shape_frames, rows_at = (
+        lanes.shape_rows,
+        lanes.shape_frames,
+        lanes.rows_at,
+    )
+    below: list[Shape] = []
+    above: list[Shape] = []
+    own_pads = [s for s in caps_here(access.landing) if s.layer == terminal.layer]
+    feet = [
+        (at(access.landing, access.landing, own, frozenset()), own) for own in own_pads
+    ]
+    for shape in drawn_by_layer.get(terminal.layer, ()):
+        r = shape.rect
+        if shape.net == terminal.net and not _unjoinable(
+            tech,
+            terminal.layer,
+            r,
+            terminal.rect,
+            (low_x + landing.x0, low_x + landing.x1),
+        ):
+            continue
+        # Metal outside the landing's lane needn't be proven clear:
+        # the bound is for what it lands between. As the proof would
+        # first, check the differences, whose cycle is the error.
+        if feet:
+            proofs.check_differences()
+        if (
+            r.x1 + default_space <= low_x + landing.x0
+            or low_x + landing.x1 + default_space <= r.x0
+        ):
+            continue
+        if feet and all(
+            separated(
+                proofs,
+                foot,
+                moving(proofs, "native", shape, shape_rows, rows_at, shape_frames),
+                max(
+                    spaced.between(tech, shape.layer, terminal.net, shape.net),
+                    tech.wide_space(shape.layer, min(r.width, r.height)),
+                    tech.wide_space(own.layer, min(own.rect.width, own.rect.height)),
+                ),
+            )
+            for foot, own in feet
+        ):
+            # An authored relation already selects a safe side. Do not add a
+            # stronger cross-layer envelope margin to that proven clearance.
+            continue
+        if r.y1 <= terminal.rect.y0:
+            below.append(shape)
+        elif r.y0 >= terminal.rect.y1:
+            above.append(shape)
+        else:
+            raise UnspecifiedGeometry(
+                f"{access.name}: native {shape.layer} ({shape.net}) {r} obstructs "
+                "the selected access lane alongside its window; select another native window"
+            )
+    return below, above
+
+
+def _lane_bounds(
+    lanes: Lanes,
+    access: NativeAccess,
+    landing: Rect,
+    below: Sequence[Shape],
+    above: Sequence[Shape],
+    access_edges: list[Edge],
+    access_bounds: list[AccessBound],
+) -> None:
+    """``access_edges`` and ``access_bounds`` with ``access``'s landing
+    kept above the highest of the metal ``below`` its window and below the
+    lowest of that ``above`` it, each from the offset of the row that the
+    metal is of (`access_bounds`)."""
+    default_space, shape_rows, rows_at = (
+        lanes.default_space,
+        lanes.shape_rows,
+        lanes.rows_at,
+    )
+    if below:
+        obstacle = max(below, key=lambda s: (s.rect.y1, s.net, s.rect.x0, s.rect.x1))
+        limit = obstacle.rect.y1 + default_space - landing.y0
+        # From the offset of the row that the obstacle is of.
+        row = shape_rows.get(obstacle, "$zero")
+        access_edges.append(
+            (
+                row,
+                access.landing + ".y",
+                limit - rows_at.get(row, 0),
+                f"{access.name}: access above native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
+                (access.name,),
+            )
+        )
+        access_bounds.append(AccessBound(access.name, obstacle, "above", limit))
+    if above:
+        obstacle = min(above, key=lambda s: (s.rect.y0, s.net, s.rect.x0, s.rect.x1))
+        limit = obstacle.rect.y0 - default_space - landing.y1
+        row = shape_rows.get(obstacle, "$zero")
+        access_edges.append(
+            (
+                access.landing + ".y",
+                row,
+                rows_at.get(row, 0) - limit,
+                f"{access.name}: access below native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
+                (access.name,),
+            )
+        )
+        access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
 
 
 def correspondences(

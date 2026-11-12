@@ -60,6 +60,70 @@ def filled(
     # A narrow escape can leave two sub-spacing notches between a wide native
     # bar and its via pad. Close only that selected, connected native joint.
     # This is physical normalization, not a detour or a spacing exemption.
+    _native_joins(
+        tech, graph, alias, terminals, caps, base_shapes, footprints, coordinates
+    )
+    # And between a landing's pad and other native metal of its net, which
+    # the proof doesn't keep a spacing from: the pad of a gate's access that
+    # overhangs its bar towards the row, by a diode's drain strap (the bank
+    # once its rows stood for their own layers alone, see object_layers).
+    for access in graph.accesses:
+        footprints += _native_notches(
+            tech,
+            access,
+            terminals,
+            caps,
+            base_shapes,
+            footprints,
+            coordinates,
+            alias,
+            at,
+        )
+    # The same notch can occur between two via pads on one straight run.
+    # Fill only their facing-edge gap, within their common transverse extent.
+    # Each fill is checked against other routes and native metal below.
+    _pad_joins(tech, nodes, alias, runs, tracks, footprints, coordinates)
+    # And between any two shapes of one net that the proof takes as one
+    # conductor, and so doesn't hold apart, where they face each other
+    # across a gap under the space that the net's metal leaves open: two
+    # pads either side of the axis on one run, over what joins them between
+    # that is less tall than they are.
+    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
+    held = proofs.held(snapshot, graph, terminals, sources, footprints, continued)
+    one = partial(one_conductor, continued=continued, sources=sources, held=held)
+    footprints += _joined_gaps(tech, footprints, base_shapes, one, at)
+    # And between a via pad on a run that leaves a native pin and the native
+    # metal of the pin's net that holds the pin, the run's start: a wire from
+    # a rail's end that lifts just past it leaves a sub-spacing slot between
+    # the rail and the pad. Fill only that facing gap, within the two's common
+    # transverse extent, where no same-net shape covers it already.
+    footprints += _native_ends(
+        tech,
+        runs,
+        alias,
+        nodes,
+        terminals,
+        base_shapes,
+        footprints,
+        coordinates,
+        at,
+    )
+    return one
+
+
+def _native_joins(
+    tech: Tech,
+    graph: Graph,
+    alias: Mapping[str, str],
+    terminals: Mapping[str, Shape],
+    caps: Mapping[str, list[Shape]],
+    base_shapes: Sequence[Shape],
+    footprints: list[Footprint],
+    coordinates: Mapping[str, int],
+) -> None:
+    """``footprints`` with the fill between each access's pad and its
+    native bar appended, where a narrow escape leaves a notch under the
+    layer's space between them (`filled`)."""
     for access in graph.accesses:
         terminal = terminals[access.pin]
         native = max(
@@ -114,25 +178,20 @@ def filled(
                 (access.landing,),
             )
         )
-    # And between a landing's pad and other native metal of its net, which
-    # the proof doesn't keep a spacing from: the pad of a gate's access that
-    # overhangs its bar towards the row, by a diode's drain strap (the bank
-    # once its rows stood for their own layers alone, see object_layers).
-    for access in graph.accesses:
-        footprints += _native_notches(
-            tech,
-            access,
-            terminals,
-            caps,
-            base_shapes,
-            footprints,
-            coordinates,
-            alias,
-            at,
-        )
-    # The same notch can occur between two via pads on one straight run.
-    # Fill only their facing-edge gap, within their common transverse extent.
-    # Each fill is checked against other routes and native metal below.
+
+
+def _pad_joins(
+    tech: Tech,
+    nodes: Mapping[str, Node],
+    alias: Mapping[str, str],
+    runs: Sequence[tuple[Segment, ...]],
+    tracks: Mapping[str, Track],
+    footprints: list[Footprint],
+    coordinates: Mapping[str, int],
+) -> None:
+    """``footprints`` with the fill between two via pads side by side on
+    one straight run appended, where they face each other across a gap
+    under the space (`filled`)."""
     for run in runs:
         first = run[0]
         joints = {alias[n] for s in run for n in (s.start, s.end)}
@@ -171,32 +230,6 @@ def filled(
                 continue
             fill, _ = _between(a, b, ar, br, "x" if horizontal else "y")
             footprints.append(replace(fill, owner=f"$pad_join:{first.name}:{i}"))
-    # And between any two shapes of one net that the proof takes as one
-    # conductor, and so doesn't hold apart, where they face each other
-    # across a gap under the space that the net's metal leaves open: two
-    # pads either side of the axis on one run, over what joins them between
-    # that is less tall than they are.
-    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    held = proofs.held(snapshot, graph, terminals, sources, footprints, continued)
-    one = partial(one_conductor, continued=continued, sources=sources, held=held)
-    footprints += _joined_gaps(tech, footprints, base_shapes, one, at)
-    # And between a via pad on a run that leaves a native pin and the native
-    # metal of the pin's net that holds the pin, the run's start: a wire from
-    # a rail's end that lifts just past it leaves a sub-spacing slot between
-    # the rail and the pad. Fill only that facing gap, within the two's common
-    # transverse extent, where no same-net shape covers it already.
-    footprints += _native_ends(
-        tech,
-        runs,
-        alias,
-        nodes,
-        terminals,
-        base_shapes,
-        footprints,
-        coordinates,
-        at,
-    )
-    return one
 
 
 def drawn_graph(
@@ -230,26 +263,7 @@ def drawn_graph(
     that the graph doesn't hold, and for a shape that the snapshot can't
     draw, and where other nets' metal stands on a matched group's gates
     beyond the keep-off (`check_kept_off`)."""
-    segment_names = {s.name for s in graph.segments}
-    ports = {p.name for p in snapshot.schematic.module.ports}
-    for export in graph.exports:
-        if export.net not in ports or (
-            export.segment not in segment_names and export.segment not in terminals
-        ):
-            raise LayoutError(
-                f"export {export}: needs a selected segment or pin and module port"
-            )
-        net = (
-            terminals[export.segment].net
-            if export.segment in terminals
-            else local_segments[export.segment].net
-        )
-        if net != export.net:
-            raise LayoutError(f"export {export}: {export.segment} is on {net}")
-        if export.run and export.segment not in segment_names:
-            raise LayoutError(
-                f"export {export}: a run's export names one of its segments"
-            )
+    _check_exports(snapshot, graph, terminals, local_segments)
     drawn = list(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
@@ -263,42 +277,16 @@ def drawn_graph(
     )
     for _, shape in drawn:
         snapshot.check_drawable(shape)
-    # The exports' pins, the wires at the cell's edge and those that may
-    # meet a neighbour's there, which its caller applies with the shapes.
-    exported: list[tuple[str, Shape]] = []
-    to_edges: list[tuple[str, str, Shape]] = []
-    meets: list[tuple[Side, Shape]] = []
-    # The wires that may meet a neighbour's at an edge where the cell abuts
-    # it: the exported ones, and those marked to continue a native terminal
-    # (a rail taken to the edge).
-    meeting = set(continued)
-    for export in graph.exports:
-        if export.segment in terminals:
-            shape = terminals[export.segment]
-        elif export.run:
-            # The whole straight run, as drawn: its segments are one width,
-            # so the union of their shapes is a rectangle.
-            run = next(r for r in runs if export.segment in {s.name for s in r})
-            parts = [local_segments[s.name].shape(coordinates) for s in run]
-            shape = Shape(
-                parts[0].layer, Rect.bounding(p.rect for p in parts), parts[0].net
-            )
-            meeting |= {s.name for s in run}
-        else:
-            shape = local_segments[export.segment].shape(coordinates)
-            meeting.add(export.segment)
-        snapshot.check_open()
-        exported.append((export.net, shape))
-    # The edges are those of what is drawn now: `finish` checks that nothing
-    # drawn later moves them past these wires.
-    for s in graph.segments:
-        for end in (s.start, s.end):
-            if end in boundaries:
-                shape = local_segments[s.name].shape(coordinates)
-                side = boundaries[end].side
-                to_edges.append((s.name, side, shape))
-                if s.name in meeting:
-                    meets.append((side, shape))
+    exported, to_edges, meets = _at_edges(
+        snapshot,
+        graph,
+        terminals,
+        runs,
+        local_segments,
+        boundaries,
+        continued,
+        coordinates,
+    )
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
         tuple(drawn),
@@ -338,6 +326,91 @@ def drawn_graph(
     )
 
 
+def _check_exports(
+    snapshot: Snapshot,
+    graph: Graph,
+    terminals: Mapping[str, Shape],
+    local_segments: Mapping[str, Footprint],
+) -> None:
+    """Refuse an export that the graph doesn't hold (`drawn_graph`): of a
+    port that the module lacks, of a segment or pin that the graph lacks,
+    of another net, or a run's that names no segment of it."""
+    segment_names = {s.name for s in graph.segments}
+    ports = {p.name for p in snapshot.schematic.module.ports}
+    for export in graph.exports:
+        if export.net not in ports or (
+            export.segment not in segment_names and export.segment not in terminals
+        ):
+            raise LayoutError(
+                f"export {export}: needs a selected segment or pin and module port"
+            )
+        net = (
+            terminals[export.segment].net
+            if export.segment in terminals
+            else local_segments[export.segment].net
+        )
+        if net != export.net:
+            raise LayoutError(f"export {export}: {export.segment} is on {net}")
+        if export.run and export.segment not in segment_names:
+            raise LayoutError(
+                f"export {export}: a run's export names one of its segments"
+            )
+
+
+def _at_edges(
+    snapshot: Snapshot,
+    graph: Graph,
+    terminals: Mapping[str, Shape],
+    runs: Sequence[tuple[Segment, ...]],
+    local_segments: Mapping[str, Footprint],
+    boundaries: Mapping[str, Boundary],
+    continued: Mapping[str, str],
+    coordinates: Mapping[str, int],
+) -> tuple[
+    list[tuple[str, Shape]], list[tuple[str, str, Shape]], list[tuple[Side, Shape]]
+]:
+    """What a lowering draws at the cell's edges (`drawn_graph`): the
+    exports' pins, each with its net; the wires to the cell's edges, each
+    with its side; and those of them that may meet a neighbour's there."""
+    # The exports' pins, the wires at the cell's edge and those that may
+    # meet a neighbour's there, which its caller applies with the shapes.
+    exported: list[tuple[str, Shape]] = []
+    to_edges: list[tuple[str, str, Shape]] = []
+    meets: list[tuple[Side, Shape]] = []
+    # The wires that may meet a neighbour's at an edge where the cell abuts
+    # it: the exported ones, and those marked to continue a native terminal
+    # (a rail taken to the edge).
+    meeting = set(continued)
+    for export in graph.exports:
+        if export.segment in terminals:
+            shape = terminals[export.segment]
+        elif export.run:
+            # The whole straight run, as drawn: its segments are one width,
+            # so the union of their shapes is a rectangle.
+            run = next(r for r in runs if export.segment in {s.name for s in r})
+            parts = [local_segments[s.name].shape(coordinates) for s in run]
+            shape = Shape(
+                parts[0].layer, Rect.bounding(p.rect for p in parts), parts[0].net
+            )
+            meeting |= {s.name for s in run}
+        else:
+            shape = local_segments[export.segment].shape(coordinates)
+            meeting.add(export.segment)
+        snapshot.check_open()
+        exported.append((export.net, shape))
+    # The edges are those of what is drawn now: `finish` checks that nothing
+    # drawn later moves them past these wires.
+    for s in graph.segments:
+        for end in (s.start, s.end):
+            if end in boundaries:
+                shape = local_segments[s.name].shape(coordinates)
+                side = boundaries[end].side
+                to_edges.append((s.name, side, shape))
+                if s.name in meeting:
+                    meets.append((side, shape))
+    return exported, to_edges, meets
+
+
 def _joined_gaps(
     tech: Tech,
     footprints: Sequence[Footprint],
@@ -350,7 +423,7 @@ def _joined_gaps(
     apart, where they face each other along x or y across a gap under the
     layer's space, or the wide metal's: the gap, within their common extent
     across it, unless the net's metal, routed (the fills between pads side
-    by side on one run among it, which `assembly.lower` draws first, whatever
+    by side on one run among it, which `_pad_joins` draws first, whatever
     else covers their gap) or drawn before the routing (``base_shapes``),
     covers it already, or that extent is under the layer's least width, where a
     fill would trade the notch for a width violation. Two pads either side of
@@ -379,49 +452,7 @@ def _joined_gaps(
     fills: list[Footprint] = []
     for (layer, net), members in groups.items():
         rects = [at(f).rect for f in members]
-        widest = max(
-            (tech.wide_space(layer, min(r.width, r.height)) for r in rects),
-            default=0,
-        )
-        reach = max(tech.space(layer), widest)
-        # By their left edges, to pair only those that stand near enough.
-        order = sorted(range(len(members)), key=lambda i: (rects[i].x0, i))
-        pairs: list[tuple[int, tuple[int, int, int, int], Footprint, Rect, str]] = []
-        for k, i in enumerate(order):
-            r = rects[i]
-            for j in order[k + 1 :]:
-                s = rects[j]
-                if s.x0 >= r.x1 + reach:
-                    break
-                space = max(
-                    tech.space(layer),
-                    tech.wide_space(layer, min(r.width, r.height)),
-                    tech.wide_space(layer, min(s.width, s.height)),
-                )
-                across_y = min(r.y1, s.y1) - max(r.y0, s.y0)
-                across_x = min(r.x1, s.x1) - max(r.x0, s.x0)
-                gap_x = max(s.x0 - r.x1, r.x0 - s.x1)
-                gap_y = max(s.y0 - r.y1, r.y0 - s.y1)
-                if across_y > 0 and 0 < gap_x < space:
-                    axis = "x"
-                elif across_x > 0 and 0 < gap_y < space:
-                    axis = "y"
-                else:
-                    continue
-                low, high = min(i, j), max(i, j)
-                if one(members[low], members[high]):
-                    fill, rect = _between(
-                        members[low], members[high], rects[low], rects[high], axis
-                    )
-                    pairs.append(
-                        (
-                            gap_x if axis == "x" else gap_y,
-                            (rect.x0, rect.y0, rect.x1, rect.y1),
-                            fill,
-                            rect,
-                            axis,
-                        )
-                    )
+        pairs = _facing_pairs(tech, layer, members, rects, one)
         mine = native.get((layer, net), [])
         added: list[Rect] = []
         least = tech.width(layer)
@@ -440,6 +471,64 @@ def _joined_gaps(
             fills.append(replace(fill, owner=f"{fill.owner}:{len(fills)}"))
             added.append(rect)
     return fills
+
+
+def _facing_pairs(
+    tech: Tech,
+    layer: str,
+    members: Sequence[Footprint],
+    rects: Sequence[Rect],
+    one: Callable[[Footprint, Footprint], bool],
+) -> list[tuple[int, tuple[int, int, int, int], Footprint, Rect, str]]:
+    """The pairs of ``members``, one net's footprints on ``layer`` drawn at
+    ``rects``, that face each other along x or y across a gap under the
+    layer's space, or the wide metal's, and that the proof takes as one
+    conductor (``one``), each as `_joined_gaps` orders them, its gap and
+    its fill's rectangle first, with the fill, its rectangle and its axis."""
+    widest = max(
+        (tech.wide_space(layer, min(r.width, r.height)) for r in rects),
+        default=0,
+    )
+    reach = max(tech.space(layer), widest)
+    # By their left edges, to pair only those that stand near enough.
+    order = sorted(range(len(members)), key=lambda i: (rects[i].x0, i))
+    pairs: list[tuple[int, tuple[int, int, int, int], Footprint, Rect, str]] = []
+    for k, i in enumerate(order):
+        r = rects[i]
+        for j in order[k + 1 :]:
+            s = rects[j]
+            if s.x0 >= r.x1 + reach:
+                break
+            space = max(
+                tech.space(layer),
+                tech.wide_space(layer, min(r.width, r.height)),
+                tech.wide_space(layer, min(s.width, s.height)),
+            )
+            across_y = min(r.y1, s.y1) - max(r.y0, s.y0)
+            across_x = min(r.x1, s.x1) - max(r.x0, s.x0)
+            gap_x = max(s.x0 - r.x1, r.x0 - s.x1)
+            gap_y = max(s.y0 - r.y1, r.y0 - s.y1)
+            if across_y > 0 and 0 < gap_x < space:
+                axis = "x"
+            elif across_x > 0 and 0 < gap_y < space:
+                axis = "y"
+            else:
+                continue
+            low, high = min(i, j), max(i, j)
+            if one(members[low], members[high]):
+                fill, rect = _between(
+                    members[low], members[high], rects[low], rects[high], axis
+                )
+                pairs.append(
+                    (
+                        gap_x if axis == "x" else gap_y,
+                        (rect.x0, rect.y0, rect.x1, rect.y1),
+                        fill,
+                        rect,
+                        axis,
+                    )
+                )
+    return pairs
 
 
 def _between(
