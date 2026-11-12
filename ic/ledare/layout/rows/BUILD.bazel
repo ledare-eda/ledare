@@ -23,10 +23,24 @@ py_library(
         "taps.py",
     ],
     deps = [
+        ":placed",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/taps",
     ],
+)
+
+# What the rows' placement and the routing lowering both read of native rows,
+# apart from the placement: the gaps as stated, the latch-up reaches and
+# steps, the rows' error (placed.py), and which shapes of frames side by side
+# face each other (facing.py), typed by what it reads of the rows.
+py_library(
+    name = "placed",
+    srcs = [
+        "facing.py",
+        "placed.py",
+    ],
+    deps = ["//ic/ledare/layout:cells"],
 )
 
 # The tests' PDKs, schematics and pictures, their rows planned and placed
@@ -158,6 +172,7 @@ py_test(
     size = "small",
     srcs = ["frames_test.py"],
     deps = [
+        ":placed",
         ":placement",
         ":testing",
         "//ic/ledare:units",

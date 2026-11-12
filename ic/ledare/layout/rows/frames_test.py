@@ -18,7 +18,7 @@ from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import native, testing
+from ic.ledare.layout.rows import facing, native, testing
 from ic.ledare.layout.rows.declarations import (
     DeclarationError,
     RowsError,
@@ -743,9 +743,9 @@ class ImplantTest(unittest.TestCase):
         offset = {r.declaration.name: r.offset for r in again.rows}
         by_contact = 0
         for before, after in zip(drawn, moved, strict=True):
-            edges = native._edges(first, before)
+            edges = facing._edges(first, before)
             (low, bottom), (high, top) = edges
-            self.assertEqual(native._edges(again, after), edges)
+            self.assertEqual(facing._edges(again, after), edges)
             self.assertLessEqual(offset[low] + bottom, after.rect.y0)
             self.assertGreaterEqual(offset[high] + top, after.rect.y1)
             if before.layer == "pplus" and offset[high] + top == after.rect.y1:
@@ -769,7 +769,7 @@ class ImplantTest(unittest.TestCase):
 
     def test_implants_of_two_kinds_dont_overlap(self) -> None:
         # No placement of rows and taps on these PDKs is set by it (see
-        # native._IMPLANTS): two frames of an implant alone each show it.
+        # facing._IMPLANTS): two frames of an implant alone each show it.
         # No rule spaces n+ from p+, so `spacing.clearance` keeps nothing
         # between them; the frames' clearance keeps them from overlapping,
         # touching allowed, and an implant of one kind its own space.

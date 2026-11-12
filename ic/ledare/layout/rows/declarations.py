@@ -23,6 +23,7 @@ from typing import Literal, get_args
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Edge
+from ic.ledare.layout.rows.placed import RowsError
 
 __all__ = [
     "CellRow",
@@ -41,10 +42,6 @@ __all__ = [
     "tap",
     "tap_item",
 ]
-
-
-class RowsError(ValueError):
-    """The rows can't be placed as declared."""
 
 
 @dataclass(frozen=True)
