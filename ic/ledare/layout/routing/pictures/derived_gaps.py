@@ -7,10 +7,11 @@ layout again at them, and with them the ways of the vias' cuts that the
 solve chose stated (`chosen`), `two_cuts` at each via that it chose two
 cuts at and `single_cuts` at each that it chose one at, whole groups as
 the solve chooses them, and the orders that it took, `order`; and what
-the two drawings differ in (`compared`); and the groups of vias whose
+the two drawings differ in (`compared`); the groups of vias whose
 cuts the lowerings chose together (`grouped`), so that a test pins each
 whole choice alone: a group's room, an order or a gap (`stated`'s
-``only``).
+``only``); and what the lowerings found in their discovery problems
+(`discovered`), which no statement of a gap changes.
 
 derived_gaps_test.py here holds Ledare's picture fixtures to it, and
 ic/framework_tests/derived_gaps_test.py the blocks' layouts, which
@@ -34,7 +35,15 @@ from unittest import mock
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.layout import Layout, Ordered, TwoCuts, single_cuts, two_cuts
 from ic.ledare.layout.routing import lowering
-from ic.ledare.layout.rows.native import Align, Frame, Gap, Native, NativeRows, auto
+from ic.ledare.layout.rows.native import (
+    Align,
+    Frame,
+    Gap,
+    Native,
+    NativeRows,
+    at_least,
+    auto,
+)
 
 
 @dataclass(frozen=True)
@@ -118,6 +127,34 @@ def grouped() -> Iterator[list[tuple[str, ...]]]:
 
 
 @contextmanager
+def discovered() -> Iterator[list[tuple[str, object]]]:
+    """What the lowerings drawn within it found in their discovery problems
+    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    statements, ..."), in the order found: each pass's orders' candidates,
+    the forced and those of two relations (`lowering._order_candidates`),
+    and each decide pass's vias that the arrays' rule holds apart
+    (`lowering._array_rule`)."""
+    found: list[tuple[str, object]] = []
+    candidates, selection = lowering._order_candidates, lowering._array_rule
+
+    def finding(*args: Any, **kwargs: Any) -> Any:
+        forced, pairs = candidates(*args, **kwargs)
+        found.append(("orders", (tuple(forced), tuple(pairs))))
+        return forced, pairs
+
+    def selecting(*args: Any, **kwargs: Any) -> Any:
+        clusters = selection(*args, **kwargs)
+        found.append(("arrays", clusters))
+        return clusters
+
+    with (
+        mock.patch.object(lowering, "_order_candidates", finding),
+        mock.patch.object(lowering, "_array_rule", selecting),
+    ):
+        yield found
+
+
+@contextmanager
 def stated(
     pinned: Gaps,
     cuts: Mapping[str, str] = MappingProxyType({}),
@@ -125,6 +162,7 @@ def stated(
     *,
     pin: bool = True,
     only: int | None = None,
+    least: bool = False,
 ) -> Iterator[list[str]]:
     """The layout's `place_rows`, or `place_frames`, given ``pinned``,
     each a number of nm, and after it the vias' cuts as ``cuts`` gives
@@ -138,8 +176,10 @@ def stated(
     does; with ``only``, the gap at that place among the gaps, the rows'
     frame by frame and then the frames' (`NativeRows.free` and
     ``frames_free``), is pinned alone, every other as the layout gives
-    it. It yields what each call that it changed placed, for the test to
-    check that it changed the layout's one call."""
+    it; with ``least``, each gap that it pins is stated at least its value
+    (`at_least`) rather than pinned. It yields what each call that it
+    changed placed, for the test to check that it changed the layout's one
+    call."""
     changed: list[str] = []
     place_rows = Layout.place_rows
     place_frames = Layout.place_frames
@@ -164,7 +204,7 @@ def stated(
     ) -> NativeRows:
         if pinned.frames is None and len(native) == len(pinned.rows[0]) + 1:
             changed.append(f"place_rows of {len(native)} rows")
-            gaps = _pinned(pinned.rows[0], gaps, only) if pin else gaps
+            gaps = _pinned(pinned.rows[0], gaps, only, least=least) if pin else gaps
             placed = place_rows(layout, *native, gaps=gaps, rail_widths=rail_widths)
             stating(layout)
             return placed
@@ -186,12 +226,12 @@ def stated(
             if pin:
                 first = list(accumulate(map(len, pinned.rows), initial=0))
                 native = tuple(
-                    replace(f, gaps=_pinned(between, f.gaps, only, start))
+                    replace(f, gaps=_pinned(between, f.gaps, only, start, least))
                     for f, between, start in zip(
                         native, pinned.rows, first, strict=False
                     )
                 )
-                gaps = _pinned(pinned.frames, gaps, only, first[-1])
+                gaps = _pinned(pinned.frames, gaps, only, first[-1], least)
             placed = place_frames(
                 layout, *native, gaps=gaps, align=align, rail_widths=rail_widths
             )
@@ -209,15 +249,20 @@ def stated(
 
 
 def _pinned(
-    at: Sequence[int], given: Sequence[Gap], only: int | None, start: int = 0
+    at: Sequence[int],
+    given: Sequence[Gap],
+    only: int | None,
+    start: int = 0,
+    least: bool = False,
 ) -> tuple[Gap, ...]:
-    """The gaps ``at``, pinned; with ``only``, ``given``, each that it omits
-    ``auto``, but the gap at place ``only`` pinned at ``at``'s, where the
-    gaps' places start at ``start``."""
+    """The gaps ``at``, pinned, or with ``least`` each at least its value;
+    with ``only``, ``given``, each that it omits ``auto``, but the gap at
+    place ``only`` so, where the gaps' places start at ``start``."""
+    own = [at_least(g) if least else g for g in at]
     if only is None:
-        return tuple(at)
+        return tuple(own)
     return tuple(
-        at[i] if start + i == only else given[i] if i < len(given) else auto
+        own[i] if start + i == only else given[i] if i < len(given) else auto
         for i in range(len(at))
     )
 

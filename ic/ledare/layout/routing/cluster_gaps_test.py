@@ -3,7 +3,9 @@ PDK's decks would read them as an array under its space
 (`lowering._cluster_gaps`), on cuts of Ledare's own placed by hand: small
 arrays that make one only together, arrays at the array's space that a
 smaller gap joins, a thin cluster, a diagonal neighbour, cuts beyond the
-decks' reach, a group too few to make one, and contacts."""
+decks' reach, a group too few to make one, and contacts; and the drawn
+cuts' final check (`lowering._check_clusters`), which refuses a cluster
+that the arrays' rule didn't hold."""
 
 from __future__ import annotations
 
@@ -11,8 +13,9 @@ import unittest
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.cluster_cases import CASES
-from ic.ledare.layout.routing.lowering import _cluster_gaps
+from ic.ledare.layout.routing.lowering import _check_clusters, _cluster_gaps
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -189,6 +192,41 @@ class ClusterGapsTest(unittest.TestCase):
             for r in (s.rect,)
         ]
         self.assertEqual(_cluster_gaps(SKY, cuts), {})
+
+
+class CheckClustersTest(unittest.TestCase):
+    """The drawn cuts' final check, which reads every cut as the decks do:
+    it refuses, as the lowering's fault and naming the vias, a cluster that
+    the decks would read as an array under its space in which two vias'
+    cuts stand nearer than the arrays' rule asks, which the rule's
+    selection didn't hold; it raises, and nothing solves again."""
+
+    def test_a_stagger_of_single_cuts_is_refused(self) -> None:
+        # Single-cut vias, each its own, which the rule's selection leaves
+        # out: an array that only they make together.
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"gf180mcuD's decks would read the lowering's cuts as an array "
+            r"under its space, .*\('via2', \['v0', 'v1'\], 360\)",
+        ):
+            _check_clusters(GF, CASES["stagger"][0], [])
+
+    def test_cuts_drawn_before_complete_the_cluster(self) -> None:
+        # Two of four small vias drawn before the lowering, which make an
+        # array with the lowering's two, 0.40 um apart where the rule asks a
+        # grid step past the reach: refused, naming the lowering's two. Alone
+        # they make none, and pass.
+        cuts = _square("via1", 400)
+        before = [shape for owner, shape in cuts if owner in ("v2", "v3")]
+        mine = [(owner, shape) for owner, shape in cuts if owner not in ("v2", "v3")]
+        with self.assertRaisesRegex(
+            LayoutError, r"\[\('via1', \['v0', 'v1'\], 405\)\]"
+        ):
+            _check_clusters(GF, mine, before)
+        _check_clusters(GF, mine, [])
+
+    def test_vias_past_the_reach_pass(self) -> None:
+        _check_clusters(GF, _square("via1", APART), [])
 
 
 if __name__ == "__main__":

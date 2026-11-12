@@ -58,6 +58,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from ic.ledare.layout import mos, passives
 from ic.ledare.layout.cell import Shape
@@ -101,6 +102,15 @@ def native_offsets(
             offset = max(offset, bottom - b.active.y0)
         offsets.append(tech.snap_up(offset))
     return offsets
+
+
+def least_apart(tech: Tech, built: Sequence[Stacked]) -> list[int]:
+    """How far above each row of `built`, bottom up, the next one's offset
+    stands at least, as `native_offsets` places them with no gap asked for:
+    the rules between their shapes and the wells' spaces, which no
+    statement of a gap changes."""
+    offsets = native_offsets(tech, built, (0,) * (len(built) - 1))
+    return [upper - lower for lower, upper in pairwise(offsets)]
 
 
 def least_gap(tech: Tech, a: mos.Row, b: mos.Row) -> int:
@@ -224,7 +234,7 @@ def _reaching(tech: Tech, row: mos.Row) -> list[Shape]:
     where a passive row ends their runs, across its butted taps too, whose
     implant meets it there."""
     active = row.extent
-    below, above = _implant_reach(tech, row)
+    below, above = implant_reach(tech, row)
     shapes = [
         *row.shapes,
         Shape(
@@ -295,7 +305,7 @@ def _active_layer(kind: str) -> str:
     return "tap" if kind in ("ptap", "ntap") else "diff"
 
 
-def _implant_reach(tech: Tech, row: mos.Row) -> tuple[int, int]:
+def implant_reach(tech: Tech, row: mos.Row) -> tuple[int, int]:
     """How far a row's implant reaches below and above its diffusion: as
     far as it must enclose the diffusion, and for transistors, as far along
     the gates' poly as the other implant must keep off it."""
@@ -320,7 +330,7 @@ def _active_gap(tech: Tech, a: mos.Row, b: mos.Row) -> int:
     la, lb = _active_layer(a.kind), _active_layer(b.kind)
     need = 0
     if implant_of(a.kind) != implant_of(b.kind):
-        need = max(need, _implant_reach(tech, a)[1] + _implant_reach(tech, b)[0])
+        need = max(need, implant_reach(tech, a)[1] + implant_reach(tech, b)[0])
     if in_well(a.kind) != in_well(b.kind):
         inside, outside = (la, lb) if in_well(a.kind) else (lb, la)
         need = max(
@@ -355,33 +365,81 @@ class Second:
     """A guard ring around a ring of the other region's taps, as
     `implants_and_wells` draws its wells: its `kind` ("ntap" or "ptap"),
     its columns' taps, left and right (`columns`), its bottom and top tap
-    rows' diffusion (`taps`), and the bounds of the taps of the ring that
-    it surrounds, its tap rows' and its columns' (`inner`)."""
+    rows, of the rows placed, which set its wells' bottoms and tops
+    (`taps`), and the bounds of the taps of the ring that it surrounds,
+    its tap rows' and its columns' (`inner`)."""
 
     kind: str
     columns: tuple[Rect, Rect]
-    taps: tuple[Rect, Rect]
+    taps: tuple[mos.Row, mos.Row]
     inner: Rect
+
+
+@dataclass(frozen=True)
+class RingColumns:
+    """A guard ring's columns, as `implants_and_wells` draws their
+    implant: their taps, left and right (`taps`), their implant (`layer`),
+    where it meets the other implant on each side (`meeting`), and the
+    ring's bottom and top tap rows, of the rows placed, which set the
+    columns' bottom and top (`rows`)."""
+
+    taps: tuple[Rect, Rect]
+    layer: str
+    meeting: tuple[int, int]
+    rows: tuple[mos.Row, mos.Row]
 
 
 def implants_and_wells(
     tech: Tech,
     placed: Sequence[Stacked],
-    columns: Sequence[tuple[Rect, Rect, str, tuple[int, int]]] = (),
+    columns: Sequence[RingColumns] = (),
     seconds: Sequence[Second] = (),
 ) -> list[Shape]:
     """Implants over each run of rows of one implant, and wells over each
     run of rows in a well, from edge to edge of the rows of transistors and
     taps, a passive row ending a run: the implants first, then the wells.
-    Each of a guard ring's `columns`, its left and right columns' taps,
-    their implant and where it meets the other on each side (`rings`), has
-    its implant across it, enclosing its tap, where the other implant stops
+    Each of a guard ring's `columns` (`RingColumns`) has its implant
+    across it, enclosing its tap, where the other implant stops
     (`_columned`), a ring's before the ring's around it. Of a ring around a
     ring (`seconds`), a well's taps' ring is an annulus of n-well around
     the substrate's ring, each side at least the well's least width, grown
     outwards; and a substrate's taps' ring stands outside the well of the
     ring that it surrounds, which stops the well's enclosure past that
-    ring's columns (`_seconds`)."""
+    ring's columns (`_seconds`).
+    Each shape's edges, by the rows that set them, are `edged`'s."""
+    return [s for s, _ in edged(tech, placed, columns, seconds)]
+
+
+@dataclass(frozen=True)
+class Edge:
+    """An implant's or a well's bottom or top as the rows move apart: the
+    row of `placed`'s that sets it, and where it stands with that row as
+    placed. An implant's edge that meets the other implant halfway between
+    two rows stands at the farther row's reach, which bounds where the
+    halfway edge stands whatever the gap between them; one that a row's
+    gate contacts cut stands with that row, and one that a guard ring's
+    columns cut with the ring's tap row that sets their bottom or top
+    (decisions/authored_routing.md, "Frames side by side are placed in the
+    one solve, ...")."""
+
+    row: mos.Row
+    y: int
+
+
+# A shape with its bottom and top edges (`Edge`).
+_Edged = tuple[Shape, tuple[Edge, Edge]]
+
+
+def edged(
+    tech: Tech,
+    placed: Sequence[Stacked],
+    columns: Sequence[RingColumns] = (),
+    seconds: Sequence[Second] = (),
+) -> list[_Edged]:
+    """`implants_and_wells`' shapes, each with its bottom and top edges by
+    the rows that set them (`Edge`), those that a guard ring's columns cut
+    or that its second ring draws by the ring's tap rows where they set
+    them."""
     rows = [r for r in placed if isinstance(r, mos.Row)]
     if not rows:
         return []
@@ -397,67 +455,89 @@ def implants_and_wells(
     segments = [s for s in segments if s]
     enclosure = max((_well_reach(tech, r) for r in rows if in_well(r.kind)), default=0)
     implants = [
-        s for segment in segments for s in _implants(tech, segment, left, right)
+        p for segment in segments for p in _implants(tech, segment, left, right)
     ]
-    for left_tap, right_tap, layer, meeting in columns:
-        implants = _columned(tech, implants, left_tap, right_tap, layer, meeting)
-    wells = [
-        Shape("nwell", Rect(left - enclosure, bottom, right + enclosure, top))
-        for segment in segments
-        for bottom, top in _well_spans(tech, segment)
-    ]
+    for ring in columns:
+        implants = _columned(tech, implants, ring)
+    wells: list[_Edged] = []
+    for segment in segments:
+        for bottom, top, low, high in _well_spans(tech, segment):
+            well = Shape(
+                "nwell", Rect(left - enclosure, bottom, right + enclosure, top)
+            )
+            wells.append((well, (Edge(low, bottom), Edge(high, top))))
     return implants + _seconds(tech, wells, seconds)
 
 
 def _seconds(
-    tech: Tech, wells: Sequence[Shape], seconds: Sequence[Second]
-) -> list[Shape]:
+    tech: Tech, wells: Sequence[_Edged], seconds: Sequence[Second]
+) -> list[_Edged]:
     """`wells` with the wells of the rings around rings, `seconds`
-    (`implants_and_wells`)."""
+    (`implants_and_wells`), each with its edges (`Edge`)."""
     out = list(wells)
     enclosure = tech.enclosure("nwell", "tap").sides
-    least = tech.width("nwell")
     for second in seconds:
-        left, right = second.columns
-        bottom, top = second.taps
         if second.kind == "ntap":
-            # The annulus: its sides over the columns and the tap rows, each
-            # its tap grown by the well's enclosure, outwards to the least
-            # width.
-            x0 = min(left.x0 - enclosure, left.x1 + enclosure - least)
-            x1 = max(right.x1 + enclosure, right.x0 - enclosure + least)
-            y0 = min(bottom.y0 - enclosure, bottom.y1 + enclosure - least)
-            y1 = max(top.y1 + enclosure, top.y0 - enclosure + least)
-            out += [
-                Shape("nwell", Rect(x0, y0, left.x1 + enclosure, y1)),
-                Shape("nwell", Rect(right.x0 - enclosure, y0, x1, y1)),
-                Shape("nwell", Rect(x0, y0, x1, bottom.y1 + enclosure)),
-                Shape("nwell", Rect(x0, top.y0 - enclosure, x1, y1)),
-            ]
+            out += _annulus(tech, second)
             continue
         # The well inside stops its enclosure past the ring's columns, which
-        # it surrounds, between them and this ring's.
+        # it surrounds, between them and this ring's, its bottom and top
+        # where they were.
+        bottom, top = (row.active for row in second.taps)
         lo = second.inner.x0 - enclosure
         hi = second.inner.x1 + enclosure
         out = [
-            Shape(
-                s.layer,
-                Rect(max(s.rect.x0, lo), s.rect.y0, min(s.rect.x1, hi), s.rect.y1),
-                s.net,
+            (
+                Shape(
+                    s.layer,
+                    Rect(max(s.rect.x0, lo), s.rect.y0, min(s.rect.x1, hi), s.rect.y1),
+                    s.net,
+                ),
+                edges,
             )
             if bottom.y1 <= s.rect.y0 and s.rect.y1 <= top.y0
-            else s
-            for s in out
+            else (s, edges)
+            for s, edges in out
         ]
     return out
 
 
+def _annulus(tech: Tech, second: Second) -> list[_Edged]:
+    """The n-well of a well's taps' ring around a ring (`Second`), an
+    annulus: its sides over the columns and the tap rows, each its tap
+    grown by the well's enclosure, outwards to the least width, each edge
+    by the tap row that it stands from."""
+    enclosure = tech.enclosure("nwell", "tap").sides
+    least = tech.width("nwell")
+    left, right = second.columns
+    low, high = second.taps
+    bottom, top = low.active, high.active
+    x0 = min(left.x0 - enclosure, left.x1 + enclosure - least)
+    x1 = max(right.x1 + enclosure, right.x0 - enclosure + least)
+    y0 = min(bottom.y0 - enclosure, bottom.y1 + enclosure - least)
+    y1 = max(top.y1 + enclosure, top.y0 - enclosure + least)
+    sides = (Edge(low, y0), Edge(high, y1))
+    return [
+        (Shape("nwell", Rect(x0, y0, left.x1 + enclosure, y1)), sides),
+        (Shape("nwell", Rect(right.x0 - enclosure, y0, x1, y1)), sides),
+        (
+            Shape("nwell", Rect(x0, y0, x1, bottom.y1 + enclosure)),
+            (sides[0], Edge(low, bottom.y1 + enclosure)),
+        ),
+        (
+            Shape("nwell", Rect(x0, top.y0 - enclosure, x1, y1)),
+            (Edge(high, top.y0 - enclosure), sides[1]),
+        ),
+    ]
+
+
 def _implants(
     tech: Tech, placed: Sequence[mos.Row], left: int, right: int
-) -> list[Shape]:
+) -> list[tuple[Shape, tuple[Edge, Edge]]]:
     """Implants over each run of `placed`'s rows of one implant, from
-    `left` to `right`, meeting halfway except at poly contact clearances."""
-    shapes: list[Shape] = []
+    `left` to `right`, meeting halfway except at poly contact clearances,
+    each with its edges (`Edge`)."""
+    shapes: list[tuple[Shape, tuple[Edge, Edge]]] = []
 
     def runs(key: object) -> list[list[int]]:
         assert callable(key)
@@ -475,19 +555,10 @@ def _implants(
         enclosure = max(
             tech.enclosure(layer, _active_layer(placed[i].kind)).sides for i in run
         )
-        bottom = placed[run[0]].active.y0 - _implant_reach(tech, placed[run[0]])[0]
-        top = placed[run[-1]].active.y1 + _implant_reach(tech, placed[run[-1]])[1]
-        # Meet the neighbouring runs' implants halfway, so that none is left
-        # between them.
-        if run[0] > 0:
-            below = placed[run[0] - 1]
-            bottom = _boundary(tech, below, placed[run[0]])
-        if run[-1] < len(placed) - 1:
-            above = placed[run[-1] + 1]
-            top = _boundary(tech, placed[run[-1]], above)
-        spans = [(bottom, top)]
+        band = _run_band(tech, placed, run)
+        spans = [band]
         if layer == "pplus" and tech.rules.mos.poly_contact_to_pplus_nm:
-            spans = _pplus_spans(tech, placed, run, bottom, top)
+            spans = _pplus_spans(tech, placed, run, band)
         x0, x1 = left - enclosure, right + enclosure
         # A butted row is a run of its own (`checking`): its implant stops at
         # its butting edges, and its taps' implant, the other, runs from each
@@ -498,18 +569,19 @@ def _implants(
             other = "pplus" if layer == "nplus" else "nplus"
             reach = tech.enclosure(other, "tap").sides
             diffusion = placed[run[0]].active
-            beside = [(bottom, top)]
+            beside = [band]
             if other == "pplus" and tech.rules.mos.poly_contact_to_pplus_nm:
                 # Cut where the runs' p+ is, around every row's gate
                 # contacts, so that it meets theirs or keeps their space.
                 beside = [
-                    (lo, hi)
-                    for lo, hi in _pplus_cuts(tech, placed, bottom, top)
-                    if any(lo < b.y1 and b.y0 < hi for b in butts)
+                    span
+                    for span in _pplus_cuts(tech, placed, band)
+                    if any(span[0] < b.y1 and b.y0 < span[1] for b in butts)
                 ]
             for butt in butts:
                 if not any(
-                    lo <= butt.y0 - reach and butt.y1 + reach <= hi for lo, hi in beside
+                    lo <= butt.y0 - reach and butt.y1 + reach <= hi
+                    for lo, hi, _, _ in beside
                 ):
                     raise TechError(
                         f"{other} implant can't enclose a butted tap {butt} by "
@@ -518,64 +590,107 @@ def _implants(
                 if butt.x1 <= diffusion.x0:
                     x0 = butt.x1
                     shapes.extend(
-                        Shape(other, Rect(left - reach, lo, x0, hi))
-                        for lo, hi in beside
+                        (Shape(other, Rect(left - reach, lo, x0, hi)), (e, f))
+                        for lo, hi, e, f in beside
                     )
                 else:
                     x1 = butt.x0
                     shapes.extend(
-                        Shape(other, Rect(x1, lo, right + reach, hi))
-                        for lo, hi in beside
+                        (Shape(other, Rect(x1, lo, right + reach, hi)), (e, f))
+                        for lo, hi, e, f in beside
                     )
-        shapes.extend(Shape(layer, Rect(x0, lo, x1, hi)) for lo, hi in spans)
+        shapes.extend(
+            (Shape(layer, Rect(x0, lo, x1, hi)), (e, f)) for lo, hi, e, f in spans
+        )
     return shapes
 
 
+def _run_band(tech: Tech, placed: Sequence[mos.Row], run: Sequence[int]) -> _Band:
+    """The implant of `placed`'s rows of `run`, from its first row's reach
+    below to its last's above, but halfway to a neighbouring run's, which it
+    meets there so that none is left between them, its edge read at the
+    farther row's reach (`Edge`)."""
+    first, last = placed[run[0]], placed[run[-1]]
+    low = Edge(first, first.active.y0 - implant_reach(tech, first)[0])
+    high = Edge(last, last.active.y1 + implant_reach(tech, last)[1])
+    bottom, top = low.y, high.y
+    if run[0] > 0:
+        below = placed[run[0] - 1]
+        bottom = _boundary(tech, below, first)
+        low = Edge(below, below.active.y1 + implant_reach(tech, below)[1])
+    if run[-1] < len(placed) - 1:
+        above = placed[run[-1] + 1]
+        top = _boundary(tech, last, above)
+        high = Edge(above, above.active.y0 - implant_reach(tech, above)[0])
+    return bottom, top, low, high
+
+
 def _columned(
-    tech: Tech,
-    implants: Sequence[Shape],
-    left: Rect,
-    right: Rect,
-    layer: str,
-    meeting: tuple[int, int],
-) -> list[Shape]:
-    """`implants` with a guard ring's columns' implant, `layer`, over its
-    columns' taps `left` and `right`, enclosing them, from the bottom of
-    its taps to their top and across to where it `meeting`s the other
-    implant, left and right, which stands there only between: the rows
-    that the ring surrounds are within it, and no other row beside them."""
+    tech: Tech, implants: Sequence[_Edged], ring: RingColumns
+) -> list[_Edged]:
+    """`implants` with a guard ring's columns' implant (`RingColumns`)
+    over its columns' taps, enclosing them, from the bottom of its taps to
+    their top and across to where it meets the other implant, left and
+    right, which stands there only between (`_cut`): the rows that the
+    ring surrounds are within it, and no other row beside them. The
+    columns' bottom and top are the ring's bottom and top tap rows'."""
+    layer = ring.layer
     other = "nplus" if layer == "pplus" else "pplus"
     reach = tech.enclosure(layer, "tap").sides
+    left, right = ring.taps
     y0, y1 = left.y0 - reach, left.y1 + reach
-    x0, x1 = meeting
-    shapes: list[Shape] = []
-    for s in implants:
-        r = s.rect
-        if s.layer != other or r.y1 <= y0 or r.y0 >= y1:
-            shapes.append(s)
-            continue
-        if r.y0 < y0:
-            shapes.append(Shape(s.layer, Rect(r.x0, r.y0, r.x1, y0), s.net))
-        if r.y1 > y1:
-            shapes.append(Shape(s.layer, Rect(r.x0, y1, r.x1, r.y1), s.net))
-        lo, hi = max(r.x0, x0), min(r.x1, x1)
-        if lo < hi:
-            shapes.append(
-                Shape(s.layer, Rect(lo, max(r.y0, y0), hi, min(r.y1, y1)), s.net)
-            )
+    span = (Edge(ring.rows[0], y0), Edge(ring.rows[1], y1))
+    x0, x1 = ring.meeting
+    shapes: list[_Edged] = []
+    for s, edges in implants:
+        if s.layer != other or s.rect.y1 <= y0 or s.rect.y0 >= y1:
+            shapes.append((s, edges))
+        else:
+            shapes += _cut(s, edges, span, ring.meeting)
     shapes += [
-        Shape(layer, Rect(left.x0 - reach, y0, x0, y1)),
-        Shape(layer, Rect(x1, y0, right.x1 + reach, y1)),
+        (Shape(layer, Rect(left.x0 - reach, y0, x0, y1)), span),
+        (Shape(layer, Rect(x1, y0, right.x1 + reach, y1)), span),
     ]
     return shapes
 
 
-def _pplus_cuts(
-    tech: Tech, placed: Sequence[mos.Row], bottom: int, top: int
-) -> list[tuple[int, int]]:
-    """The spans of p+ from `bottom` to `top` cut across its full width
-    around all rows' gate contacts, each cut a contact and two clearances
-    tall."""
+def _cut(
+    s: Shape,
+    edges: tuple[Edge, Edge],
+    span: tuple[Edge, Edge],
+    meeting: tuple[int, int],
+) -> list[_Edged]:
+    """``s``, an implant with its ``edges``, cut by a guard ring's columns
+    of the other implant, which stand from the bottom of ``span`` to its
+    top (`_columned`): below and above them, and between where their
+    implant meets it (``meeting``). Each piece keeps ``s``'s edge where it
+    keeps its bottom or top, and takes the columns' where they cut it."""
+    r = s.rect
+    (low, high), (below, above) = edges, span
+    y0, y1 = below.y, above.y
+    x0, x1 = meeting
+    out: list[_Edged] = []
+    if r.y0 < y0:
+        out.append((Shape(s.layer, Rect(r.x0, r.y0, r.x1, y0), s.net), (low, below)))
+    if r.y1 > y1:
+        out.append((Shape(s.layer, Rect(r.x0, y1, r.x1, r.y1), s.net), (above, high)))
+    lo, hi = max(r.x0, x0), min(r.x1, x1)
+    if lo < hi:
+        cut = Rect(lo, max(r.y0, y0), hi, min(r.y1, y1))
+        kept = (low if r.y0 >= y0 else below, high if r.y1 <= y1 else above)
+        out.append((Shape(s.layer, cut, s.net), kept))
+    return out
+
+
+# A band of implant from its bottom to its top, each edge by the row that
+# sets it (`Edge`).
+_Band = tuple[int, int, Edge, Edge]
+
+
+def _pplus_cuts(tech: Tech, placed: Sequence[mos.Row], band: _Band) -> list[_Band]:
+    """`band` of p+ cut across its full width around all rows' gate
+    contacts, each cut a contact and two clearances tall, each edge that a
+    cut makes set by its contact's row."""
     clearance = tech.rules.mos.poly_contact_to_pplus_nm
     cut = tech.cut("contact").size_nm + 2 * clearance
     space = tech.space("pplus")
@@ -584,35 +699,37 @@ def _pplus_cuts(
             f"{tech.name}'s poly_contact_to_pplus_nm of {clearance} nm leaves "
             f"a cut {cut} nm tall, below p+ implant's {space} nm space"
         )
+    bottom, top, edge, high = band
     blocked = sorted(
-        (c.y0 - clearance, c.y1 + clearance)
-        for row in placed
+        (c.y0 - clearance, c.y1 + clearance, k)
+        for k, row in enumerate(placed)
         for c in poly_contacts(row)
     )
-    spans: list[tuple[int, int]] = []
-    for lo, hi in blocked:
+    spans: list[_Band] = []
+    for lo, hi, k in blocked:
         if lo >= top:
             break
         if lo > bottom:
-            spans.append((bottom, lo))
-        bottom = max(bottom, hi)
+            spans.append((bottom, lo, edge, Edge(placed[k], lo)))
+        if hi > bottom:
+            bottom, edge = hi, Edge(placed[k], hi)
     if bottom < top:
-        spans.append((bottom, top))
+        spans.append((bottom, top, edge, high))
     return spans
 
 
 def _pplus_spans(
-    tech: Tech, placed: Sequence[mos.Row], run: Sequence[int], bottom: int, top: int
-) -> list[tuple[int, int]]:
+    tech: Tech, placed: Sequence[mos.Row], run: Sequence[int], band: _Band
+) -> list[_Band]:
     """Split a p+ run across its full width around all rows' gate contacts.
     Each cut is a contact and two clearances tall (on SKY130,
     0.39 um, wider than psdm.2's 0.38 um). Keep only bands with diffusion:
     isolated scraps at a run's ends need no implant and may be too narrow.
     """
-    spans = _pplus_cuts(tech, placed, bottom, top)
+    spans = _pplus_cuts(tech, placed, band)
     kept = [
-        (lo, hi)
-        for lo, hi in spans
+        (lo, hi, e, f)
+        for lo, hi, e, f in spans
         if any(lo <= placed[i].active.y0 and placed[i].active.y1 <= hi for i in run)
     ]
     for i in run:
@@ -620,7 +737,7 @@ def _pplus_spans(
         enclosure = tech.enclosure("pplus", _active_layer(row.kind)).sides
         assert any(
             lo <= row.active.y0 - enclosure and row.active.y1 + enclosure <= hi
-            for lo, hi in kept
+            for lo, hi, _, _ in kept
         ), (
             f"p+ implant does not enclose {row.kind} diffusion {row.active} by {enclosure} nm"
         )
@@ -632,20 +749,24 @@ def _well_reach(tech: Tech, row: mos.Row) -> int:
     return tech.enclosure("nwell", _active_layer(row.kind)).sides
 
 
-def _well_spans(tech: Tech, rows: Sequence[mos.Row]) -> list[tuple[int, int]]:
-    """The bottom and top of the well of each run of `rows` in one: as far
-    as its first and last rows' enclosures of their diffusion reach. (Each
-    has a PMOS row and its tap, so it is wider than a well's minimum.)"""
-    spans: list[tuple[int, int]] = []
+# A well's bottom and top, and the rows whose enclosures set them.
+_Well = tuple[int, int, mos.Row, mos.Row]
+
+
+def _well_spans(tech: Tech, rows: Sequence[mos.Row]) -> list[_Well]:
+    """The well of each run of `rows` in one, as far as its first and last
+    rows' enclosures of their diffusion reach, and those rows. (Each has a
+    PMOS row and its tap, so it is wider than a well's minimum.)"""
+    spans: list[_Well] = []
     previous = False
     for row in rows:
         inside = in_well(row.kind)
         if inside:
             top = row.active.y1 + _well_reach(tech, row)
             if previous:
-                spans[-1] = (spans[-1][0], top)
+                spans[-1] = (spans[-1][0], top, spans[-1][2], row)
             else:
-                spans.append((row.active.y0 - _well_reach(tech, row), top))
+                spans.append((row.active.y0 - _well_reach(tech, row), top, row, row))
         previous = inside
     return spans
 
@@ -653,6 +774,6 @@ def _well_spans(tech: Tech, rows: Sequence[mos.Row]) -> list[tuple[int, int]]:
 def _boundary(tech: Tech, a: mos.Row, b: mos.Row) -> int:
     """Where the implants of rows `a` (below) and `b` (above) meet: halfway
     between the edges they must reach."""
-    top = a.active.y1 + _implant_reach(tech, a)[1]
-    bottom = b.active.y0 - _implant_reach(tech, b)[0]
+    top = a.active.y1 + implant_reach(tech, a)[1]
+    bottom = b.active.y0 - implant_reach(tech, b)[0]
     return tech.snap_down((top + bottom) // 2)

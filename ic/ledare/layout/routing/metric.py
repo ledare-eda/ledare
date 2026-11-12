@@ -26,7 +26,7 @@ from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing import _cpsat
 
 if TYPE_CHECKING:
-    from ic.ledare.layout.routing.lowering import _Made
+    from ic.ledare.layout.routing.lowering import _Crossed, _Made
     from ic.ledare.layout.routing.orders import SpatialOrder
 
 
@@ -346,16 +346,16 @@ class ConstraintError(LayoutError):
         # What names the routing objects in the room's conflict too.
         self._locate: Callable[[str], str] | None = None
         # The failed lowering's constraints, where it failed after making
-        # them: the data that the room reads to find what they need, and
-        # that placing frames side by side again counts, set by the
-        # lowering that raised it, and kept by the errors made from this
+        # them: the data that the room reads to find what they need, set by
+        # the lowering that raised it, and kept by the errors made from this
         # one (`_copy`, `whatever_the_gaps`, the lowering's on native rows).
         self.made: _Made | None = None
-        # The orders that the failed lowering stated of those that a
-        # picture leaves open (`lowering._open_orders`), which `lower`
-        # counts where it places frames side by side again for it; kept as
-        # ``made`` is.
+        # What the room of frames side by side is built again with (`lower`):
+        # the orders that the failed lowering stated of those that a picture
+        # leaves open, and its crossings of matched bands (`lowering._kept_off`);
+        # kept as ``made`` is.
         self.orders: tuple[SpatialOrder, ...] = ()
+        self.crossings: frozenset[_Crossed] | None = None
 
     @property
     def room(self) -> Room | None:
@@ -384,9 +384,15 @@ class ConstraintError(LayoutError):
         copy = ConstraintError(message, self.conflict, self._room)
         copy._unfound = self._unfound
         copy._locate = self._locate
-        copy.made = self.made
-        copy.orders = self.orders
-        return copy.with_traceback(self.__traceback__)
+        return self._carried(copy)
+
+    def _carried(self, other: ConstraintError) -> ConstraintError:
+        """``other``, with this error's data for the room (``made``,
+        ``orders``, ``crossings``) and its traceback."""
+        other.made = self.made
+        other.orders = self.orders
+        other.crossings = self.crossings
+        return other.with_traceback(self.__traceback__)
 
     def __str__(self) -> str:
         message = super().__str__()
@@ -418,9 +424,7 @@ class ConstraintError(LayoutError):
                 "rows and the frames, every row's order and x within its frame kept"
             )
         led = ConstraintError(room.conflict.describe(self._locate, lead), room.conflict)
-        led.made = self.made
-        led.orders = self.orders
-        return led.with_traceback(self.__traceback__)
+        return self._carried(led)
 
     def noted(self, note: str) -> ConstraintError:
         """The same error, its conflict and room, with ``note`` after the

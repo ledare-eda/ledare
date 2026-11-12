@@ -644,6 +644,24 @@ class OrderOptionsTest(unittest.TestCase):
             draw(self.layout, self.expanded, self.native)
         self.assertEqual(calls, [1])
 
+    def test_a_lack_that_the_picture_relates_not_is_named_so(self) -> None:
+        # A row's own object within the picture's one frame, which the
+        # picture draws nowhere, beside a via that it draws: the proof's
+        # lack of the two is named as a pair that the picture relates not,
+        # for the block's author to relate.
+        row = next(iter(self.native.objects))
+        self.assertIsNone(self.expanded.relate(self.LOW, row))
+        lack = Lack(self.LOW, "m2", row, "m2")
+        calls = self.lowerings(Unproven("lacks", [lack]))
+        with self.assertRaisesRegex(
+            Unproven,
+            re.escape(f"lacks. The picture relates by no order {self.LOW} (L")
+            + f".*and {re.escape(row)}: draw them on different lines",
+        ) as raised:
+            draw(self.layout, self.expanded, self.native)
+        self.assertEqual(raised.exception.lacks, (lack,))
+        self.assertEqual(calls, [1])
+
     def test_a_conflict_is_reported_located_without_lowering_again(self) -> None:
         order = self.expanded.relate(self.LOW, self.HIGH)
         assert order is not None

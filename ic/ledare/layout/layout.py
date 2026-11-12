@@ -1298,8 +1298,7 @@ class _Again:
         """``native`` placed again at ``gaps`` (nm, between their envelopes,
         top to bottom), as `Layout._widened` places it, but for its
         refusals: where frames stand side by side, ``gaps`` are each frame's
-        in turn, and ``apart`` the least gaps between the frames
-        (``_frames``)."""
+        in turn, and ``apart`` the gaps between the frames (``_frames``)."""
         if native.frames:
             return self._frames(native, gaps, apart)
         return native_rows.place(
@@ -1356,11 +1355,10 @@ class _Again:
         """``native``'s frames placed again, their rows at ``gaps`` (nm,
         between each frame's rows, frame by frame, as ``native.adjacent``
         gives them), each frame's gaps stated as they were, aligned as they
-        were; the gaps between them that the lowering may widen at least
-        ``apart`` (nm, left to right, one for each, so that none is placed
-        nearer than the room found), the others as stated, each frame as far
-        from the one before as that or the rules between their shapes at
-        their new heights ask."""
+        were; and the gaps between them ``apart`` (nm, left to right, one for
+        each), where the lowering's solve put them, the pinned too, refused
+        where one breaks its statement or the rules between the frames'
+        shapes at their new heights (`native_rows.place_frames`)."""
         if len(gaps) != len(native.adjacent):
             raise LayoutError(
                 f"{self.name}: the rows are placed again with "
@@ -2042,9 +2040,9 @@ class Layout:
         place_rows was given as at least a value: their shapes, implants
         and wells in place of those that place_rows drew, the same in all
         but where across the rows they stand. Where frames stand side by
-        side, ``gaps`` are each frame's in turn, and ``apart`` the least
-        gaps between the frames, left to right, one for each, of which
-        those that the lowering may widen are kept (``_Again._frames``).
+        side, ``gaps`` are each frame's in turn, and ``apart`` the gaps
+        between the frames, left to right, one for each, where the
+        lowering's solve put them (``_Again._frames``).
         Refused once anything else is drawn, before place_rows or after it,
         which would no longer stand where the rows are."""
         moved = self._again().placed(self._native_rows, gaps, apart)

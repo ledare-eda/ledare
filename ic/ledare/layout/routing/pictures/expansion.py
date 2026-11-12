@@ -210,6 +210,11 @@ def _pairs(names: Mapping[str, str] | None, pairs: Mapping[str, str]) -> dict[st
     return {**(names or {}), **pairs}
 
 
+# Where a picture draws an object: its first and last lines, and its first
+# and last columns.
+_Extent = tuple[int, int, int, int]
+
+
 @dataclass(frozen=True)
 class Expansion:
     """The routing a picture states, and what its symmetry check found."""
@@ -382,7 +387,7 @@ class Expansion:
         """The order the picture states between two objects, if it states one:
         by line where they are on different lines, else left to right; or,
         ``beside``, left to right only."""
-        ea, eb = self._extent(a), self._extent(b)
+        ea, eb = self._extents(a, b)
         if ea is None or eb is None:
             return None
         # Lines say nothing of heights across frames side by side: what
@@ -420,6 +425,34 @@ class Expansion:
         for owner, extent in self.extents.items():
             if name.startswith(owner + "."):
                 return extent
+        return None
+
+    def _extents(self, a: str, b: str) -> tuple[_Extent | None, _Extent | None]:
+        """Where the picture draws ``a`` and ``b`` for `relate`
+        (`_extent`): a row's own object where the picture draws its row
+        (`_row_extent`), where the other stands in another frame's columns,
+        which relates them left to right; neither where it relates them
+        not."""
+        ea, eb = self._extent(a), self._extent(b)
+        if ea is not None and eb is not None:
+            return ea, eb
+        ea, eb = ea or self._row_extent(a), eb or self._row_extent(b)
+        if ea is None or eb is None or not self._framed_apart(ea, eb):
+            return None, None
+        return ea, eb
+
+    def _row_extent(self, name: str) -> _Extent | None:
+        """Where the picture draws the row whose own object ``name`` is (its
+        bound, its rail, its contacts' supports, its metal or a strap on
+        it): its lines, between its brackets."""
+        p = self.picture
+        if p is None:
+            return None
+        parts = name.split(".")
+        candidates = parts[1:2] if parts[0] in ("row", "native", "metal") else parts[:1]
+        for band in p.bands:
+            if band.name in candidates:
+                return (min(band.lines), max(band.lines), band.left, band.right)
         return None
 
 
@@ -521,8 +554,8 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     (decisions/authored_routing.md, "A picture's layout completes its orders
     in the lowering's solve"). A pair that the picture relates not, or
     whose relations the constraints all rule out, is left to the proof,
-    which raises Unproven for it: no order is added and no lowering
-    repeated.
+    which raises Unproven for it, naming those that the picture relates not
+    (`_unrelated`): no order is added and no lowering repeated.
 
     First, the picture's statements of techniques are stated on draw's
     snapshot of the layout (``Snapshot.state``), and of the layout with
@@ -551,9 +584,9 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     equal in the solve and in its errors' rooms (``lower``'s ``alike``), as
     alone it may be one side's, a pinned one holding the others as wide,
     which draw places so before it lowers (``_held_images``). Where frames
-    stand side by side (``place_frames``), ``lower`` places them again at
-    the room that its failure needs, until step 5 of proposals/lowering.md
-    brings them into the solve. The lowering is on the snapshot, and draws
+    stand side by side (``place_frames``), the gaps between them that the
+    layout lets widen are the solve's too, and the lowering places the
+    frames again where it put them. The lowering is on the snapshot, and draws
     nothing: what it drew, the rows as it placed them among it, draw
     applies to the layout (``Layout.apply``), which a draw that fails leaves
     as it was given. The ``Drawn`` that it returns says how long it took."""
@@ -633,7 +666,7 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
         raise _unanchored(checked, error) from None
     except Unproven as error:
         _crowded(checked, error.lacks, snapshot.pdk.name)
-        raise
+        raise _unrelated(checked, snapshot.tech, error) from None
     layout.apply(lowered.routed)
     if top_to_bottom:
         layout.cell.top_to_bottom = True
@@ -672,6 +705,27 @@ def _order_options(
             for o in options
         )
     return tuple(replace(o, layers=()) for o in options)
+
+
+def _unrelated(expansion: Expansion, tech: Tech, error: Unproven) -> Unproven:
+    """``error``, naming the pairs of its lacks that the picture relates by
+    no order (`_order_options`), whose separation the lowering's solve
+    can't complete: the block's author relates them (decisions/
+    authored_routing.md, "A picture's layout completes its orders in the
+    lowering's solve")."""
+    pairs = [
+        f"{expansion.located(lack.first)} and {expansion.located(lack.second)}"
+        for lack in error.lacks
+        if not _order_options(tech, expansion, lack)
+    ]
+    if not pairs:
+        return error
+    return Unproven(
+        f"{error}. The picture relates by no order {'; '.join(pairs)}: draw "
+        "them on different lines or in different columns, or state an order "
+        "between them",
+        error.lacks,
+    )
 
 
 def _unanchored(expansion: Expansion, error: Unanchored) -> PictureError:

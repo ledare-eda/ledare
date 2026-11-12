@@ -780,7 +780,7 @@ class RefusalsTest(unittest.TestCase):
             draw(layout, expansion, native)
         message = str(raised.exception)
         self.assertIn('2.4 um wide by width(("out", "vss"), 2400)', message)
-        self.assertIn("native.vss.rail 0.38 um tall", message)
+        self.assertIn("in a rail 0.38 um tall", message)
 
     def test_a_via_at_a_terminal_has_no_widths_array_there(self) -> None:
         # Authored routing's via at a terminal that isn't a rail, whose
