@@ -22,6 +22,7 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
+    Ordered,
     at_least,
     auto,
     frame,
@@ -166,9 +167,14 @@ def _tall(pdk: pdks.Pdk) -> Block:
 
 
 def _between_taps(
-    pdk: pdks.Pdk, gaps: Sequence[Gap], block: Callable[[pdks.Pdk], Block] = _tall
+    pdk: pdks.Pdk,
+    gaps: Sequence[Gap],
+    block: Callable[[pdks.Pdk], Block] = _tall,
+    orders: Sequence[Ordered] = (),
 ) -> tuple[Layout, NativeRows]:
     layout = Layout(block(pdk), pdk)
+    if orders:
+        layout.state(*orders)
     # tail keeps single cuts, as the subject is the reach of two tap rows,
     # not the cuts: on sky130A, the room that tail's second cuts need around
     # the tail would move the tap rows further apart than they can hold the
@@ -192,10 +198,11 @@ def _draw_between_taps(
     pdk: pdks.Pdk,
     gaps: Sequence[Gap] = (at_least(0),) * 3,
     block: Callable[[pdks.Pdk], Block] = _tall,
+    orders: Sequence[Ordered] = (),
 ) -> Layout:
     """`_BETWEEN_TAPS` drawn of ``block``, its gaps as wide as it needs
-    beyond ``gaps``."""
-    layout, native = _between_taps(pdk, gaps, block)
+    beyond ``gaps``, with ``orders`` stated."""
+    layout, native = _between_taps(pdk, gaps, block, orders)
     symmetry = (mirror_x(L="R", V="W", about=_AXIS),)
     expansion = expand(
         parse(_BETWEEN_TAPS), native, name="between_taps", symmetry=symmetry
@@ -596,7 +603,9 @@ class RoomTest(unittest.TestCase):
         # and the finished cell passes the sign-off check. A nanometre less,
         # or a grid step, and the reach refuses the room, named with how far
         # it lets the two move: at a nanometre less, a reach that left t
-        # once, not twice, would draw.
+        # once, not twice, would draw. There the orders that the solve took
+        # are stated, as the subject is the reach, not the orders: on
+        # sky130A, the completion takes others in less room.
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
@@ -616,7 +625,8 @@ class RoomTest(unittest.TestCase):
                 alone = min(of(r).furthest(upper.active).distance for r in (vss, top))
                 far = tap_distance.Distances(drawn).furthest(upper.active).distance
                 summed = tap_distance.widest_sum(of(vss), of(top), upper.active)
-                wide = _draw_between_taps(pdk).native_rows
+                wide_layout = _draw_between_taps(pdk)
+                wide = wide_layout.native_rows
                 assert wide is not None
                 spread = (wide.rows[0].offset - wide.rows[3].offset) - (
                     top.offset - vss.offset
@@ -638,7 +648,10 @@ class RoomTest(unittest.TestCase):
                     with self.subTest(less=less):
                         lower = limit - less
                         with self.assertRaises(ConstraintError) as caught:
-                            _draw_between_taps(_limited(pdk, lower))
+                            _draw_between_taps(
+                                _limited(pdk, lower),
+                                orders=wide_layout._orders_chosen,
+                            )
                         slack = max(
                             math.floor(lower - t - far),
                             math.floor(2 * (lower - t) - summed.distance),

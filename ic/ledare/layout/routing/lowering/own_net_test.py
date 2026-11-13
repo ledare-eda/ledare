@@ -548,7 +548,7 @@ class CandidatesTest(unittest.TestCase):
                 SpatialOrder(
                     "left_to_right",
                     (lack.first, lack.second),
-                    f"picture: {lack.first} left of {lack.second}",
+                    f"completed: {lack.first} left of {lack.second}",
                 ),
             )
 
@@ -580,6 +580,7 @@ class CandidatesTest(unittest.TestCase):
                     [],
                     relations,
                     {},
+                    Places({"w": 0, "run": 1}, {}, {}, {}),
                 )
                 self.assertEqual(choices, [])
                 self.assertEqual(

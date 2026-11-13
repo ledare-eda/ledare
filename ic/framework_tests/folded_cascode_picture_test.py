@@ -84,13 +84,15 @@ PDK = "gf180mcuD"
 # twelfth and last 345 to 1050 nm wider, the span 6255 nm more. Since the
 # orders that the lowering completes keep their objects' own shapes apart,
 # a wire's but not its ends' pads, the second and the sixth are 60 and
-# 370 nm nearer.
+# 370 nm nearer. Since the completion takes any relation that keeps two
+# objects apart, wherever the picture draws them, the fifth is 1010 nm
+# nearer.
 BLOCK_GAPS: tuple[Gap, ...] = (
     1015,
     8505,
     545,
     510,
-    4535,
+    3525,
     750,
     1905,
     925,
@@ -259,17 +261,23 @@ class BDrawTest(unittest.TestCase):
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that the lowering's one solve takes of those that the
         # picture leaves out, each pair of drawn objects that the
-        # differences prove apart on no side, with the relation that the
-        # picture draws between them, 94 of them, by a digest of the sorted
-        # list, which the failure lists to re-pin: all but 6 on m2, 59 by
-        # line, most of them between a collector's bus or vias and an
-        # access's vias or a run on the line next to it, and 35 left to
-        # right, most of them at the crossings, a via beside a run, diagonal
-        # neighbours, which the picture draws on another line and in another
-        # column.
+        # differences prove apart on no side, a row's own objects among
+        # them, with any relation that keeps them apart, by the IR's rule
+        # (decisions/authored_routing.md, "A picture's layout completes its
+        # orders in the lowering's solve, ..."), 176 of them, by a digest of
+        # the sorted list, which the failure lists to re-pin: 149 by line,
+        # most of them between a collector's bus or vias and an access's
+        # vias or a run on the line next to it, and 27 left to right, most of
+        # them at the crossings, a via beside a run. Of the 94 pairs that the
+        # picture's rule, the relations that the picture draws, related, 59
+        # stand as the picture draws them, 24 the other way round and 11 on
+        # the other axis, where the solve stands the rows 1010 nm nearer at
+        # the fifth gap (BLOCK_GAPS), whose span its objective counts before
+        # the wires' length; 82 are of pairs that that rule related not, 68
+        # of them against the rows' own objects.
         digest, listed = completed_digest(self.result.completed)
-        self.assertEqual(len(self.result.completed), 94)
-        self.assertEqual(digest, "fad71d8d86075f45", listed)
+        self.assertEqual(len(self.result.completed), 176)
+        self.assertEqual(digest, "23de66adb874631a", listed)
 
 
 class CRelabelTest(unittest.TestCase):

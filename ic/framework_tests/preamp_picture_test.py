@@ -150,7 +150,12 @@ class PreampPictureTest(unittest.TestCase):
 
     def test_draws(self) -> None:
         # The orders that draw()'s solve takes of those that the picture
-        # leaves out, 6 of them: on m1, and on m2 too since the load's gates'
+        # leaves out, by the IR's rule, any relation that keeps two objects
+        # apart (decisions/authored_routing.md, "A picture's layout completes
+        # its orders in the lowering's solve, ..."), 34 of them: 28 of pairs
+        # that the picture's rule, the relations that the picture draws,
+        # related not, 22 of those against the rows' own objects; and the 6
+        # that it took: on m1, and on m2 too since the load's gates'
         # first via1s' pads enclose their cuts by 0.12 um (!317), each of
         # the upper row's drains on the inputs' columns below the load's
         # gate on the other side of that column, the escapes of two contacts
@@ -187,11 +192,11 @@ class PreampPictureTest(unittest.TestCase):
         # (BLOCK_GAPS).
         self.assertEqual(lower.call_count, 1)
         orders = [(o.direction, o.items, o.layers) for o in result.completed]
-        self.assertEqual(len(orders), 6)
+        self.assertEqual(len(orders), 34)
         for order in among:
             self.assertIn(order, orders)
         digest, listed = completed_digest(result.completed)
-        self.assertEqual(digest, "3355a46305df5eec", listed)
+        self.assertEqual(digest, "c5c93562e98d2766", listed)
 
     def test_rows_too_near_report_the_room_that_the_picture_needs(self) -> None:
         # The rows pinned as near as the rules let them, alone or but for

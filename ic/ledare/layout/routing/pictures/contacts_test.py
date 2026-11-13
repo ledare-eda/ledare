@@ -162,8 +162,9 @@ def unproven(*layers: str) -> Unproven:
 
 class CompletionTest(unittest.TestCase):
     """The orders that the lowering's solve may take where the proof lacks
-    separations, as the picture draws them (`order_options`): each on the
-    layer of the proof's two shapes; and draw, which lowers once."""
+    separations, by the IR's rule (`order_options`): every relation of the
+    two, by line first, each on the layer of the proof's two shapes; and
+    draw, which lowers once."""
 
     def options(self, first: str, second: str) -> list[SpatialOrder]:
         layout, native = placed("MA MB")
@@ -176,22 +177,23 @@ class CompletionTest(unittest.TestCase):
             )
         )
 
-    def test_an_order_is_on_the_layer_of_the_two_shapes(self) -> None:
-        (order,) = self.options("m2", "m2")
+    def test_every_relation_is_on_the_layer_of_the_two_shapes(self) -> None:
+        orders = self.options("m2", "m2")
         self.assertEqual(
-            (order.direction, order.items, order.layers),
-            (
-                "left_to_right",
-                ("latch.outp.sd.access.via", "latch.vss.sd.access.via"),
-                ("m2",),
-            ),
+            [(o.direction, o.items) for o in orders],
+            [
+                ("bottom_to_top", (VSS, OUTP)),
+                ("bottom_to_top", (OUTP, VSS)),
+                ("left_to_right", (OUTP, VSS)),
+                ("left_to_right", (VSS, OUTP)),
+            ],
         )
+        self.assertEqual({o.layers for o in orders}, {("m2",)})
         # A cut's order keeps apart the pads that enclose it, too.
-        (order,) = self.options("via1", "via1")
-        self.assertEqual(order.layers, ("via1", "m1", "m2"))
+        orders = self.options("via1", "via1")
+        self.assertEqual({o.layers for o in orders}, {("via1", "m1", "m2")})
         # Shapes on two layers need every layer.
-        (order,) = self.options("m2", "via1")
-        self.assertEqual(order.layers, ())
+        self.assertEqual({o.layers for o in self.options("m2", "via1")}, {()})
 
     def test_a_lack_that_the_lowering_leaves_is_raised(self) -> None:
         # The lowering's proof lacks two apart that its solve couldn't
@@ -213,7 +215,7 @@ class CompletionTest(unittest.TestCase):
         # As explain prints an order, for the golden tests (Layout.completed).
         layout, native = placed("MA MB")
         expansion = expand(parse(ACCESSES), native, name="t")
-        (order,) = self.options("m2", "m2")
+        order = self.options("m2", "m2")[2]
 
         def lower(snapshot: Snapshot, *_: object, **__: object) -> DrawnGraph:
             routed = Routed(snapshot, ())

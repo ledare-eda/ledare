@@ -37,13 +37,12 @@ read), or the same flags given in the BUILD file for a block whose size
 variants no golden test draws. Bazel shards draw disjoint round-robin
 subsets of the layouts, as the golden tests' do.
 
-The perturbation, while the completion offers the relations that the
-picture draws: every relation of every pair that the proof lacks an order
-between, by line and left to right, each way round, none counted, whatever
-the picture draws (`PERTURBED`). Once the completion's own rule offers
-every relation, none preferred, the perturbation is that rule with its
-tie-break's order reversed or shuffled: an `offered` that returns
-`open_orders.COMPLETION.offered`'s options in another order.
+The perturbation: the completion's rule, the IR's, which offers every
+relation of every pair that the proof lacks an order between and prefers
+none, with each pair's relations reversed (`PERTURBED`), so that every
+choice's tie takes them the other way round: left to right before by line,
+and of each, the later of the two in the graph's order left of or above the
+earlier first.
 """
 
 from __future__ import annotations
@@ -69,30 +68,19 @@ from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.statements import LeastSpaces
 from ic.ledare.pdk import pdk as pdk_lib
 
-
-def _every_relation(
-    drawn: tuple[SpatialOrder, ...], first: str, second: str
-) -> tuple[SpatialOrder, ...]:
-    """Every relation of ``first`` and ``second``: by line and left to
-    right, each way round, whatever the picture draws (``drawn``)."""
-    return tuple(
-        SpatialOrder(direction, items, f"open: {items[0]} {word} {items[1]}")
-        for direction, word in (
-            ("bottom_to_top", "below"),
-            ("left_to_right", "left of"),
-        )
-        for items in ((first, second), (second, first))
-    )
+# The completion's rule, which the test perturbs.
+_RULE = open_orders.COMPLETION
 
 
-def _none(order: SpatialOrder) -> int:
-    """No relation counts: none is preferred."""
-    return 0
+def _reversed(first: str, second: str) -> tuple[SpatialOrder, ...]:
+    """The relations that the completion's rule offers between ``first``
+    and ``second``, in reverse."""
+    return _RULE.offered(first, second)[::-1]
 
 
-# The solve's preferences perturbed: every relation of every pair offered,
-# none preferred, the tie taking them as offered.
-PERTURBED = open_orders.Completion(_every_relation, _none)
+# The solve's preferences perturbed: each choice's tie takes the relations
+# that the rule offers the other way round.
+PERTURBED = open_orders.Completion(_reversed)
 
 
 def layouts(

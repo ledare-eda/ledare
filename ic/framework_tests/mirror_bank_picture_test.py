@@ -138,22 +138,30 @@ class BankPictureTest(unittest.TestCase):
         # it. So the lowering's solve takes none of those, with the array's
         # mirror_y or without it, the middle rows' alone. The orders that it
         # takes, each pair of drawn objects that the differences prove apart
-        # on no side: on both PDKs, Y's via and column left of Z's where
+        # on no side, a row's own objects among them, with any relation that
+        # keeps them apart, by the IR's rule (decisions/authored_routing.md,
+        # "A picture's layout completes its orders in the lowering's solve,
+        # ..."): 92 with the array's mirror_y on gf180mcuD and 44 on sky130A,
+        # 62 and 34 of them of pairs that the picture's rule, the relations
+        # that the picture draws, related not, most against the rows' own
+        # objects, and 83 and 44 with the middle rows' declaration alone. Of
+        # those that the picture's rule took: on both PDKs, Y's via and
+        # column left of Z's where
         # their vias face, on m3, and where the rows stand at the gaps that
         # draw_bank derives, the ibias gates' accesses against vss's
-        # landings on the tap rows beside them, on m1, which make sky130A's
-        # 10 with either declaration; on gf180mcuD also, as the first via1s
+        # landings on the tap rows beside them, on m1, its 10 on sky130A
+        # with either declaration; on gf180mcuD also, as the first via1s
         # on the matched rows' metal enclose their cuts by 0.12 um since
         # !317, and their 0.5 um pads face what the picture draws beside
         # them, r0's and r4's outer collectors' vias below r1's and r5's, on
         # m1 and m2, and the middle pair's outputs' accesses against the
         # tracks and vias of W, X, Y and Z beside them, on m2: 30 with the
         # array's mirror_y, and 27 with the middle rows' alone at
-        # MIDDLE_ROOM's wider gaps. Drawn at the gaps that the array's
+        # MIDDLE_ROOM's wider gaps, under that rule. Drawn at the gaps that the array's
         # mirror_y derives, stated, as at its auto gaps the middle rows'
         # alone is refused (test_a_declaration_over_part_of_the_array).
         middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
-        completing = {"gf180mcuD": (30, 27), "sky130A": (10, 10)}
+        completing = {"gf180mcuD": (92, 83), "sky130A": (44, 44)}
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)

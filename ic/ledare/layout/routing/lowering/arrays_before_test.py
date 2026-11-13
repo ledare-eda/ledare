@@ -297,6 +297,9 @@ class CandidatesTest(unittest.TestCase):
                     [],
                     relations,
                     {},
+                    # v, a graph object, before the array's holder, which
+                    # no graph or row holds.
+                    Places({"v": 0}, {}, {}, {}),
                 )
                 self.assertEqual(choices, [])
                 self.assertEqual(

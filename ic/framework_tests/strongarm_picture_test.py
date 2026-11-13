@@ -244,10 +244,13 @@ class StrongArmPictureTest(unittest.TestCase):
         # The orders that draw()'s one lowering takes of those that the
         # picture leaves out, by PDK, on the rows where its solve puts their
         # gaps, which are auto: each pair of drawn objects that the
-        # differences prove apart on no side, with the relation that the
-        # picture draws between them, each with its mirror image, 100 on
-        # gf180mcuD, 89 by line and 11 left to right, and 56 on sky130A, 32
-        # and 24. On both, the PMOS row's internal nodes' collectors below
+        # differences prove apart on no side, a row's own objects among
+        # them, with any relation that keeps them apart, by the IR's rule
+        # (decisions/authored_routing.md, "A picture's layout completes its
+        # orders in the lowering's solve, ..."), each with its mirror image,
+        # 189 on gf180mcuD, 174 by line and 15 left to right, 89 of them
+        # against the rows' own objects or what the picture draws no place
+        # for, and 82 on sky130A, 61 and 21, 26 so. On both, the PMOS row's internal nodes' collectors below
         # vdd's landings on its rail, on m1 and m2, and the internal nodes'
         # landing columns' tops and the runs to them below those landings
         # and the runs down to them, on m3; the outputs' drain
@@ -257,9 +260,9 @@ class StrongArmPictureTest(unittest.TestCase):
         # drains, also the clock's and clkb's gates' collectors against the
         # drains' in the PMOS row, on m1 and m2; the internal node's step in
         # (the run on line 18 to its landing column) below G's via on the
-        # gates' channel's track above it and left of the one on the track
-        # below, and clkb's feed from K below the clock's gates' vias, on
-        # m2, as it runs on under them (left of them, its first segment's
+        # gates' channel's track above it and left of the one below it, and
+        # clkb's feed from K below the clock's gates' vias, on m2, as it runs
+        # on under them (left of them, its first segment's
         # relation, held that segment alone until an order along a run named
         # the run's end); the latch's outputs' drain accesses below M1's and
         # M10's, the clock's jog vias on C and D below those accesses, and the
@@ -289,7 +292,7 @@ class StrongArmPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                100,
+                189,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
@@ -303,7 +306,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                56,
+                82,
                 [
                     ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",)),
                     *everywhere,
@@ -316,7 +319,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "edd4fdb570187ad9", "sky130A": "09b04b1083a1ca54"}
+        digests = {"gf180mcuD": "dfec06caa99029bf", "sky130A": "05bedcddb20bd188"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -646,7 +649,8 @@ class FourTracksPictureTest(unittest.TestCase):
         # (StrongArmPictureTest), but for its crossing, whose ends hold its
         # steps, and whose middle tracks' vias the solve orders beside the
         # steps next to them, left to right; all of them by a digest, which
-        # the failure lists to re-pin: 86 on gf180mcuD and 63 on sky130A.
+        # the failure lists to re-pin: 175 on gf180mcuD and 126 on sky130A,
+        # by the IR's rule, the rows' own objects among them.
         clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
             (
@@ -658,7 +662,7 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                86,
+                175,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
@@ -666,7 +670,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                63,
+                126,
                 [
                     clock_input,
                     *everywhere,
@@ -689,7 +693,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "1026d45e7bef7feb", "sky130A": "d13b914c6ed155bc"}
+        digests = {"gf180mcuD": "623f49fc08dd80bd", "sky130A": "de810fd73bed74da"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)

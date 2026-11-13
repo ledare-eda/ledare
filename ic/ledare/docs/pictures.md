@@ -466,10 +466,11 @@ ground              [──── vss ──────────•───
   a gap between two spans, columns and runs, is ordered as anywhere else,
   against both frames' items that face it, and a run that crosses a frame's
   columns is ordered against that frame's items on its line and above and below
-  it. What stands in two frames' columns, facing nothing in common, is related
-  left to right only: the lowering completes an order between such two left to
-  right, never by line, a row's own objects, its rail and the straps that the
-  picture draws on it among them, standing where the picture draws the row.
+  it. What stands in two frames' columns faces nothing in common, so the
+  expansion orders nothing between them, as the lines don't state the frames'
+  heights; where the proof needs two such apart, a row's own objects among them,
+  the lowering completes their order as any other's (see
+  [What the expansion adds](#what-the-expansion-adds)).
 - **A label names its own frame's rows**: on a channel line, `↓` the row above
   and `↑` the row below in the frame whose columns it stands in. `parse` refuses
   a bundle's label outside every frame's columns.
@@ -1141,9 +1142,9 @@ the same, including on PDKs without G13's descriptor figure.
   [routing.md](routing.md#orders-and-counterpart-construction)), so that every
   order between an item of one set and an item of the other keeps it where they
   face on a layer, and the separation proof asks it of every pair of their
-  shapes on a layer; for two that no order relates, the lowering completes the
-  order that the picture draws, which keeps it too. Where it doesn't fit, the
-  conflict's order lines name it (see
+  shapes on a layer; for two that no order relates, the lowering completes an
+  order, which keeps it too. Where it doesn't fit, the conflict's order lines
+  name it (see
   [When constraints contradict](routing.md#when-constraints-contradict)), as for
   `ina` kept 20 times the spacing from `vss` in the picture of
   `pictures/statements_test.py`:
@@ -1438,21 +1439,25 @@ as their other layers let them be (the four-track crossing's middle tracks, a
 pitch of `m2` apart, as the outer ones). Where the lowering still can't prove a
 separation between two drawn objects, such as their shapes on another layer or
 diagonal neighbours, drawn on other lines and in other columns, which only the
-proof can tell come close, the lowering completes the order that the picture
-draws between them in its solve: by line, and where the picture draws them on
-other lines and in other columns, by line or left to right, as its objective
-chooses, by line where both cost alike (decisions/authored_routing.md, "A
-picture's layout completes its orders in the lowering's solve"); on the layer of
-the two shapes (for a cut, with the metals around it, but for the layer of a run
-that joins the two, a column or a track, whose pads on it may overlap; for
-shapes on two layers, on every layer), of the two objects' own shapes, a wire's
-but not its ends' pads, which the proof checks on their own, and of a straight
-run of several wires, the run's, named along it by its wire that faces the other
-object. `Drawn.completed` holds the orders that the solve took, which the
-block's picture test in `ic/framework_tests` pins, and
-`order(first, second, relation)` states one: on sky130A, the double tail's N
-column stands beside the clkb riser K, which the rows leave no room to stand
-above. The expansion's own orders are never chosen.
+proof can tell come close, the lowering completes their order in its solve, by
+the IR's rule, of which the picture states nothing: any relation that keeps the
+two apart, either left of the other or either below the other, wherever the
+picture draws them, as its objective chooses, preferring none, and where all
+else ties by line first, by line the earlier of the two in the graph's order
+above the later first, left to right the earlier left of the later first
+(decisions/authored_routing.md, "A picture's layout completes its orders in the
+lowering's solve, ..."); so a completed order may stand two objects otherwise
+than the picture draws them. Where a block means the relation that the picture
+draws, it states it, as `order(first, second, relation)`. A completed order is
+on the layer of the two shapes (for a cut, with the metals around it, but for
+the layer of a run that joins the two, a column or a track, whose pads on it may
+overlap; for shapes on two layers, on every layer), and keeps apart the two
+objects' own shapes, a wire's but not its ends' pads, which the proof checks on
+their own, and of a straight run of several wires, the run's, named along it by
+its wire that faces the other object. `Drawn.completed` holds the orders that
+the solve took, which the block's picture test in `ic/framework_tests` pins: on
+sky130A, the double tail's N column stands beside the clkb riser K, which the
+rows leave no room to stand above. The expansion's own orders are never chosen.
 
 Where the rows are too near for what the picture draws between them and the
 layout pins the gaps, the error ends with the least gaps at which its
@@ -1937,33 +1942,33 @@ own fixture, `edits_fixture_alternative.py`, is the example, as no block keeps
 its pictures in two files; writing_a_block.md, "Keeping another layout").
 Through the names of what the edit moved (most stay the same, see
 [How elements are named](#how-elements-are-named)), the edit must keep the
-routing graph, up to orders that the orders before imply, and the order that the
-picture states between any two drawn objects, from which `draw` completes
-orders; or move the picture against one it is stacked with or overlaid on, which
-composing or expanding them refuses. The test pins how many edits each picture
-takes with each outcome, and three kinds of edit by name: those that change the
-routing graph or its orders, which the test explains (with layered orders, a
-swap of two columns can change which of them faces a row on every layer); those
-that change the correspondences or the asymmetric report, or that the
-declarations refuse; and those that add an order which the orders before imply
-only where a column stands at its ends. An order is implied by others on a layer
-only through steps that name the layer or have none. It doesn't lower the edited
-pictures. It also makes every move of a column that holds something, to every
-place, and every swap of two, in each picture and in all the pictures of a
-composition alike, which may change only the orders between what went along with
-a moved column and what it passed. A move in one picture that the composition
-takes but that changes what it says, as the tool, which checks one picture,
-doesn't see, is pinned as unchecked. In a composition, it also makes every edit
-of one line or column in each picture where it falls, alike, as an author edits
-a picture and each overlaid on it: a column in every picture that reaches it,
-and a line in the picture stacked there and in each overlay whose lines go on
-across it. Made in one picture, such an edit moves it against the others, which
-composing or expanding them refuses (misaligned); made alike, it is checked as
-any other. A check too long for one shard splits between two test classes, each
-trying one kind of edit and pinning its summary, `only="lines and columns"` and
-`only="moves and swaps"`, which `sharded_unittest` deals to shards of their own
-where the test's `shard_count` gives each class one, as in the folded cascode's
-picture test.
+routing graph, up to orders that the orders before imply (the lowering completes
+the orders that the graph leaves out by the IR's rule, which reads nothing of
+where the picture draws two objects); or move the picture against one it is
+stacked with or overlaid on, which composing or expanding them refuses. The test
+pins how many edits each picture takes with each outcome, and three kinds of
+edit by name: those that change the routing graph or its orders, which the test
+explains (with layered orders, a swap of two columns can change which of them
+faces a row on every layer); those that change the correspondences or the
+asymmetric report, or that the declarations refuse; and those that add an order
+which the orders before imply only where a column stands at its ends. An order
+is implied by others on a layer only through steps that name the layer or have
+none. It doesn't lower the edited pictures. It also makes every move of a column
+that holds something, to every place, and every swap of two, in each picture and
+in all the pictures of a composition alike, which may change only the orders
+between what went along with a moved column and what it passed. A move in one
+picture that the composition takes but that changes what it says, as the tool,
+which checks one picture, doesn't see, is pinned as unchecked. In a composition,
+it also makes every edit of one line or column in each picture where it falls,
+alike, as an author edits a picture and each overlaid on it: a column in every
+picture that reaches it, and a line in the picture stacked there and in each
+overlay whose lines go on across it. Made in one picture, such an edit moves it
+against the others, which composing or expanding them refuses (misaligned); made
+alike, it is checked as any other. A check too long for one shard splits between
+two test classes, each trying one kind of edit and pinning its summary,
+`only="lines and columns"` and `only="moves and swaps"`, which
+`sharded_unittest` deals to shards of their own where the test's `shard_count`
+gives each class one, as in the folded cascode's picture test.
 
 **Errors.** `parse` and `expand` name the first problem and where it is, such as
 `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or

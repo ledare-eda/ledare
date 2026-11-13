@@ -106,20 +106,25 @@ COVERED = (
 
 # By PDK: how many orders draw()'s one lowering takes of those that the
 # picture leaves out, and their digest, which the failure lists to re-pin:
-# each pair of drawn objects that the differences prove apart on no side,
-# with the relation that the picture draws between them, on the rows where
-# the solve puts their gaps. On gf180mcuD 35: 28 by line, on m1 and m2,
+# each pair of drawn objects that the differences prove apart on no side, a
+# row's own objects among them, with any relation that keeps them apart, by
+# the IR's rule (decisions/authored_routing.md, "A picture's layout
+# completes its orders in the lowering's solve, ..."), on the rows where the
+# solve puts their gaps: on gf180mcuD 80 and on sky130A 34, the 35 and 14
+# that the picture's rule, the relations that the picture draws, took,
+# below, and 45 and 20 of pairs that it related not, by line, 39 and 18 of
+# them against the rows' own objects. On gf180mcuD: 28 by line, on m1 and m2,
 # the bias row's tail collector below the second pair's, each pair's out
 # and x escapes below its gates' accesses, the loads' collectors against
 # vdd's landings on their rails, out's landing below one of them, and the
 # feed's vias and runs below vss's landings on the pairs' rail; and 7 left
 # to right at the inputs' crossing on the tracks i0 to i3, on m2, between
-# its runs and vias and the first pair's inputs' accesses. On sky130A 14:
+# its runs and vias and the first pair's inputs' accesses. On sky130A:
 # the loads' collectors' vias against vdd's landings, by line on m1, and 4
 # of those at the crossing.
 DRAWS = {
-    "gf180mcuD": (35, "b71ff16e4fdee681"),
-    "sky130A": (14, "19b5e9b264b36433"),
+    "gf180mcuD": (80, "24ec9d8b950d44a8"),
+    "sky130A": (34, "ce439bbf202d2e1e"),
 }
 
 # How many edits the tools accept on each picture, and what they do.

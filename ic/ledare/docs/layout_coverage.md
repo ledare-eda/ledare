@@ -369,13 +369,13 @@ spacing, which named-rail alignment avoids in the Miller OTA but does not fix
 generally. [Whole columns][whole-columns] and [framework feedback][feedback]
 document the support and remaining gaps.
 
-Some generated access escapes also have no extent that picture order completion
-can use; a same-net notch fill's lack names the objects whose shapes it joins,
-which have one. A draw can consequently fail with an unproven separation that
-the author cannot order in the picture, requiring a different construction or
-Python routing. This limits the available routing vocabulary even when the
-desired topology is electrically valid. See the same feedback’s “Two shapes of
-one net at one x that `draw` can’t order”.
+The order completion reads no extent of the picture's: it offers every relation
+that keeps two objects apart, so a lack between shapes that the picture draws no
+place for, as an access's escape, is completed where any relation fits, and a
+draw fails unproven only where the constraints rule out every relation. Blocks
+that met the older limit, when the completion took only the relations that the
+picture draws, keep their workarounds, which nothing has tried without. See the
+same feedback’s “Two shapes of one net at one x that `draw` can’t order”.
 
 ## The four things
 

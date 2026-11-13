@@ -104,15 +104,22 @@ ROUTING
 
 # By PDK: how many orders draw()'s one lowering takes of those that the
 # picture leaves out, each pair of drawn objects that the differences prove
-# apart on no side, with the relation that the picture draws between them,
-# and their digest, which the failure lists to re-pin. On gf180mcuD 18, all
-# by line, on m1 and m2: the pair's out and x collectors below the load's,
-# and the inputs' gate accesses and their runs on the line below them below
-# the pair's tail collector; on sky130A none, the differences proving every
-# pair apart.
+# apart on no side, a row's own objects among them, with any relation that
+# keeps them apart, by the IR's rule (decisions/authored_routing.md, "A
+# picture's layout completes its orders in the lowering's solve, ..."), and
+# their digest, which the failure lists to re-pin. All by line: on
+# gf180mcuD 40, on m1 and m2, the 18 that the picture's rule, the relations
+# that the picture draws, took, the pair's out and x collectors below the
+# load's, and the inputs' gate accesses and their runs on the line below
+# them below the pair's tail collector, and 22 against the rows' own
+# objects, as the bias row's tail collector's vias below the gate of its
+# ibias device and the pair's tail collector's above the inputs' metal; on
+# sky130A 13, all against the rows' own objects, as the bias row's tail
+# collector's vias and escapes above vss's rail, where the picture's rule
+# took none, the differences proving every pair that it related apart.
 COMPLETED = {
-    "gf180mcuD": (18, "63fd56924a2d2944"),
-    "sky130A": (0, "e3b0c44298fc1c14"),
+    "gf180mcuD": (40, "bf4a8aee93076a76"),
+    "sky130A": (13, "e11b91133043cea9"),
 }
 
 
@@ -387,7 +394,11 @@ class OtaPictureTest(unittest.TestCase):
                     any(isinstance(n, Collector) for n in replay.definitions)
                 )
                 self.assertLess(len(result.lowered.runs), len(replay.graph().segments))
-                self.assertTrue(result.lowered.access_bounds)
+                # The orders that the lowering completes hold every access's
+                # landing clear of the rows' metal in its lane, wherever the
+                # rows move, so none needs a bound by that metal
+                # (routing/native_access_test.py tests those bounds).
+                self.assertEqual(result.lowered.access_bounds, ())
 
     def test_draws_the_same_without_its_orders(self) -> None:
         # The graph lowered without the orders that its picture states, and

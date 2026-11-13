@@ -122,16 +122,21 @@ COVERED = (
 
 # By PDK: how many orders draw()'s one lowering takes of those that the
 # picture leaves out, and their digest, which the failure lists to re-pin:
-# each pair of drawn objects that the differences prove apart on no side,
-# with the relation that the picture draws between them, on the rows where
-# the solve puts their gaps (GAPS). On both: each switch row's outn
+# each pair of drawn objects that the differences prove apart on no side, a
+# row's own objects among them, with any relation that keeps them apart, by
+# the IR's rule (decisions/authored_routing.md, "A picture's layout
+# completes its orders in the lowering's solve, ..."), on the rows where the
+# solve puts their gaps (GAPS): on gf180mcuD 183 and on sky130A 98, the 112
+# and 48 that the picture's rule, the relations that the picture draws,
+# took, below, and 71 and 50 of pairs that it related not, all by line, 65
+# and 44 of them against the rows' own objects. On both: each switch row's outn
 # collector below vss's landing on the tap row above it, the landing below
 # the gate access and the feed on the line above its rail and above Q's via
 # on the line below it, on m1 and m2; and r3's xb collector and r4's ibias
 # access below ground's runs from U into their rows, on m2, which run on
-# past them. On sky130A 48, all of them by line, vss's runs from Q to V on
+# past them. On sky130A, all of them by line, vss's runs from Q to V on
 # the tap rows by line against the same collectors, vias and accesses. On
-# gf180mcuD 112, 100 by line and 12 left to right, where vss's wires are
+# gf180mcuD, 100 by line and 12 left to right, where vss's wires are
 # 0.5 um wide and the first via1s on the matched rows' metal, and on the tap
 # rails that the routing joins to it, enclose their cuts by 0.12 um (!317):
 # left to right, the top switch row's outn collector's vias left of vss's
@@ -142,8 +147,8 @@ COVERED = (
 # array r3's xb collector below its vss collector's vias and the bits'
 # drains' accesses below and above ground's runs from U.
 DRAWS = {
-    "gf180mcuD": (112, "8fa7ca57e20b069f"),
-    "sky130A": (48, "c5240e398dd01ca3"),
+    "gf180mcuD": (183, "e289b20bf4e7e245"),
+    "sky130A": (98, "b000c266c0b5cc2b"),
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives

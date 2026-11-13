@@ -176,45 +176,47 @@ golden test is, draws the layout on each of its PDKs, and each size variant that
 the golden tests draw, with the completion's rule replaced:
 `open_orders.COMPLETION`, a module attribute that the lowering reads where it
 completes a picture's orders, which the test patches
-(`unittest.mock.patch.object`). Today the perturbation offers every relation of
-every pair that the proof lacks an order between, by line and left to right each
-way round, none counted; a layout that fails so, and draws under the rule, fails
-the test, which compares nothing with a golden file, as the perturbation moves
-layouts. Once the completion's own rule offers every relation, none preferred,
-the perturbation is its tie-break's order reversed, or shuffled with a fixed
-seed: a rule whose `offered` returns the completion's options in another order.
-A change to the proof, the fills or the completion keeps the test passing; where
-it fails, the change closes the hole that it names. It asks more than soundness:
-that the perturbed layout draws, its passes neither lacking a separation
-(`Unproven`) nor finding no solution, as well as that `finish` accepts it, so
-that a picture's layout doesn't rest on today's preferences to draw at all; its
-message tells `finish`'s refusal, a hole in the proof, the fills or the
-completion, from the passes', a layout that draws only by today's preferences.
-It checks what `finish` checks, and the width of the metal that each lowering
-draws, which `finish` doesn't read: no shape narrower along x or y than its
-layer's least width where the union of its net's metal on the layer holds it in
-no band as wide (`connectivity.narrow`), as two shapes hold a fill between them,
-a perturbed layout with such metal failing whatever the rule draws; the space
-between the metal that each lowering draws and another net's, which `finish`
-doesn't read either: no shape nearer another net's metal than the layout draws
-two nets' metal apart, on each routing conductor, sky130A's li among them, the
-least, the wide metal's, or on a metal the relaxed space where no `least_spaces`
-statement covers the two (`connectivity.unspaced`, layout_library.md, "The
-layout draws two nets' metal at Ledare's relaxed space, ..."), alike; and the
-cuts that each lowering draws, with those drawn before it, where the PDK's decks
-would read them in an array under its space that those drawn before alone don't
-make so, read as the decks read them, not as the lowering's stricter rule does
-(`array_rule.unspaced_arrays`, "Where the lowering's cuts make a cluster ..."),
-alike. `finish` names where one net's merged metal meets itself corner to corner
-as the decks find it (`connectivity.notches`), which the test reads with the
-rest of `finish`. Not the rest of DRC: a hole that DRC alone would see, as the
-wide metal's space between one net's shapes, it misses. *Rejected:* the golden
-tests alone (they pin what today's preferences draw, not what the proof allows);
-DRC on every size variant (minutes a variant, and it finds what the drawing
-breaks, not that the proof let it); a parameter of `lower` or `draw` that sets
-the rule (a public option that only a test passes); an environment variable
-(block code reads none); perturbing the objective's terms (they are
-lexicographic, and a reordering would test other objectives, not the proof).
+(`unittest.mock.patch.object`). The completion's rule offers every relation,
+none preferred ("A picture's layout completes its orders in the lowering's
+solve, ..."), so the perturbation is its tie-break's order reversed: a rule
+whose `offered` returns the rule's relations of each pair in reverse, so that
+every choice's tie takes them the other way round, left to right before by line,
+of each the later of the two in the graph's order left of or above the earlier
+first, deterministic as the rule is. A layout that fails so, and draws under the
+rule, fails the test, which compares nothing with a golden file, as the
+perturbation moves layouts. A change to the proof, the fills or the completion
+keeps the test passing; where it fails, the change closes the hole that it
+names. It asks more than soundness: that the perturbed layout draws, its passes
+neither lacking a separation (`Unproven`) nor finding no solution, as well as
+that `finish` accepts it, so that a picture's layout doesn't rest on today's
+preferences to draw at all; its message tells `finish`'s refusal, a hole in the
+proof, the fills or the completion, from the passes', a layout that draws only
+by today's preferences. It checks what `finish` checks, and the width of the
+metal that each lowering draws, which `finish` doesn't read: no shape narrower
+along x or y than its layer's least width where the union of its net's metal on
+the layer holds it in no band as wide (`connectivity.narrow`), as two shapes
+hold a fill between them, a perturbed layout with such metal failing whatever
+the rule draws; the space between the metal that each lowering draws and another
+net's, which `finish` doesn't read either: no shape nearer another net's metal
+than the layout draws two nets' metal apart, on each routing conductor,
+sky130A's li among them, the least, the wide metal's, or on a metal the relaxed
+space where no `least_spaces` statement covers the two (`connectivity.unspaced`,
+layout_library.md, "The layout draws two nets' metal at Ledare's relaxed space,
+..."), alike; and the cuts that each lowering draws, with those drawn before it,
+where the PDK's decks would read them in an array under its space that those
+drawn before alone don't make so, read as the decks read them, not as the
+lowering's stricter rule does (`array_rule.unspaced_arrays`, "Where the
+lowering's cuts make a cluster ..."), alike. `finish` names where one net's
+merged metal meets itself corner to corner as the decks find it
+(`connectivity.notches`), which the test reads with the rest of `finish`. Not
+the rest of DRC: a hole that DRC alone would see, as the wide metal's space
+between one net's shapes, it misses. *Rejected:* the golden tests alone (they
+pin what today's preferences draw, not what the proof allows); DRC on every size
+variant (minutes a variant, and it finds what the drawing breaks, not that the
+proof let it); a parameter of `lower` or `draw` that sets the rule (a public
+option that only a test passes); an environment variable (block code reads
+none); perturbing the objective's terms (they are lexicographic, and a
+reordering would test other objectives, not the proof).
 
 **The IR fixes what is discrete; the lowering chooses what is continuous, and
 the discrete choices that the IR marks open.** Topology, layers, connectivity
@@ -330,27 +332,28 @@ and they return their drawing as plain values (`Drawn`); the caller's side,
 which builds the requests from its snapshot (`passes.request_of`), places the
 rows between them, builds its own types from the drawing (`DrawnGraph`,
 `Routed`) and holds the room's request as a function on its error, is `lower`,
-in the lowering's package; `draw` passes the picture's relations as a function
-(`relations`), which step 10 replaces with the IR's rule; and the lowering
-parses the names of the rows' objects (graph_order.py), as `draw` parses a
-conflict's text. *Rejected:* drawing into the `Layout` with an undo for each
-trial, as before step 2 (what a trial leaves behind makes the drawing depend on
-the trials before it, and derived gaps would then draw otherwise than stated, "A
-gap between native rows is pinned, ..."); a copy of the `Layout` for each trial
-(a cell copied a trial, the result still read from a mutable object); the failed
-lowering's constraints in a list that the loops pass for it to fill (an output
-parameter); the caller's objects as the input, as step 2 left them (a snapshot
-holds identities, the layout's `Tech` and the rows' declarations, which no other
-program can read, and the input is whatever the code reaches, not a stated
-list); the rows' placement in the lowering, their declarations in the request
-(one request, but the placement's code in the program and an input shaped by the
-declarations); the rows moved as data between the passes (not exact: a ring's
-columns gain contacts as the rows part, and the latch-up check and the
-placement's refusals wouldn't run); the messages as the code's types (above);
-the conflict and the work limit as result values before the messages (each raise
-and catch changed twice); the caller's error a subclass (a type that `located`,
-`noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
-solve's own errors leave empty too).
+in the lowering's package; `draw` passes the order completion's options as a
+function (`relations`, the IR's rule, which reads the expansion's runs that join
+two vias), which step 10's later MRs take out of `lower`'s arguments; and the
+lowering parses the names of the rows' objects (graph_order.py), as `draw`
+parses a conflict's text. *Rejected:* drawing into the `Layout` with an undo for
+each trial, as before step 2 (what a trial leaves behind makes the drawing
+depend on the trials before it, and derived gaps would then draw otherwise than
+stated, "A gap between native rows is pinned, ..."); a copy of the `Layout` for
+each trial (a cell copied a trial, the result still read from a mutable object);
+the failed lowering's constraints in a list that the loops pass for it to fill
+(an output parameter); the caller's objects as the input, as step 2 left them (a
+snapshot holds identities, the layout's `Tech` and the rows' declarations, which
+no other program can read, and the input is whatever the code reaches, not a
+stated list); the rows' placement in the lowering, their declarations in the
+request (one request, but the placement's code in the program and an input
+shaped by the declarations); the rows moved as data between the passes (not
+exact: a ring's columns gain contacts as the rows part, and the latch-up check
+and the placement's refusals wouldn't run); the messages as the code's types
+(above); the conflict and the work limit as result values before the messages
+(each raise and catch changed twice); the caller's error a subclass (a type that
+`located`, `noted`, `whatever_the_gaps` and each catch would keep, for a slot
+that the solve's own errors leave empty too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -515,9 +518,10 @@ that ignored what the block needed, and its probe mended each with a statement
 of the block's or with the intent that the block states. Today's code follows
 the contract but for the realization's cuts beyond a room of two, which it draws
 none of ("The lowering's objective is lexicographic: ..." says why), and the
-orders' completion until step 10's MRs of proposals/lowering.md: its options,
-and its term and tie in the objective, as the entries that state them say ("A
-picture's layout completes its orders in the lowering's solve, ...").
+orders' completion's statements until step 10's later MRs of
+proposals/lowering.md: no client states a pair's relations or the one that it
+prefers, and authored routing completes no order, as the entries that state them
+say ("A picture's layout completes its orders in the lowering's solve, ...").
 *Rejected:* a lowering that models specs (coupling, matching and joins aren't
 linear geometry, and each term would move every block that it doesn't help); an
 objective that changes with each block's needs (each change would move every
@@ -637,10 +641,8 @@ defined here, not by the code that computes it:
   transform ("A picture's layout completes its orders in the lowering's solve,
   ..."). A picture prefers no relation, so its orders count nothing here, and
   the graph's order alone takes among the relations that the terms before find
-  equally good. Today's code differs until step 10's MRs: no client states a
-  preferred relation, and an order between two items that a picture draws on
-  different lines and columns counts where it takes left to right rather than by
-  line.
+  equally good. Today's code differs until step 10's later MRs: no client states
+  a preferred relation.
 - *The graph's order.* What the terms before leave open is broken in turn, each
   as low as it can be, by a key that names only the IR's objects and the
   layout's placement, never a name's spelling or the order in which code makes
@@ -678,28 +680,27 @@ defined here, not by the code that computes it:
   y, one cut; a pad's side, left, right, below, above; an order, the relation
   that its client prefers where it states one, then by line before left to
   right, by line the earlier of the two items in the graph's order above the
-  later first, left to right the earlier left of the later first (today's code,
-  of the relations that the picture draws, by line, then left to right). A pad's
-  side breaks a tie only in the draw pass, before the coordinates, with the
-  rooms, the orders and the gaps as decided (`side_choice`); the decide pass
-  decides no side and breaks no side's tie: a stated room or a pinned gap can
-  state or prove a side that the derived layout's solve left open, and that
-  side's tie, broken before the orders' and the gaps', would leave the solve
-  another set of points to break them over, so that the rooms, the orders and
-  the gaps that a layout derived, stated, could draw another layout ("A gap
-  between native rows is pinned, ..."). The sides' ties after the orders' and
-  the gaps' in the decide pass would be as sound, but solves of ties whose
-  outcome it doesn't keep. Then the gaps: with frames side by side, those
-  between the frames from left to right, then each frame's rows' gaps, frame by
-  frame from the left, each frame's from the bottom up; without frames, the
-  rows' gaps from the bottom up. Then the cell's bounded edges, bottom, left,
-  right, top; then the reaching ends' pulls, by their correspondence's place in
-  the graph and their pair's place in it; then each node's x and then its y, by
-  place ("The metric solve breaks its ties in the graph's order"). A variable
-  that the others fix, as a pad's edge that its via's point and room fix, isn't
-  broken; the binaries that place a coordinate among the regions that a
-  statement allows, as the same metal's, and those of the choices of sides
-  between frames' shapes, break no tie, the coordinates deciding them.
+  later first, left to right the earlier left of the later first. A pad's side
+  breaks a tie only in the draw pass, before the coordinates, with the rooms,
+  the orders and the gaps as decided (`side_choice`); the decide pass decides no
+  side and breaks no side's tie: a stated room or a pinned gap can state or
+  prove a side that the derived layout's solve left open, and that side's tie,
+  broken before the orders' and the gaps', would leave the solve another set of
+  points to break them over, so that the rooms, the orders and the gaps that a
+  layout derived, stated, could draw another layout ("A gap between native rows
+  is pinned, ..."). The sides' ties after the orders' and the gaps' in the
+  decide pass would be as sound, but solves of ties whose outcome it doesn't
+  keep. Then the gaps: with frames side by side, those between the frames from
+  left to right, then each frame's rows' gaps, frame by frame from the left,
+  each frame's from the bottom up; without frames, the rows' gaps from the
+  bottom up. Then the cell's bounded edges, bottom, left, right, top; then the
+  reaching ends' pulls, by their correspondence's place in the graph and their
+  pair's place in it; then each node's x and then its y, by place ("The metric
+  solve breaks its ties in the graph's order"). A variable that the others fix,
+  as a pad's edge that its via's point and room fix, isn't broken; the binaries
+  that place a coordinate among the regions that a statement allows, as the same
+  metal's, and those of the choices of sides between frames' shapes, break no
+  tie, the coordinates deciding them.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -1233,13 +1234,8 @@ completion relates the routing's shapes with each other and with native ones,
 never two native ones, and this rule reads the rows' shapes alone; and every
 clearance candidate is one of them but two shapes that the proof takes as one
 conductor (one object's, those that meet at a point of the graph, and one net's
-that a native terminal or a rail joins). Today's code differs until step 10's
-first MR: the completion classifies its pairs by the picture's extents ("One
-picture draws frames side by side, ..."), relating two that stand each wholly
-within a different frame's columns, a row's own objects standing where the
-picture draws the row, left to right, the one relation that the picture draws
-there, and leaving to the proof a pair that the picture relates not. Authored
-routing on frames states its orders, as on one frame.
+that a native terminal or a rail joins). Authored routing on frames states its
+orders, as on one frame.
 
 The frames' span is the objective's rows' span ("The lowering's objective is
 lexicographic: ..."), their height and then their width, after the fewest single
@@ -3327,11 +3323,9 @@ edit moved: the routing graph and what the symmetry check finds, an order
 implied by others only where each of their steps names its layers or has none;
 not where the picture draws two objects that the graph orders not, which the
 lowering reads nothing of ("A picture's layout completes its orders in the
-lowering's solve, ..."; today's test compares the relations that the picture
-draws between drawn objects too, from which the lowering completes orders, until
-step 10's first MR). An edit that changes the graph is pinned by name, with what
-it changes and, in the test, why the picture means it: with layered orders, a
-swap of two columns can change which of them faces a row on every layer. So is
+lowering's solve, ..."). An edit that changes the graph is pinned by name, with
+what it changes and, in the test, why the picture means it: with layered orders,
+a swap of two columns can change which of them faces a row on every layer. So is
 one that changes the correspondences or the asymmetric report, or that the
 declarations refuse, and one that adds an order which only a wire standing at
 its ends implies, and so is each verdict's count. An edit that fails to expand
@@ -3475,30 +3469,30 @@ columns faces nothing in common, which the expansion orders by no line, as the
 picture's lines don't state the frames' heights, which the solve places ("Frames
 side by side are placed in the one solve, ..."); where the proof needs two such
 apart, the completion relates them as any two objects ("A picture's layout
-completes its orders in the lowering's solve, ..."), which today's code does
-left to right only. The move tool refuses a column, or a label that goes along,
-that would move from one frame's columns, or a gap, to another's, which relates
-it to the frames' rows otherwise, and a symmetry declaration holds one frame,
-which its `frame=` names (below). *Why:* rows that alignment puts at one height
-share a line, so that a run between their rails is straight; the formatter and
-the edit tools read only the text, and with names left to right alone, one name
-and two pairs of brackets that both go on the columns above wouldn't say which
-row starts. *Rejected:* one row per line, the frames' rows interleaved (rows
-aligned at one height couldn't share a line); a row's name inline before its
-bracket (it would stand in the gap); several pictures side by side, composed as
-`stack` composes them, or joined by named connectors (the gap's runs would
-belong to neither, and its orders wouldn't be drawn); assigning a line's pairs
-to frames by their order alone (a first frame that starts no row would take the
-second's pair); refusing a line with a pair fewer only before any frame has rows
-(as ambiguous on a later line, the other frames' rows standing right of the
-pair, or below the first frame's rows, the pair outside their columns); asking
-for the line's name on a line of its own (the line holds the other frame's row,
-and its elements are named after the line); every `─` on a rail's line its rail,
-across frames (another frame's `m1`, and two rails on one line); a rail's `─` in
-its own frame's columns only those that go on from its brackets (one frame's
-pictures read every `─` on the line, and `expand` refuses a broken rail, which
-they keep); any `m1` on a rail's line in a gap beside its frame (`─` beyond a
-blank was an `m1` wire beside the rail, which nothing refused, !217).
+completes its orders in the lowering's solve, ..."). The move tool refuses a
+column, or a label that goes along, that would move from one frame's columns, or
+a gap, to another's, which relates it to the frames' rows otherwise, and a
+symmetry declaration holds one frame, which its `frame=` names (below). *Why:*
+rows that alignment puts at one height share a line, so that a run between their
+rails is straight; the formatter and the edit tools read only the text, and with
+names left to right alone, one name and two pairs of brackets that both go on
+the columns above wouldn't say which row starts. *Rejected:* one row per line,
+the frames' rows interleaved (rows aligned at one height couldn't share a line);
+a row's name inline before its bracket (it would stand in the gap); several
+pictures side by side, composed as `stack` composes them, or joined by named
+connectors (the gap's runs would belong to neither, and its orders wouldn't be
+drawn); assigning a line's pairs to frames by their order alone (a first frame
+that starts no row would take the second's pair); refusing a line with a pair
+fewer only before any frame has rows (as ambiguous on a later line, the other
+frames' rows standing right of the pair, or below the first frame's rows, the
+pair outside their columns); asking for the line's name on a line of its own
+(the line holds the other frame's row, and its elements are named after the
+line); every `─` on a rail's line its rail, across frames (another frame's `m1`,
+and two rails on one line); a rail's `─` in its own frame's columns only those
+that go on from its brackets (one frame's pictures read every `─` on the line,
+and `expand` refuses a broken rail, which they keep); any `m1` on a rail's line
+in a gap beside its frame (`─` beyond a blank was an `m1` wire beside the rail,
+which nothing refused, !217).
 
 **On a picture of frames side by side, a symmetry declaration holds one frame,
 which `frame=` names: that frame's columns and centre.**
@@ -3683,18 +3677,11 @@ relate, 32 stood opposite to the drawing, against 8 under the picture's rule;
 and 18 of the 115 size variants that drew completed a relation otherwise than
 their block's layout, against none.
 
-Today's code differs, until step 10's MRs of proposals/lowering.md: the
-completion offers the relations that the picture draws between the two
-(`Expansion.relate`, which `draw` passes as `lower`'s `relations`): by line, and
-where the picture draws them on different lines and in different columns, left
-to right too, the objective counting left to right and the tie taking by line;
-across frames side by side, what stands in two frames' columns, a row's own
-objects standing where the picture draws the row, left to right only
-(`_framed_apart`); and nothing for a row's own objects within a frame, nor for
-another pair that the picture relates not, which stays the proof's on the drawn
-layout. No client states a pair's relations or the one that it prefers, and
-authored routing completes no order without stating so, as only `draw` gives
-`lower` relations.
+Today's code differs until step 10's later MRs of proposals/lowering.md: `draw`
+gives `lower` the IR's rule as its `relations` (`order_options`, which reads the
+expansion's runs that join two vias), so authored routing completes no order
+without stating so; and no client states a pair's relations or the one that it
+prefers.
 
 *Rejected:* the picture's rule as the IR's (it would hold every client to it, a
 routing document whose written order binds less among them:
@@ -3780,24 +3767,20 @@ nothing of the run; the run below them, which held its first segment's ends,
 clkb's gate via among them, below them too, grew the four tracks' cell to 322.0
 µm², past the 321.25 µm² that its use allows. With both rules it draws 316.3
 µm², and of the 59 block layouts nine moved, five smaller and none larger.
-Today's code differs until step 10's first MR: of the relations that the picture
-draws, the run takes those that it draws between the other object and each of
-the run's ends alike (`_run_relations`), as the picture draws its first segment
-left of what the run passes under, which isn't the run's. *Rejected:* an object
-for the run's union (no client names it, so `order` couldn't state it, and a
-layout's completed orders would name it); an order of the run that names its
-first segment whichever end faces the other object (it holds that segment alone,
-where the proof reads the run); every order keeping its items' own shapes alone,
-the expansion's and authored ones too (an order that they state keeps every
-shape of its items apart, routing.md, "Orders and counterpart construction");
-matching a choice to its image by its first relation's names (a mirror takes a
-run's end to the image run's other end, which the image's choice may not name,
-so that the two weren't held alike); holding a run's choice alike with the
-choice of a run that holds the image of any of its segments (where a
-correspondence maps a run only in part, its ends unmatched, the two may keep
-apart from their objects by different relations, and holding them alike could
-leave the solve none); a larger area for the four tracks (the limit is the
-use's).
+*Rejected:* an object for the run's union (no client names it, so `order`
+couldn't state it, and a layout's completed orders would name it); an order of
+the run that names its first segment whichever end faces the other object (it
+holds that segment alone, where the proof reads the run); every order keeping
+its items' own shapes alone, the expansion's and authored ones too (an order
+that they state keeps every shape of its items apart, routing.md, "Orders and
+counterpart construction"); matching a choice to its image by its first
+relation's names (a mirror takes a run's end to the image run's other end, which
+the image's choice may not name, so that the two weren't held alike); holding a
+run's choice alike with the choice of a run that holds the image of any of its
+segments (where a correspondence maps a run only in part, its ends unmatched,
+the two may keep apart from their objects by different relations, and holding
+them alike could leave the solve none); a larger area for the four tracks (the
+limit is the use's).
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed

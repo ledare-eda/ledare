@@ -422,6 +422,18 @@ class EditTest(unittest.TestCase):
                     )
 
 
+# On sky130A, each input's gate access via stands above its output's
+# metal on the row, and its access's escape, on m1, which the expansion
+# doesn't order: the completion takes the relation that keeps them apart.
+_ABOVE_THE_ROW = {
+    "gf180mcuD": [],
+    "sky130A": [
+        ("bottom_to_top", (f"metal.pair.out{s}", f"pair.in{s}.gate.access.via"))
+        for s in "ab"
+    ],
+}
+
+
 class LoweringTest(unittest.TestCase):
     def test_pins_reach_the_top_and_bottom_edges(self) -> None:
         edges: dict[str, Edge] = {
@@ -434,7 +446,23 @@ class LoweringTest(unittest.TestCase):
             for symmetry in ((), (mirror_x(ina="inb", outa="outb", A="B"),)):
                 with self.subTest(pdk=name, symmetric=bool(symmetry)):
                     layout, drawn = _drawn(name, BOTH, edges, symmetry)
-                    self.assertEqual(drawn.completed, ())
+                    escapes = {
+                        "gf180mcuD": [],
+                        "sky130A": [
+                            (
+                                "bottom_to_top",
+                                (
+                                    f"pair.out{s}.sd.access.escape",
+                                    f"pair.in{s}.gate.access.via",
+                                ),
+                            )
+                            for s in "ab"
+                        ],
+                    }[name]
+                    self.assertEqual(
+                        sorted((o.direction, o.items) for o in drawn.completed),
+                        sorted([*escapes, *_ABOVE_THE_ROW[name]]),
+                    )
                     box = layout.cell.bbox
                     self.assertEqual(
                         pinning.unreached(layout.cell.pins, box, edges), []
@@ -454,7 +482,10 @@ class LoweringTest(unittest.TestCase):
             for symmetry in ((), (mirror_x(ina="inb", A="B"),)):
                 with self.subTest(pdk=name, symmetric=bool(symmetry)):
                     layout, drawn = _drawn(name, SIDES, edges, symmetry)
-                    self.assertEqual(drawn.completed, ())
+                    self.assertEqual(
+                        sorted((o.direction, o.items) for o in drawn.completed),
+                        _ABOVE_THE_ROW[name],
+                    )
                     box = layout.cell.bbox
                     self.assertEqual(
                         pinning.unreached(layout.cell.pins, box, edges), []
@@ -703,16 +734,40 @@ class LoweringTest(unittest.TestCase):
                 # A's column is left of C's via on m3, where they face, which
                 # doesn't keep outa's access via, at A's foot, apart from C's
                 # via and the track it leaves on m2: on gf180mcuD they may come
-                # close diagonally, and the solve takes an order that the
-                # picture draws between them, for each of the two.
+                # close diagonally, and the solve takes an order between them,
+                # for each of the two, by line, the access via, the earlier in
+                # the graph's order, above them, as nothing else decides,
+                # though the picture draws it a line below. So do outb's
+                # collector's via and escape and the row's ground rail and
+                # inb's metal, which the expansion doesn't order.
+                collector = [
+                    (
+                        "bottom_to_top",
+                        ("pair.outb.sd.collect.via0", "native.ground.rail"),
+                    ),
+                    ("bottom_to_top", ("metal.pair.inb", "pair.outb.sd.collect.via0")),
+                    (
+                        "bottom_to_top",
+                        ("pair.outb.sd.collect.escape0", "native.ground.rail"),
+                    ),
+                ]
                 completed = {
                     "gf180mcuD": [
-                        ("pair.outa.sd.access.via", "via.C.ground+1"),
-                        ("pair.outa.sd.access.via", "wire.ground+1.C-C+21"),
+                        *collector,
+                        (
+                            "bottom_to_top",
+                            ("via.C.ground+1", "pair.outa.sd.access.via"),
+                        ),
+                        (
+                            "bottom_to_top",
+                            ("wire.ground+1.C-C+21", "pair.outa.sd.access.via"),
+                        ),
                     ],
-                    "sky130A": [],
+                    "sky130A": collector,
                 }[name]
-                self.assertEqual([o.items for o in drawn.completed], completed)
+                self.assertEqual(
+                    [(o.direction, o.items) for o in drawn.completed], completed
+                )
                 box = layout.cell.bbox
                 pin, beside = _pin(layout, "outa").rect, _pin(layout, "outb").rect
                 self.assertEqual((pin.y1, beside.y1), (box.y1, box.y1))
