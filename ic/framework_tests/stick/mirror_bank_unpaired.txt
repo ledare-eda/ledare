@@ -1,0 +1,25 @@
+# The points that mirror_bank.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+mirror_bank.stk:55:46: "outb" at `outb_left` on `t_outb` has no image under the symmetry statements at lines 103, 104, 109, 115 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outb := track(wire("outb", outb_left, outb_right, pin = True)),
+                                             ^^^^^^^^^
+mirror_bank.stk:55:57: "outb" at `outb_right` on `t_outb` has no image under the symmetry statements at lines 103, 104, 109, 115 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outb := track(wire("outb", outb_left, outb_right, pin = True)),
+                                                        ^^^^^^^^^^
+mirror_bank.stk:56:46: "outa" at `outa_left` on `t_outa` has no image under the symmetry statements at lines 103, 104, 109, 115 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outa := track(wire("outa", outa_left, outa_right, pin = True)),
+                                             ^^^^^^^^^
+mirror_bank.stk:56:57: "outa" at `outa_right` on `t_outa` has no image under the symmetry statements at lines 103, 104, 109, 115 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outa := track(wire("outa", outa_left, outa_right, pin = True)),
+                                                        ^^^^^^^^^^
+mirror_bank.stk:74:68: "ibias" at `ibias` on `ibias_r1` has no image under the symmetry statement at line 103 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                ibias_r1 := track(wire("ibias", gate(r1, "ibias"), ibias)),
+                                                                   ^^^^^
+mirror_bank.stk:85:79: "vss" at `vss` on `vss_r0` has no image under the symmetry statement at line 103 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                    below = [vss_r0 := track(wire("vss", contacts(r0, "vss"), vss))],
+                                                                              ^^^
+mirror_bank.stk:89:68: "ibias" at `ibias` on `ibias_r0` has no image under the symmetry statement at line 103 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                ibias_r0 := track(wire("ibias", gate(r0, "ibias"), ibias)),
+                                                                   ^^^^^
+mirror_bank.stk:100:63: "vss" at `vss` on `tap0` has no image under the symmetry statement at line 103 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                strap("vss", tap0, shield_left, shield_right, vss, layer = "m2"),
+                                                              ^^^

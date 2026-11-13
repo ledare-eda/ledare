@@ -367,13 +367,15 @@ def _schematic_circuit_impl(ctx):
             "--pdk=" + pdk,
             "--block=" + info.block,
             "--circuit=" + ctx.outputs.circuit.path,
+            "--images=" + ctx.outputs.images.path,
         ],
         inputs = [parameters_file],
-        outputs = [ctx.outputs.circuit],
+        outputs = [ctx.outputs.circuit, ctx.outputs.images],
         mnemonic = "LedareSchematicCircuit",
         progress_message = "Building the schematic of %{label}",
     )
-    return [DefaultInfo(files = depset([ctx.outputs.circuit]), data_runfiles = ctx.runfiles(files = [ctx.outputs.circuit]))]
+    files = [ctx.outputs.circuit, ctx.outputs.images]
+    return [DefaultInfo(files = depset(files), data_runfiles = ctx.runfiles(files = files))]
 
 # A block's or a variant's circuit on a process from its schematic alone,
 # `name_<pdk>_schematic_circuit.binpb` (a binary Package): its generator
@@ -384,13 +386,16 @@ def _schematic_circuit_impl(ctx):
 # layout, and a layout drawn from what such a program checks doesn't read
 # what its own action writes. The same bytes as the circuit that the
 # layout's action writes beside the layout, `name_<pdk>_circuit.binpb`,
-# which the layout's checks keep reading.
+# which the layout's checks keep reading. Beside it, the images of its nets
+# under its schematic's pairs, `name_<pdk>_net_images.binpb` (a binary
+# NetImages), which those programs read too.
 _schematic_circuit = rule(
     implementation = _schematic_circuit_impl,
     attrs = {
         # The block's or the variant's `name` (`name_library`).
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "circuit": attr.output(mandatory = True),
+        "images": attr.output(mandatory = True),
         "pdk": attr.string(mandatory = True),
     },
 )
@@ -1334,8 +1339,9 @@ def ledare_block(
       ic/ledare/schematic_circuit.py), drawing no layout: for a program
       that reads the block's nets and devices before its layout, as
       Stick's checks. With a layout, the same bytes as the circuit that
-      `name_<pdk>_layout` writes, which the layout's checks read. No check
-      reads it.
+      `name_<pdk>_layout` writes, which the layout's checks read. Beside
+      it, `name_<pdk>_net_images.binpb` (a binary NetImages), the images
+      of its nets under its schematic's pairs. No check reads either.
     * `name_parameters`: the block's parameters library, for the tests and
       binaries that read its parameters and requirements. It is a module,
       `name_parameters.py`, which a rule writes from the LedareBlockInfo of
@@ -4168,6 +4174,7 @@ def _block_checks(
             block = block,
             pdk = pdk,
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",
+            images = name + "_" + pdk + "_net_images.binpb",
             visibility = visibility,
         )
 

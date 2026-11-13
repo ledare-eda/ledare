@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                outn_col := column("outn", over = contact_set(pair, "outp")),
+                outp_col := column("outp"),
+                right_end(top, pair, bottom),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                top := rail("vdd", vss_col),
+                t_out := track(
+                    wire("outn", [contacts(pair, "outn"), outp_col]),
+                    wire("outp", [contacts(pair, "outn"), outn_col]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss", contacts(pair, "tail")),
+            ],
+            straps = [
+                strap("vss", top, vss_col, layer = "m2"),
+                strap("vss", gate(pair, "inp"), contacts(pair, "tail")),
+            ],
+        ),
+    ],
+)

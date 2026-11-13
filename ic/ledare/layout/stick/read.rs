@@ -778,6 +778,16 @@ impl<'t> Reader<'t> {
 
     fn entry(&mut self, args: &Args) -> Entry {
         let why = args.why.and_then(|why| self.string(why, "`why`"));
+        if self.checking
+            && let Some(why) = &why
+            && why.value.trim().is_empty()
+        {
+            self.error(
+                why.range,
+                "a blank `why`: a `why` says why, which a reader of the diagram, or of the \
+                 sign-off table, reads",
+            );
+        }
         let when = args.when.and_then(|when| self.when(when));
         Entry { why, when }
     }

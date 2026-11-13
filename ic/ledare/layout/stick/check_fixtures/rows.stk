@@ -1,0 +1,34 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, middle, tail, chain, body, bottom),
+                outn_col := column("outn"),
+                tail_col := column("tail"),
+                mid_col := column("mid"),
+                right_end(top, load, pair, middle, tail, chain, body, bottom),
+            ],
+            rows = [
+                top := rail("vdd", contacts(pair, "vdd")),
+                load := row(
+                    "M3 | M4",
+                    above = [t_above := track(wire("tail", [contacts(pair, "tail"), tail_col]))],
+                    sd = "down",
+                ),
+                t_out := track(
+                    wire("outn", [contacts(pair, "outn"), contacts(left(tail), "outn"), outn_col]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                middle := rail("vss"),
+                t_tail := track(
+                    wire("tail", [contacts(pair, "tail"), contacts(tail, "tail"), tail_col]),
+                ),
+                tail := row("M0", sd = "up"),
+                t_gate := track(wire("tail", [gate(tail, "tail"), tail_col])),
+                t_chain := track(wire("mid", [contacts(chain, "mid"), mid_col])),
+                chain := resistors("R1 R2", body := rail("vss")),
+                bottom := rail("vss", contacts(tail, "inp")),
+            ],
+        ),
+    ],
+)

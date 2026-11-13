@@ -1384,23 +1384,45 @@ _STICK_VARIANTS = {
     ],
 }
 
-_STICK_VARIANT_PARAMETERS = {
-    (block, variant, pdk): "//ic/blocks/%s:%s_%s_parameters_binary" % (block, variant, pdk)
+_STICK_VARIANT_FILES = {
+    (block, variant, pdk): [
+        "//ic/blocks/%s:%s_%s_parameters_binary" % (block, variant, pdk),
+        "//ic/blocks/%s:%s_%s_schematic_circuit.binpb" % (block, variant, pdk),
+        "//ic/blocks/%s:%s_%s_net_images.binpb" % (block, variant, pdk),
+        "//ic/ledare/pdk:%s_descriptor_binpb" % pdk,
+    ]
     for block, (_, pdks) in _STICK_DIAGRAMS.items()
     for variant in _STICK_VARIANTS[block]
     for pdk in pdks
 }
 
-# The variants in which a diagram fails, until step 4 of proposals/stick.md
-# corrects the diagrams, each with the one diagnostic that the test holds it
-# to, so that no other failure hides behind it.
+# The variants in which a diagram fails, each with the one diagnostic that
+# the test holds it to, so that no other failure hides behind it.
 _STICK_FAILURES = {
     # Its `require(gf180, ...)`: the diagram is of the gf180mcuD picture only.
+    # The block's sky130A picture is another construction, two frames (the
+    # core, with the second stage in its rows, and the compensation) where
+    # gf180mcuD's are three, and a frame can't take `when` (proposals/
+    # stick.md, "Open questions", "Frames per variant"), so one diagram
+    # can't hold both until it can.
     ("miller_ota", "sky130A"): "this `require` fails, where pdk() = \"sky130A\": this document is the gf180mcuD picture only",
 }
 
-# That each reads, prints back to itself byte for byte, and evaluates in each
-# declared variant of its block (proposals/stick.md, steps 2 and 3).
+# That each reads, prints back to itself byte for byte, and passes every
+# check in each declared variant of its block, which it resolves as
+# `stick_check` does (proposals/stick.md, steps 2 to 4), and that the points
+# that its symmetry statements leave without an image are those that
+# stick/<block>_unpaired.txt pins. After a change that is meant to change
+# them, update the golden files with
+# `bazel run //ic/framework_tests:stick_diagrams_test -- --update`.
+#
+# The voltage divider's `*_authored` variants are checked as every other:
+# the diagram's `require` admits their units, so it is a diagram of them,
+# though their layout is drawn by the authored construction in Python, not
+# from a picture that it describes (proposals/stick_blocks.md, "Open
+# questions", blocks that draw a picture and authored routing). The test
+# holds what the front end checks of them, not that the layout drawn is the
+# diagram's.
 rust_test(
     name = "stick_diagrams_test",
     size = "small",
@@ -1414,17 +1436,32 @@ rust_test(
         )
         for block, (message, pdks) in _STICK_DIAGRAMS.items()
     ] + [
-        "--variant=%s:%s:%s:$(rlocationpath %s)" % (block, variant, pdk, target)
-        for (block, variant, pdk), target in _STICK_VARIANT_PARAMETERS.items()
+        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick:pdk_descriptors)",
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_VARIANT_FILES.items()
+    ] + [
+        "--unpaired=%s:$(rlocationpath stick/%s_unpaired.txt)" % (block, block)
+        for block in _STICK_DIAGRAMS
     ] + [
         # In single quotes, as test arguments are tokenized as a shell does.
         "'--fails=%s:%s:%s'" % (variant, pdk, message)
         for (variant, pdk), message in _STICK_FAILURES.items()
     ],
     data = ["stick/%s.stk" % block for block in _STICK_DIAGRAMS] + [
+        "stick/%s_unpaired.txt" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
         ":%s_parameters_descriptors" % block
         for block in _STICK_DIAGRAMS
-    ] + _STICK_VARIANT_PARAMETERS.values(),
+    ] + [
+        "//ic/ledare/layout/stick:pdk_descriptors",
+    ] + depset([f for files in _STICK_VARIANT_FILES.values() for f in files]).to_list(),
     use_libtest_harness = False,
     deps = [
         "//ic/ledare/layout/stick",

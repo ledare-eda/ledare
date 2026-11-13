@@ -1,0 +1,784 @@
+//! The `Variant`: a stick diagram in one variant that passes every check,
+//! which the lowering reads (proposals/stick.md, "The functions";
+//! proposals/stick_blocks.md, "Scope").
+//!
+//! It holds the entries that exist in the variant and nothing else. Each
+//! thing that exists has an [`Id`], its index in [`Variant::things`], and
+//! every reference is to the one definition that exists. Each formula is its
+//! value, and a keyword that is `None` or left out is its default. A thing
+//! keeps its label and its place in the text, from which the lowering names
+//! what it draws and reports at the diagram's places.
+
+use std::fmt;
+
+use crate::document::Span;
+use crate::evaluate::EdgePin;
+
+/// A thing of a variant: its index in [`Variant::things`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Id(pub u32);
+
+impl Id {
+    /// Its index in [`Variant::things`].
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// A stick diagram in a variant that passes every check.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Variant {
+    /// Every thing that exists, by its [`Id`]: rows, passive rows, rails,
+    /// tracks, columns, wires, vias and frames.
+    pub things: Vec<Thing>,
+    /// The frames, left to right.
+    pub frames: Vec<Id>,
+    /// `align`: the edge at which the frames' rows stand level, if any.
+    pub align: Option<Edge>,
+    /// The straps that join things of two frames.
+    pub straps: Vec<Strap>,
+    /// Every statement but the symmetry statements and the `require`s, which
+    /// hold.
+    pub statements: Vec<Statement>,
+    /// The points that no symmetry statement gives an image, though one
+    /// compares them, in the order of the text (stick_format.md, "The
+    /// symmetry statements and their listed points").
+    pub unpaired: Vec<Unpaired>,
+}
+
+impl Variant {
+    /// The thing `id`.
+    pub fn thing(&self, id: Id) -> &Thing {
+        &self.things[id.index()]
+    }
+
+    /// What a diagnostic or a report calls the thing `id`: its label, or its
+    /// word where it has none.
+    pub fn name(&self, id: Id) -> String {
+        let thing = self.thing(id);
+        match &thing.label {
+            Some(label) => format!("`{label}`"),
+            None => format!("a {}", thing.def.word()),
+        }
+    }
+
+    /// The frame `id`.
+    pub fn frame(&self, id: Id) -> &Frame {
+        match &self.thing(id).def {
+            Def::Frame(frame) => frame,
+            other => panic!("{id:?} is a {}, not a frame", other.word()),
+        }
+    }
+
+    /// The column `id`.
+    pub fn column(&self, id: Id) -> &Column {
+        match &self.thing(id).def {
+            Def::Column(column) => column,
+            other => panic!("{id:?} is a {}, not a column", other.word()),
+        }
+    }
+
+    /// The via `id`.
+    pub fn via(&self, id: Id) -> &Via {
+        match &self.thing(id).def {
+            Def::Via(via) => via,
+            other => panic!("{id:?} is a {}, not a via", other.word()),
+        }
+    }
+
+    /// The wire `id`.
+    pub fn wire(&self, id: Id) -> &Wire {
+        match &self.thing(id).def {
+            Def::Wire(wire) => wire,
+            other => panic!("{id:?} is a {}, not a wire", other.word()),
+        }
+    }
+
+    /// The track `id`.
+    pub fn track(&self, id: Id) -> &Track {
+        match &self.thing(id).def {
+            Def::Track(track) => track,
+            other => panic!("{id:?} is a {}, not a track", other.word()),
+        }
+    }
+
+    /// The rail `id`.
+    pub fn rail(&self, id: Id) -> &Rail {
+        match &self.thing(id).def {
+            Def::Rail(rail) => rail,
+            other => panic!("{id:?} is a {}, not a rail", other.word()),
+        }
+    }
+}
+
+/// A thing that exists in the variant.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thing {
+    /// Its label, if the text writes one.
+    pub label: Option<String>,
+    /// Its definition, label included.
+    pub range: Span,
+    /// The frame that it stands in, by its index in [`Variant::frames`]: a
+    /// frame's own index for a frame, and for a wire or a via, its track's
+    /// or its rail's, or that of the frame whose straps hold it; `None` for
+    /// a via of a strap of the layout's, which joins two frames.
+    pub frame: Option<usize>,
+    /// What it is.
+    pub def: Def,
+}
+
+/// What a thing is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Def {
+    /// `frame(...)`.
+    Frame(Frame),
+    /// `row(...)`.
+    Row(Row),
+    /// `resistors(...)`.
+    Resistors(Resistors),
+    /// `capacitors(...)`.
+    Capacitors(Capacitors),
+    /// `rail(...)`, a resistors' body too.
+    Rail(Rail),
+    /// `track(...)`.
+    Track(Track),
+    /// `column(...)`.
+    Column(Column),
+    /// `wire(...)`.
+    Wire(Wire),
+    /// A join with a column: `via(column, ...)`, or the column's bare name.
+    Via(Via),
+}
+
+impl Def {
+    /// The word that defines it.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Def::Frame(_) => "frame",
+            Def::Row(_) => "row",
+            Def::Resistors(_) => "resistors",
+            Def::Capacitors(_) => "capacitors",
+            Def::Rail(_) => "rail",
+            Def::Track(_) => "track",
+            Def::Column(_) => "column",
+            Def::Wire(_) => "wire",
+            Def::Via(_) => "via",
+        }
+    }
+}
+
+/// A frame: rows and columns that stand together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    /// The columns and the bands' ends, left to right.
+    pub columns: Vec<ColumnsEntry>,
+    /// The rows, passive rows, rails and tracks, top to bottom: a row's own
+    /// tracks are in its `above` and `below`, and a resistors' body in it.
+    pub rows: Vec<Id>,
+    /// The straps whose joins are all of this frame.
+    pub straps: Vec<Strap>,
+    /// Its symmetry statements.
+    pub symmetry: Vec<Symmetry>,
+}
+
+/// An entry of a frame's `columns`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ColumnsEntry {
+    /// A column.
+    Column(Id),
+    /// `left_end(...)`: the left ends of these bands, which exist.
+    LeftEnd(Vec<Id>),
+    /// `right_end(...)`: the right ends of these bands, which exist.
+    RightEnd(Vec<Id>),
+}
+
+/// A row's or a passive row's pattern, in `place_rows`'s syntax.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pattern {
+    /// The pattern as written, which the rows' placement reads.
+    pub text: String,
+    /// The devices left of its `|`, or all of them where it has none, left
+    /// to right, without the marks.
+    pub left: Vec<String>,
+    /// The devices right of its `|`, if it has one.
+    pub right: Option<Vec<String>>,
+}
+
+impl Pattern {
+    /// Its devices, left to right.
+    pub fn devices(&self) -> impl Iterator<Item = &String> {
+        self.left.iter().chain(self.right.iter().flatten())
+    }
+
+    /// The devices of a half, or of the whole row.
+    pub fn half(&self, half: Option<Half>) -> Vec<&String> {
+        match (half, &self.right) {
+            (None, _) => self.devices().collect(),
+            (Some(Half::Left), _) => self.left.iter().collect(),
+            (Some(Half::Right), Some(right)) => right.iter().collect(),
+            (Some(Half::Right), None) => Vec::new(),
+        }
+    }
+}
+
+/// `row(...)`: a row of transistors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// Its pattern.
+    pub pattern: Pattern,
+    /// The tracks that may lie over it, above its middle, top to bottom.
+    pub above: Vec<Id>,
+    /// The tracks that may lie over it, below its middle, top to bottom.
+    pub below: Vec<Id>,
+    /// Which side its sources and drains are contacted from.
+    pub sd: Side,
+    /// The dummy fingers at each outer end.
+    pub dummies: i64,
+    /// Whether its end sources butt the taps beside them.
+    pub butted: bool,
+}
+
+/// `resistors(...)`: a row of resistors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resistors {
+    /// Its pattern.
+    pub pattern: Pattern,
+    /// The rail of its own tap, below it.
+    pub body: Id,
+    /// The units that stand upside down.
+    pub turned: Vec<String>,
+}
+
+/// `capacitors(...)`: a row of one capacitor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Capacitors {
+    /// Its pattern.
+    pub pattern: Pattern,
+    /// The units that stand upside down.
+    pub turned: Vec<String>,
+}
+
+/// `rail(...)`: a row of taps and its metal 1 rail.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rail {
+    /// Its net.
+    pub net: String,
+    /// Its joins: `contacts` first, then columns in the order of `columns`.
+    pub joins: Vec<RailJoin>,
+    /// The tap's rows of contacts.
+    pub contact_rows: i64,
+    /// The rail's width in nm; the PDK's where `None`.
+    pub width: Option<i64>,
+    /// The top rail of the ring that it is the bottom of.
+    pub ring: Option<Id>,
+    /// The edges that it runs on to.
+    pub to: Vec<Edge>,
+    /// The piece of it that is a pin.
+    pub pin: Option<Pin>,
+}
+
+/// A rail's join.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RailJoin {
+    /// A column that lands on it: a [`Via`].
+    Via(Id),
+    /// Contacts of the row above or below, strapped on metal 1 to it.
+    Contacts(Contacts),
+}
+
+/// `track(...)`: one horizontal track.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Track {
+    /// Its wires, left to right.
+    pub wires: Vec<Id>,
+    /// The row whose `above` or `below` it is in, and which; `None` for a
+    /// track in `rows`, in the channel between rows.
+    pub row: Option<(Id, Side)>,
+}
+
+/// `wire(...)`: one horizontal piece on its track.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wire {
+    /// Its track.
+    pub track: Id,
+    /// Its net.
+    pub net: String,
+    /// Its joins, left to right.
+    pub joins: Vec<Item<Join>>,
+    /// Its layer.
+    pub layer: String,
+    /// The edges that it runs on to.
+    pub to: Vec<Edge>,
+    /// The piece of it that is a pin.
+    pub pin: Option<Pin>,
+}
+
+/// One join, or joins in square brackets, which stand among each other.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Item<J> {
+    /// One join.
+    One(J),
+    /// `[a, b, ...]`.
+    Group(Vec<J>),
+}
+
+impl<J> Item<J> {
+    /// Its joins.
+    pub fn joins(&self) -> &[J] {
+        match self {
+            Item::One(join) => std::slice::from_ref(join),
+            Item::Group(joins) => joins,
+        }
+    }
+}
+
+/// A wire's join.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Join {
+    /// A column of the wire's net: a [`Via`].
+    Via(Id),
+    /// Every contact of a net in a row, a half or a passive row.
+    Contacts(Contacts),
+    /// A via on each gate strap of a net in a row or a half.
+    Gate(Gate),
+    /// `end()`, at its place in the text.
+    End(Span),
+}
+
+/// A join with a column, `via(column, ...)` or the column's bare name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Via {
+    /// The column.
+    pub column: Id,
+    /// What lists it: a wire or a rail, or `None` for a strap.
+    pub of: Option<Id>,
+    /// The room for cuts: its own `cuts`, else its wire's, rail's or strap's;
+    /// `None` where the lowering chooses.
+    pub cuts: Option<Cuts>,
+}
+
+/// Whose contacts or gate straps: a row, a half of one, or a passive row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Of {
+    /// The row or the passive row.
+    pub band: Id,
+    /// The half, if a half.
+    pub half: Option<Half>,
+}
+
+/// `contacts(of, net)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Contacts {
+    /// Whose.
+    pub of: Of,
+    /// Their net.
+    pub net: String,
+    /// The room for cuts at each; `None` where the lowering chooses.
+    pub cuts: Option<Cuts>,
+    /// The call.
+    pub range: Span,
+}
+
+/// `gate(of, net)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gate {
+    /// Whose.
+    pub of: Of,
+    /// Their net.
+    pub net: String,
+    /// The room for cuts at each; `None` where the lowering chooses.
+    pub cuts: Option<Cuts>,
+    /// The call.
+    pub range: Span,
+}
+
+/// `contact_set(of, net)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContactSet {
+    /// Whose.
+    pub of: Of,
+    /// Their net.
+    pub net: String,
+    /// The call.
+    pub range: Span,
+}
+
+/// `column(...)`: one vertical wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Column {
+    /// Its net.
+    pub net: String,
+    /// The contacts whose middle it stands on.
+    pub over: Option<ContactSet>,
+    /// Its layer.
+    pub layer: String,
+    /// The edges that it runs on to.
+    pub to: Vec<Edge>,
+    /// The piece of it that is a pin.
+    pub pin: Option<Pin>,
+}
+
+/// A piece that is a pin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pin {
+    /// `pin = True`: the whole thing.
+    Whole,
+    /// `pin = edge`: from the edge to the nearest thing joined to it.
+    Edge(Edge),
+    /// `pin = [a, b]`: between two things joined to it.
+    Between(Id, Id),
+}
+
+/// `strap(...)`: straight wire that takes no track.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Strap {
+    /// Its net.
+    pub net: String,
+    /// Its joins.
+    pub joins: Vec<Item<StrapJoin>>,
+    /// Its layer.
+    pub layer: String,
+    /// The call.
+    pub range: Span,
+}
+
+/// A strap's join.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StrapJoin {
+    /// A rail, which the strap lands on at its end.
+    Rail(Id),
+    /// A column: a [`Via`].
+    Via(Id),
+    /// `contacts(of, net)`.
+    Contacts(Contacts),
+    /// `gate(of, net)`.
+    Gate(Gate),
+}
+
+/// A symmetry statement of a frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Symmetry {
+    /// Which.
+    pub kind: SymmetryKind,
+    /// Partner nets, each pair once as written.
+    pub nets: Vec<(String, String)>,
+    /// Partner columns, of `mirror_x` and `half_turn`.
+    pub columns: Vec<(Id, Id)>,
+    /// The lines between which it speaks, if not the whole frame.
+    pub within: Option<(Id, Id)>,
+    /// The track that a `mirror_y`'s axis lies on.
+    pub about_track: Option<Id>,
+    /// The two sets of contacts midway between whose first a `half_turn`'s
+    /// centre is.
+    pub about: Option<(ContactSet, ContactSet)>,
+    /// The call.
+    pub range: Span,
+}
+
+impl Symmetry {
+    /// The partner of `net`: itself where `nets` names none.
+    pub fn partner<'a>(&'a self, net: &'a str) -> &'a str {
+        for (a, b) in &self.nets {
+            if a == net {
+                return b;
+            }
+            if b == net {
+                return a;
+            }
+        }
+        net
+    }
+
+    /// The partner of column `id` under `columns`, if it names one.
+    pub fn column(&self, id: Id) -> Option<Id> {
+        self.columns.iter().find_map(|&(a, b)| {
+            if a == id {
+                Some(b)
+            } else if b == id {
+                Some(a)
+            } else {
+                None
+            }
+        })
+    }
+}
+
+/// `mirror_x`, `mirror_y` or `half_turn`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SymmetryKind {
+    /// Swaps left and right.
+    MirrorX,
+    /// Swaps up and down.
+    MirrorY,
+    /// Both.
+    HalfTurn,
+}
+
+impl SymmetryKind {
+    /// The word.
+    pub fn word(self) -> &'static str {
+        match self {
+            SymmetryKind::MirrorX => "mirror_x",
+            SymmetryKind::MirrorY => "mirror_y",
+            SymmetryKind::HalfTurn => "half_turn",
+        }
+    }
+
+    /// Whether it swaps left and right.
+    pub fn swaps_x(self) -> bool {
+        matches!(self, SymmetryKind::MirrorX | SymmetryKind::HalfTurn)
+    }
+
+    /// Whether it swaps up and down.
+    pub fn swaps_y(self) -> bool {
+        matches!(self, SymmetryKind::MirrorY | SymmetryKind::HalfTurn)
+    }
+}
+
+/// A statement of the layout's, but `require`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Statement {
+    /// Which, and its arguments' values.
+    pub kind: StatementKind,
+    /// Its `why`.
+    pub why: Option<String>,
+    /// The call.
+    pub range: Span,
+}
+
+/// The statements, by word, each argument its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StatementKind {
+    /// `spacing(a, b, times = k)`.
+    Spacing {
+        /// The first nets.
+        a: Vec<String>,
+        /// The second nets.
+        b: Vec<String>,
+        /// How many least spaces apart.
+        times: i64,
+    },
+    /// `least_spaces(nets = [...], layers = [...])`: an empty list is none
+    /// written.
+    LeastSpaces {
+        /// The nets; every net where empty.
+        nets: Vec<String>,
+        /// The layers; every metal where empty.
+        layers: Vec<String>,
+    },
+    /// `clear(first, last)`.
+    Clear {
+        /// The first band.
+        first: Id,
+        /// The last band, the first where only one is written.
+        last: Id,
+    },
+    /// `same_metal(devices, coverage = ...)`.
+    SameMetal {
+        /// The devices.
+        devices: Vec<String>,
+        /// The coverage.
+        coverage: Coverage,
+    },
+    /// `width(nets, value, layers = [...])`.
+    Width {
+        /// The nets.
+        nets: Vec<String>,
+        /// The width in nm.
+        value: i64,
+        /// The metals; every metal from m2 up where `None`.
+        layers: Option<Vec<String>>,
+    },
+    /// `shield(net, by = net)`.
+    Shield {
+        /// The shielded net.
+        net: String,
+        /// The shield's net.
+        by: String,
+    },
+    /// `allow_unrelated_conductors(devices)`.
+    AllowUnrelatedConductors {
+        /// The devices.
+        devices: Vec<String>,
+    },
+    /// `abut(edge, ...)`.
+    Abut {
+        /// The edges.
+        edges: Vec<Edge>,
+    },
+    /// `pins_at(pins)`.
+    PinsAt {
+        /// Each pin's place.
+        pins: Vec<EdgePin>,
+    },
+    /// `single_cuts(nets)`.
+    SingleCuts {
+        /// The nets.
+        nets: Vec<String>,
+    },
+    /// `left_of(a, b, layers = [...])`.
+    LeftOf {
+        /// What stands left.
+        a: Id,
+        /// What stands right.
+        b: Id,
+        /// The layers; every layer that both have metal on where `None`.
+        layers: Option<Vec<String>>,
+    },
+    /// `above(a, b, layers = [...])`.
+    Above {
+        /// What stands above.
+        a: Id,
+        /// What stands below.
+        b: Id,
+        /// The layers.
+        layers: Option<Vec<String>>,
+    },
+    /// `least_gap(a, b, length)`.
+    LeastGap {
+        /// One neighbour.
+        a: Id,
+        /// The other.
+        b: Id,
+        /// The gap in nm.
+        length: i64,
+    },
+    /// `exact_gap(a, b, length)`.
+    ExactGap {
+        /// One neighbour.
+        a: Id,
+        /// The other.
+        b: Id,
+        /// The gap in nm.
+        length: i64,
+    },
+    /// `cut_choices(mode)`.
+    CutChoices {
+        /// The mode, `"heuristic"`.
+        mode: String,
+    },
+}
+
+/// A point that the symmetry statements that compare it give no image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unpaired {
+    /// Where the text writes what makes the point: a join, an `end()`, a
+    /// column's definition at its end, a row's at its contacts.
+    pub range: Span,
+    /// What the point is, in the diagram's names.
+    pub point: String,
+    /// The statements that compare it, by their places in the text.
+    pub statements: Vec<Span>,
+}
+
+/// An edge of the cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Edge {
+    /// `"top"`.
+    Top,
+    /// `"bottom"`.
+    Bottom,
+    /// `"left"`.
+    Left,
+    /// `"right"`.
+    Right,
+}
+
+impl Edge {
+    /// The edge named `name`.
+    pub fn new(name: &str) -> Option<Edge> {
+        match name {
+            "top" => Some(Edge::Top),
+            "bottom" => Some(Edge::Bottom),
+            "left" => Some(Edge::Left),
+            "right" => Some(Edge::Right),
+            _ => None,
+        }
+    }
+
+    /// Its name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Edge::Top => "top",
+            Edge::Bottom => "bottom",
+            Edge::Left => "left",
+            Edge::Right => "right",
+        }
+    }
+}
+
+impl fmt::Display for Edge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// `"up"` or `"down"`; of a track in a row, whether it is in its `above`
+/// (`Up`) or its `below` (`Down`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Side {
+    /// Up.
+    Up,
+    /// Down.
+    Down,
+}
+
+/// `left(row)` or `right(row)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Half {
+    /// Left of the `|`.
+    Left,
+    /// Right of it.
+    Right,
+}
+
+impl Half {
+    /// The other half.
+    pub fn other(self) -> Half {
+        match self {
+            Half::Left => Half::Right,
+            Half::Right => Half::Left,
+        }
+    }
+}
+
+/// The room for cuts in a via.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Cuts {
+    /// `"one"`.
+    One,
+    /// `"two_x"`: two, side by side left to right.
+    TwoX,
+    /// `"two_y"`: two, one above the other.
+    TwoY,
+}
+
+impl Cuts {
+    /// The value named `name`.
+    pub fn new(name: &str) -> Option<Cuts> {
+        match name {
+            "one" => Some(Cuts::One),
+            "two_x" => Some(Cuts::TwoX),
+            "two_y" => Some(Cuts::TwoY),
+            _ => None,
+        }
+    }
+
+    /// Its name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Cuts::One => "one",
+            Cuts::TwoX => "two_x",
+            Cuts::TwoY => "two_y",
+        }
+    }
+}
+
+/// A `same_metal`'s coverage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Coverage {
+    /// `"none"`: no metal over the gates.
+    None,
+    /// `"equal"`: the same share of each one's gates under each metal.
+    Equal,
+}

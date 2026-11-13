@@ -1,0 +1,1202 @@
+//! The symmetry statements in a variant (stick_format.md, "Symmetry", and
+//! "The symmetry statements and their listed points"): each statement's
+//! images of the points between its `first` and `last`, the free ends that
+//! no statement gives an image, which are refused, the vias whose images
+//! say other cuts, which are refused, and the points that the statements
+//! that compare them give no image, which the [`Variant`] lists.
+//!
+//! A point is where the written order puts it: a line, which the order of
+//! `rows` places, and a place on it: a column, a net's contacts or gate
+//! straps in a row or a half, a rail's end, an edge, or a free end of a
+//! wire. Things of one net at one place are one point. A point's image is the
+//! point at its image line and its image place, of the partner net, on the
+//! same layers, with metal leaving it in the mirrored directions: along its
+//! line, and up and down to the lines that it joins. Distances aren't
+//! compared, and so neither is whether a free end's mirror place is free on
+//! its track, which needs them: a free end has an image where the image of
+//! its wire, which the images of its other joins find, ends at a free end or
+//! at a column that the statement doesn't pair.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::checks::{Index, all_straps};
+use crate::diagnostic::Diagnostic;
+use crate::document::Span;
+use crate::facts::Facts;
+use crate::variant::*;
+
+/// A line, or an edge of the cell beyond every line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Line {
+    Line(Id),
+    Edge(Edge),
+}
+
+/// A place on a line.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Place {
+    Column(Id),
+    /// A net's contacts (`gate` false) or gate straps in a row or a half.
+    Set {
+        of: Of,
+        net: String,
+        gate: bool,
+    },
+    /// A wire's or a rail's end at an edge of the cell.
+    Edge(Edge),
+    /// A rail's end, where a strap lands.
+    RailEnd(Id, Half),
+    /// A wire's free end, at its left or right.
+    End(Id, Half),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Dir {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl Dir {
+    fn image(self, symmetry: &Symmetry) -> Dir {
+        match (self, symmetry.kind.swaps_x(), symmetry.kind.swaps_y()) {
+            (Dir::Left, true, _) => Dir::Right,
+            (Dir::Right, true, _) => Dir::Left,
+            (Dir::Up, _, true) => Dir::Down,
+            (Dir::Down, _, true) => Dir::Up,
+            (other, ..) => other,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Point {
+    frame: usize,
+    net: String,
+    layers: BTreeSet<String>,
+    dirs: BTreeSet<Dir>,
+    range: Span,
+    what: String,
+    /// The cuts that its join states, where it is a via's join: the value,
+    /// `None` where the lowering chooses.
+    cuts: Option<Option<Cuts>>,
+    pin_end: bool,
+}
+
+type Key = (Line, Place);
+
+struct Points<'a> {
+    ix: &'a Index<'a>,
+    points: BTreeMap<Key, Point>,
+}
+
+impl<'a> Points<'a> {
+    #[allow(clippy::too_many_arguments)]
+    fn add(
+        &mut self,
+        key: Key,
+        frame: usize,
+        net: &str,
+        layers: &[&str],
+        dirs: &[Dir],
+        range: Span,
+        what: impl FnOnce() -> String,
+        cuts: Option<Option<Cuts>>,
+    ) {
+        let point = self.points.entry(key).or_insert_with(|| Point {
+            frame,
+            net: net.to_string(),
+            layers: BTreeSet::new(),
+            dirs: BTreeSet::new(),
+            range,
+            what: what(),
+            cuts: None,
+            pin_end: false,
+        });
+        point.layers.extend(layers.iter().map(|l| l.to_string()));
+        point.dirs.extend(dirs);
+        if cuts.is_some() {
+            point.cuts = cuts;
+            point.range = range;
+        }
+    }
+
+    fn pin_end(&mut self, key: &Key) {
+        if let Some(point) = self.points.get_mut(key) {
+            point.pin_end = true;
+        }
+    }
+
+    /// The height of a line in its frame.
+    fn height(&self, line: Id) -> Option<(usize, usize)> {
+        self.ix.height(line)
+    }
+
+    /// Whether `column`'s metal leaves the line `line` up, and down.
+    fn vertical(&self, column: Id, line: Id) -> Vec<Dir> {
+        let mut dirs = Vec::new();
+        let (Some(&(f, _)), Some((lf, at))) = (self.ix.column.get(&column), self.height(line))
+        else {
+            return dirs;
+        };
+        if f != lf {
+            return dirs;
+        }
+        if let Some(&(top, bottom)) = self.ix.span.get(&column) {
+            if top < at as isize {
+                dirs.push(Dir::Up);
+            }
+            if bottom > at as isize {
+                dirs.push(Dir::Down);
+            }
+        }
+        dirs
+    }
+
+    /// The direction from `line` toward `band`'s contacts.
+    fn toward(&self, line: Id, band: Id) -> Vec<Dir> {
+        match (self.height(line), self.height(band)) {
+            (Some((a, x)), Some((b, y))) if a == b && x != y => {
+                vec![if y < x { Dir::Up } else { Dir::Down }]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The row points that a join of `of` reaches from `line`: the halves'
+    /// where it names a whole row that has them.
+    fn row_sets(&self, of: Of) -> Vec<Of> {
+        let halves = match &self.ix.variant.thing(of.band).def {
+            Def::Row(row) => row.pattern.right.is_some(),
+            Def::Resistors(r) => r.pattern.right.is_some(),
+            _ => false,
+        };
+        match (of.half, halves) {
+            (None, true) => vec![
+                Of {
+                    band: of.band,
+                    half: Some(Half::Left),
+                },
+                Of {
+                    band: of.band,
+                    half: Some(Half::Right),
+                },
+            ],
+            _ => vec![of],
+        }
+    }
+
+    fn set_name(&self, of: Of, net: &str, gate: bool) -> String {
+        let v = self.ix.variant;
+        let what = if gate { "gate straps" } else { "contacts" };
+        match of.half {
+            None => format!("{}'s {what} of {net:?}", v.name(of.band)),
+            Some(Half::Left) => format!("{}'s {what} of {net:?} in its left half", v.name(of.band)),
+            Some(Half::Right) => {
+                format!("{}'s {what} of {net:?} in its right half", v.name(of.band))
+            }
+        }
+    }
+
+    /// A join's direction toward a row, at the row's own point.
+    fn reach_row(&mut self, of: Of, net: &str, gate: bool, dir: Dir) {
+        for of in self.row_sets(of) {
+            let key = (
+                Line::Line(of.band),
+                Place::Set {
+                    of,
+                    net: net.to_string(),
+                    gate,
+                },
+            );
+            if let Some(point) = self.points.get_mut(&key) {
+                point.dirs.insert(dir);
+            }
+        }
+    }
+}
+
+fn opposite(dir: Dir) -> Dir {
+    match dir {
+        Dir::Up => Dir::Down,
+        Dir::Down => Dir::Up,
+        Dir::Left => Dir::Right,
+        Dir::Right => Dir::Left,
+    }
+}
+
+/// The points of the variant.
+fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
+    let v = ix.variant;
+    let mut p = Points {
+        ix,
+        points: BTreeMap::new(),
+    };
+    // Every row's contacts and gate straps, by net and half.
+    for (f, lines) in ix.lines.iter().enumerate() {
+        for &line in lines {
+            let (pattern, contacts, dummies): (&Pattern, &[&str], i64) = match &v.thing(line).def {
+                Def::Row(row) => (&row.pattern, &["d", "s"], row.dummies),
+                Def::Resistors(r) => (&r.pattern, &["a", "b"], 0),
+                Def::Capacitors(c) => (&c.pattern, &["a", "b"], 0),
+                _ => continue,
+            };
+            let row = matches!(v.thing(line).def, Def::Row(_));
+            let halves: Vec<Option<Half>> = if pattern.right.is_some() {
+                vec![Some(Half::Left), Some(Half::Right)]
+            } else {
+                vec![None]
+            };
+            for half in halves {
+                let mut sets: BTreeSet<(String, bool)> = BTreeSet::new();
+                for device in pattern.half(half) {
+                    let Some(d) = facts.devices.get(device.as_str()).map(|d| &d.terminals) else {
+                        continue;
+                    };
+                    for t in contacts {
+                        if let Some(net) = d.get(*t) {
+                            sets.insert((net.clone(), false));
+                        }
+                    }
+                    if row {
+                        if let Some(net) = d.get("g") {
+                            sets.insert((net.clone(), true));
+                        }
+                        if dummies > 0
+                            && let Some(net) = d.get("b")
+                        {
+                            sets.insert((net.clone(), true));
+                        }
+                    }
+                }
+                for (net, gate) in sets {
+                    let of = Of { band: line, half };
+                    let what = p.set_name(of, &net, gate);
+                    p.add(
+                        (
+                            Line::Line(line),
+                            Place::Set {
+                                of,
+                                net: net.clone(),
+                                gate,
+                            },
+                        ),
+                        f,
+                        &net,
+                        &["m1"],
+                        &[],
+                        v.thing(line).range,
+                        || what,
+                        None,
+                    );
+                }
+            }
+        }
+    }
+    for (index, thing) in v.things.iter().enumerate() {
+        let id = Id(index as u32);
+        match &thing.def {
+            Def::Wire(wire) => wire_points(&mut p, id, wire),
+            Def::Rail(rail) => rail_points(&mut p, id, rail),
+            Def::Column(column) => {
+                let Some(&(f, _)) = ix.column.get(&id) else {
+                    continue;
+                };
+                for (edge, dir) in [(Edge::Top, Dir::Down), (Edge::Bottom, Dir::Up)] {
+                    if column.to.contains(&edge) {
+                        let key = (Line::Edge(edge), Place::Column(id));
+                        p.add(
+                            key.clone(),
+                            f,
+                            &column.net,
+                            &[column.layer.as_str()],
+                            &[dir],
+                            thing.range,
+                            || format!("{}'s end at the {edge} edge", v.name(id)),
+                            None,
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for strap in all_straps(v) {
+        strap_points(&mut p, strap);
+    }
+    for (&id, &(f, _)) in &ix.column {
+        column_pin_ends(&mut p, id, f);
+    }
+    p
+}
+
+/// Marks the ends of a column's pin piece: of `pin = True`, the column's
+/// two ends; of an edge, that edge and the join nearest it; of `[a, b]`, its
+/// joins on the two lines.
+fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
+    let v = p.ix.variant;
+    let column = v.column(id);
+    let Some(pin) = &column.pin else { return };
+    // Its joins on its frame's lines, top to bottom.
+    let mut joins: Vec<(usize, Id)> =
+        p.ix.landings
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .filter_map(|(line, ..)| match p.height(*line) {
+                Some((f, at)) if f == frame => Some((at, *line)),
+                _ => None,
+            })
+            .collect();
+    joins.sort();
+    joins.dedup();
+    let key = |line: Id| (Line::Line(line), Place::Column(id));
+    let edge = |e: Edge| (Line::Edge(e), Place::Column(id));
+    let mut ends = Vec::new();
+    match pin {
+        Pin::Whole => {
+            for (e, nearest) in [(Edge::Top, joins.first()), (Edge::Bottom, joins.last())] {
+                if column.to.contains(&e) {
+                    ends.push(edge(e));
+                } else if let Some(&(_, line)) = nearest {
+                    ends.push(key(line));
+                }
+            }
+        }
+        Pin::Edge(e) => {
+            ends.push(edge(*e));
+            let nearest = if *e == Edge::Top {
+                joins.first()
+            } else {
+                joins.last()
+            };
+            ends.extend(nearest.map(|&(_, line)| key(line)));
+        }
+        Pin::Between(a, b) => ends.extend([key(*a), key(*b)]),
+    }
+    for end in ends {
+        p.pin_end(&end);
+    }
+}
+
+fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
+    let v = p.ix.variant;
+    let Some((f, _)) = p.height(wire.track) else {
+        return;
+    };
+    let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
+    let line = Line::Line(wire.track);
+    let mut keys = Vec::new();
+    let horizontal = horizontal(&wire.joins, &wire.to);
+    for (i, join) in joins.iter().enumerate() {
+        let mut dirs = horizontal[i].clone();
+        let on = format!("on {}", v.name(wire.track));
+        let key = match join {
+            Join::Via(via) => {
+                let column = v.via(*via).column;
+                dirs.extend(p.vertical(column, wire.track));
+                let c = v.column(column);
+                let key = (line, Place::Column(column));
+                p.add(
+                    key.clone(),
+                    f,
+                    &wire.net,
+                    &[wire.layer.as_str(), c.layer.as_str()],
+                    &dirs,
+                    v.thing(*via).range,
+                    || format!("{:?} at {} {on}", wire.net, v.name(column)),
+                    Some(v.via(*via).cuts),
+                );
+                key
+            }
+            Join::Contacts(Contacts {
+                of,
+                net,
+                cuts,
+                range,
+            })
+            | Join::Gate(Gate {
+                of,
+                net,
+                cuts,
+                range,
+            }) => {
+                let gate = matches!(join, Join::Gate(_));
+                let toward = p.toward(wire.track, of.band);
+                dirs.extend(&toward);
+                let what = format!("{:?} at {} {on}", wire.net, p.set_name(*of, net, gate));
+                let key = (
+                    line,
+                    Place::Set {
+                        of: *of,
+                        net: net.clone(),
+                        gate,
+                    },
+                );
+                p.add(
+                    key.clone(),
+                    f,
+                    &wire.net,
+                    &[wire.layer.as_str(), "m1"],
+                    &dirs,
+                    *range,
+                    || what,
+                    Some(*cuts),
+                );
+                for dir in toward {
+                    p.reach_row(*of, net, gate, opposite(dir));
+                }
+                key
+            }
+            Join::End(range) => {
+                let side = if i == 0 { Half::Left } else { Half::Right };
+                let key = (line, Place::End(id, side));
+                p.add(
+                    key.clone(),
+                    f,
+                    &wire.net,
+                    &[wire.layer.as_str()],
+                    &dirs,
+                    *range,
+                    || format!("the free end of a wire on {:?} {on}", wire.net),
+                    None,
+                );
+                key
+            }
+        };
+        keys.push(key);
+    }
+    let mut edges = Vec::new();
+    for (edge, dir) in [(Edge::Left, Dir::Right), (Edge::Right, Dir::Left)] {
+        if wire.to.contains(&edge) {
+            let key = (line, Place::Edge(edge));
+            p.add(
+                key.clone(),
+                f,
+                &wire.net,
+                &[wire.layer.as_str()],
+                &[dir],
+                v.thing(id).range,
+                || {
+                    format!(
+                        "{:?} at the {edge} edge on {}",
+                        wire.net,
+                        v.name(wire.track)
+                    )
+                },
+                None,
+            );
+            edges.push((edge, key));
+        }
+    }
+    pins(p, &wire.pin, &keys, &edges, |j| match joins.get(j) {
+        Some(Join::Via(via)) => Some(v.via(*via).column),
+        _ => None,
+    });
+}
+
+/// The directions along its track in which a wire's metal leaves each of
+/// its joins, in the order of its joins, as the written order says them.
+/// Contacts and gate straps written one after another with no column
+/// between are one run, whose order the rows decide, not the text: each
+/// leaves toward what stands before and after the run alone. A column in
+/// brackets leaves toward the columns before and after it there too.
+fn horizontal(items: &[Item<Join>], to: &[Edge]) -> Vec<Vec<Dir>> {
+    // Each join's unit: a run of contacts and gate straps, a bracket, or
+    // one join.
+    let mut units: Vec<usize> = Vec::new();
+    let mut unit = 0;
+    let mut run = false;
+    for item in items {
+        match item {
+            Item::One(Join::Contacts(_) | Join::Gate(_)) => {
+                if !run && !units.is_empty() {
+                    unit += 1;
+                }
+                run = true;
+                units.push(unit);
+            }
+            Item::One(_) => {
+                if !units.is_empty() {
+                    unit += 1;
+                }
+                run = false;
+                units.push(unit);
+            }
+            Item::Group(joins) => {
+                if !units.is_empty() {
+                    unit += 1;
+                }
+                run = false;
+                units.extend(std::iter::repeat_n(unit, joins.len()));
+            }
+        }
+    }
+    let last = unit;
+    let mut dirs: Vec<Vec<Dir>> = units
+        .iter()
+        .map(|&u| {
+            let mut d = Vec::new();
+            if u > 0 || to.contains(&Edge::Left) {
+                d.push(Dir::Left);
+            }
+            if u < last || to.contains(&Edge::Right) {
+                d.push(Dir::Right);
+            }
+            d
+        })
+        .collect();
+    let mut at = 0;
+    for item in items {
+        let joins = item.joins();
+        if let Item::Group(_) = item {
+            let columns: Vec<usize> = joins
+                .iter()
+                .enumerate()
+                .filter(|(_, j)| matches!(j, Join::Via(_)))
+                .map(|(i, _)| at + i)
+                .collect();
+            for (k, &i) in columns.iter().enumerate() {
+                if k > 0 && !dirs[i].contains(&Dir::Left) {
+                    dirs[i].push(Dir::Left);
+                }
+                if k + 1 < columns.len() && !dirs[i].contains(&Dir::Right) {
+                    dirs[i].push(Dir::Right);
+                }
+            }
+        }
+        at += joins.len();
+    }
+    dirs
+}
+
+/// Marks the ends of a pin piece.
+fn pins(
+    p: &mut Points,
+    pin: &Option<Pin>,
+    keys: &[Key],
+    edges: &[(Edge, Key)],
+    column: impl Fn(usize) -> Option<Id>,
+) {
+    let edge_key = |e: Edge| edges.iter().find(|(x, _)| *x == e).map(|(_, k)| k.clone());
+    match pin {
+        Some(Pin::Whole) => {
+            let first = edge_key(Edge::Left).or_else(|| keys.first().cloned());
+            let last = edge_key(Edge::Right).or_else(|| keys.last().cloned());
+            for key in first.into_iter().chain(last) {
+                p.pin_end(&key);
+            }
+        }
+        Some(Pin::Edge(edge)) => {
+            if let Some(key) = edge_key(*edge) {
+                p.pin_end(&key);
+            }
+            let near = if *edge == Edge::Left {
+                keys.first()
+            } else {
+                keys.last()
+            };
+            if let Some(key) = near.cloned() {
+                p.pin_end(&key);
+            }
+        }
+        Some(Pin::Between(a, b)) => {
+            for (i, key) in keys.iter().enumerate() {
+                if column(i).is_some_and(|c| c == *a || c == *b) {
+                    p.pin_end(&key.clone());
+                }
+            }
+        }
+        None => {}
+    }
+}
+
+fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
+    let v = p.ix.variant;
+    let Some((f, _)) = p.height(id) else { return };
+    let line = Line::Line(id);
+    let mut keys = Vec::new();
+    for join in &rail.joins {
+        match join {
+            RailJoin::Via(via) => {
+                let column = v.via(*via).column;
+                let mut dirs = vec![Dir::Left, Dir::Right];
+                dirs.extend(p.vertical(column, id));
+                let c = v.column(column);
+                let key = (line, Place::Column(column));
+                p.add(
+                    key.clone(),
+                    f,
+                    &rail.net,
+                    &["m1", c.layer.as_str()],
+                    &dirs,
+                    v.thing(*via).range,
+                    || format!("{:?} at {} on {}", rail.net, v.name(column), v.name(id)),
+                    Some(v.via(*via).cuts),
+                );
+                keys.push(key);
+            }
+            RailJoin::Contacts(c) => {
+                let toward = p.toward(id, c.of.band);
+                let mut dirs = vec![Dir::Left, Dir::Right];
+                dirs.extend(&toward);
+                let what = format!(
+                    "{:?} at {} on {}",
+                    rail.net,
+                    p.set_name(c.of, &c.net, false),
+                    v.name(id)
+                );
+                p.add(
+                    (
+                        line,
+                        Place::Set {
+                            of: c.of,
+                            net: c.net.clone(),
+                            gate: false,
+                        },
+                    ),
+                    f,
+                    &rail.net,
+                    &["m1"],
+                    &dirs,
+                    c.range,
+                    || what,
+                    Some(c.cuts),
+                );
+                for dir in toward {
+                    p.reach_row(c.of, &c.net, false, opposite(dir));
+                }
+            }
+        }
+    }
+    let mut edges = Vec::new();
+    for (edge, dir) in [(Edge::Left, Dir::Right), (Edge::Right, Dir::Left)] {
+        if rail.to.contains(&edge) {
+            let key = (line, Place::Edge(edge));
+            p.add(
+                key.clone(),
+                f,
+                &rail.net,
+                &["m1"],
+                &[dir],
+                v.thing(id).range,
+                || format!("{:?} at the {edge} edge on {}", rail.net, v.name(id)),
+                None,
+            );
+            edges.push((edge, key));
+        }
+    }
+    let columns: Vec<Option<Id>> = rail
+        .joins
+        .iter()
+        .filter_map(|j| match j {
+            RailJoin::Via(via) => Some(Some(v.via(*via).column)),
+            _ => None,
+        })
+        .collect();
+    pins(p, &rail.pin, &keys, &edges, |i| {
+        columns.get(i).copied().flatten()
+    });
+}
+
+fn strap_points(p: &mut Points, strap: &Strap) {
+    let v = p.ix.variant;
+    let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+    if Index::vertical(strap) {
+        // Each contact and the thing facing it: upper first.
+        let mut previous: Option<(Of, bool)> = None;
+        for join in &joins {
+            let (of, net, gate) = match join {
+                StrapJoin::Contacts(c) => (c.of, &c.net, false),
+                StrapJoin::Gate(g) => (g.of, &g.net, true),
+                _ => continue,
+            };
+            if let Some((above, above_gate)) = previous
+                && above.band != of.band
+            {
+                p.reach_row(above, net, above_gate, Dir::Down);
+                p.reach_row(of, net, gate, Dir::Up);
+            }
+            previous = Some((of, gate));
+        }
+        return;
+    }
+    // A strap of one row's contacts and gate straps alone, a diode
+    // connection, joins them in the row, along no line.
+    if joins
+        .iter()
+        .all(|j| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_)))
+        && joins.iter().any(|j| matches!(j, StrapJoin::Gate(_)))
+    {
+        return;
+    }
+    let Some(line) = p.ix.strap_line(strap) else {
+        return;
+    };
+    let Some((f, _)) = p.height(line) else { return };
+    let count = joins.len();
+    for (i, join) in joins.iter().enumerate() {
+        let mut dirs = Vec::new();
+        if i > 0 {
+            dirs.push(Dir::Left);
+        }
+        if i + 1 < count {
+            dirs.push(Dir::Right);
+        }
+        match join {
+            StrapJoin::Rail(rail) => {
+                let side = if i == 0 { Half::Right } else { Half::Left };
+                let word = if side == Half::Left { "left" } else { "right" };
+                p.add(
+                    (Line::Line(*rail), Place::RailEnd(*rail, side)),
+                    f,
+                    &strap.net,
+                    &[strap.layer.as_str(), "m1"],
+                    &dirs,
+                    strap.range,
+                    || format!("{:?} at {}'s {word} end", strap.net, v.name(*rail)),
+                    None,
+                );
+            }
+            StrapJoin::Via(via) => {
+                let column = v.via(*via).column;
+                dirs.extend(p.vertical(column, line));
+                let c = v.column(column);
+                p.add(
+                    (Line::Line(line), Place::Column(column)),
+                    f,
+                    &strap.net,
+                    &[strap.layer.as_str(), c.layer.as_str()],
+                    &dirs,
+                    v.thing(*via).range,
+                    || format!("{:?} at {} on {}", strap.net, v.name(column), v.name(line)),
+                    Some(v.via(*via).cuts),
+                );
+            }
+            StrapJoin::Contacts(c) => {
+                for of in p.row_sets(c.of) {
+                    let key = (
+                        Line::Line(of.band),
+                        Place::Set {
+                            of,
+                            net: c.net.clone(),
+                            gate: false,
+                        },
+                    );
+                    if let Some(point) = p.points.get_mut(&key) {
+                        point.dirs.extend(&dirs);
+                        point.layers.insert(strap.layer.clone());
+                    }
+                }
+            }
+            StrapJoin::Gate(_) => {}
+        }
+    }
+}
+
+/// A statement's images of the lines between its `first` and `last`: each
+/// line in range, and its image where it has one.
+fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<Line>> {
+    let v = ix.variant;
+    let lines = &ix.lines[frame];
+    // A frame with no lines in the variant, as every row under a `when`
+    // that fails, has none to compare but the cell's edges, where its
+    // columns may end, which a statement without `within` compares.
+    if lines.is_empty() {
+        if s.within.is_some() {
+            return BTreeMap::new();
+        }
+        let (top, bottom) = (Line::Edge(Edge::Top), Line::Edge(Edge::Bottom));
+        return if s.kind.swaps_y() {
+            BTreeMap::from([(top, Some(bottom)), (bottom, Some(top))])
+        } else {
+            BTreeMap::from([(top, Some(top)), (bottom, Some(bottom))])
+        };
+    }
+    let (lo, hi) = match s.within {
+        Some((first, last)) => {
+            let (Some((f1, a)), Some((f2, b))) = (ix.height(first), ix.height(last)) else {
+                return BTreeMap::new();
+            };
+            if f1 != frame || f2 != frame {
+                return BTreeMap::new();
+            }
+            let (first, last, a, b) = if a <= b {
+                (first, last, a, b)
+            } else {
+                (last, first, b, a)
+            };
+            // A row's own tracks go with it.
+            let above = match &v.thing(first).def {
+                Def::Row(row) => row.above.len(),
+                _ => 0,
+            };
+            let below = match &v.thing(last).def {
+                Def::Row(row) => row.below.len(),
+                _ => 0,
+            };
+            (a.saturating_sub(above), (b + below).min(lines.len() - 1))
+        }
+        None => (0, lines.len().saturating_sub(1)),
+    };
+    let range: Vec<Id> = lines[lo..=hi].to_vec();
+    let mut images: BTreeMap<Line, Option<Line>> =
+        range.iter().map(|&l| (Line::Line(l), None)).collect();
+    if s.within.is_none() {
+        for edge in [Edge::Top, Edge::Bottom] {
+            images.insert(Line::Edge(edge), None);
+        }
+    }
+    if !s.kind.swaps_y() {
+        for (line, image) in images.iter_mut() {
+            *image = Some(*line);
+        }
+        return images;
+    }
+    if s.within.is_none() {
+        images.insert(Line::Edge(Edge::Top), Some(Line::Edge(Edge::Bottom)));
+        images.insert(Line::Edge(Edge::Bottom), Some(Line::Edge(Edge::Top)));
+    }
+    let pair = |a: Id, b: Id, images: &mut BTreeMap<Line, Option<Line>>| {
+        images.insert(Line::Line(a), Some(Line::Line(b)));
+        images.insert(Line::Line(b), Some(Line::Line(a)));
+    };
+    // The bands in range, and the channels: the tracks in `rows` before the
+    // first band, between each two, and after the last.
+    let is_band = |id: Id| !matches!(v.thing(id).def, Def::Track(_));
+    let own = |id: Id| matches!(&v.thing(id).def, Def::Track(t) if t.row.is_some());
+    let bands: Vec<Id> = range.iter().copied().filter(|&l| is_band(l)).collect();
+    let mut channels: Vec<Vec<Id>> = vec![Vec::new()];
+    for &line in &range {
+        if is_band(line) {
+            channels.push(Vec::new());
+        } else if !own(line) {
+            channels.last_mut().expect("a channel").push(line);
+        }
+    }
+    let n = bands.len();
+    for i in 0..n {
+        let (a, b) = (bands[i], bands[n - 1 - i]);
+        pair(a, b, &mut images);
+        if let (Def::Row(ra), Def::Row(rb)) = (&v.thing(a).def, &v.thing(b).def) {
+            // A row's `above`, counted from the row outward, with its
+            // partner's `below`.
+            for (x, y) in ra.above.iter().rev().zip(&rb.below) {
+                pair(*x, *y, &mut images);
+            }
+        }
+    }
+    // Channels pair in reverse, their tracks top with bottom, inward.
+    let count = channels.len();
+    for i in 0..count {
+        let j = count - 1 - i;
+        if i > j {
+            break;
+        }
+        let (c, d) = (&channels[i], &channels[j]);
+        if i == j
+            && let Some(about) = s.about_track
+            && let Some(at) = c.iter().position(|&t| t == about)
+        {
+            pair(about, about, &mut images);
+            for (x, y) in c[..at].iter().rev().zip(&c[at + 1..]) {
+                pair(*x, *y, &mut images);
+            }
+            continue;
+        }
+        for (x, y) in c.iter().zip(d.iter().rev()) {
+            pair(*x, *y, &mut images);
+        }
+    }
+    images
+}
+
+/// Checks the variant's symmetry statements: the points that those that
+/// compare them give no image, and the diagnostics of free ends without an
+/// image and of vias whose images say other cuts.
+pub(crate) fn check(variant: &Variant, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
+    let ix = Index::new(variant, facts);
+    check_points(&ix, facts)
+}
+
+fn check_points(ix: &Index, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
+    let v = ix.variant;
+    let p = points(ix, facts);
+    let mut diagnostics = Vec::new();
+    // Each point's statements that compare it, and whether one gives it an
+    // image.
+    let mut compared: BTreeMap<Key, (Vec<Span>, bool)> = BTreeMap::new();
+    for (f, &frame) in v.frames.iter().enumerate() {
+        for s in &v.frame(frame).symmetry {
+            let images = line_images(ix, f, s);
+            for (key, point) in &p.points {
+                if point.frame != f || !images.contains_key(&key.0) {
+                    continue;
+                }
+                let image = image(ix, &p, s, &images, key, point);
+                let entry = compared.entry(key.clone()).or_default();
+                entry.0.push(s.range);
+                if let Some(image_key) = image {
+                    entry.1 = true;
+                    let other = &p.points[&image_key];
+                    if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
+                        && mine.is_some()
+                        && mine != theirs
+                    {
+                        let say = |c: Option<Cuts>| match c {
+                            Some(c) => format!("cuts = {:?}", c.as_str()),
+                            None => "no `cuts`".to_string(),
+                        };
+                        diagnostics.push(Diagnostic::new(
+                            point.range,
+                            format!(
+                                "this join states {}, where its image under {}, {}, states {}: a \
+                                 via and its image say the same",
+                                say(mine),
+                                s.kind.word(),
+                                other.what,
+                                say(theirs)
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let mut unpaired = Vec::new();
+    for (key, point) in &p.points {
+        let (statements, imaged) = compared.get(key).cloned().unwrap_or_default();
+        if matches!(key.1, Place::End(..)) {
+            if !imaged {
+                diagnostics.push(Diagnostic::new(
+                    point.range,
+                    format!(
+                        "{} has no image under a symmetry statement, where a free end, which has \
+                         no place of its own, needs one",
+                        point.what
+                    ),
+                ));
+            }
+            continue;
+        }
+        if !statements.is_empty() && !imaged {
+            unpaired.push(Unpaired {
+                range: point.range,
+                point: point.what.clone(),
+                statements,
+            });
+        }
+    }
+    unpaired.sort_by(|a, b| (a.range.start, &a.point).cmp(&(b.range.start, &b.point)));
+    (unpaired, diagnostics)
+}
+
+/// The key of the image of the point at `key` under `s`, where `s` gives it
+/// one.
+fn image(
+    ix: &Index,
+    p: &Points,
+    s: &Symmetry,
+    lines: &BTreeMap<Line, Option<Line>>,
+    key: &Key,
+    point: &Point,
+) -> Option<Key> {
+    let line = (*lines.get(&key.0)?)?;
+    let net = s.partner(&point.net).to_string();
+    let band = |band: Id| -> Option<Id> {
+        match lines.get(&Line::Line(band)) {
+            Some(Some(Line::Line(image))) => Some(*image),
+            _ if !s.kind.swaps_y() => Some(band),
+            _ => None,
+        }
+    };
+    let place = match &key.1 {
+        Place::Column(c) => match s.kind {
+            SymmetryKind::MirrorY => Place::Column(*c),
+            _ => match s.column(*c) {
+                Some(image) => Place::Column(image),
+                // A column join at a wire's end may have a free end as its
+                // image.
+                None => return end_image(ix, p, s, lines, key),
+            },
+        },
+        Place::Set {
+            of,
+            net: set_net,
+            gate,
+        } => Place::Set {
+            of: Of {
+                band: band(of.band)?,
+                half: if s.kind.swaps_x() {
+                    of.half.map(Half::other)
+                } else {
+                    of.half
+                },
+            },
+            net: s.partner(set_net).to_string(),
+            gate: *gate,
+        },
+        Place::Edge(edge) => Place::Edge(match (edge, s.kind.swaps_x()) {
+            (Edge::Left, true) => Edge::Right,
+            (Edge::Right, true) => Edge::Left,
+            (other, _) => *other,
+        }),
+        Place::RailEnd(rail, side) => {
+            let Line::Line(image) = line else { return None };
+            debug_assert!(lines.contains_key(&Line::Line(*rail)));
+            Place::RailEnd(
+                image,
+                if s.kind.swaps_x() {
+                    side.other()
+                } else {
+                    *side
+                },
+            )
+        }
+        Place::End(..) => return end_image(ix, p, s, lines, key),
+    };
+    let image_key = (line, place);
+    let dirs: BTreeSet<Dir> = point.dirs.iter().map(|d| d.image(s)).collect();
+    let found = p.points.get(&image_key).is_some_and(|other| {
+        other.net == net
+            && other.layers == point.layers
+            && other.dirs == dirs
+            && (!point.pin_end || other.pin_end)
+    });
+    if found {
+        return Some(image_key);
+    }
+    // Under `mirror_y`, which pairs no columns, a join with a column at a
+    // wire's end may have a free end as its image, as under the others one
+    // with a column that they don't pair.
+    if s.kind == SymmetryKind::MirrorY && matches!(key.1, Place::Column(_)) {
+        return end_image(ix, p, s, lines, key);
+    }
+    None
+}
+
+/// The image of a wire's end, a free end or a join with a column that the
+/// statement doesn't pair: the image wire's end on the mirrored side, on the
+/// same layer, where it is a free end, or, of a free end, such a join. The
+/// image wire is the one of the partner net on the image track that holds
+/// the image of another of the wire's joins, or the only one of that net
+/// there.
+fn end_image(
+    ix: &Index,
+    p: &Points,
+    s: &Symmetry,
+    lines: &BTreeMap<Line, Option<Line>>,
+    key: &Key,
+) -> Option<Key> {
+    let v = ix.variant;
+    let Line::Line(track) = key.0 else {
+        return None;
+    };
+    let Some(Some(Line::Line(image_track))) = lines.get(&key.0) else {
+        return None;
+    };
+    let Def::Track(t) = &v.thing(track).def else {
+        return None;
+    };
+    // The wire, and which of its ends the point is.
+    let (wire, side) = t.wires.iter().find_map(|&w| {
+        let joins: Vec<&Join> = v.wire(w).joins.iter().flat_map(Item::joins).collect();
+        let at = |j: &Join| match (j, &key.1) {
+            (Join::End(_), Place::End(id, _)) => *id == w,
+            (Join::Via(via), Place::Column(c)) => v.via(*via).column == *c,
+            _ => false,
+        };
+        if joins.first().is_some_and(|j| at(j)) {
+            Some((w, Half::Left))
+        } else if joins.last().is_some_and(|j| at(j)) {
+            Some((w, Half::Right))
+        } else {
+            None
+        }
+    })?;
+    let w = v.wire(wire);
+    let partner = s.partner(&w.net);
+    let Def::Track(it) = &v.thing(*image_track).def else {
+        return None;
+    };
+    let candidates: Vec<Id> = it
+        .wires
+        .iter()
+        .copied()
+        .filter(|&x| v.wire(x).net == partner)
+        .collect();
+    let images_of = |j: &Join| -> Option<Place> {
+        match j {
+            Join::Via(via) => {
+                let c = v.via(*via).column;
+                match s.kind {
+                    SymmetryKind::MirrorY => Some(Place::Column(c)),
+                    _ => s.column(c).map(Place::Column),
+                }
+            }
+            _ => None,
+        }
+    };
+    let holds = |x: Id, place: &Place| {
+        v.wire(x)
+            .joins
+            .iter()
+            .flat_map(Item::joins)
+            .any(|j| match (j, place) {
+                (Join::Via(via), Place::Column(c)) => v.via(*via).column == *c,
+                _ => false,
+            })
+    };
+    let others: Vec<Place> = w
+        .joins
+        .iter()
+        .flat_map(Item::joins)
+        .filter_map(images_of)
+        .collect();
+    let image_wire = candidates
+        .iter()
+        .copied()
+        .find(|&x| others.iter().any(|place| holds(x, place)))
+        .or_else(|| (candidates.len() == 1).then(|| candidates[0]))?;
+    // On the same layer: the end is the wire's, which goes on along its
+    // layer up to it.
+    if v.wire(image_wire).layer != w.layer {
+        return None;
+    }
+    let image_side = if s.kind.swaps_x() { side.other() } else { side };
+    let joins: Vec<&Join> = v
+        .wire(image_wire)
+        .joins
+        .iter()
+        .flat_map(Item::joins)
+        .collect();
+    let end = if image_side == Half::Left {
+        joins.first()
+    } else {
+        joins.last()
+    }?;
+    let image_key = match end {
+        Join::End(_) => (Line::Line(*image_track), Place::End(image_wire, image_side)),
+        // A free end's image may be a join with a column that the
+        // statement doesn't pair, but such a join's image is a free end
+        // only: two of them are no images of each other.
+        Join::Via(via) if matches!(key.1, Place::End(..)) => {
+            let c = v.via(*via).column;
+            if s.kind.swaps_x() && s.column(c).is_some() {
+                return None;
+            }
+            (Line::Line(*image_track), Place::Column(c))
+        }
+        _ => return None,
+    };
+    // Of an end and a join, the column's direction up or down from the
+    // join isn't compared, nor the end's place, which it has none of; but a
+    // point where a pin piece ends has as image only one where a pin
+    // piece ends.
+    let pinned = p.points.get(key).is_some_and(|point| point.pin_end);
+    p.points
+        .get(&image_key)
+        .is_some_and(|other| !pinned || other.pin_end)
+        .then_some(image_key)
+}

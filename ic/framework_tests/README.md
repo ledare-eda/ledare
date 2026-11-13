@@ -44,7 +44,10 @@ What belongs here, for any block:
   Ledare's is like, as `buck_stage_forward_bias_test` holds the voltage check's
   statements of forward-biased junctions on the buck stage's;
 - the stick diagrams of real blocks, in `stick/`, each read with its block's
-  parameters descriptor and PDKs, which print back to themselves
+  parameters descriptor and PDKs, which print back to themselves and pass every
+  check in each declared variant of their blocks, against each variant's circuit
+  from its schematic, and the points that their symmetry statements leave
+  without an image, which `stick/<block>_unpaired.txt` pins
   (`stick_diagrams_test`; ic/ledare/docs/proposals/stick.md, "Steps");
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a

@@ -13,10 +13,12 @@ import unittest
 from pathlib import Path
 
 from ic.ledare import schematic_circuit, units, units_pb2
+from ic.ledare.circuit import circuit_pb2, net_images_pb2
 from ic.ledare.layout import generate
 from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Layout, layout
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import Symmetric
 from ic.ledare.schematic.schematic import (
     Netlist,
     SchematicError,
@@ -63,6 +65,20 @@ def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.connect(net)
 
 
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("inp"), inp("inn"), out("outp"), out("outn"), ground("vss")],
+)
+def pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A differential pair whose two sides are mirror images, `p` wide."""
+    core = pdk.device_class("core")
+    device = core.nmos(w=units.length_nm(p), l=core.min_length_nm)
+    netlist.add("M1", device, d="outn", g="inp", s="tail", b="vss")
+    netlist.add("M2", device, d="outp", g="inn", s="tail", b="vss")
+    netlist.add("M0", device, d="tail", g="vss", s="vss", b="vss")
+    netlist.add_intents(Symmetric(("M1", "M2")))
+
+
 @generator(parameters=units_pb2.Length, ports=_PORTS)
 def unbuildable(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     raise SchematicError("the test's schematic can't be built")
@@ -81,6 +97,7 @@ def _main(directory: Path, reference: str, pdk: str) -> Path:
             f"--pdk={pdk}",
             f"--block=//test:{reference}",
             f"--circuit={written}",
+            f"--images={directory / f'{pdk}_net_images.binpb'}",
         ]
     )
     return written
@@ -130,6 +147,39 @@ class SchematicCircuitTest(unittest.TestCase):
                     written = _main(Path(d), reference, pdk)
                     drawn = _layout_circuit(Path(d), reference + "_layout", pdk)
                     self.assertEqual(drawn.read_bytes(), written.read_bytes())
+
+    def test_the_images_of_the_nets(self) -> None:
+        """The nets' images under the schematic's pairs, as
+        `symmetry.partial` gives them: the pair's sides', and none of the
+        nets on the axis."""
+        with tempfile.TemporaryDirectory() as d:
+            _main(Path(d), "pair", "sky130A")
+            images = net_images_pb2.NetImages.FromString(
+                (Path(d) / "sky130A_net_images.binpb").read_bytes()
+            )
+            self.assertEqual(
+                [
+                    ("inn", "inp"),
+                    ("inp", "inn"),
+                    ("outn", "outp"),
+                    ("outp", "outn"),
+                ],
+                [(i.net, i.image) for i in images.images],
+            )
+            self.assertEqual("", images.no_symmetry)
+
+    def test_no_images_where_the_pairs_are_no_symmetry(self) -> None:
+        """A package whose pairs are no symmetry, which validation refuses
+        of a schematic, has no images, and says why, as `Layout.state`
+        reads none."""
+        package = circuit_pb2.Package()
+        package.CopyFrom(pair(units.um(2), pdk_lib.load("sky130A")).package)
+        (module,) = package.modules
+        (m2,) = (d for d in module.netlist.devices if d.name == "M2")
+        m2.mosfet.g = "tail"
+        images = schematic_circuit.images(package, module.name)
+        self.assertEqual([], list(images.images))
+        self.assertIn("not a symmetry", images.no_symmetry)
 
     def test_a_schematic_that_cant_be_built_says_whose(self) -> None:
         stderr = io.StringIO()

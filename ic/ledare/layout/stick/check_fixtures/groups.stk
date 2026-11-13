@@ -1,0 +1,34 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, tail, bottom),
+                tail_col := column("tail"),
+                right_end(top, pair, tail, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                pair := row("M1 | M1", sd = "up"),
+                t_tail := track(
+                    wire("tail", [contacts(pair, "tail"), contacts(tail, "tail"), tail_col]),
+                ),
+                tail := row("M0", sd = "up"),
+                bottom := rail("vss", contacts(tail, "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        same_metal(["M1", "M2"], coverage = "none"),
+        same_metal(["M3", "M4"], coverage = "equal"),
+        same_metal(["M1", "M1", "M2"], coverage = "none"),
+        same_metal(["R1", "R2"], coverage = "none"),
+        allow_unrelated_conductors(["M3", "M4"], why = "a group that asks for none"),
+        allow_unrelated_conductors(["M1"], why = "a group named in part"),
+        pins_at(p().pins),
+        least_spaces(layers = ["m9", "poly"], why = "a layer of no PDK's"),
+        least_spaces(nets = ["outn"], layers = ["diff"], why = "the rows' figures of a net"),
+        least_spaces(nets = ["tail"], layers = ["m2"], why = "tail's"),
+        least_spaces(layers = ["m2", "m3"], why = "every net's, over tail's"),
+        least_spaces(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
+    ],
+)

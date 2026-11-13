@@ -1,0 +1,55 @@
+layout(
+    frames = [
+        first := frame(
+            columns = [
+                left_end(top, pair, bottom),
+                a := column("outn"),
+                b := column("outn"),
+                c := column("tail"),
+                d := column("tail", layer = "m4"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                high := track(wire("outn", a, b)),
+                low := track(wire("outn", a, b)),
+                landing := track(wire("tail", c, d)),
+                upper := track(wire("tail", cv := via(c), d, layer = "m4")),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss"),
+            ],
+        ),
+        second := frame(
+            columns = [
+                left_end(rail2),
+                right_end(rail2),
+            ],
+            rows = [
+                rail2 := rail("vss"),
+            ],
+        ),
+        third := frame(
+            columns = [
+                left_end(rail3),
+                right_end(rail3),
+            ],
+            rows = [
+                rail3 := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        least_gap(first, third, 100),
+        exact_gap(top, bottom, 100),
+        least_gap(top, second, 100),
+        least_gap(first, second, 100),
+        left_of(a, a),
+        left_of(b, a),
+        left_of(a, b),
+        above(low, high),
+        above(high, low),
+        left_of(d, c, layers = ["m3"]),
+        left_of(c, d, layers = ["m3"]),
+        left_of(d, cv, layers = ["m2"]),
+    ],
+)

@@ -1,0 +1,12 @@
+layout(
+    frames = [
+        frame(
+            columns = [left_end(top), right_end(top)],
+            rows = [top := rail("vss", why = "  ")],
+        ),
+    ],
+    statements = [
+        least_spaces(layers = ["m2"], why = ""),
+        require(p().count > 0, why = "the count is positive"),
+    ],
+)

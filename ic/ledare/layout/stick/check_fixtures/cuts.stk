@@ -1,0 +1,45 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                inp_col := column("inp"),
+                outn_col := column("outn"),
+                tail_col := column("tail"),
+                outp_col := column("outp"),
+                inn_col := column("inn"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t_out := track(
+                    wire("outn", [contacts(pair, "outn"), via(outn_col, cuts = "one")]),
+                    wire("outp", [contacts(pair, "outp"), outp_col]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inp", inp_col, gate(left(pair), "inp")),
+                    wire(
+                        "tail",
+                        [contacts(pair, "tail", cuts = "two_y"), via(tail_col, cuts = "one")],
+                    ),
+                    wire("inn", gate(right(pair), "inn"), inn_col),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn": "outp"},
+                    columns = {inp_col: inn_col, outn_col: outp_col, tail_col: tail_col},
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts([]),
+        single_cuts(["inp", "tail"]),
+        single_cuts(["tail"]),
+        cut_choices("heuristic"),
+        cut_choices("heuristic"),
+    ],
+)

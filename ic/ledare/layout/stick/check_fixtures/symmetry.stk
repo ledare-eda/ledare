@@ -1,0 +1,33 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                inp_left := column("inp"),
+                inn_left := column("inn"),
+                inp_step := column("inp", layer = "m2"),
+                inn_right := column("inn"),
+                inp_right := column("inp"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t_high := track(wire("inp", inp_left, end()), wire("inn", inn_left, inn_right)),
+                t_low := track(wire("inp", inp_step, inp_right)),
+                t_cross := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
+                t_layers := track(
+                    wire("inp", inp_left, end(), layer = "m4"),
+                    wire("inn", end(), inn_right),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn"},
+                    columns = {inp_left: inn_right, inn_left: inp_right},
+                ),
+            ],
+        ),
+    ],
+)

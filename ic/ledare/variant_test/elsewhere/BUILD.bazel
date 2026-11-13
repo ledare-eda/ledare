@@ -136,7 +136,10 @@ layout_action_test(
     executable = "ic/ledare/variant_test/sized_circuit_writer",
     inputs = {"--parameters-file": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareSchematicCircuit",
-    outputs = {"--circuit": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_schematic_circuit.binpb"},
+    outputs = {
+        "--circuit": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_schematic_circuit.binpb",
+        "--images": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_net_images.binpb",
+    },
     target_under_test = ":sized_wide_gf180mcuD_schematic_circuit",
 )
 

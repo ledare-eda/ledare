@@ -41,6 +41,14 @@ bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `state
         top,
         ^^^
 
+== blank_why.stk
+blank_why.stk:5:46: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+            rows = [top := rail("vss", why = "  ")],
+                                             ^^^^
+blank_why.stk:9:45: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+        least_spaces(layers = ["m2"], why = ""),
+                                            ^^
+
 == comment.stk
 comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry
 x = p().doubled  # a note
