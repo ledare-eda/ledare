@@ -320,32 +320,32 @@ and the code tells the IR's kinds apart by their types; an order that the
 solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
 repeated field. A change adds nothing that the lowering writes outside its
 result, or reads of its caller but the request. Today's code differs, until
-steps 9 to 11 of the proposal: `lower` reads a `Snapshot` (`Layout.snapshot`),
-its `Tech`, its schematic and its rows' `NativeRows`, places the rows again
-itself (`Snapshot.widened`) and returns them with the snapshot
-(`DrawnGraph.native`, `Routed.snapshot`); the caller's side of its error, which
-holds the room's request as a function, is `lower`'s, in the lowering's package;
-`draw` passes the picture's relations as a function (`relations`), which step 10
-replaces with the IR's rule; and the lowering parses the names of the rows'
-objects (graph_order.py), as `draw` parses a conflict's text. *Rejected:*
-drawing into the `Layout` with an undo for each trial, as before step 2 (what a
-trial leaves behind makes the drawing depend on the trials before it, and
-derived gaps would then draw otherwise than stated, "A gap between native rows
-is pinned, ..."); a copy of the `Layout` for each trial (a cell copied a trial,
-the result still read from a mutable object); the failed lowering's constraints
-in a list that the loops pass for it to fill (an output parameter); the caller's
-objects as the input, as step 2 left them (a snapshot holds identities, the
-layout's `Tech` and the rows' declarations, which no other program can read, and
-the input is whatever the code reaches, not a stated list); the rows' placement
-in the lowering, their declarations in the request (one request, but the
-placement's code in the program and an input shaped by the declarations); the
-rows moved as data between the passes (not exact: a ring's columns gain contacts
-as the rows part, and the latch-up check and the placement's refusals wouldn't
-run); the messages as the code's types (above); the conflict and the work limit
-as result values before the messages (each raise and catch changed twice); the
-caller's error a subclass (a type that `located`, `noted`, `whatever_the_gaps`
-and each catch would keep, for a slot that the solve's own errors leave empty
-too).
+steps 9 to 11 of the proposal: the requests (`passes.first`, `passes.drawing`)
+read a `Snapshot` (`Layout.snapshot`), its `Tech`, its schematic and its rows'
+`NativeRows`, and return their drawing with the snapshot and the rows that they
+drew on (`DrawnGraph.native`, `Routed.snapshot`); the caller's side, which
+places the rows between the requests and holds the room's request as a function
+on its error, is `lower`, in the lowering's package; `draw` passes the picture's
+relations as a function (`relations`), which step 10 replaces with the IR's
+rule; and the lowering parses the names of the rows' objects (graph_order.py),
+as `draw` parses a conflict's text. *Rejected:* drawing into the `Layout` with
+an undo for each trial, as before step 2 (what a trial leaves behind makes the
+drawing depend on the trials before it, and derived gaps would then draw
+otherwise than stated, "A gap between native rows is pinned, ..."); a copy of
+the `Layout` for each trial (a cell copied a trial, the result still read from a
+mutable object); the failed lowering's constraints in a list that the loops pass
+for it to fill (an output parameter); the caller's objects as the input, as step
+2 left them (a snapshot holds identities, the layout's `Tech` and the rows'
+declarations, which no other program can read, and the input is whatever the
+code reaches, not a stated list); the rows' placement in the lowering, their
+declarations in the request (one request, but the placement's code in the
+program and an input shaped by the declarations); the rows moved as data between
+the passes (not exact: a ring's columns gain contacts as the rows part, and the
+latch-up check and the placement's refusals wouldn't run); the messages as the
+code's types (above); the conflict and the work limit as result values before
+the messages (each raise and catch changed twice); the caller's error a subclass
+(a type that `located`, `noted`, `whatever_the_gaps` and each catch would keep,
+for a slot that the solve's own errors leave empty too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -756,30 +756,31 @@ checks. A row of resistors is a passive row, the drawing that `Layout.resistors`
 makes of matched resistors, placed among the rows, as a row of a capacitor is
 the drawing that `Layout.capacitor` makes ("A row of a capacitor is drawn as
 `Layout.capacitor` draws one, ..."): the passives must move with the rows when a
-lowering places them again ("A gap between native rows is pinned, or at least a
-value, ..."), which placing them again refuses once anything else is drawn
-before the routing (`Snapshot.widened`, `Layout._widened`), and their place
-would otherwise be coordinates in block code; as the rows', it is placement's
-rule. It is `resistors("R1 | R2", name="loads", flipped=(...))`, a row string of
-the schematic's resistors, each named once, `|` a mirrored row's axis, and the
-resistors turned over by name, as `Layout.resistors` takes them: one form, which
-the voltage divider's alternate turns need. Its terminals are the rows' contacts
-of a kind of their own (`"terminal"`), their windows the terminals' metal, and
-its tap's rail its `rail`; its resistors' strips are `NativeRows.strips`. The
-rows engine took none, and its proto held none. Rows so placed are one frame,
-about one axis; frames of them stand side by side through `Layout.place_frames`
-("Frames of rows stand side by side, ..."). *Rejected:* drawing automatic routes
-merely to recover placement; allowing groups, stacks or completed plans while
-ignoring their routing directives; duplicating MOS/tap geometry in the routing
-package; registering devices from block code via private Layout fields; passives
-as frames of their own only (the resistor-load preamplifier's loads stand on its
-transistors' axis, as its schematic pairs them); the rows engine's
-`PassiveStack`, whose straight joins and side accesses were routing statements
-in placement, which a picture draws instead; `flipped=True` for every resistor
-of a row (a second form, and a chain turns every other one); a field of
-`row(...)` or `tap(...)` (they were the rows engine's plan statements too, whose
-proto round trip every field had to keep: a reason that lapsed with the engine,
-!230, so that such a field may be reconsidered).
+lowering's caller places them again ("A gap between native rows is pinned, or at
+least a value, ..."), which placing them again refuses once anything else is
+drawn before the routing (`Snapshot.widened`, `Layout._widened`), and their
+place would otherwise be coordinates in block code; as the rows', it is
+placement's rule. It is `resistors("R1 | R2", name="loads", flipped=(...))`, a
+row string of the schematic's resistors, each named once, `|` a mirrored row's
+axis, and the resistors turned over by name, as `Layout.resistors` takes them:
+one form, which the voltage divider's alternate turns need. Its terminals are
+the rows' contacts of a kind of their own (`"terminal"`), their windows the
+terminals' metal, and its tap's rail its `rail`; its resistors' strips are
+`NativeRows.strips`. The rows engine took none, and its proto held none. Rows so
+placed are one frame, about one axis; frames of them stand side by side through
+`Layout.place_frames` ("Frames of rows stand side by side, ..."). *Rejected:*
+drawing automatic routes merely to recover placement; allowing groups, stacks or
+completed plans while ignoring their routing directives; duplicating MOS/tap
+geometry in the routing package; registering devices from block code via private
+Layout fields; passives as frames of their own only (the resistor-load
+preamplifier's loads stand on its transistors' axis, as its schematic pairs
+them); the rows engine's `PassiveStack`, whose straight joins and side accesses
+were routing statements in placement, which a picture draws instead;
+`flipped=True` for every resistor of a row (a second form, and a chain turns
+every other one); a field of `row(...)` or `tap(...)` (they were the rows
+engine's plan statements too, whose proto round trip every field had to keep: a
+reason that lapsed with the engine, !230, so that such a field may be
+reconsidered).
 
 **A row of resistors is centred on the axis, a mirrored one's halves mirror
 images, and stacks among the rows by the rules between their shapes and its
@@ -1018,21 +1019,22 @@ placed, the pinned held as placed, their span the objective's rows' span term
 ("The lowering's objective is lexicographic: ..."): its decide pass solves them
 with the vias' rooms and the orders, and its draw pass lowers once on the rows
 placed again there, every row's order and x kept, every choice as decided;
-applying its result places them so in the layout (`Layout.apply`). Today the
-lowering places them again itself, on its snapshot of the layout
-(`Snapshot.widened`); once the request is data, its caller places them, between
-two requests ("The lowering is a pure function from data to data, ..."). Pinned
-rows take the same way: the gaps, the rooms and the orders that a layout
-derived, stated, draw the same layout, as `derived_gaps_test` holds Ledare's
-picture fixtures and, in ic/framework_tests, the blocks' layouts to (each drawn
-again with what it derived stated: the gaps pinned, `two_cuts` and `single_cuts`
-at the rooms, `order` at the orders that the solve took). Where the constraints
-can't hold at any gaps that the layout lets widen, the error's room says which
-pinned gap needs room ("A lowering that can't hold on native rows says what room
-between them it needs"). Gaps that the picture's declarations keep each other's
-images (a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are
-held equal in the solve and in its errors' rooms (`lower`'s `alike`), so that
-the rows stand as their images do. Without them it holds the points that the
+applying its result places them so in the layout (`Layout.apply`). The
+lowering's caller places them again, on its snapshot of the layout
+(`Snapshot.widened`), between two requests: the first returns the decide pass's
+decision, and the drawing request draws on the rows as placed ("The lowering is
+a pure function from data to data, ..."). Pinned rows take the same way: the
+gaps, the rooms and the orders that a layout derived, stated, draw the same
+layout, as `derived_gaps_test` holds Ledare's picture fixtures and, in
+ic/framework_tests, the blocks' layouts to (each drawn again with what it
+derived stated: the gaps pinned, `two_cuts` and `single_cuts` at the rooms,
+`order` at the orders that the solve took). Where the constraints can't hold at
+any gaps that the layout lets widen, the error's room says which pinned gap
+needs room ("A lowering that can't hold on native rows says what room between
+them it needs"). Gaps that the picture's declarations keep each other's images
+(a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are held equal
+in the solve and in its errors' rooms (`lower`'s `alike`), so that the rows
+stand as their images do. Without them it holds the points that the
 correspondences pair, but a row that no pair's place fixes stands where its
 tie-break puts it, each row as low as it can be, so its gaps can be one side's:
 the current DAC's array on GF180MCU, with ground's landings two cuts, came to
@@ -1059,7 +1061,7 @@ needs room. A number stays pinned, as it was, so that a sweep's variant of gaps
 that don't fit fails, saying what room it needs, rather than drawing as another
 under its name. Nothing drawn before the routing is left behind: the layout
 refuses to place the rows again then, and the lowering refuses the rows as they
-stood before it placed them again (`DrawnGraph.native`, `layout.native_rows`
+stood before they were placed again (`DrawnGraph.native`, `layout.native_rows`
 give them as drawn). Tap rails span native diffusion. Where frames of rows stand
 side by side (`Layout.place_frames`), each frame's gaps between its rows are its
 own, stated so, and the gaps between the frames are stated alike, every one

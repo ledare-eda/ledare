@@ -1,7 +1,8 @@
 """The native rows' and frames' places in the solve: what moves with each
 row and frame, the relations of their gaps in the discovery problem and
 after it, frames side by side, the steps of the rows' latch-up limits,
-and the rows placed again where the solve put them."""
+and what moves with the rows that the lowering's caller placed again where
+the solve put them."""
 
 from __future__ import annotations
 
@@ -18,7 +19,6 @@ from ic.ledare.layout.routing.graph import Graph, Pin
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike
 from ic.ledare.layout.routing.lowering.placing import um
-from ic.ledare.layout.routing.lowering.results import Decided
 from ic.ledare.layout.rows.facing import Facing, facing
 from ic.ledare.layout.rows.native import NativeFrame, NativeRow, NativeRows
 from ic.ledare.layout.rows.placed import AtLeast, Reach, Stepped
@@ -452,32 +452,30 @@ def gaps_at(
     )
 
 
-def placed_again(
+def moved_again(
     snapshot: Snapshot,
-    decided: Decided,
+    placed: Snapshot,
+    offsets: Mapping[str, int],
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
-) -> tuple[Snapshot, dict[str, Shape], dict[str, Rect]]:
-    """``snapshot`` with its rows placed again at the gaps that ``decided``
-    gives (``Snapshot.widened``), and where frames stand side by side the
-    frames at the gaps between them, every row's order and x kept, each
-    moved across as a whole, and ``pins`` and ``objects`` with them; a
-    LayoutError where a row or a frame stands elsewhere than the solve put
-    it (`_strays`)."""
-    placed = snapshot.native_rows
-    assert placed is not None and decided.gaps is not None
-    snapshot = snapshot.widened(decided.gaps, decided.apart)
-    again = snapshot.native_rows
-    assert again is not None
-    stray = _strays(again, decided.offsets)
+) -> tuple[dict[str, Shape], dict[str, Rect]]:
+    """``pins`` and ``objects`` of ``snapshot``'s rows where ``placed``, the
+    snapshot with the rows placed again at the gaps that the solve chose
+    (``Snapshot.widened``, which the lowering's caller places), stands them:
+    each that moves with a row by as much as the row, and across by as much
+    as its frame (`_moved`); a LayoutError where a row or a frame of
+    ``placed`` stands elsewhere than the solve put it, by ``offsets``
+    (`_strays`)."""
+    given, again = snapshot.native_rows, placed.native_rows
+    assert given is not None and again is not None
+    stray = _strays(again, offsets)
     if stray:
         raise LayoutError(
-            f"{snapshot.schematic.name}: rows {', '.join(stray)} placed again at the "
+            f"{placed.schematic.name}: rows {', '.join(stray)} placed again at the "
             "gaps that the solve chose stand elsewhere than it put them, which "
             "placing them again moves as a whole"
         )
-    moved_pins, moved_objects = _moved(placed, again, pins, objects)
-    return snapshot, moved_pins, moved_objects
+    return _moved(given, again, pins, objects)
 
 
 def _strays(again: NativeRows, offsets: Mapping[str, int]) -> list[str]:

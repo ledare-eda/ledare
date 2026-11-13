@@ -1,9 +1,10 @@
 """The lowering's results, and what its passes hand each other: what a
 lowering drew (`DrawnGraph`), the separations that its proof lacks
 (`Lack`, `Unproven`), the relations that a picture draws (`Relations`), a
-pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`), and the data
-that they carry: a lowering's constraints (`Made`), a choice of vias' cuts
-(`CutChoice`) and the arrays' rule's selection (`Clusters`)."""
+pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`), the first
+request's decision (`Decision`), and the data that they carry: a lowering's
+constraints (`Made`), a choice of vias' cuts (`CutChoice`) and the arrays'
+rule's selection (`Clusters`)."""
 
 from __future__ import annotations
 
@@ -143,8 +144,9 @@ class DrawnGraph:
     constraints: int
     runs: tuple[tuple[str, tuple[str, ...]], ...] = ()
     access_bounds: tuple[AccessBound, ...] = ()
-    # The native rows that the lowering drew on: those of the layout's
-    # snapshot, which it may have placed again, wider (Snapshot.widened).
+    # The native rows that the lowering drew on: those of the snapshot that
+    # it drew on, its caller's, placed again wider where the first request
+    # decided gaps (Snapshot.widened).
     native: NativeRows | None = None
     # The orders that a picture leaves open, as the lowering's solve stated
     # or chose them (``relations``), which the separation proof needed.
@@ -257,3 +259,34 @@ class Decided(Exception):
     apart: tuple[int, ...]
     clusters: Clusters
     crossings: frozenset[Crossed]
+
+
+@dataclass(frozen=True)
+class Decision:
+    """What a lowering's first request decided where its solve put the
+    native rows elsewhere than they stand (`passes.first`), as values: what
+    the drawing request draws by (`passes.drawing`), on the rows that its
+    caller places at ``gaps`` and ``apart`` (``Snapshot.widened``), so that
+    nothing is solved twice. The decide pass's, as `Decided` holds them:
+    the option that the solve chose of each choice of vias' cuts, by name;
+    each row's offset and each frame's across, by variable; the gaps
+    between the rows there, top to bottom; the orders that it took of those
+    that a picture leaves open; the gaps between frames side by side, left
+    to right; the vias that the arrays' rule holds apart; and the shapes
+    that cross a matched band under equal coverage. The single-cut pass's
+    (`passes._choices_of`): the choices of vias' cuts (``choices``); the
+    vias whose cut a connection has alone, with those cuts (``targets``);
+    and those that statements of single cuts name (``stated``), which the
+    drawing's connections by one cut are held to. Its mappings are
+    read-only copies, its sequences tuples."""
+
+    chosen: Mapping[str, int]
+    offsets: Mapping[str, int]
+    gaps: tuple[int, ...]
+    orders: tuple[SpatialOrder, ...]
+    apart: tuple[int, ...]
+    clusters: Clusters
+    crossings: frozenset[Crossed]
+    choices: tuple[CutChoice, ...]
+    targets: Mapping[str, frozenset[str]]
+    stated: frozenset[str]

@@ -1455,7 +1455,11 @@ class Snapshot:
         """This snapshot with the native rows placed again at ``gaps``, and
         where frames stand side by side ``apart``, as `Layout._widened`
         places them, refusing as it refuses, without placing them in the
-        layout."""
+        layout: where a lowering's solve moves the rows, its caller
+        (`routing.lower`) places them so, at its first request's decision,
+        between that request and the drawing request, as the rows'
+        placement is the caller's (decisions/authored_routing.md, "The
+        lowering is a pure function from data to data, ...")."""
         return self._moved(self.again.placed(self.native_rows, gaps, apart))
 
 
@@ -1464,14 +1468,15 @@ class Routed:
     """What a routing lowering drew on a snapshot (`routing.lower`), which
     its caller applies to the layout that it took the snapshot of
     (`Layout.apply`): the snapshot, whose native rows are those that it drew
-    on, placed again wider where it widened them; its shapes; its exports'
-    pins, by net; the wires that it ended at the cell's edge, by name and
-    side, and those of them that may meet a neighbour's; the spacings, widths
-    and statements of the same metal that it kept, for `finish` to check;
-    why it kept vias at one cut, by group; the way that it chose for each via
-    whose cuts it chose, "x", "y" or "one"; the vias that statements of
-    single cuts name that its graph held, with the cuts that they drew; and
-    the statements of orders whose two objects it held."""
+    on, which its caller placed again wider where the solve widened them;
+    its shapes; its exports' pins, by net; the wires that it ended at the
+    cell's edge, by name and side, and those of them that may meet a
+    neighbour's; the spacings, widths and statements of the same metal that
+    it kept, for `finish` to check; why it kept vias at one cut, by group;
+    the way that it chose for each via whose cuts it chose, "x", "y" or
+    "one"; the vias that statements of single cuts name that its graph held,
+    with the cuts that they drew; and the statements of orders whose two
+    objects it held."""
 
     snapshot: Snapshot
     shapes: tuple[Shape, ...]

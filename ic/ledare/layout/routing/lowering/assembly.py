@@ -111,9 +111,10 @@ def _decide(
             chosen[c.name],
         )
     if not dry:
-        # The decide pass ends here: the lowering draws on the rows placed
-        # again where it put them, each choice as decided, the arrays' rule
-        # holding its selection (`_lower_decided`).
+        # The decide pass ends here: the draw pass draws on the rows where
+        # it put them, which the lowering's caller places again where it
+        # moved them, each choice as decided, the arrays' rule holding its
+        # selection (`_lower_decided`, `passes.drawing`).
         raise _decided(
             chosen, decided, opened, placed, free_rows, rows_at, discovered, row_names
         )
@@ -830,19 +831,19 @@ def lower(
     least after the fewest single cuts, each set of ``alike`` held equal
     (`free_rows`). Where a choice has more than one option, or the rows'
     gaps are free, the lowering is a decide pass: it raises Decided once the
-    solve has decided them, rather than draw, for its caller to draw on the
-    rows placed again there with every choice as decided
-    (`_lower_decided`). With ``dry`` every gap between the rows is free,
-    the pinned too, the rows' shapes, pins and objects moved with them in
-    its relations rather than placed again, and it raises Dried once it has
-    solved and placed the cuts, rather than draw them, with what it would
-    draw (`FirstPass`), whether or not its proof lacks a separation: what
-    counts is the proof of the pass that draws, as no layout stands where
-    that pass places it. The orders and the separation proof keep the gaps
-    that the arrays' rule holds between the vias of ``clustered``, else of
-    the decide pass's selection (`selected`), but in the single-cut pass;
-    the drawing refuses cuts that the decks would read as an array that it
-    doesn't hold (`check_clusters`)."""
+    solve has decided them, rather than draw, for the draw pass to draw on
+    the rows placed again there with every choice as decided
+    (`_lower_decided`, `passes.drawing`). With ``dry`` every gap between the
+    rows is free, the pinned too, the rows' shapes, pins and objects moved
+    with them in its relations rather than placed again, and it raises Dried
+    once it has solved and placed the cuts, rather than draw them, with what
+    it would draw (`FirstPass`), whether or not its proof lacks a
+    separation: what counts is the proof of the pass that draws, as no
+    layout stands where that pass places it. The orders and the separation
+    proof keep the gaps that the arrays' rule holds between the vias of
+    ``clustered``, else of the decide pass's selection (`selected`), but in
+    the single-cut pass; the drawing refuses cuts that the decks would read
+    as an array that it doesn't hold (`check_clusters`)."""
     read = reading.read(snapshot, graph, pins, objects, object_layers, object_spaces)
     held_rows = reading.rows_held(snapshot, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
