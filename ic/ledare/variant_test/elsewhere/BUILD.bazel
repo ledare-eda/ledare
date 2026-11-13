@@ -102,6 +102,44 @@ layout_action_test(
     target_under_test = ":sized_wide_gf180mcuD_parameters",
 )
 
+# Its parameters in binary and its circuit from its schematic are written
+# by the block's binaries, from the variant's built parameters.
+layout_action_test(
+    name = "sized_wide_parameters_binary_test",
+    arguments = ["--generator=ic.ledare.variant_test.sized:sized"],
+    environment = {
+        "LEDARE_WORKERS": "1",
+        "MKL_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+    },
+    executable = "ic/ledare/variant_test/sized_parameters_encoder",
+    inputs = {"--parameters-file": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
+    mnemonic = "LedareBinaryParameters",
+    outputs = {"--out": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.binpb"},
+    target_under_test = ":sized_wide_gf180mcuD_parameters_binary",
+)
+
+layout_action_test(
+    name = "sized_wide_schematic_circuit_test",
+    arguments = [
+        "--generator=ic.ledare.variant_test.sized:sized",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/variant_test/elsewhere:sized_wide",
+    ],
+    environment = {
+        "LEDARE_WORKERS": "1",
+        "MKL_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+    },
+    executable = "ic/ledare/variant_test/sized_circuit_writer",
+    inputs = {"--parameters-file": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
+    mnemonic = "LedareSchematicCircuit",
+    outputs = {"--circuit": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_schematic_circuit.binpb"},
+    target_under_test = ":sized_wide_gf180mcuD_schematic_circuit",
+)
+
 layout_action_test(
     name = "sized_wide_requirements_test",
     absent = ["--exposed-by"],
@@ -127,7 +165,9 @@ layout_action_test(
 block_info_test(
     name = "sized_wide_block_info_test",
     binaries = {
+        "circuit_writer": "ic/ledare/variant_test/sized_circuit_writer",
         "layout_generator": "ic/ledare/variant_test/sized_layout_generator",
+        "parameters_encoder": "ic/ledare/variant_test/sized_parameters_encoder",
         "parameters_merger": "ic/ledare/variant_test/sized_merged_parameters",
         "requirements_checker": "ic/ledare/variant_test/sized_requirements_check",
     },

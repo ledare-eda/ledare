@@ -126,7 +126,9 @@ ledare_variant(
 block_info_test(
     name = "sized_long_block_info_test",
     binaries = {
+        "circuit_writer": "ic/ledare/variant_test/sized_circuit_writer",
         "layout_generator": "ic/ledare/variant_test/sized_layout_generator",
+        "parameters_encoder": "ic/ledare/variant_test/sized_parameters_encoder",
         "parameters_merger": "ic/ledare/variant_test/sized_merged_parameters",
         "requirements_checker": "ic/ledare/variant_test/sized_requirements_check",
     },
@@ -206,6 +208,8 @@ ledare_variant(
 block_info_test(
     name = "required_high_block_info_test",
     binaries = {
+        "circuit_writer": "ic/ledare/requirements_files_test/required_circuit_writer",
+        "parameters_encoder": "ic/ledare/requirements_files_test/required_parameters_encoder",
         "parameters_merger": "ic/ledare/requirements_files_test/required_merged_parameters",
         "requirements_checker": "ic/ledare/requirements_files_test/required_requirements_check",
     },
@@ -455,6 +459,32 @@ py_test(
         "//ic/ledare:parameters_library",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
+    ],
+)
+
+# What the blocks' and the variants' targets write for programs outside
+# Python: their parameters in binary, the textprotos' messages, and their
+# circuits from their schematics alone, the layouts' circuits where they
+# have layouts.
+py_test(
+    name = "built_files_test",
+    size = "small",
+    srcs = ["built_files_test.py"],
+    data = [
+        ":required_high_gf180mcuD_parameters_binary",
+        ":required_high_gf180mcuD_schematic_circuit",
+        ":sized_gf180mcuD_layout",
+        ":sized_gf180mcuD_parameters_binary",
+        ":sized_gf180mcuD_schematic_circuit",
+        ":sized_long_gf180mcuD_layout",
+        ":sized_long_gf180mcuD_parameters_binary",
+        ":sized_long_gf180mcuD_schematic_circuit",
+    ],
+    deps = [
+        ":required_high_parameters",
+        ":sized_long_parameters",
+        ":sized_parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
     ],
 )
 

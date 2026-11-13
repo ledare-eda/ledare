@@ -313,6 +313,88 @@ _block_parameters = rule(
     },
 )
 
+def _binary_parameters_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_process(info, ctx.attr.pdk)
+    parameters_file = info.parameters_files[ctx.attr.pdk]
+
+    # On one CPU, as it imports the block's code, and with it NumPy, whose
+    # BLAS would otherwise start a thread a core.
+    single_cpu_action(
+        ctx,
+        runner = info.parameters_encoder,
+        args = [
+            "--generator=" + info.generator,
+            "--parameters-file=" + parameters_file.path,
+            "--out=" + ctx.outputs.out.path,
+        ],
+        inputs = [parameters_file],
+        outputs = [ctx.outputs.out],
+        mnemonic = "LedareBinaryParameters",
+        progress_message = "Writing the parameters of %{label} in binary",
+    )
+    return [DefaultInfo(files = depset([ctx.outputs.out]), data_runfiles = ctx.runfiles(files = [ctx.outputs.out]))]
+
+# A block's or a variant's parameters on a process in binary,
+# `name_<pdk>_parameters.binpb`: the message of its built textproto
+# (`name_<pdk>_parameters`), which the block's `name_parameters_encoder`
+# reads and writes again (ic/ledare/binary_parameters.py), for a program
+# that decodes it by the block's descriptors and parses no text format, as
+# Stick's front end (docs/proposals/stick.md, "The parameters"). A rule
+# beside the textproto's, which no check reads, so that it reruns nothing
+# that they read, and the textproto stays the one merge.
+_binary_parameters = rule(
+    implementation = _binary_parameters_impl,
+    attrs = {
+        # The block's or the variant's `name` (`name_library`).
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "out": attr.output(mandatory = True),
+        "pdk": attr.string(mandatory = True),
+    },
+)
+
+def _schematic_circuit_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    parameters_file = info.parameters_files[pdk]
+    single_cpu_action(
+        ctx,
+        runner = info.circuit_writer,
+        args = [
+            "--generator=" + info.generator,
+            "--parameters-file=" + parameters_file.path,
+            "--pdk=" + pdk,
+            "--block=" + info.block,
+            "--circuit=" + ctx.outputs.circuit.path,
+        ],
+        inputs = [parameters_file],
+        outputs = [ctx.outputs.circuit],
+        mnemonic = "LedareSchematicCircuit",
+        progress_message = "Building the schematic of %{label}",
+    )
+    return [DefaultInfo(files = depset([ctx.outputs.circuit]), data_runfiles = ctx.runfiles(files = [ctx.outputs.circuit]))]
+
+# A block's or a variant's circuit on a process from its schematic alone,
+# `name_<pdk>_schematic_circuit.binpb` (a binary Package): its generator
+# run on its built parameters there by the block's `name_circuit_writer`
+# (ic/ledare/schematic_circuit.py), which draws nothing, so that a program
+# that reads the variant's nets and devices, as Stick's checks do
+# (docs/proposals/stick.md, "The functions", `Facts`), needn't wait for its
+# layout, and a layout drawn from what such a program checks doesn't read
+# what its own action writes. The same bytes as the circuit that the
+# layout's action writes beside the layout, `name_<pdk>_circuit.binpb`,
+# which the layout's checks keep reading.
+_schematic_circuit = rule(
+    implementation = _schematic_circuit_impl,
+    attrs = {
+        # The block's or the variant's `name` (`name_library`).
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "circuit": attr.output(mandatory = True),
+        "pdk": attr.string(mandatory = True),
+    },
+)
+
 def _forwarded(library):
     """The providers of a py_library, forwarded unchanged.
 
@@ -355,14 +437,16 @@ def _block_impl(ctx):
     if base:
         shared = base
     else:
-        for attribute in ("generator", "parameters_merger", "stages"):
+        for attribute in ("circuit_writer", "generator", "parameters_encoder", "parameters_merger", "stages"):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
         shared = struct(
             children = _children_of(ctx.attr.children),
+            circuit_writer = _files_to_run(ctx.attr.circuit_writer),
             generator = ctx.attr.generator,
             layout = ctx.attr.layout or None,
             layout_generator = _files_to_run(ctx.attr.layout_generator),
+            parameters_encoder = _files_to_run(ctx.attr.parameters_encoder),
             parameters_merger = _files_to_run(ctx.attr.parameters_merger),
             requirements_checker = _files_to_run(ctx.attr.requirements_checker),
             spec = ctx.attr.spec or None,
@@ -381,12 +465,14 @@ def _block_impl(ctx):
     providers.append(LedareBlockInfo(
         block = ctx.attr.block,
         children = shared.children,
+        circuit_writer = shared.circuit_writer,
         owner = base.owner if base else ctx.attr.block,
         generator = shared.generator,
         layout = shared.layout,
         layout_generator = shared.layout_generator,
         known_violations = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()},
         guideline_declines = {pdk: json.decode(checks) for pdk, checks in ctx.attr.guideline_declines.items()},
+        parameters_encoder = shared.parameters_encoder,
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         parameters_merger = shared.parameters_merger,
         processes = ctx.attr.processes,
@@ -417,6 +503,10 @@ _block = rule(
         # target, a block's `name`, for a parent. Not a variant's: its
         # block's are its own.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+        # The binaries that write the block's circuit from its schematic
+        # (`circuit_writer`) and its parameters in binary
+        # (`parameters_encoder`), which a variant takes from its block.
+        "circuit_writer": attr.label(cfg = "exec", executable = True),
         # Dict from an estimate of Ledare's that the block declines to why
         # (`declined_estimates`; a block's or a variant's own, never its
         # block's).
@@ -439,6 +529,7 @@ _block = rule(
         "known_violations": attr.string_dict(),
         "layout": attr.string(),
         "layout_generator": attr.label(cfg = "exec", executable = True),
+        "parameters_encoder": attr.label(cfg = "exec", executable = True),
         "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"], mandatory = True),
         "parameters_merger": attr.label(cfg = "exec", executable = True),
         "processes": attr.string_list(mandatory = True),
@@ -1195,7 +1286,10 @@ def ledare_block(
       package, which `name` forwards, and which the binaries that its
       LedareBlockInfo names import (the layout generator, and the tools
       that build the block's parameters and requirements): `name` depends
-      on them, so they can't depend on it.
+      on them, so they can't depend on it. The two that write
+      `name_<pdk>_parameters_binary` and `name_<pdk>_schematic_circuit`,
+      `name_parameters_encoder` and `name_circuit_writer`, import
+      `name_schematic_code` instead, the code without its layout's.
     * `name_<pdk>`: for each of the block's PDKs, the keys of
       `parameters_files` and `parameters`, unless the block has no spec, a
       test that the block meets its spec on that PDK, with its
@@ -1226,6 +1320,22 @@ def ledare_block(
       `name_<pdk>_parameters.txtpb` (see ic/ledare/merged_parameters.py),
       written again where it merges nothing, so that an edit of the file
       that changes no value reruns that action alone.
+    * `name_<pdk>_parameters_binary`: for each PDK, the same parameters in
+      binary, `name_<pdk>_parameters.binpb`, the message of
+      `name_<pdk>_parameters`, which `name_parameters_encoder` writes from
+      it (see ic/ledare/binary_parameters.py), for a program that decodes
+      them by the block's descriptors and parses no text format, as
+      Stick's front end (ic/ledare/docs/proposals/stick.md). No check
+      reads it.
+    * `name_<pdk>_schematic_circuit`: for each PDK, the block's circuit
+      from its schematic alone, `name_<pdk>_schematic_circuit.binpb` (a
+      binary Package), which `name_circuit_writer` builds from the
+      generator and `name_<pdk>_parameters` (see
+      ic/ledare/schematic_circuit.py), drawing no layout: for a program
+      that reads the block's nets and devices before its layout, as
+      Stick's checks. With a layout, the same bytes as the circuit that
+      `name_<pdk>_layout` writes, which the layout's checks read. No check
+      reads it.
     * `name_parameters`: the block's parameters library, for the tests and
       binaries that read its parameters and requirements. It is a module,
       `name_parameters.py`, which a rule writes from the LedareBlockInfo of
@@ -1928,6 +2038,29 @@ def ledare_block(
             visibility = ["//visibility:private"],
         )
 
+    # The binaries that write the block's parameters in binary and its
+    # circuit from its schematic, which the rules of
+    # `name_<pdk>_parameters_binary` and `name_<pdk>_schematic_circuit` run,
+    # a variant's too, from LedareBlockInfo. They import the block's code
+    # without its layout's, as they draw nothing, so that an edit of the
+    # layout's code reruns neither; `name` depends on them, so they can't
+    # depend on `name_schematic`, which forwards `name`'s provider.
+    py_binary(
+        name = name + "_parameters_encoder",
+        main_module = "ic.ledare.binary_parameters",
+        deps = [":" + name + "_schematic_code", "//ic/ledare:binary_parameters"],
+        visibility = ["//visibility:private"],
+    )
+    py_binary(
+        name = name + "_circuit_writer",
+        main_module = "ic.ledare.schematic_circuit",
+        deps = [
+            ":" + name + "_schematic_code",
+            "//ic/ledare:schematic_circuit",
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in parameters_files],
+        visibility = ["//visibility:private"],
+    )
+
     # The block: its code, and what its checks are built from.
     _block(
         name = library,
@@ -1951,6 +2084,8 @@ def ledare_block(
         layout_generator = ":" + name + "_layout_generator" if layout else None,
         requirements_checker = ":" + name + "_requirements_check" if spec else None,
         parameters_merger = ":" + name + "_merged_parameters",
+        parameters_encoder = ":" + name + "_parameters_encoder",
+        circuit_writer = ":" + name + "_circuit_writer",
         visibility = library_visibility,
     )
     _schematic(
@@ -2034,6 +2169,7 @@ def ledare_variant(
     Its targets are its block's, with the same names, made from the
     variant's `name` as `ledare_block` makes a block's from its own
     (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
+    `name_<pdk>_parameters_binary`, `name_<pdk>_schematic_circuit`,
     `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
     `name_signoff_table` and `name_qualification_table`, which render its
     tables, and `name_sweep`, and
@@ -2068,7 +2204,10 @@ def ledare_variant(
       its processes, are its parameters and requirements there, built by
       the block's own binaries, `name_merged_parameters` and
       `name_requirements_check`, from the block's built files and the
-      variant's.
+      variant's; and `name_<pdk>_parameters_binary` and
+      `name_<pdk>_schematic_circuit` by the block's
+      `name_parameters_encoder` and `name_circuit_writer`, from the
+      variant's parameters.
 
     Args:
       name: Name of the variant: what it is, such as `inverter_x3` or
@@ -3950,9 +4089,11 @@ def _block_checks(
         estimate_overrides = {}):
     """Every check of a block, its sweep and its parameters library.
 
-    Each is made from the block's target, `block`. Rules build each check's
-    actions, and the library's module, from the block's LedareBlockInfo, and
-    the layout's checks from the layout's LedareLayoutInfo, at analysis
+    And its parameters in binary and its circuit from its schematic alone,
+    for programs outside Python, which no check reads. Each is made from
+    the block's target, `block`. Rules build each check's actions, and the
+    library's module, from the block's LedareBlockInfo, and the layout's
+    checks from the layout's LedareLayoutInfo, at analysis
     time, so the block's target is all that they need of it, in any
     package. What is chosen when BUILD files load is given here: the
     targets' names, the block's processes and whether it has a layout,
@@ -4010,6 +4151,25 @@ def _block_checks(
         source = "//%s:%s" % (native.package_name(), name),
         visibility = visibility,
     )
+
+    # Its parameters in binary and its circuit from its schematic alone, on
+    # each process, which no check reads: for programs outside Python, as
+    # Stick's front end (docs/proposals/stick.md, steps 3 and 4).
+    for pdk in processes:
+        _binary_parameters(
+            name = name + "_" + pdk + "_parameters_binary",
+            block = block,
+            pdk = pdk,
+            out = name + "_" + pdk + "_parameters.binpb",
+            visibility = visibility,
+        )
+        _schematic_circuit(
+            name = name + "_" + pdk + "_schematic_circuit",
+            block = block,
+            pdk = pdk,
+            circuit = name + "_" + pdk + "_schematic_circuit.binpb",
+            visibility = visibility,
+        )
 
     # The spec checks' reports, before and after layout on each process,
     # which the qualification table is of; and every check's report on each

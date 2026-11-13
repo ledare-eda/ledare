@@ -275,11 +275,13 @@ provider reads the code's providers from the same target, so the provider
 doesn't repeat them. None of the provider's files reach the runfiles of what
 depends on the block. The binaries that it names (the layout generator and the
 tools that build the parameters and requirements) import `name_code`, as `name`
-depends on them, and every block has them. The planners of the spec's and the
-symmetry test's simulations aren't among them: each is a `py_binary` that
-`ledare_block` (and `ledare_variant`) makes, depending on the block's
-`name_schematic`, its code without its layout's (next entry), a target rather
-than its sources, and the check's pool takes it as its own runner
+depends on them, and every block has them; the two that write its parameters in
+binary and its circuit from its schematic import `name_schematic_code` ("A
+block's parameters are written in binary too, ...", below). The planners of the
+spec's and the symmetry test's simulations aren't among them: each is a
+`py_binary` that `ledare_block` (and `ledare_variant`) makes, depending on the
+block's `name_schematic`, its code without its layout's (next entry), a target
+rather than its sources, and the check's pool takes it as its own runner
 (`spec_simulations` for the spec checks, whose reports run it too,
 netlists_and_simulation.md, "A spec check's simulations and reports are rules
 that read the block's LedareBlockInfo, ...", and `symmetry_simulations` for the
@@ -344,6 +346,33 @@ second target, where the programs that draw nothing are a few of Ledare's); the
 planners on `name`, as they were (each carried the routing, scipy and HiGHS, and
 an edit of its block's layout code reran every planning action of the block).
 
+**A block's parameters are written in binary too, and its circuit from its
+schematic alone, each by an action of its own that no check reads.** On each
+process, `name_<pdk>_parameters_binary` writes the message of the textproto
+`name_<pdk>_parameters` as `name_<pdk>_parameters.binpb`, and
+`name_<pdk>_schematic_circuit` the Package that the generator builds from it as
+`name_<pdk>_schematic_circuit.binpb`, for a block and a variant alike, with a
+layout or without one. They are for programs outside Python: Stick's front end
+decodes a variant's parameters by the block's descriptors and parses no text
+format, and its checks read the variant's nets and devices before any layout is
+drawn ([../proposals/stick.md](../proposals/stick.md)). Each rule reads the
+block's LedareBlockInfo and runs the block's binary, `name_parameters_encoder`
+or `name_circuit_writer`, which import `name_schematic_code`, as they draw
+nothing. The binary is written from the built textproto, so the merge stays one
+program, and an edit that writes the same textproto reruns nothing more. The
+schematic's circuit is the same bytes as the layout's,
+`name_<pdk>_circuit.binpb`, in every variant of the seven blocks of Stick's
+fixtures, which their MR compared; the layout's checks keep reading the
+layout's, which its action writes from the schematic that it draws. *Rejected:*
+the merger writing the binary beside the textproto (every parameters action
+would rerun once, and again at any edit of the encoding); the layout's circuit
+for these programs (they would wait for the layout, and a layout drawn from a
+stick diagram would read what its own action writes); the layout's action
+reading the schematic's circuit (it builds the schematic that it draws anyway,
+and every layout action, and what reads a layout, would rerun on the changed
+inputs); the binaries on `name_code` (an edit of the layout's code would rerun
+them).
+
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
 LedareBlockInfo of the block's `name` (and a layout's checks from its
@@ -365,11 +394,12 @@ requirements check it against the block's provider ("A variant is made from its
 block's target, ...", below). Beside checking its attributes, `ledare_block`
 itself makes only what a variant makes another way, or not at all: the block's
 code (`name_code`) and the binaries that run it in build actions, the layout
-generator, `name_merged_parameters` and `name_requirements_check`, which import
-the code and which `name` names; the built parameters and requirements on each
-process, genrules that run those binaries (for a parent, `_block_parameters`, a
-rule that reads its children's targets), whose files `name` returns, so that
-they can't read `name` (a variant builds its own from its block's provider, with
+generator, `name_merged_parameters`, `name_requirements_check`,
+`name_parameters_encoder` and `name_circuit_writer`, which import the code and
+which `name` names; the built parameters and requirements on each process,
+genrules that run those binaries (for a parent, `_block_parameters`, a rule that
+reads its children's targets), whose files `name` returns, so that they can't
+read `name` (a variant builds its own from its block's provider, with
 `_block_parameters` given the block, below), and which write a block's file
 again also where it merges no values, so that an edit of it that changes no
 value, as a comment's, reruns that action alone and none of the many that read
