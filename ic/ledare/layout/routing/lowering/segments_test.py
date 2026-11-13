@@ -481,9 +481,7 @@ class SegmentsTest(unittest.TestCase):
                 self.subTest(x=x),
                 patch.object(constraints, "bound", return_value=10**6) as bound,
             ):
-                lacks = _check_separation(
-                    layout.snapshot(), constraints, coordinates, a, b
-                )
+                lacks = _check_separation(layout.tech, constraints, coordinates, a, b)
                 self.assertEqual([call.args for call in bound.call_args_list], asked)
                 self.assertEqual(len(lacks), 0 if asked else 1)
 

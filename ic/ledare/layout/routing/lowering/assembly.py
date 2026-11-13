@@ -61,6 +61,7 @@ from ic.ledare.layout.routing.lowering.via_rows import (
 )
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.statements import Shielded
+from ic.ledare.layout.tech import Tech
 
 
 def _decide(
@@ -255,6 +256,7 @@ def _discovery(
         shape_frames,
         rows_at,
         classifying(graph, crossings, row_names, free_rows),
+        tech=tech,
     )
     if build_only:
         raise Built((constraints, len(constraints.added), bounds), crossed)
@@ -307,7 +309,7 @@ def _orders_opened(
         before = [
             (moving(holder(objects, s.rect, places), s), s)
             for s in base_shapes
-            if snapshot.tech.is_cut(s.layer)
+            if read.tech.is_cut(s.layer)
         ]
         order_spaces = selected(
             constraints, graph, order_spaces, stated_held, footprints, choices, before
@@ -343,6 +345,7 @@ def _orders_opened(
             read.runs,
             big,
             dry,
+            tech=read.tech,
         )
     return _Orders(clustered, opened, order_preference, order_ties)
 
@@ -651,6 +654,7 @@ def _filled_and_proven(
         footprints,
         coordinates,
         at,
+        tech=read.tech,
     )
     # Every separation that the proof lacks: an error, the first named in
     # full. The shapes drawn before the routing join what stands at their
@@ -669,6 +673,7 @@ def _filled_and_proven(
         clustered,
         at,
         one,
+        tech=read.tech,
     )
     if lacks and not dry:
         others = pairs - 1
@@ -793,6 +798,7 @@ def _realized(
         choices,
         chosen,
         chosen_of,
+        tech=tech,
     )
 
 
@@ -813,8 +819,11 @@ def lower(
     alike: Sequence[Sequence[int]] = (),
     relations: Relations | None = None,
     drawing: bool = False,
+    tech: Tech,
 ) -> DrawnGraph:
-    """One lowering of ``lower``'s, on ``snapshot``: with
+    """One lowering of ``lower``'s, on ``snapshot``, by the rules ``tech``,
+    the request's own, which its entry builds from the snapshot's PDK
+    descriptor (``passes.first``): with
     ``build_only``, it raises Built with its constraints once it has made
     them, but for the accesses' bounds, rather than solve them, which the
     room of a failed lowering reads (``passes.room_of``); a ConstraintError
@@ -844,7 +853,9 @@ def lower(
     ``clustered``, else of the decide pass's selection (`selected`), but in
     the single-cut pass; the drawing refuses cuts that the decks would read
     as an array that it doesn't hold (`check_clusters`)."""
-    read = reading.read(snapshot, graph, pins, objects, object_layers, object_spaces)
+    read = reading.read(
+        snapshot, graph, pins, objects, object_layers, object_spaces, tech=tech
+    )
     held_rows = reading.rows_held(snapshot, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
         read, held_rows, pins, choices, clustered, relations

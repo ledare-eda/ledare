@@ -637,6 +637,8 @@ def opened_orders(
     runs: Sequence[tuple[Segment, ...]],
     big: int,
     dry: bool,
+    *,
+    tech: Tech,
 ) -> tuple[Opened, dict[str, int], list[str]]:
     """The orders that a picture leaves open (``relations``) and the solve
     states or chooses, in the graph's order (`_order_candidates`, of the
@@ -649,7 +651,7 @@ def opened_orders(
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = proofs.held(snapshot, graph, terminals, sources_of, footprints, continued)
     forced, pairs = _order_candidates(
-        snapshot.tech,
+        tech,
         constraints,
         footprints,
         [

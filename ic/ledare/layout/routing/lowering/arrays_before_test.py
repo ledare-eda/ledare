@@ -258,6 +258,7 @@ class ProofTest(unittest.TestCase):
                     clustered,
                     lambda f: f.shape(defaultdict(int)),
                     _ONE,
+                    tech=_TECH,
                 )
                 self.assertEqual(
                     [lack for lack, _ in found],

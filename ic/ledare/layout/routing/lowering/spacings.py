@@ -16,6 +16,7 @@ from ic.ledare.layout.statements import (
     LeastSpaces,
     Spaced,
     least_spacing,
+    routed_spacing_problem,
     spaced,
     spacing_problem,
 )
@@ -154,6 +155,8 @@ def check_spacings(
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
     drawn: Sequence[Shape],
+    *,
+    tech: Tech,
 ) -> list[Spaced]:
     """The spacings as statements for ``finish`` to check (``Spaced``),
     once refused where one can't mean anything: without a unique name, as
@@ -162,7 +165,6 @@ def check_spacings(
     nets have no shapes on one metal from m2 up, in the graph or drawn
     before it, which it would keep apart, or of a net from the shield that
     the layout states for it."""
-    tech = snapshot.tech
     known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
     names = [s.name for s in graph.spacings]
     upper = tech.metals[1:]
@@ -209,7 +211,9 @@ def check_spacings(
                 f"{', '.join(upper)}, so it keeps nothing apart"
             )
         statement = spaced(spacing.a, spacing.b, spacing.times)
-        wrong = snapshot.routed_spacing_problem(statement)
+        wrong = routed_spacing_problem(
+            snapshot.schematic.name, snapshot.frozen, snapshot.stated, statement
+        )
         if wrong:
             raise LayoutError(f"spacing {spacing.name}: {wrong}")
         statements.append(statement)

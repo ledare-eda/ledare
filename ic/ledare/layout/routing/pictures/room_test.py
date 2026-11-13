@@ -537,6 +537,7 @@ class RoomTest(unittest.TestCase):
                 native.objects,
                 None,
                 build_only=True,
+                tech=Tech(pdk),
             )
         stated = [
             (arguments[0], arguments[1])

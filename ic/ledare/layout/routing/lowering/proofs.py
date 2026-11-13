@@ -40,6 +40,7 @@ from ic.ledare.layout.routing.lowering.results import (
 )
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.spacing import capacitor_spaces, layer_space, plate_obstacles
+from ic.ledare.layout.statements import single_nets
 from ic.ledare.layout.tech import Tech
 
 
@@ -105,6 +106,8 @@ def checked(
     objects: Mapping[str, Rect],
     object_layers: Mapping[str, Sequence[str]],
     object_spaces: Mapping[str, Mapping[str, int]],
+    *,
+    tech: Tech,
 ) -> _Checked:
     """``graph`` checked against ``snapshot``, ``pins`` and ``objects``,
     with the objects' layers and spaces of their own, a LayoutError where
@@ -115,7 +118,6 @@ def checked(
     continues a rail as wide as the rail (`_continuing`), and those
     segments; its boundaries and reaching junctions, by name; and each
     node's net."""
-    tech = snapshot.tech
     _check_objects(tech, objects, object_layers, object_spaces)
     names = (
         [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
@@ -129,7 +131,7 @@ def checked(
     # The landings on tracks (Via.on), by name.
     landings = {n.name: n for n in graph.nodes if isinstance(n, Via) and n.on}
     _check_reaches(tech, graph, layers)
-    graph, continued = _continuing(snapshot, graph, nodes, terminals)
+    graph, continued = _continuing(snapshot, graph, nodes, terminals, tech=tech)
     _check_segments(tech, graph, nodes, layers, links)
     boundaries, reaching = _ends_checked(graph)
     nets = _nets(nodes, links, terminals)
@@ -347,6 +349,8 @@ def lacks(
     clustered: Clusters,
     at: Callable[[Footprint], Shape],
     one: Callable[[Footprint, Footprint], bool],
+    *,
+    tech: Tech,
 ) -> tuple[list[tuple[Lack, str]], int]:
     """Every separation that the proof lacks, of two of ``footprints``, and
     of one of them and a shape drawn before the routing, each with its
@@ -355,7 +359,6 @@ def lacks(
     plate's edge; of two that it takes as one, a gap between them that no
     fill closes (`_unfilled`); and how many pairs lack one, a fill's lack
     being one for each of its objects."""
-    tech = snapshot.tech
     lacks: list[tuple[Lack, str]] = []
     # How many pairs lack one: a fill's lack is one for each of its objects.
     pairs = 0
@@ -367,7 +370,7 @@ def lacks(
             lacks += found
             continue
         found = _check_separation(
-            snapshot,
+            tech,
             constraints,
             coordinates,
             a,
@@ -418,7 +421,7 @@ def lacks(
         # A routed via's cut keeps the arrays' gap from the cuts drawn before
         # the routing that the rule holds it apart from (`Clusters.before`).
         found = _check_separation(
-            snapshot,
+            tech,
             constraints,
             coordinates,
             a,
@@ -809,6 +812,8 @@ def _continuing(
     graph: Graph,
     nodes: Mapping[str, Node],
     terminals: Mapping[str, Shape],
+    *,
+    tech: Tech,
 ) -> tuple[Graph, dict[str, str]]:
     """``graph`` with each segment that continues a tap row's rail
     (``Segment.continues``) as wide as the rail is tall, and those segments,
@@ -819,7 +824,6 @@ def _continuing(
     right, may be continued, on its own layer: from a pin of the rail, or
     on from the end of a segment that continues it, the same way, beyond a
     via or a junction there (a landing on the rail's continuation)."""
-    tech = snapshot.tech
     native = snapshot.native_rows
     rails = {r.rail.name for r in native.rows if r.rail} if native else set()
     found: dict[str, str] = {}
@@ -990,7 +994,7 @@ def facing(
 
 
 def _check_separation(
-    snapshot: Snapshot,
+    tech: Tech,
     constraints: Constraints,
     coordinates: Mapping[str, int],
     a: Footprint,
@@ -1017,7 +1021,6 @@ def _check_separation(
     only on the sides on which the two are that far apart at the chosen
     ``coordinates`` (``separated``), where ``shapes`` draws each, given
     for many pairs to draw each footprint once."""
-    tech = snapshot.tech
     gap = layer_space(tech, a.layer, b.layer)
     if a.layer != b.layer and not gap:
         return []
@@ -1079,6 +1082,8 @@ def check_single_cuts(
     nodes: Mapping[str, Node],
     targets: Mapping[str, frozenset[str]],
     stated: Collection[str],
+    *,
+    tech: Tech,
 ) -> None:
     """A LayoutError, the lowering's own fault, where the connections by
     one cut that ``drawn`` makes aren't those that its solve counted, but
@@ -1089,11 +1094,11 @@ def check_single_cuts(
     solve chose two cuts for; or none at a cut of a via's of ``targets``
     whose room it chose one cut for, which it counted."""
     found = _targets(
-        snapshot.tech,
+        tech,
         drawn.routed.snapshot.shapes,
         drawn.shapes,
         nodes,
-        snapshot.single_nets(),
+        single_nets(snapshot.stated),
     )
     chosen = dict(drawn.routed.cuts_chosen)
     wrong = sorted(

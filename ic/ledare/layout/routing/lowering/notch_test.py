@@ -170,7 +170,7 @@ class NotchTest(unittest.TestCase):
         fill = _box(owner, "n", Rect(0, 0, 200, 500), of=("via.a", "via.b"))
         near = _box("via.c", "m", Rect(300, 0, 800, 500))
         found = _check_separation(
-            layout.snapshot(),
+            layout.tech,
             Constraints(layout.tech.grid),
             defaultdict(int),
             fill,
@@ -198,7 +198,7 @@ class NotchTest(unittest.TestCase):
         fill = _box(owner, "n", Rect(0, 0, 200, 500), of=("via.p",))
         rail = fixed("rail", Shape("m2", Rect(300, 0, 800, 500), "m"))
         found = _check_separation(
-            layout.snapshot(),
+            layout.tech,
             Constraints(layout.tech.grid),
             defaultdict(int),
             fill,

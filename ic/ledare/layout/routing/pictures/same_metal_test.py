@@ -743,10 +743,10 @@ class EqualTest(unittest.TestCase):
                 decided.extend([decision.crossings] if found else [])
                 raise
 
-        def built(*args: Any) -> Any:
+        def built(*args: Any, **kwargs: Any) -> Any:
             # The crossings that the room's constraints take.
             roomed.extend([args[-1]] if args[-1] is not None else [])
-            return build(*args)
+            return build(*args, **kwargs)
 
         with (
             mock.patch.object(assembly, "lower", deciding),
@@ -794,15 +794,15 @@ class EqualTest(unittest.TestCase):
                 decided.extend([error.crossings] if found else [])
                 raise
 
-        def keeping(*args: Any) -> Any:
+        def keeping(*args: Any, **kwargs: Any) -> Any:
             # Each set of constraints' crossings, by the constraints.
-            gates, ruled_out, crossed = keep(*args)
+            gates, ruled_out, crossed = keep(*args, **kwargs)
             kept[id(args[2])] = crossed
             return gates, ruled_out, crossed
 
-        def rebuilt(*args: Any) -> Any:
+        def rebuilt(*args: Any, **kwargs: Any) -> Any:
             # The single-cut pass's constraints, which the room reads.
-            made.append(single(*args))
+            made.append(single(*args, **kwargs))
             return made[-1]
 
         with (

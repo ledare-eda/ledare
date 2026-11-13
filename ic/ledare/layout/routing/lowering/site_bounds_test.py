@@ -249,9 +249,9 @@ class SiteBoundsTest(unittest.TestCase):
         found: list[list[Any]] = []
         filled = assembly.filled
 
-        def reading(*args: Any) -> Any:
+        def reading(*args: Any, **kwargs: Any) -> Any:
             found.append(list(args[5]["j"]))
-            return filled(*args)
+            return filled(*args, **kwargs)
 
         with mock.patch.object(assembly, "filled", reading):
             lowering.apply_lowering(layout, graph, prepared.pins, prepared.objects)

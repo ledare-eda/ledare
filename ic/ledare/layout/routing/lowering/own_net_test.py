@@ -145,6 +145,7 @@ def _lacks(
         Clusters(),
         _drawn,
         _ONE,
+        tech=_TECH,
     )
     return [lack for lack, _ in found]
 

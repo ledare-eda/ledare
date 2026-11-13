@@ -55,6 +55,7 @@ py_library(
         "//ic/ledare/layout:statements",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed",
+        "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//numpy",
         "@pypi//scipy",

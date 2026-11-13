@@ -165,17 +165,11 @@ from ic.ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ic.ledare.layout.spacing import plate_problems as _plate_problems
 from ic.ledare.layout.statements import block_same_metal_problem as _same_metal_problem
 from ic.ledare.layout.statements import block_width_problem as _width_problem
-from ic.ledare.layout.statements import cut_mode as _cut_mode
 from ic.ledare.layout.statements import generated_problem as _generated_problem
 from ic.ledare.layout.statements import mosfets as _mosfets
-from ic.ledare.layout.statements import (
-    routed_spacing_problem as _routed_spacing_problem,
-)
-from ic.ledare.layout.statements import routed_width_problem as _routed_width_problem
 from ic.ledare.layout.statements import single_nets as _single_nets
 from ic.ledare.layout.statements import single_vias as _single_vias
 from ic.ledare.layout.statements import spaced_from_shield as _spaced_from_shield
-from ic.ledare.layout.statements import stated_two_cut_vias as _two_cut_vias
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
     AllowUnrelatedConductors,
@@ -1294,66 +1288,6 @@ class Snapshot:
     def single_nets(self) -> frozenset[str]:
         """As `Layout._single_nets`."""
         return _single_nets(self.stated)
-
-    def single_vias(self) -> dict[str, SingleCuts]:
-        """As `Layout._single_vias`."""
-        return _single_vias(self.stated)
-
-    def two_cut_vias(self) -> dict[str, tuple[str, TwoCuts]]:
-        """The routing's vias that the layout states stand two cuts, each
-        with its axis and the statement (`two_cuts`)."""
-        return _two_cut_vias(self.stated)
-
-    def cut_mode(self) -> str:
-        """The mode in which the lowering chooses the vias' cuts
-        (`cut_choices`), "auto" by default."""
-        return _cut_mode(self.stated)
-
-    def mosfets(self) -> Mapping[str, circuit_pb2.Mosfet]:
-        """The schematic's MOSFETs, by name."""
-        return self.again.mosfets
-
-    def same_metal_problem(self, statement: SameMetal) -> str:
-        """As `Layout._same_metal_problem`."""
-        return _same_metal_problem(
-            self.schematic.module, self.schematic.name, self.frozen, statement
-        )
-
-    def routed_spacing_problem(self, statement: Spaced) -> str:
-        """Why the routing lowering can't keep `statement` here (a spacing of
-        a net from its own shield, `_spaced_from_shield`); "" if it can."""
-        return _routed_spacing_problem(
-            self.schematic.name, self.frozen, self.stated, statement
-        )
-
-    def routed_width_problem(self, statement: Widened) -> str:
-        """Why the routing lowering can't draw `statement` here (a net of
-        another width, stated already); "" if it can."""
-        return _routed_width_problem(
-            self.tech,
-            self.schematic.module,
-            self.schematic.name,
-            self.frozen,
-            self.stated,
-            statement,
-        )
-
-    def check_open(self) -> None:
-        """Raises CellError where the cell is finished, as `Layout.apply`
-        couldn't draw in it."""
-        if self.frozen:
-            raise CellError(f"{self.schematic.name} is finished and can't change")
-
-    def check_drawable(self, shape: Shape) -> None:
-        """Raises where `Layout.apply` couldn't draw `shape` as routing, as
-        `Layout._add_generated` would: in a finished cell (CellError), on a
-        layer that the PDK hasn't, or on a net that the schematic hasn't."""
-        self.check_open()
-        wrong = _generated_problem(
-            self.tech, self.schematic.module, self.schematic.name, shape
-        )
-        if wrong:
-            raise LayoutError(wrong)
 
     def state(self, *statements: Stated) -> Snapshot:
         """This snapshot with `statements` stated, refused as `Layout.state`

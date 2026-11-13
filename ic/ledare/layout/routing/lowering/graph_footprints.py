@@ -173,7 +173,7 @@ def _pads(
     # or a via at its pin. Their first cut's pads enclose it as the PDK asks
     # for a matched device's cuts (GF180MCU's Vn.3iii and Vn.4iii), and so
     # do the cuts that ``contact_cuts`` fills there.
-    around, within = matched_vias(snapshot, graph, nodes, pins)
+    around, within = matched_vias(snapshot, graph, nodes, pins, tech=tech)
     # The metals that each net's width leaves out (layers=), where its vias'
     # pads stay those of one cut.
     left_out = {
@@ -902,6 +902,7 @@ def _cell_edges(
         rows_at,
         {n: [caps_of(n, pick) for pick in picks] for n, picks in flat.items()},
         edge_option,
+        tech=read.tech,
     )
     for node, picks in by_option.items():
         at = len(picks)

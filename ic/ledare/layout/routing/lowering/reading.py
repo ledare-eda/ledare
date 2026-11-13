@@ -134,13 +134,14 @@ def read(
     objects: Mapping[str, Rect] | None,
     object_layers: Mapping[str, Sequence[str]] | None,
     object_spaces: Mapping[str, Mapping[str, int]] | None,
+    *,
+    tech: Tech,
 ) -> Read:
     """What one lowering reads of ``graph`` on ``snapshot`` (`Read`); a
     LayoutError where it doesn't hold together, or a pin's native area
     isn't met where it asks for it."""
-    tech = snapshot.tech
     objects = objects or {}
-    places = graph_order.places(snapshot, graph)
+    places = graph_order.places(snapshot, graph, tech=tech)
     object_layers = object_layers or {}
     object_spaces = object_spaces or {}
     (
@@ -155,9 +156,11 @@ def read(
         boundaries,
         reaching,
         nets,
-    ) = checked(snapshot, graph, pins, objects, object_layers, object_spaces)
+    ) = checked(snapshot, graph, pins, objects, object_layers, object_spaces, tech=tech)
     base_shapes = tuple(snapshot.shapes)
-    graph, stated, widened_by = widths(snapshot, graph, nets, pins, base_shapes)
+    graph, stated, widened_by = widths(
+        snapshot, graph, nets, pins, base_shapes, tech=tech
+    )
     runs = straight_runs(graph.segments, alias)
     tracks = graph_rows.tracks(landings, runs, alias)
     rail_names = (
@@ -181,7 +184,7 @@ def read(
         for r in snapshot.native_rows.rows:
             if r.rail is not None:
                 widened_by[r.rail.obstacle] = f"{um(r.rail.shape.rect.height)} um tall"
-    kept = check_spacings(snapshot, graph, nets, pins, base_shapes)
+    kept = check_spacings(snapshot, graph, nets, pins, base_shapes, tech=tech)
     spaced = spaces_asked(
         tech,
         graph.spacings,

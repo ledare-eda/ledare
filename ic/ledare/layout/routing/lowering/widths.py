@@ -15,7 +15,7 @@ from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Segment, Via, Width
 from ic.ledare.layout.routing.lowering.graph_rows import Track
 from ic.ledare.layout.routing.lowering.placing import um
-from ic.ledare.layout.statements import widened, width_problem
+from ic.ledare.layout.statements import routed_width_problem, widened, width_problem
 from ic.ledare.layout.tech import Tech
 
 
@@ -25,6 +25,8 @@ def widths(
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
     drawn: Sequence[Shape],
+    *,
+    tech: Tech,
 ) -> tuple[Graph, frozenset[str], dict[str, str]]:
     """``graph`` with each segment of a net that a width (``Graph.widths``)
     sizes, on a metal from m2 up, or on one that the width's layers name,
@@ -41,8 +43,7 @@ def widths(
     segment here, finish checks in the whole cell."""
     if not graph.widths:
         return graph, frozenset(), {}
-    tech = snapshot.tech
-    by_net = _widths_by_net(snapshot, graph, nets, pins, drawn)
+    by_net = _widths_by_net(snapshot, graph, nets, pins, drawn, tech=tech)
     upper = set(tech.metals[1:])
     segments: list[Segment] = []
     stated: set[str] = set()
@@ -95,6 +96,8 @@ def _widths_by_net(
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
     drawn: Sequence[Shape],
+    *,
+    tech: Tech,
 ) -> dict[str, Width]:
     """The width that sizes each net, of ``graph``'s widths (`widths`), each
     refused where it can't mean anything apart from the segments that it
@@ -102,7 +105,6 @@ def _widths_by_net(
     neither the graph nor its pins nor what is drawn before it has, an odd
     number of grid steps, sizing a net that another width sizes too, or a
     net of another width already stated to the layout."""
-    tech = snapshot.tech
     known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
     names = [w.name for w in graph.widths]
     by_net: dict[str, Width] = {}
@@ -139,7 +141,14 @@ def _widths_by_net(
         # A layer that no width sizes (statements.layers_problem), or a net
         # that the layout states otherwise; a picture's width is named as
         # its statement is written, which the message begins with.
-        wrong = snapshot.routed_width_problem(widened(w.nets, w.nm, w.layers))
+        wrong = routed_width_problem(
+            tech,
+            snapshot.schematic.module,
+            snapshot.schematic.name,
+            snapshot.frozen,
+            snapshot.stated,
+            widened(w.nets, w.nm, w.layers),
+        )
         if wrong:
             raise LayoutError(wrong if wrong.startswith(what) else f"{what}: {wrong}")
     return by_net
