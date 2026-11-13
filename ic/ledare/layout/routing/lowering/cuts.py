@@ -15,10 +15,10 @@ from ic.ledare.layout.cell import Pin as CellPin
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import facing_gap
 from ic.ledare.layout.geometry import Rect, covered
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering import cut_room
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.spacings import SpacesAsked, asked
 from ic.ledare.layout.statements import Shielded
 from ic.ledare.layout.tech import Tech
@@ -26,7 +26,7 @@ from ic.ledare.pdk import pdk_pb2
 
 
 def matched_vias(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     pins: Mapping[str, Shape],
@@ -56,11 +56,11 @@ def matched_vias(
       which the rows draw large enough, so that the metal encloses it and
       the pad below stays one cut's, as do the orders that keep two such
       vias apart."""
-    native = snapshot.native_rows
+    native = request.placed.native_rows
     # The pins of a matched device's metal: the native rows' that they mark
     # so, and the heads of the matched resistors that `Layout.resistors`
     # drew.
-    heads = snapshot.matched_terminals
+    heads = request.placed.matched_terminals
     drawn = frozenset(name for name, shape in pins.items() if shape in heads)
     matched = (native.matched if native is not None else frozenset()) | drawn
     if not matched:

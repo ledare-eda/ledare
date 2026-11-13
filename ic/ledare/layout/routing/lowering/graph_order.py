@@ -10,9 +10,9 @@ from dataclasses import dataclass, field
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.placing import Footprint
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.tech import Tech
 
@@ -68,17 +68,17 @@ class Places:
         return (1, self.of(f.owner), self.layer(base.layer), box, self.net(base.net))
 
 
-def places(snapshot: Snapshot, graph: Graph, *, tech: Tech) -> Places:
-    """The graph's order for ``graph`` lowered on ``snapshot``'s rows."""
+def places(request: Request, graph: Graph, *, tech: Tech) -> Places:
+    """The graph's order for ``graph`` lowered on ``request``'s rows."""
     places = {n.name: i for i, n in enumerate(graph.nodes)}
     places.update({s.name: len(graph.nodes) + i for i, s in enumerate(graph.segments)})
-    nets = {n: i for i, n in enumerate(snapshot.schematic.module.netlist.nets)}
+    nets = {n: i for i, n in enumerate(request.circuit.module.netlist.nets)}
     layers: dict[str, int] = {}
     for cut in tech.rules.cuts:
         for layer in (*cut.below, cut.name, cut.above):
             layers.setdefault(layer, len(layers))
     native: dict[str, tuple[int, int, tuple[int, int, int, int], int]] = {}
-    placed = snapshot.native_rows
+    placed = request.placed.native_rows
     frames = _frames_of(placed)
     if placed is not None:
         rows = {r.declaration.name: k for k, r in enumerate(placed.rows)}

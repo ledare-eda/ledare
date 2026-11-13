@@ -28,6 +28,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.layout import Layout, Snapshot
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering import graph_order, placing
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.routing.pictures.derived_gaps import (
     Gaps,
@@ -86,9 +87,9 @@ def first_keys() -> Iterator[list[Read]]:
     found: list[Read] = []
     places = graph_order.places
 
-    def keying(snapshot: Snapshot, graph: Graph, *, tech: Tech) -> graph_order.Places:
-        made = places(snapshot, graph, tech=tech)
-        native = snapshot.native_rows
+    def keying(request: Request, graph: Graph, *, tech: Tech) -> graph_order.Places:
+        made = places(request, graph, tech=tech)
+        native = request.placed.native_rows
         if not found and native is not None:
             frames = {f.name: f.envelope.x0 for f in native.frames}
             at = {
@@ -113,7 +114,7 @@ def first_keys() -> Iterator[list[Read]]:
                     named(s),
                     holder in made.native,
                 )
-                for s in snapshot.shapes
+                for s in request.placed.shapes
                 if s.layer in made.layers
                 for holder in [graph_order.holder(native.objects, s.rect, made)]
             )

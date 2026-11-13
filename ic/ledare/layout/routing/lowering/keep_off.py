@@ -17,7 +17,6 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, union_area
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
@@ -31,6 +30,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     Row,
 )
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, um
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Crossed
 from ic.ledare.layout.statements import (
     COVERING,
@@ -62,7 +62,7 @@ class Gate:
 
 
 def kept_off(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     constraints: Constraints,
     footprints: Sequence[Footprint],
@@ -101,16 +101,16 @@ def kept_off(
     # gates, within MP.10's 1 % of its gate area (decisions/
     # authored_routing.md, "The lowering keeps other nets' routing off the
     # gates of a matched group that asks for no unrelated conductors ...").
-    intent_groups, own = _intent_groups(snapshot)
+    intent_groups, own = _intent_groups(request)
     intents = {name for name, _ in intent_groups}
     if not statements and not intent_groups:
         return [], None, frozenset()
     equal = {m.name for m in statements if m.coverage == "equal"}
-    mosfets = mosfets_of(snapshot.schematic.module)
+    mosfets = mosfets_of(request.circuit.module)
     gate_at = partial(
         _gate_at, shape_rows=shape_rows, shape_frames=shape_frames, rows_at=rows_at
     )
-    gates = _stated_gates(snapshot, statements, base_shapes, gate_at)
+    gates = _stated_gates(request, statements, base_shapes, gate_at)
     # Each member's gate area and the area of it under the conductors of
     # other nets that are drawn before the routing, which the routing's
     # share of MP.10's 1 % leaves out.
@@ -149,7 +149,7 @@ def kept_off(
             crossing,
             crossed_bands,
         )
-    conflict = _stated_choices(constraints, snapshot, pending, big)
+    conflict = _stated_choices(constraints, request, pending, big)
     _equal_statements(constraints, statements, gates, crossing, base_shapes, big)
     # Each member's gates under the routing's crossings, with what is drawn
     # over them before it, within MP.10's 1 % of their area.
@@ -242,7 +242,7 @@ class _Keeping:
 
 
 def _intent_groups(
-    snapshot: Snapshot,
+    request: Request,
 ) -> tuple[list[tuple[str, tuple[str, ...]]], dict[str, frozenset[str]]]:
     """The matched groups that ask for no unrelated conductors, each named
     for a reason, with its members (`kept_off`), and each member's own
@@ -255,13 +255,13 @@ def _intent_groups(
     # gates of a matched group that asks for no unrelated conductors ...").
     allowed = {
         frozenset(s.members)
-        for s in snapshot.stated
+        for s in request.stated
         if isinstance(s, AllowUnrelatedConductors)
     }
-    known = mosfets_of(snapshot.schematic.module)
+    known = mosfets_of(request.circuit.module)
     intent_groups: list[tuple[str, tuple[str, ...]]] = []
     own: dict[str, frozenset[str]] = {}
-    for intent in snapshot.schematic.module.netlist.intents:
+    for intent in request.circuit.module.netlist.intents:
         if (
             intent.WhichOneof("kind") != "match"
             or circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS
@@ -304,7 +304,7 @@ def _gate_at(
 
 
 def _stated_gates(
-    snapshot: Snapshot,
+    request: Request,
     statements: Sequence[core.SameMetal],
     base_shapes: Sequence[Shape],
     gate_at: Callable[[str, Rect], Footprint],
@@ -315,7 +315,7 @@ def _stated_gates(
     name, written wrongly, of no matched group, or of a member whose
     fingers aren't all drawn before the routing."""
     names = [m.name for m in statements]
-    mosfets = mosfets_of(snapshot.schematic.module)
+    mosfets = mosfets_of(request.circuit.module)
     gates: list[Gate] = []
     for m in statements:
         if not m.name or m.name.startswith("$") or names.count(m.name) > 1:
@@ -325,9 +325,9 @@ def _stated_gates(
             )
         statement = SameMetal(m.members, m.coverage)
         wrong = stated_problem(statement) or block_same_metal_problem(
-            snapshot.schematic.module,
-            snapshot.schematic.name,
-            snapshot.frozen,
+            request.circuit.module,
+            request.circuit.name,
+            request.placed.frozen,
             statement,
         )
         if wrong:
@@ -632,7 +632,7 @@ def _off_each_gate(
 
 def _stated_choices(
     constraints: Constraints,
-    snapshot: Snapshot,
+    request: Request,
     pending: Sequence[_Pending],
     big: int,
 ) -> Conflict | None:
@@ -642,7 +642,7 @@ def _stated_choices(
     between the rows, where the rows move; where one can't hold, each
     stated whole, as the error asks for that room; and that one's
     conflict."""
-    placed = snapshot.native_rows
+    placed = request.placed.native_rows
     framed = placed is not None and bool(placed.frames)
     pruned, conflict = _propagated(constraints, pending, framed)
     # Each choice with the options that the others leave it, as the rows

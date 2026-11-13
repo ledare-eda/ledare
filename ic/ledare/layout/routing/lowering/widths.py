@@ -11,16 +11,16 @@ from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Segment, Via, Width
 from ic.ledare.layout.routing.lowering.graph_rows import Track
 from ic.ledare.layout.routing.lowering.placing import um
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.statements import routed_width_problem, widened, width_problem
 from ic.ledare.layout.tech import Tech
 
 
 def widths(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
@@ -43,7 +43,7 @@ def widths(
     segment here, finish checks in the whole cell."""
     if not graph.widths:
         return graph, frozenset(), {}
-    by_net = _widths_by_net(snapshot, graph, nets, pins, drawn, tech=tech)
+    by_net = _widths_by_net(request, graph, nets, pins, drawn, tech=tech)
     upper = set(tech.metals[1:])
     segments: list[Segment] = []
     stated: set[str] = set()
@@ -91,7 +91,7 @@ def widths(
 
 
 def _widths_by_net(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
@@ -143,10 +143,10 @@ def _widths_by_net(
         # its statement is written, which the message begins with.
         wrong = routed_width_problem(
             tech,
-            snapshot.schematic.module,
-            snapshot.schematic.name,
-            snapshot.frozen,
-            snapshot.stated,
+            request.circuit.module,
+            request.circuit.name,
+            request.placed.frozen,
+            request.stated,
             widened(w.nets, w.nm, w.layers),
         )
         if wrong:

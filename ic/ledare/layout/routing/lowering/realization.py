@@ -10,7 +10,6 @@ from functools import partial
 from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
-from ic.ledare.layout.layout import Routed, Snapshot
 from ic.ledare.layout.routing.graph import (
     AccessBound,
     Boundary,
@@ -29,7 +28,8 @@ from ic.ledare.layout.routing.lowering.keep_off import Gate, check_kept_off
 from ic.ledare.layout.routing.lowering.open_orders import Opened, ordered
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed
 from ic.ledare.layout.routing.lowering.proofs import one_conductor
-from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph
+from ic.ledare.layout.routing.lowering.request import Request
+from ic.ledare.layout.routing.lowering.results import CutChoice, Drawn
 from ic.ledare.layout.routing.lowering.via_choices import way
 from ic.ledare.layout.statements import (
     SameMetal,
@@ -42,7 +42,7 @@ from ic.ledare.layout.tech import Tech
 
 
 def filled(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     alias: Mapping[str, str],
@@ -121,7 +121,7 @@ def filled(
     # the routing, which joins what stands at its pins (`native_joints`),
     # where the native fills above leave the gap.
     sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    held = proofs.held(snapshot, graph, terminals, sources, footprints, continued)
+    held = proofs.held(request, graph, terminals, sources, footprints, continued)
     one = partial(one_conductor, continued=continued, sources=sources, held=held)
     footprints += _joined_gaps(tech, footprints, base_shapes, joints, one, at)
     return one
@@ -255,7 +255,7 @@ def _pad_joins(
 
 
 def drawn_graph(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     terminals: Mapping[str, Shape],
@@ -277,17 +277,17 @@ def drawn_graph(
     chosen_of: Mapping[str, tuple[CutChoice, frozenset[str]]],
     *,
     tech: Tech,
-) -> DrawnGraph:
+) -> Drawn:
     """What the lowering draws, ``footprints`` at the solved
-    ``coordinates``, its exports checked: each node's point, the shapes,
-    the runs, the accesses' bounds, the orders that the solve took, and
-    what its caller applies (``DrawnGraph.routed``), with the exports'
+    ``coordinates``, its exports checked, as plain values (`Drawn`): each
+    node's point, the shapes, the runs, the accesses' bounds, the orders
+    that the solve took, and what its caller applies, with the exports'
     pins, the wires at the cell's edges, the spacings and widths that
     ``finish`` checks, and the cuts chosen; a LayoutError for an export
-    that the graph doesn't hold, and for a shape that the snapshot can't
-    draw, and where other nets' metal stands on a matched group's gates
-    beyond the keep-off (`check_kept_off`)."""
-    _check_exports(snapshot, graph, terminals, local_segments)
+    that the graph doesn't hold, and for a shape that the layout couldn't
+    draw on what ``request`` places, and where other nets' metal stands on
+    a matched group's gates beyond the keep-off (`check_kept_off`)."""
+    _check_exports(request, graph, terminals, local_segments)
     drawn = list(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
@@ -300,9 +300,9 @@ def drawn_graph(
         base_shapes,
     )
     for _, shape in drawn:
-        _check_drawable(snapshot, shape, tech=tech)
+        _check_drawable(request, shape, tech=tech)
     exported, to_edges, meets = _at_edges(
-        snapshot,
+        request,
         graph,
         terminals,
         runs,
@@ -311,47 +311,42 @@ def drawn_graph(
         continued,
         coordinates,
     )
-    return DrawnGraph(
+    return Drawn(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
         tuple(drawn),
         len(constraints.edges) + len(constraints.sums),
         tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
         tuple(access_bounds),
-        snapshot.native_rows,
         opened.stated,
-        routed=Routed(
-            snapshot,
-            tuple(shape for _, shape in drawn),
-            tuple(exported),
-            tuple(to_edges),
-            tuple(meets),
-            # And the spacings and widths, which finish checks in the cell.
-            (
-                *kept,
-                *(widened(w.nets, w.nm, w.layers) for w in graph.widths),
-                *(SameMetal(m.members, m.coverage) for m in graph.same_metals),
-            ),
-            # The choices that the solve kept at one cut, but those that the
-            # block states, and each via's way, as `two_cuts` would state it.
-            cuts_kept=tuple(
-                (c.name, "the solve finds no room for a second cut")
-                for c in choices
-                if way(c.options[chosen[c.name]]) is None
-                and c.name not in single_vias(snapshot.stated)
-            ),
-            cuts_chosen=tuple(
-                sorted(
-                    (v, way(c.options[chosen[c.name]]) or "one")
-                    for v, (c, _) in chosen_of.items()
-                )
-            ),
-            orders_chosen=tuple(ordered(o) for o in opened.stated),
+        tuple(exported),
+        tuple(to_edges),
+        tuple(meets),
+        # And the spacings and widths, which finish checks in the cell.
+        (
+            *kept,
+            *(widened(w.nets, w.nm, w.layers) for w in graph.widths),
+            *(SameMetal(m.members, m.coverage) for m in graph.same_metals),
         ),
+        # The choices that the solve kept at one cut, but those that the
+        # block states, and each via's way, as `two_cuts` would state it.
+        cuts_kept=tuple(
+            (c.name, "the solve finds no room for a second cut")
+            for c in choices
+            if way(c.options[chosen[c.name]]) is None
+            and c.name not in single_vias(request.stated)
+        ),
+        cuts_chosen=tuple(
+            sorted(
+                (v, way(c.options[chosen[c.name]]) or "one")
+                for v, (c, _) in chosen_of.items()
+            )
+        ),
+        orders_chosen=tuple(ordered(o) for o in opened.stated),
     )
 
 
 def _check_exports(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     terminals: Mapping[str, Shape],
     local_segments: Mapping[str, Footprint],
@@ -360,7 +355,7 @@ def _check_exports(
     port that the module lacks, of a segment or pin that the graph lacks,
     of another net, or a run's that names no segment of it."""
     segment_names = {s.name for s in graph.segments}
-    ports = {p.name for p in snapshot.schematic.module.ports}
+    ports = {p.name for p in request.circuit.module.ports}
     for export in graph.exports:
         if export.net not in ports or (
             export.segment not in segment_names and export.segment not in terminals
@@ -382,7 +377,7 @@ def _check_exports(
 
 
 def _at_edges(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     terminals: Mapping[str, Shape],
     runs: Sequence[tuple[Segment, ...]],
@@ -420,7 +415,7 @@ def _at_edges(
         else:
             shape = local_segments[export.segment].shape(coordinates)
             meeting.add(export.segment)
-        _check_open(snapshot)
+        _check_open(request)
         exported.append((export.net, shape))
     # The edges are those of what is drawn now: `finish` checks that nothing
     # drawn later moves them past these wires.
@@ -837,21 +832,19 @@ def _native_end(
     )
 
 
-def _check_open(snapshot: Snapshot) -> None:
-    """Raises CellError where ``snapshot``'s cell is finished, as
+def _check_open(request: Request) -> None:
+    """Raises CellError where the cell that ``request`` draws is finished, as
     `Layout.apply` couldn't draw in it."""
-    if snapshot.frozen:
-        raise CellError(f"{snapshot.schematic.name} is finished and can't change")
+    if request.placed.frozen:
+        raise CellError(f"{request.circuit.name} is finished and can't change")
 
 
-def _check_drawable(snapshot: Snapshot, shape: Shape, *, tech: Tech) -> None:
+def _check_drawable(request: Request, shape: Shape, *, tech: Tech) -> None:
     """Raises where `Layout.apply` couldn't draw ``shape`` as routing on
-    ``snapshot``, as `Layout._add_generated` would: in a finished cell
+    what ``request`` places, as `Layout._add_generated` would: in a finished cell
     (CellError), on a layer that the PDK hasn't, by ``tech``, or on a net
     that the schematic hasn't."""
-    _check_open(snapshot)
-    wrong = generated_problem(
-        tech, snapshot.schematic.module, snapshot.schematic.name, shape
-    )
+    _check_open(request)
+    wrong = generated_problem(tech, request.circuit.module, request.circuit.name, shape)
     if wrong:
         raise LayoutError(wrong)

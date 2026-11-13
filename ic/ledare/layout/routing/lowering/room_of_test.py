@@ -4,8 +4,8 @@ hold on native rows says what room between them it needs"): the lowering's
 passes raise their error with plain values, the conflict and what the
 room's request reads of the failure (its orders and its crossings), and no
 room; from those the room builds the failed lowering's constraints again
-without a solve, when it is asked for, from copies of `lower`'s arguments,
-and is the room that `lower`'s error reports, the least gaps at which the
+without a solve, when it is asked for, from copies of `lower`'s arguments
+but its native rows (`passes.request_of`), and is the room that `lower`'s error reports, the least gaps at which the
 routing holds; a fault in building it is said after the conflict."""
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowering import _cpsat, passes
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, IntegerMetric
+from ic.ledare.layout.routing.lowering.request import RoomRequest
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, ground, inout
@@ -86,7 +87,13 @@ class RoomOfTest(unittest.TestCase):
         layout, native = _placed()
         with self.assertRaises(ConstraintError) as raised:
             passes._lower_cut_choices(
-                layout.snapshot(),
+                passes.request_of(
+                    layout.snapshot(),
+                    GRAPH,
+                    PINS,
+                    native.objects,
+                    native.object_layers,
+                ),
                 GRAPH,
                 PINS,
                 native.objects,
@@ -104,8 +111,10 @@ class RoomOfTest(unittest.TestCase):
         # constraints are built again with no metric model and no call of
         # the solver.
         layout, native, error = _failed()
-        snapshot = layout.snapshot()
         objects, object_layers = native.objects, native.object_layers
+        request = passes.request_of(
+            layout.snapshot(), GRAPH, PINS, objects, object_layers, widen=False
+        )
         assert error.conflict is not None and error.crossings is not None
         unsolved = AssertionError("the room's constraints are built with a solve")
         with (
@@ -115,7 +124,7 @@ class RoomOfTest(unittest.TestCase):
             mock.patch.object(_cpsat, "narrow", side_effect=unsolved),
         ):
             made = passes._room_made(
-                snapshot,
+                request,
                 GRAPH,
                 PINS,
                 objects,
@@ -129,15 +138,7 @@ class RoomOfTest(unittest.TestCase):
             )
         self.assertIsNotNone(made)
         room = passes.room_of(
-            snapshot,
-            GRAPH,
-            PINS,
-            objects,
-            object_layers,
-            None,
-            error.conflict,
-            error.orders,
-            error.crossings,
+            RoomRequest(request, error.conflict, error.orders, error.crossings)
         )
         self.assertEqual(room, error.room)
 
@@ -189,16 +190,11 @@ class RoomOfTest(unittest.TestCase):
             )
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
+        request = passes.request_of(
+            snapshot, GRAPH, PINS, native.objects, native.object_layers
+        )
         given = passes.room_of(
-            snapshot,
-            GRAPH,
-            PINS,
-            native.objects,
-            native.object_layers,
-            None,
-            error.conflict,
-            error.orders,
-            error.crossings,
+            RoomRequest(request, error.conflict, error.orders, error.crossings)
         )
         self.assertIsNotNone(given)
         pins.clear()

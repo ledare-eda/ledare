@@ -37,6 +37,7 @@ py_library(
         "proofs.py",
         "reading.py",
         "realization.py",
+        "request.py",
         "results.py",
         "row_places.py",
         "sides.py",

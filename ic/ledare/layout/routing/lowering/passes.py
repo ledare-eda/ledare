@@ -5,9 +5,13 @@ be by one cut and whose decide pass decides the open choices in the one
 solve, and which draws where the solve leaves every native row where it
 stands, else returns its decision (`Decision`); and the drawing request
 (`drawing`), whose draw pass draws on the rows placed again at the
-decision's gaps. `lower` is their caller's side, which places the rows
-between them; `room`; and the room of a failed lowering, a request of its
-own (`room_of`), which builds again the constraints that it reads."""
+decision's gaps; and the room of a failed lowering, a request of its own
+(`room_of`), which builds again the constraints that it reads. The requests
+are values (request.py), and what they draw too (`Drawn`). `lower` is their
+caller's side, until step 9's MR 9 moves it out of the lowering's package:
+it builds the requests from its snapshot (`request_of`), places the rows
+between the first and the drawing, and builds its own types from what they
+drew (`_drawn_graph`); and `room`."""
 
 from __future__ import annotations
 
@@ -16,21 +20,28 @@ from dataclasses import dataclass, replace
 from functools import partial
 from types import MappingProxyType
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, Snapshot
+from ic.ledare.layout.layout import Layout, Routed, Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node
 from ic.ledare.layout.routing.lowering import assembly
 from ic.ledare.layout.routing.lowering.least_gaps import lowest_room, reported
 from ic.ledare.layout.routing.lowering.metric import (
-    Conflict,
     ConstraintError,
     Room,
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.open_orders import ordered, stated_orders
 from ic.ledare.layout.routing.lowering.proofs import check_single_cuts
+from ic.ledare.layout.routing.lowering.request import (
+    Circuit,
+    Drawing,
+    Placed,
+    Request,
+    RoomRequest,
+)
 from ic.ledare.layout.routing.lowering.results import (
     Built,
     Clusters,
@@ -38,6 +49,7 @@ from ic.ledare.layout.routing.lowering.results import (
     CutChoice,
     Decided,
     Decision,
+    Drawn,
     DrawnGraph,
     Dried,
     Made,
@@ -57,6 +69,7 @@ from ic.ledare.layout.routing.lowering.via_choices import (
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 
@@ -163,53 +176,33 @@ def lower(
     kept within its frame, and the room gives the gaps between the frames
     beside each frame's rows'; the room holds each set of ``alike`` equal.
     """
+    request = request_of(
+        snapshot,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces,
+        alike=alike,
+        widen=widen,
+    )
     try:
-        found = first(
-            snapshot,
-            graph,
-            pins,
-            objects,
-            object_layers,
-            object_spaces,
-            alike=alike,
-            relations=relations,
-        )
-        if isinstance(found, DrawnGraph):
-            return found
+        found = first(request, relations=relations)
+        if isinstance(found, Drawn):
+            return _drawn_graph(found, snapshot)
         # The rows placed again where the solve put them, on the snapshot,
         # by the caller, as the rows' placement is the caller's; the drawing
         # request draws on them.
         placed = snapshot.widened(found.gaps, found.apart)
-        return drawing(
-            snapshot,
-            graph,
-            pins,
-            objects,
-            object_layers,
-            object_spaces,
-            found,
-            placed,
-            alike=alike,
-        )
+        return _drawn_graph(drawing(_drawing_of(request, found, placed)), placed)
     except ConstraintError as error:
-        failed = _failed(
-            snapshot,
-            graph,
-            pins,
-            objects,
-            object_layers,
-            object_spaces,
-            error,
-            alike=alike,
-            relations=relations,
-            widen=widen,
-        )
+        failed = _failed(request, error, relations=relations)
         if failed is None:
             raise
         raise failed from None
 
 
-def first(
+def request_of(
     snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
@@ -218,85 +211,182 @@ def first(
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     *,
     alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
-) -> DrawnGraph | Decision:
+    widen: bool = True,
+) -> Request:
+    """The lowering's first request (`Request`) from the caller's
+    ``snapshot`` and its arguments, each mutable one copied but the native
+    rows: its mappings read-only copies, its sequences tuples, the
+    schematic's module and the PDK's descriptor copies of their messages,
+    so that nothing that the caller holds, or changes later, reaches the
+    lowering (decisions/authored_routing.md, "The lowering is a pure
+    function from data to data, ..."). The native rows are held as the
+    caller placed them, `NativeRows`, until step 9's MR 8 gives the
+    lowering rows of its own."""
+    rules = pdk_pb2.Pdk()
+    rules.CopyFrom(snapshot.pdk.descriptor)
+    module = circuit_pb2.Module()
+    module.CopyFrom(snapshot.schematic.module)
+    return Request(
+        rules=rules,
+        circuit=Circuit(
+            snapshot.schematic.name,
+            module,
+            MappingProxyType(dict(snapshot.schematic.edges)),
+        ),
+        stated=tuple(snapshot.stated),
+        placed=Placed(
+            shapes=tuple(snapshot.shapes),
+            extent=snapshot.extent,
+            abutting=frozenset(snapshot.abutting),
+            pin_positions=MappingProxyType(dict(snapshot.pin_positions)),
+            matched_terminals=frozenset(snapshot.matched_terminals),
+            frozen=snapshot.frozen,
+            native_rows=snapshot.native_rows,
+        ),
+        graph=graph,
+        pins=MappingProxyType(dict(pins)),
+        objects=None if objects is None else MappingProxyType(dict(objects)),
+        object_layers=None
+        if object_layers is None
+        else MappingProxyType({n: tuple(ls) for n, ls in object_layers.items()}),
+        object_spaces=None
+        if object_spaces is None
+        else MappingProxyType(
+            {n: MappingProxyType(dict(s)) for n, s in object_spaces.items()}
+        ),
+        alike=tuple(tuple(images) for images in alike),
+        widen=widen,
+    )
+
+
+def _drawing_of(request: Request, decision: Decision, placed: Snapshot) -> Drawing:
+    """The drawing request (`Drawing`) of the first ``request`` and its
+    ``decision``, on ``placed``, the caller's snapshot with the rows placed
+    again at the decision's gaps: its rows, and the shapes drawn so far
+    there and their extent."""
+    assert placed.native_rows is not None
+    return Drawing(
+        request, decision, placed.native_rows, tuple(placed.shapes), placed.extent
+    )
+
+
+def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
+    """What a request ``drawn`` drew on the rows of the caller's ``snapshot``,
+    in the caller's own types: the drawing with the rows that it drew on
+    (``DrawnGraph.native``), and what the caller applies to the layout with
+    the snapshot (``Routed``, `Layout.apply`)."""
+    return DrawnGraph(
+        drawn.points,
+        drawn.shapes,
+        drawn.constraints,
+        drawn.runs,
+        drawn.access_bounds,
+        snapshot.native_rows,
+        drawn.orders,
+        routed=Routed(
+            snapshot,
+            tuple(shape for _, shape in drawn.shapes),
+            drawn.pins,
+            drawn.to_edges,
+            drawn.meeting,
+            drawn.kept,
+            drawn.cuts_kept,
+            drawn.cuts_chosen,
+            drawn.orders_chosen,
+            drawn.vias_found,
+            drawn.named_cuts,
+            drawn.orders_found,
+        ),
+    )
+
+
+def first(request: Request, *, relations: Relations | None = None) -> Drawn | Decision:
     """The lowering's first request (decisions/authored_routing.md, "The
-    lowering is a pure function from data to data, ..."): ``graph`` with the
+    lowering is a pure function from data to data, ..."): its graph with the
     orders that the layout states (`stated_orders`), its single-cut pass and
     its decide pass (`_lower_cut_choices`), and the draw pass where the
     decide pass leaves every native row where it stands, or decides nothing,
-    which then draws on ``snapshot``: that drawing, or else the decision
-    (`Decision`), which the drawing request draws by (`drawing`) on the rows
-    that its caller places at its gaps. Refuses pins and objects of the rows
-    as they stood before a lowering placed them again (`_current`). Its
-    rules are its own, built from the snapshot's PDK descriptor (`_rules`),
-    as each request's are."""
-    _current(snapshot, pins, objects or {})
-    tech = _rules(snapshot)
-    stated, used = stated_orders(snapshot, graph, objects or {})
+    which then draws on the rows as ``request`` places them: that drawing, as
+    plain values (`Drawn`), or else the decision (`Decision`), which the
+    drawing request draws by (`drawing`) on the rows that its caller places at
+    its gaps. Refuses pins and objects of the rows as they stood before a
+    lowering placed them again (`_current`). Its rules are its own, built from
+    the request's PDK descriptor (`_rules`), as each request's are; and the
+    picture's ``relations``, a function of the caller's that step 10
+    replaces, are no part of the request."""
+    objects = request.objects or {}
+    _current(request, request.pins, objects)
+    tech = _rules(request)
+    stated, used = stated_orders(request, request.graph, objects)
     found = _lower_cut_choices(
-        snapshot,
+        request,
         stated,
-        pins,
-        objects,
-        object_layers,
-        object_spaces=object_spaces,
-        alike=alike,
+        request.pins,
+        request.objects,
+        request.object_layers,
+        object_spaces=request.object_spaces,
+        alike=request.alike,
         relations=relations,
         tech=tech,
     )
     if isinstance(found, Decision):
         return found
-    return replace(found, routed=replace(found.routed, orders_found=used))
+    return replace(found, orders_found=used)
 
 
-def drawing(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None,
-    object_layers: Mapping[str, Sequence[str]] | None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None,
-    decision: Decision,
-    placed: Snapshot,
-    *,
-    alike: Sequence[Sequence[int]] = (),
-) -> DrawnGraph:
+def drawing(request: Drawing) -> Drawn:
     """The lowering's drawing request (decisions/authored_routing.md, "The
     lowering is a pure function from data to data, ..."): the first request
-    whole (`first`'s arguments, on ``snapshot``), its ``decision``, and
-    ``placed``, the snapshot with the native rows placed again at the
-    decision's gaps (``Snapshot.widened``), which its caller placed. It
-    draws the draw pass alone on ``placed`` (`_draw_pass`), with what of
-    ``pins`` and ``objects`` moves with a row moved with it, every choice,
-    order and finding as decided, as the same rows pinned and the same
-    choices and orders stated draw, and solves nothing else: the orders that
-    the layout states and the graph's nodes it finds again, which solve
-    nothing. Refuses rows that stand elsewhere than the decision put them
-    (`moved_again`). Its connections by one cut are checked against the
-    single-cut pass's as the first request's are (`_drew`)."""
-    tech = _rules(snapshot)
-    stated, used = stated_orders(snapshot, graph, objects or {})
+    whole, its decision, and the native rows that its caller placed at the
+    decision's gaps (``Snapshot.widened``), with the shapes drawn so far as
+    they stand there. It draws the draw pass alone on those rows
+    (`_draw_pass`), with what of the pins and objects moves with a row moved
+    with it, every choice, order and finding as decided, as the same rows
+    pinned and the same choices and orders stated draw, and solves nothing
+    else: the orders that the layout states and the graph's nodes it finds
+    again, which solve nothing. Refuses rows that stand elsewhere than the
+    decision put them (`moved_again`). Its connections by one cut are
+    checked against the single-cut pass's as the first request's are
+    (`_drew`)."""
+    given, decision = request.first, request.decision
+    objects = given.objects or {}
+    placed = replace(
+        given,
+        placed=replace(
+            given.placed,
+            native_rows=request.native_rows,
+            shapes=request.shapes,
+            extent=request.extent,
+        ),
+    )
+    tech = _rules(given)
+    stated, used = stated_orders(given, given.graph, objects)
+    assert given.placed.native_rows is not None
     moved_pins, moved_objects = moved_again(
-        snapshot, placed, decision.offsets, pins, objects or {}
+        given.placed.native_rows,
+        request.native_rows,
+        decision.offsets,
+        given.pins,
+        objects,
+        given.circuit.name,
     )
     drawn = _draw_pass(
         placed,
         stated,
         moved_pins,
         moved_objects,
-        object_layers,
-        object_spaces,
+        given.object_layers,
+        given.object_spaces,
         decision.chosen,
         decision.orders,
         decision.clusters,
         decision.crossings,
         [every_way(c) for c in decision.choices],
-        alike,
+        given.alike,
         tech=tech,
     )
     drawn = _drew(
-        snapshot,
+        placed,
         stated,
         drawn,
         {n.name: n for n in stated.nodes},
@@ -304,114 +394,80 @@ def drawing(
         decision.stated,
         tech=tech,
     )
-    return replace(drawn, routed=replace(drawn.routed, orders_found=used))
+    return replace(drawn, orders_found=used)
 
 
 def _failed(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None,
-    object_layers: Mapping[str, Sequence[str]] | None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None,
-    error: ConstraintError,
-    *,
-    alike: Sequence[Sequence[int]],
-    relations: Relations | None,
-    widen: bool,
+    request: Request, error: ConstraintError, *, relations: Relations | None
 ) -> ConstraintError | None:
-    """``error``, which a request lowering ``graph`` raised with plain
-    values, its conflict and what the room's request reads of their failure
+    """``error``, which a request of the lowering raised with plain values,
+    its conflict and what the room's request reads of its failure
     (``orders``, ``crossings``), as ``lower``, their caller, raises it: with
     the room between the native rows that the constraints need, a function
-    of that request called when the room is first asked for (`room_of`), and
-    where ``widen`` lets gaps widen, led by what can't hold whatever the gaps
-    (``whatever_the_gaps``). None where ``lower`` raises ``error`` as it is:
-    where it has no conflict, the rows aren't native, or the lowering failed
-    before it made its constraints, which ``crossings`` None says. The
-    request holds copies of the arguments that it reads, as the room is
-    built later, after its caller may have changed or reused them."""
-    native = snapshot.native_rows
+    of that request (`RoomRequest`) called when the room is first asked for
+    (`room_of`), and where the request lets gaps widen (``widen``), led by
+    what can't hold whatever the gaps (``whatever_the_gaps``). None where
+    ``lower`` raises ``error`` as it is: where it has no conflict, the rows
+    aren't native, or the lowering failed before it made its constraints,
+    which ``crossings`` None says. The room's request holds the first
+    request, whose inputs are copies but its native rows (`request_of`), as
+    the room is built later, after its caller may have changed or reused
+    them."""
+    native = request.placed.native_rows
     conflict, orders, crossings = error.conflict, error.orders, error.crossings
     if conflict is None or native is None or crossings is None:
         return None
     found = partial(
         room_of,
-        snapshot,
-        graph,
-        MappingProxyType(dict(pins)),
-        None if objects is None else MappingProxyType(dict(objects)),
-        None
-        if object_layers is None
-        else MappingProxyType({n: tuple(ls) for n, ls in object_layers.items()}),
-        None
-        if object_spaces is None
-        else MappingProxyType(
-            {n: MappingProxyType(dict(s)) for n, s in object_spaces.items()}
-        ),
-        conflict,
-        orders,
-        crossings,
-        alike=tuple(tuple(images) for images in alike),
+        RoomRequest(request, conflict, tuple(orders), frozenset(crossings)),
         relations=relations,
     )
     failed = ConstraintError.of(conflict, found).with_traceback(error.__traceback__)
     failed.orders = orders
     failed.crossings = crossings
-    if widen and native.any_free:
+    if request.widen and native.any_free:
         failed = failed.whatever_the_gaps()
     return failed
 
 
-def room_of(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None,
-    object_layers: Mapping[str, Sequence[str]] | None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None,
-    conflict: Conflict,
-    orders: Sequence[SpatialOrder],
-    crossings: Collection[Crossed],
-    *,
-    alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
-) -> Room | None:
-    """The room between the native rows that ``conflict``, a failed
-    lowering's of ``graph`` on ``snapshot``, needs (``ConstraintError.room``),
-    a request of its own: the failed one, with the orders that it stated of
-    those that a picture leaves open (``orders``) and the shapes that its
-    discovery found to cross a matched band (``crossings``), from which it
-    builds again, without a solve, the constraints that the room reads
-    (`_room_made`), of ``graph`` with the orders that the layout states
-    (`stated_orders`), as the failed lowering lowered it, and the least gaps
-    at which they hold (`reported`), each set of ``alike`` held equal. None
-    where the rows aren't native, or the constraints couldn't be built."""
-    native = snapshot.native_rows
+def room_of(room: RoomRequest, *, relations: Relations | None = None) -> Room | None:
+    """The room between the native rows that a failed lowering's conflict
+    needs (``ConstraintError.room``), a request of its own (`RoomRequest`):
+    the failed first request, with the orders that it stated of those that a
+    picture leaves open and the shapes that its discovery found to cross a
+    matched band, from which it builds again, without a solve, the
+    constraints that the room reads (`_room_made`), of the request's graph
+    with the orders that the layout states (`stated_orders`), as the failed
+    lowering lowered it, and the least gaps at which they hold (`reported`),
+    each set of the request's ``alike`` held equal. None where the rows
+    aren't native, or the constraints couldn't be built. The picture's
+    ``relations`` are the caller's, as for the first request (`first`)."""
+    request = room.request
+    native = request.placed.native_rows
     if native is None:
         return None
-    tech = _rules(snapshot)
-    stated, _ = stated_orders(snapshot, graph, objects or {})
+    tech = _rules(request)
+    stated, _ = stated_orders(request, request.graph, request.objects or {})
     found = _room_made(
-        snapshot,
+        request,
         stated,
-        pins,
-        objects,
-        object_layers,
-        object_spaces,
-        orders,
-        crossings,
-        alike,
+        request.pins,
+        request.objects,
+        request.object_layers,
+        request.object_spaces,
+        room.orders,
+        room.crossings,
+        request.alike,
         relations,
         tech=tech,
     )
     if found is None:
         return None
-    return reported(found, native, conflict, alike)
+    return reported(found, native, room.conflict, request.alike)
 
 
 def _room_made(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -437,7 +493,7 @@ def _room_made(
     # cut at every via holds, and so the solve, whose choices hold one cut
     # among their options until they bind the pads.
     found = _single_room(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -450,13 +506,13 @@ def _room_made(
     )
     if found is None or not found[0].pinned:
         return None
-    native = snapshot.native_rows
+    native = request.placed.native_rows
     if native is not None and native.frames and orders:
         # Frames side by side: the room counts the orders that the failed
         # lowering stated, which hold whatever the gaps.
         stated = replace(graph, orders=(*graph.orders, *orders))
         built = _built(
-            snapshot,
+            request,
             stated,
             pins,
             objects,
@@ -471,32 +527,31 @@ def _room_made(
 
 
 def _current(
-    snapshot: Snapshot, pins: Mapping[str, Shape], objects: Mapping[str, Rect]
+    request: Request, pins: Mapping[str, Shape], objects: Mapping[str, Rect]
 ) -> None:
     """Refuse pins and objects of the layout's native rows as they stood
     before a lowering placed them again, wider: what was drawn on them would
     stand where the rows aren't."""
-    native = snapshot.native_rows
+    native = request.placed.native_rows
     if native is None:
         return
     stale = [n for n, shape in pins.items() if native.pins.get(n, shape) != shape]
     stale += [n for n, rect in objects.items() if native.objects.get(n, rect) != rect]
     if stale:
         raise LayoutError(
-            f"{snapshot.schematic.name}: {stale[0]} is where a native row stood before "
+            f"{request.circuit.name}: {stale[0]} is where a native row stood before "
             "a lowering placed the rows again, wider: take the pins and objects "
             "from layout.native_rows, as the rows stand now"
         )
 
 
-def _rules(snapshot: Snapshot) -> Tech:
-    """The rules that a request of the lowering on ``snapshot`` reads: a
-    `Tech` of its own, built from the snapshot's PDK descriptor, never its
-    caller's (decisions/authored_routing.md, "The lowering is a pure function
-    from data to data, ..."). A layout's own options, as the rows' least
-    figures (`Tech.least_rows`), are its placement's, which the lowering
-    reads none of."""
-    return Tech(Pdk(snapshot.pdk.descriptor))
+def _rules(request: Request) -> Tech:
+    """The rules that ``request`` reads: a `Tech` of its own, built from its
+    PDK descriptor, never its caller's (decisions/authored_routing.md, "The
+    lowering is a pure function from data to data, ..."). A layout's own
+    options, as the rows' least figures (`Tech.least_rows`), are its
+    placement's, which the lowering reads none of."""
+    return Tech(Pdk(request.rules))
 
 
 def room(
@@ -518,19 +573,30 @@ def room(
     does (`_built`, `room_of`), the crossings as the decide pass finds them.
     Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
     held equal: the gaps that a picture's declarations keep each other's
-    images, so that the rows stand as their images do."""
-    native = snapshot.native_rows
-    tech = _rules(snapshot)
+    images, so that the rows stand as their images do. The caller's side,
+    which builds the request (`request_of`) for the lowering's functions."""
+    request = request_of(
+        snapshot, graph, pins, objects, object_layers, object_spaces, alike=alike
+    )
+    native = request.placed.native_rows
+    tech = _rules(request)
     made = _built(
-        snapshot, graph, pins, objects, object_layers, object_spaces, alike, tech=tech
+        request,
+        request.graph,
+        request.pins,
+        request.objects,
+        request.object_layers,
+        request.object_spaces,
+        request.alike,
+        tech=tech,
     )
     if native is None or made is None:
         return None
-    return lowest_room(*made, native, hold=True, alike=alike)
+    return lowest_room(*made, native, hold=True, alike=request.alike)
 
 
 def _built(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -541,7 +607,7 @@ def _built(
     *,
     tech: Tech,
 ) -> Made | None:
-    """The constraints that lowering ``graph`` on ``snapshot`` would state
+    """The constraints that lowering ``graph`` on ``request`` would state
     on the rows as placed, every via one cut, for the room that they need
     (``assembly.lower``'s ``build_only``), the shapes that cross a matched band
     under equal coverage those that the discovery problem proves
@@ -550,7 +616,7 @@ def _built(
     of ``alike`` held equal; None where they couldn't be made."""
     if crossings is None:
         crossings = _discovery_crossings(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -562,7 +628,7 @@ def _built(
         if crossings is None:
             return None
     built = _build(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -576,7 +642,7 @@ def _built(
 
 
 def _discovery_crossings(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -595,7 +661,7 @@ def _discovery_crossings(
     found."""
     try:
         found = _choices_of(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -605,7 +671,7 @@ def _discovery_crossings(
             tech=tech,
         )
         _deciding(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -630,7 +696,7 @@ def _discovery_crossings(
 
 
 def _build(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -641,12 +707,12 @@ def _build(
     *,
     tech: Tech,
 ) -> Built | None:
-    """What ``assembly.lower``'s ``build_only`` makes on ``snapshot`` on the
+    """What ``assembly.lower``'s ``build_only`` makes on ``request``, on the
     rows as placed, every via one cut, with ``crossings`` (`_built`); None
     where it couldn't make it."""
     try:
         assembly.lower(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -668,7 +734,7 @@ def _build(
 
 
 def _lower_decided(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -679,7 +745,7 @@ def _lower_decided(
     alike: Sequence[Sequence[int]],
     relations: Relations | None,
     tech: Tech,
-) -> DrawnGraph | Decided:
+) -> Drawn | Decided:
     """``assembly.lower`` in two passes where it has choices of vias' cuts,
     gaps that the layout lets widen, or orders that a picture leaves open
     (``relations``): the first, with each choice's every way (`every_way`),
@@ -692,7 +758,7 @@ def _lower_decided(
     every = [every_way(c) for c in choices]
     try:
         return _deciding(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -708,7 +774,7 @@ def _lower_decided(
     if found.gaps is not None:
         return found
     return _draw_pass(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -725,7 +791,7 @@ def _lower_decided(
 
 
 def _draw_pass(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -739,14 +805,14 @@ def _draw_pass(
     alike: Sequence[Sequence[int]],
     *,
     tech: Tech,
-) -> DrawnGraph:
+) -> Drawn:
     """The draw pass of `_lower_decided` and `drawing`: ``assembly.lower``
-    on ``snapshot``'s rows, pinned, with each choice of ``every`` (each
+    on ``request``'s rows, pinned, with each choice of ``every`` (each
     choice's every way) at its option that the decide pass ``chosen``, the
     ``orders`` that it took stated, and what its discovery found
     (``clusters``, ``crossings``); the result with those orders."""
     drawn = assembly.lower(
-        snapshot,
+        request,
         replace(graph, orders=(*graph.orders, *orders)),
         pins,
         objects,
@@ -762,12 +828,12 @@ def _draw_pass(
     return replace(
         drawn,
         orders=tuple(orders),
-        routed=replace(drawn.routed, orders_chosen=tuple(ordered(o) for o in orders)),
+        orders_chosen=tuple(ordered(o) for o in orders),
     )
 
 
 def _deciding(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -779,14 +845,14 @@ def _deciding(
     relations: Relations | None,
     build_only: bool = False,
     tech: Tech,
-) -> DrawnGraph:
+) -> Drawn:
     """The decide pass of `_lower_decided`, whose discovery problem the
     room's crossings are found in too (`_discovery_crossings`):
     ``assembly.lower`` with each choice's every way (``every``, `every_way`),
     each via's pads bounded by all its rooms, and every gap free; with
     ``build_only``, it raises Built once its constraints are made."""
     return assembly.lower(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -815,7 +881,7 @@ class _Choices:
 
 
 def _choices_of(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -838,7 +904,7 @@ def _choices_of(
     the graph's (`Unproven`)."""
     try:
         _single_cut(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -853,14 +919,14 @@ def _choices_of(
     else:  # pragma: no cover - assembly.lower raises Dried when dry
         raise AssertionError("a dry lowering drew")
     nodes = {n.name: n for n in graph.nodes}
-    targets = room_targets(tech, graph, nodes, pins, first, snapshot)
-    stated = stated_vias(snapshot, graph, first, nodes, targets)
+    targets = room_targets(tech, graph, nodes, pins, first, request)
+    stated = stated_vias(request, graph, first, nodes, targets)
     free = coupled_groups(graph, nodes, mirror_groups(graph, targets))
     ones = [one_cut(v, targets[v]) for v in sorted(stated) if v in targets]
     targets = {v: cuts for v, cuts in targets.items() if v not in stated}
     groups = coupled_groups(graph, nodes, mirror_groups(graph, targets))
     choices = [
-        *cut_choices(snapshot, graph, nodes, targets, groups, pins, tech=tech),
+        *cut_choices(request, graph, nodes, targets, groups, pins, tech=tech),
         *ones,
     ]
     choices = [replace(c, free=free[c.members[0][0]]) for c in choices]
@@ -873,7 +939,7 @@ def _choices_of(
 
 
 def _single_cut(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -885,14 +951,14 @@ def _single_cut(
     build_only: bool = False,
     crossings: Collection[Crossed] | None = None,
     tech: Tech,
-) -> DrawnGraph:
+) -> Drawn:
     """The single-cut pass of `_choices_of`, ``assembly.lower`` with every via
     one cut and every gap free (``dry``), which raises Dried once it has
     solved; with ``build_only``, Built once its constraints are made, before
     any solve, with ``crossings``: those that the room of a failed lowering
     reads (`_single_room`)."""
     return assembly.lower(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -909,7 +975,7 @@ def _single_cut(
 
 
 def _single_room(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -933,7 +999,7 @@ def _single_room(
     that the single-cut pass solved. None where they couldn't be made."""
     try:
         _single_cut(
-            snapshot,
+            request,
             graph,
             pins,
             objects,
@@ -956,7 +1022,7 @@ def _single_room(
 
 
 def _lower_cut_choices(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -966,7 +1032,7 @@ def _lower_cut_choices(
     alike: Sequence[Sequence[int]] = (),
     relations: Relations | None = None,
     tech: Tech,
-) -> DrawnGraph | Decision:
+) -> Drawn | Decision:
     """``assembly.lower``, with the vias' cuts and the rows' gaps decided in
     one solve with the coordinates (decisions/authored_routing.md, "The
     lowering makes room for a second cut at every via ..."). A first solve,
@@ -982,7 +1048,7 @@ def _lower_cut_choices(
     `check_single_cuts` holds (`_drew`). A solve that can't hold raises its
     error with what the room's request reads of its failure (`room_of`)."""
     found = _choices_of(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -993,7 +1059,7 @@ def _lower_cut_choices(
         tech=tech,
     )
     drawn = _lower_decided(
-        snapshot,
+        request,
         graph,
         pins,
         objects,
@@ -1007,7 +1073,7 @@ def _lower_cut_choices(
     if isinstance(drawn, Decided):
         return _decision(drawn, found)
     return _drew(
-        snapshot, graph, drawn, found.nodes, found.targets, found.stated, tech=tech
+        request, graph, drawn, found.nodes, found.targets, found.stated, tech=tech
     )
 
 
@@ -1036,19 +1102,19 @@ def _decision(decided: Decided, found: _Choices) -> Decision:
 
 
 def _drew(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
-    drawn: DrawnGraph,
+    drawn: Drawn,
     nodes: Mapping[str, Node],
     targets: Mapping[str, frozenset[str]],
     stated: frozenset[str],
     *,
     tech: Tech,
-) -> DrawnGraph:
-    """``drawn``, a lowering of ``graph`` on ``snapshot`` that drew, its
+) -> Drawn:
+    """``drawn``, a lowering of ``graph`` on ``request`` that drew, its
     connections by one cut held to the single-cut pass's (``targets``) and
     those that statements of single cuts name (``stated``,
     `check_single_cuts`), with what statements of single and of two cuts
     name found (`drew`)."""
-    check_single_cuts(snapshot, drawn, nodes, targets, stated, tech=tech)
-    return drew(tech, drawn, stated, named_two_cuts(snapshot, graph))
+    check_single_cuts(request, drawn, nodes, targets, stated, tech=tech)
+    return drew(tech, drawn, stated, named_two_cuts(request, graph))

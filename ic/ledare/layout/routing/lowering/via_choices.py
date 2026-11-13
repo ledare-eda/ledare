@@ -13,9 +13,9 @@ from itertools import pairwise
 from ic.ledare.layout import cut_connections, primitives
 from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
-from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph, FirstPass
+from ic.ledare.layout.routing.lowering.request import Request
+from ic.ledare.layout.routing.lowering.results import CutChoice, Drawn, FirstPass
 from ic.ledare.layout.statements import (
     TwoCuts,
     cut_mode,
@@ -36,15 +36,15 @@ def one_cut(via: str, cuts: Collection[str]) -> CutChoice:
     )
 
 
-def named_two_cuts(snapshot: Snapshot, graph: Graph) -> frozenset[str]:
+def named_two_cuts(request: Request, graph: Graph) -> frozenset[str]:
     """The vias of ``graph`` that the block's statements of two cuts
     (`Layout.two_cuts`) name, which `drew` notes as found."""
     names = {n.name for n in graph.nodes}
-    return frozenset(v for v in stated_two_cut_vias(snapshot.stated) if v in names)
+    return frozenset(v for v in stated_two_cut_vias(request.stated) if v in names)
 
 
 def cut_choices(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     targets: Mapping[str, Collection[str]],
@@ -63,13 +63,13 @@ def cut_choices(
     that names a via of the graph that isn't one of ``targets``, at which
     the solve chooses nothing, or a via but not its images in its group, or
     them along another axis."""
-    name = snapshot.schematic.name
-    stated = _stated_two_cuts(snapshot, graph, nodes, targets)
+    name = request.circuit.name
+    stated = _stated_two_cuts(request, graph, nodes, targets)
     order = {n.name: i for i, n in enumerate(graph.nodes)}
     members: dict[str, list[str]] = {}
     for via, group in groups.items():
         members.setdefault(group, []).append(via)
-    heuristic = cut_mode(snapshot.stated) == "heuristic"
+    heuristic = cut_mode(request.stated) == "heuristic"
     choices: list[CutChoice] = []
     for group, vias in sorted(
         members.items(), key=lambda g: min(order[v] for v in g[1])
@@ -105,7 +105,7 @@ def cut_choices(
 
 
 def _stated_two_cuts(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     targets: Mapping[str, Collection[str]],
@@ -114,8 +114,8 @@ def _stated_two_cuts(
     each with its axis and the statement (`Layout.two_cuts`): a LayoutError
     for one that names a wire or an access of the routing, or a via that
     makes no connection by one cut (none of ``targets``)."""
-    name = snapshot.schematic.name
-    two = stated_two_cut_vias(snapshot.stated)
+    name = request.circuit.name
+    two = stated_two_cut_vias(request.stated)
     stated = {v: given for v, given in two.items() if v in nodes}
     kinds = {
         **{s.name: "a wire" for s in graph.segments},
@@ -147,18 +147,18 @@ def room_targets(
     nodes: Mapping[str, Node],
     pins: Mapping[str, Shape],
     first: FirstPass,
-    snapshot: Snapshot,
+    request: Request,
 ) -> dict[str, set[str]]:
     """The vias whose cut, of a cut layer, a connection makes alone by the
     vias' rooms, by name, each with those cut layers, but on the nets that
-    ``snapshot`` keeps single whole (decisions/authored_routing.md, "The
+    ``request`` keeps single whole (decisions/authored_routing.md, "The
     lowering's objective is lexicographic: ...", the connections by one
     cut): a connection two pieces either side of a cut layer, each one
     net's conductor on one layer as the IR and the rows give it, the wires
     that meet at a point, the pads of the vias at their points, an access's
     escape from its pin to its landing, a via's pad on the track that it
     lands on, and a pin's window with the metal of its own row that it
-    touches, where that is one piece (the snapshot's shapes, as it places
+    touches, where that is one piece (the request's shapes, as it places
     them, each row's apart by the native rows' owners and anchors, and
     those of no row together, as the single-cut pass's solve moves each
     row rigidly): a window over several, as a tap's rail over its
@@ -194,11 +194,11 @@ def room_targets(
         if isinstance(pin, Pin) and pin.source in pins:
             layer = pins[pin.source].layer
             join((standing(a.pin), layer), (standing(a.landing), layer))
-    native, single = snapshot.native_rows, single_nets(snapshot.stated)
+    native, single = request.placed.native_rows, single_nets(request.stated)
     owners = native.owners if native is not None else {}
     anchors = native.anchors if native is not None else {}
     by_row: dict[tuple[str, str], list[Shape]] = {}
-    for shape in snapshot.shapes:
+    for shape in request.placed.shapes:
         by_row.setdefault((shape.layer, owners.get(shape, "")), []).append(shape)
     pieces = {
         key: cut_connections.pieces([s.rect for s in shapes], [s.net for s in shapes])
@@ -240,7 +240,7 @@ def room_targets(
 
 
 def stated_vias(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     first: FirstPass,
     nodes: Mapping[str, Node],
@@ -255,7 +255,7 @@ def stated_vias(
     drew it, and one of ``targets``, which make a connection by one cut,
     whose mirror image among them, as the lowering takes them alike
     (`mirror_groups`), the block doesn't name too."""
-    single = single_vias(snapshot.stated)
+    single = single_vias(request.stated)
     if not single:
         return frozenset()
     kinds = {
@@ -263,7 +263,7 @@ def stated_vias(
         **{s.name: "a wire" for s in graph.segments},
         **{a.name: "an access" for a in graph.accesses},
     }
-    name = snapshot.schematic.name
+    name = request.circuit.name
     found = frozenset(v for v in single if v in kinds)
     for via in sorted(found):
         statement = single[via]
@@ -298,10 +298,10 @@ def stated_vias(
 
 def drew(
     tech: Tech,
-    drawn: DrawnGraph,
+    drawn: Drawn,
     stated: frozenset[str],
     two: frozenset[str] = frozenset(),
-) -> DrawnGraph:
+) -> Drawn:
     """``drawn``, a lowering that drew, with the vias of ``stated`` found,
     and the cuts that they drew, which `finish` records in the cell for the
     redundant cuts' check, and those that statements of two cuts name
@@ -312,14 +312,11 @@ def drew(
     cuts = {c.name for c in tech.rules.cuts}
     return replace(
         drawn,
-        routed=replace(
-            drawn.routed,
-            vias_found=stated | two,
-            named_cuts=tuple(
-                NamedCut(owner, shape)
-                for owner, shape in drawn.shapes
-                if owner in stated and shape.layer in cuts
-            ),
+        vias_found=stated | two,
+        named_cuts=tuple(
+            NamedCut(owner, shape)
+            for owner, shape in drawn.shapes
+            if owner in stated and shape.layer in cuts
         ),
     )
 

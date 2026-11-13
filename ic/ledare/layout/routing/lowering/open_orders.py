@@ -14,7 +14,6 @@ from typing import Protocol
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Pin, Segment
 from ic.ledare.layout.routing.lowering import proofs, spacings
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
@@ -23,6 +22,7 @@ from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_diff
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
 from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Clusters, Lack, Relations
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -114,7 +114,7 @@ def ordered(order: SpatialOrder) -> Ordered:
 
 
 def stated_orders(
-    snapshot: Snapshot, graph: Graph, objects: Mapping[str, Rect]
+    request: Request, graph: Graph, objects: Mapping[str, Rect]
 ) -> tuple[Graph, tuple[Ordered, ...]]:
     """``graph`` with the orders that the layout states (`order`) between
     two of its objects, or its native objects, among its orders; and those
@@ -126,7 +126,7 @@ def stated_orders(
     }
     used = tuple(
         s
-        for s in snapshot.stated
+        for s in request.stated
         if isinstance(s, Ordered) and s.first in names and s.second in names
     )
     stated = tuple(map(_spatial, used))
@@ -146,14 +146,14 @@ def _spatial(s: Ordered) -> SpatialOrder:
 
 
 def held_orders(
-    snapshot: Snapshot, graph: Graph, completing: bool = True
+    request: Request, graph: Graph, completing: bool = True
 ) -> tuple[SpatialOrder, ...]:
     """The orders of ``graph`` that the layout states (`order`), which a
     picture's open orders hold at their stated side (`_held_open`): where
     the lowering completes the orders (``completing``), all of them; where
     it draws the orders that a pass completed, those that a completed order
     holds, its side and its layers alike, as the pass held them."""
-    stated = {_spatial(s) for s in snapshot.stated if isinstance(s, Ordered)}
+    stated = {_spatial(s) for s in request.stated if isinstance(s, Ordered)}
     found = tuple(o for o in graph.orders if o in stated)
     if completing:
         return found
@@ -676,7 +676,7 @@ def _run_relations(
 
 
 def opened_orders(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     constraints: Constraints,
     footprints: Sequence[Footprint],
@@ -705,9 +705,9 @@ def opened_orders(
     (`_order_terms`): the pass that decides nothing (``dry``) states those
     that it needn't choose. Each of ``base_shapes`` joins its ``joints``
     (`proofs.native_joints`)."""
-    held = held_orders(snapshot, graph)
+    held = held_orders(request, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    held_by = proofs.held(snapshot, graph, terminals, sources_of, footprints, continued)
+    held_by = proofs.held(request, graph, terminals, sources_of, footprints, continued)
     forced, pairs = _order_candidates(
         tech,
         constraints,

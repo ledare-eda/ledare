@@ -14,7 +14,6 @@ from itertools import pairwise
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Pin
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike
@@ -453,25 +452,24 @@ def gaps_at(
 
 
 def moved_again(
-    snapshot: Snapshot,
-    placed: Snapshot,
+    given: NativeRows,
+    again: NativeRows,
     offsets: Mapping[str, int],
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
+    name: str,
 ) -> tuple[dict[str, Shape], dict[str, Rect]]:
-    """``pins`` and ``objects`` of ``snapshot``'s rows where ``placed``, the
-    snapshot with the rows placed again at the gaps that the solve chose
-    (``Snapshot.widened``, which the lowering's caller places), stands them:
-    each that moves with a row by as much as the row, and across by as much
-    as its frame (`_moved`); a LayoutError where a row or a frame of
-    ``placed`` stands elsewhere than the solve put it, by ``offsets``
+    """``pins`` and ``objects`` of the rows ``given`` where ``again``, the
+    rows placed again at the gaps that the solve chose (``Snapshot.widened``,
+    which the lowering's caller places), stands them: each that moves with a
+    row by as much as the row, and across by as much as its frame
+    (`_moved`); a LayoutError, for the cell ``name``, where a row or a frame
+    of ``again`` stands elsewhere than the solve put it, by ``offsets``
     (`_strays`)."""
-    given, again = snapshot.native_rows, placed.native_rows
-    assert given is not None and again is not None
     stray = _strays(again, offsets)
     if stray:
         raise LayoutError(
-            f"{placed.schematic.name}: rows {', '.join(stray)} placed again at the "
+            f"{name}: rows {', '.join(stray)} placed again at the "
             "gaps that the solve chose stand elsewhere than it put them, which "
             "placing them again moves as a whole"
         )

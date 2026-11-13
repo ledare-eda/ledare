@@ -352,8 +352,8 @@ class RoomTest(unittest.TestCase):
                 real = passes.check_single_cuts
 
                 def fails_once_widened(*args: Any, **kwargs: Any) -> Any:
-                    # The rows that the lowering drew on: its result's.
-                    if args[1].routed.snapshot.native_rows is not native:
+                    # The rows that the lowering drew on: its request's.
+                    if args[0].placed.native_rows is not native:
                         raise LayoutError("a fault on the rows placed again")
                     return real(*args, **kwargs)
 
@@ -529,10 +529,13 @@ class RoomTest(unittest.TestCase):
             layer="m2",
             direction="down",
         )
+        graph = d.finish().graph()
         with self.assertRaises(results.Built) as built:
             assembly.lower(
-                layout.snapshot(),
-                d.finish().graph(),
+                passes.request_of(
+                    layout.snapshot(), graph, native.pins, native.objects
+                ),
+                graph,
                 native.pins,
                 native.objects,
                 None,

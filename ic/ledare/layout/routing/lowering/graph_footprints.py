@@ -148,7 +148,7 @@ def _pads(
     how far their first cut's pads enclose it, and the squares that it
     keeps within each pin (`matched_vias`); the metals that each net's
     width leaves out; and each choice's options' rows, none yet."""
-    snapshot = read.snapshot
+    request = read.request
     graph, nodes, terminals, native_area, tech = (
         read.graph,
         read.nodes,
@@ -173,7 +173,7 @@ def _pads(
     # or a via at its pin. Their first cut's pads enclose it as the PDK asks
     # for a matched device's cuts (GF180MCU's Vn.3iii and Vn.4iii), and so
     # do the cuts that ``contact_cuts`` fills there.
-    around, within = matched_vias(snapshot, graph, nodes, pins, tech=tech)
+    around, within = matched_vias(request, graph, nodes, pins, tech=tech)
     # The metals that each net's width leaves out (layers=), where its vias'
     # pads stay those of one cut.
     left_out = {
@@ -833,7 +833,7 @@ def _anchored_nodes(
 ) -> None:
     """Each node where ``anchors`` holds it, across the rows from its pin's
     row's offset, across the frames from its frame's."""
-    snapshot = read.snapshot
+    request = read.request
     graph, nodes, terminals, runs, continued = (
         read.graph,
         read.nodes,
@@ -847,7 +847,7 @@ def _anchored_nodes(
         held_rows.rows_at,
     )
     for node, axis, value, reason in anchors(
-        snapshot, graph, nodes, terminals, runs, continued
+        request, graph, nodes, terminals, runs, continued
     ):
         variable = node + "." + axis
         # A wire that continues a rail starts at the rail's middle, which
@@ -868,7 +868,7 @@ def _cell_edges(
 ) -> None:
     """The cell's edges, beyond every node's pads, by option where the
     solve chooses them (`edges`)."""
-    snapshot = read.snapshot
+    request = read.request
     boundaries = read.boundaries
     placed, rows_at = held_rows.placed, held_rows.rows_at
     caps, choice_at = pad_sets.caps, pad_sets.choice_at
@@ -894,7 +894,7 @@ def _cell_edges(
         edge_rows[node][i].append(difference)
 
     edges(
-        snapshot,
+        request,
         constraints,
         caps,
         boundaries.values(),
@@ -1002,7 +1002,7 @@ def _orders(
     edges; the space that a layerless object keeps, what the orders keep
     apart by, and the orders that the layout states of those that a
     picture leaves open (`held_orders`)."""
-    snapshot = read.snapshot
+    request = read.request
     tech, graph, nodes, terminals, reaching = (
         read.tech,
         read.graph,
@@ -1040,7 +1040,7 @@ def _orders(
         {},
         {},
     )
-    stated_held = held_orders(snapshot, graph, completing=relations is not None)
+    stated_held = held_orders(request, graph, completing=relations is not None)
     graph_orders(constraints, graph, order_spaces, stated_held)
     correspondences(constraints, graph, nodes, terminals, pin_rows, pin_frames, rows_at)
     pulls = reach(constraints, graph, reaching)

@@ -1,8 +1,9 @@
 """The lowering's results, and what its passes hand each other: what a
 lowering drew (`DrawnGraph`), the separations that its proof lacks
 (`Lack`, `Unproven`), the relations that a picture draws (`Relations`), a
-pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`), the first
-request's decision (`Decision`), and the data that they carry: a lowering's
+pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`), what a request
+drew as plain values (`Drawn`) and the first request's decision
+(`Decision`), and the data that they carry: a lowering's
 constraints (`Made`), a choice of vias' cuts (`CutChoice`) and the arrays'
 rule's selection (`Clusters`)."""
 
@@ -11,7 +12,8 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
-from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.cell import Edge as CellEdge
+from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.layout import Routed
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowering.constraints import Constraints
@@ -19,6 +21,7 @@ from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 
 
 @dataclass(frozen=True)
@@ -139,14 +142,19 @@ Relations = Callable[[Lack], tuple[SpatialOrder, ...]]
 
 @dataclass(frozen=True)
 class DrawnGraph:
+    """What a lowering drew, in its caller's types (``passes.lower``): a
+    request's `Drawn` with the rows that it drew on and, for `Layout.apply`,
+    the caller's snapshot (`Routed`), which the caller builds
+    (``passes._drawn_graph``)."""
+
     points: tuple[tuple[str, int, int], ...]
     shapes: tuple[tuple[str, Shape], ...]
     constraints: int
     runs: tuple[tuple[str, tuple[str, ...]], ...] = ()
     access_bounds: tuple[AccessBound, ...] = ()
-    # The native rows that the lowering drew on: those of the snapshot that
-    # it drew on, its caller's, placed again wider where the first request
-    # decided gaps (Snapshot.widened).
+    # The native rows that the lowering drew on: those of the caller's
+    # snapshot, placed again wider where the first request decided gaps
+    # (Snapshot.widened), which the caller puts here (passes._drawn_graph).
     native: NativeRows | None = None
     # The orders that a picture leaves open, as the lowering's solve stated
     # or chose them (``relations``), which the separation proof needed.
@@ -155,6 +163,42 @@ class DrawnGraph:
     # with the snapshot that it drew on, so no part of what the lowering
     # drew to compare (its shapes and points are).
     routed: Routed = field(kw_only=True, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """What a request of the lowering drew (`passes.first`,
+    `passes.drawing`), as plain values, from which its caller builds its
+    own types (`DrawnGraph`, `Routed`; decisions/authored_routing.md, "The
+    lowering is a pure function from data to data, ..."): each point, by
+    node; each shape, with its owner; how many constraints the solve held;
+    the straight runs; the accesses' bounds; the orders that a picture leaves
+    open, as the solve stated or chose them; and what its caller applies to
+    the layout (`Layout.apply`), as `Routed` holds it but the snapshot: the
+    exports' pins, by net; the wires that it ended at the cell's edge, and
+    those that may meet a neighbour's; the spacings, widths and statements
+    of the same metal that it kept; why it kept vias at one cut; the way
+    that it chose for each via whose cuts it chose; the orders that it
+    chose; the vias that statements of single or of two cuts name that its
+    graph held, with the cuts that the single ones drew; and the statements
+    of orders whose two objects it held."""
+
+    points: tuple[tuple[str, int, int], ...]
+    shapes: tuple[tuple[str, Shape], ...]
+    constraints: int
+    runs: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    access_bounds: tuple[AccessBound, ...] = ()
+    orders: tuple[SpatialOrder, ...] = ()
+    pins: tuple[tuple[str, Shape], ...] = ()
+    to_edges: tuple[tuple[str, str, Shape], ...] = ()
+    meeting: tuple[tuple[CellEdge, Shape], ...] = ()
+    kept: tuple[Spaced | Widened | SameMetal, ...] = ()
+    cuts_kept: tuple[tuple[str, str], ...] = ()
+    cuts_chosen: tuple[tuple[str, str], ...] = ()
+    orders_chosen: tuple[Ordered, ...] = ()
+    vias_found: frozenset[str] = frozenset()
+    named_cuts: tuple[NamedCut, ...] = ()
+    orders_found: tuple[Ordered, ...] = ()
 
 
 class Built(Exception):
