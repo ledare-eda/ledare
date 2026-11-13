@@ -25,7 +25,7 @@ another net's than the layout draws two nets' metal apart.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from itertools import pairwise
@@ -399,6 +399,29 @@ def floating(
 
 
 def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
+    """What `notch_sites` finds of ``shapes``, each as a problem."""
+    return [site.problem for site in notch_sites(shapes, tech)]
+
+
+class NotchSite(NamedTuple):
+    """A notch, a gap or a corner meeting that `notch_sites` finds: the
+    problem, its layer and net, and where it is, the two shapes that face
+    each other across a gap (``shapes``), or the two corners at which the
+    net's merged metal meets itself (``points``, the same point where it
+    touches itself at a corner)."""
+
+    problem: Problem
+    layer: str
+    net: str
+    shapes: tuple[Shape, ...] = ()
+    points: tuple[tuple[int, int], ...] = ()
+
+
+def notch_sites(
+    shapes: Iterable[Shape],
+    tech: Tech,
+    among: Collection[tuple[str, str]] | None = None,
+) -> list[NotchSite]:
     """The notches and gaps that one net's metal leaves narrower than its
     layer's space, on the conductors that cuts join above diffusion and
     poly (`Tech.conductors`): two shapes of one net there that face each
@@ -414,13 +437,15 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
     width inside it, a corner gap, a neck or a corner touched at a point,
     as DRC's space and width rules, with a euclidean metric on the merged
     layer, find it (`cornered`). Not the wide metal's space: DRC checks
-    that."""
+    that. With ``among``, only those of the nets that it names, each by
+    its layer and net, what is drawn on the layer covering a gap as
+    before."""
     by_layer: dict[str, list[Shape]] = defaultdict(list)
     conductors = set(tech.conductors)
     for shape in shapes:
         if shape.layer in conductors:
             by_layer[shape.layer].append(shape)
-    problems: list[Problem] = []
+    problems: list[NotchSite] = []
     for layer in tech.conductors:
         on = by_layer.get(layer)
         space = tech.layer(layer).min_space_nm
@@ -433,7 +458,7 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
         drawn = partial(_drawn, [shape.rect for shape in on], index)
         nets: dict[str, list[Rect]] = defaultdict(list)
         for i, a in enumerate(on):
-            if not a.net:
+            if not a.net or (among is not None and (layer, a.net) not in among):
                 continue
             nets[a.net].append(a.rect)
             for j in sorted(index.near(a.rect.grown(space))):
@@ -444,13 +469,18 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
                 if found is None or drawn(found.strip):
                     continue
                 problems.append(
-                    Problem(
-                        "notch",
-                        f"{a.net} leaves a gap narrower than {layer}'s space, "
-                        f"{space / 1000:g} um: {_where(a)} and {_where(b)} face "
-                        f"each other {found.gap / 1000:g} um apart, and the metal "
-                        f"between them, {found.strip}, isn't all drawn, which DRC "
-                        "finds as a notch or a space",
+                    NotchSite(
+                        Problem(
+                            "notch",
+                            f"{a.net} leaves a gap narrower than {layer}'s space, "
+                            f"{space / 1000:g} um: {_where(a)} and {_where(b)} "
+                            f"face each other {found.gap / 1000:g} um apart, and "
+                            f"the metal between them, {found.strip}, isn't all "
+                            "drawn, which DRC finds as a notch or a space",
+                        ),
+                        layer,
+                        a.net,
+                        shapes=(a, b),
                     )
                 )
         for net, rects in sorted(nets.items()):
@@ -461,13 +491,18 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
                     else ("space", space)
                 )
                 problems.append(
-                    Problem(
-                        "notch",
-                        f"{net}'s {layer} meets itself corner to corner "
-                        f"{meeting.distance / 1000:.3f} um apart, under {layer}'s "
-                        f"{rule}, {least / 1000:g} um, at "
-                        f"({_um(meeting.first)}) and ({_um(meeting.second)}) um, "
-                        f"which DRC finds as a {meeting.kind}",
+                    NotchSite(
+                        Problem(
+                            "notch",
+                            f"{net}'s {layer} meets itself corner to corner "
+                            f"{meeting.distance / 1000:.3f} um apart, under "
+                            f"{layer}'s {rule}, {least / 1000:g} um, at "
+                            f"({_um(meeting.first)}) and ({_um(meeting.second)}) "
+                            f"um, which DRC finds as a {meeting.kind}",
+                        ),
+                        layer,
+                        net,
+                        points=(meeting.first, meeting.second),
                     )
                 )
     return problems

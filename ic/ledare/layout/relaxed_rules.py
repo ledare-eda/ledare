@@ -34,7 +34,7 @@ from collections.abc import (
 )
 from dataclasses import dataclass, field
 
-from ic.ledare.layout import abutment
+from ic.ledare.layout import abutment, connectivity
 from ic.ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.rows.declarations import Edge
@@ -109,6 +109,14 @@ FILL_GATE = ", whose fill would stand over a transistor's gate"
 FILL_APART = (
     ", beside more of its net that its layer doesn't join it to, which a fill "
     "would join there"
+)
+# Why a pad goes without that the finished cell would hold in a notch, a
+# gap or a corner meeting of its net's metal, or whose mirror image or
+# matched group's pad would: a pad that a later reading withdrew covered
+# the room between them when it was judged (`_withdrawn_notches`).
+UNCOVERED_NOTCH = (
+    f"{NOTCH}, where a pad that a later reading withdrew covered the gap when "
+    "this one or a pad tied to it was judged"
 )
 STATED_FILL = "no_notch_fill"
 IMAGE_FILL = "its mirror image's pad isn't filled alike"
@@ -1783,7 +1791,13 @@ def end_pads(
     conductor, along or across x, in a canonical order. A pad can make a
     neighbouring cut the new end of a narrow line, or change the line that
     it reads, so the cuts are read again, up to four times, until no pad
-    is added; an end whose line hasn't changed isn't judged again. In each
+    is added; an end whose line hasn't changed isn't judged again. A pad
+    judged in one reading is judged among what that reading has drawn so
+    far, which may hold a pad that a later reading withdraws, as its end's
+    new line takes none: so at the end each pad, with its fill, that the
+    drawing leaves in a notch, a gap or a corner meeting of its net's
+    metal that `Layout.finish` refuses goes without too, with the pads
+    tied to it (`_withdrawn_notches`). In each
     reading, every pad, or pair of mirrored pads, is judged against what
     is drawn so far, and those that stand clear of each other are drawn;
     pads of one net that would leave a notch between them are filled
@@ -1951,10 +1965,114 @@ def end_pads(
                     added = True
         if not added:
             break
-    return [
-        decided[k]
-        for k in sorted(decided, key=lambda k: (_shape_key(k[0]), k[1], k[2]))
-    ]
+    return _withdrawn_notches(
+        tech,
+        room,
+        [
+            decided[k]
+            for k in sorted(decided, key=lambda k: (_shape_key(k[0]), k[1], k[2]))
+        ],
+        obstacles,
+        images,
+        matched_groups,
+    )
+
+
+def _withdrawn_notches(
+    tech: Tech,
+    room: Room,
+    outcomes: Sequence[EndPad],
+    obstacles: Sequence[Shape],
+    images: Mapping[str, str],
+    matched_groups: Sequence[Sequence[Collection[str]]],
+) -> list[EndPad]:
+    """`outcomes` without each pad, its fills with it, that the finished
+    drawing, `obstacles` and the outcomes' pads and fills, leaves in a
+    notch, a gap or a corner meeting of its net's metal that
+    `Layout.finish` refuses (`connectivity.notch_sites`, the rule that
+    `connectivity.notches` reads): one of the two shapes that face each
+    other across the gap, or a shape on whose outline one of the two
+    corners stands. With each such pad go the pads that pair with it,
+    each pad that mirroring ties to one (`_stated_axes`) and each of its
+    matched group's nets' pads on its layer, as their pads and fills go
+    alike or not at all, and theirs in turn (`_tied_pads`); again until no
+    pad does. The rounds judge each pad among what is drawn so far, which
+    may hold a pad that a later reading withdraws, its end's new line
+    taking none: a pad judged beside it found the gap to more of its net
+    covered and took no fill, and without it faces that metal across a
+    notch, or meets it at a corner, that nothing fills. A pad that this
+    withdraws goes without (`UNCOVERED_NOTCH`)."""
+    result = list(outcomes)
+    axes = _stated_axes(room.box, images)
+    for _ in range(len(result) + 1):
+        owners: dict[Shape, list[int]] = defaultdict(list)
+        for i, outcome in enumerate(result):
+            if outcome.pad is not None:
+                for shape in (outcome.pad, *outcome.fills):
+                    owners[shape].append(i)
+        on_net: dict[tuple[str, str], list[Shape]] = defaultdict(list)
+        for shape in owners:
+            on_net[(shape.layer, shape.net)].append(shape)
+        layers = {layer for layer, _ in on_net}
+        drawing = [*(s for s in obstacles if s.layer in layers), *owners]
+        notched: set[int] = set()
+        for site in connectivity.notch_sites(drawing, tech, among=on_net):
+            for shape in site.shapes:
+                notched.update(owners.get(shape, ()))
+            for x, y in site.points:
+                for shape in on_net[(site.layer, site.net)]:
+                    r = shape.rect
+                    if r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1:
+                        notched.update(owners[shape])
+        if not notched:
+            break
+        for i in _tied_pads(result, notched, axes, images, matched_groups):
+            result[i] = EndPad(result[i].cut, result[i].line, None, UNCOVERED_NOTCH)
+    return result
+
+
+def _tied_pads(
+    outcomes: Sequence[EndPad],
+    seeds: Collection[int],
+    axes: Sequence[tuple[str, int]],
+    images: Mapping[str, str],
+    matched_groups: Sequence[Sequence[Collection[str]]],
+) -> set[int]:
+    """The outcomes, by number, whose pads go with those of `seeds`: the
+    closure of `seeds` under the ties between drawn pads, a pad's mirror
+    image about each of `axes`, its net's image's cut there (`images`),
+    and the pads on its line's layer of each net of a matched group of its
+    net's (`matched_groups`), so that withdrawing them leaves every mirror
+    pair and matched group padded alike."""
+    padded = [i for i, outcome in enumerate(outcomes) if outcome.pad is not None]
+    at: dict[tuple[str, str, Rect], list[int]] = defaultdict(list)
+    on_layer: dict[tuple[str, str], list[int]] = defaultdict(list)
+    for i in padded:
+        cut = outcomes[i].cut
+        at[(cut.net, cut.layer, cut.rect)].append(i)
+        on_layer[(cut.net, outcomes[i].line.layer)].append(i)
+    tied = set(seeds)
+    todo = sorted(tied)
+    while todo:
+        i = todo.pop()
+        cut, layer = outcomes[i].cut, outcomes[i].line.layer
+        found = [
+            j
+            for a, c in axes
+            for j in at.get(
+                (images.get(cut.net, cut.net), cut.layer, _mirror(cut.rect, a, c)), ()
+            )
+        ]
+        for group in matched_groups:
+            if any(cut.net in nets for nets in group):
+                found += [
+                    j for nets in group for net in nets for j in on_layer[(net, layer)]
+                ]
+        for j in found:
+            if j not in tied:
+                tied.add(j)
+                todo.append(j)
+    return tied
 
 
 def _contested_pads(

@@ -15,6 +15,7 @@ from ic.ledare.layout.connectivity import (
     cornered,
     floating,
     narrow,
+    notch_sites,
     notches,
     unspaced,
 )
@@ -436,6 +437,28 @@ class NotchesTest(unittest.TestCase):
             "a's m1 meets itself corner to corner 0.081 um apart, under m1's "
             "least width, 0.14 um, at (1.33, 1.405) and (1.4, 1.365) um, which "
             "DRC finds as a width",
+        )
+
+    def test_each_site_says_where_it_is(self) -> None:
+        # A gap by the two shapes that face across it, a corner meeting by
+        # its two corners; `among` keeps the nets that it names, by layer.
+        below, above = _m1("a", 0, 0, 300, 300), _m1("a", 100, 400, 200, 700)
+        diagonal = _m1("b", 1000, 0, 1300, 300), _m1("b", 1380, 380, 1700, 700)
+        sites = notch_sites([below, above, *diagonal], self.tech)
+        self.assertEqual(
+            [(s.layer, s.net, s.shapes, s.points) for s in sites],
+            [
+                ("m1", "a", (below, above), ()),
+                ("m1", "b", (), ((1300, 300), (1380, 380))),
+            ],
+        )
+        self.assertEqual(
+            [s.problem for s in sites], notches([below, above, *diagonal], self.tech)
+        )
+        (only,) = notch_sites([below, above, *diagonal], self.tech, among={("m1", "b")})
+        self.assertEqual(only.net, "b")
+        self.assertEqual(
+            notch_sites([below, above], self.tech, among={("m2", "a")}), []
         )
 
 
