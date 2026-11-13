@@ -1798,11 +1798,13 @@ which `//tools/pyo3:opt_stubs_test` analyses); and the extension's own Rust in
 its package, which imports it as a layout's program would. Built optimized, as
 CP-SAT's binding is, in a configuration of its own unless the build is optimized
 itself, an extension adds `<module>.so` and its stub to a program's runfiles,
-and nothing else. Its first function copies no logic of Python's: each piece
-brings its crate when it moves, and its Python then calls it. Two extensions, as
-the Bazel targets are kept apart (proposals/rows_in_rust.md, "The extension"):
-`ic.ledare.layout._core` (//ic/ledare/layout:core_extension), which the routing
-lowering may import, and `ic.ledare.layout.rows._placement`
+and nothing else. Each piece brings its crate when it moves, and its Python then
+calls it: the rules first, the crates `tech` beside tech.py and `figures` beside
+figures.py (layout_library.md, "A ported piece's Python holds its Rust value and
+keeps its API, ..."). Two extensions, as the Bazel targets are kept apart
+(proposals/rows_in_rust.md, "The extension"): `ic.ledare.layout._core`
+(//ic/ledare/layout:core_extension), which the routing lowering may import, and
+`ic.ledare.layout.rows._placement`
 (//ic/ledare/layout/rows:placement_extension), the placement's stages, which it
 may not (routing/lowering:imports_test refuses every module of the rows but
 rows:placed's). The second links its own copy of the first's crates that it

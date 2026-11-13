@@ -3,8 +3,10 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -219,25 +221,71 @@ buffa_rust_library(
     ],
 )
 
+# The rules, `Tech` of tech.py, in Rust, from the PDK's descriptor
+# (proposals/rows_in_rust.md, step 5): the crate `tech`, beside tech.py,
+# which calls it through ic.ledare.layout._core. Its sources aren't a
+# directory `tech`, which would be a Python package beside tech.py.
+rust_library(
+    name = "tech_rust",
+    srcs = [
+        "tech.rs",
+        "tech_tests.rs",
+    ],
+    crate_name = "tech",
+    deps = [
+        "//ic/ledare/pdk:figures_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# What tech_test.py, which tests the rules through tech.py, can't reach:
+# Python's formats and divisions, exact comparisons, tied entries and the
+# order of the well spaces asked, on each PDK's descriptor.
+rust_test(
+    name = "tech_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tech_rust",
+    data = ["//ic/ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath //ic/ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # ic.ledare.layout._core: the layout's geometric core in Rust, as the rows'
 # port moves it (proposals/rows_in_rust.md, "The extension"): the rules,
 # the spacing, the devices' drawing, the tap distance and rows:placed, each
 # a crate of its own beside the Python that it replaces, which the routing
 # lowering may import (decisions/pdks_and_tools.md, "Ledare's Rust reaches
-# Python through PyO3 extensions, ..."). No layout depends on it yet, and
-# its one function, `echo`, carries values both ways until the rules bring
-# its first crate (proposals/rows_in_rust.md, step 5).
+# Python through PyO3 extensions, ..."). The rules came first: `Tech`,
+# which tech.py calls, and the figures' judgment, which figures.py calls.
 pyo3_module(
     name = "core_extension",
     srcs = ["core_extension.rs"],
     module = "_core",
+    deps = [
+        ":tech_rust",
+        "//ic/ledare/pdk:figures_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 py_test(
     name = "core_extension_test",
     size = "small",
     srcs = ["core_extension_test.py"],
-    deps = [":core_extension"],
+    deps = [
+        ":core_extension",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
 )
 
 # Cells, and the primitives, rows of transistors and of taps (mos), resistors

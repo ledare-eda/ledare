@@ -48,6 +48,30 @@ porting it twice); staying in Python for good (enumeration and a solver need the
 speed, and Rust's types show what Python's don't, such as which stage changes
 data that other stages read).
 
+**A ported piece's Python holds its Rust value and keeps its API: the Rust value
+holds what the PDK's descriptor decides, a layout's own option goes with each
+call that reads it, a message of the descriptor comes back by its index, and an
+error is the caller's Python class, which the extension raises.** `Tech`
+(tech.py) holds a `tech::Tech`, made from the descriptor's bytes, and calls it
+for every rule. The rows' figures that a layout keeps at the least
+(`least_rows`) stay tech.py's attribute, which its callers change in place and
+`with_least_rows` copies, and go with `relaxed_space`, `drawn_space` and
+`relaxed_step_end`, as the rows' request gives `least_rows` beside the rules
+(proposals/rows_in_rust.md, "The messages"). Where tech.py returned a `Layer`,
+`Cut` or `CurrentLimits`, the Rust returns its index, and tech.py the
+descriptor's own message. `TechError` stays tech.py's: the extension takes it
+when made and raises it with the Rust's words, as figures.py raises its caller's
+error with the words of `figures::required`. Python keeps what the Rust gave
+only where a call through the extension measured slower than Python's own lookup
+did (`has`, `is_cut`, `is_conductor`, `layer`, `cut`, `wide_space`), by its
+arguments, never an error. *Rejected:* `least_rows` in the Rust value (a
+layout's option among the PDK's rules, which a snapshot's copy would have to
+make again, and its callers change the set in place, which the Rust wouldn't
+see); the descriptor's messages converted to values of the extension's (its
+callers read their fields as protobuf messages); an exception class of the
+extension's (a second class for one error, which every `except TechError` would
+have to name).
+
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ic/ledare/layout/cell.proto`); generators build cells with

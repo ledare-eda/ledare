@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
@@ -1355,11 +1355,31 @@ py_test(
 ]
 
 # Requiring figures is shared by layout code and sign-off readers, with no
-# dependency on the sign-off catalogue or its judging code.
+# dependency on the sign-off catalogue or its judging code: judged in Rust
+# (figures.rs), which the rules' Rust calls too, and which figures.py calls
+# through ic.ledare.layout._core (proposals/rows_in_rust.md, step 5).
 py_library(
     name = "figures",
     srcs = ["figures.py"],
-    deps = ["//tools/python:protobuf"],
+    deps = [
+        "//ic/ledare/layout:core_extension",
+        "//tools/python:protobuf",
+    ],
+)
+
+rust_library(
+    name = "figures_rust",
+    srcs = ["figures.rs"],
+    crate_name = "figures",
+)
+
+rust_test(
+    name = "figures_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":figures_rust",
 )
 
 py_test(
