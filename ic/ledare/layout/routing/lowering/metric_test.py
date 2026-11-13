@@ -102,6 +102,29 @@ class MetricTest(unittest.TestCase):
         self.assertEqual(metric.minimum({"a": 1, "b": -1}), -2 * _cpsat.BOX)
         self.assertEqual(metric.minimum({"a": -1}), 0)
 
+    def test_an_unanchored_error_gives_each_variable_as_a_point_and_an_axis(
+        self,
+    ) -> None:
+        # A point's coordinate as the point, its name dotted as it may be,
+        # and its axis, by its suffix alone, a free centre's and the offset
+        # of a row named x among them, which are the lowering's own points;
+        # another variable, the offset of a row named otherwise or one with
+        # nothing before its suffix, whole and with no axis.
+        error = Unanchored(
+            ["v.y", "end.C27.load+2.x", "$centre.pair.x", "$row.x", "$row.upper", "y"]
+        )
+        self.assertEqual(
+            error.points,
+            (
+                ("$centre.pair", "x"),
+                ("$row.upper", ""),
+                ("$row", "x"),
+                ("end.C27.load+2", "x"),
+                ("v", "y"),
+                ("y", ""),
+            ),
+        )
+
     def test_a_query_bound_by_the_box_through_another_column(self) -> None:
         # x - t = 50000, y = 75000 t: the box on y bounds x's minimum at
         # 21367, which holds for every point that a solve gives, all in the

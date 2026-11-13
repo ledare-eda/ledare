@@ -78,6 +78,15 @@ py_test(
     ],
 )
 
+# The conflict that propagating the discovery's choices finds
+# (keep_off._propagated).
+py_test(
+    name = "keep_off_test",
+    size = "small",
+    srcs = ["keep_off_test.py"],
+    deps = [":lowering"],
+)
+
 # The lowering's library imports none of its caller's modules: every module
 # of it imports in a process that depends on it alone, which carries none
 # of them.

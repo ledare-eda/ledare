@@ -1344,7 +1344,14 @@ class _Rounds:
                         continue
                     terms = _at_zero(((edge.after, 1), (edge.before, -1)))
                     rows.append(
-                        Row(terms, edge.distance // grid, None, edge.reason, edge.names)
+                        Row(
+                            terms,
+                            edge.distance // grid,
+                            None,
+                            edge.reason,
+                            edge.names,
+                            source=edge.source,
+                        )
                     )
             rows.append(Row(tuple((b, 1) for b in binaries), 1, None, reason, (owner,)))
         unique = list(dict.fromkeys(rows))

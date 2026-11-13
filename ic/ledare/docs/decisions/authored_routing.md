@@ -336,25 +336,24 @@ builds its own types from the drawing (`DrawnGraph`, `Routed`) and holds the
 room's request as a function on its error, is `routing/lowered.py`'s (`lower`).
 Today's code differs, until step 10's later MRs of the proposal: `draw` passes
 the order completion's options as a function (`relations`, the IR's rule), which
-they take out of `lower`'s arguments; and `draw` parses a conflict's text.
-*Rejected:* drawing into the `Layout` with an undo for each trial, as before
-step 2 (what a trial leaves behind makes the drawing depend on the trials before
-it, and derived gaps would then draw otherwise than stated, "A gap between
-native rows is pinned, ..."); a copy of the `Layout` for each trial (a cell
-copied a trial, the result still read from a mutable object); the failed
-lowering's constraints in a list that the loops pass for it to fill (an output
-parameter); the caller's objects as the input, as step 2 left them (a snapshot
-holds identities, the layout's `Tech` and the rows' declarations, which no other
-program can read, and the input is whatever the code reaches, not a stated
-list); the rows' placement in the lowering, their declarations in the request
-(one request, but the placement's code in the program and an input shaped by the
-declarations); the rows moved as data between the passes (not exact: a ring's
-columns gain contacts as the rows part, and the latch-up check and the
-placement's refusals wouldn't run); the messages as the code's types (above);
-the conflict and the work limit as result values before the messages (each raise
-and catch changed twice); the caller's error a subclass (a type that `located`,
-`noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
-solve's own errors leave empty too).
+they take out of `lower`'s arguments. *Rejected:* drawing into the `Layout` with
+an undo for each trial, as before step 2 (what a trial leaves behind makes the
+drawing depend on the trials before it, and derived gaps would then draw
+otherwise than stated, "A gap between native rows is pinned, ..."); a copy of
+the `Layout` for each trial (a cell copied a trial, the result still read from a
+mutable object); the failed lowering's constraints in a list that the loops pass
+for it to fill (an output parameter); the caller's objects as the input, as step
+2 left them (a snapshot holds identities, the layout's `Tech` and the rows'
+declarations, which no other program can read, and the input is whatever the
+code reaches, not a stated list); the rows' placement in the lowering, their
+declarations in the request (one request, but the placement's code in the
+program and an input shaped by the declarations); the rows moved as data between
+the passes (not exact: a ring's columns gain contacts as the rows part, and the
+latch-up check and the placement's refusals wouldn't run); the messages as the
+code's types (above); the conflict and the work limit as result values before
+the messages (each raise and catch changed twice); the caller's error a subclass
+(a type that `located`, `noted`, `whatever_the_gaps` and each catch would keep,
+for a slot that the solve's own errors leave empty too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -2968,10 +2967,11 @@ arrow has the lowering shorten the wires, the shortening of its run (the OTA's).
 Where neither places it, `draw` names the end where the picture draws it, with
 its port and what would place it: an arrow to the cell's edge, a label, or a via
 that joins something placed. The lowering's error (`Unanchored`) carries the
-variables for it, and the expansion its free ends (`Expansion.free_ends`).
-*Rejected:* `expand` refusing every run that ends at a port alone (the OTA's and
-the double tail's inputs would need arrows or vias that they don't); `expand`
-deciding whether anything places the end (the lowering's solve decides it).
+variables for it, each as its point and axis (`Unanchored.points`), and the
+expansion its free ends (`Expansion.free_ends`). *Rejected:* `expand` refusing
+every run that ends at a port alone (the OTA's and the double tail's inputs
+would need arrows or vias that they don't); `expand` deciding whether anything
+places the end (the lowering's solve decides it).
 
 **A picture's arrow on a rail takes the rail on to the cell's edge, as a wire
 that continues it.** `←` or `→` on a tap row's rail's line, at the picture's

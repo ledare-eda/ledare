@@ -368,7 +368,8 @@ def correspondences(
     """The relations of ``graph``'s correspondences: each pair's points
     reflected about the centre of its two native pins, which moves with
     their rows (``pin_rows``, across the frames ``pin_frames``), or about a
-    free centre, or alike where the transform keeps the axis."""
+    free centre, or alike where the transform keeps the axis, each of their
+    rows carrying the correspondence's name (``Row.source``)."""
     if len({c.name for c in graph.correspondences}) != len(graph.correspondences):
         raise LayoutError("correspondences need unique names")
     for c in graph.correspondences:
@@ -419,6 +420,7 @@ def correspondences(
                         f"$centre.{c.name}.{axis}",
                         f"{pair} about {whose} free centre ({axis})",
                         (a, b),
+                        source=c.name,
                     )
                 elif c.transform in ("half_turn", "mirror_" + axis):
                     reason = f"{pair} about {p}, {q} ({axis})"
@@ -434,6 +436,7 @@ def correspondences(
                         reason,
                         (a, b, p, q),
                         rows,
+                        source=c.name,
                     )
                 else:
                     constraints.equal(
@@ -441,6 +444,7 @@ def correspondences(
                         b + "." + axis,
                         f"{pair} alike in {axis}",
                         (a, b),
+                        source=c.name,
                     )
 
 
@@ -1101,7 +1105,9 @@ def reach(
                 one, two = end + "." + axis, other + "." + axis
                 gap = f"$reach.{c.name}.{end}.{other}"
                 reason = f"{c.name}: {end} reaches toward {other} ({axis})"
-                constraints.at_least_apart(gap, one, two, reason, (end, other))
+                constraints.at_least_apart(
+                    gap, one, two, reason, (end, other), source=c.name
+                )
                 constraints.objective[gap] = constraints.objective.get(gap, 0) + 1
                 pulls.append(gap)
     return pulls

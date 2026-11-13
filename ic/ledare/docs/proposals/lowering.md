@@ -873,7 +873,11 @@ the loop did, and its goldens move with it.
     shape that no object holds; of the 59 block layouts, that moved the authored
     double tail on SKY130 alone, 0.19 µm taller. Labels are fields: an order's,
     a spacing's and a width's `label`, which a picture fills and the lowering's
-    reasons quote, else `order <name>`, `spacing <name>` and `width <name>`.
+    reasons quote, else `order <name>`, `spacing <name>` and `width <name>`. A
+    conflict's rows carry the correspondence that they come from (`Row.source`),
+    and the lowering's error of what nothing places its points, each split into
+    a point and an axis (`Unanchored.points`), which `draw` reads in place of
+    their text.
 
 11. **The messages and the program.**
 

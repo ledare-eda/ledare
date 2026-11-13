@@ -78,6 +78,48 @@ class ConstraintsTest(unittest.TestCase):
         ):
             Constraints(5).reflected("a", "a", 305, "a about the centre")
 
+    def test_a_relations_source_is_its_rows_and_its_conflicts(self) -> None:
+        # The graph's object that a relation comes from, by its name: on the
+        # rows of reflections and of an equality, kept where the relations
+        # are freed again and in a conflict of their differences; none for
+        # a relation that gives none.
+        c = Constraints(5, {"$row.upper": 0})
+        c.reflected("r", "s", 400, "r, s", rows=("$row.upper",), source="pair")
+        c.reflected_about("a", "b", "m", "a, b about m", source="free")
+        c.at_least_apart("g", "a", "r", "a reaches r", source="reach")
+        c.equal("p", "q", "p, q alike", source="alike")
+        c.add("$zero", "p", 0, "p above the origin")
+        for given in (c, c.freed(["$row.upper"])):
+            self.assertEqual(
+                [r.source for r in given.sums],
+                ["pair", "free", "reach", "reach"],
+            )
+            self.assertEqual(
+                {(e.before, e.after): e.source for e in given.edges},
+                {("p", "q"): "alike", ("q", "p"): "alike", ("$zero", "p"): ""},
+            )
+            # The metric solve's rows, the edges' and the sums', keep theirs.
+            self.assertEqual(
+                {r.reason: r.source for r in given._metric().rows},
+                {
+                    "r, s": "pair",
+                    "a, b about m": "free",
+                    "a reaches r": "reach",
+                    "p, q alike": "alike",
+                    "p above the origin": "",
+                    "coordinate origin": "",
+                },
+            )
+        c.add("p", "q", 100, "q past p")
+        with self.assertRaises(ConstraintError) as raised:
+            c.check_differences()
+        conflict = raised.exception.conflict
+        assert conflict is not None
+        self.assertEqual(
+            {r.reason: r.source for r in conflict.rows},
+            {"p, q alike": "alike", "q past p": ""},
+        )
+
     def test_two_gaps_held_equal_are_a_sum_of_four_offsets(self) -> None:
         # Rows a, b, c, d from the top, each 100 nm tall, d pinned at 0:
         # the gap between a and b, a - b - 100, held equal to that between
