@@ -5,16 +5,27 @@
 //! Each function converts Python's values and calls the crate that holds
 //! the logic, which comes with its piece: the rules first, `Tech` of the
 //! crate `tech`, which tech.py holds, and the judgment of a hazard's answer
-//! of the crate `figures`, which figures.py calls.
+//! of the crate `figures`, which figures.py calls; then geometry's
+//! algorithms over many rectangles, of the crate `geometry`, and the
+//! spacing, of the crate `spacing`, which geometry.py and spacing.py call.
+//!
+//! A rectangle crosses as Python's `Rect`, whose four ints this reads once
+//! each, and a shape as Python's `Shape`, of which this reads the layer, the
+//! rectangle and the net: no copy of them is made in Python to cross, and
+//! the strs are read where Python holds them. A sequence of them is read
+//! in its order, as Python's loop read it, and `covered` and `joined` read
+//! no further than to where they have their answer.
 
 #[pyo3::pymodule]
 mod _core {
     use buffa::Message;
+    use geometry::{Rect, Within};
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::{PyIndexError, PyOverflowError, PyValueError, PyZeroDivisionError};
+    use pyo3::intern;
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::{PyList, PyTuple, PyType};
+    use pyo3::types::{PyIterator, PyList, PyTuple, PyType};
     use tech::{Error, LeastRows, Resistances, Reversing, TapError};
 
     /// The conductors that the electromigration check's network makes
@@ -354,5 +365,241 @@ mod _core {
                 "no figure {figure:?} of a current that reverses: bidirectional or rms"
             ))),
         }
+    }
+
+    /// A `Rect`'s four ints.
+    fn rect(rect: &Bound<'_, PyAny>) -> PyResult<Rect> {
+        let py = rect.py();
+        Ok(Rect::new(
+            rect.getattr(intern!(py, "x0"))?.extract()?,
+            rect.getattr(intern!(py, "y0"))?.extract()?,
+            rect.getattr(intern!(py, "x1"))?.extract()?,
+            rect.getattr(intern!(py, "y1"))?.extract()?,
+        ))
+    }
+
+    /// An iterable's `Rect`s, in its order.
+    fn rects(rects: &Bound<'_, PyAny>) -> PyResult<Vec<Rect>> {
+        rects.try_iter()?.map(|r| rect(&r?)).collect()
+    }
+
+    /// A `Within` by its index in geometry.py's `_WITHIN`.
+    fn within_index(within: Within) -> u8 {
+        match within {
+            Within::In => 0,
+            Within::Out => 1,
+            Within::Across => 2,
+        }
+    }
+
+    /// Whether the union of `ring` encloses `inner` (`geometry::encloses`).
+    #[pyfunction]
+    fn encloses(ring: &Bound<'_, PyAny>, inner: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Ok(geometry::encloses(&rects(ring)?, &rect(inner)?))
+    }
+
+    /// The area that `rects` cover together (`geometry::union_area`).
+    #[pyfunction]
+    fn union_area(rects: &Bound<'_, PyAny>) -> PyResult<i128> {
+        geometry::union_area(&self::rects(rects)?)
+            .ok_or_else(|| PyOverflowError::new_err("an area past 128 bits"))
+    }
+
+    /// Whether the union of `actual` covers `rect` (`geometry::covered`),
+    /// reading `actual` no further than to where it does.
+    #[pyfunction]
+    fn covered(rect: &Bound<'_, PyAny>, actual: &Bound<'_, PyAny>) -> PyResult<bool> {
+        let read = actual.try_iter()?.map(|r| self::rect(&r?));
+        geometry::covered(&self::rect(rect)?, read)
+    }
+
+    /// How `rect` lies against the union of `region` (`geometry::within`),
+    /// by its index in geometry.py's `_WITHIN`.
+    #[pyfunction]
+    fn within(rect: &Bound<'_, PyAny>, region: &Bound<'_, PyAny>) -> PyResult<u8> {
+        let found = geometry::within(&self::rect(rect)?, &rects(region)?);
+        Ok(within_index(found))
+    }
+
+    /// `rects`' indices grouped by touch (`geometry::regions`).
+    #[pyfunction]
+    fn regions(rects: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<usize>>> {
+        Ok(geometry::regions(&self::rects(rects)?))
+    }
+
+    /// Whether `a` and `b` are parts of one conductor of `actual`
+    /// (`geometry::joined`), reading `actual` as `covered` does, and not at
+    /// all where they touch.
+    #[pyfunction]
+    fn joined(
+        a: &Bound<'_, PyAny>,
+        b: &Bound<'_, PyAny>,
+        actual: &Bound<'_, PyAny>,
+    ) -> PyResult<bool> {
+        geometry::joined(&rect(a)?, &rect(b)?, lazily(actual))
+    }
+
+    /// An iterable's `Rect`s, in its order, its iterator made when the
+    /// first is asked for: none where none is.
+    fn lazily<'py>(rects: &Bound<'py, PyAny>) -> impl Iterator<Item = PyResult<Rect>> + 'py {
+        let rects = rects.clone();
+        let mut items: Option<Bound<'py, PyIterator>> = None;
+        std::iter::from_fn(move || {
+            let items = match &mut items {
+                Some(items) => items,
+                None => match rects.try_iter() {
+                    Ok(made) => items.insert(made),
+                    Err(error) => return Some(Err(error)),
+                },
+            };
+            items.next().map(|r| rect(&r?))
+        })
+    }
+
+    /// The union of some rectangles and its connected parts
+    /// (`geometry::Region`).
+    #[pyclass(frozen)]
+    struct Region {
+        region: geometry::Region,
+    }
+
+    #[pymethods]
+    impl Region {
+        #[new]
+        fn new(rects: &Bound<'_, PyAny>) -> PyResult<Self> {
+            Ok(Region {
+                region: geometry::Region::new(self::rects(rects)?),
+            })
+        }
+
+        /// How `rect` lies against the union, by its index in geometry.py's
+        /// `_WITHIN`, and the part that holds it, by its first rectangle's
+        /// index, where it lies in it.
+        fn lying(&self, rect: &Bound<'_, PyAny>) -> PyResult<(u8, Option<usize>)> {
+            let (found, part) = self.region.lying(&self::rect(rect)?);
+            Ok((within_index(found), part))
+        }
+    }
+
+    /// What the spacing reads of a `Shape`, its strs where Python holds
+    /// them.
+    struct Read {
+        layer: PyBackedStr,
+        rect: Rect,
+        net: PyBackedStr,
+    }
+
+    fn read(shapes: &Bound<'_, PyAny>) -> PyResult<Vec<Read>> {
+        let py = shapes.py();
+        shapes
+            .try_iter()?
+            .map(|shape| {
+                let shape = shape?;
+                Ok(Read {
+                    layer: shape.getattr(intern!(py, "layer"))?.extract()?,
+                    rect: rect(&shape.getattr(intern!(py, "rect"))?)?,
+                    net: shape.getattr(intern!(py, "net"))?.extract()?,
+                })
+            })
+            .collect()
+    }
+
+    fn shapes(read: &[Read]) -> Vec<spacing::Shape<'_>> {
+        read.iter()
+            .map(|r| spacing::Shape {
+                layer: &r.layer,
+                rect: r.rect,
+                net: &r.net,
+            })
+            .collect()
+    }
+
+    /// A top plate's projections, each its layer and the index of the
+    /// shape that it projects, from which spacing.py makes its `Obstacle`.
+    fn plates(obstacles: &[spacing::Obstacle<'_>]) -> Vec<(String, usize)> {
+        obstacles
+            .iter()
+            .filter(|o| o.plate)
+            .map(|o| (o.layer.to_string(), o.of))
+            .collect()
+    }
+
+    /// The least space between shapes on layers `a` and `b` of different
+    /// cells (`spacing::layer_space`).
+    #[pyfunction]
+    fn layer_space(py: Python<'_>, tech: &Bound<'_, Tech>, a: &str, b: &str) -> PyResult<i64> {
+        let tech = tech.get();
+        tech.check(py, spacing::layer_space(&tech.tech, a, b))
+    }
+
+    /// A capacitor's top plates' projections (`spacing::plate_obstacles`).
+    #[pyfunction]
+    fn plate_obstacles(
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(String, usize)>> {
+        let read = read(shapes)?;
+        let found = spacing::plate_obstacles(&tech.get().tech, &self::shapes(&read));
+        Ok(plates(&found))
+    }
+
+    /// Shapes whose edges lie under a top plate
+    /// (`spacing::plate_problems`).
+    #[pyfunction]
+    fn plate_problems(tech: &Bound<'_, Tech>, shapes: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+        let read = read(shapes)?;
+        Ok(spacing::plate_problems(
+            &tech.get().tech,
+            &self::shapes(&read),
+        ))
+    }
+
+    /// Bottom plates' spacing to unrelated metal on their layer, by the
+    /// index of each shape (`spacing::capacitor_spaces`).
+    #[pyfunction]
+    fn capacitor_spaces(
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(usize, i64)>> {
+        let read = read(shapes)?;
+        Ok(spacing::capacitor_spaces(
+            &tech.get().tech,
+            &self::shapes(&read),
+        ))
+    }
+
+    /// The space that each of `shapes` keeps, in their order, and the top
+    /// plates' projections (`spacing::obstacles_of`).
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn obstacles_of(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        least_rows: &Bound<'_, PyAny>,
+    ) -> PyResult<(Vec<i64>, Vec<(String, usize)>)> {
+        let tech = tech.get();
+        let read = read(shapes)?;
+        let found = spacing::obstacles_of(&tech.tech, &self::shapes(&read), least(least_rows)?);
+        let found = tech.check(py, found)?;
+        let spaces = found.iter().filter(|o| !o.plate).map(|o| o.space).collect();
+        Ok((spaces, plates(&found)))
+    }
+
+    /// How far `right` must move right to keep the rules' space from `left`
+    /// (`spacing::clearance`).
+    #[pyfunction]
+    fn clearance(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        left: &Bound<'_, PyAny>,
+        right: &Bound<'_, PyAny>,
+        least_rows: &Bound<'_, PyAny>,
+    ) -> PyResult<i64> {
+        let tech = tech.get();
+        let (left, right) = (read(left)?, read(right)?);
+        let least = least(least_rows)?;
+        let found = spacing::clearance(&tech.tech, &shapes(&left), &shapes(&right), least);
+        tech.check(py, found)
     }
 }

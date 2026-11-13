@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import passive_shapes
 from ic.ledare.layout.cell import Cell, Nets, Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, regions_by
 from ic.ledare.layout.tech import Tech
 
 
@@ -132,22 +132,13 @@ def regions(shapes: Sequence[Shape]) -> dict[int, int]:
     `shapes`, to its region: the first index of the touching shapes of its
     net, diffusion and taps together, poly apart, which carry current
     between the devices on them and the contacts that join them to
-    metal."""
-    sets = Sets()
-    for _ in shapes:
-        sets.new()
-    index: dict[str, Index] = defaultdict(Index)
+    metal (`geometry.regions_by`)."""
     kinds = {"diff": "active", "tap": "active", "poly": "poly"}
-    found = [k for k, s in enumerate(shapes) if s.layer in kinds and s.net]
-    for k in found:
-        index[kinds[shapes[k].layer]].add(k, shapes[k].rect)
-    for k in found:
-        shape = shapes[k]
-        for other in index[kinds[shape.layer]].near(shape.rect):
-            if other > k and shapes[other].net == shape.net:
-                if shape.rect.touches(shapes[other].rect):
-                    sets.union(k, other)
-    return {k: sets.find(k) for k in found}
+    keys = [
+        (kinds[s.layer], s.net) if s.layer in kinds and s.net else None for s in shapes
+    ]
+    first = regions_by([s.rect for s in shapes], keys)
+    return {k: first[k] for k, key in enumerate(keys) if key is not None}
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from ic.ledare.layout.geometry import (
     covered,
     joined,
     regions,
+    regions_by,
     union_area,
     within,
 )
@@ -178,6 +179,19 @@ class ConductorTest(unittest.TestCase):
             Rect(50, 0, 60, 10),
         ]
         self.assertEqual(regions(rects), [[0, 1, 2], [3], [4]])
+
+    def test_regions_by_key_join_only_their_own(self) -> None:
+        """Touching rectangles of one key join; of another key, or of none,
+        they don't; each is labelled by its region's first index."""
+        rects = [
+            Rect(0, 0, 10, 10),
+            Rect(10, 0, 20, 10),
+            Rect(20, 0, 30, 10),
+            Rect(30, 0, 40, 10),
+            Rect(5, 5, 15, 15),
+        ]
+        keys = ["a", "b", "a", None, "a"]
+        self.assertEqual(regions_by(rects, keys), [0, 1, 2, 3, 0])
 
     def test_the_part_of_a_region_that_holds_a_rectangle(self) -> None:
         wells = Region(

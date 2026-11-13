@@ -259,18 +259,81 @@ rust_test(
     ],
 )
 
+# Geometry's algorithms over many rectangles, of geometry.py, in Rust
+# (proposals/rows_in_rust.md, step 6): the crate `geometry`, which
+# geometry.py calls through ic.ledare.layout._core.
+rust_library(
+    name = "geometry_rust",
+    srcs = [
+        "geometry.rs",
+        "geometry_tests.rs",
+    ],
+    crate_name = "geometry",
+)
+
+# What geometry_test.py can't reach: `encloses`' doubled midpoints against
+# Python's floats, the orders that Python's answers keep, how far `covered`
+# reads, and lengths at the ends of 64 bits.
+rust_test(
+    name = "geometry_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":geometry_rust",
+)
+
+# The spacing, of spacing.py, in Rust (proposals/rows_in_rust.md, step 6):
+# the crate `spacing`, on the rules of the crate `tech`, which spacing.py
+# calls through ic.ledare.layout._core with the rules that its `Tech` holds.
+rust_library(
+    name = "spacing_rust",
+    srcs = [
+        "spacing.rs",
+        "spacing_tests.rs",
+    ],
+    crate_name = "spacing",
+    deps = [
+        ":geometry_rust",
+        ":tech_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# What spacing_test.py and the spacing's callers' tests can't reach: the
+# rules read both ways, the orders and words of Python's answers, and
+# lengths past 64 bits, on sky130A's descriptor and changes of it.
+rust_test(
+    name = "spacing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":spacing_rust",
+    data = ["//ic/ledare/pdk:sky130A_descriptor_binpb"],
+    env = {"SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)"},
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # ic.ledare.layout._core: the layout's geometric core in Rust, as the rows'
 # port moves it (proposals/rows_in_rust.md, "The extension"): the rules,
 # the spacing, the devices' drawing, the tap distance and rows:placed, each
 # a crate of its own beside the Python that it replaces, which the routing
 # lowering may import (decisions/pdks_and_tools.md, "Ledare's Rust reaches
 # Python through PyO3 extensions, ..."). The rules came first: `Tech`,
-# which tech.py calls, and the figures' judgment, which figures.py calls.
+# which tech.py calls, and the figures' judgment, which figures.py calls;
+# then geometry's algorithms and the spacing, which geometry.py and
+# spacing.py call.
 pyo3_module(
     name = "core_extension",
     srcs = ["core_extension.rs"],
     module = "_core",
     deps = [
+        ":geometry_rust",
+        ":spacing_rust",
         ":tech_rust",
         "//ic/ledare/pdk:figures_rust",
         "//ic/ledare/pdk:pdk_rust_proto",
@@ -308,6 +371,7 @@ py_library(
     ],
     deps = [
         ":cell_py_pb2",
+        ":core_extension",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:figures",

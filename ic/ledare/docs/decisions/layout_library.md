@@ -64,13 +64,27 @@ when made and raises it with the Rust's words, as figures.py raises its caller's
 error with the words of `figures::required`. Python keeps what the Rust gave
 only where a call through the extension measured slower than Python's own lookup
 did (`has`, `is_cut`, `is_conductor`, `layer`, `cut`, `wide_space`), by its
-arguments, never an error. *Rejected:* `least_rows` in the Rust value (a
+arguments, never an error. The spacing (spacing.py) reads the rules of the
+`Tech` that it is given, through `tech._core`, and keeps each pair of layers'
+space in `tech.spaces`, as a lowering asks it of millions of pairs. Python's
+values cross as they are: the extension reads a `Rect`'s four ints and a
+`Shape`'s layer, rectangle and net by their attributes, once each, and returns
+ints, indices and strs, of which the wrapper makes Python's values, such as
+spacing's `Obstacle`s of the shapes that it was given. The answers are Python's,
+as decisions/rows.md's "The placement computes as another language can, ..."
+asks, but where Python's float rounded: geometry's `encloses` compares doubled
+midpoints as ints where Python compared float midpoints, the same for every edge
+within 2^52 nm of the origin, and spacing's messages write lengths in um as
+Python did within 2^53 nm. *Rejected:* `least_rows` in the Rust value (a
 layout's option among the PDK's rules, which a snapshot's copy would have to
 make again, and its callers change the set in place, which the Rust wouldn't
 see); the descriptor's messages converted to values of the extension's (its
 callers read their fields as protobuf messages); an exception class of the
 extension's (a second class for one error, which every `except TechError` would
-have to name).
+have to name); a `Tech` of the spacing's own (a second copy of the rules, 55 µs
+to make); rectangles given as a flat list of ints that the wrapper builds
+(Python reads the same attributes, slower than the extension does, and makes a
+list at each call).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer

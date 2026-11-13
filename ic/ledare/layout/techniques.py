@@ -38,7 +38,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers, mos, primitives
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect, encloses, union_area
+from ic.ledare.layout.geometry import Rect, covered, encloses, union_area
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.rows.native import (
     Capacitors,
@@ -487,7 +487,7 @@ def _sharing(
     and `b`, left to right, as the mark between them (`mos.MARKS`) states
     it; "" if nothing is: see `unmarked_sharing`."""
     y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
-    shared = y0 < y1 and _covered(Rect(a.x1, y0, b.x0, y1), regions)
+    shared = y0 < y1 and covered(Rect(a.x1, y0, b.x0, y1), regions)
     stepped = (a.y0, a.y1) != (b.y0, b.y1)
     if mark == mos.BREAK:
         return 'marked "/" not to, they share their diffusion' if shared else ""
@@ -539,7 +539,7 @@ def _reach(strip: Rect, regions: Collection[Rect], *, from_left: bool) -> int:
     reached = edges[0]
     for x in edges[1:]:
         piece = Rect(min(reached, x), strip.y0, max(reached, x), strip.y1)
-        if not _covered(piece, regions):
+        if not covered(piece, regions):
             break
         reached = x
     return abs(reached - edges[0])
@@ -789,7 +789,7 @@ def narrow_wires(
                         for r in rects
                         if min(r.width, r.height) < statement.nm
                         and max(r.width, r.height) > longest
-                        and not _covered(r, wide)
+                        and not covered(r, wide)
                         and not _array_pad(tech, layer, r, cuts[layer])
                     ),
                     key=lambda r: (min(r.width, r.height), r.x0, r.y0),
@@ -902,13 +902,13 @@ def _joined(a: Rect, b: Rect, diffusion: Collection[Rect]) -> bool:
         y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
         if y0 >= y1 or left.x1 == right.x0:
             return False
-        return _covered(Rect(left.x1, y0, right.x0, y1), diffusion)
+        return covered(Rect(left.x1, y0, right.x0, y1), diffusion)
     if a.y1 <= b.y0 or b.y1 <= a.y0:
         low, high = (a, b) if a.y1 <= b.y0 else (b, a)
         x0, x1 = max(a.x0, b.x0), min(a.x1, b.x1)
         if x0 >= x1 or low.y1 == high.y0:
             return False
-        return _covered(Rect(x0, low.y1, x1, high.y0), diffusion)
+        return covered(Rect(x0, low.y1, x1, high.y0), diffusion)
     return False
 
 
@@ -1075,26 +1075,6 @@ def _box(r: Rect) -> str:
     return f"({_um(r.x0)}, {_um(r.y0)})-({_um(r.x1)}, {_um(r.y1)})"
 
 
-def _covered(target: Rect, rectangles: Collection[Rect]) -> bool:
-    """Whether a union covers `target`, including tiled or split rectangles."""
-    held = [r for r in rectangles if r.overlaps(target)]
-    edges = sorted(
-        {target.x0, target.x1}
-        | {max(target.x0, min(target.x1, x)) for r in held for x in (r.x0, r.x1)}
-    )
-    for x0, x1 in zip(edges, edges[1:]):
-        cursor = target.y0
-        for low, high in sorted(
-            (r.y0, r.y1) for r in held if r.x0 <= x0 and x1 <= r.x1
-        ):
-            if low > cursor:
-                break
-            cursor = max(cursor, high)
-        if cursor < target.y1:
-            return False
-    return True
-
-
 def _gates(channel: Rect, polys: Collection[Shape]) -> list[str]:
     """The nets of the poly over `channel`."""
     return sorted({p.net for p in polys if p.rect.overlaps(channel)})
@@ -1215,10 +1195,10 @@ def unringed(shapes: Collection[Shape], native: NativeRows) -> list[str]:
         right = [
             t
             for t in taps
-            if _covered(t, [s.rect for s in shapes if s.layer == implant])
+            if covered(t, [s.rect for s in shapes if s.layer == implant])
             and not any(t.overlaps(s.rect) for s in shapes if s.layer == other)
             and (
-                _covered(t, wells)
+                covered(t, wells)
                 if ring.kind == "ntap"
                 else not any(t.overlaps(w) for w in wells)
             )
