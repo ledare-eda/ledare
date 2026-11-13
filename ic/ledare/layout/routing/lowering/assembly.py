@@ -300,8 +300,15 @@ def _orders_opened(
     )
     kind_pads, big = assembled.pad_sets.kind_pads, discovery.big
     if clustered is None and not dry:
+        # The cuts drawn before the routing take part, where they move with
+        # their rows and frames, by the objects that hold them.
+        before = [
+            (moving(holder(objects, s.rect, places), s), s)
+            for s in base_shapes
+            if snapshot.tech.is_cut(s.layer)
+        ]
         order_spaces = selected(
-            constraints, graph, order_spaces, stated_held, footprints, choices
+            constraints, graph, order_spaces, stated_held, footprints, choices, before
         )
     clustered = order_spaces.clustered
     # The orders that the picture leaves open (``relations``), stated or

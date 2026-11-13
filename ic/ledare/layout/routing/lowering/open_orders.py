@@ -478,7 +478,7 @@ def _order_candidates(
     constraints.check_differences()
     found: dict[frozenset[str], dict[tuple[str, tuple[str, ...]], SpatialOrder]] = {}
 
-    def gap_of(a: Footprint, b: Footprint) -> int:
+    def gap_of(a: Footprint, b: Footprint, drawn_before: bool) -> int:
         gap = layer_space(tech, a.layer, b.layer)
         if a.layer != b.layer and not gap:
             return 0
@@ -491,10 +491,12 @@ def _order_candidates(
         least = spacings.least(spaced, a, b)
         if least is not None and least.distance > gap:
             gap = least.distance
+        if drawn_before:
+            return max(gap, clustered.before_gap(a, b))
         return max(gap, clustered.gap(a, b))
 
-    def consider(a: Footprint, b: Footprint) -> None:
-        gap = gap_of(a, b)
+    def consider(a: Footprint, b: Footprint, drawn_before: bool = False) -> None:
+        gap = gap_of(a, b, drawn_before)
         if not gap or any(
             proven(constraints, low, high, gap, metric=False)
             for low, high in ((b.x0, a.x1), (a.x0, b.x1), (b.y0, a.y1), (a.y0, b.y1))
@@ -525,7 +527,7 @@ def _order_candidates(
     # holds them apart (`proofs.lacks`).
     for a, b in facing(tech, routing, base):
         if a.net != b.net or not one(a, b):
-            consider(a, b)
+            consider(a, b, drawn_before=True)
 
     def given(order: SpatialOrder) -> bool:
         return any(

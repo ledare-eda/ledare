@@ -21,19 +21,36 @@ from ic.ledare.layout.rows.native import NativeRows
 
 
 @dataclass(frozen=True)
+class Before:
+    """The cuts drawn before the routing that the arrays' rule holds a via
+    apart from on a layer (`Clusters.before`): those that the placed
+    objects of ``holders`` hold, by name, "existing geometry" for those
+    that none does (`graph_order.holder`); and whether some of them stand
+    nearer than the array's space among their own (``crowded``)."""
+
+    holders: frozenset[str]
+    crowded: bool
+
+
+@dataclass(frozen=True)
 class Clusters:
     """The arrays' rule as the one solve holds it (decisions/
     authored_routing.md, "Where the lowering's cuts make a cluster ..."):
     the pairs of vias, by cut layer, that it holds apart, which it selects
     before the solve (`_array_rule`); each such layer's array's space and
-    a grid step past its reach (``gaps``); and the vias whose own cuts on
+    a grid step past its reach (``gaps``); the vias whose own cuts on
     a layer stand nearer than the array's space, by via and layer
     (``tight``): a width's block of cuts, and in a pass, a via that it
-    holds at a room of two (`held`)."""
+    holds at a room of two (`held`); and the vias that it holds apart from
+    cuts drawn before the routing, by via and layer (``before``), which
+    the placed objects that hold those cuts name, as no pass names the
+    cuts themselves alike: the rows placed again between a decide pass and
+    its draw pass move them."""
 
     pairs: frozenset[tuple[str, frozenset[str]]] = frozenset()
     gaps: Mapping[str, tuple[int, int]] = field(default_factory=dict)
     tight: frozenset[tuple[str, str]] = frozenset()
+    before: Mapping[tuple[str, str], Before] = field(default_factory=dict)
 
     def gap(
         self, a: Footprint, b: Footprint, tight: Collection[tuple[str, str]] = ()
@@ -49,6 +66,25 @@ class Clusters:
         space, past = self.gaps[a.layer]
         held = (a.owner, a.layer), (b.owner, b.layer)
         if any(t in self.tight or t in tight for t in held):
+            return past
+        return space
+
+    def before_gap(
+        self, a: Footprint, b: Footprint, tight: Collection[tuple[str, str]] = ()
+    ) -> int:
+        """The gap that the rule holds between ``a``, a cut of a via of the
+        routing's, and ``b``, a cut drawn before the routing on its layer
+        or the extent of a placed object, of no layer, which may hold such
+        cuts, or 0: where it holds the via apart from the cuts that ``b``'s
+        holder holds (``before``), the array's space where both they and
+        the via keep it among their own cuts, else a grid step past the
+        reach, ``tight`` held at a room of two here too."""
+        held = self.before.get((a.owner, a.layer))
+        if held is None or b.layer not in (a.layer, "") or b.owner not in held.holders:
+            return 0
+        space, past = self.gaps[a.layer]
+        own = (a.owner, a.layer)
+        if held.crowded or own in self.tight or own in tight:
             return past
         return space
 

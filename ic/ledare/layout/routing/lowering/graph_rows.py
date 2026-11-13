@@ -553,10 +553,15 @@ def order_differences(
                 if least is not None and least.distance > gap:
                     gap = least.distance
                     why = f"{reason}, {um(gap)} um apart on {first.layer} by {least.by}"
-                array = clustered.gap(first, second)
+                array = max(
+                    clustered.gap(first, second),
+                    clustered.before_gap(first, second),
+                    clustered.before_gap(second, first),
+                )
                 if array > gap:
                     gap = array
-                    why = f"{reason}, {um(gap)} um apart on {first.layer} as cuts of an array"
+                    on_layer = first.layer or second.layer
+                    why = f"{reason}, {um(gap)} um apart on {on_layer} as cuts of an array"
                 high = first.x1 if order.axis == "x" else first.y1
                 low = second.x0 if order.axis == "x" else second.y0
                 out.append(

@@ -938,14 +938,15 @@ vias, together, would be such an array under its space, as the PDK's decks read
 cuts within a reach of each other (`array_reach_nm`, 0.40 um on gf180mcuD) as
 one, from an extent (`array_extent_nm`), as two landings' arrays on neighbouring
 rails or four small landings in a square, the lowering keeps them apart, the
-vias that can make one selected in the lowering's discovery problem; a field or
-a stagger of single cuts is outside the rule, and the lowering refuses any drawn
-array under its space that the rule didn't hold, naming its vias
-(decisions/authored_routing.md, "Where the lowering's cuts make a cluster that
-the PDK's decks would read as an array ..."). A via that a segment of its
-layer's least width meets there, such as a contact's escape, has no array at
-that layer: the rows' metal sets it, as many cuts as fit within it and the
-segment that the via joins (see
+vias that can make one selected in the lowering's discovery problem, and so it
+keeps a via apart from the cuts drawn before the routing, a child's or an
+earlier lowering's, that it could make one with; a field or a stagger of single
+cuts is outside the rule, and the lowering refuses any drawn array under its
+space that the rule didn't hold, naming its vias (decisions/authored_routing.md,
+"Where the lowering's cuts make a cluster that the PDK's decks would read as an
+array ..."). A via that a segment of its layer's least width meets there, such
+as a contact's escape, has no array at that layer: the rows' metal sets it, as
+many cuts as fit within it and the segment that the via joins (see
 [Authoring and lowering](#authoring-and-lowering)). Nor has a cut to a metal
 that `layers=` leaves out, the via's own pad there one cut's, as the net stays
 narrow there. A via that no segment of a stated width meets has no array, as
@@ -1164,7 +1165,7 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 | A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `place_frames(gaps=...)`, `frame(..., gaps=...)`, the same |
 | A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike | `single_cuts(nets, at=..., why=...)` and `parameters_single_cuts` give one cut's room, the realization drawing as many cuts as its shapes then hold; `two_cuts(at, along=...)`; `cut_choices("heuristic")`, which narrows each group to one cut or two along the axis of decisions/authored_routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
-| Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold (decisions/authored_routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
+| Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, with the cuts drawn before the routing too, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold (decisions/authored_routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
 | A larger pad's side of a shape that it comes near | the objective's | `order(first, second, relation)` between the via and the shape's object |
 | The order of two items that a picture leaves out | a relation that the picture draws between them: by line, or left to right for items on other lines and columns too, by line among equals | `order(first, second, relation)`; authored code `Design.order` |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(*members, coverage=...)` and the keep-off, never stated as a value |

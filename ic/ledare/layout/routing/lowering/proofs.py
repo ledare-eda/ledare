@@ -414,8 +414,20 @@ def lacks(
             continue
         # A MIM capacitor's bottom plate keeps its space from other nets.
         plate = plates.get(id(b), 0) if a.layer == b.layer and a.net != b.net else 0
+        # A routed via's cut keeps the arrays' gap from the cuts drawn before
+        # the routing that the rule holds it apart from (`Clusters.before`).
         found = _check_separation(
-            snapshot, constraints, coordinates, a, b, spaced, at, plate, edge
+            snapshot,
+            constraints,
+            coordinates,
+            a,
+            b,
+            spaced,
+            at,
+            plate,
+            edge,
+            clustered,
+            drawn_before=True,
         )
         pairs += bool(found)
         lacks += found
@@ -915,12 +927,16 @@ def _check_separation(
     plate: int = 0,
     edge: bool = False,
     clustered: Clusters | None = None,
+    *,
+    drawn_before: bool = False,
 ) -> list[tuple[Lack, str]]:
     """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
     for two nets that a spacing keeps apart on their layer, by its
     distance, or, for two vias' cuts that the PDK's deck would read in one
     array with a space under the array's, by the gap that ``clustered``
-    gives them (``_cluster_gaps``), or,
+    gives them (``_cluster_gaps``), or a via's cut and a cut ``b`` drawn
+    before the routing (``drawn_before``) the gap that it gives them
+    (`Clusters.before_gap`), or,
     where ``b`` is a MIM capacitor's bottom plate, by the
     ``plate`` space that it keeps from ``a`` on another net; or enclosure
     of its top plate where ``edge``, a projection with no spacing margin;
@@ -964,7 +980,12 @@ def _check_separation(
     least = None if edge else spacings.least(spaced or {}, a, b)
     if least is not None and least.distance > gap:
         gap, by = least.distance, f" of {um(least.distance)} um, by {least.by}"
-    array = 0 if edge or clustered is None else clustered.gap(a, b)
+    if edge or clustered is None:
+        array = 0
+    elif drawn_before:
+        array = clustered.before_gap(a, b)
+    else:
+        array = clustered.gap(a, b)
     if array > gap:
         gap, by = array, f" of {um(array)} um, as cuts of an array"
     if a.net == b.net and not edge:

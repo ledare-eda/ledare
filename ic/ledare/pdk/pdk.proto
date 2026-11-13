@@ -826,6 +826,13 @@ message Cut {
   // (rows/rings.py). 0 where the descriptor doesn't give them.
   int64 array_reach_nm = 9;
   int64 array_extent_nm = 10;
+  // How the decks read an array's narrow parts, for the soundness test to
+  // read cuts as they do, where the lowering reads them more strictly: a
+  // cluster with a part narrower than this along as much of it, as a width
+  // check with projection limits finds one, is held only in its cores,
+  // what a square a grid step under `array_extent_nm` across keeps of it.
+  // 0 where the descriptor doesn't give it, `array_extent_nm` then.
+  int64 array_narrow_nm = 11;
   // The conductors among those that the cut joins on which the PDK's
   // end-pad guideline asks for a pad wider than a narrow line at the
   // cut's end, as GF180MCU's DMF.5 does for poly at a contact and for

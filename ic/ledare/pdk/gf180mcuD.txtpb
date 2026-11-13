@@ -1051,10 +1051,14 @@ layout {
   # to 0.36 um corner to corner (ic/drc's gf180mcuD/sections/cuts.drc:12-36),
   # so the figures are the two decks' together, but that the lowering keeps
   # apart the cuts of a cluster's narrow parts, which neither deck reads as
-  # an array, whether or not the cluster has a core. The lowering draws no
-  # contacts, and the rows keep their own (decisions/rows.md, "A tap row
-  # draws as many rows of contacts as it states, ..."): a guard ring's
-  # column stands its contacts past the contacts' reach from a tap row's.
+  # an array, whether or not the cluster has a core. Both decks read a part
+  # narrower than 1.86 um along 1.86 um or more as narrow (array_narrow_nm;
+  # via.rb:45, cuts.drc:21), and the package's holds a cluster with one in
+  # the squares 1.81 um across that fit in it, its cores (cuts.drc:26). The
+  # lowering draws no contacts, and the rows keep their own (decisions/
+  # rows.md, "A tap row draws as many rows of contacts as it states, ..."):
+  # a guard ring's column stands its contacts past the contacts' reach from
+  # a tap row's.
   cuts {
     name: "via1"
     below: "m1"
@@ -1066,6 +1070,7 @@ layout {
     array_cuts: 4
     array_reach_nm: 400
     array_extent_nm: 1820
+    array_narrow_nm: 1860
   }
   cuts {
     name: "via2"
@@ -1078,6 +1083,7 @@ layout {
     array_cuts: 4
     array_reach_nm: 400
     array_extent_nm: 1820
+    array_narrow_nm: 1860
   }
   cuts {
     name: "via3"
@@ -1090,6 +1096,7 @@ layout {
     array_cuts: 4
     array_reach_nm: 400
     array_extent_nm: 1820
+    array_narrow_nm: 1860
   }
   cuts {
     name: "via4"
@@ -1102,6 +1109,7 @@ layout {
     array_cuts: 4
     array_reach_nm: 400
     array_extent_nm: 1820
+    array_narrow_nm: 1860
   }
   # Via4 on a MIM capacitor's top plate: V4.1 (exactly 0.26), MIMTM.9.
   cuts { name: "capm_via" below: "capm" above: "m5" size_nm: 260 space_nm: 500 }
