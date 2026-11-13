@@ -26,6 +26,35 @@ impl Diagnostic {
         }
     }
 
+    /// The diagnostic in the variant that the caller calls `name`.
+    pub fn in_variant(mut self, name: &str) -> Diagnostic {
+        self.variants = vec![name.to_string()];
+        self
+    }
+
+    /// `diagnostics` of several variants, those of one range and message as
+    /// one, which holds in each of their variants, in the order of the text.
+    pub fn merge(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        let mut merged: Vec<Diagnostic> = Vec::new();
+        for diagnostic in diagnostics {
+            match merged
+                .iter_mut()
+                .find(|m| m.range == diagnostic.range && m.message == diagnostic.message)
+            {
+                Some(m) => {
+                    for variant in diagnostic.variants {
+                        if !m.variants.contains(&variant) {
+                            m.variants.push(variant);
+                        }
+                    }
+                }
+                None => merged.push(diagnostic),
+            }
+        }
+        merged.sort_by_key(|d| (d.range.start, d.range.end));
+        merged
+    }
+
     /// The diagnostic as a reader sees it: `path:line:column: message`, then
     /// the line of `text` where it starts, with carets under its range there.
     /// Lines and columns count from 1, and columns in characters.

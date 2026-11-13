@@ -1,0 +1,20 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss, width = p().width),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], p().gap),
+        pins_at(p().pins),
+        spacing(["vss"], ["out"], times = p().unit.w),
+        spacing(["vss"], ["in"], times = p().unit.l),
+    ],
+)

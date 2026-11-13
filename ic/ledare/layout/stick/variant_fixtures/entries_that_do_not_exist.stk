@@ -1,0 +1,29 @@
+gf180 = pdk() == "gf180mcuD"
+three = p().count == 3
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                vss := column("vss"),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail("vss", vss, width = 100 // (p().count - 2), when = not gf180),
+                t := track(
+                    wire(
+                        "vss",
+                        vss,
+                        layer = {"four_tracks": "m4", "three_levels": "m3"}[p().crossing],
+                    ),
+                ),
+                bottom := rail("vss", vss),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], 1000 // (p().count - 2), when = three),
+        require(p().count == 3, why = "three units on sky130A", when = not gf180),
+    ],
+)

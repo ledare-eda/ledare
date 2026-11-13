@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss, contact_rows = p().unit.fingers),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], p().gap),
+        spacing(["vss"], ["out"], times = p().unit.w),
+    ],
+)
