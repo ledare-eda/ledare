@@ -27,6 +27,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     _Arrays,
     _relation,
 )
+from ic.ledare.layout.routing.orders import SpatialOrder
 
 _MINIMIZE = "ic.ledare.layout.routing.lowering.metric._cpsat.minimize"
 _SOLVE = "ic.ledare.layout.routing.lowering.metric._cpsat.solve"
@@ -66,27 +67,29 @@ def _case(
     return IntegerMetric(names, rows), names[case.objective], point
 
 
-class MadeTest(unittest.TestCase):
-    def test_the_errors_made_from_a_conflict_keep_its_lowerings_constraints(
+class CarriedTest(unittest.TestCase):
+    def test_the_errors_made_from_a_conflict_keep_what_its_room_reads(
         self,
     ) -> None:
-        """A failed lowering's constraints, which the loops read, stay on
-        the errors made from its: located, noted, or led by what can't hold
-        whatever the gaps."""
+        """What the room's request reads of a failed lowering, the orders
+        that it stated and the crossings that its discovery found
+        (`passes.room_of`), stays on the errors made from its: located,
+        noted, or led by what can't hold whatever the gaps."""
         row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
         conflict = Conflict((row,), 5, None, 10, "")
-        made = (Constraints(5), 0, lambda constraints: ([], []))
         error = ConstraintError(
             "rows can't hold", conflict, Room(None, conflict=conflict)
         )
-        error.made = made
+        error.orders = (SpatialOrder("left_to_right", ("p", "q")),)
+        error.crossings = frozenset({("p", "m2", ("off",))})
         for copied in (
             error.located(str.upper),
             error.noted("a note"),
             error.whatever_the_gaps(),
         ):
             self.assertIsNot(copied, error)
-            self.assertIs(copied.made, made)
+            self.assertIs(copied.orders, error.orders)
+            self.assertIs(copied.crossings, error.crossings)
 
 
 class MetricTest(unittest.TestCase):

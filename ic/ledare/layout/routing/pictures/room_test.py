@@ -304,14 +304,18 @@ class RoomTest(unittest.TestCase):
             before,
         )
         self.assertNotIn(stated, layout._stated)
-        # The failed lowering's constraints stay on the error that draw
-        # raises, located and noted from the lowering's.
-        self.assertIsNotNone(raised.exception.made)
+        # What the room's request reads of the failed lowering stays on the
+        # error that draw raises, located and noted from the lowering's.
+        self.assertIsNotNone(raised.exception.crossings)
 
-    def test_a_failed_lowering_on_pinned_rows_keeps_its_constraints(self) -> None:
+    def test_a_failed_lowering_on_pinned_rows_keeps_what_its_room_reads(
+        self,
+    ) -> None:
         # On rows that the layout pins, the lowering raises an error of its
-        # own, with the room; it keeps the constraints of the lowering that
-        # failed, as the errors made from it do.
+        # own, with the room; it keeps what the room's request reads of the
+        # lowering that failed (`passes.room_of`), the orders that it stated
+        # and the crossings that its discovery found, as the errors made
+        # from it do.
         pdk = pdks.load("gf180mcuD")
         layout, native = _placed(pdk, (0, 0))
         expansion = expand(
@@ -325,10 +329,11 @@ class RoomTest(unittest.TestCase):
                 native.objects,
                 native.object_layers,
             )
-        made = raised.exception.made
-        self.assertIsNotNone(made)
-        self.assertIs(raised.exception.located(str.upper).made, made)
-        self.assertIs(raised.exception.noted("a note").made, made)
+        error = raised.exception
+        self.assertIsNotNone(error.crossings)
+        for copied in (error.located(str.upper), error.noted("a note")):
+            self.assertIs(copied.orders, error.orders)
+            self.assertIs(copied.crossings, error.crossings)
 
     def test_a_failed_lowering_leaves_the_rows_as_given(self) -> None:
         # The track's picture on rows at their least, auto: the lowering

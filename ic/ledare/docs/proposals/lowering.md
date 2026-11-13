@@ -263,10 +263,10 @@ The caller applies the result to the `Layout`. Before step 2,
 (`Layout._restoring_rows`), and filled `made` as an output parameter. Now
 `lower` reads a snapshot (`Layout.snapshot`), places the rows again on it
 (`Snapshot.widened`), and returns what it drew (`DrawnGraph.routed`), which
-`Layout.apply` draws; a failed lowering's constraints, which the loops read,
-travel on its error. A pure lowering needs no undo: a trial's result is
-discarded. Caches that depend on the PDK alone (`Tech`'s cached properties, as
-`Tech.conductors`) can stay.
+`Layout.apply` draws; a failed lowering's error carries what the room's request
+reads of it, from which the room builds its constraints again. A pure lowering
+needs no undo: a trial's result is discarded. Caches that depend on the PDK
+alone (`Tech`'s cached properties, as `Tech.conductors`) can stay.
 
 ## A program on a general IR
 

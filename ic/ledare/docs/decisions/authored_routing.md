@@ -278,54 +278,64 @@ with what `Layout.finish` checks and the open choices' values; or the conflict,
 its rows naming the graph's objects and their statements as fields; or the work
 limit. The room that a conflict needs is a request of its own, the failed one
 with the orders and the crossings that its failure found, which builds again,
-without a solve, the constraints that the room reads. So the input is a stated
-list, which a program of its own could read and every client build alike. The
-rows' placement, about 9,700 lines, stays the caller's: where the decide pass
-decides gaps, the lowering returns its decision with what its passes found that
-the drawing reads, so that nothing is solved twice (each choice's options and
-the one taken, the gaps, the orders, the arrays' selection, the crossings, the
-vias that may keep one cut and those that statements name); the caller places
-the rows at those gaps, as `Layout` does, and asks for the drawing, a second
-request that holds the first whole, the decision and the rows as placed, and
-solves the draw pass alone. Where the decide pass leaves every row where it
-stands, the first request draws. The draw pass is the lowering with every choice
-stated on the rows pinned, so pinned equals derived holds across the two
-requests as across the passes ("The lowering's input, the IR and the statements,
-..."). The transaction is the caller's: it keeps the snapshot that it built the
-requests from (`Layout.snapshot`), places the rows again on it, not in the
-layout, and applies the drawing, the rows and the statements that it staged only
-once both requests succeed, refused where the layout has changed since
-(`Layout.apply`); a drawing that fails leaves the layout as it was, and a
-trial's result is discarded, with nothing to undo. Names are the clients' keys:
-the lowering reports each choice by the graph's names of what it is about, and
-reads nothing from a name's spelling. Protobuf messages are the boundary (the
-proposal's step 11), and the code keeps frozen dataclasses: a message's class
-isn't hashable, and the code tells the IR's kinds apart by their types; an order
-that the solve's tie-breaks read, the graph's or the netlist's, a message keeps
-in a repeated field. A change adds nothing that the lowering writes outside its
+without a solve, the constraints that the room reads. Until the messages (the
+proposal's step 11), the conflict and the work limit stay exceptions that hold
+plain values: the `ConstraintError` that the lowering raises holds its conflict
+and what the room's request reads, and the caller raises one of the same class
+that holds the room as a function of that request, called when the room is asked
+for (`passes.room_of`): the solve's own errors hold no room either, so an error
+without one is no state of the lowering's alone. So the input is a stated list,
+which a program of its own could read and every client build alike. The rows'
+placement, about 9,700 lines, stays the caller's: where the decide pass decides
+gaps, the lowering returns its decision with what its passes found that the
+drawing reads, so that nothing is solved twice (each choice's options and the
+one taken, the gaps, the orders, the arrays' selection, the crossings, the vias
+that may keep one cut and those that statements name); the caller places the
+rows at those gaps, as `Layout` does, and asks for the drawing, a second request
+that holds the first whole, the decision and the rows as placed, and solves the
+draw pass alone. Where the decide pass leaves every row where it stands, the
+first request draws. The draw pass is the lowering with every choice stated on
+the rows pinned, so pinned equals derived holds across the two requests as
+across the passes ("The lowering's input, the IR and the statements, ..."). The
+transaction is the caller's: it keeps the snapshot that it built the requests
+from (`Layout.snapshot`), places the rows again on it, not in the layout, and
+applies the drawing, the rows and the statements that it staged only once both
+requests succeed, refused where the layout has changed since (`Layout.apply`); a
+drawing that fails leaves the layout as it was, and a trial's result is
+discarded, with nothing to undo. Names are the clients' keys: the lowering
+reports each choice by the graph's names of what it is about, and reads nothing
+from a name's spelling. Protobuf messages are the boundary (the proposal's step
+11), and the code keeps frozen dataclasses: a message's class isn't hashable,
+and the code tells the IR's kinds apart by their types; an order that the
+solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
+repeated field. A change adds nothing that the lowering writes outside its
 result, or reads of its caller but the request. Today's code differs, until
 steps 9 to 11 of the proposal: `lower` reads a `Snapshot` (`Layout.snapshot`),
 its `Tech`, its schematic and its rows' `NativeRows`, places the rows again
 itself (`Snapshot.widened`) and returns them with the snapshot
-(`DrawnGraph.native`, `Routed.snapshot`); its error carries the room as a
-function and the constraints that the lowering made (`made`); `draw` passes the
-picture's relations as a function (`relations`), which step 10 replaces with the
-IR's rule; and the lowering parses the names of the rows' objects
-(graph_order.py), as `draw` parses a conflict's text. *Rejected:* drawing into
-the `Layout` with an undo for each trial, as before step 2 (what a trial leaves
-behind makes the drawing depend on the trials before it, and derived gaps would
-then draw otherwise than stated, "A gap between native rows is pinned, ..."); a
-copy of the `Layout` for each trial (a cell copied a trial, the result still
-read from a mutable object); the failed lowering's constraints in a list that
-the loops pass for it to fill (an output parameter); the caller's objects as the
-input, as step 2 left them (a snapshot holds identities, the layout's `Tech` and
-the rows' declarations, which no other program can read, and the input is
-whatever the code reaches, not a stated list); the rows' placement in the
-lowering, their declarations in the request (one request, but the placement's
-code in the program and an input shaped by the declarations); the rows moved as
-data between the passes (not exact: a ring's columns gain contacts as the rows
-part, and the latch-up check and the placement's refusals wouldn't run); the
-messages as the code's types (above).
+(`DrawnGraph.native`, `Routed.snapshot`); the caller's side of its error, which
+holds the room's request as a function, is `lower`'s, in the lowering's package;
+`draw` passes the picture's relations as a function (`relations`), which step 10
+replaces with the IR's rule; and the lowering parses the names of the rows'
+objects (graph_order.py), as `draw` parses a conflict's text. *Rejected:*
+drawing into the `Layout` with an undo for each trial, as before step 2 (what a
+trial leaves behind makes the drawing depend on the trials before it, and
+derived gaps would then draw otherwise than stated, "A gap between native rows
+is pinned, ..."); a copy of the `Layout` for each trial (a cell copied a trial,
+the result still read from a mutable object); the failed lowering's constraints
+in a list that the loops pass for it to fill (an output parameter); the caller's
+objects as the input, as step 2 left them (a snapshot holds identities, the
+layout's `Tech` and the rows' declarations, which no other program can read, and
+the input is whatever the code reaches, not a stated list); the rows' placement
+in the lowering, their declarations in the request (one request, but the
+placement's code in the program and an input shaped by the declarations); the
+rows moved as data between the passes (not exact: a ring's columns gain contacts
+as the rows part, and the latch-up check and the placement's refusals wouldn't
+run); the messages as the code's types (above); the conflict and the work limit
+as result values before the messages (each raise and catch changed twice); the
+caller's error a subclass (a type that `located`, `noted`, `whatever_the_gaps`
+and each catch would keep, for a slot that the solve's own errors leave empty
+too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -1834,22 +1844,28 @@ which the discovery problem finds whatever the gaps and whatever their
 statements, so that wider rows need them as much. It holds none of the solve's
 choices, a via's second cut, an order's side or a pad's: the layout may need
 more than the room, and its error drawn there then says what more. The room is a
-solve, run only when the error's message or room is asked for; a fault in
-finding it is said after the conflict, which it doesn't hide. Where no gaps
-would do, the error gives some of the constraints that can't hold whatever the
-gaps, the same freed; on rows whose gaps may widen, it leads with those, as the
-conflict where the rows stand, at the rules' least, is moot. The gaps that the
-layout lets widen, between native rows, between frames and between a frame's
-rows, are variables of the one solve ("A gap between native rows is pinned,
-...", "Frames side by side are placed in the one solve, ..."), so on frames, as
-on rows, the room says what pinned gaps need room. *Rejected:* the conflict's
-own sum (other constraints may need more: the preamplifier's quad, 0.055 um
-short by its conflict, needed 0.105 um); the first turned orders' room by line
-(it counts orders that a later pass turned, which hold so: 100 to 370 nm too
-much on the StrongARM); trying gaps by trial (a lowering a try, and no least);
-variables for the offsets of rows whose gaps are pinned (they would add
-variables and change no layout); room for a lacking proof (an order comes first,
-and its conflict then says the room).
+request of its own, the failed one with the orders that it stated and the
+crossings that its discovery found, run only when the error's message or room is
+asked for: it builds those relations again without a solve, as the single-cut
+pass makes them before its solve, on frames side by side with those orders on
+the rows as placed, and solves them; a fault in finding it is said after the
+conflict, which it doesn't hide. Where no gaps would do, the error gives some of
+the constraints that can't hold whatever the gaps, the same freed; on rows whose
+gaps may widen, it leads with those, as the conflict where the rows stand, at
+the rules' least, is moot. The gaps that the layout lets widen, between native
+rows, between frames and between a frame's rows, are variables of the one solve
+("A gap between native rows is pinned, ...", "Frames side by side are placed in
+the one solve, ..."), so on frames, as on rows, the room says what pinned gaps
+need room. *Rejected:* the conflict's own sum (other constraints may need more:
+the preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the
+first turned orders' room by line (it counts orders that a later pass turned,
+which hold so: 100 to 370 nm too much on the StrongARM); trying gaps by trial (a
+lowering a try, and no least); variables for the offsets of rows whose gaps are
+pinned (they would add variables and change no layout); room for a lacking proof
+(an order comes first, and its conflict then says the room); the failed
+lowering's constraints on its error, as before (`made`: a mutable object, of a
+pass that went on to solve them, where its build stopped before the solve makes
+the same, as a comparison over the tests that raise the error showed).
 
 A room's solve breaks the ties of the rows' offsets alone, leaving the other
 variables anywhere in the box that the solver's coordinates stand in ("The

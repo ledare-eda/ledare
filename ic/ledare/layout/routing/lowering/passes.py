@@ -2,14 +2,16 @@
 decides every open choice inside one solve, ..."): `lower`, whose
 single-cut pass finds the vias whose connections may be by one cut, whose
 decide pass decides the open choices in the one solve, and whose draw pass
-draws on the rows placed again there; `room`; and the constraints that a
-failed lowering's room reads."""
+draws on the rows placed again there; `room`; and the room of a failed
+lowering, a request of its own (`room_of`), which builds again the
+constraints that it reads."""
 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from types import MappingProxyType
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
@@ -18,7 +20,12 @@ from ic.ledare.layout.layout import Layout, Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node
 from ic.ledare.layout.routing.lowering import assembly
 from ic.ledare.layout.routing.lowering.least_gaps import lowest_room, reported
-from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, WorkLimit
+from ic.ledare.layout.routing.lowering.metric import (
+    Conflict,
+    ConstraintError,
+    Room,
+    WorkLimit,
+)
 from ic.ledare.layout.routing.lowering.open_orders import ordered, stated_orders
 from ic.ledare.layout.routing.lowering.proofs import check_single_cuts
 from ic.ledare.layout.routing.lowering.results import (
@@ -43,7 +50,7 @@ from ic.ledare.layout.routing.lowering.via_choices import (
     room_targets,
     stated_vias,
 )
-from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.routing.orders import SpatialOrder
 
 
 def apply_lowering(
@@ -134,7 +141,10 @@ def lower(
     rows, with the room between the rows that they need too
     (``ConstraintError.room``): the least gaps at which they hold, which on
     rows whose gaps are free in the solve widen none of those, and where
-    ``widen`` is False, the room with every gap free. Where frames of rows
+    ``widen`` is False, the room with every gap free. The room is a request
+    of its own (`room_of`), found when it is first asked for: the failed
+    lowering with what its failure found, from which it builds again, without
+    a solve, the constraints that it reads. Where frames of rows
     stand side by side (``Layout.place_frames``), the gaps between the
     frames and between each frame's rows that the layout lets widen are the
     one solve's too, with the frames' offsets across (decisions/
@@ -145,7 +155,6 @@ def lower(
     """
     _current(snapshot, pins, objects or {})
     graph, used = stated_orders(snapshot, graph, objects or {})
-    native = snapshot.native_rows
     try:
         drawn = _lower_cut_choices(
             snapshot,
@@ -158,14 +167,13 @@ def lower(
             relations=relations,
         )
     except ConstraintError as error:
-        failed = _failed_room(
+        failed = _failed(
             snapshot,
             graph,
             pins,
             objects,
             object_layers,
             object_spaces,
-            native,
             error,
             alike=alike,
             relations=relations,
@@ -177,52 +185,147 @@ def lower(
     return replace(drawn, routed=replace(drawn.routed, orders_found=used))
 
 
-def _failed_room(
+def _failed(
     snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
     object_layers: Mapping[str, Sequence[str]] | None,
     object_spaces: Mapping[str, Mapping[str, int]] | None,
-    native: NativeRows | None,
     error: ConstraintError,
     *,
     alike: Sequence[Sequence[int]],
     relations: Relations | None,
     widen: bool,
 ) -> ConstraintError | None:
-    """``lower``'s ``error``, the conflict of its lowering on ``native``,
-    with the room between the rows that its constraints need: the failed
-    lowering's own constraints, or the single-cut pass's built again with
-    the crossings that its discovery found where a statement of equal
-    coverage holds, or, for frames side by side, those with the orders that
-    it stated; None where ``lower`` raises ``error`` as it is."""
-    conflict = error.conflict
-    # The failed trial's constraints, for the room that they need.
-    found = error.made
-    if found is None or not found[0].pinned or conflict is None or native is None:
+    """``error``, which the passes lowering ``graph`` raised with plain
+    values, its conflict and what the room's request reads of their failure
+    (``orders``, ``crossings``), as ``lower``, their caller, raises it: with
+    the room between the native rows that the constraints need, a function
+    of that request called when the room is first asked for (`room_of`), and
+    where ``widen`` lets gaps widen, led by what can't hold whatever the gaps
+    (``whatever_the_gaps``). None where ``lower`` raises ``error`` as it is:
+    where it has no conflict, the rows aren't native, or the lowering failed
+    before it made its constraints, which ``crossings`` None says. The
+    request holds copies of the arguments that it reads, as the room is
+    built later, after its caller may have changed or reused them."""
+    native = snapshot.native_rows
+    conflict, orders, crossings = error.conflict, error.orders, error.crossings
+    if conflict is None or native is None or crossings is None:
         return None
-    if any(m.coverage == "equal" for m in graph.same_metals):
-        # The room at one cut, the single-cut pass's constraints, with
-        # the crossings that the failed lowering's discovery found, the
-        # decide pass's where it or the draw pass failed (`_single_room`).
-        found = _single_room(
-            snapshot,
-            graph,
-            pins,
-            objects,
-            object_layers,
-            object_spaces,
-            alike,
-            relations,
-            error.crossings,
-        )
-        if found is None:
-            return None
-    if native.frames and error.orders:
-        # Frames side by side: the room counts the orders that the
-        # failed lowering stated, which hold whatever the gaps.
-        stated = replace(graph, orders=(*graph.orders, *error.orders))
+    found = partial(
+        room_of,
+        snapshot,
+        graph,
+        MappingProxyType(dict(pins)),
+        None if objects is None else MappingProxyType(dict(objects)),
+        None
+        if object_layers is None
+        else MappingProxyType({n: tuple(ls) for n, ls in object_layers.items()}),
+        None
+        if object_spaces is None
+        else MappingProxyType(
+            {n: MappingProxyType(dict(s)) for n, s in object_spaces.items()}
+        ),
+        conflict,
+        orders,
+        crossings,
+        alike=tuple(tuple(images) for images in alike),
+        relations=relations,
+    )
+    failed = ConstraintError.of(conflict, found).with_traceback(error.__traceback__)
+    failed.orders = orders
+    failed.crossings = crossings
+    if widen and native.any_free:
+        failed = failed.whatever_the_gaps()
+    return failed
+
+
+def room_of(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    conflict: Conflict,
+    orders: Sequence[SpatialOrder],
+    crossings: Collection[Crossed],
+    *,
+    alike: Sequence[Sequence[int]] = (),
+    relations: Relations | None = None,
+) -> Room | None:
+    """The room between the native rows that ``conflict``, a failed
+    lowering's of ``graph`` on ``snapshot``, needs (``ConstraintError.room``),
+    a request of its own: the failed one, with the orders that it stated of
+    those that a picture leaves open (``orders``) and the shapes that its
+    discovery found to cross a matched band (``crossings``), from which it
+    builds again, without a solve, the constraints that the room reads
+    (`_room_made`), and the least gaps at which they hold (`reported`), each
+    set of ``alike`` held equal. None where the rows aren't native, or the
+    constraints couldn't be built."""
+    native = snapshot.native_rows
+    if native is None:
+        return None
+    found = _room_made(
+        snapshot,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces,
+        orders,
+        crossings,
+        alike,
+        relations,
+    )
+    if found is None:
+        return None
+    return reported(found, native, conflict, alike)
+
+
+def _room_made(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    orders: Sequence[SpatialOrder],
+    crossings: Collection[Crossed],
+    alike: Sequence[Sequence[int]],
+    relations: Relations | None,
+) -> Made | None:
+    """The constraints that the room of a failed lowering of ``graph`` reads
+    (`room_of`), built again without a solve: the single-cut pass's on the
+    rows as given, every via one cut and every gap free, as that pass makes
+    them before its solve (`_single_room`), with ``crossings``, which a
+    statement of equal coverage reads; and where frames stand side by side
+    and the failed lowering stated ``orders``, those that lowering ``graph``
+    with them would state on the rows as placed (`_built`), which hold
+    whatever the gaps, or the single-cut pass's where those couldn't be
+    made. None where the single-cut pass's couldn't be, or pin no row."""
+    # The room at one cut: the single-cut pass's constraints, at which one
+    # cut at every via holds, and so the solve, whose choices hold one cut
+    # among their options until they bind the pads.
+    found = _single_room(
+        snapshot,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces,
+        alike,
+        relations,
+        crossings,
+    )
+    if found is None or not found[0].pinned:
+        return None
+    native = snapshot.native_rows
+    if native is not None and native.frames and orders:
+        # Frames side by side: the room counts the orders that the failed
+        # lowering stated, which hold whatever the gaps.
+        stated = replace(graph, orders=(*graph.orders, *orders))
         built = _built(
             snapshot,
             stated,
@@ -231,18 +334,10 @@ def _failed_room(
             object_layers,
             object_spaces,
             alike,
-            error.crossings,
+            crossings,
         )
         found = built or found
-    failed = ConstraintError.of(
-        conflict, partial(reported, found, native, conflict, alike)
-    ).with_traceback(error.__traceback__)
-    failed.made = found
-    failed.orders = error.orders
-    failed.crossings = error.crossings
-    if widen and native.any_free:
-        failed = failed.whatever_the_gaps()
-    return failed
+    return found
 
 
 def _current(
@@ -279,7 +374,8 @@ def room(
     order and x kept, each gap at least as placed and those that the layout
     pins held (see ``ConstraintError.room``), without solving them as
     placed; None where the rows aren't native, or they couldn't be found.
-    ``draw`` widens the rows by it, for a graph of the orders that it needs.
+    It builds them as the room of a failed lowering on frames side by side
+    does (`_built`, `room_of`), the crossings as the decide pass finds them.
     Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
     held equal: the gaps that a picture's declarations keep each other's
     images, so that the rows stand as their images do."""
@@ -498,14 +594,10 @@ def _deciding(
 @dataclass(frozen=True)
 class _Choices:
     """What the single-cut pass gives a lowering's solve (`_choices_of`):
-    its constraints on the rows as given, for the room that a failure
-    reports, which `lower` builds again with the crossings that the failed
-    lowering's discovery found (`_single_room`); the graph's nodes by name;
-    the vias whose cut a connection has alone, with those cuts, but at the
-    vias that statements of single cuts name (``stated``); and the choices
-    of those vias' cuts."""
+    the graph's nodes by name; the vias whose cut a connection has alone,
+    with those cuts, but at the vias that statements of single cuts name
+    (``stated``); and the choices of those vias' cuts."""
 
-    single: Made
     nodes: Mapping[str, Node]
     targets: Mapping[str, frozenset[str]]
     stated: frozenset[str]
@@ -545,7 +637,7 @@ def _choices_of(
             relations=relations,
         )
     except Dried as dried:
-        first, single = dried.first, dried.made
+        first = dried.first
     else:  # pragma: no cover - assembly.lower raises Dried when dry
         raise AssertionError("a dry lowering drew")
     nodes = {n.name: n for n in graph.nodes}
@@ -558,7 +650,6 @@ def _choices_of(
     choices = [*cut_choices(snapshot, graph, nodes, targets, groups, pins), *ones]
     choices = [replace(c, free=free[c.members[0][0]]) for c in choices]
     return _Choices(
-        single,
         nodes,
         {v: frozenset(cuts) for v, cuts in targets.items()},
         frozenset(stated),
@@ -581,9 +672,9 @@ def _single_cut(
 ) -> DrawnGraph:
     """The single-cut pass of `_choices_of`, ``assembly.lower`` with every via
     one cut and every gap free (``dry``), which raises Dried once it has
-    solved; with ``build_only``, Built once its constraints are made, the room
-    at one cut that a failed lowering reports, with ``crossings``
-    (`_single_room`)."""
+    solved; with ``build_only``, Built once its constraints are made, before
+    any solve, with ``crossings``: those that the room of a failed lowering
+    reads (`_single_room`)."""
     return assembly.lower(
         snapshot,
         graph,
@@ -609,16 +700,18 @@ def _single_room(
     object_spaces: Mapping[str, Mapping[str, int]] | None,
     alike: Sequence[Sequence[int]],
     relations: Relations | None,
-    crossings: Collection[Crossed] | None,
+    crossings: Collection[Crossed],
 ) -> Made | None:
     """The single-cut pass's constraints, which the room that a failed
-    lowering reports reads (`_lower_cut_choices`), built again with
-    ``crossings``, the shapes that cross a matched band under equal
-    coverage as the failed lowering's discovery found them: the room at
-    one cut, as designed, but for the crossings, which the discovery
-    problem gives (decisions/authored_routing.md, "The lowering's input,
-    the IR and the statements, ..."), the decide pass's where it or the
-    draw pass failed. None where they couldn't be made."""
+    lowering reports reads (`_room_made`), built again, as the pass makes
+    them before its solve, with ``crossings``, the shapes that cross a
+    matched band under equal coverage as the failed lowering's discovery
+    found them: the room at one cut, as designed, but for the crossings,
+    which the discovery problem gives (decisions/authored_routing.md, "The
+    lowering's input, the IR and the statements, ..."), the decide pass's
+    where it or the draw pass failed. A statement of equal coverage alone
+    reads them (`kept_off`), so that without one these are the constraints
+    that the single-cut pass solved. None where they couldn't be made."""
     try:
         _single_cut(
             snapshot,
@@ -663,9 +756,8 @@ def _lower_cut_choices(
     span, then the rest, and the lowering draws on the rows placed again there
     with every choice as decided (`_lower_decided`). Every connection that its
     drawing leaves by one cut is one of those vias' or stated, which
-    `check_single_cuts` holds. Where the second solve can't hold, its error
-    carries the first solve's constraints on the rows as given, for the room
-    that it reports."""
+    `check_single_cuts` holds. A solve that can't hold raises its error with
+    what the room's request reads of its failure (`room_of`)."""
     found = _choices_of(
         snapshot,
         graph,
@@ -676,26 +768,16 @@ def _lower_cut_choices(
         alike=alike,
         relations=relations,
     )
-    try:
-        drawn = _lower_decided(
-            snapshot,
-            graph,
-            pins,
-            objects,
-            object_layers,
-            object_spaces=object_spaces,
-            choices=found.choices,
-            alike=alike,
-            relations=relations,
-        )
-    except ConstraintError as error:
-        # The room that the failure reports is the single-cut pass's
-        # constraints' on the rows as given, at which one cut at every via
-        # holds, and so the solve, whose choices hold one cut among their
-        # options until they bind the pads; with the crossings that the
-        # error carries, the decide pass's (`lower`, `_single_room`).
-        if error.made is not None:
-            error.made = found.single
-        raise
+    drawn = _lower_decided(
+        snapshot,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        object_spaces=object_spaces,
+        choices=found.choices,
+        alike=alike,
+        relations=relations,
+    )
     check_single_cuts(snapshot, drawn, found.nodes, found.targets, found.stated)
     return drew(snapshot, drawn, found.stated, named_two_cuts(snapshot, graph))

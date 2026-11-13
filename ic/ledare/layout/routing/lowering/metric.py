@@ -26,7 +26,7 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
 
 if TYPE_CHECKING:
-    from ic.ledare.layout.routing.lowering.results import Crossed, Made
+    from ic.ledare.layout.routing.lowering.results import Crossed
     from ic.ledare.layout.routing.orders import SpatialOrder
 
 
@@ -327,10 +327,13 @@ class ConstraintError(LayoutError):
     for a lowering on native rows, what room between the rows they need,
     which the message ends with.
 
-    The room may be given as a function that finds it, called once, when
-    it is first asked for (by ``room`` or the message): finding it is a
-    solve, which a caller that recovers from the error, as ``draw`` does by
-    turning orders, needn't pay for."""
+    The lowering's passes raise it with plain values: its conflict, and what
+    the room's request reads of their failure (``orders``, ``crossings``).
+    ``lower``, their caller, raises one of the same class with the room as a
+    function of that request (``passes.room_of``), called once, when it is
+    first asked for (by ``room`` or the message), as finding it builds the
+    failed lowering's constraints again and solves them. The solve's own
+    errors hold no room either."""
 
     def __init__(
         self,
@@ -345,15 +348,14 @@ class ConstraintError(LayoutError):
         self._unfound = ""
         # What names the routing objects in the room's conflict too.
         self._locate: Callable[[str], str] | None = None
-        # The failed lowering's constraints, where it failed after making
-        # them: the data that the room reads to find what they need, set by
-        # the lowering that raised it, and kept by the errors made from this
-        # one (`_copy`, `whatever_the_gaps`, the lowering's on native rows).
-        self.made: Made | None = None
-        # What the room of frames side by side is built again with (`lower`):
-        # the orders that the failed lowering stated of those that a picture
-        # leaves open, and its crossings of matched bands
-        # (`keep_off.kept_off`); kept as ``made`` is.
+        # What the room's request reads of the failed lowering
+        # (``passes.room_of``), set by the lowering that raised it and kept
+        # by the errors made from this one (`_copy`, `whatever_the_gaps`,
+        # ``lower``'s): the orders that it stated of those that a picture
+        # leaves open, which the room of frames side by side holds, and the
+        # shapes that its discovery found to cross a matched band
+        # (`keep_off.kept_off`), None where it failed before it made its
+        # constraints.
         self.orders: tuple[SpatialOrder, ...] = ()
         self.crossings: frozenset[Crossed] | None = None
 
@@ -387,9 +389,8 @@ class ConstraintError(LayoutError):
         return self._carried(copy)
 
     def _carried(self, other: ConstraintError) -> ConstraintError:
-        """``other``, with this error's data for the room (``made``,
-        ``orders``, ``crossings``) and its traceback."""
-        other.made = self.made
+        """``other``, with what the room's request reads of this error
+        (``orders``, ``crossings``) and its traceback."""
         other.orders = self.orders
         other.crossings = self.crossings
         return other.with_traceback(self.__traceback__)

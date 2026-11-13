@@ -701,9 +701,11 @@ class EqualTest(unittest.TestCase):
             mock.patch.object(passes, "_lower_cut_choices", stated),
             mock.patch.object(passes, "_built", rebuild),
             _crossings_found() as found,
-            self.assertRaises(ConstraintError),
         ):
-            apply_lowering(layout, graph, {**absolute, **within}, widen=False)
+            with self.assertRaises(ConstraintError) as raised:
+                apply_lowering(layout, graph, {**absolute, **within}, widen=False)
+            # The room is a request of its own, built when it is asked for.
+            _ = raised.exception.room
         self.assertEqual(len(rebuilt), 1)
         self.assertIsNotNone(rebuilt[0])
         self.assertEqual(set(found), {"c"})
@@ -778,7 +780,8 @@ class EqualTest(unittest.TestCase):
         }
         decided: list[object] = []
         kept: dict[int, object] = {}
-        lower, keep = assembly.lower, assembly.kept_off
+        made: list[results.Made | None] = []
+        lower, keep, single = assembly.lower, assembly.kept_off, passes._single_room
 
         def deciding(*args: Any, **kwargs: Any) -> Any:
             # The decide pass's: every gap free, neither dry nor built only.
@@ -797,18 +800,31 @@ class EqualTest(unittest.TestCase):
             kept[id(args[2])] = crossed
             return gates, ruled_out, crossed
 
+        def rebuilt(*args: Any) -> Any:
+            # The single-cut pass's constraints, which the room reads.
+            made.append(single(*args))
+            return made[-1]
+
         with (
             mock.patch.object(assembly, "lower", deciding),
             mock.patch.object(assembly, "kept_off", keeping),
-            self.assertRaises(ConstraintError) as raised,
+            mock.patch.object(passes, "_single_room", rebuilt),
         ):
-            apply_lowering(
-                layout, graph, pins, native.objects, native.object_layers, widen=False
-            )
+            with self.assertRaises(ConstraintError) as raised:
+                apply_lowering(
+                    layout,
+                    graph,
+                    pins,
+                    native.objects,
+                    native.object_layers,
+                    widen=False,
+                )
+            # The room is a request of its own, built when it is asked for.
+            _ = raised.exception.room
         self.assertEqual(decided, [frozenset()])
-        made = raised.exception.made
-        assert made is not None
-        self.assertEqual(kept[id(made[0])], frozenset())
+        (room,) = made
+        assert room is not None
+        self.assertEqual(kept[id(room[0])], frozenset())
 
     def test_shares_that_no_place_matches_name_the_conflict(self) -> None:
         # b's windows beyond M2's gates: nothing covers M2's, while a
