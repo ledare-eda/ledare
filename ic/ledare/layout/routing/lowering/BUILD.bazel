@@ -224,6 +224,27 @@ py_test(
     ]
 ]
 
+# Apart from the list above, as it draws two of the picture fixtures
+# (fixture_goldens), frames and arrays, for decisions whose fields are filled.
+py_test(
+    name = "requests_test",
+    size = "small",
+    srcs = ["requests_test.py"],
+    deps = [
+        ":lowering",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/rows:placed",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # Medium: its mirror test places 20,000 random cases and 1,000 symmetric
 # ones, each with its two mirror images, which took 25 s of the test's
 # 27 s on a quiet machine, near small's 60 s at a load of 40.

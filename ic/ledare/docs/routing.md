@@ -418,10 +418,13 @@ distance of the tap rows that hold it with every gap at its least, the one that
 holds it alone, or the two either side that hold it together, at a step of its
 limit that the solve chooses where the space to an n-well raises it
 (decisions/rows.md, "As a lowering spreads the rows, ..."), and each row as low
-as it can be among the optima, from the bottom up; and its draw pass places the
-rows again there on its snapshot (`Snapshot.widened`), every row's order and x
-kept, the routing's pins and objects of a row moved with it, and draws once,
-every choice as decided. Applying its result places them so in the layout. So a
+as it can be among the optima, from the bottom up; and its draw pass draws once,
+every choice as decided, on the rows placed again there, every row's order and x
+kept, the routing's pins and objects of a row moved with it. Those two passes
+are two requests: where the decide pass moves the rows, the first returns its
+decision, `lower` places the rows again on its snapshot, not in the layout
+(`Snapshot.widened`), as the rows' placement is the caller's, and the drawing
+request draws on them. Applying its result places them so in the layout. So a
 layout with derived gaps draws what the same gaps, stated, draw. A lowering or a
 `draw` that fails leaves the layout as it was given, as neither draws into it
 before one lowering succeeds; its error describes the rows as given, each gap's
@@ -502,10 +505,10 @@ native = layout.place_frames(first, second, compensation, align="top")
   gap between frames at least its stated least and at least the required gap
   that those rules give there, and a pinned one the larger of the stated gap and
   the required gap, as `place_frames` places it. The frames' span, their height
-  and then their width, is the objective's rows' span. It then places every
+  and then their width, is the objective's rows' span. `lower` then places every
   frame again on its snapshot where the solve put it, every row's x within its
-  frame kept, a frame moving across as a whole, and the routing's pins and
-  objects of its rows with it.
+  frame kept, a frame moving across as a whole, and the drawing request draws on
+  them, the routing's pins and objects of its rows moved with them.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own

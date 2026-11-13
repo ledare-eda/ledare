@@ -1468,10 +1468,10 @@ A picture's rows are normally placed with `auto` gaps, which the lowering widens
 to the room that the picture needs in its one solve (`place_rows`'s `auto`,
 `at_least`; see [routing.md](routing.md#native-transistor-rows)): its decide
 pass solves the gaps with the vias' rooms and the orders that the picture leaves
-open, and its draw pass places the rows again there and draws once, so that
-derived gaps draw what they draw stated. Gaps that the picture's declarations
-keep each other's images stand equal (see [Symmetry](#symmetry)). `draw` lowers
-once, and `Drawn.seconds` says how long it took.
+open, and its draw pass draws once on the rows that `lower` places again there,
+so that derived gaps draw what they draw stated. Gaps that the picture's
+declarations keep each other's images stand equal (see [Symmetry](#symmetry)).
+`draw` lowers once, and `Drawn.seconds` says how long it took.
 
 A column or point whose x no contact fixes stands where the lowering places it,
 between what the orders keep either side of it, by its wires' length and the

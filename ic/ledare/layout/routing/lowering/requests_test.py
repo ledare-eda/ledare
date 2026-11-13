@@ -1,0 +1,373 @@
+"""Tests the lowering's two requests (`passes.first`, `passes.drawing`;
+decisions/authored_routing.md, "The lowering is a pure function from data to
+data, ..."): where the solve moves the native rows, the first request
+returns its decision as values (`Decision`), which, built again field by
+field from those values, with the rows placed at its gaps by
+`Snapshot.widened`, draws the cell that `lower`, the caller's side, draws;
+the drawing request reads nothing of the first's in process but its
+request. The decisions carry each field filled, between them: the cuts
+chosen and the single-cut pass's choices, targets and stated vias, the
+orders that a picture's completion took (`own`), the gaps between frames,
+the arrays' rule's selection and the crossings of a matched band under
+equal coverage. Where the solve leaves the rows where they stand, the first
+request draws."""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import unittest
+from collections.abc import Mapping, Sequence
+from typing import Any
+from unittest import mock
+
+from ic.ledare import units
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import (
+    Layout,
+    NativeRows,
+    Routed,
+    Snapshot,
+    auto,
+    frame,
+    row,
+    single_cuts,
+    tap,
+)
+from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing.lowering import passes
+from ic.ledare.layout.routing.lowering.results import (
+    Clusters,
+    Decision,
+    DrawnGraph,
+    Relations,
+)
+from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.routing.pictures import fixture_goldens
+from ic.ledare.layout.rows.placed import Gap
+from ic.ledare.pdk import pdk as pdks
+from ic.ledare.schematic.intents import moderate_match
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
+
+# x's m2 track w, 4 um wide, between two pins beyond the rows, which an
+# order holds between the upper row and the lower: the rows' gap, auto,
+# widens for it.
+ROWS = core.Graph(
+    (core.Pin("w0", "w0"), core.Pin("w1", "w1")),
+    (core.Segment("w", "m2", "w0", "w1", "right"),),
+    orders=(SpatialOrder("top_to_bottom", ("row.upper", "w", "row.lower")),),
+    widths=(core.Width("wide", ("x",), 4000, ("m2",)),),
+)
+ROWS_PINS = {
+    "w0": Shape("m2", Rect(-12000, -8000, -8000, 12000), "x"),
+    "w1": Shape("m2", Rect(8000, -8000, 12000, 12000), "x"),
+}
+
+# x's m2 column w, 4 um wide, between two pins below and above the frames,
+# which an order holds between the left frame's row and the right's: the
+# frames' gap, auto, widens for it.
+FRAMES = core.Graph(
+    (core.Pin("w0", "w0"), core.Pin("w1", "w1")),
+    (core.Segment("w", "m2", "w0", "w1", "up"),),
+    orders=(SpatialOrder("left_to_right", ("row.left", "w", "row.right")),),
+    widths=(core.Width("wide", ("x",), 4000, ("m2",)),),
+)
+FRAMES_PINS = {
+    "w0": Shape("m2", Rect(-8000, -12000, 20000, -8000), "x"),
+    "w1": Shape("m2", Rect(-8000, 16000, 20000, 20000), "x"),
+}
+
+
+# ROWS with x's m2 track from vias at its ends, its pins m1: v, which a
+# statement keeps one cut, and u, whose cuts the solve chooses.
+VIAS = core.Graph(
+    (
+        core.Pin("w0", "w0"),
+        core.Pin("w1", "w1"),
+        core.Via("v", "m1", "m2", at="w0"),
+        core.Via("u", "m1", "m2", at="w1"),
+    ),
+    (core.Segment("w", "m2", "v", "u", "right"),),
+    orders=ROWS.orders,
+    widths=ROWS.widths,
+)
+VIAS_PINS = {name: Shape("m1", pin.rect, "x") for name, pin in ROWS_PINS.items()}
+
+
+def _block(pdk: pdks.Pdk) -> Block:
+    """M1 and M2, each a diode of two fingers."""
+    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
+    netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
+    return netlist.build("requests", [inout("x"), inout("y"), ground("vss")])
+
+
+def _rows(gap: Gap = auto) -> tuple[Layout, NativeRows]:
+    """M1 above M2 and vss's tap on gf180mcuD, M1's gap to M2 ``gap``."""
+    pdk = pdks.load("gf180mcuD")
+    layout = Layout(_block(pdk), pdk)
+    native = layout.place_rows(
+        row("M1", name="upper", sd="down"),
+        row("M2", name="lower", sd="up"),
+        tap("vss", name="vss"),
+        gaps=[gap, 0],
+    )
+    return layout, native
+
+
+def _frames() -> tuple[Layout, NativeRows]:
+    """M1 and its tap in a frame left of M2 and its, on gf180mcuD, the gap
+    between the frames auto."""
+    pdk = pdks.load("gf180mcuD")
+    layout = Layout(_block(pdk), pdk)
+    native = layout.place_frames(
+        frame("one", row("M1", name="left", sd="down"), tap("vss", name="lt")),
+        frame("two", row("M2", name="right", sd="down"), tap("vss", name="rt")),
+        gaps=[auto],
+        align="top",
+    )
+    return layout, native
+
+
+def _matched() -> tuple[Layout, NativeRows]:
+    """M1 and M2, a matched pair from the moderate preset up, diodes of two
+    fingers each, in one row, above vss's tap, above M3, a diode of one
+    finger, on gf180mcuD, the pair's gap to the tap auto."""
+    pdk = pdks.load("gf180mcuD")
+    core_class = pdk.device_class("core")
+    pair = core_class.nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", pair, d="a", g="a", s="vss", b="vss")
+    netlist.add("M2", pair, d="b", g="b", s="vss", b="vss")
+    one = core_class.nmos(w=units.um(2), l=units.um(1))
+    netlist.add("M3", one, d="x", g="x", s="vss", b="vss")
+    netlist.add_intents(*moderate_match(("M1", "M2")))
+    ports = [inout("a"), inout("b"), inout("x"), ground("vss")]
+    layout = Layout(netlist.build("matched", ports), pdk)
+    native = layout.place_rows(
+        row("M1 M2", name="pair", sd="down"),
+        tap("vss", name="vss"),
+        row("M3", name="lower", sd="up"),
+        gaps=[auto, 1000],
+    )
+    return layout, native
+
+
+def _equal(native: NativeRows) -> tuple[core.Graph, dict[str, Shape]]:
+    """Two m3 columns of x across the pair's gates under the same metal by
+    equal coverage, their ends windows within the pair's row, a's x fixed
+    over M1's first gate and b's free across M2's, so that both cross the
+    band (same_metal_test's EqualTest); and x's m2 track, 4 um wide, which
+    an order holds between the pair's row and the tap's, which widens."""
+    pair = next(r for r in native.rows if r.declaration.name == "pair").envelope
+    below, above = (pair.y0, pair.y0 + 280), (pair.y1 - 300, pair.y1)
+    pins = {
+        "pa": Shape("m3", Rect(-2500, below[0], -2220, below[1]), "x"),
+        "qa": Shape("m3", Rect(-2500, above[0], -2220, above[1]), "x"),
+        "pb": Shape("m3", Rect(0, below[0], 3000, below[1]), "x"),
+        "qb": Shape("m3", Rect(0, above[0], 3000, above[1]), "x"),
+        "w0": Shape("m2", Rect(-12000, -8000, -8000, 16000), "x"),
+        "w1": Shape("m2", Rect(8000, -8000, 12000, 16000), "x"),
+    }
+    graph = core.Graph(
+        tuple(core.Pin(name, name) for name in pins),
+        (
+            core.Segment("a", "m3", "pa", "qa", "up"),
+            core.Segment("b", "m3", "pb", "qb", "up"),
+            core.Segment("w", "m2", "w0", "w1", "right"),
+        ),
+        orders=(SpatialOrder("top_to_bottom", ("row.pair", "w", "row.vss")),),
+        widths=(core.Width("wide", ("x",), 4000, ("m2",)),),
+        same_metals=(core.SameMetal("off", ("M1", "M2"), "equal"),),
+    )
+    return graph, pins
+
+
+@dataclasses.dataclass(frozen=True)
+class _Lowering:
+    """A lowering's arguments, as `lower` takes them."""
+
+    snapshot: Snapshot
+    graph: core.Graph
+    pins: Mapping[str, Shape]
+    objects: Mapping[str, Rect] | None = None
+    object_layers: Mapping[str, Sequence[str]] | None = None
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None
+    alike: Sequence[Sequence[int]] = ()
+    relations: Relations | None = None
+
+
+def _on(
+    layout: Layout, native: NativeRows, graph: core.Graph, pins: Mapping[str, Shape]
+) -> _Lowering:
+    """``graph`` lowered on ``layout``'s rows ``native`` at ``pins``."""
+    return _Lowering(
+        layout.snapshot(), graph, pins, native.objects, native.object_layers
+    )
+
+
+def _picture(family: str, name: str, pdk: str) -> _Lowering:
+    """What `draw` lowers of the picture fixture ``name`` of ``family`` on
+    ``pdk`` (fixture_goldens.py), its relations among it."""
+    (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
+    calls: list[_Lowering] = []
+    lowered = passes.lower
+
+    def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
+        calls.append(_Lowering(*args, **kwargs))
+        return lowered(*args, **kwargs)
+
+    with mock.patch("ic.ledare.layout.routing.pictures.expansion.lower", lowering):
+        fixture.drawn(pdk)
+    (call,) = calls
+    return call
+
+
+def _rebuilt(decision: Decision) -> Decision:
+    """``decision`` built again field by field from its values, deep
+    copied, sharing no mutable object with it."""
+    clusters = decision.clusters
+    return Decision(
+        chosen=dict(decision.chosen),
+        offsets=dict(decision.offsets),
+        gaps=tuple(decision.gaps),
+        orders=copy.deepcopy(decision.orders),
+        apart=tuple(decision.apart),
+        clusters=Clusters(
+            pairs=copy.deepcopy(clusters.pairs),
+            gaps={layer: tuple(gaps) for layer, gaps in clusters.gaps.items()},
+            tight=copy.deepcopy(clusters.tight),
+            before={
+                held: copy.deepcopy(before) for held, before in clusters.before.items()
+            },
+        ),
+        crossings=copy.deepcopy(decision.crossings),
+        choices=copy.deepcopy(decision.choices),
+        targets={via: frozenset(cuts) for via, cuts in decision.targets.items()},
+        stated=frozenset(decision.stated),
+    )
+
+
+def _routed(drawn: DrawnGraph) -> dict[str, object]:
+    """What ``drawn`` would apply to the layout but its snapshot."""
+    return {
+        f.name: getattr(drawn.routed, f.name)
+        for f in dataclasses.fields(Routed)
+        if f.name != "snapshot"
+    }
+
+
+class RequestsTest(unittest.TestCase):
+    def assert_drawn_by_the_decision(self, given: _Lowering) -> Decision:
+        """``given``'s first request returns a decision, which built again
+        draws through the drawing request what `lower` draws."""
+        arguments = (
+            given.snapshot,
+            given.graph,
+            given.pins,
+            given.objects,
+            given.object_layers,
+            given.object_spaces,
+        )
+        decision = passes.first(
+            *arguments, alike=given.alike, relations=given.relations
+        )
+        assert isinstance(decision, Decision)
+        again = _rebuilt(decision)
+        self.assertEqual(again, decision)
+        placed = given.snapshot.widened(again.gaps, again.apart)
+        drawn = passes.drawing(*arguments, again, placed, alike=given.alike)
+        lowered = passes.lower(*arguments, alike=given.alike, relations=given.relations)
+        self.assertEqual(drawn, lowered)
+        self.assertEqual(_routed(drawn), _routed(lowered))
+        self.assertEqual(drawn.routed.snapshot.shapes, lowered.routed.snapshot.shapes)
+        self.assertIs(drawn.native, placed.native_rows)
+        return decision
+
+    def test_a_decision_built_again_draws_the_rows_cell(self) -> None:
+        layout, native = _rows()
+        decision = self.assert_drawn_by_the_decision(
+            _on(layout, native, ROWS, ROWS_PINS)
+        )
+        upper, lower = native.rows[:2]
+        self.assertGreater(decision.gaps[0], upper.envelope.y0 - lower.envelope.y1)
+
+    def test_a_decision_built_again_draws_the_frames_cell(self) -> None:
+        layout, native = _frames()
+        decision = self.assert_drawn_by_the_decision(
+            _on(layout, native, FRAMES, FRAMES_PINS)
+        )
+        left, right = native.frames
+        self.assertGreater(decision.apart[0], right.envelope.x0 - left.envelope.x1)
+
+    def test_a_pictures_decision_with_completed_orders_draws_its_cell(self) -> None:
+        # The frames fixture TOP with auto gaps on gf180mcuD: the cuts
+        # chosen of the single-cut pass's choices and targets, the orders
+        # that the picture's completion took, its own, the arrays' gaps and
+        # the gaps between the frames, each filled.
+        decision = self.assert_drawn_by_the_decision(
+            _picture("frames", "top gaps=auto", "gf180mcuD")
+        )
+        for field in ("chosen", "choices", "targets", "orders", "apart"):
+            with self.subTest(field=field):
+                self.assertTrue(getattr(decision, field))
+        self.assertTrue(any(o.own for o in decision.orders))
+        self.assertTrue(decision.clusters.gaps)
+
+    def test_a_pictures_decision_with_the_arrays_selection_draws_its_cell(
+        self,
+    ) -> None:
+        # The widths fixture "square" on gf180mcuD: the pairs of vias that
+        # the arrays' rule holds apart, and those held tight, filled.
+        decision = self.assert_drawn_by_the_decision(
+            _picture("widths", "square", "gf180mcuD")
+        )
+        clusters = decision.clusters
+        for field in ("pairs", "gaps", "tight"):
+            with self.subTest(field=field):
+                self.assertTrue(getattr(clusters, field))
+
+    def test_a_decision_with_stated_vias_draws_the_rows_cell(self) -> None:
+        # VIAS on the rows, v stated to keep one cut: the decision's stated
+        # vias, and v's choice of one cut among its choices.
+        layout, native = _rows()
+        layout.state(single_cuts("x", at="v", why="a test of the stated vias"))
+        decision = self.assert_drawn_by_the_decision(
+            _on(layout, native, VIAS, VIAS_PINS)
+        )
+        self.assertEqual(decision.stated, frozenset({"v"}))
+        self.assertIn("v", {c.name for c in decision.choices})
+
+    def test_a_decision_with_crossings_draws_the_pairs_cell(self) -> None:
+        # Equal coverage over the matched pair, both columns crossing its
+        # band: the decision's crossings, which the draw pass holds.
+        layout, native = _matched()
+        graph, pins = _equal(native)
+        decision = self.assert_drawn_by_the_decision(_on(layout, native, graph, pins))
+        self.assertEqual({owner for owner, _, _ in decision.crossings}, {"a", "b"})
+
+    def test_rows_that_the_solve_leaves_are_drawn_by_the_first_request(self) -> None:
+        # The rows pinned where the track fits: no decision, and the first
+        # request draws what `lower` draws.
+        layout, native = _rows()
+        decision = passes.first(
+            layout.snapshot(), ROWS, ROWS_PINS, native.objects, native.object_layers
+        )
+        assert isinstance(decision, Decision)
+        at, placed = _rows(decision.gaps[0])
+        lowering = (
+            at.snapshot(),
+            ROWS,
+            ROWS_PINS,
+            placed.objects,
+            placed.object_layers,
+        )
+        drawn = passes.first(*lowering)
+        assert isinstance(drawn, DrawnGraph)
+        self.assertEqual(drawn, passes.lower(*lowering))
+
+
+if __name__ == "__main__":
+    unittest.main()
