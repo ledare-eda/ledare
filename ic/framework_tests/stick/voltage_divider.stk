@@ -1,0 +1,60 @@
+gf180 = pdk() == "gf180mcuD"
+two_below = p().bottom_units == 2
+out_edge = "bottom" if two_below else "top"
+chain_layer = {"gf180mcuD": "m2", "sky130A": "m1"}[pdk()]
+end_layer = {"gf180mcuD": "m3", "sky130A": "m1"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vin_pin := column("vin", to = ["top", "bottom"], pin = True),
+                left_end(chain, body),
+                out_pin := column(
+                    "out",
+                    over = contact_set(chain, "out"),
+                    to = out_edge,
+                    pin = out_edge,
+                ),
+                right_end(chain, body),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                chain := resistors(
+                    "R0 R1 R2 R3" if two_below else "R0 R1 R2",
+                    body := rail("vss"),
+                    turned = ["R0", "R2"] if two_below else ["R1"],
+                ),
+            ],
+            straps = [
+                strap("vin", vin_pin, contacts(chain, "vin"), layer = end_layer),
+                strap("top1", contacts(chain, "top1"), layer = chain_layer),
+                strap("out", [contacts(chain, "out"), out_pin], layer = chain_layer),
+                strap("bottom1", contacts(chain, "bottom1"), layer = chain_layer, when = two_below),
+                strap("vss", contacts(chain, "vss"), vss_pin, layer = end_layer),
+                strap(
+                    "vss",
+                    body,
+                    via(vss_pin, cuts = None if gf180 or two_below else "one"),
+                    layer = "m2",
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        width(
+            (
+                ["bottom1", "out", "top1", "vin", "vss"]
+                if two_below
+                else ["out", "top1", "vin", "vss"]
+            ),
+            p().wire_width,
+            when = gf180,
+        ),
+        width(["out", "vin", "vss"], p().wire_width, when = not gf180),
+        require(
+            p().top_units == 2 and (p().bottom_units == 1 or two_below),
+            why = "the chains are written for 2 + 1 and 2 + 2 units; the authored construction draws any",
+        ),
+    ],
+)

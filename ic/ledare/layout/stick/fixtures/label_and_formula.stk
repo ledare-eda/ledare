@@ -1,0 +1,18 @@
+vss = p().doubled
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+        ),
+    ],
+    statements = [
+        require(vss, why = "w"),
+    ],
+)

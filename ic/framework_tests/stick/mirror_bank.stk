@@ -1,0 +1,137 @@
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tap3, r5, r4, tap2, r3, r2, tap1, r1, r0, tap0),
+                outb_left := column("outb"),
+                outa_left := column("outa"),
+                outb_right := column("outb"),
+                outa_right := column("outa"),
+                right_end(tap3, r5, r4, tap2, r3, r2, tap1, r1, r0, tap0),
+                shield_left := column("vss"),
+                ibias := column("ibias", pin = [ibias_r1, ibias_r0]),
+                shield_right := column("vss"),
+                vss := column("vss", pin = [vss_r0, tap0]),
+                outc := column("outc", pin = True),
+                outd := column("outd", pin = True),
+            ],
+            rows = [
+                tap3 := rail("vss"),
+                t_ibias_r5 := track(wire("ibias", gate(r5, "ibias"), ibias)),
+                r5 := row(
+                    "M4 M4 M4 | M4 M4 M4",
+                    above = [t_vss_r5 := track(wire("vss", contacts(r5, "vss"), vss))],
+                    sd = "down",
+                    dummies = 1,
+                ),
+                t_outd_r5 := track(wire("outd", contacts(r5, "outd"), contacts(r4, "outd"), outd)),
+                t_outc_r4 := track(wire("outc", contacts(r4, "outc"), outc)),
+                r4 := row(
+                    "M3 M3 M4 | M4 M3 M3",
+                    below = [t_vss_r4 := track(wire("vss", contacts(r4, "vss"), vss))],
+                    sd = "up",
+                    dummies = 1,
+                ),
+                t_ibias_r4 := track(wire("ibias", gate(r4, "ibias"), ibias)),
+                tap2 := rail("vss", contact_rows = {"gf180mcuD": 1, "sky130A": 2}[pdk()]),
+                t_ibias_r3 := track(wire("ibias", gate(r3, "ibias"), ibias)),
+                r3 := row(
+                    "M1 M1 M0 | M0 M2 M2",
+                    above = [
+                        t_vss_r3 := track(wire("vss", contacts(r3, "vss"), vss)),
+                        t_ibias_r3_2 := track(wire("ibias", contacts(r3, "ibias"), ibias)),
+                    ],
+                    below = [
+                        t_outa_outb_r3 := track(
+                            wire("outa", contacts(r3, "outa"), outa_left),
+                            wire("outb", outb_right, contacts(r3, "outb")),
+                        ),
+                    ],
+                    sd = "down",
+                    dummies = 1,
+                ),
+                t_outb := track(wire("outb", outb_left, outb_right, pin = True)),
+                t_outa := track(wire("outa", outa_left, outa_right, pin = True)),
+                r2 := row(
+                    "M2 M2 M0 | M0 M1 M1",
+                    above = [
+                        t_outb_outa_r2 := track(
+                            wire("outb", outb_left, contacts(r2, "outb")),
+                            wire("outa", contacts(r2, "outa"), outa_right),
+                        ),
+                    ],
+                    below = [
+                        t_ibias_r2 := track(wire("ibias", contacts(r2, "ibias"), ibias)),
+                        t_vss_r2 := track(wire("vss", contacts(r2, "vss"), vss)),
+                    ],
+                    sd = "up",
+                    dummies = 1,
+                ),
+                t_ibias_r2_2 := track(wire("ibias", gate(r2, "ibias"), ibias)),
+                tap1 := rail("vss", contact_rows = {"gf180mcuD": 1, "sky130A": 2}[pdk()]),
+                ibias_r1 := track(wire("ibias", gate(r1, "ibias"), ibias)),
+                r1 := row(
+                    "M3 M3 M4 | M4 M3 M3",
+                    above = [t_vss_r1 := track(wire("vss", contacts(r1, "vss"), vss))],
+                    sd = "down",
+                    dummies = 1,
+                ),
+                t_outc_r1 := track(wire("outc", contacts(r1, "outc"), outc)),
+                t_outd_r1 := track(wire("outd", contacts(r1, "outd"), contacts(r0, "outd"), outd)),
+                r0 := row(
+                    "M4 M4 M4 | M4 M4 M4",
+                    below = [vss_r0 := track(wire("vss", contacts(r0, "vss"), vss))],
+                    sd = "up",
+                    dummies = 1,
+                ),
+                ibias_r0 := track(wire("ibias", gate(r0, "ibias"), ibias)),
+                tap0 := rail("vss"),
+            ],
+            straps = [
+                strap("vss", tap3, shield_left, shield_right, vss, layer = "m2"),
+                strap("vss", contacts(r5, "vss"), contacts(r4, "vss")),
+                strap("vss", tap2, shield_left, shield_right, vss, layer = "m2"),
+                strap("ibias", contacts(r3, "ibias"), contacts(r2, "ibias")),
+                strap("vss", contacts(r3, "vss"), contacts(r2, "vss")),
+                strap("vss", tap1, shield_left, shield_right, vss, layer = "m2"),
+                strap("vss", contacts(r1, "vss"), contacts(r0, "vss")),
+                strap("vss", tap0, shield_left, shield_right, vss, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_y(),
+                mirror_x(
+                    nets = {"outa": "outb"},
+                    columns = {outa_left: outb_right, outb_left: outa_right},
+                    within = [r3, r2],
+                ),
+                half_turn(
+                    nets = {"outa": "outb"},
+                    columns = {outa_left: outb_left},
+                    within = [r3, r2],
+                    about = [contact_set(r3, "outa"), contact_set(r2, "outb")],
+                ),
+                half_turn(
+                    nets = {"outa": "outb"},
+                    columns = {outb_left: outa_right, outa_left: outb_right},
+                    within = [r3, r2],
+                    about = [contact_set(r3, "outa"), contact_set(r2, "outa")],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        shield("ibias", by = "vss"),
+        spacing(["ibias"], ["outa", "outb"], times = 2),
+        require(
+            p().unit.fingers * p().unit.multiplier * p().reference_units == 4,
+            why = "the bank's rows are written for four reference fingers, one per place",
+        ),
+        least_spaces(
+            layers = ["m2"],
+            why = "the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17 um apart, past the 5 um that their compactness allows",
+            when = gf180,
+        ),
+    ],
+)

@@ -1,0 +1,6 @@
+x=p( ).count
+y=(p().doubled)
+z  =  pdk()=='sky130A'
+layout(frames=[frame(columns=[left_end(top),vss:=column('vss',when=y and not z,why='a "quoted" note\twith a tab'),right_end(top)],
+rows=[top:=rail("vss",via(vss),width=(x+1)*2 if True else 0x10),t:=track(wire('vss', vss, cuts=None))],straps=[],symmetry=[])],
+statements=[require(((x)) > -1 and (x < 2 or x > 3), why=r'raw\n'), width(["vss"], {'sky130A':1, "gf180mcuD":2}[pdk()])])

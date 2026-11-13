@@ -1,0 +1,123 @@
+gf180 = pdk() == "gf180mcuD"
+four = p().crossing == "four_tracks"
+wide = p().width != None and p().width > 2 * p().gap
+layer = {"gf180mcuD": "m2", "sky130A": "m3"}[pdk()]
+units = "R0 R1" if p().doubled else "R0"
+
+layout(
+    frames = [
+        core := frame(
+            columns = [
+                vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                left_end(top, pair, tail, bottom),
+                inp := column(
+                    "inp",
+                    over = contact_set(left(pair), "inp"),
+                    to = "bottom",
+                    pin = "bottom",
+                ),
+                tail_left := column("tail", layer = layer, when = four),
+                tail_mid := column("tail", pin = [t_tail, bottom], why = "the tail's pin"),
+                inn := column("inn", to = "bottom", pin = "bottom"),
+                right_end(top, pair, tail, bottom),
+                vss_right := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                top := rail("vss", vss_left, vss_right, contact_rows = 2, width = p().gap),
+                pair := row(
+                    "M1 M2 | M2 M1",
+                    above = [t_out := track(wire("out", contacts(pair, "out"), end()))],
+                    sd = "up",
+                    dummies = 1,
+                    butted = False,
+                ),
+                t_inputs := track(
+                    wire("inp", [gate(left(pair), "inp"), inp]),
+                    wire("inn", inn, gate(right(pair), "inn")),
+                ),
+                t_tail := track(
+                    tail_wire := wire(
+                        "tail",
+                        [contacts(pair, "tail"), contacts(tail, "tail", cuts = "two_x"), tail_mid],
+                        tail_via := via(tail_left, cuts = "one"),
+                        layer = "m2",
+                        cuts = None,
+                        to = "right",
+                        pin = [tail_mid, tail_left],
+                    ),
+                ),
+                tail := row(
+                    "M0 | M0",
+                    below = [
+                        t_bias := track(wire("bias", gate(tail, "bias"), to = ["left", "right"])),
+                    ],
+                    sd = "down",
+                ),
+                bottom := rail(
+                    "vss",
+                    contacts(tail, "vss"),
+                    vss_left,
+                    via(vss_right, cuts = "two_y"),
+                    ring = top,
+                ),
+            ],
+            straps = [
+                strap(
+                    "tail",
+                    tail_mid,
+                    [contacts(tail, "tail"), tail_left],
+                    layer = "m3",
+                    cuts = "one",
+                ),
+                strap("bias", contacts(tail, "bias"), gate(tail, "bias"), when = not four),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn"},
+                    columns = {vss_left: vss_right, inp: inn, tail_mid: tail_mid},
+                ),
+                mirror_y(within = [top, bottom], about = t_tail),
+                half_turn(
+                    nets = {"inp": "inn"},
+                    within = [pair, tail],
+                    about = [contact_set(pair, "tail"), contact_set(tail, "tail")],
+                    when = gf180 and not four,
+                ),
+            ],
+        ),
+        passives := frame(
+            columns = [
+                left_end(chain, body, cap),
+                end_column := column("vss"),
+                right_end(chain, body, cap),
+            ],
+            rows = [
+                chain := resistors(units, body := rail("vss"), turned = ["R0"]),
+                cap := capacitors("C0"),
+            ],
+        ),
+    ],
+    align = "top",
+    straps = [
+        strap("vss", bottom, body, layer = "m2"),
+    ],
+    statements = [
+        spacing(["inp"], ["inn", "tail"], times = 2),
+        least_spaces(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
+        clear(pair),
+        clear(pair, tail),
+        same_metal(["M1", "M2"], coverage = "equal"),
+        width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
+        shield("bias", by = "vss"),
+        allow_unrelated_conductors(["M0"], why = "a reason"),
+        abut("top", "left"),
+        pins_at(p().pins),
+        require(p().count >= 1, why = "a count"),
+        single_cuts(["vss"]),
+        left_of(tail_via, tail_wire, layers = ["m2"]),
+        above(t_out, t_inputs),
+        least_gap(core, passives, p().width),
+        exact_gap(chain, cap, 400),
+        cut_choices("heuristic"),
+    ],
+)

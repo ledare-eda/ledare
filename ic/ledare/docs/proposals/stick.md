@@ -398,7 +398,6 @@ step 2's `Schema`.
   placement choosing the side.
 - **Fields with no reading:** `double`, `ledare.Ratio` and repeated fields other
   than the pins, until a diagram needs one.
-- **Narrowing a `T?`** after a test of `== None`, until a diagram needs it.
 - **Frames per variant:** `when` on a frame, which can't be written.
 - **Single cuts in a variant that the diagram's author didn't foresee.** Today a
   sweep's variant states its own in its parameters. A diagram states them under

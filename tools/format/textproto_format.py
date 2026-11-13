@@ -6,60 +6,14 @@ import os
 import subprocess
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 from python.runfiles import runfiles
 
 from tools.format.clang_format_runfile import CLANG_FORMAT_RUNFILE
+from tools.format.sources import files
 
 # Set the language explicitly: clang-format does not recognize .txtpb.
 _STYLE = "{BasedOnStyle: Google, Language: TextProto, ColumnLimit: 80}"
-
-
-def _files(paths: Sequence[str]) -> list[Path]:
-    if paths:
-        candidates = [
-            file
-            for name in paths
-            for file in (
-                Path(name).rglob("*.txtpb") if Path(name).is_dir() else [Path(name)]
-            )
-        ]
-    else:
-        result = subprocess.run(
-            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-            check=True,
-            stdout=subprocess.PIPE,
-        )
-        candidates = [
-            Path(os.fsdecode(name)) for name in result.stdout.split(b"\0") if name
-        ]
-    files = sorted(
-        {file for file in candidates if file.suffix == ".txtpb" and file.is_file()}
-    )
-    if not files:
-        return []
-    # Match rules_lint's exclusions, including for explicit file arguments.
-    attributes = subprocess.run(
-        [
-            "git",
-            "check-attr",
-            "-z",
-            "--stdin",
-            "rules-lint-ignored",
-            "linguist-generated",
-            "gitlab-generated",
-        ],
-        input=b"".join(os.fsencode(file) + b"\0" for file in files),
-        stdout=subprocess.PIPE,
-        check=True,
-    ).stdout.split(b"\0")
-    ignored = {
-        Path(os.fsdecode(attributes[index]))
-        for index in range(0, len(attributes) - 1, 3)
-        if attributes[index + 2] in (b"set", b"true")
-    }
-    return [file for file in files if file not in ignored]
 
 
 def main(argv: Sequence[str]) -> int:
@@ -81,7 +35,7 @@ def main(argv: Sequence[str]) -> int:
         os.chdir(directory)
 
     status = 0
-    for file in _files(args.files):
+    for file in files(args.files, ".txtpb"):
         original = file.read_bytes()
         result = subprocess.run(
             [formatter, "--assume-filename=message.textproto", f"--style={_STYLE}"],

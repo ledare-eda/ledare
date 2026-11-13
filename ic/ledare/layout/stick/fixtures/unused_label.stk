@@ -1,0 +1,15 @@
+layout(
+    frames = [
+        core := frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+                t := track(w := wire("vss", v := via(vss, cuts = "one"))),
+            ],
+        ),
+    ],
+)

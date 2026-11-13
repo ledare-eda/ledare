@@ -1,0 +1,197 @@
+three_levels = p().output_crossing == "three_levels"
+four_tracks = p().output_crossing == "four_tracks"
+gf180 = pdk() == "gf180mcuD"
+vdd_single = gf180 or four_tracks
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss", layer = "m2"),
+                clkb_left := column("clkb", to = "top", pin = "top"),
+                left_end(vdd, vss2, pair, vss),
+                vdd_left := column("vdd"),
+                m1d_trunk := column("M1.d"),
+                left_end(pmos),
+                m1d_land := column("M1.d"),
+                clk_left := column("clk"),
+                outp_gates := column("outp"),
+                left_end(latch),
+                outp_step := column("outp", layer = "m2", when = three_levels),
+                outn := column("outn", to = "top", pin = "top"),
+                left_end(tail),
+                inp := column("inp", to = "bottom", pin = "bottom"),
+                outp_step4 := column("outp", layer = "m2", when = four_tracks),
+                clk := column("clk", to = "top", pin = "top"),
+                tail_trunk := column("tail"),
+                outn_step4 := column("outn", layer = "m2", when = four_tracks),
+                inn := column("inn", to = "bottom", pin = "bottom"),
+                right_end(tail),
+                outp := column("outp", to = "top", pin = "top"),
+                outn_step := column("outn", layer = "m2", when = three_levels),
+                right_end(latch),
+                outn_gates := column("outn"),
+                clk_right := column("clk"),
+                m10d_land := column("M10.d"),
+                right_end(pmos),
+                m10d_trunk := column("M10.d"),
+                vdd_right := column("vdd"),
+                right_end(vdd, vss2, pair, vss),
+                clkb_right := column("clkb", to = "top", pin = "top"),
+                vss_right := column("vss", layer = "m2"),
+            ],
+            rows = [
+                t_vdd := track(wire("vdd", vdd_left, vdd_right)),
+                t_outp := track(wire("outp", outp_step, outp), when = three_levels),
+                t_outp_outn := track(
+                    wire("outp", outp_gates, outp_step),
+                    wire("outn", outn_step, outn_gates),
+                    when = three_levels,
+                ),
+                t_outn := track(wire("outn", outn, outn_step), when = three_levels),
+                high := track(
+                    wire("outp", outp_gates, end()),
+                    wire("outn", outn_step4, outn_gates),
+                    when = four_tracks,
+                ),
+                t_outn_outp := track(
+                    wire("outn", outn, outn_step4),
+                    wire("outp", end(), outp),
+                    when = four_tracks,
+                ),
+                t_outn_outp_2 := track(
+                    wire("outn", outn, end()),
+                    wire("outp", outp_step4, outp),
+                    when = four_tracks,
+                ),
+                low := track(
+                    wire("outp", outp_gates, outp_step4),
+                    wire("outn", end(), outn_gates),
+                    when = four_tracks,
+                ),
+                t_vdd_2 := track(wire("vdd", vdd_left, vdd_right)),
+                vdd := rail(
+                    "vdd",
+                    contacts(pmos, "vdd"),
+                    vdd_left,
+                    vdd_right,
+                    to = ["left", "right"],
+                    pin = True,
+                ),
+                pmos := row(
+                    (
+                        "MD9 ~ M9 ~ M7 ~ MD7 ~ M5 | M6 ~ MD8 ~ M8 ~ M10 ~ MD10"
+                        if p().reset.fingers * p().reset.multiplier % 2 == 1
+                        else "MD9 ~ M9 ~ M7 ~ MD7 ~ M5 ~ M7 | M8 ~ M6 ~ MD8 ~ M8 ~ M10 ~ MD10"
+                    ),
+                    above = [
+                        t_M1_d_outn_outp_M10_d_pmos := track(
+                            wire("M1.d", [contacts(pmos, "M1.d"), m1d_land]),
+                            wire("outn", outn, contacts(pmos, "outn")),
+                            wire("outp", contacts(pmos, "outp"), outp),
+                            wire("M10.d", [contacts(pmos, "M10.d"), m10d_land]),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                t_clk_pmos := track(wire("clk", [gate(pmos, "clk"), clk])),
+                t_clkb_pmos := track(wire("clkb", clkb_left, gate(pmos, "clkb"), clkb_right)),
+                t_outp_outn_pmos := track(
+                    wire("outp", outp_gates, gate(pmos, "outp")),
+                    wire("outn", gate(pmos, "outn"), outn_gates),
+                ),
+                t_M1_d_M10_d := track(
+                    wire("M1.d", m1d_trunk, m1d_land),
+                    wire("M10.d", m10d_land, m10d_trunk),
+                ),
+                t_outp_outn_latch := track(
+                    wire("outp", outp_gates, gate(latch, "outp")),
+                    wire("outn", gate(latch, "outn"), outn_gates),
+                ),
+                latch := row("M3 | M4", sd = "down"),
+                t_M1_d_M10_d_latch := track(
+                    wire("M1.d", m1d_trunk, contacts(latch, "M1.d")),
+                    wire("M10.d", contacts(latch, "M10.d"), m10d_trunk),
+                ),
+                t_outn_outp_latch := track(
+                    wire("outn", outn, contacts(latch, "outn")),
+                    wire("outp", contacts(latch, "outp"), outp),
+                ),
+                t_clk := track(wire("clk", clk_left, clk, clk_right)),
+                vss2 := rail("vss", vss_left, vss_right),
+                pair := row(
+                    "M1 | M2",
+                    above = [
+                        t_M1_d_M10_d_pair := track(
+                            wire("M1.d", [contacts(pair, "M1.d"), m1d_trunk]),
+                            wire("M10.d", [contacts(pair, "M10.d"), m10d_trunk]),
+                        ),
+                        t_tail_pair := track(wire("tail", [contacts(pair, "tail"), tail_trunk])),
+                    ],
+                    sd = "up",
+                ),
+                t_clk_tail := track(wire("clk", clk_left, gate(tail, "clk"), clk_right)),
+                t_inp_inn_pair := track(
+                    wire("inp", gate(pair, "inp"), inp),
+                    wire("inn", inn, gate(pair, "inn")),
+                ),
+                tail := row(
+                    "M0 | M0",
+                    below = [
+                        t_tail_tail := track(wire("tail", [contacts(tail, "tail"), tail_trunk])),
+                    ],
+                    sd = "down",
+                ),
+                vss := rail(
+                    "vss",
+                    contacts(tail, "vss"),
+                    vss_left,
+                    vss_right,
+                    to = ["left", "right"],
+                    pin = True,
+                ),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"M1.d": "M10.d", "inp": "inn", "outp": "outn"},
+                    columns = {
+                        vss_left: vss_right,
+                        clkb_left: clkb_right,
+                        vdd_left: vdd_right,
+                        m1d_trunk: m10d_trunk,
+                        m1d_land: m10d_land,
+                        clk_left: clk_right,
+                        outp_gates: outn_gates,
+                        outn: outp,
+                        inp: inn,
+                        clk: clk,
+                        tail_trunk: tail_trunk,
+                    },
+                ),
+                half_turn(
+                    nets = {"outp": "outn"},
+                    columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4},
+                    within = [high, low],
+                    when = four_tracks,
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        spacing(["clk"], ["tail"], times = 3, when = gf180),
+        least_spaces(
+            layers = ["diff"],
+            why = "longer steps would move the PMOS row's drains from under their columns",
+            when = gf180,
+        ),
+        single_cuts(["M1.d", "M10.d", "clk", "outn", "outp"]),
+        single_cuts(["vdd"], when = vdd_single),
+        single_cuts(["inn", "inp"], when = not gf180),
+        abut("top", "bottom", "left", "right"),
+        pins_at(p().pins),
+        require(
+            three_levels or four_tracks,
+            why = "output_crossing is no crossing that the document has: three_levels or four_tracks",
+        ),
+    ],
+)

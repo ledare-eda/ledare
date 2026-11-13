@@ -7,3 +7,11 @@ ic/drc/*/coverage.md rules-lint-ignored
 
 # The PDK rule indices cite this completed inventory by exact source line.
 ic/ledare/docs/proposals/done/pdk_rules.md rules-lint-ignored
+
+# GitLab highlights stick diagrams as Python, whose expression syntax they are
+# written in (ic/ledare/docs/stick_format.md).
+*.stk gitlab-language=python
+
+# Stick's fixtures are texts that don't read or aren't canonical, as
+# ic/ledare/layout/stick:fixtures_test reads them.
+ic/ledare/layout/stick/fixtures/*.stk rules-lint-ignored
