@@ -383,10 +383,10 @@ class ColumnTest(unittest.TestCase):
         taken = SpatialOrder(
             "bottom_to_top", ("vdd.landing", "via.A.L3"), layers=("via2", "m2")
         )
-        calls: list[object] = []
+        calls: list[dict[str, object]] = []
 
         def lower(snapshot: Snapshot, *_: object, **given: object) -> DrawnGraph:
-            calls.append(given.get("relations"))
+            calls.append(given)
             # A lowering that draws nothing, which draw applies.
             routed = Routed(snapshot, ())
             return DrawnGraph(
@@ -395,8 +395,10 @@ class ColumnTest(unittest.TestCase):
 
         with patch.object(expansions, "lower", lower):
             drawn = draw(layout, expanded, native)
+        # Once, with no rule of its own: the lowering completes the orders
+        # that the picture leaves open by the IR's.
         self.assertEqual(len(calls), 1)
-        self.assertIsNotNone(calls[0])
+        self.assertEqual(set(calls[0]), {"alike"})
         self.assertEqual(drawn.completed, (taken,))
 
     def test_draw_offers_an_order_between_two_that_a_track_joins_off_its_layer(

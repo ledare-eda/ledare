@@ -37,7 +37,6 @@ from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     CutChoice,
     Edge,
-    Relations,
 )
 from ic.ledare.layout.routing.lowering.via_choices import axes_of, way
 from ic.ledare.layout.routing.lowering.via_rows import (
@@ -996,7 +995,7 @@ def _orders(
     own: Mapping[str, list[Footprint]],
     clustered: Clusters | None,
     choices: Sequence[CutChoice],
-    relations: Relations | None,
+    completing: bool,
 ) -> tuple[int, OrderSpaces, tuple[SpatialOrder, ...]]:
     """The graph's orders (`graph_orders`), its correspondences and its
     reaching ends' pulls, which break the solve's ties after the cell's
@@ -1035,7 +1034,7 @@ def _orders(
         {},
         {},
     )
-    stated_held = held_orders(request, graph, completing=relations is not None)
+    stated_held = held_orders(request, graph, completing=completing)
     graph_orders(constraints, graph, order_spaces, stated_held)
     correspondences(constraints, graph, nodes, terminals, pin_rows, pin_frames, rows_at)
     pulls = reach(constraints, graph, reaching)
@@ -1124,10 +1123,12 @@ def assembled(
     pins: Mapping[str, Shape],
     choices: Sequence[CutChoice],
     clustered: Clusters | None,
-    relations: Relations | None,
+    completing: bool,
 ) -> Assembled:
     """The graph's relations in the one solve, with the footprints and
-    the pads that they place (`Assembled`), in the graph's order."""
+    the pads that they place (`Assembled`), in the graph's order; its
+    stated orders held as a pass that completes the graph's open orders
+    holds them, where ``completing`` (`held_orders`)."""
     tech, graph = read.tech, read.graph
     rows_at, free_rows = held_rows.rows_at, held_rows.free_rows
     constraints = Constraints(
@@ -1168,7 +1169,7 @@ def assembled(
     _cell_edges(read, held_rows, pad_sets, constraints, option_rows)
     extents, own = _extents(read, held_rows, pad_sets, footprints, local_segments)
     default_space, order_spaces, stated_held = _orders(
-        read, held_rows, constraints, extents, own, clustered, choices, relations
+        read, held_rows, constraints, extents, own, clustered, choices, completing
     )
     access_choice, bounds = _accesses_bounded(read, held_rows, pad_sets, default_space)
     return Assembled(

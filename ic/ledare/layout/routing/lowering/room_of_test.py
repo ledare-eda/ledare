@@ -131,7 +131,6 @@ class RoomOfTest(unittest.TestCase):
                 error.orders,
                 error.crossings,
                 (),
-                None,
                 tech=layout.tech,
             )
         self.assertIsNotNone(made)

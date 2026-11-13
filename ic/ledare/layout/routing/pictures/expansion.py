@@ -16,7 +16,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from functools import partial
 from itertools import pairwise
 from keyword import iskeyword
 from typing import Literal
@@ -47,7 +46,6 @@ from ic.ledare.layout.routing.lowered import DrawnGraph, lower, objects_of
 from ic.ledare.layout.routing.lowering import (
     Lack,
     Unproven,
-    order_options,
     straight_runs,
 )
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, Unanchored
@@ -470,7 +468,7 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     them, are the lowering's to take in its one solve with the vias' cuts
     and the rows' gaps, by the IR's rule, of which the picture states
     nothing: every relation that keeps the two apart, none preferred
-    (`order_options`, decisions/authored_routing.md, "A picture's layout
+    (`open_orders.COMPLETION`, decisions/authored_routing.md, "A picture's layout
     completes its orders in the lowering's solve, ..."). A pair whose
     relations the constraints all rule out is left to the proof, which
     raises Unproven for it: no order is added and no lowering repeated.
@@ -570,7 +568,6 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
             native.pins,
             objects_of(native),
             alike=alike,
-            relations=partial(order_options, snapshot.tech),
         )
     except ConstraintError as error:
         located = error.located(checked.located)

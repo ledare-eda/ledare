@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import partial
 from types import MappingProxyType
 
 from ic.ledare.layout.cell import Shape
@@ -32,7 +31,6 @@ from ic.ledare.layout.routing.lowering.metric import (
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.open_orders import (
-    order_options,
     ordered,
     stated_orders,
 )
@@ -48,7 +46,6 @@ from ic.ledare.layout.routing.lowering.results import (
     Drawn,
     Dried,
     Made,
-    Relations,
 )
 from ic.ledare.layout.routing.lowering.row_places import moved_again
 from ic.ledare.layout.routing.lowering.rows import Object
@@ -68,7 +65,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 
 
-def first(request: Request, *, relations: Relations | None = None) -> Drawn | Decision:
+def first(request: Request) -> Drawn | Decision:
     """The lowering's first request (decisions/authored_routing.md, "The
     lowering is a pure function from data to data, ..."): its graph with the
     orders that the layout states (`stated_orders`), its single-cut pass and
@@ -81,17 +78,14 @@ def first(request: Request, *, relations: Relations | None = None) -> Drawn | De
     lowering placed them again (`_current`). Its rules are its own, built from
     the request's PDK descriptor (`_rules`), as each request's are. Its
     single-cut and decide passes complete the orders that the graph leaves
-    open, whatever its client, by the IR's rule (`order_options`) unless
-    the caller gives other ``relations``, a function of the caller's that
-    step 10 replaces, no part of the request (decisions/
+    open, whatever its client, by the IR's rule (`open_orders.COMPLETION`),
+    and its draw pass draws the orders that they took (decisions/
     authored_routing.md, "A picture's layout completes its orders in the
     lowering's solve, ...")."""
     objects = request.objects or {}
     _current(request, request.pins, objects)
     _unreserved(request.graph, objects)
     tech = _rules(request)
-    if relations is None:
-        relations = partial(order_options, tech)
     stated, used = stated_orders(request, request.graph, objects)
     found = _lower_cut_choices(
         request,
@@ -99,7 +93,6 @@ def first(request: Request, *, relations: Relations | None = None) -> Drawn | De
         request.pins,
         request.objects,
         alike=request.alike,
-        relations=relations,
         tech=tech,
     )
     if isinstance(found, Decision):
@@ -168,7 +161,7 @@ def drawing(request: Drawing) -> Drawn:
     return replace(drawn, orders_found=used)
 
 
-def room_of(room: RoomRequest, *, relations: Relations | None = None) -> Room | None:
+def room_of(room: RoomRequest) -> Room | None:
     """The room between the native rows that a failed lowering's conflict
     needs (``ConstraintError.room``), a request of its own (`RoomRequest`):
     the failed first request, with the orders that it stated of those that a
@@ -178,17 +171,17 @@ def room_of(room: RoomRequest, *, relations: Relations | None = None) -> Room | 
     with the orders that the layout states (`stated_orders`), as the failed
     lowering lowered it, and the least gaps at which they hold (`reported`),
     each set of the request's ``alike`` held equal. None where the rows
-    aren't native, or the constraints couldn't be built. It completes the
-    graph's open orders as the first request does, by ``relations`` or the
-    IR's rule (`first`)."""
+    aren't native, or the constraints couldn't be built. Its single-cut
+    pass is ``completing``, as the first request's is (`first`), but raises
+    Built before it would complete any of the orders that the graph leaves
+    open: its flag decides only which of the orders that the layout states
+    its constraints leave to be held after the completion (`held_orders`)."""
     request = room.request
     native = request.placed.native_rows
     if native is None:
         return None
     _unreserved(request.graph, request.objects or {})
     tech = _rules(request)
-    if relations is None:
-        relations = partial(order_options, tech)
     stated, _ = stated_orders(request, request.graph, request.objects or {})
     found = _room_made(
         request,
@@ -198,7 +191,6 @@ def room_of(room: RoomRequest, *, relations: Relations | None = None) -> Room | 
         room.orders,
         room.crossings,
         request.alike,
-        relations,
         tech=tech,
     )
     if found is None:
@@ -214,7 +206,6 @@ def _room_made(
     orders: Sequence[SpatialOrder],
     crossings: Collection[Crossed],
     alike: Sequence[Sequence[int]],
-    relations: Relations | None,
     *,
     tech: Tech,
 ) -> Made | None:
@@ -236,7 +227,6 @@ def _room_made(
         pins,
         objects,
         alike,
-        relations,
         crossings,
         tech=tech,
     )
@@ -399,6 +389,7 @@ def _discovery_crossings(
             pins,
             objects,
             alike=alike,
+            completing=False,
             tech=tech,
         )
         _deciding(
@@ -408,7 +399,7 @@ def _discovery_crossings(
             objects,
             every=[every_way(c) for c in found.choices],
             alike=alike,
-            relations=None,
+            completing=False,
             build_only=True,
             tech=tech,
         )
@@ -466,12 +457,11 @@ def _lower_decided(
     *,
     choices: Sequence[CutChoice],
     alike: Sequence[Sequence[int]],
-    relations: Relations | None,
     tech: Tech,
 ) -> Drawn | Decided:
     """``assembly.lower`` in two passes where it has choices of vias' cuts,
-    gaps that the layout lets widen, or orders that a picture leaves open
-    (``relations``): the first, with each choice's every way (`every_way`),
+    gaps that the layout lets widen, or orders that the graph leaves open,
+    which it completes: the first, with each choice's every way (`every_way`),
     decides them and what the discovery finds (`Decided`); where it leaves
     every row where it stands, the second draws on the rows, each choice,
     order and finding as decided, as the same rows pinned and the same
@@ -487,7 +477,7 @@ def _lower_decided(
             objects,
             every=every,
             alike=alike,
-            relations=relations,
+            completing=True,
             tech=tech,
         )
     except Decided as decided:
@@ -555,15 +545,17 @@ def _deciding(
     *,
     every: Sequence[CutChoice],
     alike: Sequence[Sequence[int]],
-    relations: Relations | None,
+    completing: bool,
     build_only: bool = False,
     tech: Tech,
 ) -> Drawn:
     """The decide pass of `_lower_decided`, whose discovery problem the
     room's crossings are found in too (`_discovery_crossings`):
     ``assembly.lower`` with each choice's every way (``every``, `every_way`),
-    each via's pads bounded by all its rooms, and every gap free; with
-    ``build_only``, it raises Built once its constraints are made."""
+    each via's pads bounded by all its rooms, and every gap free, completing
+    the graph's open orders where ``completing``, as the first request's
+    does and the crossings' doesn't; with ``build_only``, it raises Built
+    once its constraints are made."""
     return assembly.lower(
         request,
         graph,
@@ -573,7 +565,7 @@ def _deciding(
         choices=every,
         free_gaps=True,
         alike=alike,
-        relations=relations,
+        completing=completing,
         tech=tech,
     )
 
@@ -598,7 +590,7 @@ def _choices_of(
     objects: Mapping[str, Object] | None,
     *,
     alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
+    completing: bool,
     tech: Tech,
 ) -> _Choices:
     """The single-cut pass of `_lower_cut_choices`, every via one cut and
@@ -607,10 +599,11 @@ def _choices_of(
     a crossing's (`mirror_groups`, `coupled_groups`), a choice of its cuts
     (`cut_choices`), and each that the block states one cut at
     (`stated_vias`) one of one cut (`one_cut`), each with its group
-    without statements. With ``relations``, it states the orders of a
-    picture's that it needn't choose (`_open_orders`), and its drawing may
-    lack a separation, which the solve's orders complete; without, a lack is
-    the graph's (`Unproven`)."""
+    without statements. Where ``completing``, as in the first request and
+    not in the crossings' discovery (`_discovery_crossings`), it states the
+    orders that the graph leaves open that it needn't choose
+    (`_open_orders`), and its drawing may lack a separation, which the
+    solve's orders complete; else a lack is the graph's (`Unproven`)."""
     try:
         _single_cut(
             request,
@@ -618,7 +611,7 @@ def _choices_of(
             pins,
             objects,
             alike=alike,
-            relations=relations,
+            completing=completing,
             tech=tech,
         )
     except Dried as dried:
@@ -652,16 +645,17 @@ def _single_cut(
     objects: Mapping[str, Object] | None,
     *,
     alike: Sequence[Sequence[int]],
-    relations: Relations | None,
+    completing: bool,
     build_only: bool = False,
     crossings: Collection[Crossed] | None = None,
     tech: Tech,
 ) -> Drawn:
     """The single-cut pass of `_choices_of`, ``assembly.lower`` with every via
-    one cut and every gap free (``dry``), which raises Dried once it has
-    solved; with ``build_only``, Built once its constraints are made, before
-    any solve, with ``crossings``: those that the room of a failed lowering
-    reads (`_single_room`)."""
+    one cut and every gap free (``dry``), completing the graph's open orders
+    where ``completing``, which raises Dried once it has solved; with
+    ``build_only``, Built once its constraints are made, before any solve
+    and before it would complete any order, with ``crossings``: those that
+    the room of a failed lowering reads (`_single_room`)."""
     return assembly.lower(
         request,
         graph,
@@ -672,7 +666,7 @@ def _single_cut(
         crossings=crossings,
         free_gaps=True,
         alike=alike,
-        relations=relations,
+        completing=completing,
         tech=tech,
     )
 
@@ -683,7 +677,6 @@ def _single_room(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None,
     alike: Sequence[Sequence[int]],
-    relations: Relations | None,
     crossings: Collection[Crossed],
     *,
     tech: Tech,
@@ -697,7 +690,10 @@ def _single_room(
     lowering's input, the IR and the statements, ..."), the decide pass's
     where it or the draw pass failed. A statement of equal coverage alone
     reads them (`kept_off`), so that without one these are the constraints
-    that the single-cut pass solved. None where they couldn't be made."""
+    that the single-cut pass made before its completion, as Built comes
+    before it, the orders that the layout states left out as that pass
+    leaves them to hold after it (``completing``, `held_orders`). None
+    where they couldn't be made."""
     try:
         _single_cut(
             request,
@@ -705,7 +701,7 @@ def _single_room(
             pins,
             objects,
             alike=alike,
-            relations=relations,
+            completing=True,
             build_only=True,
             crossings=crossings,
             tech=tech,
@@ -727,7 +723,6 @@ def _lower_cut_choices(
     objects: Mapping[str, Object] | None,
     *,
     alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
     tech: Tech,
 ) -> Drawn | Decision:
     """``assembly.lower``, with the vias' cuts and the rows' gaps decided in
@@ -735,8 +730,8 @@ def _lower_cut_choices(
     lowering makes room for a second cut at every via ..."). A first solve,
     with every via one cut, decides nothing but which vias the choices are
     about (`_choices_of`). The second solve chooses each group's cuts, and the
-    relation of each order that a picture leaves open between two
-    (``relations``), the fewest connections by one cut first, then the rows'
+    relation of each order that the graph leaves open between two, which
+    both complete, the fewest connections by one cut first, then the rows'
     span, then the rest (`_lower_decided`); the lowering draws with every
     choice as decided where the solve leaves every row where it stands, and
     else returns the decision, with the single-cut pass's choices, for the
@@ -750,7 +745,7 @@ def _lower_cut_choices(
         pins,
         objects,
         alike=alike,
-        relations=relations,
+        completing=True,
         tech=tech,
     )
     drawn = _lower_decided(
@@ -760,7 +755,6 @@ def _lower_cut_choices(
         objects,
         choices=found.choices,
         alike=alike,
-        relations=relations,
         tech=tech,
     )
     if isinstance(drawn, Decided):
