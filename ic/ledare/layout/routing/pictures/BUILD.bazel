@@ -938,12 +938,16 @@ py_test(
 
 # The room between native rows that a lowering's constraints need, where
 # they can't hold as the rows are placed, and the latch-up distance's steps
-# that the solve chooses. Small: it draws the TRACK case, alone or between
-# two tap rows, about twenty-five times, and crossing_cases.py's quad six,
-# in about 25 s.
+# that the solve chooses. It draws the TRACK case, alone or between two tap
+# rows, about twenty-five times, and crossing_cases.py's quad six. Medium:
+# alone it took 26.4 s at a load average of 2, a half to two thirds of its
+# time in a full run, so 40 to 53 s there, and four times that is past
+# small's 60 s. Beside many tests it took 37 to 58 s, and it timed out at
+# 60 s in full runs under load (decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...").
 py_test(
     name = "room_test",
-    size = "small",
+    size = "medium",
     srcs = ["room_test.py"],
     deps = [
         ":crossing_cases",

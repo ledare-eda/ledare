@@ -38,9 +38,10 @@ from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, at, fixed
 from ic.ledare.layout.routing.lowering.proofs import lacks, native_joints, one_conductor
 from ic.ledare.layout.routing.lowering.realization import _joined_gaps
-from ic.ledare.layout.routing.lowering.results import Clusters
+from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice
 from ic.ledare.layout.routing.lowering.sides import near_sides
 from ic.ledare.layout.routing.lowering.spacings import Asked
+from ic.ledare.layout.routing.lowering.via_rows import OptionRows, choose_cuts
 from ic.ledare.layout.routing.orders import SpatialOrder, bottom_to_top
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -619,6 +620,45 @@ class SidesTest(unittest.TestCase):
                     [(n.via, n.ways) for n in found],
                     [("v", frozenset({"x"}))] if near else [],
                 )
+
+    def test_a_pad_s_side_breaks_no_tie_in_the_decide_pass(self) -> None:
+        # Near C, v's larger way takes a side of it, a choice of the solve's
+        # whose binaries `choose_cuts` states, but among the ties of its cuts
+        # alone: the decide pass decides no side, which the draw pass takes
+        # (`sides.side_choice`), and a side's tie, broken before the orders
+        # and the gaps, held them to a side that a pin of v's room, which
+        # states it, leaves open, so that the pin changed them.
+        ways = {
+            "v": {
+                None: (Shape("m1", Rect(-180, -180, 180, 180), NET),),
+                "x": (Shape("m1", Rect(-450, -180, 450, 180), NET),),
+            }
+        }
+        pad = at("v", "v", ways["v"][None][0], frozenset({"a"}))
+        base = (Shape("m1", C, NET),)
+        (joints,) = native_joints(_TECH, GRAPH, TERMINALS, [pad], base)
+        constraints = Constraints(GRID)
+        (pair,) = near_sides(
+            _TECH,
+            constraints,
+            [pad],
+            [(replace(fixed("metal", base[0]), joins=joints), base[0])],
+            ways,
+            Asked(),
+            Clusters(),
+            partial(one_conductor, continued={}, sources={}),
+            ({}, {}),
+        )
+        choice = CutChoice(
+            "v", (("v", frozenset({"via1"})),), ((("via1", "x"),), (("via1", None),))
+        )
+        decision = choose_cuts(
+            constraints, GRAPH, [choice], OptionRows({"v": [[], []]}), {}, [pair], 10**6
+        )
+        sides = [z for _, binaries in decision.sides for _, z in binaries]
+        self.assertTrue(sides)
+        self.assertEqual(decision.ties, ("$binary.cuts.v.1",))
+        self.assertFalse(set(sides) & set(decision.ties))
 
 
 if __name__ == "__main__":

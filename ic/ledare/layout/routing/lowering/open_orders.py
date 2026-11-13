@@ -240,8 +240,46 @@ def _holding_orders(
     return rows, late
 
 
+def _run_images(
+    image: Mapping[str, str],
+    run_of: Mapping[str, str],
+    members: Mapping[str, Sequence[str]],
+) -> dict[str, str]:
+    """Of each object that ``image`` maps, its image, a straight run of
+    several segments by its first (``run_of``, each run's segments
+    ``members``): an object outside the runs onto one outside them, and a
+    run onto the run whose segments are the images of its own, each
+    segment of either the image of one of the other's. A run that
+    ``image`` maps only in part, its ends unmatched, or onto parts of
+    several runs or of none, has no image: it may keep apart from an
+    object by relations that its counterpart can't, so holding their
+    choices alike could leave the solve none."""
+    imaged = {n: m for n, m in image.items() if n not in run_of and m not in run_of}
+
+    def onto(names: Sequence[str]) -> str | None:
+        mapped = {image.get(n) for n in names}
+        if None in mapped:
+            return None
+        others = {run_of.get(m) for m in mapped if m is not None}
+        if len(others) != 1:
+            return None
+        (other,) = others
+        if other is None or mapped != set(members[other]):
+            return None
+        return other
+
+    for first, names in members.items():
+        other = onto(names)
+        if other is not None and onto(members[other]) == first:
+            imaged[first] = other
+    return imaged
+
+
 def _order_terms(
-    opened: Opened, graph: Graph, places: Places
+    opened: Opened,
+    graph: Graph,
+    places: Places,
+    runs: Sequence[tuple[Segment, ...]] = (),
 ) -> tuple[list[Row], dict[str, int], list[str]]:
     """The objective's terms of ``opened``'s choices: each option counts
     what the completion's rule counts it (`Completion.counted`), a choice
@@ -249,9 +287,20 @@ def _order_terms(
     binaries held to its own; and the graph's order, each choice's first
     option first, each choice by its two items' places
     (decisions/authored_routing.md, "The lowering's objective is
-    lexicographic: ..."). The rows that hold the images alike, the
-    preference and the ties."""
+    lexicographic: ..."). A straight run of several segments (``runs``,
+    the graph's) is one object here, by its first segment, as the
+    candidates read it, whichever end a relation names (`_facing_end`);
+    its image is a run only where the correspondence maps the whole run
+    onto a whole run, each segment of either the image of one of the
+    other's (`_run_images`), and a run that it maps in part, or onto parts
+    of several, has none, so that its choices stay apart from any other's.
+    The rows that hold the images alike, the preference and the ties."""
     by_ends = {frozenset((s.start, s.end)): s.name for s in graph.segments}
+    # Each segment of a run of several, by the run's first.
+    run_of = {s.name: run[0].name for run in runs if len(run) > 1 for s in run}
+    members: dict[str, list[str]] = {}
+    for name, first in run_of.items():
+        members.setdefault(first, []).append(name)
     images: list[tuple[dict[str, str], str]] = []
     for c in graph.correspondences:
         image = {a: b for a, b in c.pairs} | {b: a for a, b in c.pairs}
@@ -260,13 +309,16 @@ def _order_terms(
                 found = by_ends.get(frozenset((image[s.start], image[s.end])))
                 if found is not None:
                     image[s.name] = found
-        images.append((image, c.transform))
+        images.append((_run_images(image, run_of, members), c.transform))
 
     def key(options: Sequence[tuple[str, SpatialOrder]]) -> list[tuple[object, ...]]:
         return sorted(places.of(item) for item in options[0][1].items)
 
+    def objects(order: SpatialOrder) -> tuple[str, ...]:
+        return tuple(run_of.get(i, i) for i in order.items)
+
     choices = sorted(opened.choices, key=key)
-    at = {frozenset(options[0][1].items): k for k, options in enumerate(choices)}
+    at = {frozenset(objects(options[0][1])): k for k, options in enumerate(choices)}
     parent = list(range(len(choices)))
 
     def find(k: int) -> int:
@@ -279,12 +331,18 @@ def _order_terms(
     for k, options in enumerate(choices):
         for image, transform in images:
             items = options[0][1].items
-            if not all(i in image for i in items):
+            pair = objects(options[0][1])
+            if not all(i in image for i in pair):
                 continue
-            other = at.get(frozenset(image[i] for i in items))
+            other = at.get(frozenset(image[i] for i in pair))
             if other is None:
                 continue
-            pairs = _imaged(options, choices[other], image, transform)
+            pairs = _imaged(
+                [(z, replace(o, items=objects(o))) for z, o in options],
+                [(w, replace(u, items=objects(u))) for w, u in choices[other]],
+                image,
+                transform,
+            )
             a, b = find(k), find(other)
             if pairs is None or a == b:
                 continue
@@ -684,7 +742,7 @@ def opened_orders(
         # (`lower`).
         error.orders = tuple(forced)
         raise
-    images, order_preference, order_ties = _order_terms(opened, graph, places)
+    images, order_preference, order_ties = _order_terms(opened, graph, places, runs)
     if opened.rows:
         constraints.transient((*opened.rows, *images), opened.binaries, ())
     return opened, order_preference, order_ties
