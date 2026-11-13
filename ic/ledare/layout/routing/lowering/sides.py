@@ -239,7 +239,10 @@ def _near_pair(
     least = spacings.least(spaced, p, q)
     if least is not None and least.distance > gap:
         gap = least.distance
-    gap = max(gap, clustered.gap(p, q, ((p.owner, p.layer),)))
+    if id(q) in drawn_before:
+        gap = max(gap, clustered.before_gap(p, q, ((p.owner, p.layer),)))
+    else:
+        gap = max(gap, clustered.gap(p, q, ((p.owner, p.layer),)))
     if not gap:
         return None
     if any(

@@ -3,9 +3,11 @@ PDK's decks would read them as an array under its space
 (`array_rule._cluster_gaps`), on cuts of Ledare's own placed by hand: small
 arrays that make one only together, arrays at the array's space that a
 smaller gap joins, a thin cluster, a diagonal neighbour, cuts beyond the
-decks' reach, a group too few to make one, and contacts; and the drawn
+decks' reach, a group too few to make one, cuts drawn before the lowering,
+by their groups (`array_rule._named_before`), and contacts; and the drawn
 cuts' final check (`array_rule.check_clusters`), which refuses a cluster
-that the arrays' rule didn't hold."""
+that the arrays' rule didn't hold, of the lowering's vias or with cuts
+drawn before it."""
 
 from __future__ import annotations
 
@@ -14,8 +16,13 @@ import unittest
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import LayoutError
-from ic.ledare.layout.routing.lowering.array_rule import _cluster_gaps, check_clusters
-from ic.ledare.layout.routing.lowering.cluster_cases import CASES
+from ic.ledare.layout.routing.lowering.array_rule import (
+    _cluster_gaps,
+    _named_before,
+    check_clusters,
+    unspaced_arrays,
+)
+from ic.ledare.layout.routing.lowering.cluster_cases import CASES, MISSES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -162,14 +169,53 @@ class ClusterGapsTest(unittest.TestCase):
         )
         self.assertEqual(_cluster_gaps(GF, cuts), {})
 
-    def test_cuts_drawn_before_count_and_ask_nothing(self) -> None:
-        # Two of the four vias drawn before the lowering: the cluster is
-        # still an array, and asks for gaps of its own vias alone.
+    def test_cuts_drawn_before_ask_as_a_via_does(self) -> None:
+        # Two of the four vias drawn before the lowering, one group of them:
+        # the cluster is still an array, and the group asks a gap of each
+        # of the lowering's vias, as they do of each other. Two groups
+        # drawn before ask nothing of each other, which the lowering places
+        # neither of.
+        drawn = {"v2": "before", "v3": "before"}
         cuts = [
-            ("" if owner in ("v2", "v3") else owner, shape)
+            (drawn.get(owner, owner), shape) for owner, shape in _square("via1", 400)
+        ]
+        self.assertEqual(
+            _pairs(_cluster_gaps(GF, cuts, {"before"})),
+            {("v0", "v1"): APART, ("before", "v0"): APART, ("before", "v1"): APART},
+        )
+        cuts = [
+            (owner if owner == "v0" else f"before {owner}", shape)
             for owner, shape in _square("via1", 400)
         ]
-        self.assertEqual(_pairs(_cluster_gaps(GF, cuts)), {("v0", "v1"): APART})
+        groups = {f"before v{k}" for k in (1, 2, 3)}
+        self.assertEqual(
+            _pairs(_cluster_gaps(GF, cuts, groups)),
+            {(group, "v0"): APART for group in groups},
+        )
+
+    def test_cuts_drawn_before_are_named_by_their_groups(self) -> None:
+        # Two 4 x 4 arrays drawn before, 0.45 um apart, past the decks'
+        # reach: two groups, each named for where its first cut stands; a
+        # cut 0.40 um above the first, within the reach, of its group.
+        top = 4 * 620 - 360
+        shapes = [
+            shape
+            for _, shape in _grid("", "via2", 0, 0, 4, 4, 360)
+            + _grid("", "via2", top + 450, 0, 4, 4, 360)
+            + _grid("", "via2", 0, top + 400, 1, 1, 260)
+        ]
+        named = _named_before(GF, shapes)
+        self.assertEqual(
+            sorted({name for name, _ in named}),
+            [
+                "the cuts drawn before at (0, 0) um",
+                "the cuts drawn before at (2.57, 0) um",
+            ],
+        )
+        self.assertEqual(
+            [name for name, shape in named if shape.rect.y0 == top + 400],
+            ["the cuts drawn before at (0, 0) um"],
+        )
 
     def test_contacts_ask_nothing(self) -> None:
         # gf180mcuD's contacts have an array rule (CO.2b) but no reach in
@@ -194,6 +240,47 @@ class ClusterGapsTest(unittest.TestCase):
         self.assertEqual(_cluster_gaps(SKY, cuts), {})
 
 
+class UnspacedArraysTest(unittest.TestCase):
+    """The cuts that the decks would read in an array under its space, of
+    a lowering's and with those drawn before it, which the soundness test
+    reads as `finish` doesn't (`array_rule.unspaced_arrays`)."""
+
+    def test_a_cut_beside_an_array_drawn_before(self) -> None:
+        array = [shape for _, shape in _grid("", "via1", 0, 0, 4, 4, 360)]
+        edge = 4 * 620 - 360
+        near = [shape for _, shape in _grid("v", "via1", edge + 350, 0, 1, 1, 260)]
+        (problem,) = unspaced_arrays(GF, near, array)
+        self.assertIn("stand 0.35 um apart in an array that gf180mcuD's decks", problem)
+        at = [shape for _, shape in _grid("v", "via1", edge + 360, 0, 1, 1, 260)]
+        self.assertEqual(unspaced_arrays(GF, at, array), [])
+
+    def test_it_reads_cuts_as_the_decks_do(self) -> None:
+        # Each case of cluster_cases.py, its cuts the lowering's: the
+        # reading finds a pair where either deck finds V2.2b, which the
+        # DRC comparison checks (cluster_gaps_check_test), so neither THIN's
+        # nor CORED's narrow parts, which the lowering parts all the same.
+        for name, (cuts, array) in CASES.items():
+            with self.subTest(case=name):
+                found = unspaced_arrays(GF, [shape for _, shape in cuts], [])
+                both = all(name in misses for misses in MISSES.values())
+                self.assertEqual(bool(found), array and not both)
+        thin = CASES["thin"][0]
+        self.assertTrue(_cluster_gaps(GF, thin))
+        self.assertEqual(unspaced_arrays(GF, [shape for _, shape in thin], []), [])
+
+    def test_what_the_cuts_drawn_before_make_alone_isn_t_the_lowering_s(self) -> None:
+        # An array drawn before at the cuts' space, under the array's: the
+        # lowering's cut past its reach adds nothing. Fifteen cuts drawn
+        # before, which make no array, and the lowering's sixteenth beside
+        # them, which makes one: their pairs under the space are its.
+        tight = [shape for _, shape in _grid("", "via1", 0, 0, 4, 4, 260)]
+        edge = 4 * 520 - 260
+        far = [shape for _, shape in _grid("v", "via1", edge + 405, 0, 1, 1, 260)]
+        self.assertEqual(unspaced_arrays(GF, far, tight), [])
+        last = tight[-1]
+        self.assertEqual(len(unspaced_arrays(GF, [last], tight[:-1])), 24)
+
+
 class CheckClustersTest(unittest.TestCase):
     """The drawn cuts' final check, which reads every cut as the decks do:
     it refuses, as the lowering's fault and naming the vias, a cluster that
@@ -214,16 +301,40 @@ class CheckClustersTest(unittest.TestCase):
     def test_cuts_drawn_before_complete_the_cluster(self) -> None:
         # Two of four small vias drawn before the lowering, which make an
         # array with the lowering's two, 0.40 um apart where the rule asks a
-        # grid step past the reach: refused, naming the lowering's two. Alone
-        # they make none, and pass.
+        # grid step past the reach: refused, naming the lowering's two and
+        # the group of those drawn before. Alone they make none, and pass.
         cuts = _square("via1", 400)
         before = [shape for owner, shape in cuts if owner in ("v2", "v3")]
         mine = [(owner, shape) for owner, shape in cuts if owner not in ("v2", "v3")]
+        group = r"'the cuts drawn before at \(0, 1\.18\) um'"
         with self.assertRaisesRegex(
-            LayoutError, r"\[\('via1', \['v0', 'v1'\], 405\)\]"
+            LayoutError,
+            rf"\[\('via1', \[{group}, 'v0'\], 405\), "
+            rf"\('via1', \[{group}, 'v1'\], 405\), "
+            r"\('via1', \['v0', 'v1'\], 405\)\]",
         ):
             check_clusters(GF, mine, before)
         check_clusters(GF, mine, [])
+
+    def test_a_cut_beside_an_array_drawn_before_is_refused(self) -> None:
+        # A 4 x 4 array of via1 drawn before the lowering at the array's
+        # space, and the lowering's one cut 0.35 um right of it, within the
+        # decks' reach: refused, as the array's space is asked of both. At
+        # the array's space, it passes.
+        array = [shape for _, shape in _grid("", "via1", 0, 0, 4, 4, 360)]
+        edge = 4 * 620 - 360
+        for apart, refused in ((350, True), (360, False)):
+            with self.subTest(apart=apart):
+                mine = _grid("v", "via1", edge + apart, 0, 1, 1, 260)
+                if refused:
+                    with self.assertRaisesRegex(
+                        LayoutError,
+                        r"\[\('via1', \['the cuts drawn before at \(0, 0\) um', "
+                        r"'v'\], 360\)\]",
+                    ):
+                        check_clusters(GF, mine, array)
+                else:
+                    check_clusters(GF, mine, array)
 
     def test_vias_past_the_reach_pass(self) -> None:
         check_clusters(GF, _square("via1", APART), [])

@@ -11,6 +11,7 @@ from dataclasses import replace
 from functools import reduce
 from itertools import combinations, product
 from math import gcd
+from typing import NamedTuple
 
 import numpy as np
 from scipy import ndimage
@@ -21,9 +22,9 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, um
 from ic.ledare.layout.routing.lowering.proofs import separated
-from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice
+from ic.ledare.layout.routing.lowering.results import Before, Clusters, CutChoice
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
@@ -44,20 +45,38 @@ def _cut_distance(a: Rect, b: Rect) -> float:
     return (dx * dx + dy * dy) ** 0.5
 
 
-def _closed(rects: Sequence[Rect], half: int) -> list[int]:
-    """Which of the clusters that growing ``rects`` by ``half`` each way,
-    merging them and shrinking them back by as much makes each of them
-    stands in, numbered from 0: a morphological closing, computed on the
-    grid that their coordinates share, where a cut is joined to another
-    across a gap of at most twice ``half`` that they face, or through what
-    other cuts' grown squares fill between them, but not where their grown
-    squares meet only at a corner."""
+class _Closing(NamedTuple):
+    """Cuts closed as the decks close them (`_closing`): the clusters,
+    numbered from 1 on the grid's squares, 0 where none is; each cut's
+    cluster, numbered from 0; the grid's origin and its step."""
+
+    labels: np.ndarray
+    of: list[int]
+    x0: int
+    y0: int
+    step: int
+
+    def squares(self, r: Rect) -> tuple[slice, slice]:
+        """The grid's squares that ``r`` covers."""
+        return (
+            slice((r.x0 - self.x0) // self.step, (r.x1 - self.x0) // self.step),
+            slice((r.y0 - self.y0) // self.step, (r.y1 - self.y0) // self.step),
+        )
+
+
+def _closing(rects: Sequence[Rect], half: int, *lengths: int) -> _Closing:
+    """``rects`` grown by ``half`` each way, merged and shrunk back by as
+    much: a morphological closing, computed on the grid that their
+    coordinates, ``half`` and ``lengths`` share, where a cut is joined to
+    another across a gap of at most twice ``half`` that they face, or
+    through what other cuts' grown squares fill between them, but not where
+    their grown squares meet only at a corner."""
     x0 = min(r.x0 for r in rects) - 2 * half
     y0 = min(r.y0 for r in rects) - 2 * half
     step = reduce(
         gcd,
         (v for r in rects for v in (r.x0 - x0, r.y0 - y0, r.x1 - x0, r.y1 - y0)),
-        half,
+        reduce(gcd, lengths, half),
     )
     width = (max(r.x1 for r in rects) + 2 * half - x0) // step
     height = (max(r.y1 for r in rects) + 2 * half - y0) // step
@@ -71,89 +90,181 @@ def _closed(rects: Sequence[Rect], half: int) -> list[int]:
     shrunk = ndimage.minimum_filter1d(grown, 2 * k + 1, axis=0, mode="constant")
     shrunk = ndimage.minimum_filter1d(shrunk, 2 * k + 1, axis=1, mode="constant")
     labels, _ = ndimage.label(shrunk)
-    return [int(labels[(r.x0 - x0) // step, (r.y0 - y0) // step]) - 1 for r in rects]
+    of = [int(labels[(r.x0 - x0) // step, (r.y0 - y0) // step]) - 1 for r in rects]
+    return _Closing(labels, of, x0, y0, step)
+
+
+def _closed(rects: Sequence[Rect], half: int) -> list[int]:
+    """Which of the clusters that growing ``rects`` by ``half`` each way,
+    merging them and shrinking them back by as much makes each of them
+    stands in, numbered from 0 (`_closing`)."""
+    return _closing(rects, half).of
+
+
+def _arrayed(tech: Tech, layer: str) -> bool:
+    """Whether ``layer`` is a cut layer whose array the descriptor
+    describes (`Cut.array_reach_nm`), but contacts: the rows keep their own
+    arrays, and a guard ring's column its contacts from them
+    (rows/rings.py)."""
+    return (
+        tech.is_cut(layer)
+        and layer != "contact"
+        and bool(tech.cut(layer).array_reach_nm)
+    )
+
+
+def _within(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> list[tuple[int, int]]:
+    """The pairs of ``rects``, cuts of ``cut``'s layer, by their places, that
+    stand at most its array's reach apart either way, each pair once, the
+    lower place first."""
+    reach = cut.array_reach_nm
+    # Cuts at most the reach apart stand in neighbouring cells.
+    cell = reach + cut.size_nm
+    cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for i, r in enumerate(rects):
+        cells[(r.x0 // cell, r.y0 // cell)].append(i)
+    pairs: list[tuple[int, int]] = []
+    for (cx, cy), members in cells.items():
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for j in cells.get((cx + dx, cy + dy), ()):
+                    for i in members:
+                        if i < j and max(_cut_gaps(rects[i], rects[j])) <= reach:
+                            pairs.append((i, j))
+    return pairs
+
+
+def _groups(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> list[list[int]]:
+    """``rects``, cuts of ``cut``'s layer drawn before the lowering, by
+    their places, in the groups that stand at most its array's reach apart
+    either way, transitively, as the decks join cuts before they read an
+    array: each group in the order of its places, the groups in the order
+    of their first's rectangle."""
+    parent = list(range(len(rects)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in _within(rects, cut):
+        parent[root(i)] = root(j)
+    groups: dict[int, list[int]] = defaultdict(list)
+    for i in range(len(rects)):
+        groups[root(i)].append(i)
+    return sorted(groups.values(), key=lambda g: min(rects[i] for i in g))
+
+
+def _crowded(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> bool:
+    """Whether two of ``rects``, cuts of ``cut``'s layer, stand nearer than
+    its array's space corner to corner."""
+    return any(
+        _cut_distance(rects[i], rects[j]) < cut.array_space_nm
+        for i, j in _within(rects, cut)
+    )
+
+
+def _named_before(tech: Tech, before: Sequence[Shape]) -> list[tuple[str, Shape]]:
+    """Each of ``before``, cuts drawn before the lowering on a layer whose
+    array the descriptor describes, named for its group there (`_groups`):
+    for where the group's first cut stands, which no other group's does."""
+    by: dict[str, list[Shape]] = defaultdict(list)
+    for shape in before:
+        if _arrayed(tech, shape.layer):
+            by[shape.layer].append(shape)
+    named: list[tuple[str, Shape]] = []
+    for layer, shapes in sorted(by.items()):
+        rects = [s.rect for s in shapes]
+        for group in _groups(rects, tech.cut(layer)):
+            first = min(rects[i] for i in group)
+            name = f"the cuts drawn before at ({um(first.x0)}, {um(first.y0)}) um"
+            named += [(name, shapes[i]) for i in group]
+    return named
+
+
+class _Read(NamedTuple):
+    """One layer's cuts as the PDK's decks read them (`_read`): the pairs at
+    most the reach apart either way, by their places; each cut's cluster,
+    of those that such pairs join, transitively; and the clusters that hold
+    an array, in which a pair nearer than the array's space breaks it."""
+
+    pairs: list[tuple[int, int]]
+    cluster: list[int]
+    arrays: set[int]
+
+
+def _read(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> _Read:
+    """``rects``, cuts of ``cut``'s layer, as the PDK's decks read them, from
+    the descriptor (`Cut.array_reach_nm`): the clusters that growing them by
+    half the reach, merging them and shrinking them back makes (`_closed`),
+    as the decks make them; a cluster of as many cuts as an array of
+    `array_cuts` both ways, at least `array_extent_nm` across both ways, an
+    array; and every cut at most the reach from one of an array's, either
+    way, transitively, held to the array's space, corner to corner."""
+    n, reach, extent = cut.array_cuts, cut.array_reach_nm, cut.array_extent_nm
+    near = list(range(len(rects)))
+
+    def root(i: int) -> int:
+        while near[i] != i:
+            near[i] = near[near[i]]
+            i = near[i]
+        return i
+
+    # The pairs at most the reach apart either way, which hold a cluster's
+    # every closing cluster too.
+    pairs = _within(rects, cut)
+    for i, j in pairs:
+        near[root(i)] = root(j)
+    components: dict[int, list[int]] = defaultdict(list)
+    for i in range(len(rects)):
+        components[root(i)].append(i)
+    arrays = set()
+    for key, members in components.items():
+        box = Rect.bounding(rects[i] for i in members)
+        if len(members) < n * n or box.width < extent or box.height < extent:
+            continue
+        closed: dict[int, list[int]] = defaultdict(list)
+        for i, c in zip(members, _closed([rects[i] for i in members], reach // 2)):
+            closed[c].append(i)
+        for group in closed.values():
+            inner = Rect.bounding(rects[i] for i in group)
+            if len(group) >= n * n and min(inner.width, inner.height) >= extent:
+                arrays.add(key)
+    return _Read(pairs, [root(i) for i in range(len(rects))], arrays)
 
 
 def _cluster_gaps(
-    tech: Tech, cuts: Sequence[tuple[str, Shape]]
+    tech: Tech,
+    cuts: Sequence[tuple[str, Shape]],
+    before: Collection[str] = frozenset(),
 ) -> dict[tuple[str, frozenset[str]], int]:
-    """The gaps that ``cuts``, each with its via's name ("" for one drawn
-    before the lowering), ask between vias where the descriptor says how
-    the PDK's decks read cuts as one array (`Cut.array_reach_nm`): each
-    layer's cuts in the clusters that growing them by half the reach,
-    merging them and shrinking them back makes (`_closed`), as the decks
-    make them; a cluster of as many cuts as an array of `array_cuts` both
-    ways, at least `array_extent_nm` across both ways, an array; every cut
-    at most the reach from one of an array's, either way, transitively,
-    held to the array's space, corner to corner; and where two of those
-    stand nearer than it, each two of their vias whose cuts stand at most
-    the reach apart either way ask a gap: the array's space where both
-    keep it among their own cuts, so that they are one array at its space;
-    else a grid step past the reach, which parts them. Cuts drawn before
-    the lowering count, and ask nothing of it. Contacts ask nothing: the
-    rows keep their own arrays, and a guard ring's column its contacts
-    from them (rows/rings.py)."""
+    """The gaps that ``cuts``, each with its via's name, or for one drawn
+    before the lowering its group's (``before``, `_named_before`), ask
+    between vias where the descriptor says how the PDK's decks read cuts as
+    one array (`Cut.array_reach_nm`): in each layer's array, as the decks
+    read them (`_read`), where two cuts stand nearer than the array's
+    space, each two of its vias whose cuts stand at most the reach apart
+    either way ask a gap: the array's space where both keep it among their
+    own cuts, so that they are one array at its space; else a grid step
+    past the reach, which parts them. A group of cuts drawn before the
+    lowering asks it of each via of the lowering's, as the lowering's vias
+    do of each other, never of another group, which the lowering doesn't
+    place. Contacts ask nothing (`_arrayed`)."""
     by: dict[str, list[tuple[str, Rect]]] = defaultdict(list)
     for owner, shape in cuts:
-        if (
-            tech.is_cut(shape.layer)
-            and shape.layer != "contact"
-            and tech.cut(shape.layer).array_reach_nm
-        ):
+        if _arrayed(tech, shape.layer):
             by[shape.layer].append((owner, shape.rect))
     found: dict[tuple[str, frozenset[str]], int] = {}
     for layer, placed in by.items():
         cut = tech.cut(layer)
-        n, space, reach = cut.array_cuts, cut.array_space_nm, cut.array_reach_nm
-        extent = cut.array_extent_nm
-        # Cuts at most the reach apart stand in neighbouring cells.
-        cell = reach + cut.size_nm
-        cells: dict[tuple[int, int], list[int]] = defaultdict(list)
-        for i, (_, r) in enumerate(placed):
-            cells[(r.x0 // cell, r.y0 // cell)].append(i)
-        near = list(range(len(placed)))
-
-        def root(i: int) -> int:
-            while near[i] != i:
-                near[i] = near[near[i]]
-                i = near[i]
-            return i
-
-        # The pairs at most the reach apart either way, which hold a
-        # cluster's every closing cluster too.
-        pairs: list[tuple[int, int]] = []
-        for (cx, cy), members in cells.items():
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    for j in cells.get((cx + dx, cy + dy), ()):
-                        for i in members:
-                            if (
-                                i < j
-                                and max(_cut_gaps(placed[i][1], placed[j][1])) <= reach
-                            ):
-                                pairs.append((i, j))
-                                near[root(i)] = root(j)
-        components: dict[int, list[int]] = defaultdict(list)
-        for i in range(len(placed)):
-            components[root(i)].append(i)
-        held = set()
-        for key, members in components.items():
-            box = Rect.bounding(placed[i][1] for i in members)
-            if len(members) < n * n or box.width < extent or box.height < extent:
-                continue
-            closed: dict[int, list[int]] = defaultdict(list)
-            for i, c in zip(
-                members, _closed([placed[i][1] for i in members], reach // 2)
-            ):
-                closed[c].append(i)
-            for group in closed.values():
-                inner = Rect.bounding(placed[i][1] for i in group)
-                if len(group) >= n * n and min(inner.width, inner.height) >= extent:
-                    held.add(key)
+        space, reach = cut.array_space_nm, cut.array_reach_nm
+        pairs, cluster, arrays = _read([r for _, r in placed], cut)
         under = {
-            root(i)
+            cluster[i]
             for i, j in pairs
-            if root(i) in held and _cut_distance(placed[i][1], placed[j][1]) < space
+            if cluster[i] in arrays
+            and _cut_distance(placed[i][1], placed[j][1]) < space
         }
         if not under:
             continue
@@ -166,7 +277,7 @@ def _cluster_gaps(
         }
         for i, j in pairs:
             a, b = placed[i][0], placed[j][0]
-            if root(i) not in under or a == b or not a or not b:
+            if cluster[i] not in under or a == b or (a in before and b in before):
                 continue
             need = reach + tech.grid if a in tight or b in tight else space
             pair = (layer, frozenset((a, b)))
@@ -174,10 +285,135 @@ def _cluster_gaps(
     return found
 
 
+def _narrow(cluster: np.ndarray, width: int) -> bool:
+    """Whether ``cluster``, a closed cluster's squares on its grid, has a
+    part narrower than ``width`` squares as a width check with projection
+    limits reads one: two of its edges, on either side of its inside,
+    nearer than ``width`` and facing each other along ``width`` or more."""
+    for mask in (cluster, cluster.T):
+        filled = np.pad(mask.astype(bool), ((0, 0), (1, 1)))
+        # Along each line of squares, where the inside starts and ends.
+        starts: list[tuple[int, int, int]] = []
+        ends: list[tuple[int, int, int]] = []
+        for edges, sign in ((starts, 1), (ends, -1)):
+            rising = (
+                filled[:, 1:] & ~filled[:, :-1]
+                if sign == 1
+                else (filled[:, :-1] & ~filled[:, 1:])
+            )
+            for at in range(rising.shape[1]):
+                line = np.flatnonzero(np.diff(np.pad(rising[:, at], 1).astype(np.int8)))
+                edges += [(at, a, b) for a, b in zip(line[::2], line[1::2])]
+        for low, a0, a1 in starts:
+            for high, b0, b1 in ends:
+                if 0 < high - low < width and min(a1, b1) - max(a0, b0) >= width:
+                    return True
+    return False
+
+
+def _decks(tech: Tech, rects: Sequence[Rect], cut: pdk_pb2.Cut) -> set[tuple[int, int]]:
+    """The pairs of ``rects``, cuts of ``cut``'s layer, by their places,
+    that the PDK's decks read in an array under its space, the two decks
+    that Ledare runs together, not the lowering's stricter reading
+    (`_read`): of the clusters that the closing makes (`_closing`), those
+    of `array_cuts` squared cuts or more, at least `array_extent_nm` across
+    both ways; of those, a cluster without a part narrower than
+    `array_narrow_nm` along as much of it (`_narrow`) whole, whose cuts and
+    every cut within the reach of them, transitively, are held, and one
+    with such a part held only in its cores, what a square a grid step
+    under `array_extent_nm` across keeps of it; and each two held cuts
+    nearer than the array's space, one of them of a whole cluster or a
+    core (decisions/authored_routing.md, "Where the lowering's cuts make a
+    cluster ...")."""
+    n, space, reach = cut.array_cuts, cut.array_space_nm, cut.array_reach_nm
+    extent, narrow = cut.array_extent_nm, cut.array_narrow_nm or cut.array_extent_nm
+    core = extent // 2 - tech.grid
+    near = list(range(len(rects)))
+
+    def root(i: int) -> int:
+        while near[i] != i:
+            near[i] = near[near[i]]
+            i = near[i]
+        return i
+
+    pairs = _within(rects, cut)
+    for i, j in pairs:
+        near[root(i)] = root(j)
+    components: dict[int, list[int]] = defaultdict(list)
+    for i in range(len(rects)):
+        components[root(i)].append(i)
+    held: set[int] = set()
+    arrayed: set[int] = set()
+    for members in components.values():
+        box = Rect.bounding(rects[i] for i in members)
+        if len(members) < n * n or min(box.width, box.height) < extent:
+            continue
+        closing = _closing([rects[i] for i in members], reach // 2, core, narrow)
+        clusters: dict[int, list[int]] = defaultdict(list)
+        for k, c in enumerate(closing.of):
+            clusters[c].append(members[k])
+        whole = False
+        for c, cuts in clusters.items():
+            box = Rect.bounding(rects[i] for i in cuts)
+            if len(cuts) < n * n or min(box.width, box.height) < extent:
+                continue
+            mask = closing.labels == c + 1
+            if not _narrow(mask, narrow // closing.step):
+                whole = True
+                arrayed |= set(cuts)
+                continue
+            k = core // closing.step
+            kept = mask.astype(np.uint8)
+            for function in (ndimage.minimum_filter1d, ndimage.maximum_filter1d):
+                for axis in (0, 1):
+                    kept = function(kept, 2 * k + 1, axis=axis, mode="constant")
+            arrayed |= {i for i in members if kept[closing.squares(rects[i])].any()}
+        held |= set(members) if whole else arrayed & set(members)
+    return {
+        (i, j)
+        for i, j in pairs
+        if i in held
+        and j in held
+        and (i in arrayed or j in arrayed)
+        and _cut_distance(rects[i], rects[j]) < space
+    }
+
+
+def unspaced_arrays(
+    tech: Tech, cuts: Sequence[Shape], before: Sequence[Shape]
+) -> list[str]:
+    """Where the PDK's decks would read ``cuts``, with those drawn
+    ``before`` them, as an array under its space, as they read it
+    (`_decks`): each layer's two cuts that they hold nearer than its space
+    that ``before`` alone don't make so, of which ``cuts`` hold one or
+    more, or whose array ``cuts`` complete, with how far apart they stand.
+    A routing lowering's cuts make none, as its arrays' rule holds, which
+    reads them more strictly (decisions/authored_routing.md, "Where the
+    lowering's cuts make a cluster ..."), and the soundness test reads in
+    each lowering, as `finish` doesn't."""
+    problems: list[str] = []
+    for layer in sorted({s.layer for s in cuts if _arrayed(tech, s.layer)}):
+        cut = tech.cut(layer)
+        old = [s.rect for s in before if s.layer == layer]
+        rects = [*old, *(s.rect for s in cuts if s.layer == layer)]
+
+        def under(rects: Sequence[Rect]) -> set[tuple[Rect, Rect]]:
+            return {(rects[i], rects[j]) for i, j in _decks(tech, rects, cut)}
+
+        for a, b in sorted(under(rects) - under(old)):
+            problems.append(
+                f"{layer}: {a} and {b} stand {um(round(_cut_distance(a, b)))} um "
+                f"apart in an array that {tech.name}'s decks read, under its "
+                f"space of {um(cut.array_space_nm)} um"
+            )
+    return problems
+
+
 def _array_rule(
     tech: Tech,
     constraints: Constraints,
     footprints: Sequence[Footprint],
+    before: Sequence[tuple[Footprint, Shape]] = (),
 ) -> Clusters:
     """The pairs of vias that the arrays' rule holds apart, selected before
     the solve (decisions/authored_routing.md, "Where the lowering's cuts
@@ -191,26 +427,63 @@ def _array_rule(
     `array_cuts` squared cuts or more. Each via's cuts stand at every
     room's, a single cut's grown to two along either axis, and the
     differences are the discovery problem's (`selected`), so that no
-    statement changes the pairs."""
+    statement changes the pairs. The cuts drawn before the routing
+    (``before``, each where it moves with its row and its frame, with its
+    shape) take part as vias of their own, each group that stands at most
+    the reach apart (`_groups`) one, at its place: the rule holds a via of
+    the routing's apart from those that it would hold apart from such a
+    via, by the placed objects that hold them (`Clusters.before`), and
+    holds no two of them apart, as the lowering places neither."""
     by: dict[str, dict[str, list[Footprint]]] = defaultdict(lambda: defaultdict(list))
     for f in footprints:
-        if (
-            tech.is_cut(f.layer)
-            and f.layer != "contact"
-            and tech.cut(f.layer).array_reach_nm
-        ):
+        if _arrayed(tech, f.layer):
             by[f.layer][f.owner].append(f)
+    earlier: dict[str, list[tuple[Footprint, Shape]]] = defaultdict(list)
+    for f, shape in before:
+        if _arrayed(tech, shape.layer):
+            earlier[shape.layer].append((f, shape))
     pairs: set[tuple[str, frozenset[str]]] = set()
     gaps: dict[str, tuple[int, int]] = {}
     tight: set[tuple[str, str]] = set()
-    for layer, vias in by.items():
+    held: dict[tuple[str, str], Before] = {}
+    for layer, routed in by.items():
         cut = tech.cut(layer)
         gaps[layer] = (cut.array_space_nm, cut.array_reach_nm + tech.grid)
         tight |= {
-            (v, layer) for v, fs in vias.items() if _tight(fs, cut.array_space_nm)
+            (v, layer) for v, fs in routed.items() if _tight(fs, cut.array_space_nm)
         }
-        pairs |= {(layer, pair) for pair in _arrays_near(tech, constraints, vias, cut)}
-    return Clusters(frozenset(pairs), gaps, frozenset(tight))
+        vias: dict[str, Sequence[Footprint]] = dict(routed)
+        groups: dict[str, list[tuple[Footprint, Shape]]] = {}
+        # Each group of one row's and one frame's, as they move.
+        moving: dict[tuple[str, str], list[tuple[Footprint, Shape]]] = defaultdict(list)
+        for f, shape in earlier.get(layer, ()):
+            moving[(f.x0.variable, f.y0.variable)].append((f, shape))
+        for members in moving.values():
+            for group in _groups([shape.rect for _, shape in members], cut):
+                name = f"$before:{len(groups)}"
+                groups[name] = [members[i] for i in group]
+                vias[name] = [f for f, _ in groups[name]]
+        # A group is an array where its own cuts make one as the decks
+        # count them, not by its rows and columns, as a via's grid is.
+        arrays = {
+            name
+            for name, members in groups.items()
+            if _read([shape.rect for _, shape in members], cut).arrays
+        }
+        for pair in _arrays_near(tech, constraints, vias, cut, groups, arrays):
+            ours = sorted(v for v in pair if v not in groups)
+            if len(ours) == 2:
+                pairs.add((layer, pair))
+            elif len(ours) == 1:
+                (group,) = pair - {ours[0]}
+                key = (ours[0], layer)
+                had = held.get(key, Before(frozenset(), False))
+                held[key] = Before(
+                    had.holders | {f.owner for f, _ in groups[group]},
+                    had.crowded
+                    or _crowded([shape.rect for _, shape in groups[group]], cut),
+                )
+    return Clusters(frozenset(pairs), gaps, frozenset(tight), held)
 
 
 def selected(
@@ -220,17 +493,21 @@ def selected(
     held: Collection[SpatialOrder],
     footprints: Sequence[Footprint],
     choices: Sequence[CutChoice],
+    before: Sequence[tuple[Footprint, Shape]] = (),
 ) -> OrderSpaces:
     """``spaces`` with the vias that the arrays' rule holds apart
-    (`_array_rule`), selected in the discovery problem, which
-    ``constraints`` hold now (decisions/authored_routing.md, "The lowering's
-    input, the IR and the statements, ..."), held by the rooms of
-    ``choices`` (`Clusters.held`): the gaps that the rule holds, its
-    result, aren't among them, so the graph's orders but ``held``'s that
-    keep two of its vias' cuts apart are stated again with them."""
-    clustered = _array_rule(spaces.tech, constraints, footprints)
+    (`_array_rule`), of each other and of the cuts drawn ``before`` the
+    routing, selected in the discovery problem, which ``constraints`` hold
+    now (decisions/authored_routing.md, "The lowering's input, the IR and
+    the statements, ..."), held by the rooms of ``choices``
+    (`Clusters.held`): the gaps that the rule holds, its result, aren't
+    among them, so the graph's orders but ``held``'s that keep one of its
+    vias' cuts apart from another's, or from a placed object, are stated
+    again with them."""
+    clustered = _array_rule(spaces.tech, constraints, footprints, before)
     spaces = spaces._replace(clustered=clustered.held(choices))
     vias = {v for _, pair in clustered.pairs for v in pair}
+    vias |= {v for v, _ in clustered.before}
     for i, order in enumerate(graph.orders):
         if order not in held and any(
             f.owner in vias for item in order.items for f in spaces.extents[item]
@@ -260,9 +537,13 @@ def _arrays_near(
     constraints: Constraints,
     vias: Mapping[str, Sequence[Footprint]],
     cut: pdk_pb2.Cut,
+    drawn: Collection[str] = frozenset(),
+    drawn_arrays: Collection[str] = frozenset(),
 ) -> set[frozenset[str]]:
     """The pairs of ``vias``, each a via's cuts on one cut layer, that the
-    arrays' rule holds there (`_array_rule`)."""
+    arrays' rule holds there (`_array_rule`), those of ``drawn`` groups of
+    cuts drawn before the routing, which stand where they are, an array
+    those of ``drawn_arrays`` alone."""
     n, reach = cut.array_cuts, cut.array_reach_nm
 
     def extent(fs: Sequence[Footprint]) -> int:
@@ -271,11 +552,13 @@ def _arrays_near(
         up = {(f.y0.variable, f.y0.offset) for f in fs}
         return min(len(across), len(up))
 
-    def box(fs: Sequence[Footprint]) -> Footprint:
+    def box(v: str, fs: Sequence[Footprint]) -> Footprint:
         """Its cuts' box, a single cut's grown to two along either axis,
-        as every room's."""
+        as every room's, but of cuts drawn before the routing."""
         f = fs[0]
         grow = (cut.size_nm + cut.space_nm + 1) // 2 if len(fs) == 1 else 0
+        if v in drawn:
+            grow = 0
         return replace(
             f,
             x0=Expr(f.x0.variable, min(g.x0.offset for g in fs) - grow),
@@ -285,8 +568,9 @@ def _arrays_near(
         )
 
     blocks = {v for v, fs in vias.items() if extent(fs) >= 2}
-    arrays = {v for v in blocks if extent(vias[v]) >= n}
-    boxes = {v: box(fs) for v, fs in vias.items()}
+    arrays = {v for v in blocks if v not in drawn and extent(vias[v]) >= n}
+    arrays |= set(drawn_arrays)
+    boxes = {v: box(v, fs) for v, fs in vias.items()}
 
     def near(a: str, b: str) -> bool:
         return not separated(constraints, boxes[a], boxes[b], reach + tech.grid)
@@ -318,13 +602,15 @@ def check_clusters(
     """Refuse, as the lowering's fault, the drawn ``cuts``, each with its
     via's name, where the PDK's decks would read some of them, with those
     drawn ``before`` the lowering, as an array under its space
-    (`_cluster_gaps`) and two of its vias stand nearer than the gap that the
-    arrays' rule asks (decisions/authored_routing.md, "Where the lowering's
-    cuts make a cluster ..."): the rule's selection before the solve didn't
-    hold them, and the lowering never solves again for it."""
-    asked = _cluster_gaps(tech, [*cuts, *(("", shape) for shape in before)])
+    (`_cluster_gaps`) and two of its vias, or one of its vias and a group of
+    those drawn before (`_named_before`), stand nearer than the gap that
+    the arrays' rule asks (decisions/authored_routing.md, "Where the
+    lowering's cuts make a cluster ..."): the rule's selection before the
+    solve didn't hold them, and the lowering never solves again for it."""
+    named = _named_before(tech, before)
+    asked = _cluster_gaps(tech, [*cuts, *named], {name for name, _ in named})
     by: dict[tuple[str, str], list[Rect]] = defaultdict(list)
-    for owner, shape in cuts:
+    for owner, shape in [*cuts, *named]:
         by[(owner, shape.layer)].append(shape.rect)
     reach = {layer: tech.cut(layer).array_reach_nm for layer, _ in asked}
     unheld = sorted(

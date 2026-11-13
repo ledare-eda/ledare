@@ -205,6 +205,7 @@ py_test(
         ],
     )
     for name in [
+        "arrays_before",
         "capacitor_edges",
         "completion",
         "conflict",
