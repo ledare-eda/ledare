@@ -1781,6 +1781,41 @@ units.proto's types, which wouldn't be one another's); extern paths by package
 crate's); the kernel and the merge tool on buffa too (every simulation would
 rerun, and again at each upgrade of buffa).
 
+**Ledare's Rust reaches Python through PyO3 extensions, which rules_rust_pyo3
+builds optimized for the hermetic Python, with the stubs that its stubgen writes
+from each extension for ty.** rules_rust_pyo3 is a module of its own, at the
+version of rules_rust that MODULE.bazel pins, and brings its own pinned PyO3
+(0.29, for the limited API of Python 3.11 and later), whose build reads the
+hermetic Python through the toolchains that MODULE.bazel registers.
+//tools/pyo3's `pyo3_module` makes a `py_library` of an extension: its
+`#[pymodule]`, which converts Python's values and calls the crates that hold the
+logic, each a `rust_library` with its `rust_test` beside the Python that it
+replaces; the stubs that stubgen writes from the extension, which a build that
+isn't optimized links into its own output root, where ty reads a generated
+module (a second copy there would conflict with stubgen's in an optimized build,
+which `//tools/pyo3:opt_stubs_test` analyses); and the extension's own Rust in
+`--config=lint`'s rustfmt, as in its clippy. Each extension has a Python test in
+its package, which imports it as a layout's program would. Built optimized, as
+CP-SAT's binding is, in a configuration of its own unless the build is optimized
+itself, an extension adds `<module>.so` and its stub to a program's runfiles,
+and nothing else. Its first function copies no logic of Python's: each piece
+brings its crate when it moves, and its Python then calls it. Two extensions, as
+the Bazel targets are kept apart (proposals/rows_in_rust.md, "The extension"):
+`ic.ledare.layout._core` (//ic/ledare/layout:core_extension), which the routing
+lowering may import, and `ic.ledare.layout.rows._placement`
+(//ic/ledare/layout/rows:placement_extension), the placement's stages, which it
+may not (routing/lowering:imports_test refuses every module of the rows but
+rows:placed's). The second links its own copy of the first's crates that it
+reads, and no Rust value crosses between them. *Rejected:* nanobind, as CP-SAT's
+binding uses (the code behind it is Rust, as the Stick front end is, which reads
+the rows' crates too); PyO3 from crate_universe (its build scripts would need
+the annotations that the module's own crates carry); stubs written by hand, with
+a test that holds them to the extension (`_cpsat.pyi`'s; stubgen's are what the
+extension defines, its doc comments among them); an unoptimized extension in a
+fastbuild build (the rules and the spacing are called often and in small
+pieces); one extension (the lowering would carry the placement); a wheel built
+outside Bazel, by maturin.
+
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
 

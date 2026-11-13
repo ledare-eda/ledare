@@ -1,0 +1,27 @@
+load(":defs.bzl", "pyo3_module")
+load(":defs_test.bzl", "opt_stubs_test", "stubs_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["defs.bzl"])
+
+# The macro's own extension, for its tests.
+pyo3_module(
+    name = "fixture_extension",
+    testonly = True,
+    srcs = ["fixture.rs"],
+    module = "_fixture",
+    visibility = ["//visibility:private"],
+)
+
+opt_stubs_test(
+    name = "opt_stubs_test",
+    size = "small",
+    target_under_test = ":fixture_extension_stubs",
+)
+
+stubs_test(
+    name = "stubs_test",
+    size = "small",
+    target_under_test = ":fixture_extension_stubs",
+)

@@ -25,6 +25,7 @@ single_version_override(
 
 bazel_dep(name = "rules_rust", version = "0.73.0")
 bazel_dep(name = "rules_rust_prost", version = "0.73.0")
+bazel_dep(name = "rules_rust_pyo3", version = "0.73.0")
 
 bazel_dep(name = "aspect_rules_lint", version = "2.9.0", dev_dependency = True)
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
@@ -144,6 +145,12 @@ rust.toolchain(
 use_repo(rust, "rust_toolchains")
 
 register_toolchains("@rust_toolchains//:all")
+
+# PyO3, which Ledare's Rust reaches Python through (decisions/pdks_and_tools.md,
+# "Ledare's Rust reaches Python through PyO3 extensions, ..."): the module's own
+# pyo3 crates, and its toolchains, which build an extension for the hermetic
+# Python that the Python toolchain above registers.
+register_toolchains("@rules_rust_pyo3//toolchains:all")
 
 # The prost runtime that rules_rust_prost's default toolchain generates code
 # for. The solver kernel and the merge tool decode and encode protos with prost

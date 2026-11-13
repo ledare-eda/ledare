@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -216,6 +217,27 @@ buffa_rust_library(
         "//ic/ledare:parameters_rust_proto",
         "//ic/ledare/circuit:circuit_rust_proto",
     ],
+)
+
+# ic.ledare.layout._core: the layout's geometric core in Rust, as the rows'
+# port moves it (proposals/rows_in_rust.md, "The extension"): the rules,
+# the spacing, the devices' drawing, the tap distance and rows:placed, each
+# a crate of its own beside the Python that it replaces, which the routing
+# lowering may import (decisions/pdks_and_tools.md, "Ledare's Rust reaches
+# Python through PyO3 extensions, ..."). No layout depends on it yet, and
+# its one function, `echo`, carries values both ways until the rules bring
+# its first crate (proposals/rows_in_rust.md, step 5).
+pyo3_module(
+    name = "core_extension",
+    srcs = ["core_extension.rs"],
+    module = "_core",
+)
+
+py_test(
+    name = "core_extension_test",
+    size = "small",
+    srcs = ["core_extension_test.py"],
+    deps = [":core_extension"],
 )
 
 # Cells, and the primitives, rows of transistors and of taps (mos), resistors

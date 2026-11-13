@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -209,5 +210,30 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/taps",
         "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# ic.ledare.layout.rows._placement: the rows' placement's stages in Rust, as
+# the rows' port moves them (proposals/rows_in_rust.md, "The extension"),
+# each a crate of its own beside the Python that it replaces, which the
+# routing lowering may not import (routing/lowering:imports_test refuses
+# every module of the rows but rows:placed's). Where the stages read the
+# core's crates (//ic/ledare/layout:core_extension), it links its own copy
+# of them, as no Rust value crosses between extensions
+# (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
+# extensions, ..."). No layout depends on it yet.
+pyo3_module(
+    name = "placement_extension",
+    srcs = ["placement_extension.rs"],
+    module = "_placement",
+)
+
+py_test(
+    name = "placement_extension_test",
+    size = "small",
+    srcs = ["placement_extension_test.py"],
+    deps = [
+        ":placement_extension",
+        "//ic/ledare/layout:core_extension",
     ],
 )
