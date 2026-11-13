@@ -29,7 +29,7 @@ from ic.ledare.layout.routing.lowering.request import (
     Request,
     RoomRequest,
 )
-from ic.ledare.layout.routing.lowering.results import Decision, Drawn
+from ic.ledare.layout.routing.lowering.results import Decision, Discovery, Drawn
 from ic.ledare.layout.routing.lowering.rows import (
     Contact,
     Frame,
@@ -61,6 +61,10 @@ class DrawnGraph:
     # The orders that the graph leaves open, as the lowering's solve stated
     # or chose them by the IR's rule, which the separation proof needed.
     orders: tuple[SpatialOrder, ...] = ()
+    # What the lowering's discovery problem found: the groups of vias whose
+    # cuts its solve chose together, and each pass's orders' candidates and
+    # the arrays' rule's selection (`Discovery`).
+    discovery: Discovery = field(default_factory=Discovery)
     # What it drew, which its caller applies to the layout (Layout.apply):
     # with the snapshot that it drew on, so no part of what the lowering
     # drew to compare (its shapes and points are).
@@ -326,6 +330,7 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
         drawn.access_bounds,
         snapshot.native_rows,
         drawn.orders,
+        drawn.discovery,
         routed=Routed(
             snapshot,
             tuple(shape for _, shape in drawn.shapes),

@@ -43,8 +43,10 @@ from ic.ledare.layout.routing.lowering.results import (
     CutChoice,
     Decided,
     Decision,
+    Discovery,
     Drawn,
     Dried,
+    Found,
     Made,
 )
 from ic.ledare.layout.routing.lowering.row_places import moved_again
@@ -158,7 +160,7 @@ def drawing(request: Drawing) -> Drawn:
         decision.stated,
         tech=tech,
     )
-    return replace(drawn, orders_found=used)
+    return replace(drawn, orders_found=used, discovery=decision.discovery)
 
 
 def room_of(room: RoomRequest) -> Room | None:
@@ -484,7 +486,7 @@ def _lower_decided(
         found = decided
     if found.gaps is not None:
         return found
-    return _draw_pass(
+    drawn = _draw_pass(
         request,
         graph,
         pins,
@@ -497,6 +499,7 @@ def _lower_decided(
         alike,
         tech=tech,
     )
+    return replace(drawn, discovery=Discovery().then(found.found))
 
 
 def _draw_pass(
@@ -575,12 +578,21 @@ class _Choices:
     """What the single-cut pass gives a lowering's solve (`_choices_of`):
     the graph's nodes by name; the vias whose cut a connection has alone,
     with those cuts, but at the vias that statements of single cuts name
-    (``stated``); and the choices of those vias' cuts."""
+    (``stated``); the choices of those vias' cuts; and what the pass found
+    in its discovery problem (``found``)."""
 
     nodes: Mapping[str, Node]
     targets: Mapping[str, frozenset[str]]
     stated: frozenset[str]
     choices: list[CutChoice]
+    found: Found
+
+    @property
+    def discovery(self) -> Discovery:
+        """What the pass found (`Discovery`): each choice's vias, sorted,
+        once, in the order found, and its own finding."""
+        groups = (tuple(sorted(v for v, _ in c.members)) for c in self.choices)
+        return Discovery(tuple(dict.fromkeys(groups))).then(self.found)
 
 
 def _choices_of(
@@ -615,7 +627,7 @@ def _choices_of(
             tech=tech,
         )
     except Dried as dried:
-        first = dried.first
+        first, found = dried.first, dried.found
     else:  # pragma: no cover - assembly.lower raises Dried when dry
         raise AssertionError("a dry lowering drew")
     nodes = {n.name: n for n in graph.nodes}
@@ -635,6 +647,7 @@ def _choices_of(
         {v: frozenset(cuts) for v, cuts in targets.items()},
         frozenset(stated),
         choices,
+        found,
     )
 
 
@@ -759,6 +772,7 @@ def _lower_cut_choices(
     )
     if isinstance(drawn, Decided):
         return _decision(drawn, found)
+    drawn = replace(drawn, discovery=found.discovery.then(*drawn.discovery.passes))
     return _drew(
         request, graph, drawn, found.nodes, found.targets, found.stated, tech=tech
     )
@@ -785,6 +799,7 @@ def _decision(decided: Decided, found: _Choices) -> Decision:
         choices=tuple(found.choices),
         targets=MappingProxyType(dict(found.targets)),
         stated=frozenset(found.stated),
+        discovery=found.discovery.then(decided.found),
     )
 
 

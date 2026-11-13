@@ -9,23 +9,27 @@ request. The decisions carry each field filled, between them: the cuts
 chosen and the single-cut pass's choices, targets and stated vias, the
 orders that a picture's completion took (`own`), the gaps between frames,
 the arrays' rule's selection and the crossings of a matched band under
-equal coverage. Where the solve leaves the rows where they stand, the first
-request draws. The rows that a request holds are the lowering's own
-(`lowered.rows_of`): what the lowering reads of the placement's, field by
-field, as values that hold nothing of the placement's, their objects records
-with the role and the net that the graph's order read from their names
-before (`Object`). Each pass gives the lowering whether it completes the
-orders that the graph leaves open: the first request's single-cut and
-decide passes complete them, and the room's single-cut pass holds the
-stated orders as they do, but builds its constraints before it would
-complete any; the draw pass, the crossings' discovery and the constraints
-built again for the room complete none."""
+equal coverage. What a lowering's discovery found (`Discovery`) is what
+its passes found, in order, through a decision and through a first request
+that draws, and a drawing's shares nothing that can change with its caller.
+Where the solve leaves the rows where they stand, the first request draws.
+The rows that a request holds are the lowering's own (`lowered.rows_of`):
+what the lowering reads of the placement's, field by field, as values that
+hold nothing of the placement's, their objects records with the role and
+the net that the graph's order read from their names before (`Object`).
+Each pass gives the lowering whether it completes the orders that the graph
+leaves open: the first request's single-cut and decide passes complete
+them, and the room's single-cut pass holds the stated orders as they do,
+but builds its constraints before it would complete any; the draw pass,
+the crossings' discovery and the constraints built again for the room
+complete none."""
 
 from __future__ import annotations
 
 import copy
 import dataclasses
 import inspect
+import itertools
 import unittest
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
@@ -63,7 +67,9 @@ from ic.ledare.layout.routing.lowering.request import Drawing, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Decision,
+    Discovery,
     Drawn,
+    Found,
     Joined,
     Lack,
 )
@@ -245,28 +251,46 @@ def _picture(family: str, name: str, pdk: str) -> _Lowering:
     return call
 
 
+def _clusters_again(clusters: Clusters) -> Clusters:
+    """``clusters`` built again field by field from its values, deep
+    copied, its mappings plain dicts."""
+    return Clusters(
+        pairs=copy.deepcopy(clusters.pairs),
+        gaps={layer: tuple(gaps) for layer, gaps in clusters.gaps.items()},
+        tight=copy.deepcopy(clusters.tight),
+        before={
+            held: copy.deepcopy(before) for held, before in clusters.before.items()
+        },
+    )
+
+
 def _rebuilt(decision: Decision) -> Decision:
     """``decision`` built again field by field from its values, deep
     copied, sharing no mutable object with it."""
-    clusters = decision.clusters
+    found = decision.discovery
     return Decision(
         chosen=dict(decision.chosen),
         offsets=dict(decision.offsets),
         gaps=tuple(decision.gaps),
         orders=copy.deepcopy(decision.orders),
         apart=tuple(decision.apart),
-        clusters=Clusters(
-            pairs=copy.deepcopy(clusters.pairs),
-            gaps={layer: tuple(gaps) for layer, gaps in clusters.gaps.items()},
-            tight=copy.deepcopy(clusters.tight),
-            before={
-                held: copy.deepcopy(before) for held, before in clusters.before.items()
-            },
-        ),
+        clusters=_clusters_again(decision.clusters),
         crossings=copy.deepcopy(decision.crossings),
         choices=copy.deepcopy(decision.choices),
         targets={via: frozenset(cuts) for via, cuts in decision.targets.items()},
         stated=frozenset(decision.stated),
+        discovery=Discovery(
+            groups=tuple(tuple(group) for group in found.groups),
+            passes=tuple(
+                Found(
+                    clusters=None
+                    if f.clusters is None
+                    else _clusters_again(f.clusters),
+                    candidates=copy.deepcopy(f.candidates),
+                )
+                for f in found.passes
+            ),
+        ),
     )
 
 
@@ -361,7 +385,8 @@ class RequestsTest(unittest.TestCase):
         # The frames fixture TOP with auto gaps on gf180mcuD: the cuts
         # chosen of the single-cut pass's choices and targets, the orders
         # that the picture's completion took, its own, the arrays' gaps and
-        # the gaps between the frames, each filled.
+        # the gaps between the frames, each filled; and what the discovery
+        # found, the groups and the orders' candidates of both passes.
         decision = self.assert_drawn_by_the_decision(
             _picture("frames", "top gaps=auto", "gf180mcuD")
         )
@@ -370,12 +395,19 @@ class RequestsTest(unittest.TestCase):
                 self.assertTrue(getattr(decision, field))
         self.assertTrue(any(o.own for o in decision.orders))
         self.assertTrue(decision.clusters.gaps)
+        found = decision.discovery
+        self.assertTrue(found.groups)
+        self.assertEqual([f.candidates is not None for f in found.passes], [True, True])
 
     def test_a_pictures_decision_with_the_arrays_selection_draws_its_cell(
         self,
     ) -> None:
         # The widths fixture "square" on gf180mcuD: the pairs of vias that
-        # the arrays' rule holds apart, and those held tight, filled.
+        # the arrays' rule holds apart, and those held tight, filled. What
+        # the discovery found: the single-cut pass's orders' candidates, then
+        # the decide pass's selection and candidates; the selection holds
+        # the four landings' vias apart pairwise on via2, each held tight on
+        # via1 and via2, with those two layers' gaps.
         decision = self.assert_drawn_by_the_decision(
             _picture("widths", "square", "gf180mcuD")
         )
@@ -383,6 +415,167 @@ class RequestsTest(unittest.TestCase):
         for field in ("pairs", "gaps", "tight"):
             with self.subTest(field=field):
                 self.assertTrue(getattr(clusters, field))
+        found = decision.discovery.passes
+        self.assertEqual(
+            [(f.clusters is not None, f.candidates is not None) for f in found],
+            [(False, True), (True, True)],
+        )
+        landings = ("vss.landing", "vss.landing.2", "vss2.landing", "vss2.landing.2")
+        layers = ("via1", "via2")
+        self.assertEqual(
+            found[1].clusters,
+            Clusters(
+                pairs=frozenset(
+                    ("via2", frozenset(pair))
+                    for pair in itertools.combinations(landings, 2)
+                ),
+                gaps={layer: (360, 405) for layer in layers},
+                tight=frozenset((v, layer) for v in landings for layer in layers),
+            ),
+        )
+
+    def test_a_lowerings_discovery_is_what_its_passes_found(self) -> None:
+        # The widths fixture "neighbours" on gf180mcuD, which its first
+        # request decides, as that decision and `lower` hold it: the
+        # single-cut pass's groups, the gate's via
+        # alone and the collector's sixteen vias together, in the order
+        # found; each pass's orders' candidates as found, before the solve
+        # sorts them into the graph's order, which moves the last pair
+        # second: none forced, and four pairs of objects with four relations
+        # each, the same in both passes, the last of the landing's with the
+        # collector's bus naming the bus's end that faces it; and the decide
+        # pass's selection, the two landings held apart on via2 and tight on
+        # via1, with those two layers' gaps.
+        given = _picture("widths", "neighbours", "gf180mcuD")
+        arguments = (given.snapshot, given.graph, given.pins, given.objects)
+        request = lowered.request_of(*arguments, alike=given.alike)
+        first = passes.first(request)
+        assert isinstance(first, Decision)
+        drawn = lowered.lower(*arguments, alike=given.alike)
+        via, landing = "switch.g.gate.collect.via0", "vss.landing"
+        collector = tuple(sorted(f"switch.out.sd.collect.via{i}" for i in range(16)))
+
+        def relations(
+            a: str, b: str, layers: tuple[str, ...], facing: str = ""
+        ) -> tuple[SpatialOrder, ...]:
+            """The four relations that the completion offers between ``a``
+            and ``b`` on ``layers``, in its order: b below a, a below b, a
+            left of b and b left of a, the last naming ``facing`` in b's
+            place where it is given."""
+            return tuple(
+                SpatialOrder(
+                    direction,
+                    items,
+                    name=f"completed: {items[0]} {word} {items[1]}",
+                    layers=layers,
+                    own=True,
+                )
+                for direction, word, items in (
+                    ("bottom_to_top", "below", (b, a)),
+                    ("bottom_to_top", "below", (a, b)),
+                    ("left_to_right", "left of", (a, b)),
+                    ("left_to_right", "left of", (facing or b, a)),
+                )
+            )
+
+        candidates = (
+            (),
+            (
+                relations(via, "switch.vss.sd.strap.9", ("m1",)),
+                relations(landing, "vss2.landing", ("via2", "m2")),
+                relations(
+                    landing,
+                    "switch.out.sd.collect.bus0",
+                    ("m2",),
+                    facing="switch.out.sd.collect.bus14",
+                ),
+                relations(via, "native.switch.vss.sd.25", ("m1",)),
+            ),
+        )
+        selection = Clusters(
+            pairs=frozenset({("via2", frozenset({landing, "vss2.landing"}))}),
+            gaps={layer: (360, 405) for layer in ("via1", "via2")},
+            tight=frozenset({(landing, "via1"), ("vss2.landing", "via1")}),
+        )
+        expected = Discovery(
+            groups=((via,), collector),
+            passes=(
+                Found(candidates=candidates),
+                Found(clusters=selection, candidates=candidates),
+            ),
+        )
+        self.assertEqual(first.discovery, expected)
+        self.assertEqual(drawn.discovery, expected)
+
+    def test_a_first_request_that_draws_reports_both_passes(self) -> None:
+        # The widths fixture "stacked_pads" on gf180mcuD, which its first
+        # request draws: what the discovery found, the single-cut pass's
+        # orders' candidates, then the decide pass's selection, its one pair
+        # of vias held apart on via2, and candidates.
+        given = _picture("widths", "stacked_pads", "gf180mcuD")
+        request = lowered.request_of(
+            given.snapshot, given.graph, given.pins, given.objects, alike=given.alike
+        )
+        drawn = passes.first(request)
+        assert isinstance(drawn, Drawn)
+        found = drawn.discovery.passes
+        self.assertEqual(
+            [(f.clusters is not None, f.candidates is not None) for f in found],
+            [(False, True), (True, True)],
+        )
+        selection = found[1].clusters
+        assert selection is not None
+        self.assertEqual(
+            selection.pairs,
+            frozenset(
+                {("via2", frozenset({"switch.out.sd.collect.via15", "vss.landing"}))}
+            ),
+        )
+
+    def test_a_drawings_discovery_shares_nothing_with_its_caller(self) -> None:
+        # The widths fixture "square" on gf180mcuD, whose decide pass selects
+        # arrays: a decision whose discovery is built of the caller's own
+        # mappings draws a discovery that keeps copies of them, so that
+        # clearing them after the drawing request changes nothing that it
+        # returned; and the decision's discovery, and the drawing's, hold
+        # nothing that can change.
+        given = _picture("widths", "square", "gf180mcuD")
+        request = lowered.request_of(
+            given.snapshot, given.graph, given.pins, given.objects, alike=given.alike
+        )
+        decision = passes.first(request)
+        assert isinstance(decision, Decision)
+        (selection,) = [
+            f.clusters for f in decision.discovery.passes if f.clusters is not None
+        ]
+        gaps, before = dict(selection.gaps), dict(selection.before)
+        self.assertTrue(gaps)
+        mine = dataclasses.replace(selection, gaps=gaps, before=before)
+        given_decision = dataclasses.replace(
+            decision,
+            discovery=Discovery(
+                decision.discovery.groups,
+                tuple(
+                    f if f.clusters is None else dataclasses.replace(f, clusters=mine)
+                    for f in decision.discovery.passes
+                ),
+            ),
+        )
+        placed = given.snapshot.widened(decision.gaps, decision.apart)
+        assert placed.native_rows is not None
+        drawing = Drawing(
+            request,
+            given_decision,
+            lowered.rows_of(placed.native_rows),
+            tuple(placed.shapes),
+            placed.extent,
+        )
+        drawn = passes.drawing(drawing)
+        gaps.clear()
+        before.clear()
+        self.assertEqual(drawn.discovery, decision.discovery)
+        self.assertEqual(_held(decision.discovery, "discovery"), [])
+        self.assertEqual(_held(drawn.discovery, "discovery"), [])
 
     def test_a_decision_with_stated_vias_draws_the_rows_cell(self) -> None:
         # VIAS on the rows, v stated to keep one cut: the decision's stated
@@ -537,6 +730,23 @@ class CompletingTest(unittest.TestCase):
         for name, run, expected in cases:
             with self.subTest(name):
                 self.assertEqual(_passes(run, len(expected)), expected)
+
+    def test_the_passes_that_complete_report_their_candidates(self) -> None:
+        # The vias' at a pinned gap, which the first request draws: of its
+        # passes, those that complete the orders that the graph leaves open,
+        # the single-cut and decide passes, report their orders' candidates
+        # in its discovery, in order; the draw pass, which completes none,
+        # reports nothing.
+        at, placed = _rows(10000)
+        pinned = lowered.request_of(at.snapshot(), VIAS, VIAS_PINS, objects_of(placed))
+        flags = _passes(lambda: passes.first(pinned), 3)
+        self.assertEqual([completing for _, completing in flags], [True, True, False])
+        drawn = passes.first(pinned)
+        assert isinstance(drawn, Drawn)
+        self.assertEqual(
+            [f.candidates is not None for f in drawn.discovery.passes],
+            [completing for _, completing in flags if completing],
+        )
 
 
 def _parsed(native: NativeRows, name: str) -> tuple[str | None, str]:

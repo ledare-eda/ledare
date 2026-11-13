@@ -221,6 +221,7 @@ py_library(
     testonly = True,
     srcs = ["derived_gaps.py"],
     deps = [
+        ":pictures",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout/routing",

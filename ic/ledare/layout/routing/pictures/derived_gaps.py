@@ -34,8 +34,10 @@ from unittest import mock
 
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.layout import Layout, Ordered, TwoCuts, single_cuts, two_cuts
-from ic.ledare.layout.routing.lowering import array_rule, open_orders, passes
+from ic.ledare.layout.routing.lowered import DrawnGraph
+from ic.ledare.layout.routing.lowering import Discovery
 from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.routing.pictures import expansion
 from ic.ledare.layout.rows.native import (
     Align,
     Frame,
@@ -106,53 +108,53 @@ def chosen(layout: Layout) -> dict[str, str]:
 
 
 @contextmanager
+def _discoveries() -> Iterator[list[Discovery]]:
+    """What each lowering that `draw` makes within it found in its
+    discovery problem, in the order drawn: read from the result that its
+    `lower` returns (`DrawnGraph.discovery`)."""
+    found: list[Discovery] = []
+    lower = expansion.lower
+
+    def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
+        drawn = lower(*args, **kwargs)
+        found.append(drawn.discovery)
+        return drawn
+
+    with mock.patch.object(expansion, "lower", lowering):
+        yield found
+
+
+@contextmanager
 def grouped() -> Iterator[list[tuple[str, ...]]]:
     """The groups of vias whose cuts the lowerings drawn within it chose
     together, each a choice of the solve's, images or a crossing's coupled
     vias, or a via whose one cut's room the layout states, as their
-    single-cut passes found them (`passes._choices_of`): each group once,
-    its vias sorted, in the order found."""
-    found: list[tuple[str, ...]] = []
-    choices_of = passes._choices_of
-
-    def finding(*args: Any, **kwargs: Any) -> Any:
-        choices = choices_of(*args, **kwargs)
-        for choice in choices.choices:
-            vias = tuple(sorted(v for v, _ in choice.members))
-            if vias not in found:
-                found.append(vias)
-        return choices
-
-    with mock.patch.object(passes, "_choices_of", finding):
-        yield found
+    single-cut passes found them (`Discovery.groups`): each group once,
+    its vias sorted, in the order found. The list is filled as it exits."""
+    groups: list[tuple[str, ...]] = []
+    with _discoveries() as found:
+        yield groups
+    for discovery in found:
+        groups.extend(g for g in discovery.groups if g not in groups)
 
 
 @contextmanager
 def discovered() -> Iterator[list[tuple[str, object]]]:
     """What the lowerings drawn within it found in their discovery problems
     (decisions/authored_routing.md, "The lowering's input, the IR and the
-    statements, ..."), in the order found: each pass's orders' candidates,
-    the forced and those of two relations (`open_orders._order_candidates`),
-    and each decide pass's vias that the arrays' rule holds apart
-    (`array_rule._array_rule`)."""
-    found: list[tuple[str, object]] = []
-    candidates, selection = open_orders._order_candidates, array_rule._array_rule
-
-    def finding(*args: Any, **kwargs: Any) -> Any:
-        forced, pairs = candidates(*args, **kwargs)
-        found.append(("orders", (tuple(forced), tuple(pairs))))
-        return forced, pairs
-
-    def selecting(*args: Any, **kwargs: Any) -> Any:
-        clusters = selection(*args, **kwargs)
-        found.append(("arrays", clusters))
-        return clusters
-
-    with (
-        mock.patch.object(open_orders, "_order_candidates", finding),
-        mock.patch.object(array_rule, "_array_rule", selecting),
-    ):
-        yield found
+    statements, ..."), in the order found (`Discovery.passes`): each pass's
+    vias that the arrays' rule holds apart, the decide pass's ("arrays"),
+    and its orders' candidates, the forced and those of two relations
+    ("orders"). The list is filled as it exits."""
+    said: list[tuple[str, object]] = []
+    with _discoveries() as found:
+        yield said
+    for discovery in found:
+        for f in discovery.passes:
+            if f.clusters is not None:
+                said.append(("arrays", f.clusters))
+            if f.candidates is not None:
+                said.append(("orders", f.candidates))
 
 
 @contextmanager

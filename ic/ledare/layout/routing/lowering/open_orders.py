@@ -22,7 +22,12 @@ from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
 from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
 from ic.ledare.layout.routing.lowering.request import Request
-from ic.ledare.layout.routing.lowering.results import Clusters, Joined, Lack
+from ic.ledare.layout.routing.lowering.results import (
+    Candidates,
+    Clusters,
+    Joined,
+    Lack,
+)
 from ic.ledare.layout.routing.lowering.rows import Object
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -663,14 +668,16 @@ def opened_orders(
     *,
     tech: Tech,
     joined: Joined,
-) -> tuple[Opened, list[str]]:
+) -> tuple[Opened, list[str], Candidates]:
     """The orders that the graph leaves open, by the IR's rule
     (`order_options`, given the vias that the graph's segments and tracks
     join, ``joined``), and the solve states or chooses, in the graph's
     order (`_order_candidates`, of the graph's straight ``runs``,
     `_open_orders`), with their choices' ties (`_order_terms`): the pass
     that decides nothing (``dry``) states those that it needn't choose.
-    Each of ``base_shapes`` joins its ``joints`` (`proofs.native_joints`)."""
+    Each of ``base_shapes`` joins its ``joints`` (`proofs.native_joints`).
+    And the candidates as found, which the discovery reports
+    (`results.Found`)."""
     held = held_orders(request, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = proofs.held(request, graph, terminals, sources_of, footprints, continued)
@@ -691,6 +698,7 @@ def opened_orders(
         {run[0].name: run[-1] for run in runs if len(run) > 1},
         places,
     )
+    found = (tuple(forced), tuple(pairs))
     # In the graph's order, by their two items' places.
     forced.sort(key=lambda o: sorted(places.of(item) for item in o.items))
     pairs.sort(key=lambda os: sorted(places.of(item) for item in os[0].items))
@@ -712,7 +720,7 @@ def opened_orders(
     images, order_ties = _order_terms(opened, graph, places, runs)
     if opened.rows:
         constraints.transient((*opened.rows, *images), opened.binaries, ())
-    return opened, order_ties
+    return opened, order_ties, found
 
 
 def order_options(tech: Tech, joined: Joined, lack: Lack) -> tuple[SpatialOrder, ...]:
