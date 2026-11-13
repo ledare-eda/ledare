@@ -1,0 +1,63 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+load(":defs.bzl", "buffa_rust_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["defs.bzl"])
+
+# Writes buffa's Rust for a proto_library (defs.bzl).
+rust_binary(
+    name = "codegen",
+    srcs = ["codegen.rs"],
+    deps = [
+        "@crates//:buffa",
+        "@crates//:buffa-codegen",
+    ],
+)
+
+# The generator's own checks.
+rust_test(
+    name = "codegen_test",
+    size = "small",
+    srcs = ["codegen.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    deps = [
+        "@crates//:buffa",
+        "@crates//:buffa-codegen",
+    ],
+)
+
+proto_library(
+    name = "sample_proto",
+    srcs = ["sample.proto"],
+    visibility = ["//visibility:private"],
+)
+
+buffa_rust_library(
+    name = "sample_rust_proto",
+    proto = ":sample_proto",
+    visibility = ["//visibility:private"],
+)
+
+# That buffa reads a descriptor set of edition 2023 and a message of it, both
+# dynamically and through the generated code, with the two answers that the
+# Stick front end's Schema takes from the raw descriptor instead
+# (proposals/stick.md, "The protobuf library").
+rust_test(
+    name = "buffa_test",
+    size = "small",
+    srcs = ["buffa_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":sample_proto"],
+    rustc_env = {"SAMPLE_DESCRIPTOR_SET": "$(execpath :sample_proto)"},
+    deps = [
+        ":sample_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)

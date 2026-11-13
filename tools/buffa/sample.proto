@@ -1,0 +1,19 @@
+// A message of edition 2023 for //tools/buffa's test, with the features that
+// a block's parameters use: a required message field and a scalar with a
+// default.
+
+edition = "2023";
+
+package buffa_test;
+
+message Inner {
+  int32 value = 1;
+}
+
+message Sample {
+  Inner required_inner = 1 [features.field_presence = LEGACY_REQUIRED];
+  Inner optional_inner = 2;
+  int32 count = 3 [default = 7];
+  string name = 4;
+  repeated int32 values = 5;
+}
