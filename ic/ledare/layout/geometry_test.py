@@ -118,6 +118,20 @@ class RectTest(unittest.TestCase):
         self.assertEqual(a.distance(Rect(10, 10, 20, 20)), 0.0)
         self.assertEqual(a.distance(Rect(5, 5, 20, 20)), 0.0)
 
+    def test_squared_distance_is_exact(self) -> None:
+        a = Rect(0, 0, 10, 10)
+        self.assertEqual(a.squared_distance(Rect(13, 14, 20, 20)), 25)
+        self.assertEqual(a.squared_distance(Rect(5, 5, 20, 20)), 0)
+        # 1 nm short of a space of 100 mm diagonally: the squares tell it
+        # apart, as a comparison of the distances must.
+        far = Rect(10 + 60_000_000, 10 + 80_000_000, 10 + 60_000_001, 10 + 80_000_001)
+        self.assertEqual(a.squared_distance(far), 100_000_000**2)
+        nearer = Rect(
+            10 + 60_000_000, 10 + 79_999_999, 10 + 60_000_001, 10 + 80_000_000
+        )
+        self.assertLess(a.squared_distance(nearer), 100_000_000**2)
+        self.assertEqual(a.distance(far), 100_000_000.0)
+
     def test_proto_round_trip(self) -> None:
         rect = Rect(-1_000_000_000_000, -7, 3, 1_000_000_000_000)
         proto = rect.proto()

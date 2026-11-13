@@ -11,7 +11,6 @@ import random
 import re
 import unittest
 from collections.abc import Collection
-from fractions import Fraction
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
@@ -356,16 +355,16 @@ class CurrentDirectionTest(unittest.TestCase):
                     if isinstance(p, planning.MosRow) and p != a:
                         assert isinstance(a, planning.MosRow)
                         self.assertLessEqual(_runs(self.tech, a), _runs(self.tech, p))
-                before = planning._apart(
-                    _counts([r for r in plain if isinstance(r, planning.MosRow)]),
-                    current,
-                )
+                counts = _counts([r for r in plain if isinstance(r, planning.MosRow)])
+                scale = planning._scale(counts, current)
+                before = planning._apart(counts, current, scale)
                 after = planning._apart(
                     _counts([r for r in asked if isinstance(r, planning.MosRow)]),
                     current,
+                    scale,
                 )
                 self.assertLessEqual(after, before)
-                if before == (0, Fraction(0)):
+                if before == (0, 0):
                     self.assertEqual(asked, plain)
                 turned += asked != plain
         # Some of them are turned.

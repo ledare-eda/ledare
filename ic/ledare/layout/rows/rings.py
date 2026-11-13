@@ -182,7 +182,8 @@ class Columns:
             if shape.layer == "contact"
             or not tech.is_cut(shape.layer)
             or all(
-                shape.rect.distance(c.rect) >= tech.cut(shape.layer).space_nm
+                shape.rect.squared_distance(c.rect)
+                >= tech.cut(shape.layer).space_nm ** 2
                 for c in theirs
                 if c.layer == shape.layer
             )

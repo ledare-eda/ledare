@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -118,10 +119,17 @@ class Rect:
 
     def distance(self, other: Rect) -> float:
         """The Euclidean distance between the rectangles; 0 if they touch or
-        overlap."""
+        overlap: the square root of `squared_distance`, correctly rounded,
+        as another language computes it too (math.sqrt, where `** 0.5` is
+        libm's pow, which needn't be)."""
+        return math.sqrt(self.squared_distance(other))
+
+    def squared_distance(self, other: Rect) -> int:
+        """The square of `distance`, exact: what a comparison of the
+        distance with a length in whole nm reads, `d * d` for `d`."""
         dx = max(0, other.x0 - self.x1, self.x0 - other.x1)
         dy = max(0, other.y0 - self.y1, self.y0 - other.y1)
-        return float((dx * dx + dy * dy) ** 0.5)
+        return dx * dx + dy * dy
 
     def proto(self) -> cell_pb2.Rect:
         return cell_pb2.Rect(x0=self.x0, y0=self.y0, x1=self.x1, y1=self.y1)

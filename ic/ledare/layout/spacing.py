@@ -51,7 +51,8 @@ class Obstacle:
         """Whether `rect` respects this keep-out. A projection needs no gap."""
         if self.plate:
             return not rect.overlaps(self.shape.rect) or rect.contains(self.shape.rect)
-        return rect.distance(self.shape.rect) >= max(space, self.space)
+        least = max(space, self.space)
+        return rect.squared_distance(self.shape.rect) >= least * least
 
 
 def plate_obstacles(tech: Tech, shapes: Sequence[Shape]) -> list[Obstacle]:

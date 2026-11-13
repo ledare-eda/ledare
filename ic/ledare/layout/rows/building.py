@@ -140,7 +140,7 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
     if (
         len(cuts) == 2
         and not cuts[0].touches(cuts[1])
-        and cuts[0].distance(cuts[1]) < tech.space("npc")
+        and cuts[0].squared_distance(cuts[1]) < tech.space("npc") ** 2
     ):
         shapes = [s for s in shapes if s.layer != "npc"]
         shapes.append(Shape("npc", Rect.bounding(cuts)))

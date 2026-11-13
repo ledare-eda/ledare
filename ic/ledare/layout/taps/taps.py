@@ -62,6 +62,19 @@ a shape), each piece of diffusion whole: a reading that may find a nearer
 pair than the deck's, never a further one. math.inf where there is none,
 which the rules' last step holds. `measure` asks it of each rule that
 steps by it, through `Tech.tap_distance`.
+
+Its arithmetic is in floats, as its paths are sums of lengths that are no
+whole nm, of IEEE's operations that round correctly (+, -, *, / and the
+square root), each NumPy's element by element, in the order that the code
+writes, so that another language computes the same (decisions/rows.md,
+"The placement computes as another language can, ..."): a length is the
+square root of the sum of the squares (`_length`), never a hypot, which
+libm's rounds otherwise; NumPy reduces no array of floats by a sum, whose
+order it chooses, but by min and max, which are exact, and argmax, the
+first of equals; and a selection orders its ties by index, a stable
+sort. No operation makes a NaN, which min and max treat otherwise in
+another language: no infinity meets one of the other sign in a sum, nor
+a zero in a product, nor a division by zero.
 """
 
 from __future__ import annotations
@@ -99,6 +112,12 @@ _BATCH = 256
 # `_paired` pairs: any pair bounds a cell's sum, and the nearest bound it
 # best, so a few cost little and lose little.
 _PAIRED = 3
+
+
+def _length(dx: np.ndarray, dy: np.ndarray) -> np.ndarray:
+    """The length of each vector (dx, dy): the square root of dx * dx +
+    dy * dy, each operation rounded once, in that order."""
+    return np.sqrt(dx * dx + dy * dy)
 
 
 @dataclass(frozen=True)
@@ -491,7 +510,7 @@ def _covered(
         empty = low > high + _GRAZING
         lows[:, k] = np.where(empty, np.inf, low)
         highs[:, k] = np.where(empty, -np.inf, high)
-    order = np.argsort(lows, axis=1)
+    order = np.argsort(lows, axis=1, kind="stable")
     lows = np.take_along_axis(lows, order, axis=1)
     highs = np.take_along_axis(highs, order, axis=1)
     reached = np.maximum.accumulate(np.maximum(highs, 0.0), axis=1)
@@ -529,7 +548,7 @@ class _Field:
             ),
             0,
         )
-        return np.hypot(dx, dy)
+        return _length(dx, dy)
 
     def nearest(
         self, px: np.ndarray, py: np.ndarray, contacts: np.ndarray
@@ -568,7 +587,7 @@ class _Field:
         reach = direct.min(axis=1)
         tx = np.broadcast_to(cx[None, :], (n, n))
         ty = np.broadcast_to(cy[None, :], (n, n))
-        steps = np.hypot(cx[:, None] - tx, cy[:, None] - ty)
+        steps = _length(cx[:, None] - tx, cy[:, None] - ty)
         steps = np.where(self.seen(cx, cy, tx, ty), steps, math.inf)
         done = np.zeros(n, dtype=bool)
         queue = [(float(r), i) for i, r in enumerate(reach) if math.isfinite(r)]
@@ -600,7 +619,7 @@ def _search(fields: Sequence[_Field], diffusion: Rect) -> Furthest:
     added, nor, of two, than `_paired`'s."""
     d = diffusion
     cx, cy = (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2
-    half = math.hypot(d.width, d.height) / 2
+    half = math.sqrt(d.width * d.width + d.height * d.height) / 2
     every = [_Targets.every(f) for f in fields]
     # The corners and the middle first: the furthest point is often a
     # corner.
@@ -665,7 +684,7 @@ def _search(fields: Sequence[_Field], diffusion: Rect) -> Furthest:
                 limits[k].append(n.bound(batch))
             if len(near) == 2:
                 pairs.append(_paired(near[0], near[1], batch))
-        diagonal = np.hypot(cells[:, 2], cells[:, 3])
+        diagonal = _length(cells[:, 2], cells[:, 3])
         value = [np.concatenate(v) for v in values]
         reach = [
             np.minimum(r, np.minimum(v + diagonal, np.concatenate(m)))
@@ -706,7 +725,8 @@ def _paired(a: _Targets, b: _Targets, cells: np.ndarray) -> np.ndarray:
         if not far.shape[2]:
             return np.full(len(cells), math.inf)
         k = min(_PAIRED, far.shape[2])
-        nearest = np.argpartition(far.max(axis=0), k - 1, axis=1)[:, :k]
+        # The k nearest, ties by index.
+        nearest = np.argsort(far.max(axis=0), axis=1, kind="stable")[:, :k]
         picked.append(np.take_along_axis(far, nearest[None, :, :], axis=2))
     sums = picked[0][:, :, :, None] + picked[1][:, :, None, :]
     return sums.max(axis=0).min(axis=(1, 2))
@@ -748,11 +768,11 @@ class _Targets:
         c = self.contacts
         gap_x = np.maximum(0, np.maximum(c[:, 0] - d.x1, d.x0 - c[:, 2]))
         gap_y = np.maximum(0, np.maximum(c[:, 1] - d.y1, d.y0 - c[:, 3]))
-        c = c[np.hypot(gap_x, gap_y) <= bound]
+        c = c[_length(gap_x, gap_y) <= bound]
         v = self.corners
         gap_x = np.maximum(0, np.maximum(v[:, 0] - d.x1, d.x0 - v[:, 0]))
         gap_y = np.maximum(0, np.maximum(v[:, 1] - d.y1, d.y0 - v[:, 1]))
-        kept = np.hypot(gap_x, gap_y) + self.reach <= bound
+        kept = _length(gap_x, gap_y) + self.reach <= bound
         v = v[kept]
 
         def seen(x0: float, y0: float, x1: float, y1: float) -> bool:
@@ -807,7 +827,7 @@ class _Targets:
             shape = (len(px), len(self.corners))
             vx = np.broadcast_to(self.corners[None, :, 0], shape)
             vy = np.broadcast_to(self.corners[None, :, 1], shape)
-            via = np.hypot(px[:, None] - vx, py[:, None] - vy) + self.reach[None, :]
+            via = _length(px[:, None] - vx, py[:, None] - vy) + self.reach[None, :]
             test = ~self.seen_corners
             if test.any():
                 seen = field.seen(px, py, vx[:, test], vy[:, test])
@@ -831,7 +851,7 @@ class _Targets:
                 np.concatenate(
                     [
                         self.field.straight(x, y, contacts),
-                        np.hypot(x[:, None] - v[None, :, 0], y[:, None] - v[None, :, 1])
+                        _length(x[:, None] - v[None, :, 0], y[:, None] - v[None, :, 1])
                         + reach[None, :],
                     ],
                     axis=1,

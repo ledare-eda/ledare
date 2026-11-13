@@ -47,7 +47,6 @@ import math
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from fractions import Fraction
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
@@ -380,19 +379,38 @@ def directions(row: MosRow) -> Counts:
     return out
 
 
-def _apart(counts: Counts, current: Sequence[Collection[str]]) -> tuple[int, Fraction]:
+def _apart(
+    counts: Counts, current: Sequence[Collection[str]], scale: int
+) -> tuple[int, int]:
     """How far apart the groups of `current` are in the fractions of their
     members' fingers, by `counts` (`directions`), that have their source on
     the left, as the matching test's current direction measures them: how
     many groups' fractions differ, and the differences, the highest less
-    the lowest, added up. A member with no fingers counted is left out."""
-    differ, spread = 0, Fraction(0)
+    the lowest, added up, times `scale` (`_scale`), a whole number ordered
+    as the fractions' sum is. A member with no fingers counted is left
+    out."""
+    differ, spread = 0, 0
     for members in current:
-        fractions = [Fraction(*counts[m]) for m in members if counts.get(m, (0, 0))[1]]
-        if fractions and max(fractions) != min(fractions):
+        scaled: list[int] = []
+        for m in members:
+            left, total = counts.get(m, (0, 0))
+            if total:
+                assert scale % total == 0, f"{m}'s {total} fingers don't divide {scale}"
+                scaled.append(left * (scale // total))
+        if scaled and max(scaled) != min(scaled):
             differ += 1
-            spread += max(fractions) - min(fractions)
+            spread += max(scaled) - min(scaled)
     return differ, spread
+
+
+def _scale(counts: Counts, current: Sequence[Collection[str]]) -> int:
+    """The least common multiple of the counts of fingers of `current`'s
+    members, by `counts`, by which `_apart` scales their fractions to whole
+    numbers. A way of turning a row turns its fingers and moves none, so
+    one scale serves every way that `_parallel` tries."""
+    return math.lcm(
+        *(counts[m][1] for members in current for m in members if m in counts)
+    )
 
 
 def _added(*counts: Counts) -> Counts:
@@ -419,7 +437,8 @@ def _parallel(
     `_flips` turned them, and then the most groups unflipped. Rows whose
     ways together are more than `_MOST_WAYS` keep `_flips`'s."""
     counts = [directions(row) if isinstance(row, MosRow) else {} for row in planned]
-    if not _apart(_added(*counts), current)[0]:
+    scale = _scale(_added(*counts), current)
+    if not _apart(_added(*counts), current, scale)[0]:
         return
     # Each row's ways, one for each count of its devices' fingers that
     # they give (`directions`): `_flips`'s where it gives that count, else
@@ -440,9 +459,11 @@ def _parallel(
     if not options or math.prod(len(o) for o in options.values()) > _MOST_WAYS:
         return
     fixed = _added(*(c for i, c in enumerate(counts) if i not in options))
-    best: tuple[tuple[int, Fraction, int, int], dict[int, int]] | None = None
+    best: tuple[tuple[int, int, int, int], dict[int, int]] | None = None
     for chosen in itertools.product(*options.values()):
-        apart = _apart(_added(fixed, *(found for _, _, found in chosen)), current)
+        apart = _apart(
+            _added(fixed, *(found for _, _, found in chosen)), current, scale
+        )
         rank = (
             *apart,
             sum(cost[0] for cost, _, _ in chosen),
