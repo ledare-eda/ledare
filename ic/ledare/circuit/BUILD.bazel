@@ -75,7 +75,7 @@ py_proto_library(
 )
 
 # The circuit's messages in Rust, for the code that reads a circuit with fixed
-# types: the Stick front end's checks (proposals/stick.md).
+# types: the Stick front end's checks (proposals/done/stick.md).
 buffa_rust_library(
     name = "circuit_rust_proto",
     proto = ":circuit_proto",

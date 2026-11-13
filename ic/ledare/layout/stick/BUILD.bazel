@@ -5,8 +5,8 @@ load(":stick.bzl", "descriptor_set")
 package(default_visibility = ["//ic/ledare:users"])
 
 # Stick's front end: reads a stick diagram and prints one, evaluates its
-# formulas in a variant, and checks it there (proposals/stick.md, "The front
-# end").
+# formulas in a variant, and checks it there (proposals/done/stick.md, "The
+# front end").
 rust_library(
     name = "stick",
     srcs = [
@@ -164,7 +164,7 @@ descriptor_set(
 # descriptors and parameters message, and per variant its parameters, its
 # circuit from its schematic, its nets' images and its PDK's descriptor;
 # prints each diagnostic with its place and its variants, and the points
-# that no symmetry statement gives an image (proposals/stick.md, step 4).
+# that no symmetry statement gives an image (proposals/done/stick.md, step 4).
 rust_binary(
     name = "stick_check",
     srcs = ["stick_check.rs"],

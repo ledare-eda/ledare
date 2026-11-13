@@ -4,11 +4,14 @@ Authored routing on placed terminals: its principles, native row placement
 (`Layout.place_rows`, and `Layout.place_frames` for frames of rows side by
 side), the lowering, the statements that the routing IR carries, and routing
 pictures, which state it as drawings and are a block's default layout wherever
-they can draw it (their syntax, expansion, edit tools and explain). See
-[routing.md](../routing.md) and [pictures.md](../pictures.md) for their use, and
-[proposals/done/routing.md](../proposals/done/routing.md) and
-[proposals/routing_pictures.md](../proposals/routing_pictures.md) for which
-blocks use them and what remains.
+they can draw it (their syntax, expansion, edit tools and explain), and stick
+diagrams, a stored text of a block's rows and routing, which its front end reads
+and checks, and which no block draws from yet. See [routing.md](../routing.md),
+[pictures.md](../pictures.md) and [stick_format.md](../stick_format.md) for
+their use, and [proposals/done/routing.md](../proposals/done/routing.md),
+[proposals/routing_pictures.md](../proposals/routing_pictures.md) and
+[proposals/stick_blocks.md](../proposals/stick_blocks.md) for which blocks use
+them and what remains.
 
 Every change here reads "Authored routing", the principles; the other sections
 are by topic: read the one for your change, and any entry elsewhere whose title
@@ -3907,3 +3910,249 @@ moves with its rows); every order of each ("Orders generated" lists them, and
 only the nearest bound it); each one's position in the layout's golden entry
 (every change of sizes would change them, where the golden's drawing hash
 already says that something moved).
+
+## Stick diagrams
+
+A stick diagram, `<block>.stk`, states a block's rows and routing in the Stick
+format ([stick_format.md](../stick_format.md)), which the Rust crate `stick`
+(`ic/ledare/layout/stick/`) reads, evaluates and checks in each variant of its
+block. No block draws from one yet: their lowering and the blocks' port are
+[proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
+was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
+the format or its front end reads this section; a change to stick_format.md that
+departs from an entry here edits the entry too.
+
+**A stick diagram is a stored text of a block's rows and routing, a client of
+the routing IR distinct from it, which lowers to the IR as a picture does.** A
+picture is a good abstraction, which agents edit well, but an analog designer
+who isn't its author can hardly review one: swapping two columns and their
+mirror images in the folded cascode is 60 to 80 lines of its picture and 4 of
+its stick diagram. A viewer, and later an editor, need a document that they can
+read and write without parsing a drawing. One diagram covers every variant and
+PDK of its block, by formulas over the parameters and the PDK's name and `when`
+on entries that come and go: one covered the voltage divider's four pictures on
+both PDKs. Against it, from !481's paper tests: a diagram is four to five times
+as long as the picture. *Rejected:* the IR as the stored form (it is the
+lowering's general input from every client, proposals/lowering.md, "A program on
+a general IR"); a proto of the document's own (the crate's types are the
+document's model, which the parser, the formatter and the view share, and the
+formatter writes back as text).
+
+**Agents and people edit a stick diagram's text; the routing view is needed to
+review it, and an editor isn't.** A diagram's geometry and symmetry can't be
+reviewed in its text, which the view answers
+([proposals/routing_view.md](../proposals/routing_view.md)). The view is to draw
+a `Document` with its switches and values, so that a variant that fails a check
+still draws, its diagnostics at their places. An editor will be a proposal of
+its own.
+
+**A stick diagram is written in Python's expression syntax with none of Python's
+meaning: Ruff's parser reads it, and the front end, in Rust, types and checks
+it; Python never runs it.** Ruff's crates (`ruff_python_parser`,
+`ruff_python_ast`, `ruff_text_size`) parse Python's expressions exactly, with
+exact ranges, so each diagnostic stands at its place; they are pre-1.0 and
+versioned with Ruff, so the version is pinned exactly and an upgrade is an MR of
+its own. Ruff's syntax tree stays inside `read`: the front end's own types are
+what every other function takes. The front end is Rust so that the view, and
+later an editor in a browser, use the same code. A diagram writes rows as text,
+which rows.md's "Blocks write their rows in Python" rejected for a notation of
+its own; a diagram's syntax is Python's, which every engineer and agent reads,
+its parser Ruff's, and its front end the type checker that knows it. *Rejected:*
+a parser of the project's own (one more to keep, where Ruff's parses Python's
+expressions exactly, with exact ranges); Python code that builds the diagram (it
+would be a program, which a view or an editor can't write back; authored routing
+in Python stays the general client); a syntax of its own (a language to learn,
+rows.md).
+
+**Each thing is defined in one place and labelled there: `n := word(...)` labels
+it, `=` binds formulas only, no position takes a thing as a value, and no
+argument decides a word's result kind.** A diagram has three sublanguages:
+formulas compute values, references name things, and definitions make things,
+statements and joins. So a signature says which a position takes, and an editor
+offers only what a position allows. Every row, rail, track and column is
+labelled, and a wire, a via or a frame where a statement names it, so a
+statement or a report names what it means, by a name that an edit elsewhere
+doesn't move, never by its count in a list. Keywords that mustn't be written
+together are one keyword: `pin` takes an edge, `True` or two things; `row` is
+for transistors, and `resistors` and `capacitors` for passive rows; one `cuts`
+takes `"one"`, `"two_x"` or `"two_y"`; `least_gap` and `exact_gap` are two
+words. *Rejected:* `pin_between` beside `pin`, and `gap(a, b, least=, exactly=)`
+(exactly one of two keywords, which a signature can't say); `row` for passive
+rows, with `turned` and no `sd` (the schematic would decide which keywords it
+takes); `cuts = 1` or `2` with `along =` exactly where it is 2 (two keywords
+that constrain each other); labels as values (a thing could stand in two
+places).
+
+**Everything in a stick diagram is written out, with no shorthand for a mirrored
+half or a crossing; a symmetry is a statement, which `resolve` checks, and a
+point that it leaves without an image is listed, not refused.** As a picture
+draws a symmetric layout whole ("A picture draws a symmetric layout whole,
+..."), a reader still needs both sides to follow what crosses or stands on the
+axis. `resolve` refuses a free end without an image, as it has no place of its
+own, and lists the other points that no statement gives one in its `Variant`,
+which `stick_check` prints. A block's test in `ic/framework_tests` pins each
+diagram's list, merged across its variants, in a file of its own,
+`ic/framework_tests/stick/<block>_unpaired.txt`, so that a new asymmetry fails a
+test and one block's port changes one file. *Rejected:* a mirrored half
+generated from the other (above); refusing a point without an image (it is the
+construction's, not an intent's shortfall, which the symmetry test judges).
+
+**`resolve` judges a diagram's symmetry, its orders and its shields on the text
+alone, without distances, and leaves what needs them to the lowering and
+`finish`.** The front end knows no distance, shape or gate. A point is a line
+and a place on it, where the written order puts it: a column, a net's contacts
+or gate straps in a row or a half, a rail's end, an edge, or a free end. A free
+end's image is found through its wire's image, the partner net's wire on the
+image track; whether the free end's mirror place is free on its track needs
+distances, so it isn't judged. A column's metal runs from the highest line that
+joins it to the lowest, and on to an edge in `to`, and at each landing through
+the layers from what it lands on to its own. Orders, shields and `clear` are
+judged where the text binds them: two columns of one frame whose metal on one
+layer overlaps in height, two tracks with wires on one layer, columns at both
+ends, that overlap, a shield's metal where its side of the column is so bound,
+and a wire's stretch that it certainly runs; other pairs are the lowering's and
+`finish`'s. stick_format.md, "Symmetry" and "Each variant checks", states the
+rules. *Rejected:* judging with the rows' widths (`resolve`'s facts hold none; a
+column between two bands' ends that only the widths order waits for the
+lowering's refusal, proposals/done/stick.md, "Open questions"); refusing what it
+can't judge (a diagram that draws would fail).
+
+**A `Document` is only of a text that reads: reading refuses dangling names,
+wrong kinds, formulas that don't type and unused names, and the format has no
+comments.** Every function after `read` takes a checked tree. An editor defines
+a formula at its first use and removes it with its last, and offers only
+references of the kinds that a position allows; whether deleting a thing that
+others name refuses or removes the references too is the editor's question. A
+note is a `why`, which stays with its entry through the formatter, and a blank
+one is refused, as `Layout.state` refuses it. *Rejected:* a `Document` that
+holds any text that parses, with dangling names and wrong kinds for later checks
+(every function would handle broken trees, for an editor that need not make
+them); `#` comments (`print` couldn't keep them in place).
+
+**A diagram's formulas are typed once, from its block's parameters' descriptors
+and PDKs, without any variant's values, and a test of `== None` narrows a
+`T?`.** The front end takes the block's descriptor set and the full name of its
+parameters message, and reads `LEGACY_REQUIRED` and `[default = ...]` from the
+raw `FileDescriptorProto`, as buffa's reflection answers otherwise
+(pdks_and_tools.md, "Ledare's Rust reads and writes protobuf with buffa, ...").
+Where a test of `== None` or `!= None` says that a parameter or a formula's name
+isn't `None`, it is its `T` on the right of an `and` that holds the test, the
+right of an `or` that fails it, and the chosen side of an `if`, through `not`;
+nothing else narrows. A field with no reading (`double`, `ledare.Ratio`, a
+repeated field other than the pins) is refused until a diagram needs one.
+*Rejected:* no narrowing, as the format first had (three of the seven examples
+don't type without it, as the buck stage's
+`p().rail_width == None or p().rail_width > 0`); a schema of the front end's own
+(the real descriptors type the parameters as Python reads them).
+
+**A choice by the PDK or an enum may be a table, which names every value that
+its key can take, with no default; a `Bool` stays `if`/`else`.**
+`{"gf180mcuD": "m2", "sky130A": "m1"}[pdk()]` is refused, once a PDK is added to
+the block, until it gives the PDK its value, where an `else` takes every value
+that its condition doesn't test, one added later too; `pdk()` is of the block's
+own PDKs. *Rejected:* `pdk()` read only through tables (not until an `else` over
+PDKs is seen to hide one); tables in place of `if`/`else` (a table over a `Bool`
+writes the same choice backwards).
+
+**A formula evaluates in a variant as Python would evaluate it, but a table only
+at the value that its key chooses, on 64-bit integers, and only where its entry
+exists.** An unset scalar or enum reads its default, an unset `T?` reads `None`,
+and an unset message marked `LEGACY_REQUIRED` reads as one with no field set, as
+Python reads them. `and`, `or` and `if` evaluate only what they need, so
+`x != None and x > 0` never compares `None`. A table evaluates only the value
+that its key chooses, where Python's dict evaluates every value. `//` and `%`
+round as Python's do. Named formulas are evaluated in every variant, as Python
+evaluates a module's bindings, so a switch's failure is always reported; a
+formula in an entry that doesn't exist, by its own `when` or an enclosing
+entry's, isn't evaluated there, and can't fail where it means nothing. A result
+beyond 64 bits, `//` or `%` by zero, a length that isn't a whole number of nm,
+isn't finite or is beyond 64 bits, an enum's number that it doesn't name, and a
+`require` that fails are each a diagnostic at the formula's place, in that
+variant. `switches` can't fail: a switch that fails is unknown, and its failure
+`evaluate`'s diagnostic. *Rejected:* evaluating the formulas of entries that
+don't exist (`p().a // p().n` under `when = p().n != 0` would fail in the
+variants that don't draw it); integers without bound (a length beyond 64 bits of
+nm is a mistake, which a diagnostic names where it is written, rather than a
+value carried to the lowering).
+
+**Each statement of a stick diagram is today's technique or choice of its name,
+with its meaning, and is checked where today's is; the schematic's intents stay
+the schematic's.** A diagram neither states nor weakens an intent: its symmetry
+statements pair the construction's points, and the matching test, the symmetry
+test and the spec's extracted checks hold the intents on the drawn cell whatever
+it says. `resolve` checks what the diagram, the schematic and the variant's
+values establish, as `expand` and `Layout.state` refuse today; the lowering
+states each statement on the layout, as `Layout.state` does, puts it into the IR
+and refuses what needs the placed rows or the PDK's figures; `finish` and
+sign-off check the drawn cell. stick_format.md, "Intents, and where each
+statement is checked", assigns each check. Where `resolve` is stricter than
+today it says so there: two identical `least_spaces` are refused, which
+`Layout.state` lets pass. Of a row's pattern, `resolve` checks the devices and
+their kinds; its marks, its halves' lengths and its dummies are the rows'
+placement's to check, as `place_rows`' are. *Rejected:* checking a statement in
+the front end alone (it knows no distance or shape, and a layout drawn otherwise
+would go unchecked); a diagram's symmetry statements as intents (sign-off would
+hold what the construction pairs rather than what the circuit needs).
+
+**A stick diagram states cuts in the forms of today's statements, and its single
+cuts with no reason of their own: the block's BUILD gives the reason.**
+`cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail or strap of
+its joins with columns, `single_cuts(nets)` and `cut_choices`, each under a
+formula where it is some variants'. A block on Stick has no `single_cuts` in its
+parameters, where a block on pictures states them there (blocks.md, "A block's
+parameters state the nets whose connections keep single cuts, ..."), which its
+port edits (proposals/stick_blocks.md, step 3): its BUILD lists each net and cut
+layer that keeps single cuts, with its count and a reason, under
+`redundant_cuts`, which the sign-off reads, so the reason is written once. A
+variant that the diagram's author didn't foresee, which needs another via at one
+cut, needs the diagram edited, or gets what the solve leaves. *Rejected:* a
+reason on each statement (written twice, beside the BUILD's); `cuts(1, nets=)`
+(its `1` is its only value).
+
+**A diagram's orders narrow the lowering's choices and never keep a layout
+legal; the lowering prefers no written order where it doesn't bind, and keeping
+a layout the same across edits isn't a goal.** The lowering keeps every two
+things apart that the PDK's rules require apart, with no order written
+(proposals/lowering.md, "The orders' completion"), so a diagram with fewer
+orders still draws correctly, and a layout that fails with fewer shows a bug of
+the lowering's, not a binding that the diagram lacks. Where a relation matters,
+the diagram states it: `left_of`, `above`, a gap. *Rejected:* the written order
+preferred where it doesn't bind (none is preferred for a picture either, "A
+picture's layout completes its orders in the lowering's solve, ..."); a layout's
+sameness across edits as an objective (the lowering would weigh a past layout
+that no diagram states).
+
+**The front end's results are typed by stage: `read` gives a `Document`,
+`switches` and `evaluate` a variant's `Switches` and `Values`, and `resolve` a
+`Variant`, only of a variant that passes every check, which the lowering
+reads.** A `Variant` holds the entries that exist, with ids, each reference to
+the one definition that exists, each value typed with the keywords' defaults
+applied, each via's effective `cuts`, the statements but `require`, and the
+unpaired points. A `Diagnostic` is a place, a message and the variants that it
+holds in, merged across them, none for one of reading. `stick_check` checks a
+diagram in every declared variant of its block and prints each diagnostic with
+its variants, then the unpaired points.
+
+**The front end reads each variant as the build writes it: its merged parameters
+in binary, decoded by the block's own descriptors, its circuit from its
+schematic, and its nets' images under the schematic's pairs, which Python
+computes.** blocks.md, "A block's parameters are written in binary too, and its
+circuit from its schematic alone, ...", gives the files and why each is written
+so. `stick_check` reads the PDK's descriptor whole
+(`//ic/ledare/pdk:<pdk>_descriptor_binpb`) for its layers, as the layout's
+readers do; an extraction of the layers can come with the framework's action
+that runs the front end (pdks_and_tools.md, "A program reads the part of a PDK's
+file that it needs, ..."). *Rejected:* parsing the parameters' textprotos in the
+front end (decoding is the caller's, and the build merges the files already).
+
+**There is one canonical text, which `print` writes; the formatter of
+`//:format` reads a file's shape alone, without its block's schema, and prints a
+table's keys alphabetically.** `format(text)` reads words, keywords, positions,
+literals and labels, resolving no name and typing no formula, and `stick_fmt`
+runs it on every `.stk` file in `//:format` and `//:format.check`; a file whose
+shape doesn't read fails both and is left as it is. `print(read(t))` is `t` for
+every canonical text `t`, and `read(print(d))` is `d` but for text ranges, so a
+bare `via(c)` reads as the column, as which it prints. *Rejected:* an enum key's
+values in its descriptor's order (the formatter knows no descriptor);
+`//:format` reading each block's schema (it would need each block's descriptor
+set, which the build writes).

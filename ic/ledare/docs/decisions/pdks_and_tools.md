@@ -1627,7 +1627,10 @@ extraction, whose output stays the same where the edit isn't of its part, so
 that nothing that reads it runs again. The estimates' entry above applies it.
 The descriptor and the sign-off file, which every reader loads whole, could
 follow (proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns
-every block's layout checks"). *Rejected:* splitting the sources by what each
+every block's layout checks"). Stick's `stick_check` reads the descriptor whole
+too, for its layers; their extraction can come with the framework's action that
+runs Stick's front end (authored_routing.md, "The front end reads each variant
+as the build writes it, ..."). *Rejected:* splitting the sources by what each
 reader needs, as a listing per kind in listing.bzl or an estimate's words in a
 file apart from its figure (the files would follow the build's readers rather
 than what they say, and change shape with each new reader); a reader that loads
@@ -1743,18 +1746,18 @@ builds; it refuses one that imports another's files, until a proto needs it.
 buffa reads protobuf editions, which the blocks' parameters and requirements use
 (blocks.md, "Block parameters and requirements use protobuf editions, ..."), and
 the Stick front end reads them dynamically, typed by their own descriptors
-(proposals/stick.md, "The protobuf library"). Two of its answers aren't what the
-descriptor declares: a singular message field marked `LEGACY_REQUIRED` has
-`Explicit` presence, and an unset scalar reads zero, not its `[default = ...]`.
-A reader that needs what is declared reads the raw `FileDescriptorProto`, and
-tools/buffa/buffa_test.rs pins both answers, so that an upgrade that changes
-either fails there. The solver kernel and the merge tool keep `@rrprd//:prost`,
-the version that rules_rust_prost generates code for: what the kernel links and
-the bytes that the merge tool writes are in every solver action's key
-(netlists_and_simulation.md, "A solver action runs the kernel alone, ..." and
-"Merging is a Rust program, ..."), so that no upgrade of buffa reruns a
-simulation. The schematic parser is on prost too, until a change moves it.
-*Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
+(proposals/done/stick.md, "The protobuf library"). Two of its answers aren't
+what the descriptor declares: a singular message field marked `LEGACY_REQUIRED`
+has `Explicit` presence, and an unset scalar reads zero, not its
+`[default = ...]`. A reader that needs what is declared reads the raw
+`FileDescriptorProto`, and tools/buffa/buffa_test.rs pins both answers, so that
+an upgrade that changes either fails there. The solver kernel and the merge tool
+keep `@rrprd//:prost`, the version that rules_rust_prost generates code for:
+what the kernel links and the bytes that the merge tool writes are in every
+solver action's key (netlists_and_simulation.md, "A solver action runs the
+kernel alone, ..." and "Merging is a Rust program, ..."), so that no upgrade of
+buffa reruns a simulation. The schematic parser is on prost too, until a change
+moves it. *Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
 rules_rust_prost and on its master, fails on edition 2023 with "unknown syntax:
 editions", and prost-reflect, 0.16.5, panics while it builds that error); the
 schemas moved to proto3, for prost (every block's parameters would change, with

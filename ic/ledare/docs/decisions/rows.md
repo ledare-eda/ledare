@@ -39,7 +39,12 @@ still reads for the tests' corpora: a language to learn, with a parser to keep
 and no editor or type checker that knows it); S-expressions (still a language
 and a parser); a builder object (`b.tap("vdd")`: state, so a helper can't return
 rows for a block to put among its own); a row's options in its string (the text
-notation's keywords again).
+notation's keywords again). A block's stick diagram writes its rows as text too,
+`pair := row("M5 M6 | M6 M5", sd = "down")`, but not in a notation of its own:
+in Python's expression syntax, read by Ruff's parser and typed and checked by
+Stick's front end, which is the type checker that knows it, with the same row
+string and options (authored_routing.md, "A stick diagram is written in Python's
+expression syntax with none of Python's meaning, ...").
 
 **A row's axis mirrors the schematic's pairs.** The pairs and the `|` of a
 mirrored row say the same thing twice, so `Layout.place_rows` and `place_frames`

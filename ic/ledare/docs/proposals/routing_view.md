@@ -1,17 +1,17 @@
 # Proposal: the routing view
 
 Status: proposed; nothing is built. Its layout view needs the lowering's
-messages ([lowering.md](lowering.md), step 11), its stick view Stick's front end
-([stick.md](stick.md), step 3), and the toggle between them a stick diagram's
-lowering ([stick_blocks.md](stick_blocks.md)). It views; it doesn't edit. An
-editor will be a proposal of its own.
+messages ([lowering.md](lowering.md), step 11), its stick view Stick's front
+end, which is built ([done/stick.md](done/stick.md)), and the toggle between
+them a stick diagram's lowering ([stick_blocks.md](stick_blocks.md)). It views;
+it doesn't edit. An editor will be a proposal of its own.
 
 ## Why
 
 - **A stick diagram can't be reviewed without a view.** Its geometry and its
-  symmetry are hard to see in the text ([stick.md](stick.md), "Why"), so the
-  view is what it takes to use Stick at all. An editor isn't: agents and people
-  edit the text.
+  symmetry are hard to see in the text ([done/stick.md](done/stick.md), "Why"),
+  so the view is what it takes to use Stick at all. An editor isn't: agents and
+  people edit the text.
 - **Any layout's routing is hard to look at today.** `name_<pdk>_render` draws
   the whole cell as a PNG with no names, a picture is ASCII, and authored
   routing is Python. A view of the lowering's result, with the graph's names,
@@ -118,12 +118,12 @@ that the eye follows a column from where the diagram puts it to where it landed.
    `name_<pdk>_view`. Done when the 55 block layouts that lower today render,
    each lowering of them, and Ledare's fixtures have golden SVGs, a failing
    lowering's among them.
-2. **The stick view,** after stick.md's step 3. The rows' plan, which the build
-   writes for each variant; the stick view's placement; the diagnostics on their
-   elements, and the text beside the view. Done when the seven example diagrams
-   of stick.md draw in every declared variant of their blocks, and Ledare's
-   fixtures have golden SVGs. Until a block draws from its diagram, the seven
-   draw from `ic/framework_tests`.
+2. **The stick view,** after done/stick.md's step 3. The rows' plan, which the
+   build writes for each variant; the stick view's placement; the diagnostics on
+   their elements, and the text beside the view. Done when the seven example
+   diagrams of done/stick.md draw in every declared variant of their blocks, and
+   Ledare's fixtures have golden SVGs. Until a block draws from its diagram, the
+   seven draw from `ic/framework_tests`.
 3. **The toggle,** once stick_blocks.md lowers a diagram with its provenance:
    the correspondence, the animation, the selection kept. Done when the first
    block on Stick toggles, with a test that every element of its diagram that

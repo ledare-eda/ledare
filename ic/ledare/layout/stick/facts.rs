@@ -1,7 +1,8 @@
-//! `Facts`: what the checks read of a block in a variant (proposals/stick.md,
-//! "The functions"), from its circuit, which the build writes from its
-//! schematic alone (`name_<pdk>_schematic_circuit.binpb`), the images of its
-//! nets under its schematic's pairs, which the same action writes
+//! `Facts`: what the checks read of a block in a variant
+//! (proposals/done/stick.md, "The functions"), from its circuit, which the
+//! build writes from its schematic alone
+//! (`name_<pdk>_schematic_circuit.binpb`), the images of its nets under its
+//! schematic's pairs, which the same action writes
 //! (`name_<pdk>_net_images.binpb`), and its PDK's layers.
 
 use std::collections::{BTreeMap, BTreeSet};

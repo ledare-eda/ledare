@@ -1,5 +1,5 @@
 """A proto_library's descriptor set, with its imports', which a stick
-diagram's Schema reads (proposals/stick.md, "The functions")."""
+diagram's Schema reads (proposals/done/stick.md, "The functions")."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//ic/ledare:users.bzl", "USERS")

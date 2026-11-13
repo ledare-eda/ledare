@@ -1,6 +1,6 @@
 //! That buffa reads sample.proto, of edition 2023, and a message of it
 //! dynamically, as the Stick front end reads a block's parameters
-//! (proposals/stick.md, "The protobuf library"), and through the code that
+//! (proposals/done/stick.md, "The protobuf library"), and through the code that
 //! defs.bzl generates.
 //!
 //! Two of the answers pinned here are buffa's choices that the front end's

@@ -1,5 +1,5 @@
 //! Checks a stick diagram in every declared variant of its block, on each of
-//! its PDKs (proposals/stick.md, step 4): evaluates its formulas there and
+//! its PDKs (proposals/done/stick.md, step 4): evaluates its formulas there and
 //! resolves it, with every check of stick_format.md's "Each variant checks".
 //! Prints each diagnostic at its place, with the variants that it holds in,
 //! merged across them, and then the points that the symmetry statements that

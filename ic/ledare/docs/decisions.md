@@ -13,7 +13,7 @@ and "Recording decisions" there what goes where.
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current, poly, high-voltage wells', hot carrier and diode bias checks, floating conductors, the sign-off report and table, the tap distance, the well bias, the device sizes, the tap contacts, the contact coverage, the redundant cuts, the matched cuts, the butted taps, the source's distance to its taps, the guard rings, the U-shaped diffusion, the MOS capacitors' gate area, the speed-critical fanout and the routing over resistors |
-| [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
+| [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering, routing pictures and stick diagrams |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, butted taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
 
@@ -27,8 +27,11 @@ its users, Ledare included. Ledare's visibility is its users' package group,
 which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
 **Python for block code.** Generators, benches, specs and layouts share one
-language; tools that work only on protos may use another.
-[Details](decisions/blocks.md#all-blocks).
+language; tools that work only on protos may use another. A block's stick
+diagram is no Python: a `.stk` file, in Python's expression syntax, which people
+and agents read and write and Stick's front end, in Rust, types and checks.
+[Details](decisions/blocks.md#all-blocks);
+[stick diagrams](decisions/authored_routing.md#stick-diagrams).
 
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
@@ -45,9 +48,12 @@ required or have a default, where proto3 reads an unset number as 0; the
 framework's own protos stay proto3. A PDK's files reach programs compiled to
 binary, private to their package, and a block's parameters and requirements
 merged, so that an edit that changes no value, as a comment's, reruns that
-action alone. [Details](decisions/blocks.md#all-blocks), "Ledare's own data
-formats are protobuf, ..." and "Block parameters and requirements use protobuf
-editions, ..."; [compiled](decisions/pdks_and_tools.md#pdks).
+action alone. A block's stick diagram, `<block>.stk`, isn't protobuf: people and
+agents read and write it, as a text in Python's expression syntax.
+[Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
+protobuf, ..." and "Block parameters and requirements use protobuf editions,
+..."; [compiled](decisions/pdks_and_tools.md#pdks);
+[stick diagrams](decisions/authored_routing.md#stick-diagrams).
 
 **C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
 clang-format formats and its clang-tidy checks in `--config=lint`; errors are

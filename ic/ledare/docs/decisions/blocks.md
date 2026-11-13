@@ -355,15 +355,21 @@ process, `name_<pdk>_parameters_binary` writes the message of the textproto
 layout or without one. They are for programs outside Python: Stick's front end
 decodes a variant's parameters by the block's descriptors and parses no text
 format, and its checks read the variant's nets and devices before any layout is
-drawn ([../proposals/stick.md](../proposals/stick.md)). Each rule reads the
-block's LedareBlockInfo and runs the block's binary, `name_parameters_encoder`
-or `name_circuit_writer`, which import `name_schematic_code`, as they draw
-nothing. The binary is written from the built textproto, so the merge stays one
-program, and an edit that writes the same textproto reruns nothing more. The
-schematic's circuit is the same bytes as the layout's,
-`name_<pdk>_circuit.binpb`, in every variant of the seven blocks of Stick's
-fixtures, which their MR compared; the layout's checks keep reading the
-layout's, which its action writes from the schematic that it draws. *Rejected:*
+drawn ([../proposals/done/stick.md](../proposals/done/stick.md)). Each rule
+reads the block's LedareBlockInfo and runs the block's binary,
+`name_parameters_encoder` or `name_circuit_writer`, which import
+`name_schematic_code`, as they draw nothing. The binary is written from the
+built textproto, so the merge stays one program, and an edit that writes the
+same textproto reruns nothing more. The schematic's circuit is the same bytes as
+the layout's, `name_<pdk>_circuit.binpb`, in every variant of the seven blocks
+of Stick's fixtures, which their MR compared; the layout's checks keep reading
+the layout's, which its action writes from the schematic that it draws. The
+circuit's action also writes the images of the circuit's nets under the
+schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
+(ic/ledare/circuit/net_images.proto), which Stick's checks read: they are
+`symmetry.partial`'s, as `Layout.state` reads them, so that one function defines
+them for the layout and the front end, and where the pairs are no symmetry the
+message holds none and says why, as `Layout.state` then reads none. *Rejected:*
 the merger writing the binary beside the textproto (every parameters action
 would rerun once, and again at any edit of the encoding); the layout's circuit
 for these programs (they would wait for the layout, and a layout drawn from a
@@ -371,7 +377,9 @@ stick diagram would read what its own action writes); the layout's action
 reading the schematic's circuit (it builds the schematic that it draws anyway,
 and every layout action, and what reads a layout, would rerun on the changed
 inputs); the binaries on `name_code` (an edit of the layout's code would rerun
-them).
+them); the images in a field of circuit.proto (every action that reads a circuit
+would rerun); the images computed in Rust from the pairs (two definitions of one
+function).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
@@ -663,10 +671,16 @@ Python: the schematic parser, the merging of a stage's plan, the copy of a
 planning round whose work is done (netlists_and_simulation.md, "Merging is a
 Rust program, ..." and "A planning round whose previous plan has every
 invocation complete is copied by a Rust program, ...") and the solver kernel ("A
-solver action runs the kernel alone, ...") are Rust. *Rejected:* Starlark with a
-Rust host (purity by construction, but we would have to build the numerics and
-the layout library ourselves); Rust for block code (strong typing, but no layout
-ecosystem and heavy for circuit authoring).
+solver action runs the kernel alone, ...") are Rust. A block's stick diagram,
+`<block>.stk`, states its rows and routing in Python's expression syntax with
+none of Python's meaning: people and agents read and write it, and Stick's front
+end, in Rust, types and checks it, as Python never runs it, so that a view and
+later an editor read and write the same document (authored_routing.md, "A stick
+diagram is written in Python's expression syntax with none of Python's meaning,
+..."). *Rejected:* Starlark with a Rust host (purity by construction, but we
+would have to build the numerics and the layout library ourselves); Rust for
+block code (strong typing, but no layout ecosystem and heavy for circuit
+authoring).
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
@@ -695,10 +709,13 @@ and spec and sweep reports are text; check reports are binary, with text copies
 in the tests' outputs; cells, circuits, drawings, the PDK files that programs
 load, and simulation plans, requests and results are binary. GDS, SPICE
 netlists, rendered PNGs and markdown tables, which other tools and people read,
-keep their own formats. The extensions are protobuf's recommendation: "`.txtpb`
-is the canonical text format file extension and should be preferred to the
-alternatives", for its brevity and its consistency with the wire format's
-`.binpb`
+keep their own formats, and so does a block's stick diagram, `<block>.stk`,
+which people and agents read and write and Stick's front end types and checks
+(authored_routing.md, "A stick diagram is a stored text of a block's rows and
+routing, ..."), whose model is the front end's types, not a proto. The
+extensions are protobuf's recommendation: "`.txtpb` is the canonical text format
+file extension and should be preferred to the alternatives", for its brevity and
+its consistency with the wire format's `.binpb`
 ([Text Format Language Specification](https://protobuf.dev/reference/protobuf/textformat-spec/#text-format-files),
 "Text Format Files";
 [Techniques](https://protobuf.dev/programming-guides/techniques/#suffixes),
