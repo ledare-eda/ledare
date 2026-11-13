@@ -40,10 +40,10 @@ from ic.ledare.layout.routing.lowering.placing import (
 from ic.ledare.layout.routing.lowering.proofs import separated
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice, Edge
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.lowering.spacings import Asked
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.transforms import transformed_side
-from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech
 
@@ -774,7 +774,7 @@ def edges(
     constraints: Constraints,
     caps: Mapping[str, Sequence[Shape]],
     boundaries: Iterable[Boundary],
-    rows: NativeRows | None = None,
+    rows: Rows | None = None,
     rows_at: Mapping[str, int] | None = None,
     options: Mapping[str, Sequence[Sequence[Shape]]] | None = None,
     option: Callable[[str, int, Difference], None] | None = None,
@@ -864,7 +864,7 @@ def edges(
             base = "$zero"
             if rows is not None and rows_at and side in ("top", "bottom"):
                 row = rows.rows[0 if side == "top" else -1]
-                base = "$row." + row.declaration.name
+                base = "$row." + row.name
                 native -= rows_at[base]
             if outward:
                 constraints.add(base, edge, native, reason)
@@ -875,7 +875,7 @@ def edges(
 def _frames_edge(
     request: Request,
     constraints: Constraints,
-    rows: NativeRows,
+    rows: Rows,
     rows_at: Mapping[str, int],
     side: Side,
     keep: bool,

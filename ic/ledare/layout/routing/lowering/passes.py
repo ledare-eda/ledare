@@ -56,6 +56,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Relations,
 )
 from ic.ledare.layout.routing.lowering.row_places import moved_again
+from ic.ledare.layout.routing.lowering.rows import Contact, Frame, Row, Rows
 from ic.ledare.layout.routing.lowering.via_choices import (
     coupled_groups,
     cut_choices,
@@ -68,6 +69,7 @@ from ic.ledare.layout.routing.lowering.via_choices import (
     stated_vias,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.rows.native import NativeContact, NativeRows
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -214,14 +216,13 @@ def request_of(
     widen: bool = True,
 ) -> Request:
     """The lowering's first request (`Request`) from the caller's
-    ``snapshot`` and its arguments, each mutable one copied but the native
-    rows: its mappings read-only copies, its sequences tuples, the
-    schematic's module and the PDK's descriptor copies of their messages,
-    so that nothing that the caller holds, or changes later, reaches the
-    lowering (decisions/authored_routing.md, "The lowering is a pure
-    function from data to data, ..."). The native rows are held as the
-    caller placed them, `NativeRows`, until step 9's MR 8 gives the
-    lowering rows of its own."""
+    ``snapshot`` and its arguments, each mutable one copied: its mappings
+    read-only copies, its sequences tuples, the schematic's module and the
+    PDK's descriptor copies of their messages, and the native rows the
+    lowering's own values (`rows_of`), so that nothing that the caller
+    holds, or changes later, reaches the lowering
+    (decisions/authored_routing.md, "The lowering is a pure function from
+    data to data, ...")."""
     rules = pdk_pb2.Pdk()
     rules.CopyFrom(snapshot.pdk.descriptor)
     module = circuit_pb2.Module()
@@ -241,7 +242,9 @@ def request_of(
             pin_positions=MappingProxyType(dict(snapshot.pin_positions)),
             matched_terminals=frozenset(snapshot.matched_terminals),
             frozen=snapshot.frozen,
-            native_rows=snapshot.native_rows,
+            native_rows=None
+            if snapshot.native_rows is None
+            else rows_of(snapshot.native_rows),
         ),
         graph=graph,
         pins=MappingProxyType(dict(pins)),
@@ -266,7 +269,55 @@ def _drawing_of(request: Request, decision: Decision, placed: Snapshot) -> Drawi
     there and their extent."""
     assert placed.native_rows is not None
     return Drawing(
-        request, decision, placed.native_rows, tuple(placed.shapes), placed.extent
+        request,
+        decision,
+        rows_of(placed.native_rows),
+        tuple(placed.shapes),
+        placed.extent,
+    )
+
+
+def rows_of(native: NativeRows) -> Rows:
+    """The lowering's own rows (`Rows`) from the rows' placement's
+    ``native``: each field that the lowering reads, as values that hold
+    nothing of ``native``'s, its mappings read-only copies, its sequences
+    tuples of frozen values (the placement's plans and declarations, which
+    the caller may change, stay behind)."""
+
+    def contact(c: NativeContact) -> Contact:
+        return Contact(c.name, c.shape, c.region, c.kind, c.up, c.matched)
+
+    return Rows(
+        rows=tuple(
+            Row(
+                r.declaration.name,
+                r.offset,
+                r.envelope,
+                r.frame,
+                None if r.rail is None else contact(r.rail),
+                tuple(contact(c) for c in r.contacts),
+                r.clearance,
+            )
+            for r in native.rows
+        ),
+        frames=tuple(
+            Frame(
+                f.name, tuple(f.rows), f.offset, f.envelope, f.extent, tuple(f.shapes)
+            )
+            for f in native.frames
+        ),
+        pins=MappingProxyType(dict(native.pins)),
+        objects=MappingProxyType(dict(native.objects)),
+        anchors=MappingProxyType(dict(native.anchors)),
+        owners=MappingProxyType(dict(native.owners)),
+        edges=MappingProxyType(dict(native.edges)),
+        reaches=tuple(native.reaches),
+        stepped=tuple(native.stepped),
+        least=tuple(native.least),
+        stated=tuple(native.stated),
+        frame_gaps=tuple(native.frame_gaps),
+        align=native.align,
+        shapes=tuple(native.shapes),
     )
 
 
@@ -410,9 +461,8 @@ def _failed(
     ``lower`` raises ``error`` as it is: where it has no conflict, the rows
     aren't native, or the lowering failed before it made its constraints,
     which ``crossings`` None says. The room's request holds the first
-    request, whose inputs are copies but its native rows (`request_of`), as
-    the room is built later, after its caller may have changed or reused
-    them."""
+    request, whose inputs are copies (`request_of`), as the room is built
+    later, after its caller may have changed or reused them."""
     native = request.placed.native_rows
     conflict, orders, crossings = error.conflict, error.orders, error.crossings
     if conflict is None or native is None or crossings is None:

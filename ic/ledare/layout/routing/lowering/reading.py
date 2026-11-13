@@ -27,13 +27,13 @@ from ic.ledare.layout.routing.lowering.placing import um
 from ic.ledare.layout.routing.lowering.proofs import checked
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.row_places import anchored
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.lowering.spacings import (
     Asked,
     check_spacings,
     spaces_asked,
 )
 from ic.ledare.layout.routing.lowering.widths import widths
-from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.statements import LeastSpaces, Spaced
 from ic.ledare.layout.tech import Tech
 
@@ -85,7 +85,7 @@ class RowsHeld(NamedTuple):
     before the routing; and the rows' offsets' variables, top to bottom,
     with those that the solve decides (`row_places.free_rows`)."""
 
-    placed: NativeRows | None
+    placed: Rows | None
     rows_at: dict[str, int]
     pin_rows: dict[str, str]
     object_rows: dict[str, str]

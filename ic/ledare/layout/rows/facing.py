@@ -4,8 +4,8 @@ rows' placement reads to place a frame beside the frames before it
 (native.py, `place_frames`), and the routing lowering to hold the frames
 apart in its solve (decisions/authored_routing.md, "Frames side by side
 are placed in the one solve, ..."). It reads of each frame's rows only
-what `_Placed` says, which the placement's `NativeRows` is as it stands,
-so that the lowering reads it apart from the placement.
+what `_Placed` says, which the placement's `NativeRows` and the lowering's
+own rows both are, so that the lowering reads it apart from the placement.
 """
 
 from __future__ import annotations
@@ -40,22 +40,15 @@ Edges = tuple[tuple[str, int], tuple[str, int]]
 _IMPLANTS = ("nplus", "pplus")
 
 
-class _Named(Protocol):
-    """What `facing` reads of a row's declaration: its name."""
+class _PlacedRow(Protocol):
+    """What `facing` reads of a row as placed (the placement's
+    `NativeRow`, or the lowering's own `Row`): its name, by which the shapes
+    that it owns name it (`_Placed.owners`), how far up it was moved from
+    its own coordinates (``offset``), its envelope, and a passive row's
+    drawing's clearance, 0 for other rows."""
 
     @property
     def name(self) -> str: ...
-
-
-class _PlacedRow(Protocol):
-    """What `facing` reads of a row as placed (the placement's
-    `NativeRow`): its declaration's name, by which the shapes that it owns
-    name it (`_Placed.owners`), how far up it was moved from its own
-    coordinates (``offset``), its envelope, and a passive row's drawing's
-    clearance, 0 for other rows."""
-
-    @property
-    def declaration(self) -> _Named: ...
 
     @property
     def offset(self) -> int: ...
@@ -69,7 +62,7 @@ class _PlacedRow(Protocol):
 
 class _Placed(Protocol):
     """What `facing` reads of a frame's rows as placed (the placement's
-    `NativeRows`): the rows, every shape that they draw, the row that owns
+    `NativeRows`, or the lowering's own `Rows`): the rows, every shape that they draw, the row that owns
     each shape that one owns (``owners``), and the edges of the implants,
     wells and guard rings' taps that none owns (``edges``)."""
 
@@ -157,7 +150,7 @@ class _Side:
 def _sides(tech: Tech, native: _Placed) -> _Side:
     """``native``'s shapes, a frame's, as `facing` reads them, a top
     plate's projection between the plate's edges."""
-    offsets = {r.declaration.name: r.offset for r in native.rows}
+    offsets = {r.name: r.offset for r in native.rows}
 
     def read(o: Obstacle) -> tuple[Edges, Rect]:
         shape = _projected(tech, native, o) if o.plate else o.shape
@@ -217,9 +210,7 @@ def _edges(native: _Placed, shape: Shape) -> Edges:
     r = shape.rect
     owner = native.owners.get(shape)
     if owner is not None:
-        offset = next(
-            row.offset for row in native.rows if row.declaration.name == owner
-        )
+        offset = next(row.offset for row in native.rows if row.name == owner)
         return (owner, r.y0 - offset), (owner, r.y1 - offset)
     known = native.edges.get(shape)
     if known is None:
@@ -279,7 +270,7 @@ def _facing_sides(tech: Tech, left: _Side, right: _Side, nearer: int) -> list[Fa
 
 def _envelope_edges(row: _PlacedRow) -> Edges:
     """A row's envelope's bottom and top, which move with it."""
-    name = row.declaration.name
+    name = row.name
     return (name, row.envelope.y0 - row.offset), (name, row.envelope.y1 - row.offset)
 
 
@@ -288,7 +279,7 @@ def _facing_passives(left: _Placed, right: _Placed, nearer: int) -> list[Facing]
     apart, its envelope from the other frame's shapes, each where its edges
     put it (`_read`)."""
     found: list[Facing] = []
-    ats = [{r.declaration.name: r.offset for r in n.rows} for n in (left, right)]
+    ats = [{r.name: r.offset for r in n.rows} for n in (left, right)]
     for row in left.rows:
         for s in right.shapes if row.clearance else ():
             edges, b = _read(right, ats[1], s)

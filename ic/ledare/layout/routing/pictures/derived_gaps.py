@@ -35,6 +35,7 @@ from unittest import mock
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.layout import Layout, Ordered, TwoCuts, single_cuts, two_cuts
 from ic.ledare.layout.routing.lowering import array_rule, open_orders, passes
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.rows.native import (
     Align,
     Frame,
@@ -58,7 +59,7 @@ class Gaps:
     free: bool
 
 
-def placed(native: NativeRows) -> Gaps:
+def placed(native: NativeRows | Rows) -> Gaps:
     """The gaps between ``native``'s rows, and between its frames, as they
     stand."""
     rows = native.rows

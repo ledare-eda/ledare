@@ -13,7 +13,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.lowering.request import Request
-from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.tech import Tech
 
 
@@ -81,7 +81,7 @@ def places(request: Request, graph: Graph, *, tech: Tech) -> Places:
     placed = request.placed.native_rows
     frames = _frames_of(placed)
     if placed is not None:
-        rows = {r.declaration.name: k for k, r in enumerate(placed.rows)}
+        rows = {r.name: k for k, r in enumerate(placed.rows)}
         for name, rect in placed.objects.items():
             if name.startswith("row."):
                 role, net = 0, ""
@@ -104,14 +104,14 @@ def places(request: Request, graph: Graph, *, tech: Tech) -> Places:
     return Places(places, native, layers, nets, frames)
 
 
-def _frames_of(placed: NativeRows | None) -> dict[str, tuple[int, int]]:
+def _frames_of(placed: Rows | None) -> dict[str, tuple[int, int]]:
     """Where the frame of each of ``placed``'s objects stands, x and y, in
     the layout's: its row's frame's left edge and the row's offset as
     placed, or the layout's origin where no row holds it."""
     if placed is None:
         return {}
     frames = {f.name: f.envelope.x0 for f in placed.frames}
-    rows = {r.declaration.name: (frames.get(r.frame, 0), r.offset) for r in placed.rows}
+    rows = {r.name: (frames.get(r.frame, 0), r.offset) for r in placed.rows}
     return {n: rows.get(placed.anchors.get(n, ""), (0, 0)) for n in placed.objects}
 
 

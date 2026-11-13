@@ -92,10 +92,7 @@ def first_keys() -> Iterator[list[Read]]:
         native = request.placed.native_rows
         if not found and native is not None:
             frames = {f.name: f.envelope.x0 for f in native.frames}
-            at = {
-                r.declaration.name: (frames.get(r.frame, 0), r.offset)
-                for r in native.rows
-            }
+            at = {r.name: (frames.get(r.frame, 0), r.offset) for r in native.rows}
 
             def named(s: Shape) -> Named:
                 row = native.owners.get(s, "")

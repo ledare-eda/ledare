@@ -40,6 +40,7 @@ py_library(
         "request.py",
         "results.py",
         "row_places.py",
+        "rows.py",
         "sides.py",
         "spacings.py",
         "via_choices.py",

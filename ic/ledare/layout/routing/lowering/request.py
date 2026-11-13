@@ -3,11 +3,8 @@ lowering is a pure function from data to data, ..."): what its first
 request reads (`Request`), its drawing request (`Drawing`) and the room's
 (`RoomRequest`). Their mappings are read-only copies and their sequences
 tuples, so that nothing that the caller holds changes them; the schematic's
-module and the PDK's descriptor, protobuf messages, are copies too. The
-native rows are the exception: they stay the rows' placement's
-`NativeRows`, held as the caller placed them, whose rows' plans and
-dummies the caller could still change, until step 9's MR 8 gives the
-lowering rows of its own."""
+module and the PDK's descriptor, protobuf messages, are copies too, and the
+native rows the lowering's own values (`rows.Rows`)."""
 
 from __future__ import annotations
 
@@ -20,8 +17,8 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.metric import Conflict
 from ic.ledare.layout.routing.lowering.results import Crossed, Decision
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
-from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.statements import Stated
 from ic.ledare.pdk import pdk_pb2
 
@@ -52,7 +49,7 @@ class Placed:
     pin_positions: Mapping[str, int]
     matched_terminals: frozenset[Shape]
     frozen: bool
-    native_rows: NativeRows | None
+    native_rows: Rows | None
 
 
 @dataclass(frozen=True)
@@ -63,7 +60,7 @@ class Request:
     graph, with the pins and objects that it lands on, the layers and the
     spaces of the objects, and the gaps between the rows that a picture's
     declarations hold equal (``alike``, by their place in
-    ``NativeRows.adjacent``); and whether the gaps that the layout pins may
+    ``Rows.adjacent``); and whether the gaps that the layout pins may
     widen in the room of a conflict (``widen``), which its caller reads."""
 
     rules: pdk_pb2.Pdk
@@ -89,7 +86,7 @@ class Drawing:
 
     first: Request
     decision: Decision
-    native_rows: NativeRows
+    native_rows: Rows
     shapes: tuple[Shape, ...]
     extent: Rect | None
 

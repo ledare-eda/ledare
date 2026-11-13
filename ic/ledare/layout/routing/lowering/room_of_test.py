@@ -5,8 +5,9 @@ passes raise their error with plain values, the conflict and what the
 room's request reads of the failure (its orders and its crossings), and no
 room; from those the room builds the failed lowering's constraints again
 without a solve, when it is asked for, from copies of `lower`'s arguments
-but its native rows (`passes.request_of`), and is the room that `lower`'s error reports, the least gaps at which the
-routing holds; a fault in building it is said after the conflict."""
+(`passes.request_of`), and is the room that `lower`'s error reports, the
+least gaps at which the routing holds; a fault in building it is said after
+the conflict."""
 
 from __future__ import annotations
 
