@@ -33,6 +33,10 @@ blocks' port to it.
   needs one: [proposals/lowering.md](proposals/lowering.md), "The lockfile".)
   The diagram states a choice where the design wants it (see
   [Stating a choice](#stating-a-choice)).
+- The schematic's intents. Its symmetry statements pair the points that it
+  draws, and its other statements are techniques, which serve the intents and
+  never weaken one (see
+  [Intents, and where each statement is checked](#intents-and-where-each-statement-is-checked)).
 
 ## Three sublanguages
 
@@ -1038,12 +1042,12 @@ require(test: F<Bool>, *, why: Text) -> Statement
 | Statement | Means |
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: today's technique. |
-| `least_spaces(nets = [...], layers = [...], why = "...")` | The named layers use their least spaces; with `nets`, between wires of those nets only. |
+| `least_spaces(nets = [...], layers = [...], why = "...")` | Today's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
-| `same_metal(devices, coverage = "none")` | Today's technique of that name: no metal over the gates of the listed devices (`"none"`), or the same share of each one's gates under each metal (`"equal"`). |
+| `same_metal(devices, coverage = "none")` | Today's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
-| `shield(net, by = net)` | Wires of `net` have a wire of the `by` net on each side. |
-| `allow_unrelated_conductors(devices, why = "...")` | Today's technique of that name; one statement for each group of devices. |
+| `shield(net, by = net)` | Today's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, with no other net's column on a neighbouring metal over the column or between them. |
+| `allow_unrelated_conductors(devices, why = "...")` | Today's technique of that name: the lowering doesn't keep other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members; one statement for each group. |
 | `abut(edge, ...)` | Today's `layout.abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | Today's `layout.pins_at`: the parameters say where each pin stands along its edge. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
@@ -1114,6 +1118,173 @@ gap statement the two stand as near as the wires between them and the PDK's
 rules allow. A gap statement whose length is `None` doesn't exist in that
 variant.
 
+## Intents, and where each statement is checked
+
+The schematic's intents are the schematic's: its symmetric and mirrored pairs,
+its matched groups with their presets' properties, `ParasiticSymmetry`,
+`Sensitive` and `Aggressor`, and the others of [intents.md](intents.md). A stick
+diagram neither states nor weakens one. Its symmetry statements say how the
+construction is drawn: they pair its points, which the lowering holds at mirror
+places, and say nothing of the schematic's pairs. The matching test reads the
+drawn cell, and the symmetry test and the spec's checks, `Spec.coupling` of the
+`Sensitive` and `Aggressor` nets among them, read its extraction; they hold the
+intents whatever the diagram says
+([decisions/schematics.md, Symmetry and matching](decisions/schematics.md#symmetry-and-matching),
+[decisions/verification.md](decisions/verification.md)). The lowering reads some
+intents itself, as today: it keeps other nets' routing off the gates of a
+matched group that asks for no unrelated conductors, unless
+`allow_unrelated_conductors` names the group.
+
+A row's pattern, its dummies and its butting are techniques of the rows'
+placement, which checks them as it checks `place_rows`' rows today
+([decisions/rows.md](decisions/rows.md)).
+
+Every other statement but `require` is today's technique or choice of its name,
+with its meaning, and is checked at three places:
+
+1. **`resolve`**, for what the diagram, the schematic and the variant's values
+   establish, as `expand` refuses a picture's statement and `Layout.state` a
+   layout's today. [Each variant checks](#each-variant-checks) lists these
+   checks.
+2. **The lowering**, which states the statement on the layout, as `Layout.state`
+   states it today, puts it into the routing IR, as a picture's expansion does,
+   and draws it ([proposals/stick_blocks.md](proposals/stick_blocks.md)). It
+   refuses what needs the placed rows or the PDK's figures.
+3. **`finish` and sign-off**, on the drawn cell, whoever drew it. `finish`
+   checks each statement that the layout states against the cell's shapes: the
+   rows' own metal and what is drawn after the routing, and for `shield`,
+   `clear`, `spacing` and `same_metal` the blocks placed in it too; `width`
+   reads the cell's own shapes alone. DRC, LVS, the matching test, the symmetry
+   test, the redundant cuts' check and the sign-off table read the finished cell
+   and its extraction.
+
+The front end does no physical check: it knows no distance, no shape and no
+gate. What `resolve` can't establish from the diagram is checked where it is
+today, as below.
+
+### Each statement's checks
+
+- **`shield(net, by = b)`.** `resolve`: that `b` is a supply or ground, and the
+  nearest metal that isn't `net`'s beside each of `net`'s columns, and its
+  landing, as far as the written order binds them. The lowering: no statement of
+  the IR today; the written orders keep each shield beside its column. `finish`:
+  along each column of `net` on m3 or above in the drawn cell, at every height,
+  the nearest shape of its layer on each side that isn't `net`'s is `b`'s,
+  nearer than room for another wire of the layer, and joins `b`'s tap rail or
+  pin through metal and cuts, with no other net's column on a neighbouring metal
+  over the column or between (`techniques.unshielded_columns`). A `shield` names
+  one net, not its partner: state the partner's too. A shield column without an
+  image is listed under the symmetry statements; a partner's shield left
+  unstated, nothing reports.
+- **`clear(first, last)`.** `resolve`: the bands, and no other net's metal
+  written within their rows' ends, which refuses a clock column written over a
+  pair, as `expand` refuses the StrongARM's today. The lowering: no statement of
+  the IR today; the written orders between columns and the bands' ends keep
+  other nets out. `finish`: no shape of another net on a conductor that cuts
+  join (li on SKY130, and the metals) crosses the rows' span, from the first
+  row's top to the last's bottom, over their diffusion
+  (`techniques.uncleared_rows`). Sign-off: the matching test's no unrelated
+  conductors holds a precise group's members to each one's own nets, which is
+  stricter.
+- **`spacing(a, b, times = k)`.** `resolve`: the lists, `k`, a layer where both
+  have metal, and no shield kept apart from its net. The lowering: the IR's
+  `Spacing`; each order between an item of one list and one of the other keeps
+  the distance where they face, the separation proof asks it of each pair of
+  their shapes, and where it doesn't fit, the conflict names the statement.
+  `finish`: on each metal from m2 up, every shape of one list is that far from
+  every shape of the other, and both have metal there
+  (`techniques.unspaced_nets`). It keeps apart what it names, not partners: the
+  correspondences carry the distance across the axis, but `finish` checks only
+  what is stated.
+- **`width(nets, value, layers = [...])`.** `resolve`: the value and the layers,
+  one width for a net, each net's metal from m2 up, and partners sized alike.
+  The lowering: the IR's `Width`; it sizes the nets' segments, fills a via
+  between two sized wires with an array of cuts, and places the rows further
+  apart where a gap allows. It refuses a layer that isn't one of the PDK's
+  metals from m2 up, a value of an odd number of grid steps, one under a layer's
+  least width where it sizes a segment there, and a width that sizes no segment;
+  an `exact_gap` that can't hold the wider wires is a conflict. `finish`: on
+  each metal that it sizes, every wire of each net is at least that wide, each
+  net has metal there, and with `layers`, metal on each and a wire on one
+  (`techniques.narrow_wires`).
+- **`same_metal(devices, coverage = c)`.** `resolve`: the devices are one
+  matched group that asks for the same metal, in the diagram's rows of
+  transistors. The lowering: the IR's `SameMetal`; it refuses a member whose
+  fingers aren't all drawn before the routing, and keeps every shape that it
+  draws on a conductor that the matching test reads off the members' gates
+  (`"none"`), or places what crosses them so that their shares match within 1 %
+  (`"equal"`); where no place holds, it refuses with the choice that can't.
+  `finish`: no shape of any net on those conductors over a member's gate, or
+  each conductor's shares within 1 %, and each member's fingers times its
+  multiplier in the cell (`techniques.covered_gates`). Sign-off: the matching
+  test measures the group by every rule that it asks for, whatever is stated.
+- **`allow_unrelated_conductors(devices, why = ...)`.** `resolve`: the devices
+  are all of one group that asks for no unrelated conductors. The lowering: it
+  doesn't keep other nets' routing off their gates. Sign-off: the matching test
+  measures the group as before, the block's `known_violations` list what falls
+  short, and the sign-off table gives `why` on the matching line.
+- **`least_spaces(nets = [...], layers = [...], why = ...)`.** `resolve`: the
+  layers, the rows' figures, two statements over one line, and images. The
+  lowering: it states a statement of `"poly"` or `"diff"` before the rows are
+  placed, as they draw by it, and draws the pairs that a statement covers at the
+  PDK's least space, and others at Ledare's relaxed space. Sign-off: G13's check
+  finds each pair of two nets' metal nearer than the relaxed space, which a
+  statement, the pass's outcome or the block's pinned decline of G13
+  (`guideline_declines`) must explain, or the block's DRC test fails; the
+  sign-off table's line of the relaxed metal space is OK with no such pair, and
+  Not OK with each statement's count and `why` where there are some. A statement
+  of `"poly"` or `"diff"` is rated Not OK on a line of its own, with its cells
+  and `why`.
+- **`single_cuts(nets)` and `cuts = `.** `resolve`: the nets, no join of theirs
+  with `cuts`, and partners and images alike. The lowering: it states them
+  before it draws, makes no room for a second cut on those nets or at a `"one"`
+  join, and the rows' heads on those nets hold one cut; it refuses a `cuts` on a
+  via that it doesn't choose for, and holds the vias of a crossing that choose
+  together alike. `finish`: each via that a statement names is a via of the
+  routing. Sign-off: the redundant cuts' check takes the single cuts as
+  shortfalls, which the block's BUILD lists under `redundant_cuts` with a
+  reason, and the sign-off table rates Not OK
+  ([proposals/stick.md](proposals/stick.md), "Decided").
+- **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
+  before it draws, and chooses the cuts in that mode.
+- **`left_of`, `above`.** `resolve`: one against the written order, or naming
+  one thing twice. The lowering: an order of the graph; where it contradicts the
+  contacts or other orders, the conflict names it.
+- **`least_gap`, `exact_gap`.** `resolve`: neighbours. The rows' placement and
+  the lowering: the gap, and its images under a symmetry statement (below).
+- **`abut(edge, ...)`.** The lowering: it states it as `Layout.abut` does, which
+  refuses no edge, and keeps each shape's margin from those edges, but what
+  meets a neighbour there. `finish`: the margins in the drawn cell.
+- **`pins_at(pins)`.** `resolve`: each pin's port, its edge and its place. The
+  lowering: it states the places as `Layout.pins_at` does, which refuses one off
+  the grid, and ends each port's exported wire there. `finish`: a pin of each
+  port centred there.
+- **`require(test, why = ...)`.** `resolve` alone.
+
+### The symmetry statements and their listed points
+
+`resolve` pairs each point that a statement gives an image with that image,
+which the lowering holds at its mirror place, refuses a free end without one,
+and lists the points that no statement gives one, by their places in the text
+and the statement, in the `Variant`, as `Expansion.asymmetric` lists a picture's
+today. `stick_check` prints the list, the routing view shows it
+([proposals/routing_view.md](proposals/routing_view.md)), and a block's test in
+`ic/framework_tests` pins it, as `<block>_picture_test` pins a picture's, so
+that a new asymmetry is a test's failure. A listed point isn't refused, as a
+point without an image is the construction's, not an intent's shortfall.
+
+The lowering holds each pair at mirror places, as correspondences, and a point
+that is its own image on the axis; where the contacts keep one off the axis, its
+conflict says where the axis stands. Under `mirror_y` and `half_turn` it keeps
+gaps that are images as wide as each other, refuses images that can't stand, and
+refuses a matched group whose centroids the gaps that it derives could move
+apart, as `draw` does today. `finish` checks no correspondence. The symmetry
+test compares the extraction through the schematic's mirror map, where its
+`ParasiticSymmetry` asks, and each matched group's wiring by the electrical
+properties that the group asks for; the matching test measures the groups'
+geometry. Neither reads the diagram's symmetry statements, so the schematic's
+symmetry intents hold on the drawn cell whatever the diagram pairs.
+
 ## Reading and checking
 
 A text either reads, and is a document, or doesn't, and is its diagnostics, each
@@ -1136,7 +1307,8 @@ those checks in some variants.
   string type with fixed values, or whose keys aren't exactly the key's values;
 - a formula, or a label that is bound only where a statement names its thing,
   that nothing uses;
-- a `when` that isn't a conjunction of switches.
+- a `when` that isn't a conjunction of switches;
+- a `why` that is empty or blank.
 
 ### Each variant checks
 
@@ -1160,20 +1332,62 @@ These need the variant's parameters, its PDK and its schematic:
   joins' nets are its own.
 - **Rows:** which rows a wire may name; `left` and `right` only of a row whose
   pattern has a `|`.
-- **Cuts:** a net that `single_cuts` names has no `cuts` on its joins; a via and
-  its image say the same.
+- **Cuts:** a `single_cuts` names a net at least; a net that it names has no
+  `cuts` on its joins; a via and its image say the same; no two `single_cuts`
+  name one net; a net that it names has its partner under each symmetry
+  statement, and its image under the schematic's pairs, named too, as mirror
+  images take their cuts alike; one `cut_choices` at most.
 - **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
-  to the thing.
-- **Widths:** a `width`'s value is more than 0 nm, and its `layers` are metals
-  from m2 up.
+  to the thing; each pin of `pins_at` is of a port of the schematic that
+  declares an edge, with a place, and no port's twice.
+- **Widths:** a `width`'s `nets` name a net at least; its value is more than 0
+  nm, and its `layers` are metals from m2 up, at least one where it is written
+  (`layers = []` would read as every metal, so it is refused); one `width` sizes
+  a net; each net that it sizes has metal from m2 up in the diagram; a net's
+  partner under a symmetry statement that has metal there is sized by a `width`
+  of the same value and layers.
 - **Gaps:** `a` and `b` are neighbours.
 - **Orders:** a `left_of` or `above` against what the written order binds is
-  refused.
-- **Symmetry:** a free end has an image.
+  refused, and so is one that names one thing twice.
+- **Symmetry:** a free end has an image; the points that no statement gives an
+  image are listed (see
+  [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).
+- **Shields:** a `shield`'s `by` is a supply or ground port of the schematic,
+  not `net`; one net shields `net`; `net` has a column on m3 or above; at every
+  height of each such column, the nearest metal of its layer on each side that
+  isn't `net`'s, whose side of the column the written order binds (a column, a
+  wire's run, or a join's via, which has metal on each layer from the lowest
+  that it joins to the highest), is `by`'s, and joins a rail of `by`, through
+  what the diagram joins, or is `by`'s pin; no column of another net than `net`
+  and `by` on a neighbouring metal is written between the column and that metal.
+  Metal of `net`'s own is passed over, and metal whose side the written order
+  doesn't bind is `finish`'s.
+- **Clears:** a `clear`'s bands are of one frame; a row of transistors is among
+  them, and no row of resistors or capacitors; no column, wire, strap or join of
+  a net that isn't theirs (their devices' terminals and bulks, and their rails'
+  nets) stands within the ends of their rows of transistors on a band or track
+  from the first to the last.
+- **Spacings:** a `spacing`'s two lists each name a net at least, and share no
+  net; `times` is at least 2; each list has metal from m2 up in the diagram, and
+  the two on one such layer; it doesn't keep a net from the net that shields it.
+- **Same metal:** a `same_metal`'s devices, none twice, are MOSFETs and exactly
+  the members of one matched group of the schematic's that asks for the same
+  metal (`EqualMetalCoverage`), and each is in a row of transistors of the
+  diagram.
+- **Unrelated conductors:** an `allow_unrelated_conductors`' devices, none
+  twice, are all the members of one matched group of the schematic's that asks
+  for no unrelated conductors (`NoUnrelatedConductors`).
+- **Least spaces:** a `least_spaces`' `layers` are the PDK's metals, `"poly"`
+  and `"diff"`; one of `"poly"` or `"diff"` names no net and no metal; no two of
+  them cover one net on one layer; a net's image under the schematic's pairs is
+  covered on the same layers.
 
-Then the lowering, which refuses a `cuts` on a via that isn't its to choose.
-Whatever else fails in the rows' placement or the lowering is a bug of theirs:
-the orders that a diagram writes only narrow the solve's choices.
+A diagram that passes these can still be refused where a statement needs the
+placed rows or the PDK's figures, by the lowering or `finish` (see
+[Intents, and where each statement is checked](#intents-and-where-each-statement-is-checked)).
+The lowering refuses a `cuts` on a via that isn't its to choose, too. Whatever
+else fails in the rows' placement or the lowering is a bug of theirs: the orders
+that a diagram writes only narrow the solve's choices.
 
 ## Formatting
 
