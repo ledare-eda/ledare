@@ -1014,6 +1014,25 @@ messages (each would need the rows' sources and their listing); numbering the
 problems among the rows of transistors and taps only (the numbers would skip the
 passive rows).
 
+**The placement computes as another language can, to the bit: lengths and their
+comparisons in integers where they are whole nm, and the tap distance in floats
+of IEEE's correctly rounded operations, in an order that the code states.** The
+placement is ported to Rust and held to Python's answers
+([proposals/rows_in_rust.md](../proposals/rows_in_rust.md), "Exactness"), so its
+Python uses only what Rust computes alike. A distance compared with a length
+compares squares (`Rect.squared_distance`), exact at any length, where the
+float's square root rounds to a length that it is short of from 2^26 nm (67 mm,
+spacing_test.py); a ceiling square root is `math.isqrt` and a correction; a
+ratio that a search ranks is a whole number over a denominator that the search
+shares (planning's `_scale`), not a `Fraction`. The tap distance (taps/taps.py)
+sums lengths that are no whole nm: a length is the square root of the sum of the
+squares, as is `Rect.distance`; NumPy sums no array of floats, in an order of
+its own; a selection orders its ties by index; and the whole nm that the rows
+take of a distance is its floor. *Rejected:* `math.hypot` and `np.hypot` (libm's
+and Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
+needn't round correctly); `Fraction` (no such type in Rust's standard library);
+`np.argpartition` (its ties fall as its algorithm leaves them).
+
 **A row's dummies are a statement of its declaration: fingers at its outer ends,
 tied to its bulk, which the layout reports for LVS and the checks.** The
 matching test's dummies rule asks that every finger of a moderate or precise

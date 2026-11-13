@@ -401,5 +401,7 @@ def _steps(
 
 
 def _left(room: float) -> int:
-    """`room`, in whole nm, none where it is less than none."""
+    """`room`, in whole nm, none where it is less than none: the floor of
+    the float that `holds` computes, from the limit, the tolerance and the
+    tap distances, in the order that it writes them."""
     return max(0, math.floor(room))

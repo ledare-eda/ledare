@@ -2252,13 +2252,17 @@ def _apart(
         window = cells[i].active.grown(within)
         for k, n in enumerate(cells):
             a = n.active
-            if n.kind != "nmos" or a.distance(window) > 0:
+            if n.kind != "nmos" or a.squared_distance(window) > 0:
                 continue
             for w, (low, high) in wells:
-                if a.distance(w) >= space:
+                if a.squared_distance(w) >= space * space:
                     continue
+                # The least whole dy at which dx * dx + dy * dy reaches
+                # space * space: the integer square root, rounded up.
                 dx = max(0, w.x0 - a.x1, a.x0 - w.x1)
-                need = math.ceil(math.sqrt(space * space - dx * dx))
+                square = space * space - dx * dx
+                root = math.isqrt(square)
+                need = root + (root * root < square)
                 lo, hi = index[id(low.row)], index[id(high.row)]
                 why = (
                     f"row {names[i]} at {space / 1000:g} um of n-diffusion from "

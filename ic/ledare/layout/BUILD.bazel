@@ -278,6 +278,13 @@ py_test(
     deps = [":cells"],
 )
 
+py_test(
+    name = "spacing_test",
+    size = "small",
+    srcs = ["spacing_test.py"],
+    deps = [":cells"],
+)
+
 # The connections that cuts make, which the redundant cuts' check reads and
 # the lowering reads as the check does, and the pieces that a layer's shapes
 # make, which the matched cuts' check reads: apart from where the lowering
