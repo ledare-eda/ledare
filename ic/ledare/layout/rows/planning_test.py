@@ -2,18 +2,19 @@
 plan says, finger groups turned to share diffusion, fingers split between
 places, mirrored rows' images, taps' kinds and wells, the nets of
 mirrored rows without an image, and rows turned for the same current
-direction of a group that asks for it."""
+direction of a group that asks for it. The ways of turning a row's groups
+(`flips`, `turnings`) are tested beside the Rust, in
+rows/planning_tests.rs."""
 
 from __future__ import annotations
 
 import dataclasses
-import random
 import re
 import unittest
 from collections.abc import Collection
+from fractions import Fraction
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.devices import mos
 from ic.ledare.layout.rows import building, mirroring, planning, testing
 from ic.ledare.layout.rows.declarations import RowsError, Taps, Transistors
 from ic.ledare.layout.tech import Tech
@@ -25,154 +26,6 @@ def _mos_row(row: planning.Row) -> planning.MosRow:
     """`row`, which the test knows is a transistor row."""
     assert isinstance(row, planning.MosRow)
     return row
-
-
-class FlipsTest(unittest.TestCase):
-    def _regions(self, groups: list[mos.Group]) -> list[list[str]]:
-        return [g.regions for g in groups]
-
-    def _groups(
-        self, *mosfets: circuit_pb2.Mosfet, fingers: int = 1
-    ) -> list[mos.Group]:
-        return [mos.Group(f"M{i}", m, fingers) for i, m in enumerate(mosfets)]
-
-    def test_neighbours_share_diffusion(self) -> None:
-        groups = self._groups(testing.mosfet("x", "y"), testing.mosfet("x", "z"))
-        self.assertEqual(
-            self._regions(planning._flips(groups, None)), [["y", "x"], ["x", "z"]]
-        )
-        chain = self._groups(
-            testing.mosfet("a", "b"), testing.mosfet("c", "b"), testing.mosfet("c", "e")
-        )
-        self.assertEqual(
-            self._regions(planning._flips(chain, None)),
-            [["a", "b"], ["b", "c"], ["c", "e"]],
-        )
-
-    def test_groups_stay_unflipped_when_it_makes_no_difference(self) -> None:
-        groups = self._groups(testing.mosfet("p", "q"), testing.mosfet("r", "u"))
-        self.assertEqual(
-            [g.flipped for g in planning._flips(groups, None)], [False, False]
-        )
-
-    def test_groups_of_different_widths_dont_share(self) -> None:
-        groups = self._groups(
-            testing.mosfet("x", "y"), testing.mosfet("x", "z", width=2000)
-        )
-        self.assertEqual(
-            [g.flipped for g in planning._flips(groups, None)], [False, False]
-        )
-
-    def test_a_sharing_mark_shares_groups_of_two_widths(self) -> None:
-        groups = self._groups(
-            testing.mosfet("x", "y"), testing.mosfet("x", "z", width=2000)
-        )
-        flipped = planning._flips(groups, None, marks=("~",))
-        self.assertEqual(self._regions(flipped), [["y", "x"], ["x", "z"]])
-        self.assertTrue(mos.shares(flipped[0], flipped[1], "~"))
-
-    def test_a_sharing_mark_pins_the_turnings(self) -> None:
-        """A, B of two fingers and C: unmarked, B is left unflipped, its
-        ends on b, which A shares; marked between B and C, B turns its ends
-        to c, which C shares, and A shares nothing."""
-        a, b, c = (
-            mos.Group("A", testing.mosfet("a", "b"), 1),
-            mos.Group("B", testing.mosfet("b", "c"), 2),
-            mos.Group("C", testing.mosfet("c", "d"), 1),
-        )
-        self.assertEqual(
-            self._regions(planning._flips([a, b, c], None)),
-            [["a", "b"], ["b", "c", "b"], ["c", "d"]],
-        )
-        self.assertEqual(
-            self._regions(planning._flips([a, b, c], None, marks=("", "~"))),
-            [["a", "b"], ["c", "b", "c"], ["c", "d"]],
-        )
-
-    def test_a_break_mark_keeps_neighbours_apart(self) -> None:
-        groups = self._groups(testing.mosfet("x", "y"), testing.mosfet("x", "z"))
-        flipped = planning._flips(groups, None, marks=("/",))
-        self.assertEqual([g.flipped for g in flipped], [False, False])
-        self.assertFalse(mos.shares(flipped[0], flipped[1], "/"))
-        # Turned to face each other on x, they still don't share.
-        facing = groups[0].flip()
-        self.assertTrue(mos.shares(facing, groups[1]))
-        self.assertFalse(mos.shares(facing, groups[1], "/"))
-
-    def test_the_last_group_prefers_the_axis_net_at_its_end(self) -> None:
-        (single,) = self._groups(testing.mosfet("s", "d"))
-        self.assertEqual(planning._flips([single], "s")[0].regions, ["d", "s"])
-        self.assertEqual(planning._flips([single], "d")[0].regions, ["s", "d"])
-        (two,) = self._groups(testing.mosfet("s", "d"), fingers=2)
-        self.assertEqual(two.regions, ["s", "d", "s"])
-        self.assertEqual(planning._flips([two], "d")[0].regions, ["d", "s", "d"])
-
-    def test_two_groups_flip_to_share_diffusion(self) -> None:
-        """A series pair drawn with its upper transistor on the left shares
-        its middle net m only if both are flipped."""
-        pair = self._groups(testing.mosfet("m", "out"), testing.mosfet("vss", "m"))
-        self.assertEqual(
-            self._regions(planning._flips(pair, None)), [["out", "m"], ["m", "vss"]]
-        )
-
-    def test_groups_flip_together_to_share_diffusion_as_often_as_they_can(
-        self,
-    ) -> None:
-        """Unflipped, the row shares diffusion twice; with the three groups
-        right of M0 flipped, three times."""
-        row = self._groups(
-            testing.mosfet("x", "b"),
-            testing.mosfet("a", "b"),
-            testing.mosfet("b", "a"),
-            testing.mosfet("a", "b"),
-        )
-        self.assertEqual(
-            self._regions(planning._flips(row, None)),
-            [["x", "b"], ["b", "a"], ["a", "b"], ["b", "a"]],
-        )
-
-    def test_turnings_rate_as_flips_does(self) -> None:
-        """Of random rows, `_flips`'s way of turning the groups is one of
-        those that `_turnings` rates highest, which share as often, or end
-        on the bulk as often first, as a butted row's (`ends_first`); and
-        it finds none where `_flips` finds a sharing mark that no way
-        meets."""
-        rng = random.Random("turnings")
-        nets = ("a", "b", "c", "vss")
-        for k in range(500):
-            groups = [
-                mos.Group(
-                    f"M{i}",
-                    testing.mosfet(
-                        rng.choice(nets),
-                        rng.choice(nets),
-                        width=rng.choice((1000, 2000)),
-                    ),
-                    rng.randint(1, 3),
-                )
-                for i in range(rng.randint(1, 6))
-            ]
-            marks = (
-                tuple(rng.choice(mos.MARKS) for _ in groups[1:])
-                if rng.random() < 0.5
-                else ()
-            )
-            axis_net = rng.choice((None, *nets))
-            bulk = rng.choice((None, "vss"))
-            own = {n for n in nets if rng.random() < 0.5}
-            first = bulk is not None and rng.random() < 0.5
-            with self.subTest(k):
-                ways = planning._turnings(
-                    groups, axis_net, bulk, own, marks, ends_first=first
-                )
-                try:
-                    chosen = planning._flips(
-                        groups, axis_net, bulk, own, marks, ends_first=first
-                    )
-                except planning._Unshared:
-                    self.assertEqual(ways, [])
-                    continue
-                self.assertIn(chosen, ways)
 
 
 def _planned(
@@ -196,8 +49,30 @@ def _planned(
 
 def _counts(rows: list[planning.MosRow]) -> dict[str, tuple[int, int]]:
     """By device, its fingers in `rows` with their source on the left, and
-    all of them (`planning.directions`)."""
-    return planning._added(*(planning.directions(row) for row in rows))
+    all of them (`planning.directions`), added up."""
+    out: dict[str, tuple[int, int]] = {}
+    for row in rows:
+        for device, (left, total) in planning.directions(row).items():
+            before, all_ = out.get(device, (0, 0))
+            out[device] = (before + left, all_ + total)
+    return out
+
+
+def _apart(
+    counts: dict[str, tuple[int, int]], current: Collection[Collection[str]]
+) -> tuple[int, Fraction]:
+    """How far apart the groups of `current` are in the fractions of their
+    members' fingers, by `counts`, that have their source on the left, as
+    the matching test's current direction measures them: how many groups'
+    fractions differ, and the differences, the highest less the lowest,
+    added up. A member with no fingers counted is left out."""
+    differ, spread = 0, Fraction(0)
+    for members in current:
+        fractions = [Fraction(*counts[m]) for m in members if counts.get(m, (0, 0))[1]]
+        if fractions and max(fractions) != min(fractions):
+            differ += 1
+            spread += max(fractions) - min(fractions)
+    return differ, spread
 
 
 def _runs(tech: Tech, row: planning.MosRow) -> int:
@@ -220,7 +95,7 @@ class CurrentDirectionTest(unittest.TestCase):
     """Rows turned so that a matched group that asks for the same current
     direction has the same fraction of each member's fingers with its
     source on the left, as the matching test measures it, among the ways
-    that share diffusion as often as drawn (`planning._parallel`)."""
+    that share diffusion as often as drawn (rows/planning.rs's `parallel`)."""
 
     def setUp(self) -> None:
         self.tech = testing.tech("sky130A")
@@ -243,13 +118,13 @@ class CurrentDirectionTest(unittest.TestCase):
         )
 
     def test_a_quad_that_would_share_less_is_kept(self) -> None:
-        """`M1 M2 | M1 M2`, three fingers a place: `_flips` shares the tail
+        """`M1 M2 | M1 M2`, three fingers a place: `flips` shares the tail
         between M1 and M2 in each half, so that M1 has 2 of its 6 sources
         on the left and M2 4. Turning both halves over would share it once,
         at the axis, a run of diffusion more, so the row is kept, and the
         check shows the shortfall. With a `/` between M1 and M2, which
         gives up sharing there, the rows turn M1 over too, to share the
-        tail at the axis, 3 of 6 each, as many runs as `_flips`'s."""
+        tail at the axis, 3 of 6 each, as many runs as `flips`'s."""
         picture = "M1 M2 | M1 M2\ntap vss"
         plain = _planned(picture, self._quad())
         self.assertEqual(_counts(plain), {"M1": (2, 6), "M2": (4, 6)})
@@ -284,6 +159,39 @@ class CurrentDirectionTest(unittest.TestCase):
         self._same_runs(rows, plain)
         # MA's row, which already has M1's source where M2's goes, is kept.
         self.assertEqual(rows[1], plain[1])
+
+    def test_finger_counts_whose_scale_passes_a_signed_128_bit_int(self) -> None:
+        """For each odd prime p to 101, a row `Ap / Bp` of 2 * p fingers
+        each, half their sources on the left, every pair asking: the rows
+        are kept, though the scale of the fractions, 2 * 3 * ... * 101,
+        passes a signed 128-bit int. Beside them, `test_rows_are_turned_together`'s
+        rows turn as they do alone."""
+        primes = [p for p in range(3, 102, 2) if all(p % k for k in range(3, p, 2))]
+        self.assertEqual(len(primes), 25)
+        pairs = [
+            t
+            for p in primes
+            for t in ((f"A{p}", "x", "g", "t", 2 * p), (f"B{p}", "y", "g", "t", 2 * p))
+        ]
+        picture = "\n".join(f"A{p} / B{p}" for p in primes) + "\ntap vss"
+        current = [{f"A{p}", f"B{p}"} for p in primes]
+        devices = testing.nmos(self.tech.pdk, *pairs)
+        plain = _planned(picture, devices)
+        self.assertEqual(_planned(picture, devices, current), plain)
+        devices = testing.nmos(
+            self.tech.pdk,
+            *pairs,
+            ("MA", "q", "a", "x", 1),
+            ("M1", "x", "g", "t", 1),
+            ("M2", "y", "g", "t", 1),
+        )
+        picture = f"MA M1\nM2\n{picture}"
+        plain = _planned(picture, devices)
+        rows = _planned(picture, devices, [*current, {"M1", "M2"}])
+        self.assertEqual(_counts(rows[-2:]), {"MA": (0, 1), "M1": (0, 1), "M2": (0, 1)})
+        self.assertEqual(rows[:-2], plain[:-2])
+        self.assertEqual(rows[-1], plain[-1])
+        self.assertNotEqual(rows[-2], plain[-2])
 
     def test_rows_that_need_no_turning_or_cant_be_turned_are_kept(self) -> None:
         """Rows are turned only for a group that asks, where its fractions
@@ -329,11 +237,11 @@ class CurrentDirectionTest(unittest.TestCase):
         """The random pictures (`testing.random_pictures`), every pair of
         mirror images a group that asks, and each device with the one two
         after it in the picture's names: each row draws as many runs of
-        diffusion as `_flips` turns it, or fewer, where a turning shares
-        the axis on a net that isn't its own image, which `_flips` doesn't
-        count; the groups' fractions are never further apart than `_flips`
+        diffusion as `flips` turns it, or fewer, where a turning shares
+        the axis on a net that isn't its own image, which `flips` doesn't
+        count; the groups' fractions are never further apart than `flips`
         turns them; and where they are the same already, the rows are
-        `_flips`'s."""
+        `flips`'s."""
         turned = 0
         for name, picture, devices in testing.random_pictures(self.tech):
             rows = testing.rows_of(picture)
@@ -355,13 +263,13 @@ class CurrentDirectionTest(unittest.TestCase):
                     if isinstance(p, planning.MosRow) and p != a:
                         assert isinstance(a, planning.MosRow)
                         self.assertLessEqual(_runs(self.tech, a), _runs(self.tech, p))
-                counts = _counts([r for r in plain if isinstance(r, planning.MosRow)])
-                scale = planning._scale(counts, current)
-                before = planning._apart(counts, current, scale)
-                after = planning._apart(
+                before = _apart(
+                    _counts([r for r in plain if isinstance(r, planning.MosRow)]),
+                    current,
+                )
+                after = _apart(
                     _counts([r for r in asked if isinstance(r, planning.MosRow)]),
                     current,
-                    scale,
                 )
                 self.assertLessEqual(after, before)
                 if before == (0, 0):

@@ -1,0 +1,345 @@
+use super::*;
+
+fn strs(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| item.to_string()).collect()
+}
+
+fn pattern(left: &[&str], right: Option<&[&str]>, marks: &[&str]) -> Pattern {
+    Pattern {
+        left: strs(left),
+        right: right.map(strs),
+        marks: strs(marks),
+    }
+}
+
+fn transistors(left: &[&str], right: Option<&[&str]>) -> Transistors {
+    Transistors {
+        name: String::new(),
+        left: strs(left),
+        right: right.map(strs),
+        marks: Vec::new(),
+        sd: Value::from("up"),
+        dummies: Value::Int(0),
+        butted: Value::Bool(false),
+        source: None,
+    }
+}
+
+#[test]
+fn a_pattern_splits_at_pythons_whitespace() {
+    // The separators U+001C to U+001F are Python's whitespace, not Rust's;
+    // a zero-width space is neither's.
+    assert_eq!(
+        parse_row("M1\u{1c}M2\u{3000}|\u{85}M3\tM4").unwrap(),
+        pattern(&["M1", "M2"], Some(&["M3", "M4"]), &[])
+    );
+    assert_eq!(
+        parse_row("M1\u{200b}M2").unwrap(),
+        pattern(&["M1\u{200b}M2"], None, &[])
+    );
+}
+
+#[test]
+fn marks_stand_between_a_halfs_neighbours() {
+    assert_eq!(
+        parse_row("A ~ B C / D").unwrap(),
+        pattern(&["A", "B", "C", "D"], None, &["~", "", "/"])
+    );
+    assert_eq!(
+        parse_row("A / B ~ C | D ~ E / F").unwrap(),
+        pattern(&["A", "B", "C"], Some(&["D", "E", "F"]), &["/", "~"])
+    );
+    // No mark anywhere is none.
+    assert_eq!(parse_row("A B | B A").unwrap().marks, Vec::<String>::new());
+}
+
+#[test]
+fn what_a_pattern_refuses_first() {
+    let refused = |text: &str| parse_row(text).unwrap_err().0;
+    // A line break before a comment, a comment before a tap, a tap before a
+    // glyph against a name, and that before the axes.
+    assert!(refused("M1|M2 #\nx").starts_with("a row string is one row"));
+    assert!(refused("tap # x").starts_with("a row string names devices; write a comment"));
+    assert_eq!(
+        refused("tap \"v\""),
+        "a row string names devices; write a tap row as tap('\"v\"')"
+    );
+    assert_eq!(
+        refused("tap vss vdd"),
+        "a row string names devices; write a tap row as tap(net)"
+    );
+    // The axis is found against a name before a mark is.
+    assert!(refused("a~|b").starts_with("\"a~|b\" isn't a device's name; \"|\", the axis,"));
+    assert!(refused("A | B | C ~").starts_with("it has 2 axes"));
+    // The left half's misplaced mark before the right's.
+    assert_eq!(refused("~ A | / B"), misplaced("~").0);
+    assert_eq!(refused("| ~"), misplaced("~").0);
+    assert_eq!(refused("|"), "it names no devices; a row names one or more");
+}
+
+#[test]
+fn a_rows_code_reads_back_where_it_can() {
+    let mut row = transistors(&["M1"], Some(&["M2"]));
+    row.dummies = Value::Int(1);
+    row.butted = Value::Bool(true);
+    row.name = "pair".to_string();
+    assert_eq!(
+        transistors_repr(&row),
+        "row(\"M1 | M2\", sd=\"up\", dummies=1, butted=True, name=\"pair\")"
+    );
+    // A name with a space doesn't read back; nor do marks that are no
+    // side's, nor explicit empty marks.
+    let mut spaced = transistors(&["M 1"], None);
+    assert_eq!(
+        transistors_repr(&spaced),
+        "Transistors((\"M 1\",), sd=\"up\")"
+    );
+    spaced.left = strs(&["A", "B"]);
+    spaced.marks = strs(&["", ""]);
+    assert_eq!(
+        transistors_repr(&spaced),
+        "Transistors((\"A\", \"B\"), sd=\"up\", marks=(\"\", \"\"))"
+    );
+    spaced.marks = strs(&[""]);
+    assert_eq!(
+        transistors_repr(&spaced),
+        "Transistors((\"A\", \"B\"), sd=\"up\", marks=(\"\",))"
+    );
+    // A turning of no str, dummies equal to 0 that aren't an int, and a
+    // name with a quote, as Python's repr writes them.
+    let mut odd = transistors(&["A"], None);
+    odd.sd = Value::Tuple(vec![Value::from("up")]);
+    odd.dummies = Value::Other {
+        repr: "0.0".to_string(),
+        truthy: false,
+        zero: true,
+        one: false,
+    };
+    odd.name = "it's".to_string();
+    assert_eq!(
+        transistors_repr(&odd),
+        "Transistors((\"A\",), sd=('up',), name=\"it's\")"
+    );
+    // No turning reads back as a row without one.
+    let mut unturned = transistors(&["A"], None);
+    unturned.sd = Value::None;
+    assert_eq!(transistors_repr(&unturned), "row(\"A\")");
+}
+
+#[test]
+fn a_taps_code_leaves_out_its_defaults() {
+    let mut taps = Taps::on("vss");
+    assert_eq!(taps_repr(&taps), "tap(\"vss\")");
+    // True equals 1, as Python's == says, so it is left out as 1 is.
+    taps.contact_rows = Value::Bool(true);
+    taps.rail_width = Value::Bool(false);
+    taps.ring = "g".to_string();
+    assert_eq!(
+        taps_repr(&taps),
+        "tap(\"vss\", rail_width=False, ring=\"g\")"
+    );
+    assert_eq!(tap_item("v\"dd"), "tap('v\"dd')");
+}
+
+#[test]
+fn a_taps_checks_in_order() {
+    let mut taps = Taps::on("vss");
+    taps.rail_width = Value::Int(0);
+    taps.contact_rows = Value::Int(0);
+    assert!(
+        check_taps(&taps)
+            .unwrap_err()
+            .0
+            .starts_with("rail_width is 0;")
+    );
+    taps.rail_width = Value::None;
+    assert!(
+        check_taps(&taps)
+            .unwrap_err()
+            .0
+            .starts_with("contact_rows is 0;")
+    );
+    taps.contact_rows = Value::Int(2);
+    taps.width = Value::Int(500);
+    assert!(check_taps(&taps).unwrap_err().0.ends_with("not both"));
+    taps.contact_rows = Value::Int(1);
+    assert_eq!(check_taps(&taps), Ok(()));
+}
+
+#[test]
+fn a_rows_options_after_its_pattern() {
+    let up = Value::from("up");
+    let no = Value::Bool(false);
+    assert!(
+        row("A ~", &Value::None, &Value::Int(-1), &no)
+            .unwrap_err()
+            .0
+            .contains("stands")
+    );
+    assert_eq!(
+        row("A", &Value::None, &Value::Int(-1), &no).unwrap_err().0,
+        "sd is None; a row's sources and drains are \"up\" or \"down\""
+    );
+    assert!(
+        row("A", &up, &Value::Int(-1), &Value::None)
+            .unwrap_err()
+            .0
+            .starts_with("dummies is -1")
+    );
+    assert_eq!(
+        row("A", &up, &Value::Int(0), &Value::Int(1)).unwrap_err().0,
+        "butted is 1; whether a row's ends are butted to taps is True or False"
+    );
+    assert_eq!(
+        row_call("A", &up, &Value::Int(0), &Value::Int(0)),
+        "row(\"A\", sd=\"up\")"
+    );
+}
+
+fn tap_item_of(net: &str, ring: &str, around: &str) -> Item {
+    let mut taps = Taps::on(net);
+    taps.ring = ring.to_string();
+    taps.around = around.to_string();
+    Item::Row(CellRow::Taps(taps))
+}
+
+fn row_item() -> Item {
+    Item::Row(CellRow::Transistors(transistors(&["M1"], None)))
+}
+
+#[test]
+fn a_ring_around_rows_or_a_ring() {
+    let guard = Value::from("guard");
+    let rows = [
+        tap_item_of("vss", "", ""),
+        row_item(),
+        tap_item_of("vss", "", ""),
+    ];
+    assert_eq!(ring(&rows, &guard), Ok(String::new()));
+    let around = [
+        tap_item_of("vdd", "", ""),
+        tap_item_of("vss", "inner", ""),
+        row_item(),
+        tap_item_of("vss", "inner", ""),
+        tap_item_of("vdd", "", ""),
+    ];
+    assert_eq!(ring(&around, &guard), Ok("inner".to_string()));
+    // Its name is ASCII's letters, digits and _ alone.
+    let wrong = ring(&rows, &Value::from("ü")).unwrap_err().0;
+    assert_eq!(
+        wrong,
+        "name is \"ü\"; a ring's name is letters, digits or '_'"
+    );
+    let other = [
+        tap_item_of("vss", "", ""),
+        Item::Other(Value::Int(3)),
+        row_item(),
+    ];
+    assert!(
+        ring(&other, &guard)
+            .unwrap_err()
+            .0
+            .starts_with("a ring is its top tap")
+    );
+    assert_eq!(
+        ring_call(&other, &guard),
+        "ring(tap(\"vss\"), 3, row(\"M1\", sd=\"up\"), name=\"guard\")"
+    );
+    let twice = [
+        tap_item_of("vdd", "", ""),
+        tap_item_of("vdd", "inner", ""),
+        row_item(),
+        tap_item_of("vdd", "inner", ""),
+        tap_item_of("vdd", "", ""),
+    ];
+    assert!(ring(&twice, &guard).unwrap_err().0.contains("its own net"));
+}
+
+#[test]
+fn resistors_and_capacitors() {
+    assert_eq!(
+        resistors("R1 R2 | R3 R4", None),
+        Ok((strs(&["R1", "R2"]), Some(strs(&["R3", "R4"]))))
+    );
+    assert_eq!(
+        resistors("R1", Some("R1")).unwrap_err().0,
+        "flipped is 'R1'; it names resistors, as flipped=('R1',)"
+    );
+    assert_eq!(
+        resistors("R1|R2 | R3 | R4", None).unwrap_err().0,
+        "\"|\", the axis, stands apart from the names"
+    );
+    assert_eq!(
+        resistor_sides(&strs(&["R2", "R1", "R2", "R1"]), None)
+            .unwrap_err()
+            .0,
+        "names R1, R2 more than once; a resistor row draws each resistor once, each multiplier a \
+         strip of its own"
+    );
+    assert_eq!(
+        resistors_flipped(&strs(&["R1"]), &strs(&["R9", "R3", "R9"]))
+            .unwrap_err()
+            .0,
+        "flips R3, R9, which it doesn't name"
+    );
+    let row = Resistors {
+        left: strs(&["R1", "R2"]),
+        right: Some(strs(&["R3", "R4"])),
+        name: Value::from("loads"),
+        flipped: Value::List(vec![Value::from("R1")]),
+        flipped_names: strs(&["R1"]),
+    };
+    assert_eq!(
+        resistors_repr(&row),
+        "resistors('R1 R2 | R3 R4', name='loads', flipped=['R1'])"
+    );
+    // From the axis out, each pair's left one first.
+    assert_eq!(
+        resistor_images(&row),
+        vec![
+            ("R1".to_string(), "R4".to_string()),
+            ("R4".to_string(), "R1".to_string()),
+            ("R2".to_string(), "R3".to_string()),
+            ("R3".to_string(), "R2".to_string()),
+        ]
+    );
+    assert_eq!(
+        capacitors("C1", &Value::from("up")).unwrap_err().0,
+        "contacts is 'up'; its bottom plate's cuts stand \"left\" or \"right\" of its top plates"
+    );
+    assert!(
+        capacitors("C1|", &Value::from("up"))
+            .unwrap_err()
+            .0
+            .contains("no axis")
+    );
+    assert_eq!(
+        one_capacitor(&strs(&["C1", "C2"])).unwrap_err().0,
+        "it names 2 capacitors; a row draws one capacitor, as Layout.capacitor does: put each in \
+         a row of its own"
+    );
+}
+
+#[test]
+fn a_frames_name_is_a_word() {
+    assert_eq!(check_frame(&Value::from("_core2"), 1), Ok(()));
+    // Python's \w takes in a letter or number beyond ASCII, but not a
+    // combining mark that Rust's alphabetic takes, nor a symbol.
+    assert_eq!(check_frame(&Value::from("aµ²٣Ⅻ"), 1), Ok(()));
+    assert!(check_frame(&Value::from("a\u{345}"), 1).is_err());
+    assert!(check_frame(&Value::from("a\u{24b6}"), 1).is_err());
+    assert!(check_frame(&Value::from("µa"), 1).is_err());
+    assert!(check_frame(&Value::Int(5), 1).is_err());
+    assert_eq!(
+        check_frame(&Value::from("core"), 0).unwrap_err().0,
+        "a frame holds one row or more"
+    );
+    assert_eq!(frame_call(&Value::from("a'b")), "frame(\"a'b\")");
+}
+
+#[test]
+fn located_names_a_source_where_it_has_one() {
+    assert_eq!(located(&Some("a.py:1".to_string()), "x"), "a.py:1: x");
+    assert_eq!(located(&Some(String::new()), "x"), "x");
+    assert_eq!(located(&None, "x"), "x");
+}

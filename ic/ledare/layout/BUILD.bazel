@@ -269,7 +269,10 @@ rust_test(
 # and computes the floats that its Python did: the crate `python_format`.
 rust_library(
     name = "python_format_rust",
-    srcs = ["python_format.rs"],
+    srcs = [
+        "python_format.rs",
+        "python_printable.rs",
+    ],
     crate_name = "python_format",
 )
 
@@ -387,6 +390,7 @@ pyo3_module(
     deps = [
         ":geometry_rust",
         ":joined_rust",
+        ":mirrored_rust",
         ":spacing_rust",
         ":tech_rust",
         "//ic/ledare/layout/devices:devices_rust",
@@ -395,6 +399,16 @@ pyo3_module(
         "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+# The registry of the Rust copies of Python's value types' methods, the
+# macro `mirrored!`, by which each extension lists its own for
+# mirrored_test (decisions/layout_library.md, "A value type's data may be
+# in both languages, ...").
+rust_library(
+    name = "mirrored_rust",
+    srcs = ["mirrored.rs"],
+    crate_name = "mirrored",
 )
 
 # Every Rust source of the repository's own that the core extension builds
@@ -423,6 +437,8 @@ py_test(
         ":relaxed_rules",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/devices",
+        "//ic/ledare/layout/rows:placement",
+        "//ic/ledare/layout/rows:placement_extension",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

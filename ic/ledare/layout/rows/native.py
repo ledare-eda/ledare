@@ -48,6 +48,7 @@ from ic.ledare.layout.rows.declarations import (
     RowsError,
     Taps,
     Transistors,
+    crate,
     located,
 )
 from ic.ledare.layout.rows.facing import Edges, facing
@@ -102,30 +103,7 @@ class Resistors:
     flipped: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if isinstance(self.flipped, str):
-            raise RowsError(
-                f"{self!r}: flipped is {self.flipped!r}; it names resistors, as "
-                f"flipped=({self.flipped!r},)"
-            )
-        if not self.names:
-            raise RowsError(f"{self!r}: it names no resistors; a row names one or more")
-        if self.right is not None and len(self.left) != len(self.right):
-            raise RowsError(
-                f"{self!r}: it names {len(self.left)} left of the axis and "
-                f"{len(self.right)} right of it; a mirrored row names as many on "
-                "each side, each the mirror image of the one at the mirrored place"
-            )
-        twice = sorted({n for n in self.names if self.names.count(n) > 1})
-        if twice:
-            raise RowsError(
-                f"{self!r}: names {', '.join(twice)} more than once; a resistor row "
-                "draws each resistor once, each multiplier a strip of its own"
-            )
-        others = sorted(set(self.flipped) - set(self.names))
-        if others:
-            raise RowsError(
-                f"{self!r}: flips {', '.join(others)}, which it doesn't name"
-            )
+        crate.check_resistors(self)
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -134,19 +112,10 @@ class Resistors:
 
     def images(self) -> dict[str, str]:
         """Each resistor of a mirrored row and its mirror image."""
-        if self.right is None:
-            return {}
-        found: dict[str, str] = {}
-        for a, b in zip(self.left, reversed(self.right), strict=False):
-            found[a], found[b] = b, a
-        return found
+        return dict(crate.resistor_images(self))
 
     def __repr__(self) -> str:
-        text = " ".join(self.left)
-        if self.right is not None:
-            text += " | " + " ".join(self.right)
-        flipped = f", flipped={self.flipped!r}" if self.flipped else ""
-        return f"resistors({text!r}, name={self.name!r}{flipped})"
+        return crate.resistors_code(self)
 
 
 def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resistors:
@@ -158,21 +127,10 @@ def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resist
     the top: resistors("R1 | R2", name="loads"), resistors("R0 R1 R2",
     name="chain", flipped=("R1",)). A row string that isn't one, a name
     twice, and a flipped name that isn't the row's, are a RowsError."""
-    call = f"resistors({names!r}, name={name!r})"
-    if isinstance(flipped, str):
-        raise RowsError(
-            f"{call}: flipped is {flipped!r}; it names resistors, as "
-            f"flipped=({flipped!r},)"
-        )
-    words = names.split()
-    if any("|" in w and w != "|" for w in words):
-        raise RowsError(f'{call}: "|", the axis, stands apart from the names')
-    axes = words.count("|")
-    if axes > 1:
-        raise RowsError(f'{call}: it has {axes} axes; a row has at most one "|"')
-    left = tuple(words[: words.index("|")]) if axes else tuple(words)
-    right = tuple(words[words.index("|") + 1 :]) if axes else None
-    return Resistors(left, right, name, tuple(flipped))
+    left, right = crate.resistors(names, name, flipped)
+    return Resistors(
+        tuple(left), None if right is None else tuple(right), name, tuple(flipped)
+    )
 
 
 @dataclass(frozen=True)
@@ -191,29 +149,14 @@ class Capacitors:
     contacts: Literal["left", "right"]
 
     def __post_init__(self) -> None:
-        if not self.names:
-            raise RowsError(f"{self!r}: it names no capacitor; a row names one")
-        if len(self.names) > 1:
-            raise RowsError(
-                f"{self!r}: it names {len(self.names)} capacitors; a row draws "
-                "one capacitor, as Layout.capacitor does: put each in a row of "
-                "its own"
-            )
-        if self.contacts not in ("left", "right"):
-            raise RowsError(
-                f"{self!r}: contacts is {self.contacts!r}; its bottom plate's cuts "
-                'stand "left" or "right" of its top plates'
-            )
+        crate.check_capacitors(self)
 
     def images(self) -> dict[str, str]:
         """None: a row of one capacitor has no axis."""
         return {}
 
     def __repr__(self) -> str:
-        return (
-            f"capacitors({' '.join(self.names)!r}, name={self.name!r}, "
-            f"contacts={self.contacts!r})"
-        )
+        return crate.capacitors_code(self)
 
 
 def capacitors(
@@ -226,15 +169,7 @@ def capacitors(
     as a row of transistors states ``sd``: capacitors("CC", name="cc",
     contacts="left"). A row of no capacitor or of several, an axis, and
     contacts that are neither side, are a RowsError."""
-    call = f"capacitors({names!r}, name={name!r}, contacts={contacts!r})"
-    words = names.split()
-    if any("|" in w for w in words):
-        raise RowsError(f'{call}: a row draws one capacitor, so it has no axis, "|"')
-    if contacts not in ("left", "right"):
-        raise RowsError(
-            f"{call}: contacts is {contacts!r}; its bottom plate's cuts stand "
-            '"left" or "right" of its top plates'
-        )
+    words = crate.capacitors(names, name, contacts)
     return Capacitors(tuple(words), name, contacts)
 
 
@@ -382,15 +317,7 @@ class Frame:
     gaps: tuple[Gap, ...] = ()
 
     def __post_init__(self) -> None:
-        if not isinstance(self.name, str) or not re.fullmatch(
-            r"[A-Za-z_]\w*", self.name
-        ):
-            raise RowsError(
-                f"frame({self.name!r}): a frame's name is a letter or _, then "
-                "letters, digits or _"
-            )
-        if not self.rows:
-            raise RowsError(f"frame({self.name!r}): a frame holds one row or more")
+        crate.check_frame(self.name, len(self.rows))
 
     def __repr__(self) -> str:
         rows = ", ".join(repr(r) for r in self.rows)

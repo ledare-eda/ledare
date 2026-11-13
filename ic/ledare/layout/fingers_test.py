@@ -277,9 +277,11 @@ class RowsTest(unittest.TestCase):
             if not f.dummy and f.source is not None:
                 left, total = drawn.get(f.device, (0, 0))
                 drawn[f.device] = (left + (f.source == "left"), total + 1)
-        counted = planning._added(
-            *(planning.directions(row) for row in _planned(rows, devices))
-        )
+        counted: dict[str, tuple[int, int]] = {}
+        for row in _planned(rows, devices):
+            for device, (left, total) in planning.directions(row).items():
+                before, all_ = counted.get(device, (0, 0))
+                counted[device] = (before + left, all_ + total)
         self.assertEqual(drawn, counted, name)
         # The lengths of diffusion at a run's ends and between runs don't
         # depend on the gates' length.

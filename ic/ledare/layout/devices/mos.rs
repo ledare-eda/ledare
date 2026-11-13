@@ -76,6 +76,15 @@ impl Group {
     pub fn last(&self) -> Result<&str> {
         self.region(-1)
     }
+
+    /// The group turned the other way, its drain at the left end if it
+    /// wasn't: Python's `flip`.
+    pub fn flip(&self) -> Group {
+        Group {
+            flipped: !self.flipped,
+            ..self.clone()
+        }
+    }
 }
 
 /// `fingers` dummy fingers beside group `end`, sharing its region on `net`:

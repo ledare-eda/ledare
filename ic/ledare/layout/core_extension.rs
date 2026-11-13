@@ -1618,34 +1618,6 @@ mod _core {
             (rect.x0, rect.y0, rect.x1, rect.y1)
         }
 
-        /// Each copy, `crate::Type::method as "the Python it copies" => its
-        /// call on the arguments`, by its path, a module's too: `copies`
-        /// lists them, and `call` calls one.
-        macro_rules! mirrored {
-            ($($($path:ident)::+ as $python:literal
-                => |$($arg:ident : $at:ty),*| $body:expr;)*) => {
-                /// Each copy: its path and the Python that it copies.
-                pub fn copies() -> Vec<(String, &'static str)> {
-                    vec![$((stringify!($($path)::+).replace(' ', ""), $python)),*]
-                }
-
-                /// The copy at `path` on `args`.
-                pub fn call<'py>(
-                    py: Python<'py>,
-                    path: &str,
-                    args: &Bound<'py, PyTuple>,
-                ) -> PyResult<Bound<'py, PyAny>> {
-                    $(
-                        if path == stringify!($($path)::+).replace(' ', "") {
-                            let ($($arg,)*): ($($at,)*) = args.extract()?;
-                            return ($body).into_bound_py_any(py);
-                        }
-                    )*
-                    Err(PyValueError::new_err(format!("no copy {path}")))
-                }
-            };
-        }
-
         /// A row's `Group`, read as the devices' drawing reads one.
         struct G(devices::mos::Group);
 
@@ -1685,7 +1657,7 @@ mod _core {
             }
         }
 
-        mirrored! {
+        mirrored::mirrored! {
             geometry::Rect::checked as "Rect.__init__"
                 => |x0: i64, y0: i64, x1: i64, y1: i64|
                     answer(geometry::Rect::checked(x0, y0, x1, y1).map(sides));

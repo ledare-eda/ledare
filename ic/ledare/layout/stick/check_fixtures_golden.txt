@@ -105,6 +105,42 @@ cuts.stk:43:9: a second `cut_choices`, where a diagram states one at most (in gf
         cut_choices("heuristic"),
         ^^^^^^^^^^^^^^^^^^^^^^^^
 
+== declarations.stk
+passes on: 
+declarations.stk:9:51: contact_rows is 0; a tap's contact rows are a whole number from 1 (in gf180mcuD, sky130A)
+                top := rail("vdd", contact_rows = 0),
+                                                  ^
+declarations.stk:10:29: a row's pattern "M1 ~ | M2": "~" stands between two devices' names, as in "M1 ~ M2": a mark at a row's end, or beside its axis, where the nets decide, joins nothing (in gf180mcuD, sky130A)
+                pair := row("M1 ~ | M2", sd = "up"),
+                            ^^^^^^^^^^^
+declarations.stk:11:63: dummies is -1; a row's dummies are a whole number from 0, the dummy fingers at each of its ends (in gf180mcuD, sky130A)
+                load := row("M3 / M4", sd = "down", dummies = -1),
+                                                              ^^
+declarations.stk:12:29: a row's pattern "M1 ~ M3 | M4 M2": its right half's marks aren't the mirror images of its left half's: a mirrored row is written "MD3 ~ M3 | M4 ~ MD4", each mark at the mirrored place, as the halves are drawn as mirror images (in gf180mcuD, sky130A)
+                quad := row("M1 ~ M3 | M4 M2", sd = "down"),
+                            ^^^^^^^^^^^^^^^^^
+declarations.stk:13:29: "M0|M0" in a row's pattern "M0|M0" is no device of the schematic (in gf180mcuD, sky130A)
+                tail := row("M0|M0", sd = "up"),
+                            ^^^^^^^
+declarations.stk:13:29: a row's pattern "M0|M0": "M0|M0" isn't a device's name; "|", the axis, stands apart from the names, as in "M1 | M2" (in gf180mcuD, sky130A)
+                tail := row("M0|M0", sd = "up"),
+                            ^^^^^^^
+declarations.stk:14:36: a row of resistors' pattern "R1 R1": names R1 more than once; a resistor row draws each resistor once, each multiplier a strip of its own (in gf180mcuD, sky130A)
+                chain := resistors("R1 R1", body := rail("vss", width = 0), turned = ["R2"]),
+                                   ^^^^^^^
+declarations.stk:14:73: rail_width is 0; a rail's width is a positive whole number of nanometres, or None for the PDK's least (in gf180mcuD, sky130A)
+                chain := resistors("R1 R1", body := rail("vss", width = 0), turned = ["R2"]),
+                                                                        ^
+declarations.stk:14:86: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 R1", body := rail("vss", width = 0), turned = ["R2"]),
+                                                                                     ^^^^^^
+declarations.stk:15:35: a row of capacitors' pattern "": it names no capacitor; a row names one (in gf180mcuD, sky130A)
+                cap := capacitors(""),
+                                  ^^
+
+== defaults.stk
+passes on: gf180mcuD, sky130A
+
 == empty_frames.stk
 passes on: gf180mcuD, sky130A
 unpaired: empty_frames.stk:7:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 13 that compares it (in gf180mcuD, sky130A)
@@ -449,10 +485,13 @@ schematic.stk:6:37: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
 schematic.stk:11:29: "R1" in a row's pattern "M1 R1 | M2" is a resistor, where the row's devices are MOSFETs (in gf180mcuD, sky130A)
                 pair := row("M1 R1 | M2", sd = "up"),
                             ^^^^^^^^^^^^
-schematic.stk:12:30: "M3 | M4 | M9" has 2 axes, where a row has at most one `|` (in gf180mcuD, sky130A)
+schematic.stk:11:29: a row's pattern "M1 R1 | M2": it names 2 devices left of the axis and 1 right of it; a mirrored row names as many on each side, each the mirror image of the one at the mirrored place (in gf180mcuD, sky130A)
+                pair := row("M1 R1 | M2", sd = "up"),
+                            ^^^^^^^^^^^^
+schematic.stk:12:30: "M9" in a row's pattern "M3 | M4 | M9" is no device of the schematic (in gf180mcuD, sky130A)
                 loads := row("M3 | M4 | M9", sd = "down"),
                              ^^^^^^^^^^^^^^
-schematic.stk:12:30: "M9" in a row's pattern "M3 | M4 | M9" is no device of the schematic (in gf180mcuD, sky130A)
+schematic.stk:12:30: a row's pattern "M3 | M4 | M9": it has 2 axes; a row has at most one "|" (in gf180mcuD, sky130A)
                 loads := row("M3 | M4 | M9", sd = "down"),
                              ^^^^^^^^^^^^^^
 schematic.stk:13:36: "M0" in a row of resistors' pattern "R1 M0" is a MOSFET, where the row's devices are resistors (in gf180mcuD, sky130A)
@@ -461,7 +500,10 @@ schematic.stk:13:36: "M0" in a row of resistors' pattern "R1 M0" is a MOSFET, wh
 schematic.stk:13:75: "R9" is no device of the schematic (in gf180mcuD, sky130A)
                 chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
                                                                           ^^^^^^
-schematic.stk:14:35: "C1 | C1" isn't one capacitor, which a row of capacitors is (in gf180mcuD, sky130A)
+schematic.stk:13:75: a row of resistors' pattern "R1 M0": flips R9, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
+                                                                          ^^^^^^
+schematic.stk:14:35: a row of capacitors' pattern "C1 | C1": a row draws one capacitor, so it has no axis, "|" (in gf180mcuD, sky130A)
                 cap := capacitors("C1 | C1"),
                                   ^^^^^^^^^
 schematic.stk:19:9: "Q7" is no device of the schematic (in gf180mcuD, sky130A)

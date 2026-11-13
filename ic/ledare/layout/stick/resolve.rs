@@ -14,6 +14,9 @@
 
 use std::collections::BTreeMap;
 
+use rows::declarations;
+use rows::text::Value;
+
 use crate::checks;
 use crate::diagnostic::Diagnostic;
 use crate::document::kinds::{Kind, RefKind};
@@ -415,16 +418,19 @@ impl<'a> Builder<'a> {
 
     /// A row's or a passive row's pattern, checked against the schematic
     /// (stick_format.md, "Each variant checks", "Schematic"): its words are
-    /// devices of `kind`, and a row of capacitors' one capacitor. The rest of
-    /// a pattern, its marks and the halves' lengths, is the rows' placement's
-    /// to check, as it checks `place_rows`' rows today ("Intents, and where
-    /// each statement is checked"); a second `|`, which no `Pattern` holds,
-    /// is refused here.
+    /// devices of `kind`. The rest is the rows' placement's to check, as it
+    /// checks `place_rows`' rows ("Intents, and where each statement is
+    /// checked"), which its crate does here: a row's pattern as `row` reads
+    /// it, its marks and its halves; a row of resistors' as `resistors`
+    /// does, its axis and its halves; and a row of capacitors' one
+    /// capacitor, as `capacitors` does. Where the rows' crate refuses a
+    /// pattern, the pattern holds the words left and right of its first
+    /// `|`, without the marks, for the checks that read it after.
     fn pattern(&mut self, formula: &doc::Formula<types::Pattern>, kind: DeviceKind) -> Pattern {
         let range = formula.node.range;
         let text = self.value(formula).unwrap_or_default();
         let marks: &[&str] = if kind == DeviceKind::Mosfet {
-            &["~", "/"]
+            &[declarations::SHARE, declarations::BREAK]
         } else {
             &[]
         };
@@ -433,13 +439,9 @@ impl<'a> Builder<'a> {
             DeviceKind::Resistor => "a row of resistors'",
             _ => "a row of capacitors'",
         };
-        let mut sides: Vec<Vec<String>> = vec![Vec::new()];
-        for word in text.split_whitespace() {
-            if word == "|" {
-                sides.push(Vec::new());
-                continue;
-            }
-            if marks.contains(&word) {
+        let words = rows::text::split(&text);
+        for &word in &words {
+            if word == "|" || marks.contains(&word) {
                 continue;
             }
             match self.facts.devices.get(word) {
@@ -461,31 +463,54 @@ impl<'a> Builder<'a> {
                 ),
                 Some(_) => {}
             }
-            sides.last_mut().expect("a side").push(word.to_string());
         }
-        if sides.len() > 2 {
-            self.fail(
-                range,
-                format!(
-                    "{text:?} has {} axes, where a row has at most one `|`",
-                    sides.len() - 1
-                ),
-            );
-        }
-        if kind == DeviceKind::Capacitor && (sides.len() > 1 || sides[0].len() != 1) {
-            self.fail(
-                range,
-                format!("{text:?} isn't one capacitor, which a row of capacitors is"),
-            );
-        }
-        let mut sides = sides.into_iter();
-        let left = sides.next().unwrap_or_default();
-        let right = sides.next();
+        let parsed = match kind {
+            DeviceKind::Mosfet => declarations::parse_row(&text).map(|p| (p.left, p.right)),
+            DeviceKind::Resistor => {
+                declarations::resistors(&text, None).and_then(|(left, right)| {
+                    declarations::resistor_sides(&left, right.as_deref())?;
+                    Ok((left, right))
+                })
+            }
+            _ => declarations::capacitor_words(&text).and_then(|names| {
+                declarations::one_capacitor(&names)?;
+                Ok((names, None))
+            }),
+        };
+        let (left, right) = parsed.unwrap_or_else(|wrong| {
+            self.fail(range, format!("{row} pattern {text:?}: {wrong}"));
+            let mut sides = words.split(|&word| word == "|").map(|side| {
+                side.iter()
+                    .filter(|word| !marks.contains(word))
+                    .map(|word| word.to_string())
+                    .collect::<Vec<_>>()
+            });
+            (sides.next().unwrap_or_default(), sides.next())
+        });
         Pattern { text, left, right }
     }
 
-    /// The units that stand upside down, devices of the schematic; that they
-    /// are the row's is the rows' placement's to check.
+    /// The value of a keyword that may be left out, `default` where it is
+    /// left out or `None`, written or computed (stick_format.md,
+    /// "Signatures"), checked by the rows' crate as the rows' placement
+    /// checks it: a diagnostic at the keyword's place where `check` refuses
+    /// it.
+    fn checked(
+        &mut self,
+        formula: &Option<doc::Formula<Option<types::Int>>>,
+        default: Option<i64>,
+        check: fn(&Value) -> Result<(), declarations::Wrong>,
+    ) -> Option<i64> {
+        let value = self.keyword(formula).or(default);
+        if let (Some(formula), Err(wrong)) = (formula, check(&Value::from(value))) {
+            self.fail(formula.node.range, wrong.to_string());
+        }
+        value
+    }
+
+    /// The units that stand upside down, devices of the schematic; that a
+    /// row of resistors' are its own, the rows' crate checks where the row
+    /// is read.
     fn turned(
         &mut self,
         formula: &Option<doc::Formula<Option<types::List<types::Device>>>>,
@@ -566,7 +591,9 @@ impl<'a> Builder<'a> {
                         Some("down") => Side::Down,
                         _ => Side::Up,
                     };
-                    let dummies = self.keyword(&r.dummies).unwrap_or(0);
+                    let dummies = self
+                        .checked(&r.dummies, Some(0), declarations::dummies)
+                        .unwrap_or(0);
                     let butted = self.keyword(&r.butted).unwrap_or(false);
                     self.define(
                         id,
@@ -589,6 +616,18 @@ impl<'a> Builder<'a> {
                     let r = &row.thing;
                     let pattern = self.pattern(&r.pattern, DeviceKind::Resistor);
                     let turned = self.turned(&r.turned);
+                    if let (Some(formula), Err(wrong)) = (
+                        &r.turned,
+                        declarations::resistors_flipped(
+                            &pattern.devices().cloned().collect::<Vec<_>>(),
+                            &turned,
+                        ),
+                    ) {
+                        self.fail(
+                            formula.node.range,
+                            format!("a row of resistors' pattern {:?}: {wrong}", pattern.text),
+                        );
+                    }
                     let body = self.rail(&r.body, Some(index));
                     rows.push(id);
                     if let Some(body) = body {
@@ -885,8 +924,10 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        let contact_rows = self.keyword(&r.contact_rows).unwrap_or(1);
-        let width = self.keyword(&r.width);
+        let contact_rows = self
+            .checked(&r.contact_rows, Some(1), declarations::contact_rows)
+            .unwrap_or(1);
+        let width = self.checked(&r.width, None, declarations::rail_width);
         let ring = r.ring.as_ref().and_then(|ring| {
             let top = self.reference(ring)?;
             self.rings.push((id, top, ring.range));
