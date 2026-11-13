@@ -278,8 +278,8 @@ and the gaps that the picture's declarations hold equal (`alike`), indices into
 the rows' gaps. Steps 9 to 11 make the lowering's input and result protobuf
 messages, so that it could run as a program of its own on a request. They also
 make its input an IR that its clients expand into alike: authored routing in
-Python, the pictures, and the routing documents that !481 explores, a stored
-form of a block's rows, tracks and columns that a stick view reads and edits.
+Python, the pictures, and stick diagrams ([stick.md](stick.md)), a stored form
+of a block's rows, tracks and columns that a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over
@@ -348,8 +348,8 @@ orders in the lowering's solve."). In the IR:
   expansion. An author who means a relation that the picture leaves open states
   an `order`.
 - Authored routing states that no pair it names not has a relation.
-- A routing document states its written order, as the one relation where it
-  binds and preferred where it doesn't.
+- A stick diagram states its written order, as the one relation where it binds,
+  and prefers none where it doesn't.
 
 So the lowering reads no line, column or frame, no client is held to another's
 rule, and no client states a relation per pair of its objects, which today's
@@ -375,7 +375,7 @@ that the pictures relate, 32 stood opposite to the drawing, against 8 under
 today's rule; 29 of the 32 took the reversed relation, and the 8 are pairs drawn
 on different lines that the solve stood side by side. The probe kept the
 expansion's orders, which a picture states in the IR too, so it covers pictures,
-not a client that binds less, as a routing document. It also found a hole in the
+not a client that binds less, as a stick diagram. It also found a hole in the
 separation proof, which step 10 closes first.
 
 The result:
@@ -858,29 +858,19 @@ choice's value as a field of their result, by the graph's names.
   changes when a column is inserted between, and choices that relate two
   objects, or that the expansion makes, need keys too. Keys of net, terminal and
   label names and the relation ("clkb's gate access left of outp's via") would
-  hold; a choice without such a key is searched again on update. A routing
-  document (!481) binds a name to every row, rail, track and column, and names a
-  via of a column by its column and its track, which an edit elsewhere doesn't
-  move. The general IR keeps the clients' names as its own ("A program on a
-  general IR").
+  hold; a choice without such a key is searched again on update. A stick diagram
+  binds a name to every row, rail, track and column, and names a via of a column
+  by its column and its track, which an edit elsewhere doesn't move. The general
+  IR keeps the clients' names as its own ("A program on a general IR").
 - **Which orders are open, in a client's terms.** The order completion's
   candidates are the pairs that the separation proof can't relate in the
   discovery problem. So which orders a block leaves open isn't read from its
-  picture or its document. A client learns them from a lowering's report (step
-  6), as a document's `left_of` and `above` would need to.
+  picture or its stick diagram. A client learns them from a lowering's report
+  (step 6), as a stick diagram's `left_of` and `above` would need to.
 - **How much authored routing restricts.** Whether authored routing should leave
   the pairs it names not to the completion rather than to the proof is authored
   routing's question, not the IR's. It would move the layouts drawn so, as
   stating nothing moves the pictures'; the probe didn't run it.
-- **A routing document's cuts.** A document states `cuts = 2` with no `along`,
-  two cuts on an axis that the solve chooses, and counts on every join of the
-  layout or of some nets (`cuts(n, nets = ...)`). Today's statements are
-  narrower: `two_cuts` names the axis, a via's choice is two cuts along x, along
-  y or one cut, and a statement may name only a via that the lowering chooses
-  for (one whose connection may be by one cut). Either a document states only
-  what today's statements say, or the contract gains a statement of the count
-  with the axis open, and says what a count on every join means where the
-  lowering chooses nothing.
 - **Sweeps.** A sweep's variants have no targets; a base variant's lockfile
   could give each variant a start, its entries kept where they still work there,
   rather than pins. The IR's rule moves a block's choices more with its sizes:
@@ -949,7 +939,7 @@ choice's value as a field of their result, by the graph's names.
   than the block's layout in 5 size variants, all the StrongARM's, where the
   IR's rule did in 18: fewer, not none. So it isn't chosen for now; a picture
   could state one later, where it is shown to draw meaningfully better.
-- **Sets of contacts in the IR,** such as a routing document's
+- **Sets of contacts in the IR,** such as a stick diagram's
   `contacts(row, net)`, which holds at any finger count. The clients expand them
   on the placed rows, as a picture expands a collector, and the IR keeps one
   node for each terminal, which the lowering reads.

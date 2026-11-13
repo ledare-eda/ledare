@@ -3684,55 +3684,55 @@ without stating so; and no client states a pair's relations or the one that it
 prefers.
 
 *Rejected:* the picture's rule as the IR's (it would hold every client to it, a
-routing document whose written order binds less among them:
-proposals/lowering.md, "A program on a general IR"); the picture's rule as a
-picture's statements, each pair that it relates with the relations that it draws
-and the one that it prefers (they hold every pair that it relates, as the
-candidates are found only in the discovery problem, a number that grows as the
-square of its objects; nor has the rule a compact form without the picture's
-shape: it relates nothing by line across frames side by side, though an object
-outside the frames relates by line to objects in both, so its relations by line
-aren't one order of lines, as ranks of each object on each axis would give); a
-sketch in the IR, each object's interval of x ranks and of y ranks in its
-client's grid, from which the completion took its options by the picture's rule
-(it would make that rule the IR's); an arrangement that a picture prefers, ranks
-of each object on each axis, linear in its objects, from which the objective
-prefers the relations that it draws, binding nothing (the nearest that the probe
-could run, every relation of every candidate pair with those that the picture
-draws preferred, took about the work of the IR's rule alone, moved eight layouts
-where it moved ten, and completed a relation otherwise than the block's layout
-in 5 size variants, all the StrongARM's, where the IR's rule did in 18: fewer,
-not none; a picture may state one later, where it is shown to draw meaningfully
-better); the tie's sense taken from where the picture draws the two, by line the
-one drawn above first and across the one drawn left (each object's lines and
-columns carried in the IR as a tie-break, a new field for a picture's soft
-preference: not chosen for now, and it may come where it is shown to matter, as
-the graph's order goes against the drawing in a third of the ties by line and
-nearly half across, above); the graph's order made the picture's reading order
-across its kinds, line by line (no one order follows both the lines and the
-columns of two objects drawn one above and right of the other, 235 of the 435
-choices drawn on different lines and columns, and it would reorder every
-coordinate's tie-break, which moves layouts that draw today); each pair's
-preference counted for itself, a choice weighing as many as its pairs (a pair
-and its image whose preferences oppose would pull against each other, the term
-preferring neither); one pair's preference taken for its images unsaid (which
-one would be the implementation's pick, and a disagreeing statement would be
-dropped silently); `draw` adding the orders that the proof lacked, lowering
-again, and turning those that took part in a conflict to left to right, as it
-did before step 3 of proposals/lowering.md (its result followed its search, a
-discrete choice decided above the lowering: "The IR fixes what is discrete;
-..."); the axis on which the lowering's point keeps the two apart (the point of
-a lowering that lacks a proof needn't keep them apart either way); a larger gap
-between the rows (0.125 µm more height on SKY130 where N beside K costs none);
-the expansion ordering every pair drawn diagonally apart (most never come close,
-and one such order conflicted with the bank's symmetry and made it infeasible);
-making the author draw these orders (a picture has no way to show them; `order`
-states one where a block's specs need it); an order on every layer (it also
-keeps apart the objects' other pads and their pads on different layers, which
-the proof didn't ask for: with layered orders, on the StrongARM with its input
-fingers doubled on GF180MCU, one such order cost 100 nm in a stack that had 20
-nm of room left); on every layer the two objects share (two vias' m3 pads, which
-the proof finds apart, would still be kept apart).
+stick diagram whose written order binds less among them: proposals/lowering.md,
+"A program on a general IR"); the picture's rule as a picture's statements, each
+pair that it relates with the relations that it draws and the one that it
+prefers (they hold every pair that it relates, as the candidates are found only
+in the discovery problem, a number that grows as the square of its objects; nor
+has the rule a compact form without the picture's shape: it relates nothing by
+line across frames side by side, though an object outside the frames relates by
+line to objects in both, so its relations by line aren't one order of lines, as
+ranks of each object on each axis would give); a sketch in the IR, each object's
+interval of x ranks and of y ranks in its client's grid, from which the
+completion took its options by the picture's rule (it would make that rule the
+IR's); an arrangement that a picture prefers, ranks of each object on each axis,
+linear in its objects, from which the objective prefers the relations that it
+draws, binding nothing (the nearest that the probe could run, every relation of
+every candidate pair with those that the picture draws preferred, took about the
+work of the IR's rule alone, moved eight layouts where it moved ten, and
+completed a relation otherwise than the block's layout in 5 size variants, all
+the StrongARM's, where the IR's rule did in 18: fewer, not none; a picture may
+state one later, where it is shown to draw meaningfully better); the tie's sense
+taken from where the picture draws the two, by line the one drawn above first
+and across the one drawn left (each object's lines and columns carried in the IR
+as a tie-break, a new field for a picture's soft preference: not chosen for now,
+and it may come where it is shown to matter, as the graph's order goes against
+the drawing in a third of the ties by line and nearly half across, above); the
+graph's order made the picture's reading order across its kinds, line by line
+(no one order follows both the lines and the columns of two objects drawn one
+above and right of the other, 235 of the 435 choices drawn on different lines
+and columns, and it would reorder every coordinate's tie-break, which moves
+layouts that draw today); each pair's preference counted for itself, a choice
+weighing as many as its pairs (a pair and its image whose preferences oppose
+would pull against each other, the term preferring neither); one pair's
+preference taken for its images unsaid (which one would be the implementation's
+pick, and a disagreeing statement would be dropped silently); `draw` adding the
+orders that the proof lacked, lowering again, and turning those that took part
+in a conflict to left to right, as it did before step 3 of proposals/lowering.md
+(its result followed its search, a discrete choice decided above the lowering:
+"The IR fixes what is discrete; ..."); the axis on which the lowering's point
+keeps the two apart (the point of a lowering that lacks a proof needn't keep
+them apart either way); a larger gap between the rows (0.125 µm more height on
+SKY130 where N beside K costs none); the expansion ordering every pair drawn
+diagonally apart (most never come close, and one such order conflicted with the
+bank's symmetry and made it infeasible); making the author draw these orders (a
+picture has no way to show them; `order` states one where a block's specs need
+it); an order on every layer (it also keeps apart the objects' other pads and
+their pads on different layers, which the proof didn't ask for: with layered
+orders, on the StrongARM with its input fingers doubled on GF180MCU, one such
+order cost 100 nm in a stack that had 20 nm of room left); on every layer the
+two objects share (two vias' m3 pads, which the proof finds apart, would still
+be kept apart).
 
 **A completed order holds the shapes that the proof lacked an order for: of a
 straight run of several segments, the run, named along it by its end that faces
