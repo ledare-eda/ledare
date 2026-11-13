@@ -332,27 +332,27 @@ snapshot (`request_of`, its rows by `rows_of`), places the rows between them,
 builds its own types from the drawing (`DrawnGraph`, `Routed`) and holds the
 room's request as a function on its error, is `routing/lowered.py`'s (`lower`).
 Today's code differs, until step 10's later MRs of the proposal: `draw` passes
-the order completion's options as a function (`relations`, the IR's rule, which
-reads the expansion's runs that join two vias), which they take out of `lower`'s
-arguments; and the lowering parses the names of the rows' objects
-(graph_order.py), as `draw` parses a conflict's text. *Rejected:* drawing into
-the `Layout` with an undo for each trial, as before step 2 (what a trial leaves
-behind makes the drawing depend on the trials before it, and derived gaps would
-then draw otherwise than stated, "A gap between native rows is pinned, ..."); a
-copy of the `Layout` for each trial (a cell copied a trial, the result still
-read from a mutable object); the failed lowering's constraints in a list that
-the loops pass for it to fill (an output parameter); the caller's objects as the
-input, as step 2 left them (a snapshot holds identities, the layout's `Tech` and
-the rows' declarations, which no other program can read, and the input is
-whatever the code reaches, not a stated list); the rows' placement in the
-lowering, their declarations in the request (one request, but the placement's
-code in the program and an input shaped by the declarations); the rows moved as
-data between the passes (not exact: a ring's columns gain contacts as the rows
-part, and the latch-up check and the placement's refusals wouldn't run); the
-messages as the code's types (above); the conflict and the work limit as result
-values before the messages (each raise and catch changed twice); the caller's
-error a subclass (a type that `located`, `noted`, `whatever_the_gaps` and each
-catch would keep, for a slot that the solve's own errors leave empty too).
+the order completion's options as a function (`relations`, the IR's rule), which
+they take out of `lower`'s arguments; and the lowering parses the names of the
+rows' objects (graph_order.py), as `draw` parses a conflict's text. *Rejected:*
+drawing into the `Layout` with an undo for each trial, as before step 2 (what a
+trial leaves behind makes the drawing depend on the trials before it, and
+derived gaps would then draw otherwise than stated, "A gap between native rows
+is pinned, ..."); a copy of the `Layout` for each trial (a cell copied a trial,
+the result still read from a mutable object); the failed lowering's constraints
+in a list that the loops pass for it to fill (an output parameter); the caller's
+objects as the input, as step 2 left them (a snapshot holds identities, the
+layout's `Tech` and the rows' declarations, which no other program can read, and
+the input is whatever the code reaches, not a stated list); the rows' placement
+in the lowering, their declarations in the request (one request, but the
+placement's code in the program and an input shaped by the declarations); the
+rows moved as data between the passes (not exact: a ring's columns gain contacts
+as the rows part, and the latch-up check and the placement's refusals wouldn't
+run); the messages as the code's types (above); the conflict and the work limit
+as result values before the messages (each raise and catch changed twice); the
+caller's error a subclass (a type that `located`, `noted`, `whatever_the_gaps`
+and each catch would keep, for a slot that the solve's own errors leave empty
+too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -3655,15 +3655,26 @@ that the solve took, the stated ones among them (`DrawnGraph.orders`,
 entry counts and hashes. Columns aren't to scale, so the picture can't tell
 which of its objects end up close; the differences can. An order keeps apart the
 two shapes' layer, and for a cut the metals whose pads enclose it, but for the
-layer of a run that joins the two, a column or a track, whose pads on it are one
-conductor; shapes on two layers get an order on every layer (`_completing`).
-What a completed order holds, of a straight run and of a wire's ends, is the
-next entry's. A row's own objects, its bound, its rail, its contacts' supports,
-its metal and the straps that the picture draws on it, are completed as any
-others, across frames side by side and within a frame. The double tail's picture
-on SKY130 needs a choice: once a run's pads could overlap, the proof needed its
-N column apart from the clkb riser K, and N below K needs 0.125 µm more height
-than the rows' gaps leave, where N right of K fits.
+layer of a segment that joins the two, two vias that end it, a column's or a
+track's, whose pads on it are one conductor; shapes on two layers get an order
+on every layer (`_completing`). The lowering reads which vias are so joined of
+the graph (`graph_rows.joined`), not of the picture: two vias that end one
+segment, on its layer, and a landing, whose pad on its track's layer is the
+track's metal wherever along the track it stands, as the proof takes it
+(`graph_footprints._joins`), with every via of the track's run and every other
+landing on the track, on that layer. These pairs aren't the picture's runs':
+they take in the vias that a collector's bus joins, of which no picture run
+names both ends, and join a landing to more than its neighbours along its track,
+which the graph doesn't order, as where each landing stands is the solve's. Yet
+on the 59 block layouts and in Ledare's and the framework's tests, every
+candidate took the options that the picture's runs gave it. What a completed
+order holds, of a straight run and of a wire's ends, is the next entry's. A
+row's own objects, its bound, its rail, its contacts' supports, its metal and
+the straps that the picture draws on it, are completed as any others, across
+frames side by side and within a frame. The double tail's picture on SKY130
+needs a choice: once a run's pads could overlap, the proof needed its N column
+apart from the clkb riser K, and N below K needs 0.125 µm more height than the
+rows' gaps leave, where N right of K fits.
 
 A probe on !486's lowering completed so on the 55 of the 59 block layouts that
 lower, the expansion's orders kept (!485's description gives its tables):
@@ -3677,34 +3688,45 @@ and 18 of the 115 size variants that drew completed a relation otherwise than
 their block's layout, against none.
 
 Today's code differs until step 10's later MRs of proposals/lowering.md: `draw`
-gives `lower` the IR's rule as its `relations` (`order_options`, which reads the
-expansion's runs that join two vias), so authored routing completes no order
-without stating so; and no client states a pair's relations or the one that it
-prefers.
+gives `lower` the IR's rule as its `relations` (`order_options`), so authored
+routing completes no order without stating so; and no client states a pair's
+relations or the one that it prefers.
 
-*Rejected:* the picture's rule as the IR's (it would hold every client to it, a
-stick diagram whose written order binds less among them: proposals/lowering.md,
-"A program on a general IR"); the picture's rule as a picture's statements, each
-pair that it relates with the relations that it draws and the one that it
-prefers (they hold every pair that it relates, as the candidates are found only
-in the discovery problem, a number that grows as the square of its objects; nor
-has the rule a compact form without the picture's shape: it relates nothing by
-line across frames side by side, though an object outside the frames relates by
-line to objects in both, so its relations by line aren't one order of lines, as
-ranks of each object on each axis would give); a sketch in the IR, each object's
-interval of x ranks and of y ranks in its client's grid, from which the
-completion took its options by the picture's rule (it would make that rule the
-IR's); an arrangement that a picture prefers, ranks of each object on each axis,
-linear in its objects, from which the objective prefers the relations that it
-draws, binding nothing (the nearest that the probe could run, every relation of
-every candidate pair with those that the picture draws preferred, took about the
-work of the IR's rule alone, moved eight layouts where it moved ten, and
-completed a relation otherwise than the block's layout in 5 size variants, all
-the StrongARM's, where the IR's rule did in 18: fewer, not none; a picture may
-state one later, where it is shown to draw meaningfully better); the tie's sense
-taken from where the picture draws the two, by line the one drawn above first
-and across the one drawn left (each object's lines and columns carried in the IR
-as a tie-break, a new field for a picture's soft preference: not chosen for now,
+*Rejected:* the vias that a picture's runs join, as the expansion gave the
+lowering (a member of the picture's that the lowering read); every two vias on
+one straight run (one conductor, but it left m2 out of an order of two collector
+vias of `shared_tracks_test`'s fixture that no segment joins, which the
+picture's runs keep apart on m2); a segment's two vias alone (two landings on
+one track, or a landing and a via of its run, whose cuts the proof lacks apart,
+would get an order that keeps the track's layer apart, which the picture's runs
+kept out between neighbours: no layout or test has such a lack, but nothing in
+the proof excludes one, as it joins only the landings' pads on the track's
+layer, not their cuts); a landing's neighbours along its track alone (the graph
+doesn't order the landings along a track); the joins a field of the graph that
+each client fills (each would compute what its segments and tracks imply); the
+picture's rule as the IR's (it would hold every client to it, a stick diagram
+whose written order binds less among them: proposals/lowering.md, "A program on
+a general IR"); the picture's rule as a picture's statements, each pair that it
+relates with the relations that it draws and the one that it prefers (they hold
+every pair that it relates, as the candidates are found only in the discovery
+problem, a number that grows as the square of its objects; nor has the rule a
+compact form without the picture's shape: it relates nothing by line across
+frames side by side, though an object outside the frames relates by line to
+objects in both, so its relations by line aren't one order of lines, as ranks of
+each object on each axis would give); a sketch in the IR, each object's interval
+of x ranks and of y ranks in its client's grid, from which the completion took
+its options by the picture's rule (it would make that rule the IR's); an
+arrangement that a picture prefers, ranks of each object on each axis, linear in
+its objects, from which the objective prefers the relations that it draws,
+binding nothing (the nearest that the probe could run, every relation of every
+candidate pair with those that the picture draws preferred, took about the work
+of the IR's rule alone, moved eight layouts where it moved ten, and completed a
+relation otherwise than the block's layout in 5 size variants, all the
+StrongARM's, where the IR's rule did in 18: fewer, not none; a picture may state
+one later, where it is shown to draw meaningfully better); the tie's sense taken
+from where the picture draws the two, by line the one drawn above first and
+across the one drawn left (each object's lines and columns carried in the IR as
+a tie-break, a new field for a picture's soft preference: not chosen for now,
 and it may come where it is shown to matter, as the graph's order goes against
 the drawing in a third of the ties by line and nearly half across, above); the
 graph's order made the picture's reading order across its kinds, line by line

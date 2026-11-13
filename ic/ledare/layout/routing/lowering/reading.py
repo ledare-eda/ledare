@@ -44,7 +44,8 @@ class Read(NamedTuple):
     wide (`widths`), with its objects; and what follows from it: the graph's
     order (`graph_order.places`), what is drawn before the routing, the
     segments that widths size and why each shape is as wide as it is, the
-    straight runs and the landings' tracks, the rails' pins, the segments
+    straight runs and the landings' tracks, the vias whose pads a segment or
+    a track joins (`graph_rows.joined`), the rails' pins, the segments
     that meet each point, the pins and pads whose native metal meets its
     layer's area, the spacings for ``finish`` and the spaces that they
     ask."""
@@ -71,6 +72,7 @@ class Read(NamedTuple):
     widened_by: dict[str, str]
     runs: tuple[tuple[Segment, ...], ...]
     tracks: dict[str, Track]
+    joined: dict[frozenset[str], frozenset[str]]
     rails: set[str]
     incident: dict[str, list[Segment]]
     native_area: set[tuple[str, str]]
@@ -163,6 +165,7 @@ def read(
     )
     runs = straight_runs(graph.segments, alias)
     tracks = graph_rows.tracks(landings, runs, alias)
+    joined = graph_rows.joined(nodes, graph.segments, tracks)
     rail_names = (
         {r.rail.name for r in request.placed.native_rows.rows if r.rail}
         if request.placed.native_rows is not None
@@ -214,6 +217,7 @@ def read(
         widened_by,
         runs,
         tracks,
+        joined,
         rails,
         incident,
         native_area,

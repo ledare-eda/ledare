@@ -242,9 +242,10 @@ class Expansion:
     techniques: tuple[statements.Verdict, ...] = ()
     # The pairs of vias that a run joins, by their names, and the layers
     # of the runs that join them, on which their pads are one conductor: the
-    # expansion orders no two that a column joins, and the lowering
-    # completes an order between two on any layer but those
-    # (`order_options`).
+    # expansion orders no two that a column joins. The lowering reads its own
+    # of the graph (`graph_rows.joined`), not these pairs: it also joins two
+    # vias that a collector's bus joins, and a landing to every via and
+    # landing of its track, but the completion's options come out the same.
     joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
     # On each track that two rows share, the collector and the contact (its
     # binding name) that each via, escape and access is of, by the member's
@@ -571,7 +572,7 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
             native.object_layers,
             native.object_spaces,
             alike=alike,
-            relations=partial(order_options, snapshot.tech, checked),
+            relations=partial(order_options, snapshot.tech),
         )
     except ConstraintError as error:
         located = error.located(checked.located)

@@ -14,8 +14,15 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from ic.ledare.layout.routing.graph import Correspondence, Graph, Segment
-from ic.ledare.layout.routing.lowering import open_orders
+from ic.ledare.layout.routing.graph import (
+    Correspondence,
+    Graph,
+    Junction,
+    Pin,
+    Segment,
+    Via,
+)
+from ic.ledare.layout.routing.lowering import graph_rows, open_orders
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import (
@@ -24,8 +31,12 @@ from ic.ledare.layout.routing.lowering.open_orders import (
     Opened,
     _open_orders,
     _order_terms,
+    order_options,
 )
+from ic.ledare.layout.routing.lowering.results import Lack
 from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdks
 
 
 def _choice(
@@ -144,6 +155,89 @@ def _taken(costly: tuple[int, ...]) -> SpatialOrder:
     solved = constraints.solve()
     (taken,) = (o for z, o in options if solved[z] > 0)
     return taken
+
+
+class JoinedTest(unittest.TestCase):
+    def test_a_segment_joins_the_two_vias_that_end_it(self) -> None:
+        # A, B and C stand on a column of m3, A and B joined on m2 too, and
+        # A at a pin's m1: a segment joins its two vias on its layer, and
+        # neither two vias farther apart along a run nor a via and a pin or
+        # a junction.
+        nodes = {
+            n.name: n
+            for n in (
+                Via("A", "m1", "m3"),
+                Via("B", "m2", "m3"),
+                Via("C", "m2", "m3"),
+                Pin("P", "row.d.0"),
+                Junction("J", "m2"),
+            )
+        }
+        segments = (
+            Segment("ab", "m3", "A", "B", "up"),
+            Segment("bc", "m3", "B", "C", "up"),
+            Segment("ab2", "m2", "A", "B", "up"),
+            Segment("pa", "m1", "P", "A", "right"),
+            Segment("bj", "m2", "B", "J", "right"),
+        )
+        joined = graph_rows.joined(nodes, segments, {})
+        self.assertEqual(
+            joined,
+            {
+                frozenset("AB"): frozenset({"m2", "m3"}),
+                frozenset("BC"): frozenset({"m3"}),
+            },
+        )
+        # An order of A's and B's via2 cuts keeps their cuts apart, not their
+        # m2 and m3 pads, which are one conductor; B's and C's keeps m2's.
+        tech = Tech(pdks.load("gf180mcuD"))
+        a_b = order_options(tech, joined, Lack("A", "via2", "B", "via2"))
+        b_c = order_options(tech, joined, Lack("B", "via2", "C", "via2"))
+        self.assertEqual({o.layers for o in a_b}, {("via2",)})
+        self.assertEqual({o.layers for o in b_c}, {("via2", "m2")})
+
+    def test_a_landing_is_joined_on_its_track_to_its_vias_and_landings(
+        self,
+    ) -> None:
+        # A track of m2 from T0 through T1 to T2, and L and M landing on it
+        # between T0 and T2: wherever along the track each stands, its pad
+        # on m2 is the track's metal, joined to the track's vias and to the
+        # other landing; only the segments join T0, T1 and T2 to each other.
+        graph = Graph(
+            (
+                Via("T0", "m1", "m2"),
+                Via("T1", "m1", "m2"),
+                Via("T2", "m1", "m2"),
+                Via("L", "m2", "m3", on=("T0", "T2")),
+                Via("M", "m2", "m3", on=("T0", "T2")),
+            ),
+            (
+                Segment("t01", "m2", "T0", "T1", "right"),
+                Segment("t12", "m2", "T1", "T2", "right"),
+            ),
+        )
+        joined = graph_rows.joined_of(graph)
+        m2 = frozenset({"m2"})
+        self.assertEqual(
+            joined,
+            dict.fromkeys(
+                (
+                    frozenset(pair)
+                    for pair in (
+                        ("T0", "T1"),
+                        ("T1", "T2"),
+                        ("L", "T0"),
+                        ("L", "T1"),
+                        ("L", "T2"),
+                        ("M", "T0"),
+                        ("M", "T1"),
+                        ("M", "T2"),
+                        ("L", "M"),
+                    )
+                ),
+                m2,
+            ),
+        )
 
 
 class TieTest(unittest.TestCase):

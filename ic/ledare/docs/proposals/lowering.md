@@ -828,7 +828,9 @@ the loop did, and its goldens move with it.
       relation, its ties taking that relation first. The Protocol's second
       member, the layers of the runs that join two vias (`joined`), which keeps
       a joining run's layer out of the orders between their pads, is derived
-      from the graph's straight runs.
+      from the graph: the two vias that end one segment, on its layer, and a
+      landing, on its track's layer, with every via and every other landing of
+      its track.
     - Gaps held equal become a statement by the rows' names, in place of
       `alike`.
     - The rows' objects become typed records.
@@ -851,7 +853,9 @@ the loop did, and its goldens move with it.
     pass ("The lowering's objective is lexicographic: ..."). The IR's rule moved
     eight of the 59 block layouts' cells, none larger, the folded cascode on
     gf180mcuD 1.1 % smaller, and took the decide passes from 368 order choices
-    to 686 and from 45.8 to 53.6 units of work.
+    to 686 and from 45.8 to 53.6 units of work. The order completion reads which
+    vias are one conductor on a layer of the graph (`graph_rows.joined`), no
+    longer of the picture's expansion, and it moves no layout.
 
 11. **The messages and the program.**
 

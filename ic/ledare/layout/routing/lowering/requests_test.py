@@ -41,12 +41,14 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowered import DrawnGraph
-from ic.ledare.layout.routing.lowering import passes
+from ic.ledare.layout.routing.lowering import graph_rows, passes
 from ic.ledare.layout.routing.lowering.request import Drawing
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Decision,
     Drawn,
+    Joined,
+    Lack,
     Relations,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -300,6 +302,40 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual(drawn.routed.snapshot.shapes, by_lower.routed.snapshot.shapes)
         self.assertIs(drawn.native, placed.native_rows)
         return decision
+
+    def test_the_completion_reads_the_graph_s_joins(self) -> None:
+        # The relations that the order completion offers are given the vias
+        # whose pads the graph's segments and tracks join (`Read.joined`),
+        # not the picture's: on the landings fixture TRACK on gf180mcuD, the
+        # two landings on the tail's track among them, and the collector's
+        # vias that its bus joins, as `graph_rows.joined_of` reads them.
+        given = _picture("landings", "track", "gf180mcuD")
+        offered = given.relations
+        assert offered is not None
+        seen: list[Joined] = []
+
+        def relations(joined: Joined, lack: Lack) -> tuple[SpatialOrder, ...]:
+            seen.append(joined)
+            return offered(joined, lack)
+
+        request = lowered.request_of(
+            given.snapshot,
+            given.graph,
+            given.pins,
+            given.objects,
+            given.object_layers,
+            given.object_spaces,
+            alike=given.alike,
+        )
+        passes.first(request, relations=relations)
+        expected = graph_rows.joined_of(given.graph)
+        self.assertEqual(
+            expected[frozenset(("landing.L.tail+1", "landing.R.tail+1"))],
+            frozenset({"m2"}),
+        )
+        self.assertTrue(seen)
+        for joined in seen:
+            self.assertEqual(dict(joined), expected)
 
     def test_a_decision_built_again_draws_the_rows_cell(self) -> None:
         layout, native = _rows()

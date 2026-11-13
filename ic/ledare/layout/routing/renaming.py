@@ -16,7 +16,7 @@ from __future__ import annotations
 import dataclasses
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from functools import partial
 
 from ic.ledare.layout.geometry import Rect
@@ -139,27 +139,17 @@ class Drawn(Graph):
     that it lowered it on, top to bottom, and between their frames, left
     to right, where it placed them again wider (`Layout._widened`), so that
     `fingerprints` lowers it on rows placed so too: a second cut that a
-    lowering makes room for may widen them; and the expansion's runs that
-    join two vias, by their names (``joined``), which the order completion
-    reads (`order_options`), so that `fingerprints` completes its orders as
-    draw() does."""
+    lowering makes room for may widen them; and whose orders `fingerprints`
+    completes as draw() does."""
 
     gaps: tuple[int, ...] | None = None
     apart: tuple[int, ...] = ()
-    joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class _Joined:
-    """What the order completion reads of an expansion (`order_options`)."""
-
-    joined: Mapping[frozenset[str], frozenset[str]]
 
 
 def drawn(layout: Layout, expansion: Expansion, native: NativeRows) -> Graph:
     """The graph that draw() lowers: the expansion's, with the gaps of the
-    rows that it lowers it on, where it placed them again, and what its
-    order completion reads of the expansion (`Drawn`). Its completed orders
+    rows that it lowers it on, where it placed them again (`Drawn`). Its
+    completed orders
     aren't the graph's: `fingerprints` completes them as draw() does, as an
     order that a pass completed holds, stated, more than the open order
     that the pass that decides nothing left it."""
@@ -168,10 +158,9 @@ def drawn(layout: Layout, expansion: Expansion, native: NativeRows) -> Graph:
     fields = {
         f.name: getattr(expansion.graph, f.name) for f in dataclasses.fields(Graph)
     }
-    joined = dict(expansion.joined)
     if final is None or final is native:
-        return Drawn(**fields, joined=joined)
-    return Drawn(**fields, gaps=_gaps(final), apart=_apart(final), joined=joined)
+        return Drawn(**fields)
+    return Drawn(**fields, gaps=_gaps(final), apart=_apart(final))
 
 
 def _gaps(native: NativeRows) -> tuple[int, ...]:
@@ -195,7 +184,7 @@ def fingerprints(
     afresh: with its names, and with their order reversed, the vias that
     the layout's statements name (`single_cuts`'s `at`) with them; a graph
     that draw() lowered (`Drawn`) with its orders completed as draw()
-    completes them, the expansion's joined runs renamed with it. An
+    completes them. An
     AssertionError where the renamed lowering finds other vias of the
     statements than the first, renamed: a via that can't take a second cut
     draws the same whether it is named or not, so the fingerprints alone
@@ -210,20 +199,13 @@ def fingerprints(
         layers: Mapping[str, Sequence[str]] = native.object_layers
         spaces: Mapping[str, Mapping[str, int]] = native.object_spaces
         lowered = graph
-        joined = graph.joined if isinstance(graph, Drawn) else {}
         if rename:
             new = _reversed(graph, objects)
             _restated(layout, lambda name: new.get(name, name))
             lowered, objects, layers, spaces = reversing(graph, objects, layers, spaces)
             named = {new.get(via, via) for via in named}
-            joined = {
-                frozenset(new.get(n, n) for n in pair): layers_of
-                for pair, layers_of in joined.items()
-            }
         relations: Relations | None = (
-            partial(order_options, layout.tech, _Joined(joined))
-            if isinstance(graph, Drawn)
-            else None
+            partial(order_options, layout.tech) if isinstance(graph, Drawn) else None
         )
         result = lower(
             layout.snapshot(),
