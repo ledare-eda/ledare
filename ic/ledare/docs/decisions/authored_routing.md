@@ -194,8 +194,14 @@ It checks what `finish` checks, and the width of the metal that each lowering
 draws, which `finish` doesn't read: no shape narrower along x or y than its
 layer's least width where the union of its net's metal on the layer holds it in
 no band as wide (`connectivity.narrow`), as two shapes hold a fill between them,
-a perturbed layout with such metal failing whatever the rule draws; and the cuts
-that each lowering draws, with those drawn before it, where the PDK's decks
+a perturbed layout with such metal failing whatever the rule draws; the space
+between the metal that each lowering draws and another net's, which `finish`
+doesn't read either: no shape nearer another net's metal than the layout draws
+two nets' metal apart, on each routing conductor, sky130A's li among them, the
+least, the wide metal's, or on a metal the relaxed space where no `least_spaces`
+statement covers the two (`connectivity.unspaced`, layout_library.md, "The
+layout draws two nets' metal at Ledare's relaxed space, ..."), alike; and the
+cuts that each lowering draws, with those drawn before it, where the PDK's decks
 would read them in an array under its space that those drawn before alone don't
 make so, read as the decks read them, not as the lowering's stricter rule does
 (`array_rule.unspaced_arrays`, "Where the lowering's cuts make a cluster ..."),
@@ -2378,17 +2384,31 @@ pins that the rows mark as a matched device's metal (`NativeRows.matched`):
   across than the cut and the figure each side, a track or the strap, they stand
   on the one cut's line (`_on_line`), and the metal that encloses them by the
   figure is drawn on each layer, the least rectangle around them and the one
-  cut's pad, where it keeps its layer's space from every other net's shape,
-  drawn before the lowering or by it; where it doesn't, the cuts furthest from
-  the one cut go, as many as stand as far, so that mirror images stay mirror
-  images, until it does or one is left, which stays; two nets' such metal nearer
-  than the space keep their one cut each; metal of its net nearer than the
-  space, or the wide metal's, is joined to it across their common extent where
-  the net's metal doesn't cover that gap already (`_joined`), a notch that the
-  proof doesn't cover, and where a join would be narrower than the layer's least
+  cut's pad, where it keeps from every other net's shape, drawn before the
+  lowering or by it, the space that the separation proof holds between their
+  nets' shapes there: the layer's, the wide metal's, a spacing's distance or the
+  drawn space where no `least_spaces` statement covers the two (`cuts._space`,
+  `spacings.asked`), the largest; where it doesn't, the cuts furthest from the
+  one cut go, as many as stand as far, so that mirror images stay mirror images,
+  until it does or one is left, which stays; two nets' such metal nearer than
+  that space keep their one cut each; metal of its net nearer than the space, or
+  the wide metal's, is joined to it across their common extent where the net's
+  metal doesn't cover that gap already (`_joined`), a notch that the proof
+  doesn't cover, and where a join would be narrower than the layer's least
   width, or would leave a gap beside metal of the net that nothing joins, the
   via keeps its one cut (`_unjoined`), as where its metal comes too near another
   net's;
+- the whole drawing, every via's cuts, its metal and the joins, keeps the
+  layout's shields as the shapes kept them, adding no problem to what their
+  check finds without it (`cuts._Shields`), every shape of a shield's net taken
+  as landed, as the drawing is never its landing: a shield's check reads, beside
+  a shielded column from `m3` up, the other nets' columns on the neighbouring
+  metals, an `m2` column under an `m3` one among them, which it finds from the
+  rectangles of one centre and the cuts that they hold, so that additions that
+  each keep the shields alone, as two vias' metal and the joins between them,
+  may make a column together; where it adds one, the vias without whose
+  additions the check finds less, or all where none is, lose their furthest
+  cuts, as none comes first, and again until it adds none;
 - a via at a matched resistor's terminal stands within the terminal's metal by
   the figure, which encloses it there, so its pad below stays one cut's, and the
   orders between two such vias stay as they were: the rows, and
@@ -2413,7 +2433,21 @@ the fill alone at the figure (a single cut flush with a 0.46 um strap's side or
 a track's has 0.10 um and 10 nm); a first via's cuts filled at the layers' own
 enclosures (they would fall short of the figure, which the check holds every one
 of them to); the metal around the filled cuts before the solve (where the via
-lands along its strap and how far its track runs are the solve's).
+lands along its strap and how far its track runs are the solve's); that metal
+held to its layer's space alone (it stands past the via's pad and its track by
+the figure's excess over the track's half width, where the proof held them a
+spacing's distance or the drawn space from another net's metal, so it may stand
+nearer that metal than the proof holds, which `finish`'s check of the spacings
+or G13's of the drawn space refuses: `matched_vias_test`'s `SpacesTest`); that
+metal proven in the solve, as the pads are (the cuts that fill a via follow from
+the shapes where the solve stands them, so the solve would hold room for every
+extent that the metal might take); the shields left to `finish` (their check
+reads the cell, and the metal, drawn after the proof, would widen a track
+beneath a shield into its gap, which `finish` refuses: `matched_vias_test`'s
+`ShieldsTest`); each via's metal checked alone against the shields (two vias'
+metal and the joins between them made a column together that neither made alone:
+`ShieldsTest`). No layout of the blocks, their size variants or Ledare's
+fixtures draws such metal that near another net's (!496).
 
 **A statement of the same metal over a matched group's gates,
 `same_metal(*members, coverage="none")`, keeps all metal off them: the lowering

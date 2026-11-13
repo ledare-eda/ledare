@@ -16,12 +16,16 @@ nothing (decisions/verification.md, "No conductor floats").
 `notches` finds where one net's metal leaves a notch or a gap narrower
 than its layer's space, which DRC's space rule finds whatever the nets
 (decisions/layout_library.md, "Every shape has a net, ...").
+
+`narrow` and `unspaced` find what `finish` doesn't read, of shapes that a
+drawer made: metal narrower than its layer's least width, and metal nearer
+another net's than the layout draws two nets' metal apart.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import NamedTuple
@@ -87,7 +91,8 @@ class Problem:
     """A short, an open, a stray shape or a floating piece of a net,
     described for a person."""
 
-    kind: str  # "short", "open", "shape", "floating", "notch" or "narrow"
+    # "short", "open", "shape", "floating", "notch", "narrow" or "unspaced"
+    kind: str
     message: str
 
 
@@ -484,6 +489,77 @@ def narrow(
                 )
             )
             break
+    return problems
+
+
+def unspaced(
+    shapes: Iterable[Shape],
+    metal: Iterable[Shape],
+    tech: Tech,
+    least: Callable[[str, str, str], bool] | None = None,
+) -> list[Problem]:
+    """The shapes of ``shapes`` on a routing conductor (`Tech.conductors`,
+    sky130A's li among them) that stand nearer a shape of another net of
+    ``metal``, on their layer, than the layout draws two nets' metal apart:
+    the PDK's least space, or its wide metal's, and on a metal Ledare's
+    relaxed space (`Tech.relaxed_space`), where no statement lets
+    the two nets stand at the least there (``least``, by the two nets and
+    the layer, as a `least_spaces` statement covers them), measured as DRC
+    measures a space, corner to corner (decisions/layout_library.md, "The
+    layout draws two nets' metal at Ledare's relaxed space, ..."). Shapes
+    that touch, a short, are `check`'s. Each pair once, by its first
+    shape of ``shapes``."""
+    metals = set(tech.conductors)
+    step = 2000
+    bins: dict[tuple[str, int, int], list[Shape]] = defaultdict(list)
+    for shape in metal:
+        if shape.layer in metals and shape.net:
+            r = shape.rect
+            for i in range(r.x0 // step, r.x1 // step + 1):
+                for j in range(r.y0 // step, r.y1 // step + 1):
+                    bins[(shape.layer, i, j)].append(shape)
+    problems: list[Problem] = []
+    seen: set[tuple[int, int]] = set()
+    for shape in shapes:
+        layer, r = shape.layer, shape.rect
+        if layer not in metals or not shape.net:
+            continue
+        relaxed = tech.relaxed_space(layer) or 0
+        reach = max(tech.space(layer), tech.wide_space(layer, 1 << 40), relaxed)
+        near: dict[int, Shape] = {}
+        for i in range((r.x0 - reach) // step, (r.x1 + reach) // step + 1):
+            for j in range((r.y0 - reach) // step, (r.y1 + reach) // step + 1):
+                for other in bins.get((layer, i, j), ()):
+                    if other.net != shape.net:
+                        near[id(other)] = other
+        for key, other in sorted(near.items(), key=lambda item: item[1].rect):
+            pair = (min(id(shape), key), max(id(shape), key))
+            if pair in seen:
+                continue
+            seen.add(pair)
+            o = other.rect
+            dx = max(o.x0 - r.x1, r.x0 - o.x1, 0)
+            dy = max(o.y0 - r.y1, r.y0 - o.y1, 0)
+            if not dx and not dy:
+                continue
+            need = max(
+                tech.space(layer),
+                tech.wide_space(layer, min(r.width, r.height)),
+                tech.wide_space(layer, min(o.width, o.height)),
+            )
+            if relaxed and not (least and least(shape.net, other.net, layer)):
+                need = max(need, relaxed)
+            if dx * dx + dy * dy < need * need:
+                apart = (dx * dx + dy * dy) ** 0.5
+                problems.append(
+                    Problem(
+                        "unspaced",
+                        f"{shape.net}'s {_where(shape)} and {other.net}'s "
+                        f"{_where(other)} stand {apart / 1000:.3f} um apart, "
+                        f"under the {need / 1000:g} um at which the layout "
+                        "draws two nets' metal apart there",
+                    )
+                )
     return problems
 
 

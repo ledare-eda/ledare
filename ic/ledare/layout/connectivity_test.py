@@ -14,6 +14,7 @@ from ic.ledare.layout.connectivity import (
     floating,
     narrow,
     notches,
+    unspaced,
 )
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
@@ -469,6 +470,94 @@ class NarrowTest(unittest.TestCase):
             self._narrow(Shape("via1", Rect(0, 0, 100, 100), "a")),
             [],
         )
+
+
+class UnspacedTest(unittest.TestCase):
+    """On GF180MCU's m2, whose least space is 0.28 um and Ledare's relaxed
+    space 0.31 um, and SKY130's m1, at its least 0.14 um alone."""
+
+    def setUp(self) -> None:
+        self.gf = Tech(pdk_lib.load("gf180mcuD"))
+
+    def _unspaced(
+        self, shape: Shape, other: Shape, least: bool = False, tech: Tech | None = None
+    ) -> list[str]:
+        return [
+            p.message
+            for p in unspaced(
+                [shape],
+                [shape, other],
+                tech or self.gf,
+                (lambda a, b, layer: True) if least else None,
+            )
+        ]
+
+    def test_two_nets_keep_the_drawn_space(self) -> None:
+        # 0.30 um apart: the least lets them stand, the relaxed space not,
+        # but where a statement lets the two stand at the least; 0.31 um
+        # apart, the relaxed space, holds; one net's metal asks nothing.
+        a = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        near = Shape("m2", Rect(0, 580, 1000, 860), "b")
+        self.assertEqual(
+            self._unspaced(a, near),
+            [
+                "a's m2 (0, 0)-(1, 0.28) um and b's m2 (0, 0.58)-(1, 0.86) um "
+                "stand 0.300 um apart, under the 0.31 um at which the layout "
+                "draws two nets' metal apart there"
+            ],
+        )
+        self.assertEqual(self._unspaced(a, near, least=True), [])
+        self.assertEqual(
+            self._unspaced(a, Shape("m2", Rect(0, 590, 1000, 870), "b")), []
+        )
+        self.assertEqual(
+            self._unspaced(a, Shape("m2", Rect(0, 300, 1000, 580), "a")), []
+        )
+
+    def test_a_space_is_measured_corner_to_corner(self) -> None:
+        # Corners 0.20 um apart both ways, 0.283 um: under the relaxed
+        # space; 0.25 um both ways, 0.354 um: past it.
+        a = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        for gap, found in ((200, True), (250, False)):
+            with self.subTest(gap=gap):
+                corner = Shape(
+                    "m2", Rect(1000 + gap, 280 + gap, 2000 + gap, 560 + gap), "b"
+                )
+                self.assertEqual(bool(self._unspaced(a, corner)), found)
+
+    def test_wide_metal_keeps_its_space(self) -> None:
+        # A shape 10.005 um wide both ways keeps m2's wide space, 0.30 um,
+        # which the relaxed space covers, and on m1, whose relaxed space is
+        # 0.255 um, asks more.
+        wide = Shape("m1", Rect(0, 0, 10005, 10005), "a")
+        near = Shape("m1", Rect(0, 10005 + 290, 1000, 10005 + 570), "b")
+        self.assertEqual(len(self._unspaced(wide, near, least=True)), 1)
+        far = Shape("m1", Rect(0, 10005 + 300, 1000, 10005 + 580), "b")
+        self.assertEqual(self._unspaced(wide, far, least=True), [])
+
+    def test_touching_is_a_short_not_a_space(self) -> None:
+        a = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        self.assertEqual(
+            self._unspaced(a, Shape("m2", Rect(1000, 0, 2000, 280), "b")), []
+        )
+
+    def test_without_a_relaxed_space_the_least(self) -> None:
+        sky = Tech(pdk_lib.load("sky130A"))
+        a = _m1("a", 0, 0, 1000, 140)
+        self.assertEqual(self._unspaced(a, _m1("b", 0, 280, 1000, 420), tech=sky), [])
+        self.assertEqual(
+            len(self._unspaced(a, _m1("b", 0, 275, 1000, 415), tech=sky)), 1
+        )
+
+    def test_li_is_a_routing_conductor(self) -> None:
+        # sky130A's li, where its matched devices' first vias' metal stands:
+        # two nets' 0.10 um apart, under li's 0.17 um space.
+        sky = Tech(pdk_lib.load("sky130A"))
+        a = Shape("li", Rect(0, 0, 1000, 170), "a")
+        near = Shape("li", Rect(0, 270, 1000, 440), "b")
+        self.assertEqual(len(self._unspaced(a, near, tech=sky)), 1)
+        far = Shape("li", Rect(0, 340, 1000, 510), "b")
+        self.assertEqual(self._unspaced(a, far, tech=sky), [])
 
 
 if __name__ == "__main__":

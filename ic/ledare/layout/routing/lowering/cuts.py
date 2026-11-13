@@ -10,6 +10,8 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
+from ic.ledare.layout import techniques
+from ic.ledare.layout.cell import Pin as CellPin
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import facing_gap
 from ic.ledare.layout.geometry import Rect, covered
@@ -17,6 +19,8 @@ from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering import cut_room
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.spacings import SpacesAsked, asked
+from ic.ledare.layout.statements import Shielded
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 
@@ -181,6 +185,8 @@ def contact_cuts(
     base_shapes: Sequence[Shape],
     at: Callable[[Footprint], Shape],
     around: Mapping[str, Mapping[str, Mapping[str, int]]] | None = None,
+    spaced: SpacesAsked | None = None,
+    shields: Sequence[Shielded] = (),
 ) -> list[Footprint]:
     """``footprints`` with each via's first cut, between its bottom layer
     and the next, as many cuts as fit (``cut_room.places``) within the
@@ -199,16 +205,21 @@ def contact_cuts(
     every side, by each conductor, as its one cut's pads do: its cuts stand
     on its one cut's line across a shape narrower than a cut and the figure
     each side, and the metal that encloses them is drawn on each layer, the
-    least rectangle around them and the one cut's pad, where it keeps the
-    layer's space from every other net's shape there; where it doesn't, the
-    cuts furthest from the one cut go, until it does or one is left, which
-    stays where it was. Metal of one net that comes nearer such a
+    least rectangle around them and the one cut's pad, where it keeps from
+    every other net's shape there the space that the separation proof holds
+    between their nets' shapes, a spacing's or the drawn space among them
+    (`_space`, ``spaced``); where it doesn't, the cuts furthest from the one
+    cut go, until it does or one is left, which stays where it was. Metal of
+    one net that comes nearer such a
     rectangle than the layer's space, or the wide metal's, which the
     separation proof doesn't cover, is joined to it (`_joined`); a matched
     via whose metal it would join across less than the layer's least
     width, or whose joins would leave a gap of their own beside its net's
     metal, keeps its one cut (`_unjoined`), as one whose metal comes too
-    near another net's does.
+    near another net's does. The whole drawing, every via's cuts, its metal
+    and the joins, keeps the layout's ``shields`` as the shapes kept them
+    (`_Shields`), where the vias without whose additions their check finds
+    less, or all where none is, lose their furthest cuts until it does.
 
     Nothing reads the graph's order. Contacts' vias of one net whose cuts
     land on one shape below and one above, two gates' accesses on one head
@@ -246,23 +257,96 @@ def contact_cuts(
     # layer, where it keeps the layer's space from every other net's shape;
     # else the cuts furthest from the one cut go, those as far alike, so
     # that mirror images stay mirror images.
-    metal = _matched_metal(tech, contacts, filled, base, routed, at)
+    metal = _matched_metal(tech, contacts, filled, base, routed, at, spaced)
     # Two nets' such metal nearer each other than the space: both keep their
     # one cut, as neither comes first.
-    for n in _apart(tech, contacts, metal):
+    for n in _apart(tech, contacts, metal, spaced):
         del filled[n]
         del metal[n]
     # A via whose metal its net's metal would leave a gap beside, which no
     # join closes, keeps its one cut; again until none does, as the metal
     # that one leaves out may have covered another's gap.
-    while refused := _unjoined(tech, metal, base, routed, at):
-        for n in refused:
-            del filled[n]
-            del metal[n]
+    # And the whole drawing, every via's cuts, its metal and the joins,
+    # keeps the shields as the shapes kept them: else the vias whose
+    # additions the shields' check needs to find more lose their furthest
+    # cuts, all of them, as none comes first, until it finds no more.
+    shielding = _Shields(tech, shields, base_shapes, footprints, at)
+    while True:
+        while refused := _unjoined(tech, metal, base, routed, at):
+            for n in refused:
+                del filled[n]
+                del metal[n]
+        out = _drawing(tech, footprints, contacts, filled, metal, base, at)
+        added = shielding.added(out)
+        if not added:
+            return out
+        needed = {
+            i
+            for i in filled
+            if shielding.added(
+                _drawing(
+                    tech,
+                    footprints,
+                    contacts,
+                    {j: cuts for j, cuts in filled.items() if j != i},
+                    {j: shapes for j, shapes in metal.items() if j != i},
+                    base,
+                    at,
+                )
+            )
+            < added
+        }
+        for i in sorted(needed or filled):
+            _shrink(contacts[i], i, filled, metal)
+
+
+def _drawing(
+    tech: Tech,
+    footprints: Sequence[Footprint],
+    contacts: Sequence[_Contact],
+    filled: Mapping[int, list[Rect]],
+    metal: Mapping[int, list[Shape]],
+    base: Mapping[str, Sequence[Shape]],
+    at: Callable[[Footprint], Shape],
+) -> list[Footprint]:
+    """What `contact_cuts` draws of ``footprints`` with the cuts of
+    ``filled`` and the matched metal of ``metal``: each via's cuts, its
+    metal, and the joins of that metal to its net's (`_joined`)."""
     out, added = _cuts_drawn(footprints, contacts, filled, metal)
     out += added
     out += _joined(tech, [at(f) for f in added], base, out, at)
     return out
+
+
+def _shrink(
+    contact: _Contact,
+    i: int,
+    filled: dict[int, list[Rect]],
+    metal: dict[int, list[Shape]],
+) -> None:
+    """Contact ``i``'s cuts of ``filled`` without those furthest from its
+    one cut, those as far alike, its metal around those left, and without
+    the contact where one cut is left (`contact_cuts`)."""
+    cuts = filled[i]
+    furthest = max(_squared_distance(q, contact.rect) for q in cuts)
+    cuts = [q for q in cuts if _squared_distance(q, contact.rect) < furthest]
+    if len(cuts) < 2:
+        del filled[i]
+        metal.pop(i, None)
+        return
+    filled[i] = cuts
+    if i in metal:
+        metal[i] = _enclosing(contact, cuts)
+
+
+def _enclosing(contact: _Contact, cuts: Sequence[Rect]) -> list[Shape]:
+    """The metal that encloses a matched ``contact``'s ``cuts`` and its one
+    cut by the PDK's figure, on each layer that it gives one."""
+    return [
+        Shape(layer, Rect.bounding([*cuts, contact.rect]).grown(least), contact.net)
+        for layer, least in zip(contact.layers, contact.around, strict=True)
+        if least
+    ]
 
 
 def _cuts_drawn(
@@ -442,10 +526,12 @@ def _matched_metal(
     base: Mapping[str, list[Shape]],
     routed: Mapping[str, list[Footprint]],
     at: Callable[[Footprint], Shape],
+    spaced: SpacesAsked | None = None,
 ) -> dict[int, list[Shape]]:
     """The metal that encloses each matched contact's cuts of ``filled`` by
-    the PDK's figure, on each layer, where it keeps the layer's space from
-    every other net's shape; else ``filled`` with the cuts furthest from its
+    the PDK's figure, on each layer, where it keeps from every other net's
+    shape the space that the proof holds between them (`_space`); else
+    ``filled`` with the cuts furthest from its
     one cut dropped, those as far alike, until it does, and without the
     contact where one cut is left (`contact_cuts`)."""
     metal: dict[int, list[Shape]] = {}
@@ -456,12 +542,10 @@ def _matched_metal(
         cuts = list(filled[i])
         drawn: list[Shape] = []
         while len(cuts) >= 2:
-            drawn = [
-                Shape(layer, Rect.bounding([*cuts, c.rect]).grown(least), c.net)
-                for layer, least in zip(c.layers, c.around, strict=True)
-                if least
-            ]
-            if all(_keeps_space(tech, shape, base, routed, at) for shape in drawn):
+            drawn = _enclosing(c, cuts)
+            if all(
+                _keeps_space(tech, shape, base, routed, at, spaced) for shape in drawn
+            ):
                 break
             furthest = max(_squared_distance(q, c.rect) for q in cuts)
             cuts = [q for q in cuts if _squared_distance(q, c.rect) < furthest]
@@ -473,18 +557,67 @@ def _matched_metal(
     return metal
 
 
+class _Shields:
+    """The shields that the layout states (``shields``), as their check
+    reads them (`techniques.unshielded_columns`) on the shapes drawn before
+    the lowering and by it: what `contact_cuts` draws, the cuts, the metal
+    and the joins together, as the check reads columns from them all, may
+    add no problem to what that check finds without them, which it reads
+    once, where the shields are stated. As what it draws is never a
+    shield's landing, every shape of a shield's net is taken as landed, so
+    that a landing elsewhere hides no problem that it adds."""
+
+    def __init__(
+        self,
+        tech: Tech,
+        shields: Sequence[Shielded],
+        base: Sequence[Shape],
+        footprints: Sequence[Footprint],
+        at: Callable[[Footprint], Shape],
+    ) -> None:
+        self._tech = tech
+        self._shields = shields
+        self._base = base
+        self._footprints = footprints
+        self._at = at
+        self._found: set[str] | None = None
+
+    def _check(self, drawing: Sequence[Footprint]) -> set[str]:
+        """What the shields' check finds with ``drawing`` drawn, every
+        shape of a shield's net landed."""
+        shapes = [*self._base, *(self._at(f) for f in drawing)]
+        by = {s.by for s in self._shields}
+        pins = [CellPin(s.net, s.layer, s.rect) for s in shapes if s.net in by]
+        return set(
+            techniques.unshielded_columns(self._tech, shapes, pins, self._shields)
+        )
+
+    def added(self, drawing: Sequence[Footprint]) -> set[str]:
+        """What the shields' check finds with ``drawing`` drawn in place
+        of the footprints that it doesn't find with them."""
+        if not self._shields:
+            return set()
+        if self._found is None:
+            self._found = self._check(self._footprints)
+        return self._check(drawing) - self._found
+
+
 def _apart(
-    tech: Tech, contacts: Sequence[_Contact], metal: Mapping[int, list[Shape]]
+    tech: Tech,
+    contacts: Sequence[_Contact],
+    metal: Mapping[int, list[Shape]],
+    spaced: SpacesAsked | None = None,
 ) -> set[int]:
     """The matched contacts whose metal stands nearer another net's than the
-    layer's space, which both keep one cut, as neither comes first
-    (`contact_cuts`)."""
+    space that the proof holds between them (`_space`), which both keep one
+    cut, as neither comes first (`contact_cuts`)."""
     return {
         n
         for i, j in combinations(sorted(metal), 2)
         if contacts[i].net != contacts[j].net
         and any(
-            a.layer == b.layer and _gap(a.rect, b.rect) < tech.space(a.layer)
+            a.layer == b.layer
+            and _gap(a.rect, b.rect) < _space(tech, spaced, a, b.net, b.rect)
             for a in metal[i]
             for b in metal[j]
         )
@@ -528,24 +661,37 @@ def _keeps_space(
     base: Mapping[str, Sequence[Shape]],
     routed: Mapping[str, Sequence[Footprint]],
     at: Callable[[Footprint], Shape],
+    spaced: SpacesAsked | None = None,
 ) -> bool:
-    """Whether `shape` keeps its layer's space, or the wide metal's, from
-    every shape of another net on its layer, drawn before the lowering or
-    by it."""
+    """Whether `shape` keeps the space that the proof holds between their
+    nets' shapes (`_space`) from every shape of another net on its layer,
+    drawn before the lowering or by it."""
     layer = shape.layer
     others = [
-        *(s.rect for s in base.get(layer, ()) if s.net != shape.net),
-        *(at(f).rect for f in routed.get(layer, ()) if f.net != shape.net),
+        *((s.net, s.rect) for s in base.get(layer, ()) if s.net != shape.net),
+        *((f.net, at(f).rect) for f in routed.get(layer, ()) if f.net != shape.net),
     ]
-    for o in others:
-        space = max(
-            tech.space(layer),
-            tech.wide_space(layer, min(o.width, o.height)),
-            tech.wide_space(layer, min(shape.rect.width, shape.rect.height)),
-        )
-        if _gap(shape.rect, o) < space:
-            return False
-    return True
+    return all(
+        _gap(shape.rect, o) >= _space(tech, spaced, shape, net, o) for net, o in others
+    )
+
+
+def _space(
+    tech: Tech, spaced: SpacesAsked | None, shape: Shape, net: str, other: Rect
+) -> int:
+    """The space that the separation proof holds between ``shape`` and a
+    shape of ``net`` at ``other`` on its layer: the layer's, or the wide
+    metal's, or what a spacing statement asks between the two nets, or the
+    layout's drawn space between two nets where no `least_spaces` statement
+    covers them (`spacings.asked`), the largest
+    (decisions/authored_routing.md, "A matched device's first vias, ...")."""
+    layer, rect = shape.layer, shape.rect
+    return max(
+        tech.space(layer),
+        tech.wide_space(layer, min(other.width, other.height)),
+        tech.wide_space(layer, min(rect.width, rect.height)),
+        asked(spaced, layer, shape.net, net),
+    )
 
 
 def _bridges(tech: Tech, shape: Shape, mine: Sequence[Rect]) -> tuple[list[Rect], bool]:
