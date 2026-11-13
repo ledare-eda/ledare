@@ -57,7 +57,7 @@ mod _core {
         }
         let names = least_rows
             .try_iter()?
-            .map(|name| name?.extract::<PyBackedStr>().map_err(PyErr::from))
+            .map(|name| name?.extract::<PyBackedStr>())
             .collect::<PyResult<Vec<_>>>()?;
         Ok(LeastRows::of(names.iter().map(|name| &**name)))
     }
@@ -90,10 +90,7 @@ mod _core {
 
     /// A reach's well space, in nm, as `well_space` gives it.
     fn measured(well_space: &Bound<'_, PyAny>, within: i64) -> PyResult<f64> {
-        well_space
-            .call1((within,))?
-            .extract::<f64>()
-            .map_err(PyErr::from)
+        well_space.call1((within,))?.extract::<f64>()
     }
 
     #[pymethods]
