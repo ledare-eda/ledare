@@ -108,13 +108,26 @@ def least(spaced: SpacesAsked, a: Footprint, b: Footprint) -> _Least | None:
     two nets (`Asked.drawn`)."""
     if a.layer != b.layer:
         return None
+    return _between(spaced, a.layer, a.net, b.net)
+
+
+def asked(spaced: SpacesAsked | None, layer: str, a: str, b: str) -> int:
+    """How far apart `least` keeps nets ``a``'s and ``b``'s shapes on
+    ``layer``, 0 where it asks nothing: for shapes that the lowering draws
+    after its proof, as the matched vias' metal (`cuts.contact_cuts`)."""
+    found = _between(spaced or {}, layer, a, b)
+    return 0 if found is None else found.distance
+
+
+def _between(spaced: SpacesAsked, layer: str, a: str, b: str) -> _Least | None:
+    """What `least` finds between nets ``a`` and ``b`` on ``layer``."""
     if not isinstance(spaced, Asked):
-        return spaced.get((frozenset((a.net, b.net)), a.layer)) if spaced else None
-    key = (a.layer, a.net, b.net)
+        return spaced.get((frozenset((a, b)), layer)) if spaced else None
+    key = (layer, a, b)
     if key in spaced.found:
         least = spaced.found[key]
     else:
-        least = spaced.found[key] = _asked(spaced, a.layer, a.net, b.net)
+        least = spaced.found[key] = _asked(spaced, layer, a, b)
     return least
 
 

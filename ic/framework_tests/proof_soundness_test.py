@@ -20,9 +20,12 @@ draws to its layer's least width, along x and y, as the union of its
 net's metal on the layer holds it (`connectivity.narrow`); and as it reads
 no array of cuts, the cuts that each lowering draws to the PDK's arrays'
 space, where the decks would read them, with those drawn before it, in an
-array that those alone don't make so (`array_rule.unspaced_arrays`): a
-perturbed layout with narrower metal or such cuts fails the test whatever
-today's rule draws.
+array that those alone don't make so (`array_rule.unspaced_arrays`); and
+as it reads no space between two nets' metal, to the space at which the
+layout draws two nets' metal apart from another net's, the least, the wide
+metal's and the relaxed space where no `least_spaces` statement covers the
+two (`connectivity.unspaced`): a perturbed layout with narrower or nearer
+metal or such cuts fails the test whatever today's rule draws.
 
     proof_soundness_test --layout=module:generator
                          --parameters-file=<pdk>=<rlocation> ...
@@ -63,6 +66,7 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, LayoutError, LayoutGenerator, Routed
 from ic.ledare.layout.routing.lowering import array_rule, open_orders
 from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.statements import LeastSpaces
 from ic.ledare.pdk import pdk as pdk_lib
 
 
@@ -118,12 +122,17 @@ def _runfile(rlocation: str) -> Path:
 # What keeps a layout from drawing and finishing: `finish`'s refusal, a hole
 # in the proof, the fills or the completion; or the passes', before it. And
 # what `finish` doesn't read: metal that a lowering draws narrower than its
-# layer's least width, and cuts that it draws in an array under its space.
+# layer's least width, or nearer another net's than the layout draws them,
+# and cuts that it draws in an array under its space.
 _FINISH = "finish refuses it, a hole in the proof, the fills or the completion"
 _PASSES = "the lowering's passes refuse it"
 _NARROW = "a lowering draws metal under its layer's least width, which DRC refuses"
+_UNSPACED = (
+    "a lowering draws metal nearer another net's than the layout draws two "
+    "nets' metal apart, which DRC or G13's check refuses"
+)
 _ARRAYS = "a lowering draws cuts in an array under its space, which DRC refuses"
-_DRC = (_NARROW, _ARRAYS)
+_DRC = (_NARROW, _UNSPACED, _ARRAYS)
 
 
 def _error(
@@ -135,9 +144,12 @@ def _error(
     draws, or its passes do before it, and the error; or, where it draws,
     whether a lowering that it applies, of the layout or of a child, draws
     metal that the union of its net's metal holds narrower than its
-    layer's least width (`connectivity.narrow`), or cuts that the PDK's
-    decks would read, with those drawn before it, in an array under its
-    space that those alone don't make so (`array_rule.unspaced_arrays`)."""
+    layer's least width (`connectivity.narrow`), or nearer another net's
+    metal than the layout draws two nets' metal apart, where no
+    `least_spaces` statement of the layout's lets them stand at the least
+    (`connectivity.unspaced`), or cuts that the PDK's decks would read, with
+    those drawn before it, in an array under its space that those alone
+    don't make so (`array_rule.unspaced_arrays`)."""
     finish, apply = Layout.finish, Layout.apply
     refused: list[LayoutError] = []
     lowered: list[Routed] = []
@@ -173,6 +185,18 @@ def _error(
     ]
     if narrow:
         return f"{_NARROW}: {'; '.join(narrow)}"
+    unspaced = [
+        problem.message
+        for routed in lowered
+        for problem in connectivity.unspaced(
+            routed.shapes,
+            (*routed.snapshot.shapes, *routed.shapes),
+            routed.snapshot.tech,
+            _least(routed),
+        )
+    ]
+    if unspaced:
+        return f"{_UNSPACED}: {'; '.join(unspaced)}"
     arrays = [
         problem
         for routed in lowered
@@ -188,6 +212,13 @@ def _error(
     return ""
 
 
+def _least(routed: Routed) -> Callable[[str, str, str], bool]:
+    """Whether a `least_spaces` statement of the layout that ``routed``
+    was lowered on lets two nets stand at the least on a layer."""
+    statements = [s for s in routed.snapshot.stated if isinstance(s, LeastSpaces)]
+    return lambda a, b, layer: any(s.covers(a, b, layer) for s in statements)
+
+
 def unsound(
     generator: LayoutGenerator[Message],
     make: Callable[[], Message],
@@ -197,8 +228,9 @@ def unsound(
     """Why the layout fails the test, or nothing: what keeps it from
     drawing and finishing under ``perturbed``, where it draws under the
     completion's rule; or metal narrower than its layer's least width, or
-    cuts in an array under its space, that a lowering draws under
-    ``perturbed``, whatever the rule draws."""
+    nearer another net's than the layout draws them, or cuts in an array
+    under its space, that a lowering draws under ``perturbed``, whatever the
+    rule draws."""
     with mock.patch.object(open_orders, "COMPLETION", perturbed):
         error = _error(generator, make, pdk)
     if not error or (not error.startswith(_DRC) and _error(generator, make, pdk)):
@@ -251,15 +283,18 @@ def main(argv: Sequence[str]) -> int:
     if failed:
         holes = sum(f": {_FINISH}: " in failure for failure in failed)
         narrow = sum(f": {_NARROW}: " in failure for failure in failed)
+        near = sum(f": {_UNSPACED}: " in failure for failure in failed)
         arrays = sum(f": {_ARRAYS}: " in failure for failure in failed)
         print(
             f"{len(failed)} fail with the completion perturbed: "
-            f"{narrow} draw metal under a layer's least width and {arrays} cuts "
-            "in an array under its space; of those that "
+            f"{narrow} draw metal under a layer's least width, {near} nearer "
+            f"another net's than the layout draws them and {arrays} cuts in an "
+            "array under its space; of those that "
             "draw under the completion's rule but not with it perturbed, "
             f"{holes} are refused by finish, which the proof, the fills or the "
             "completion let the solve reach, and "
-            f"{len(failed) - holes - narrow - arrays} by the lowering's passes:"
+            f"{len(failed) - holes - narrow - near - arrays} by the lowering's "
+            "passes:"
         )
         for failure in failed:
             print(f"  {failure}")

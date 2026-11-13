@@ -60,6 +60,7 @@ from ic.ledare.layout.routing.lowering.via_rows import (
     site_picks,
 )
 from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.statements import Shielded
 
 
 def _decide(
@@ -754,7 +755,17 @@ def _realized(
     )
     # A via's first cut is as many cuts as fit within the shapes of its
     # net that it lands on, now that they are where they are drawn.
-    footprints = contact_cuts(tech, graph, nets, footprints, base_shapes, at, around)
+    footprints = contact_cuts(
+        tech,
+        graph,
+        nets,
+        footprints,
+        base_shapes,
+        at,
+        around,
+        read.spaced,
+        [s for s in snapshot.stated if isinstance(s, Shielded)],
+    )
     check_clusters(
         tech,
         [(f.owner, at(f)) for f in footprints if tech.is_cut(f.layer)],

@@ -5,24 +5,37 @@
 along a wire and across a rail (`arrays`), and the metal that a matched
 via's filled cuts stand in (`_on_line`, `_joined`), which keeps its one
 cut where metal of its net would leave a gap beside it that no join as
-wide as the layer's least width closes (`_unjoined`, `contact_cuts`)."""
+wide as the layer's least width closes (`_unjoined`, `contact_cuts`), or
+where it would stand nearer another net's metal than the space that the
+separation proof holds between them, the drawn space or a spacing's
+(`_keeps_space`, `_apart`)."""
 
 from __future__ import annotations
 
 import unittest
+from typing import Any
+from unittest import mock
 
+from ic.ledare import units
+from ic.ledare.layout import techniques
+from ic.ledare.layout.cell import Pin as CellPin
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, resistors
+from ic.ledare.layout.layout import Layout, resistors, row, shield, single_cuts, tap
 from ic.ledare.layout.routing.graph import (
+    Boundary,
     Graph,
     Junction,
     NativeAccess,
     Pin,
     Segment,
+    Spacing,
     Via,
 )
+from ic.ledare.layout.routing.lowering import apply_lowering, assembly, cut_room
 from ic.ledare.layout.routing.lowering.cuts import (
+    _apart,
+    _Contact,
     _joined,
     _joined_vias,
     _on_line,
@@ -31,11 +44,18 @@ from ic.ledare.layout.routing.lowering.cuts import (
     matched_vias,
 )
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.spacings import (
+    Asked,
+    SpacesAsked,
+    asked,
+    spaces_asked,
+)
 from ic.ledare.layout.routing.lowering.widths import arrays
+from ic.ledare.layout.statements import LeastSpaces, Shielded
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import moderate_match
-from ic.ledare.schematic.schematic import Netlist, inp, out
+from ic.ledare.schematic.schematic import Netlist, ground, inout, inp, out
 
 GF180_PDK = pdks.load("gf180mcuD")
 GF180 = Tech(GF180_PDK)
@@ -49,10 +69,15 @@ FIGURES = {"via1": {"m1": 120, "m2": 120}}
 # `contact_cuts` with metal drawn before the routing.
 _PAD = Rect(-250, -250, 250, 250)
 _BAR = Shape("m1", Rect(-2000, -250, 2000, 250), "n")
+_WIRE = Rect(-2000, -250, 2000, 250)
 
 
-def _matched(base: tuple[Shape, ...]) -> list[Shape]:
-    """What `contact_cuts` draws of the matched via v on ``base``."""
+def _matched(
+    base: tuple[Shape, ...], wire: Rect = _WIRE, spaced: SpacesAsked | None = None
+) -> list[Shape]:
+    """What `contact_cuts` draws of the matched via v on ``base``, its m2
+    wire at ``wire``, the spaces between nets that the proof holds
+    ``spaced``."""
 
     def at_v(layer: str, rect: Rect) -> Footprint:
         return Footprint(
@@ -75,10 +100,10 @@ def _matched(base: tuple[Shape, ...]) -> list[Shape]:
             "wire",
             "m2",
             "n",
-            Expr("$zero", -2000),
-            Expr("$zero", -250),
-            Expr("$zero", 2000),
-            Expr("$zero", 250),
+            Expr("$zero", wire.x0),
+            Expr("$zero", wire.y0),
+            Expr("$zero", wire.x1),
+            Expr("$zero", wire.y1),
         ),
     ]
     points = {"$zero": 0, "v.x": 0, "v.y": 0}
@@ -92,6 +117,7 @@ def _matched(base: tuple[Shape, ...]) -> list[Shape]:
             base,
             lambda f: f.shape(points),
             {"v": FIGURES},
+            spaced,
         )
     ]
 
@@ -325,6 +351,393 @@ class FilledCutsMetalTest(unittest.TestCase):
         self.assertEqual(
             [s for s in _matched((_BAR, cover, within)) if s.layer == "via1"], cuts
         )
+
+
+# An m2 track as wide as m2's least, along which the metal around the cuts,
+# as wide as a cut and the figure each side, stands 0.11 um past it.
+_TRACK = Rect(-2000, -140, 2000, 140)
+
+
+def _contact(net: str) -> _Contact:
+    """A matched contact of ``net``, for `_apart`, which reads its net."""
+    cut = GF180.cut("via1")
+    single = Footprint(
+        net,
+        "via1",
+        net,
+        Expr("$zero", 0),
+        Expr("$zero", 0),
+        Expr("$zero", cut.size_nm),
+        Expr("$zero", cut.size_nm),
+    )
+    return _Contact(
+        single,
+        cut,
+        Rect(0, 0, cut.size_nm, cut.size_nm),
+        net,
+        (),
+        (),
+        cut_room.Enclosures(below=(0, 0), above=(0, 0)),
+    )
+
+
+class SpacesTest(unittest.TestCase):
+    """The metal around a matched via's cuts keeps from another net's
+    metal the space that the separation proof holds between their shapes,
+    as it keeps the via's pad and its track: the drawn space, where no
+    `least_spaces` statement covers the two, and a spacing's distance;
+    where it doesn't, the via keeps its one cut."""
+
+    def _drawn(
+        self, other: Shape, spaced: SpacesAsked | None
+    ) -> tuple[list[Shape], list[Rect]]:
+        """The cuts that v draws along the track, and its m2 around them."""
+        shapes = _matched((_BAR, other), _TRACK, spaced)
+        cuts = [s for s in shapes if s.layer == "via1"]
+        metal = [
+            s.rect
+            for s in shapes
+            if s.layer == "m2" and s.net == "n" and s.rect not in (_TRACK, _PAD)
+        ]
+        return cuts, metal
+
+    def test_it_keeps_the_drawn_space(self) -> None:
+        # Another net's m2 above the track's right part, 0.29 um above the
+        # metal's top, which m2's least, 0.28 um, lets stand but not the
+        # drawn 0.31 um, which the pad and the track keep from it. With
+        # m2's least alone, or a statement that lets the two nets stand at
+        # it, the metal stands there; at the drawn space, v keeps one cut.
+        other = Shape("m2", Rect(600, _PAD.y1 + 290, 2000, 1000), "other")
+        least = LeastSpaces(("other",), ("m2",), "a test's")
+        for spaced, kept in (
+            (Asked(), True),
+            (spaces_asked(GF180, [], [least]), True),
+            (spaces_asked(GF180, []), False),
+        ):
+            with self.subTest(kept=kept):
+                cuts, metal = self._drawn(other, spaced)
+                if kept:
+                    self.assertGreaterEqual(len(cuts), 2)
+                    (around,) = metal
+                    self.assertGreater(around.x1, other.rect.x0)
+                    self.assertEqual(other.rect.y0 - around.y1, 290)
+                else:
+                    self.assertEqual(len(cuts), 1)
+                    self.assertEqual(metal, [])
+
+    def test_it_keeps_a_spacing_s_distance(self) -> None:
+        # A spacing keeps n twice m2's least, 0.56 um, from other, which the
+        # pad and the track keep: the metal, 0.45 um below it, keeps the
+        # drawn space but not the spacing's, so v keeps one cut.
+        other = Shape("m2", Rect(810, 700, 2000, 1200), "other")
+        spacing = Spacing("s", ("n",), ("other",), 2)
+        for spaced, kept in (
+            (spaces_asked(GF180, []), True),
+            (spaces_asked(GF180, [spacing]), False),
+        ):
+            with self.subTest(kept=kept):
+                cuts, metal = self._drawn(other, spaced)
+                self.assertEqual(len(cuts) >= 2, kept)
+                self.assertEqual(bool(metal), kept)
+
+    def test_the_lowering_hands_the_cuts_its_proof_s_spaces(self) -> None:
+        # A via at a matched resistor's head, lowered: the matched vias'
+        # cuts read the spaces that the proof holds, gf180mcuD's drawn
+        # space between two nets on m2 among them.
+        layout, pins = _chain()
+        graph = Graph(
+            nodes=(
+                Pin("h", source="chain.R1.a"),
+                Via("v", bottom="m1", top="m2", at="h"),
+                Junction("j", layer="m2"),
+            ),
+            segments=(Segment("s", "m2", "v", "j", "right"),),
+        )
+        handed: list[SpacesAsked | None] = []
+
+        def cuts(*args: Any, **kwargs: Any) -> list[Footprint]:
+            handed.append(args[7] if len(args) > 7 else kwargs.get("spaced"))
+            return contact_cuts(*args, **kwargs)
+
+        with mock.patch.object(assembly, "contact_cuts", cuts):
+            apply_lowering(layout, graph, pins)
+        self.assertTrue(handed)
+        for spaced in handed:
+            self.assertEqual(asked(spaced, "m2", "a", "z"), GF180.drawn_space("m2"))
+
+    def test_two_matched_vias_of_two_nets_keep_the_drawn_space(self) -> None:
+        # v of n at the origin and w of o at (3, 0.79) um, each along an m1
+        # bar and an m2 track of its net, the two tracks 0.51 um apart and
+        # each pad at least the drawn space from the other's metal: the
+        # metal around their cuts, 0.11 um past each track, faces the other
+        # via's 0.29 um apart, which m2's least lets stand but not the
+        # drawn space, so at the drawn space both keep one cut.
+        half = GF180.cut("via1").size_nm // 2
+
+        def via(name: str, net: str) -> list[Footprint]:
+            """Via ``name``'s cut and pads about its point."""
+            return [
+                Footprint(
+                    name,
+                    layer,
+                    net,
+                    Expr(name + ".x", r.x0),
+                    Expr(name + ".y", r.y0),
+                    Expr(name + ".x", r.x1),
+                    Expr(name + ".y", r.y1),
+                    frozenset({name}),
+                )
+                for layer, r in (
+                    ("via1", Rect(-half, -half, half, half)),
+                    ("m1", _PAD),
+                    ("m2", _PAD),
+                )
+            ]
+
+        def track(net: str, rect: Rect) -> Footprint:
+            """``net``'s m2 track at ``rect``."""
+            return Footprint(
+                net + ".track",
+                "m2",
+                net,
+                Expr("$zero", rect.x0),
+                Expr("$zero", rect.y0),
+                Expr("$zero", rect.x1),
+                Expr("$zero", rect.y1),
+            )
+
+        footprints = [
+            *via("v", "n"),
+            *via("w", "o"),
+            track("n", Rect(-500, -140, 4000, 140)),
+            track("o", Rect(-1000, 650, 3500, 930)),
+        ]
+        base = (
+            Shape("m1", Rect(-500, -250, 2000, 250), "n"),
+            Shape("m1", Rect(1000, 540, 3500, 1040), "o"),
+        )
+        points = {"$zero": 0, "v.x": 0, "v.y": 0, "w.x": 3000, "w.y": 790}
+        graph = Graph(
+            (Via("v", bottom="m1", top="m2"), Via("w", bottom="m1", top="m2")), ()
+        )
+        for spaced, kept in (
+            (Asked(), True),
+            (spaces_asked(GF180, []), False),
+        ):
+            with self.subTest(kept=kept):
+                shapes = [
+                    f.shape(points)
+                    for f in contact_cuts(
+                        GF180,
+                        graph,
+                        {"v": "n", "w": "o"},
+                        footprints,
+                        base,
+                        lambda f: f.shape(points),
+                        {"v": FIGURES, "w": FIGURES},
+                        spaced,
+                    )
+                ]
+                cuts = [s for s in shapes if s.layer == "via1"]
+                self.assertEqual(len(cuts) > 2, kept)
+                if kept:
+                    up = [s.rect for s in shapes if s.layer == "m2" and s.net == "o"]
+                    down = [s.rect for s in shapes if s.layer == "m2" and s.net == "n"]
+                    self.assertEqual(
+                        min(o.y0 - n.y1 for o in up for n in down if o.y0 > n.y1),
+                        290,
+                    )
+
+    def test_two_nets_metal_keeps_the_drawn_space(self) -> None:
+        # Two nets' matched metal on m2, 0.29 um apart: at m2's least both
+        # keep their cuts; at the drawn space, neither does.
+        metal = {
+            0: [Shape("m2", Rect(0, 0, 500, 500), "a")],
+            1: [Shape("m2", Rect(790, 0, 1290, 500), "b")],
+        }
+        contacts = [_contact("a"), _contact("b")]
+        self.assertEqual(_apart(GF180, contacts, metal, Asked()), set())
+        self.assertEqual(
+            _apart(GF180, contacts, metal, spaces_asked(GF180, [])), {0, 1}
+        )
+
+
+class ShieldsTest(unittest.TestCase):
+    def test_matched_metal_keeps_out_of_a_shield_s_gap(self) -> None:
+        # A matched pair's strap of a, landed on by v, whose m2 track rises
+        # beneath vss's m3, which shields b's m3 column beside it, 0.30 um
+        # off. v keeps one cut by its statement, so its cuts are filled
+        # after the solve, along the strap: their m2, the figure each side,
+        # stands 0.11 um past the track, into the gap between the shield
+        # and b's column, which the shield's check refuses. v keeps its one
+        # cut instead, and the check finds nothing, as before the routing.
+        core = GF180_PDK.device_class("core")
+        pair = core.nmos(w=units.um(4), l=units.um(1))
+        netlist = Netlist()
+        netlist.add("M1", pair, d="a", g="a", s="vss", b="vss")
+        netlist.add("M2", pair, d="b", g="b", s="vss", b="vss")
+        netlist.add_intents(*moderate_match(("M1", "M2")))
+        block = netlist.build("kept", [inout("a"), inout("b"), ground("vss")])
+        layout = Layout(block, GF180_PDK)
+        native = layout.place_rows(
+            row("M1 M2", sd="up", name="pair"), tap("vss", name="vss"), gaps=[1000]
+        )
+        strap = native.pins["pair.a.sd.2"].rect
+        # The track's centre, on the strap's.
+        x = (strap.x0 + strap.x1) // 2
+        shields = [
+            Shape("m3", Rect(x - 1000, 2600, x + 150, 6000), "vss"),
+            Shape("m3", Rect(x + 1030, 2600, x + 2020, 6000), "vss"),
+        ]
+        signal = Shape("m3", Rect(x + 450, 2600, x + 730, 6000), "b")
+        for shape in (*shields, signal):
+            layout.add(shape.layer, shape.rect, shape.net)
+        statement = shield("b", by="vss")
+        layout.state(statement, single_cuts("a", at="v", why="a test's"))
+        landed = [CellPin("vss", s.layer, s.rect) for s in shields]
+
+        def unshielded() -> list[str]:
+            shapes = layout.snapshot().shapes
+            return techniques.unshielded_columns(
+                layout.tech, shapes, landed, [statement]
+            )
+
+        self.assertEqual(unshielded(), [])
+        graph = Graph(
+            (
+                Pin("h", source="pair.a.sd.2"),
+                Via("v", bottom="m1", top="m2"),
+                Boundary("e", layer="m2", side="top"),
+            ),
+            (
+                Segment("esc", "m1", "h", "v", "up"),
+                Segment("s", "m2", "v", "e", "up"),
+            ),
+            accesses=(NativeAccess("acc", "h", "v", "up"),),
+        )
+        drawn = apply_lowering(
+            layout, graph, native.pins, native.objects, native.object_layers
+        )
+        self.assertEqual(unshielded(), [])
+        cuts = [s for _, s in drawn.shapes if s.layer == "via1"]
+        self.assertEqual(len(cuts), 1)
+
+    def test_the_whole_drawing_keeps_the_shields(self) -> None:
+        # Two matched vias of a, v and w, each along an m2 track of a and an
+        # m1 bar, under b's m3 column, which vss's m3 shields either side.
+        # Each fills two cuts along its track, their metal 1.02 um wide and
+        # 0.50 um tall, which alone with what was drawn makes no column of
+        # a's m2; but the two, and the joins that close the gaps between
+        # them, stand as one strip 1.06 um tall, a column under b's. Each
+        # via's metal checked alone, both passed; the whole drawing checked,
+        # each keeps its one cut, and the check finds nothing.
+        half, y = GF180.cut("via1").size_nm // 2, 560
+
+        def via(name: str) -> list[Footprint]:
+            """Via ``name``'s cut and pads, at the figure, about its point."""
+            return [
+                Footprint(
+                    name,
+                    layer,
+                    "a",
+                    Expr(name + ".x", r.x0),
+                    Expr(name + ".y", r.y0),
+                    Expr(name + ".x", r.x1),
+                    Expr(name + ".y", r.y1),
+                    frozenset({name}),
+                )
+                for layer, r in (
+                    ("via1", Rect(-half, -half, half, half)),
+                    ("m1", _PAD),
+                    ("m2", _PAD),
+                )
+            ]
+
+        def track(name: str, rect: Rect) -> Footprint:
+            """a's m2 track ``name`` at ``rect``."""
+            return Footprint(
+                name,
+                "m2",
+                "a",
+                Expr("$zero", rect.x0),
+                Expr("$zero", rect.y0),
+                Expr("$zero", rect.x1),
+                Expr("$zero", rect.y1),
+            )
+
+        footprints = [
+            *via("v"),
+            *via("w"),
+            track("tv", Rect(-250, -140, 770, 140)),
+            track("tw", Rect(-250, y - 140, 770, y + 140)),
+        ]
+        shields = [
+            Shape("m3", Rect(-900, -1000, -200, 2000), "vss"),
+            Shape("m3", Rect(680, -1000, 1400, 2000), "vss"),
+        ]
+        base = [
+            Shape("m1", Rect(-250, -250, 770, 250), "a"),
+            Shape("m1", Rect(-250, y - 250, 770, y + 250), "a"),
+            *shields,
+            Shape("m3", Rect(100, -1000, 380, 2000), "b"),
+        ]
+        points = {"$zero": 0, "v.x": 0, "v.y": 0, "w.x": 0, "w.y": y}
+
+        def at(f: Footprint) -> Shape:
+            return f.shape(points)
+
+        statement = Shielded("b", "vss")
+        landed = [CellPin("vss", s.layer, s.rect) for s in shields]
+
+        def unshielded(shapes: list[Shape]) -> list[str]:
+            return techniques.unshielded_columns(
+                GF180, [*base, *shapes], landed, [statement]
+            )
+
+        drawn = [at(f) for f in footprints]
+        self.assertEqual(unshielded(drawn), [])
+        graph = Graph(
+            (Via("v", bottom="m1", top="m2"), Via("w", bottom="m1", top="m2")), ()
+        )
+        for stated, kept in (((), False), ((statement,), True)):
+            with self.subTest(kept=kept):
+                shapes = [
+                    at(f)
+                    for f in contact_cuts(
+                        GF180,
+                        graph,
+                        {"v": "a", "w": "a"},
+                        footprints,
+                        base,
+                        at,
+                        {"v": FIGURES, "w": FIGURES},
+                        None,
+                        stated,
+                    )
+                ]
+                cuts = [s for s in shapes if s.layer == "via1"]
+                if kept:
+                    self.assertEqual(unshielded(shapes), [])
+                    self.assertEqual(len(cuts), 2)
+                    continue
+                self.assertEqual(len(cuts), 4)
+                self.assertEqual(
+                    unshielded(shapes),
+                    [
+                        'shield("b", by="vss"): b\'s m3 column at x = 0.24 um has '
+                        "a's m2 column under it from y = -0.25 to 0.81 um"
+                    ],
+                )
+                # Each via's metal, around its two cuts, drawn alone with what
+                # was drawn, makes no column.
+                metal = [
+                    s
+                    for s in shapes
+                    if s.layer == "m2" and (s.rect.width, s.rect.height) == (1020, 500)
+                ]
+                self.assertEqual(len(metal), 2)
+                for one in metal:
+                    self.assertEqual(unshielded([*drawn, one]), [])
 
 
 if __name__ == "__main__":

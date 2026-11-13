@@ -261,6 +261,7 @@ py_test(
     deps = [
         ":cells",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
