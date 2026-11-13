@@ -378,6 +378,99 @@ class ProofTest(unittest.TestCase):
             ),
         )
 
+    def test_a_corner_gap_of_one_conductor_is_lacked(self) -> None:
+        # u and v, routed shapes of one conductor through joint j, their
+        # corners a grid step under m1's space apart both ways, nothing
+        # between them, which DRC's space rule finds: the proof lacks them.
+        # With the net's metal between the corners, or the corners the
+        # space apart, it doesn't.
+        joined = frozenset({"j"})
+        u = Rect(0, 0, 1000, 1000)
+        near = (SPACE - GRID) * 7 // 10 // GRID * GRID
+        far = SPACE * 3 // 4 // GRID * GRID
+        for apart, between, lacking in (
+            (near, False, True),
+            (near, True, False),
+            (far, False, False),
+        ):
+            with self.subTest(apart=apart, between=between):
+                v = Rect(1000 + apart, 1000 + apart, 2000 + apart, 2000 + apart)
+                footprints = [
+                    _routed("u", "m1", u, joined),
+                    _routed("v", "m1", v, joined),
+                ]
+                if between:
+                    # Over both corners, by m1's width both ways.
+                    low, high = 1000 - WIDTH, 1000 + apart + WIDTH
+                    cover = Rect(low, low, high, high)
+                    footprints.append(_routed("w", "m1", cover, joined))
+                self.assertEqual(
+                    _lacks(footprints, ()),
+                    [Lack("u", "m1", "v", "m1")] if lacking else [],
+                )
+
+    def test_a_neck_of_one_conductor_is_lacked(self) -> None:
+        # u and v, of one conductor, overlapping at a corner by half m1's
+        # width across and a quarter of it up, a junction narrower than the
+        # width, which DRC's width rule finds: the proof lacks them. With
+        # the net's metal at a concave corner of the junction, or an overlap
+        # as wide as the width both ways, it doesn't.
+        joined = frozenset({"j"})
+        u = Rect(0, 0, 1000, 1000)
+        across, up = WIDTH // 2 // GRID * GRID, WIDTH // 4 // GRID * GRID
+        for overlap, held, lacking in (
+            ((across, up), False, True),
+            ((across, up), True, False),
+            ((WIDTH, WIDTH), False, False),
+        ):
+            with self.subTest(overlap=overlap, held=held):
+                ox, oy = overlap
+                v = Rect(1000 - ox, 1000 - oy, 2000 - ox, 2000 - oy)
+                footprints = [
+                    _routed("u", "m1", u, joined),
+                    _routed("v", "m1", v, joined),
+                ]
+                if held:
+                    notch = Rect(1000 - ox - WIDTH, 1000 - oy, 1000 - ox, 1000 + WIDTH)
+                    footprints.append(_routed("w", "m1", notch, joined))
+                self.assertEqual(
+                    _lacks(footprints, ()),
+                    [Lack("u", "m1", "v", "m1")] if lacking else [],
+                )
+
+    def test_the_merged_metal_is_judged_not_its_pairs(self) -> None:
+        # u and v overlapping at a corner across a junction under m1's width,
+        # and w, m1's width across, over the concave corner where v's left
+        # edge meets u's top, by a grid step: each pair's own junction is
+        # held, but the merged metal's concave corners stand closer than the
+        # width, which the decks find. And u and v touching at a corner, a
+        # width and a space of none. The proof lacks both.
+        joined = frozenset({"j"})
+        u = Rect(0, 0, 1000, 1000)
+        across, up = WIDTH // 2 // GRID * GRID, WIDTH // 4 // GRID * GRID
+        v = Rect(1000 - across, 1000 - up, 2000 - across, 2000 - up)
+        x, y = 1000 - across + GRID, 1000 + GRID
+        w = Rect(x - WIDTH, y - WIDTH, x, y)
+        self.assertEqual(
+            _lacks(
+                [
+                    _routed("u", "m1", u, joined),
+                    _routed("v", "m1", v, joined),
+                    _routed("w", "m1", w, joined),
+                ],
+                (),
+            ),
+            [Lack("v", "m1", "u", "m1")],
+        )
+        touching = Rect(1000, 1000, 2000, 2000)
+        self.assertEqual(
+            _lacks(
+                [_routed("u", "m1", u, joined), _routed("v", "m1", touching, joined)],
+                (),
+            ),
+            [Lack("u", "m1", "v", "m1"), Lack("u", "m1", "v", "m1")],
+        )
+
     def test_a_routed_cut_keeps_the_cut_space_from_its_net_s(self) -> None:
         # A via's cut at a cut of its net drawn before the routing, or a grid
         # step short of via1's space from it, lacks a separation: the proof

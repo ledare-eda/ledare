@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import unittest
 
+from ic.ledare.layout import corner_cases
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.connectivity import (
     PlacedPin,
     Problem,
     check,
+    cornered,
     floating,
     narrow,
     notches,
@@ -411,6 +413,30 @@ class NotchesTest(unittest.TestCase):
         ):
             with self.subTest(shapes=shapes):
                 self.assertEqual(self._notches(*shapes), [])
+
+    def test_corners_and_necks_as_the_decks_read_them(self) -> None:
+        # Each case of corner_cases.py, which corner_check_test holds to
+        # the decks: the merged metal's corner gaps, in line or not, its
+        # necks, the one that a third shape moves a corner of too, and a
+        # corner that it touches at a point, each by its kind, and nothing
+        # under the net's metal, past the space or across the width.
+        for name, (_, kinds) in corner_cases.CASES.items():
+            with self.subTest(case=name):
+                shapes = corner_cases.shapes(self.tech, name, "m1")
+                found = cornered([s.rect for s in shapes], 140, 140)
+                self.assertEqual({m.kind for m in found}, kinds)
+                self.assertEqual(len(found), len(kinds))
+                self.assertEqual(len(self._notches(*shapes)), len(kinds))
+
+    def test_a_meeting_named(self) -> None:
+        moved = corner_cases.shapes(self.tech, "neck_moved", "m1")
+        (message,) = self._notches(*moved)
+        self.assertEqual(
+            message,
+            "a's m1 meets itself corner to corner 0.081 um apart, under m1's "
+            "least width, 0.14 um, at (1.33, 1.405) and (1.4, 1.365) um, which "
+            "DRC finds as a width",
+        )
 
 
 class NarrowTest(unittest.TestCase):

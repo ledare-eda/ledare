@@ -51,6 +51,7 @@ from ic.ledare.layout.routing.lowering.spacings import (
     spaces_asked,
 )
 from ic.ledare.layout.routing.lowering.widths import arrays
+from ic.ledare.layout.routing.orders import bottom_to_top
 from ic.ledare.layout.statements import LeastSpaces, Shielded
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -571,6 +572,8 @@ class ShieldsTest(unittest.TestCase):
         # stands 0.11 um past the track, into the gap between the shield
         # and b's column, which the shield's check refuses. v keeps its one
         # cut instead, and the check finds nothing, as before the routing.
+        # An order keeps v above a's gate head, whose corner its pad would
+        # otherwise stand 0.13 um from, which the proof lacks.
         core = GF180_PDK.device_class("core")
         pair = core.nmos(w=units.um(4), l=units.um(1))
         netlist = Netlist()
@@ -585,11 +588,13 @@ class ShieldsTest(unittest.TestCase):
         strap = native.pins["pair.a.sd.2"].rect
         # The track's centre, on the strap's.
         x = (strap.x0 + strap.x1) // 2
+        # From above v's pad to past the strap's top.
+        low, high = strap.y0 + 755, strap.y1 + 105
         shields = [
-            Shape("m3", Rect(x - 1000, 2600, x + 150, 6000), "vss"),
-            Shape("m3", Rect(x + 1030, 2600, x + 2020, 6000), "vss"),
+            Shape("m3", Rect(x - 1000, low, x + 150, high), "vss"),
+            Shape("m3", Rect(x + 1030, low, x + 2020, high), "vss"),
         ]
-        signal = Shape("m3", Rect(x + 450, 2600, x + 730, 6000), "b")
+        signal = Shape("m3", Rect(x + 450, low, x + 730, high), "b")
         for shape in (*shields, signal):
             layout.add(shape.layer, shape.rect, shape.net)
         statement = shield("b", by="vss")
@@ -613,6 +618,7 @@ class ShieldsTest(unittest.TestCase):
                 Segment("esc", "m1", "h", "v", "up"),
                 Segment("s", "m2", "v", "e", "up"),
             ),
+            (bottom_to_top(["native.pair.a.gate.0", "v"]),),
             accesses=(NativeAccess("acc", "h", "v", "up"),),
         )
         drawn = apply_lowering(

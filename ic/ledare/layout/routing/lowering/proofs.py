@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import NamedTuple
 
 from ic.ledare.layout import cut_connections
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.connectivity import facing_gap
+from ic.ledare.layout.connectivity import cornered, facing_gap
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import Snapshot
@@ -431,7 +432,79 @@ def lacks(
         )
         pairs += bool(found)
         lacks += found
+    found = _cornered(tech, footprints, base[: len(base_shapes)], at)
+    pairs += len({(lack.first, lack.second) for lack, _ in found})
+    lacks += found
     return lacks, pairs
+
+
+def _cornered(
+    tech: Tech,
+    footprints: Sequence[Footprint],
+    base: Sequence[Footprint],
+    at: Callable[[Footprint], Shape],
+) -> list[tuple[Lack, str]]:
+    """What the proof lacks where a net's merged metal on a conductor, its
+    routed shapes, the fills among them, and those drawn before the routing
+    (``base``, each its holder's), meets itself corner to corner nearer
+    than the layer's space outside it or its least width inside it, as the
+    decks find it (`connectivity.cornered`), at a corner of a routed shape:
+    a lack of the two shapes whose corners meet there, a fill's naming its
+    objects, at the point that the solve chose. It reads the merged metal,
+    not pairs of shapes, as a third shape can move a corner of the two
+    without widening the junction between them; no fill closes such a
+    meeting, which would stand beyond the shapes, where nothing of the
+    solve's keeps room (decisions/authored_routing.md, "The lowering fills
+    the gap between two shapes of one net ...")."""
+    by: dict[tuple[str, str], list[tuple[Footprint, Rect]]] = defaultdict(list)
+    routed = {id(f) for f in footprints}
+    for f in (*footprints, *base):
+        if f.net and tech.is_conductor(f.layer):
+            by[(f.layer, f.net)].append((f, at(f).rect))
+    lacks: list[tuple[Lack, str]] = []
+    for (layer, net), shapes in sorted(by.items()):
+        if not any(id(f) in routed for f, _ in shapes):
+            continue
+        space, least = tech.space(layer), tech.width(layer)
+        for meeting in cornered([r for _, r in shapes], least, space):
+            ends = [
+                sorted(
+                    (f for f, r in shapes if _on_boundary(point, r)),
+                    key=lambda f: id(f) not in routed,
+                )
+                for point in (meeting.first, meeting.second)
+            ]
+            if not all(ends) or not any(id(f) in routed for e in ends for f in e):
+                continue
+            a, b = ends[0][0], ends[1][0]
+            if a is b:
+                # The metal touches itself at a corner of one shape: the
+                # other shape there.
+                others = [f for f in ends[1] if f is not a]
+                if not others:
+                    continue
+                b = others[0]
+            rule, figure = (
+                ("least width", least) if meeting.kind == "width" else ("space", space)
+            )
+            message = (
+                f"{a.owner} ({layer}, {net}) and {b.owner} ({layer}, {net}): the "
+                f"net's metal meets itself corner to corner there "
+                f"{um(round(meeting.distance))} um apart, under {layer}'s {rule} "
+                f"of {um(figure)} um, which DRC finds as a {meeting.kind}; add a "
+                "spatial order between the relevant segments, junctions or placed "
+                "objects that keeps them apart, or change the explicit path. No "
+                "detour was chosen."
+            )
+            lacks += _lacked(a, b, message)
+    return lacks
+
+
+def _on_boundary(point: tuple[int, int], r: Rect) -> bool:
+    """Whether ``point`` is on ``r``'s edge."""
+    x, y = point
+    inside = r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1
+    return inside and (x in (r.x0, r.x1) or y in (r.y0, r.y1))
 
 
 class _Metal:

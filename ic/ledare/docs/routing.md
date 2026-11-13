@@ -1284,13 +1284,12 @@ plate, or encloses the whole plate. Coincident edges and abutment are allowed,
 without a capm.10 margin. A capacitor row's bound stands for those layers, so
 orders against it can give a route room outside. As with the bottom plate's
 space, a missing proof fails; the lowering chooses no detour. Arbitrary polygon
-unions, one conductor's corners nearer than the space and its wide metal's
-space, general hierarchy, automatic layer selection, topology search and
-placement of grouped or composed row stacks remain outside this interface.
-Terminal windows and fixed-object bounds must describe the actual placed
-geometry. Inspect the finished cell and run the normal verification flow. A
-geometrically reflected route can still have unequal surroundings and
-parasitics.
+unions, one conductor's wide metal's space, general hierarchy, automatic layer
+selection, topology search and placement of grouped or composed row stacks
+remain outside this interface. Terminal windows and fixed-object bounds must
+describe the actual placed geometry. Inspect the finished cell and run the
+normal verification flow. A geometrically reflected route can still have unequal
+surroundings and parasitics.
 
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing

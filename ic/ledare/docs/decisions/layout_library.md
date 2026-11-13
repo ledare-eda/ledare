@@ -282,19 +282,37 @@ layer that touch, cuts joining the layers they overlap), and reports shorts by
 the two nets' names and where they touch, opens by the net's pieces, a piece
 that reaches no device's terminal and no pin as floating (verification.md, "No
 conductor floats"), and a gap under a conductor's space between two shapes of
-one net, which nothing drawn fills, by the two shapes (`connectivity.notches`).
-It takes milliseconds and points at the code that drew the shape; DRC and LVS,
-which decide, report Magic's and netgen's view a minute later. The gap is one
-that DRC's space rule finds whatever the nets: a notch where the layer joins the
-two shapes elsewhere, a space where it doesn't; the routing's lowering fills it
-between shapes that its proof takes as one conductor (authored_routing.md, "The
-lowering fills the gap between two shapes of one net ..."), so that what it
-names is what no fill closed. It reads the edges that face each other along x or
-y, at the layer's least space, which every PDK's space rule holds; corners
-nearer than the space, and the wide metal's space, are DRC's. *Rejected:* only
-LVS; KLayout's LayoutToNetlist (it reports clusters of shapes rather than which
-nets meet, and needs a KLayout layout); one net's corners and its wide metal's
-space too (a DRC of Ledare's own, where the decks' measures differ by PDK).
+one net, which nothing drawn fills, and a neck under its least width, by the two
+shapes (`connectivity.notches`). It takes milliseconds and points at the code
+that drew the shape; DRC and LVS, which decide, report Magic's and netgen's view
+a minute later. The gap is one that DRC's space rule finds whatever the nets: a
+notch where the layer joins the two shapes elsewhere, a space where it doesn't;
+the routing's lowering fills it between shapes that its proof takes as one
+conductor (authored_routing.md, "The lowering fills the gap between two shapes
+of one net ..."), so that what it names is what no fill closed. It reads the
+edges that face each other along x or y, at the layer's least space, which every
+PDK's space rule holds; and where one net's merged metal on a routing conductor
+meets itself corner to corner nearer than the space outside it or the least
+width inside it, a corner gap, a neck between two concave corners or a corner
+that it touches at a point, which both PDKs' decks measure alike, by a space and
+a width check with a euclidean metric on the merged layer, on every routing
+conductor (`corner_check_test` holds Ledare's cases to them, rule by rule and
+layer by layer). It finds those with KLayout's own checks of the net's merged
+metal, the decks' engine, from the pinned `klayout` package at the version that
+runs DRC (`connectivity.cornered`), as Ledare's libraries already compute with
+numpy and scipy: the checks that the decks run, with the options that their
+decks give, so that where its cases reach, it finds what they find; and its
+checks of a flat region run on the calling thread alone. Its cost is a fraction
+of a percent of drawing the largest layouts (!499). The wide metal's space,
+where the decks' measures differ, stays DRC's. *Rejected:* only LVS; KLayout's
+LayoutToNetlist (it reports clusters of shapes rather than which nets meet, and
+needs a KLayout layout); one net's wide metal's space too (a DRC of Ledare's
+own, where the decks' measures differ by PDK); corner gaps and necks judged by
+pairs of shapes (a third shape can move a concave corner of two without widening
+their junction, which no pair shows, authored_routing.md, "The lowering fills
+the gap between two shapes of one net ..."); the merged metal's edge pairs in
+Ledare's own geometry (it would follow the decks' engine, where edges face at a
+point or an angle, only as far as its cases did).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion
