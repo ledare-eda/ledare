@@ -22,7 +22,7 @@ from functools import partial
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, Snapshot
+from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.graph import (
     Graph,
     Junction,
@@ -35,9 +35,11 @@ from ic.ledare.layout.routing.lowering import Lack, Unproven, apply_lowering
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
+from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, at, fixed
 from ic.ledare.layout.routing.lowering.proofs import lacks, native_joints, one_conductor
 from ic.ledare.layout.routing.lowering.realization import _joined_gaps
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice
 from ic.ledare.layout.routing.lowering.sides import near_sides
 from ic.ledare.layout.routing.lowering.spacings import Asked
@@ -114,8 +116,8 @@ def _layout() -> Layout:
     return Layout(block, _PDK)
 
 
-def _snapshot() -> Snapshot:
-    return _layout().snapshot()
+def _request() -> Request:
+    return request_of(_layout().snapshot(), GRAPH, TERMINALS)
 
 
 def _lacks(
@@ -134,7 +136,7 @@ def _lacks(
         for axis in ("x", "y"):
             constraints.equal(point + "." + axis, "$zero", f"{point} placed", (point,))
     found, _ = lacks(
-        _snapshot(),
+        _request(),
         constraints,
         defaultdict(int),
         footprints,

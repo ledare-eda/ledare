@@ -1,4 +1,4 @@
-"""The lowering's proofs: the graph's checks against its snapshot
+"""The lowering's proofs: the graph's checks against its request
 (`checked`), the separation proof (`separated`, `lacks`,
 `_check_separation`), what it takes as one conductor (`one_conductor`,
 `native_joints`) and the gaps between such shapes that no fill closes
@@ -18,7 +18,6 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import cornered, facing_gap
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -33,9 +32,10 @@ from ic.ledare.layout.routing.lowering import spacings
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places, holder
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, um, wide
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
-    DrawnGraph,
+    Drawn,
     Lack,
 )
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
@@ -84,7 +84,7 @@ def separated(
 
 
 class _Checked(NamedTuple):
-    """A graph as `checked` checks it against its snapshot."""
+    """A graph as `checked` checks it against its request."""
 
     graph: Graph
     names: list[str]
@@ -100,7 +100,7 @@ class _Checked(NamedTuple):
 
 
 def checked(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
@@ -109,7 +109,7 @@ def checked(
     *,
     tech: Tech,
 ) -> _Checked:
-    """``graph`` checked against ``snapshot``, ``pins`` and ``objects``,
+    """``graph`` checked against ``request``, ``pins`` and ``objects``,
     with the objects' layers and spaces of their own, a LayoutError where
     it doesn't hold together: the names of its nodes, segments and
     objects; each node by name; the pins' terminals; the metals that each
@@ -131,7 +131,7 @@ def checked(
     # The landings on tracks (Via.on), by name.
     landings = {n.name: n for n in graph.nodes if isinstance(n, Via) and n.on}
     _check_reaches(tech, graph, layers)
-    graph, continued = _continuing(snapshot, graph, nodes, terminals, tech=tech)
+    graph, continued = _continuing(request, graph, nodes, terminals, tech=tech)
     _check_segments(tech, graph, nodes, layers, links)
     boundaries, reaching = _ends_checked(graph)
     nets = _nets(nodes, links, terminals)
@@ -337,7 +337,7 @@ def _nets(
 
 
 def lacks(
-    snapshot: Snapshot,
+    request: Request,
     constraints: Constraints,
     coordinates: Mapping[str, int],
     footprints: Sequence[Footprint],
@@ -739,7 +739,7 @@ def _pieces(shapes: Sequence[Shape]) -> list[int]:
 
 
 def held(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     terminals: Mapping[str, Shape],
     sources: Mapping[str, str],
@@ -755,7 +755,7 @@ def held(
     along. So is a via at a pin of a resistor row's terminal, whose window
     is the terminal's metal, which holds the pad, as a rail does.
     ``sources`` are the graph's pins' sources."""
-    found, covered = holding(snapshot, graph, terminals, sources, continued)
+    found, covered = holding(request, graph, terminals, sources, continued)
     for end, (source, layer, half) in covered.items():
         pads = [f for f in footprints if f.owner == end and f.layer == layer]
         if pads and all(
@@ -767,7 +767,7 @@ def held(
 
 
 def holding(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     terminals: Mapping[str, Shape],
     sources: Mapping[str, str],
@@ -778,7 +778,7 @@ def holding(
     source and layer; and the vias that a wire continuing a rail ends at,
     with the rail's source, its layer and the half width within which the
     wire covers a pad centred on its end."""
-    native = snapshot.native_rows
+    native = request.placed.native_rows
     rails = (
         {r.rail.name: r.rail.shape.layer for r in native.rows if r.rail}
         if native
@@ -808,7 +808,7 @@ def holding(
 
 
 def _continuing(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     terminals: Mapping[str, Shape],
@@ -824,7 +824,7 @@ def _continuing(
     right, may be continued, on its own layer: from a pin of the rail, or
     on from the end of a segment that continues it, the same way, beyond a
     via or a junction there (a landing on the rail's continuation)."""
-    native = snapshot.native_rows
+    native = request.placed.native_rows
     rails = {r.rail.name for r in native.rows if r.rail} if native else set()
     found: dict[str, str] = {}
     widths: dict[str, int] = {}
@@ -1077,8 +1077,8 @@ def _check_separation(
 
 
 def check_single_cuts(
-    snapshot: Snapshot,
-    drawn: DrawnGraph,
+    request: Request,
+    drawn: Drawn,
     nodes: Mapping[str, Node],
     targets: Mapping[str, frozenset[str]],
     stated: Collection[str],
@@ -1092,15 +1092,16 @@ def check_single_cuts(
     lexicographic: ..."): one of a via's that is none of ``targets``, whose
     cuts the solve chose, and so went unchosen; one at a via whose room the
     solve chose two cuts for; or none at a cut of a via's of ``targets``
-    whose room it chose one cut for, which it counted."""
+    whose room it chose one cut for, which it counted. ``request`` is the
+    one that ``drawn`` drew on, whose shapes stand where it drew."""
     found = _targets(
         tech,
-        drawn.routed.snapshot.shapes,
+        request.placed.shapes,
         drawn.shapes,
         nodes,
-        single_nets(snapshot.stated),
+        single_nets(request.stated),
     )
-    chosen = dict(drawn.routed.cuts_chosen)
+    chosen = dict(drawn.cuts_chosen)
     wrong = sorted(
         f"{v} ({', '.join(sorted(found[v]))}), which the single-cut pass didn't give"
         for v in found
@@ -1116,7 +1117,7 @@ def check_single_cuts(
             )
     if wrong:
         raise LayoutError(
-            f"{snapshot.schematic.name}: the connections by one cut that the "
+            f"{request.circuit.name}: the connections by one cut that the "
             f"lowering drew aren't those that its solve counted, a fault of the "
             f"lowering: {'; '.join(wrong)}"
         )

@@ -37,9 +37,11 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowering import passes
+from ic.ledare.layout.routing.lowering.request import Drawing
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Decision,
+    Drawn,
     DrawnGraph,
     Relations,
 )
@@ -271,14 +273,17 @@ class RequestsTest(unittest.TestCase):
             given.object_layers,
             given.object_spaces,
         )
-        decision = passes.first(
-            *arguments, alike=given.alike, relations=given.relations
-        )
+        request = passes.request_of(*arguments, alike=given.alike)
+        decision = passes.first(request, relations=given.relations)
         assert isinstance(decision, Decision)
         again = _rebuilt(decision)
         self.assertEqual(again, decision)
         placed = given.snapshot.widened(again.gaps, again.apart)
-        drawn = passes.drawing(*arguments, again, placed, alike=given.alike)
+        assert placed.native_rows is not None
+        drawing = Drawing(
+            request, again, placed.native_rows, tuple(placed.shapes), placed.extent
+        )
+        drawn = passes._drawn_graph(passes.drawing(drawing), placed)
         lowered = passes.lower(*arguments, alike=given.alike, relations=given.relations)
         self.assertEqual(drawn, lowered)
         self.assertEqual(_routed(drawn), _routed(lowered))
@@ -353,20 +358,17 @@ class RequestsTest(unittest.TestCase):
         # request draws what `lower` draws.
         layout, native = _rows()
         decision = passes.first(
-            layout.snapshot(), ROWS, ROWS_PINS, native.objects, native.object_layers
+            passes.request_of(
+                layout.snapshot(), ROWS, ROWS_PINS, native.objects, native.object_layers
+            )
         )
         assert isinstance(decision, Decision)
         at, placed = _rows(decision.gaps[0])
-        lowering = (
-            at.snapshot(),
-            ROWS,
-            ROWS_PINS,
-            placed.objects,
-            placed.object_layers,
-        )
-        drawn = passes.first(*lowering)
-        assert isinstance(drawn, DrawnGraph)
-        self.assertEqual(drawn, passes.lower(*lowering))
+        snapshot = at.snapshot()
+        lowering = (snapshot, ROWS, ROWS_PINS, placed.objects, placed.object_layers)
+        drawn = passes.first(passes.request_of(*lowering))
+        assert isinstance(drawn, Drawn)
+        self.assertEqual(passes._drawn_graph(drawn, snapshot), passes.lower(*lowering))
 
 
 if __name__ == "__main__":

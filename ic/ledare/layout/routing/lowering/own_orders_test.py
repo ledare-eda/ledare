@@ -16,6 +16,7 @@ from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.open_orders import held_orders
+from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import at
 from ic.ledare.layout.routing.lowering.results import Clusters
 from ic.ledare.layout.routing.lowering.spacings import Asked
@@ -80,6 +81,7 @@ class HeldInTheDrawTest(unittest.TestCase):
         layout = Layout(segment_cases.prepare(pdk, "bend").block, pdk)
         layout.state(order("w", "v", "below", layers="m2"))
         snapshot = layout.snapshot()
+        request = request_of(snapshot, Graph((), ()), {})
         stated = SpatialOrder("bottom_to_top", ("w", "v"), layers=("m2",))
         completed = replace(stated, name="picture: w below v", own=True)
         for orders, held in (
@@ -90,8 +92,8 @@ class HeldInTheDrawTest(unittest.TestCase):
         ):
             with self.subTest(orders=orders):
                 graph = Graph((), (), orders)
-                self.assertEqual(held_orders(snapshot, graph, completing=False), held)
-                self.assertEqual(held_orders(snapshot, graph), (stated,))
+                self.assertEqual(held_orders(request, graph, completing=False), held)
+                self.assertEqual(held_orders(request, graph), (stated,))
 
 
 if __name__ == "__main__":

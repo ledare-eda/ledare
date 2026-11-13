@@ -9,9 +9,9 @@ from dataclasses import dataclass
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Spacing, Via
 from ic.ledare.layout.routing.lowering.placing import Footprint
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.statements import (
     LeastSpaces,
     Spaced,
@@ -150,7 +150,7 @@ def _asked(spaced: Asked, layer: str, a: str, b: str) -> _Least | None:
 
 
 def check_spacings(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nets: Mapping[str, str],
     pins: Mapping[str, Shape],
@@ -212,7 +212,7 @@ def check_spacings(
             )
         statement = spaced(spacing.a, spacing.b, spacing.times)
         wrong = routed_spacing_problem(
-            snapshot.schematic.name, snapshot.frozen, snapshot.stated, statement
+            request.circuit.name, request.placed.frozen, request.stated, statement
         )
         if wrong:
             raise LayoutError(f"spacing {spacing.name}: {wrong}")

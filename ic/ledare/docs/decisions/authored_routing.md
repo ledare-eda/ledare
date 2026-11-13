@@ -321,15 +321,16 @@ and the code tells the IR's kinds apart by their types; an order that the
 solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
 repeated field. A change adds nothing that the lowering writes outside its
 result, or reads of its caller but the request. Today's code differs, until
-steps 9 to 11 of the proposal: the requests (`passes.first`, `passes.drawing`)
-read a `Snapshot` (`Layout.snapshot`), its schematic and its rows' `NativeRows`,
-each building its `Tech` from the snapshot's PDK descriptor, not the caller's,
-whose own options (`Tech.least_rows`) are the rows' placement's, and checking
-the statements on their data (statements.py), and return their drawing with the
-snapshot and the rows that they drew on (`DrawnGraph.native`,
-`Routed.snapshot`); the caller's side, which places the rows between the
-requests and holds the room's request as a function on its error, is `lower`, in
-the lowering's package; `draw` passes the picture's relations as a function
+steps 9 to 11 of the proposal: the requests (`passes.first`, `passes.drawing`,
+`passes.room_of`) are frozen dataclasses (request.py) whose rows are still the
+placement's `NativeRows`, each building its `Tech` from the request's PDK
+descriptor, not the caller's, whose own options (`Tech.least_rows`) are the
+rows' placement's, and checking the statements on their data (statements.py),
+and they return their drawing as plain values (`Drawn`); the caller's side,
+which builds the requests from its snapshot (`passes.request_of`), places the
+rows between them, builds its own types from the drawing (`DrawnGraph`,
+`Routed`) and holds the room's request as a function on its error, is `lower`,
+in the lowering's package; `draw` passes the picture's relations as a function
 (`relations`), which step 10 replaces with the IR's rule; and the lowering
 parses the names of the rows' objects (graph_order.py), as `draw` parses a
 conflict's text. *Rejected:* drawing into the `Layout` with an undo for each

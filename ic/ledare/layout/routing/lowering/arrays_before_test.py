@@ -26,6 +26,7 @@ from ic.ledare.layout.routing.lowering.array_rule import _array_rule
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
+from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, fixed
 from ic.ledare.layout.routing.lowering.proofs import lacks, native_joints, one_conductor
 from ic.ledare.layout.routing.lowering.results import Before, Clusters
@@ -246,7 +247,7 @@ class ProofTest(unittest.TestCase):
                 footprints = _via("v", [Rect(x, 0, x + SIZE, SIZE)])
                 base = (corner,)
                 found, _ = lacks(
-                    _layout().snapshot(),
+                    request_of(_layout().snapshot(), Graph((), ()), {}),
                     constraints,
                     defaultdict(int),
                     footprints,

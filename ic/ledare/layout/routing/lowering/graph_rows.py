@@ -13,7 +13,6 @@ from ic.ledare.layout import abutment
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, union_area
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import (
     AccessBound,
     Boundary,
@@ -39,6 +38,7 @@ from ic.ledare.layout.routing.lowering.placing import (
     um,
 )
 from ic.ledare.layout.routing.lowering.proofs import separated
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice, Edge
 from ic.ledare.layout.routing.lowering.spacings import Asked
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -613,7 +613,7 @@ def graph_orders(
 
 
 def anchors(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     nodes: Mapping[str, Node],
     terminals: Mapping[str, Shape],
@@ -642,8 +642,8 @@ def anchors(
             f"{s.name} continues"
         )
         found += [(s.start, axis, value, reason) for axis, value in at.items()]
-    positions = snapshot.pin_positions
-    edges = snapshot.schematic.edges
+    positions = request.placed.pin_positions
+    edges = request.circuit.edges
     named = {s.name: s for s in graph.segments}
     for export in graph.exports:
         position = positions.get(export.net)
@@ -770,7 +770,7 @@ def _across(node: object, axis: str) -> bool:
 
 
 def edges(
-    snapshot: Snapshot,
+    request: Request,
     constraints: Constraints,
     caps: Mapping[str, Sequence[Shape]],
     boundaries: Iterable[Boundary],
@@ -803,16 +803,16 @@ def edges(
     if not placed:
         return
     # None where nothing is drawn yet: only the routing bounds the edges.
-    drawn = snapshot.extent
-    abutting = snapshot.abutting & set(placed.values())
-    shapes = snapshot.shapes if drawn is not None and abutting else []
+    drawn = request.placed.extent
+    abutting = request.placed.abutting & set(placed.values())
+    shapes = request.placed.shapes if drawn is not None and abutting else []
     margins = abutment.margins(tech, shapes)
     for side in sorted(set(placed.values())):
         edge = "$" + side
         outward = side in ("top", "right")
         axis = "y" if side in ("top", "bottom") else "x"
         sign = 1 if outward else -1
-        keep = side in snapshot.abutting
+        keep = side in request.placed.abutting
         constraints.objective[edge] = constraints.extent[edge] = sign
         for name, pads in sorted(caps.items()):
             point = f"{name}.{axis}"
@@ -847,7 +847,7 @@ def edges(
                     constraints.add(*difference)
         if drawn is not None and rows is not None and rows.frames and rows_at:
             _frames_edge(
-                snapshot, constraints, rows, rows_at, side, keep, shapes, margins
+                request, constraints, rows, rows_at, side, keep, shapes, margins
             )
         elif drawn is not None:
             reason = f"shapes drawn before within the cell's {side} edge"
@@ -873,7 +873,7 @@ def edges(
 
 
 def _frames_edge(
-    snapshot: Snapshot,
+    request: Request,
     constraints: Constraints,
     rows: NativeRows,
     rows_at: Mapping[str, int],
@@ -893,7 +893,7 @@ def _frames_edge(
     sign = 1 if outward else -1
     abuts = ", by their margins, as the cell abuts there" if keep else ""
     native = {(s.layer, s.rect) for s in rows.shapes}
-    others = [s for s in snapshot.shapes if (s.layer, s.rect) not in native]
+    others = [s for s in request.placed.shapes if (s.layer, s.rect) not in native]
     for f in rows.frames:
         base = {
             "top": "$row." + f.rows[0],

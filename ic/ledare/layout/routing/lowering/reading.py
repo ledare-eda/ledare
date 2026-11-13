@@ -1,6 +1,6 @@
-"""What one lowering reads of its graph on its snapshot (`Read`): the graph
+"""What one lowering reads of its graph on its request (`Read`): the graph
 checked against it and widened, what follows from the graph, and the pins whose
-native metal meets their layer's area; and what moves with the snapshot's native
+native metal meets their layer's area; and what moves with the request's native
 rows (`RowsHeld`)."""
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ from typing import NamedTuple
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -26,6 +25,7 @@ from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.graph_rows import Track, straight_runs
 from ic.ledare.layout.routing.lowering.placing import um
 from ic.ledare.layout.routing.lowering.proofs import checked
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.row_places import anchored
 from ic.ledare.layout.routing.lowering.spacings import (
     Asked,
@@ -39,7 +39,7 @@ from ic.ledare.layout.tech import Tech
 
 
 class Read(NamedTuple):
-    """What one lowering reads of its graph: its snapshot, the graph
+    """What one lowering reads of its graph: its request, the graph
     checked against it (`checked`), each segment that a width sizes as
     wide (`widths`), with its objects; and what follows from it: the graph's
     order (`graph_order.places`), what is drawn before the routing, the
@@ -49,7 +49,7 @@ class Read(NamedTuple):
     layer's area, the spacings for ``finish`` and the spaces that they
     ask."""
 
-    snapshot: Snapshot
+    request: Request
     tech: Tech
     graph: Graph
     names: list[str]
@@ -128,7 +128,7 @@ def _native_area(
 
 
 def read(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -137,11 +137,11 @@ def read(
     *,
     tech: Tech,
 ) -> Read:
-    """What one lowering reads of ``graph`` on ``snapshot`` (`Read`); a
+    """What one lowering reads of ``graph`` on ``request`` (`Read`); a
     LayoutError where it doesn't hold together, or a pin's native area
     isn't met where it asks for it."""
     objects = objects or {}
-    places = graph_order.places(snapshot, graph, tech=tech)
+    places = graph_order.places(request, graph, tech=tech)
     object_layers = object_layers or {}
     object_spaces = object_spaces or {}
     (
@@ -156,16 +156,16 @@ def read(
         boundaries,
         reaching,
         nets,
-    ) = checked(snapshot, graph, pins, objects, object_layers, object_spaces, tech=tech)
-    base_shapes = tuple(snapshot.shapes)
+    ) = checked(request, graph, pins, objects, object_layers, object_spaces, tech=tech)
+    base_shapes = tuple(request.placed.shapes)
     graph, stated, widened_by = widths(
-        snapshot, graph, nets, pins, base_shapes, tech=tech
+        request, graph, nets, pins, base_shapes, tech=tech
     )
     runs = straight_runs(graph.segments, alias)
     tracks = graph_rows.tracks(landings, runs, alias)
     rail_names = (
-        {r.rail.name for r in snapshot.native_rows.rows if r.rail}
-        if snapshot.native_rows is not None
+        {r.rail.name for r in request.placed.native_rows.rows if r.rail}
+        if request.placed.native_rows is not None
         else set()
     )
     rails = {
@@ -178,21 +178,21 @@ def read(
     for segment in graph.segments:
         for end in dict.fromkeys((alias[segment.start], alias[segment.end])):
             incident.setdefault(end, []).append(segment)
-    if graph.widths and snapshot.native_rows is not None:
+    if graph.widths and request.placed.native_rows is not None:
         # How tall each rail is, which a conflict between wide wires and a
         # rail says, as the rail's height is native placement's.
-        for r in snapshot.native_rows.rows:
+        for r in request.placed.native_rows.rows:
             if r.rail is not None:
                 widened_by[r.rail.obstacle] = f"{um(r.rail.shape.rect.height)} um tall"
-    kept = check_spacings(snapshot, graph, nets, pins, base_shapes, tech=tech)
+    kept = check_spacings(request, graph, nets, pins, base_shapes, tech=tech)
     spaced = spaces_asked(
         tech,
         graph.spacings,
-        [s for s in snapshot.stated if isinstance(s, LeastSpaces)],
+        [s for s in request.stated if isinstance(s, LeastSpaces)],
     )
     native_area = _native_area(tech, graph, terminals, base_shapes)
     return Read(
-        snapshot,
+        request,
         tech,
         graph,
         names,
@@ -223,20 +223,20 @@ def read(
 
 
 def rows_held(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
     free_gaps: bool,
 ) -> RowsHeld:
-    """What moves with ``snapshot``'s native rows, and the rows whose
+    """What moves with ``request``'s native rows, and the rows whose
     offsets the solve decides (`RowsHeld`)."""
     # What moves with each native row, from the variable of its offset
     # ($row.<name>), pinned where the row is placed: so that a lowering that
     # can't hold can ask how far apart the rows would have to be (_room);
     # and across, where frames stand side by side, with its frame's
     # ($frame.<name>), likewise.
-    placed = snapshot.native_rows
+    placed = request.placed.native_rows
     rows_at, pin_rows, object_rows, pin_frames, object_frames = anchored(
         placed, graph, pins, objects
     )

@@ -43,6 +43,7 @@ from ic.ledare.layout.routing.lowering.cuts import (
     contact_cuts,
     matched_vias,
 )
+from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
 from ic.ledare.layout.routing.lowering.spacings import (
     Asked,
@@ -201,7 +202,11 @@ class MatchedViasTest(unittest.TestCase):
         )
         nodes = {n.name: n for n in graph.nodes}
         around, within = matched_vias(
-            layout.snapshot(), graph, nodes, pins, tech=layout.tech
+            request_of(layout.snapshot(), graph, pins),
+            graph,
+            nodes,
+            pins,
+            tech=layout.tech,
         )
         self.assertEqual(
             around,

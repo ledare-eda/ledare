@@ -12,7 +12,6 @@ from typing import NamedTuple
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import AccessBound, Graph, Pin
 from ic.ledare.layout.routing.lowering import graph_footprints, placing, proofs, reading
 from ic.ledare.layout.routing.lowering.array_rule import check_clusters, selected
@@ -31,13 +30,14 @@ from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.lowering.proofs import holding, one_conductor
 from ic.ledare.layout.routing.lowering.reading import Read, RowsHeld
 from ic.ledare.layout.routing.lowering.realization import drawn_graph, filled
+from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
     Built,
     Clusters,
     Crossed,
     CutChoice,
     Decided,
-    DrawnGraph,
+    Drawn,
     Dried,
     FirstPass,
     Relations,
@@ -222,7 +222,7 @@ def _discovery(
 ) -> _Discovery:
     """What a lowering states after the graph's relations (`_Discovery`);
     with ``build_only``, Built once its constraints are made."""
-    snapshot = read.snapshot
+    request = read.request
     tech, graph, terminals, base_shapes = (
         read.tech,
         read.graph,
@@ -247,7 +247,7 @@ def _discovery(
     # shape kept off their gates, on a side of each that the solve chooses.
     discovered(constraints, placed if free_rows else None, row_names, alike)
     gates, ruled_out, crossed = kept_off(
-        snapshot,
+        request,
         graph,
         constraints,
         footprints,
@@ -285,7 +285,7 @@ def _orders_opened(
     """The clusters that the arrays' rule holds, ``clustered``, else the
     decide pass's selection (`selected`), but in the single-cut pass; and
     the orders that the picture leaves open, ``relations`` (`_Orders`)."""
-    snapshot = read.snapshot
+    request = read.request
     graph, terminals, continued, places, objects, base_shapes, spaced = (
         read.graph,
         read.terminals,
@@ -326,7 +326,7 @@ def _orders_opened(
     order_ties: list[str] = []
     if relations is not None:
         opened, order_preference, order_ties = opened_orders(
-            snapshot,
+            request,
             graph,
             constraints,
             footprints,
@@ -389,7 +389,7 @@ def _near_pairs(
 ) -> list[NearPair]:
     """The pads of the vias of ``choices`` that a room brings near other
     shapes (`near_sides`), in the graph's order."""
-    snapshot = read.snapshot
+    request = read.request
     tech, graph, terminals, continued, places, objects, base_shapes, spaced = (
         read.tech,
         read.graph,
@@ -424,7 +424,7 @@ def _near_pairs(
         spaced,
         clustered,
         partial(one_conductor, continued=continued, sources=sources),
-        holding(snapshot, graph, terminals, sources, continued),
+        holding(request, graph, terminals, sources, continued),
     )
     # In the graph's order: by the pad's via, its layer, and the shape
     # that it comes near.
@@ -622,7 +622,7 @@ def _filled_and_proven(
     """The fills appended to the footprints (`filled`) and the proof
     (`proofs.lacks`): Unproven where it lacks a separation, but in the
     single-cut pass, which raises Dried with what it would draw."""
-    snapshot = read.snapshot
+    request = read.request
     graph, nodes, alias, nets, runs, tracks, continued, places, spaced = (
         read.graph,
         read.nodes,
@@ -640,7 +640,7 @@ def _filled_and_proven(
         assembled.pad_sets.caps,
     )
     one = filled(
-        snapshot,
+        request,
         graph,
         nodes,
         alias,
@@ -661,7 +661,7 @@ def _filled_and_proven(
     # pins, as the fills read them: the routing's own footprints there,
     # before any fill (`native_joints`).
     lacks, pairs = proofs.lacks(
-        snapshot,
+        request,
         constraints,
         coordinates,
         footprints,
@@ -708,12 +708,12 @@ def _realized(
     solved: _Solved,
     choices: Sequence[CutChoice],
     dry: bool,
-) -> DrawnGraph:
+) -> Drawn:
     """The realization from the solved geometry: the chosen pads
     (`_chosen_pads`), what the single-cut pass moves (`_moved_with_rows`), the fills
     and the proof (`_filled_and_proven`), the cuts (`contact_cuts`) and what it draws
     (`drawn_graph`)."""
-    snapshot = read.snapshot
+    request = read.request
     tech, graph, nodes, nets, runs, boundaries, continued, kept = (
         read.tech,
         read.graph,
@@ -770,7 +770,7 @@ def _realized(
         at,
         around,
         read.spaced,
-        [s for s in snapshot.stated if isinstance(s, Shielded)],
+        [s for s in request.stated if isinstance(s, Shielded)],
     )
     check_clusters(
         tech,
@@ -778,7 +778,7 @@ def _realized(
         [shape for shape in base_shapes if tech.is_cut(shape.layer)],
     )
     return drawn_graph(
-        snapshot,
+        request,
         graph,
         nodes,
         terminals,
@@ -803,7 +803,7 @@ def _realized(
 
 
 def lower(
-    snapshot: Snapshot,
+    request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None,
@@ -820,9 +820,9 @@ def lower(
     relations: Relations | None = None,
     drawing: bool = False,
     tech: Tech,
-) -> DrawnGraph:
-    """One lowering of ``lower``'s, on ``snapshot``, by the rules ``tech``,
-    the request's own, which its entry builds from the snapshot's PDK
+) -> Drawn:
+    """One lowering of ``lower``'s, on what ``request`` places, by the rules
+    ``tech``, the request's own, which its entry builds from its PDK
     descriptor (``passes.first``): with
     ``build_only``, it raises Built with its constraints once it has made
     them, but for the accesses' bounds, rather than solve them, which the
@@ -854,9 +854,9 @@ def lower(
     the single-cut pass; the drawing refuses cuts that the decks would read
     as an array that it doesn't hold (`check_clusters`)."""
     read = reading.read(
-        snapshot, graph, pins, objects, object_layers, object_spaces, tech=tech
+        request, graph, pins, objects, object_layers, object_spaces, tech=tech
     )
-    held_rows = reading.rows_held(snapshot, read.graph, pins, read.objects, free_gaps)
+    held_rows = reading.rows_held(request, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
         read, held_rows, pins, choices, clustered, relations
     )
