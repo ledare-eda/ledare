@@ -1,9 +1,11 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ic/ledare/layout/stick:stick.bzl", "descriptor_set")
 load("//ic/ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
@@ -1332,5 +1334,56 @@ py_test(
         "//ic/ledare/signoff:report_files",
         "//ic/ledare/signoff/voltages:voltages_reading",
         "//ic/ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+# The stick diagrams of !481's exploration (ic/ledare/docs/proposals/stick.md,
+# "Steps"), in stick/, each read with its block's schema: its parameters
+# message, by its full name, typed by the descriptors of the block's proto
+# and its imports, and the PDKs that its parameters files are keyed by.
+_STICK_DIAGRAMS = {
+    "buck_stage": ("ic.blocks.buck_stage.BuckStageParameters", _PDKS),
+    "current_dac": ("ic.blocks.current_dac.CurrentDacParameters", _PDKS),
+    "folded_cascode": (
+        "ic.blocks.folded_cascode.FoldedCascodeParameters",
+        ["gf180mcuD"],
+    ),
+    "miller_ota": ("ic.blocks.miller_ota.MillerOtaParameters", _PDKS),
+    "mirror_bank": ("ic.blocks.mirror_bank.MirrorBankParameters", _PDKS),
+    "strongarm": ("ic.blocks.strongarm.StrongArmParameters", _PDKS),
+    "voltage_divider": ("ic.blocks.voltage_divider.VoltageDividerParameters", _PDKS),
+}
+
+[
+    descriptor_set(
+        name = block + "_parameters_descriptors",
+        testonly = True,
+        deps = ["//ic/blocks/%s:%s_proto" % (block, block)],
+    )
+    for block in _STICK_DIAGRAMS
+]
+
+# That each reads, and prints back to itself byte for byte.
+rust_test(
+    name = "stick_diagrams_test",
+    size = "small",
+    srcs = ["stick_diagrams_test.rs"],
+    args = [
+        "$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            message,
+            ",".join(pdks),
+        )
+        for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ],
+    data = ["stick/%s.stk" % block for block in _STICK_DIAGRAMS] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ],
+    use_libtest_harness = False,
+    deps = [
+        "//ic/ledare/layout/stick",
+        "@rules_rust//rust/runfiles",
     ],
 )

@@ -1,0 +1,21 @@
+n = "a"
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                a := column(n, why = n),
+                b := column(1),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+        ),
+    ],
+    statements = [
+        cut_choices("greedy"),
+        require(True, why = 3),
+    ],
+)

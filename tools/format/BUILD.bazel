@@ -2,6 +2,7 @@ load("@aspect_rules_lint//format:defs.bzl", "format_multirun")
 load("@pypi//:requirements.bzl", "requirement")
 load("@rules_multirun//:defs.bzl", "command", "multirun")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -43,6 +44,13 @@ genrule(
     cmd = "echo 'CLANG_FORMAT_RUNFILE = \"$(rlocationpath @llvm_toolchain//:clang-format)\"' > $@",
 )
 
+# The files that a formatter of one suffix formats, which Git and
+# rules_lint's Git attributes give.
+py_library(
+    name = "sources",
+    srcs = ["sources.py"],
+)
+
 py_binary(
     name = "textproto_format",
     srcs = [
@@ -50,6 +58,38 @@ py_binary(
         ":clang_format_runfile",
     ],
     data = ["@llvm_toolchain//:clang-format"],
+    deps = [
+        ":sources",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+genrule(
+    name = "stick_fmt_runfile",
+    srcs = ["//ic/ledare/layout/stick:stick_fmt"],
+    outs = ["stick_fmt_runfile.py"],
+    cmd = "echo 'STICK_FMT_RUNFILE = \"$(rlocationpath //ic/ledare/layout/stick:stick_fmt)\"' > $@",
+)
+
+# Stick diagrams, .stk files, by Stick's own formatter.
+py_binary(
+    name = "stick_format",
+    srcs = [
+        "stick_format.py",
+        ":stick_fmt_runfile",
+    ],
+    data = ["//ic/ledare/layout/stick:stick_fmt"],
+    deps = [
+        ":sources",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "stick_format_test",
+    size = "small",
+    srcs = ["stick_format_test.py"],
+    data = [":stick_format"],
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -64,7 +104,7 @@ py_test(
     ],
 )
 
-# rules_lint's language dispatch does not include .txtpb files. C and C++ are
+# rules_lint's language dispatch does not include .txtpb or .stk files. C and C++ are
 # formatted by the pinned clang-format, in Google's style (//:.clang-format).
 format_multirun(
     name = "code_format",
@@ -119,10 +159,14 @@ py_test(
 # `bazel run //:format` formats in place; `bazel run //:format.check` checks.
 [
     command(
-        name = "textproto" + suffix,
+        name = name + suffix,
         arguments = [mode],
-        command = ":textproto_format",
+        command = ":%s_format" % name,
     )
+    for name in [
+        "stick",
+        "textproto",
+    ]
     for suffix, mode in [
         ("", "fix"),
         (".check", "check"),
@@ -134,9 +178,10 @@ py_test(
         name = "format" + suffix,
         commands = [
             "code_format" + suffix,
+            "stick" + suffix,
             "textproto" + suffix,
         ],
-        jobs = 2,
+        jobs = 3,
         keep_going = True,
     )
     for suffix in [

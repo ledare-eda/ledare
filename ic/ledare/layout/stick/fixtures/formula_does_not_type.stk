@@ -1,0 +1,34 @@
+a = p().count + p().doubled
+b = pdk() == "gf180"
+c = p().crossing == "three_level"
+d = p().width > 0
+e = 1 if p().count else 2
+f = not p().count
+g = -p().doubled
+h = p().label == 1
+i = None == None
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                a_ := column("a", layer = "m6", to = "left", pin = "up"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+                pair := row("M1", sd = "left", dummies = True),
+            ],
+        ),
+    ],
+    statements = [
+        require(a > 0 and b and c and d and e > 0 and f and g < 0 and h and i, why = "w"),
+        width(["vss"], "wide"),
+        spacing(["a"], ["b"], times = p().width),
+        pins_at(["a"]),
+        same_metal(["M1"], coverage = "all"),
+        abut("up"),
+        require(p().count, why = "w"),
+    ],
+)

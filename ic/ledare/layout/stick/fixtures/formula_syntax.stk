@@ -1,0 +1,35 @@
+a = f"x{p().count}"
+b = lambda: 1
+c = p().gap / 2
+d = "m1" in ["m1"]
+e = 1 < p().count < 3
+f = p().unit.fingers.bits
+g = ["a"][0]
+h = (1, 2)
+i = len(["a"])
+j = p()
+k = pdk(1)
+l = 1.5
+m = "a" "b"
+n = [p().label]
+o = {"a": 1}
+pp = (q := 1)
+r = p().gap is None
+s = 2 ** 3
+t = ~1
+u = x.y
+v = {**w}[pdk()]
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+        ),
+    ],
+)

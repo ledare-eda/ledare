@@ -1,0 +1,100 @@
+second_ring = p().second_ring
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(
+                    vdd_upper,
+                    upper,
+                    mid,
+                    lower,
+                    vdd_lower,
+                    outer_top,
+                    ringtop,
+                    nrow,
+                    ringbot,
+                    outer_bot,
+                ),
+                pg := column("pg", to = "top", pin = "top"),
+                ng := column("ng", to = "bottom", pin = "bottom"),
+                vdd := column("vdd", to = "top", pin = "top"),
+                lx := column("lx", to = "bottom", pin = "bottom"),
+                vss := column("vss", to = "bottom", pin = "bottom"),
+                well := column("vdd", layer = "m4"),
+                right_end(
+                    vdd_upper,
+                    upper,
+                    mid,
+                    lower,
+                    vdd_lower,
+                    outer_top,
+                    ringtop,
+                    nrow,
+                    ringbot,
+                    outer_bot,
+                ),
+            ],
+            rows = [
+                vdd_upper := rail("vdd", well),
+                upper := row(
+                    "MP",
+                    above = [t_pg_upper := track(wire("pg", [gate(upper, "pg"), pg]))],
+                    sd = "down",
+                    butted = True,
+                ),
+                t_lx_upper := track(wire("lx", [contacts(upper, "lx"), lx])),
+                mid := rail(
+                    "vdd",
+                    contacts(upper, "vdd"),
+                    contacts(lower, "vdd"),
+                    vdd,
+                    well,
+                    width = p().rail_width,
+                ),
+                t_lx_lower := track(wire("lx", [contacts(lower, "lx"), lx])),
+                lower := row(
+                    "MP",
+                    below = [t_pg_lower := track(wire("pg", [gate(lower, "pg"), pg]))],
+                    sd = "up",
+                    butted = True,
+                ),
+                vdd_lower := rail("vdd", well),
+                outer_top := rail("vdd", well, when = second_ring),
+                ringtop := rail(
+                    "vss",
+                    contacts(nrow, "vss"),
+                    vss,
+                    contact_rows = 4,
+                    width = p().rail_width,
+                ),
+                t_lx_nrow := track(wire("lx", [contacts(nrow, "lx"), lx])),
+                nrow := row(
+                    "MN",
+                    below = [t_ng_nrow := track(wire("ng", [gate(nrow, "ng"), ng]))],
+                    sd = "up",
+                    butted = True,
+                ),
+                ringbot := rail("vss", contact_rows = 2, ring = ringtop),
+                outer_bot := rail("vdd", ring = outer_top, when = second_ring),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]),
+        width(["vss"], p().wire_width, layers = ["m2", "m3"]),
+        width(["lx"], p().lx_width, layers = ["m2", "m3"]),
+        require(
+            p().rail_width == None or p().rail_width > 0,
+            why = "rail_width must be positive when set; unset, it is the least",
+        ),
+        require(
+            p().wire_width == None or p().wire_width > 0,
+            why = "wire_width must be positive when set; unset, it is the least",
+        ),
+        require(
+            p().lx_width == None or p().lx_width > 0,
+            why = "lx_width must be positive when set; unset, it is the least",
+        ),
+    ],
+)

@@ -1,0 +1,26 @@
+a = p().missing
+b = p().unit
+c = p().spare.fingers
+d = p().ratio
+e = p().single_cuts
+f = p().share
+g = p().count.bits
+h = p().unit.nothing
+i = p().set_share.numerator
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+        ),
+    ],
+    statements = [
+        require(a and b and c and d and e and f and g and h and i > 0, why = "w"),
+    ],
+)

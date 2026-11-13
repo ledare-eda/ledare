@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                a := column("a", pin = [top]),
+                b := column("b", pin = [top, vss, top]),
+                c := column("c", pin = ["top"]),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+            symmetry = [
+                mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
+                half_turn(about = [top, top]),
+            ],
+        ),
+    ],
+)

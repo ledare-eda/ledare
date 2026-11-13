@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("\udfff"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+        ),
+    ],
+    statements = [
+        require(True, why = "\ud800"),
+        require(True, why = "\U0000dc00"),
+        require(True, why = "an escaped \ufffd, an \u00e9 and a \U0001f600 read"),
+        require(True, why = r"a raw \ud800 reads, as does an escaped \\ud800"),
+        require(True, why = "an escaped \\ud800 reads"),
+    ],
+)

@@ -1,0 +1,91 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load(":stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+# Stick's front end: reads a stick diagram and prints one
+# (proposals/stick.md, "The front end").
+rust_library(
+    name = "stick",
+    srcs = [
+        "diagnostic.rs",
+        "document.rs",
+        "lib.rs",
+        "print.rs",
+        "read.rs",
+        "schema.rs",
+        "tests.rs",
+        "typing.rs",
+    ],
+    deps = [
+        "@crates//:buffa-descriptor",
+        "@crates//:ruff_python_ast",
+        "@crates//:ruff_python_parser",
+        "@crates//:ruff_text_size",
+    ],
+)
+
+# The parameters that the fixtures' formulas read.
+proto_library(
+    name = "stick_test_proto",
+    testonly = True,
+    srcs = ["stick_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+descriptor_set(
+    name = "stick_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":stick_test_proto"],
+)
+
+rust_test(
+    name = "stick_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stick",
+    data = [":stick_test_descriptors"],
+    env = {"STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# Ledare's fixtures, each read against stick_test.proto's parameters on
+# both PDKs: what each prints, or each rule of reading that it breaks, with
+# its diagnostics at their places, as fixtures_golden.txt holds them. After
+# a change that is meant to change them, update the golden file with
+# `bazel run //ic/ledare/layout/stick:fixtures_test -- --update`.
+rust_test(
+    name = "fixtures_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--golden=$(rlocationpath fixtures_golden.txt)",
+    ] + ["$(rlocationpath %s)" % fixture for fixture in glob(["fixtures/*.stk"])],
+    data = [
+        "fixtures_golden.txt",
+        ":stick_test_descriptors",
+    ] + glob(["fixtures/*.stk"]),
+    use_libtest_harness = False,
+    deps = [
+        ":stick",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Formats a stick diagram: reads it from stdin and writes its canonical text
+# to stdout, or its diagnostics to stderr, under the name that `--name`
+# gives, and exits 1. //tools/format runs it on every .stk file.
+rust_binary(
+    name = "stick_fmt",
+    srcs = ["stick_fmt.rs"],
+    deps = [":stick"],
+)

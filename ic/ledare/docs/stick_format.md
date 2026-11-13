@@ -289,7 +289,7 @@ block's BUILD, and the PDKs that the block's parameters files are keyed by.
     `T`: `ledare.MosfetSize unit = 1 [... LEGACY_REQUIRED]`.
   - Another message field is a `T?`, `None` when unset:
     `ledare.Length vss_width = 5;`.
-  - A further `.field` of a `T?` is refused, as there is no narrowing.
+  - A further `.field` of a `T?` is refused.
 - Other fields (`double`, `ledare.Ratio`, other repeated fields) have no reading
   and are refused.
 - `pdk()` is `PdkName`.
@@ -309,7 +309,12 @@ block's BUILD, and the PDKs that the block's parameters files are keyed by.
   `chain_layer = "m2" if gf180 else "m1"` fits `Layer`. A `T?` fits only a
   position that takes `None` (see [Signatures](#signatures)). `Net`, `Device`
   and `Pattern` take any string formula, whose values each variant checks.
-- There is no narrowing: a `T?` stays a `T?` after a test of `== None`.
+- A test of `== None` or `!= None` narrows: where it says that a parameter, or a
+  formula's name, is not `None`, it is its `T` in what is read there. That is
+  the right side of an `and` whose left side holds it, the right side of an `or`
+  whose left side fails it, and the side of an `if` that its condition chooses:
+  `p().rail_width == None or p().rail_width > 0`. It holds through `not`, and
+  `and` and `or` of tests. Nothing else narrows.
 
 A formula that fails in a declared variant, such as `//` by zero, is refused in
 that variant.
@@ -1181,9 +1186,9 @@ One canonical text, which the formatter writes:
 - Keywords in the order of the signatures, and `why` and then `when` last.
 - A `via(column)` that has no keyword and no label is written as the bare
   column.
-- A table's keys in the order of its key's values: an enum's as its descriptor
-  lists them, any other's alphabetically. A table that doesn't fit on one line
-  is broken as a dict is, its key after the closing brace: `}[pdk()]`.
+- A table's keys in alphabetical order, whatever its key: the formatter reads a
+  file without its block's descriptor. A table that doesn't fit on one line is
+  broken as a dict is, its key after the closing brace: `}[pdk()]`.
 - A string is never broken, and a line may be longer for it. A formula that does
   not fit stands in parentheses, broken before `if` and before `else`, or before
   each `and` or each `or`.
