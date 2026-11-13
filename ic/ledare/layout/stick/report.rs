@@ -1,6 +1,6 @@
 //! A diagram checked in every declared variant of its block: what
-//! `stick_check` prints and the framework's tests hold (proposals/stick.md,
-//! step 4).
+//! `stick_check` prints and the framework's tests hold
+//! (proposals/done/stick.md, step 4).
 
 use crate::diagnostic::Diagnostic;
 use crate::document::Document;

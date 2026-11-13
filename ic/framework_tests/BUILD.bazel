@@ -1337,10 +1337,11 @@ py_test(
     ],
 )
 
-# The stick diagrams of !481's exploration (ic/ledare/docs/proposals/stick.md,
-# "Steps"), in stick/, each read with its block's schema: its parameters
-# message, by its full name, typed by the descriptors of the block's proto
-# and its imports, and the PDKs that its parameters files are keyed by.
+# The stick diagrams of !481's exploration
+# (ic/ledare/docs/proposals/done/stick.md, "Steps"), in stick/, each read with
+# its block's schema: its parameters message, by its full name, typed by the
+# descriptors of the block's proto and its imports, and the PDKs that its
+# parameters files are keyed by.
 _STICK_DIAGRAMS = {
     "buck_stage": ("ic.blocks.buck_stage.BuckStageParameters", _PDKS),
     "current_dac": ("ic.blocks.current_dac.CurrentDacParameters", _PDKS),
@@ -1402,16 +1403,16 @@ _STICK_FAILURES = {
     # Its `require(gf180, ...)`: the diagram is of the gf180mcuD picture only.
     # The block's sky130A picture is another construction, two frames (the
     # core, with the second stage in its rows, and the compensation) where
-    # gf180mcuD's are three, and a frame can't take `when` (proposals/
-    # stick.md, "Open questions", "Frames per variant"), so one diagram
-    # can't hold both until it can.
+    # gf180mcuD's are three, and a frame can't take `when`
+    # (proposals/done/stick.md, "Open questions", "Frames per variant"), so
+    # one diagram can't hold both until it can.
     ("miller_ota", "sky130A"): "this `require` fails, where pdk() = \"sky130A\": this document is the gf180mcuD picture only",
 }
 
 # That each reads, prints back to itself byte for byte, and passes every
 # check in each declared variant of its block, which it resolves as
-# `stick_check` does (proposals/stick.md, steps 2 to 4), and that the points
-# that its symmetry statements leave without an image are those that
+# `stick_check` does (proposals/done/stick.md, steps 2 to 4), and that the
+# points that its symmetry statements leave without an image are those that
 # stick/<block>_unpaired.txt pins. After a change that is meant to change
 # them, update the golden files with
 # `bazel run //ic/framework_tests:stick_diagrams_test -- --update`.

@@ -93,7 +93,7 @@ impl Schema {
     /// block on `pdks`, the PDKs that its parameters files are keyed by.
     ///
     /// Two of buffa's answers are taken from the raw `FileDescriptorProto`
-    /// instead (proposals/stick.md, "The protobuf library"): whether a
+    /// instead (proposals/done/stick.md, "The protobuf library"): whether a
     /// message field is marked `LEGACY_REQUIRED`, which buffa's `presence()`
     /// reports as explicit, and a scalar field's `[default = ...]`.
     pub fn new(

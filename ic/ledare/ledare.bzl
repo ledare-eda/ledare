@@ -340,7 +340,7 @@ def _binary_parameters_impl(ctx):
 # (`name_<pdk>_parameters`), which the block's `name_parameters_encoder`
 # reads and writes again (ic/ledare/binary_parameters.py), for a program
 # that decodes it by the block's descriptors and parses no text format, as
-# Stick's front end (docs/proposals/stick.md, "The parameters"). A rule
+# Stick's front end (docs/proposals/done/stick.md, "The parameters"). A rule
 # beside the textproto's, which no check reads, so that it reruns nothing
 # that they read, and the textproto stays the one merge.
 _binary_parameters = rule(
@@ -382,7 +382,7 @@ def _schematic_circuit_impl(ctx):
 # run on its built parameters there by the block's `name_circuit_writer`
 # (ic/ledare/schematic_circuit.py), which draws nothing, so that a program
 # that reads the variant's nets and devices, as Stick's checks do
-# (docs/proposals/stick.md, "The functions", `Facts`), needn't wait for its
+# (docs/proposals/done/stick.md, "The functions", `Facts`), needn't wait for its
 # layout, and a layout drawn from what such a program checks doesn't read
 # what its own action writes. The same bytes as the circuit that the
 # layout's action writes beside the layout, `name_<pdk>_circuit.binpb`,
@@ -1330,7 +1330,7 @@ def ledare_block(
       `name_<pdk>_parameters`, which `name_parameters_encoder` writes from
       it (see ic/ledare/binary_parameters.py), for a program that decodes
       them by the block's descriptors and parses no text format, as
-      Stick's front end (ic/ledare/docs/proposals/stick.md). No check
+      Stick's front end (ic/ledare/docs/proposals/done/stick.md). No check
       reads it.
     * `name_<pdk>_schematic_circuit`: for each PDK, the block's circuit
       from its schematic alone, `name_<pdk>_schematic_circuit.binpb` (a
@@ -4160,7 +4160,7 @@ def _block_checks(
 
     # Its parameters in binary and its circuit from its schematic alone, on
     # each process, which no check reads: for programs outside Python, as
-    # Stick's front end (docs/proposals/stick.md, steps 3 and 4).
+    # Stick's front end (docs/proposals/done/stick.md, steps 3 and 4).
     for pdk in processes:
         _binary_parameters(
             name = name + "_" + pdk + "_parameters_binary",

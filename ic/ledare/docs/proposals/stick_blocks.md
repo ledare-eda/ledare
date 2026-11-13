@@ -1,9 +1,9 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: a skeleton, proposed; nothing is built. It comes after Stick's front end
-([stick.md](stick.md), step 4) and the general IR and its messages
-([lowering.md](lowering.md), steps 10 and 11). Its steps are to be detailed as
-those land.
+Status: a skeleton, proposed; nothing is built. It comes after Stick's front
+end, which is built ([done/stick.md](done/stick.md)), and the general IR and its
+messages ([lowering.md](lowering.md), steps 10 and 11). Its steps are to be
+detailed as those land.
 
 ## Why
 
@@ -50,8 +50,8 @@ reported at the diagram's places, through the provenance.
 **The port** of the 14 blocks that draw pictures: buck_stage, current_dac,
 current_mirror, double_tail, folded_cascode, inverter, miller_ota, mirror_bank,
 ota, power_switch, preamp, resistor_preamp, strongarm and voltage_divider. !481
-wrote example diagrams for seven of them, which stick.md's steps check against
-their blocks.
+wrote example diagrams for seven of them, which done/stick.md's steps checked
+against their blocks.
 
 **The removal** of the pictures' framework once no block draws one.
 
@@ -61,8 +61,8 @@ their blocks.
    `Variant` and the rows' placement reads. Done when, for each of the seven
    example diagrams, they equal what the block's Python declares today, or the
    MR explains each difference. The Miller OTA's needs the side of its
-   capacitor's contacts settled first ([stick.md](stick.md), "Open questions",
-   "What today's rows declare that the format doesn't").
+   capacitor's contacts settled first ([done/stick.md](done/stick.md), "Open
+   questions", "What today's rows declare that the format doesn't").
 2. **The graph,** after lowering.md's steps 10 and 11: graph.proto from a
    `Variant` and the placed rows, with the statements and the provenance. Done
    when each of the seven lowers, and its graph equals its pictures' expansion
@@ -70,11 +70,12 @@ their blocks.
 3. **The framework's entry:** a block's layout draws from its diagram; the
    diagnostics and conflicts at the diagram's places; CLAUDE.md's row for stick
    diagrams, and the guide's section on drawing a block from one.
-   - Single cuts as stick.md decides: a block on Stick states them in its
-     diagram, and the sign-off table gives the reason of its BUILD's
-     `redundant_cuts` decline. decisions.md's entry "Every connection is two
-     cuts at least, ...", and decisions/blocks.md's and verification.md's that
-     it cites, say so.
+   - Single cuts as decisions/authored_routing.md decides ("A stick diagram
+     states cuts in the forms of today's statements, ..."): a block on Stick
+     states them in its diagram, and the sign-off table gives the reason of its
+     BUILD's `redundant_cuts` decline. decisions.md's entry "Every connection is
+     two cuts at least, ...", and decisions/blocks.md's and verification.md's
+     that it cites, say so.
    - concepts.md's "Layout" and decisions.md's entry "Routing is authored on
      placed terminals, ..." name stick diagrams beside pictures and authored
      routing.
@@ -252,8 +253,10 @@ not everything that it draws.
   that no block declares. Their counterparts draw the diagrams there, where the
   written order binds less than a picture's drawing did.
 - **What a port may move.** Keeping a layout the same isn't a goal of its own
-  (stick.md, "Decided"), so a port may move a block's layout. Its MR's tables
-  say how much, and DRC, LVS and the post-layout specs decide.
+  (decisions/authored_routing.md, "A diagram's orders narrow the lowering's
+  choices and never keep a layout legal, ..."), so a port may move a block's
+  layout. Its MR's tables say how much, and DRC, LVS and the post-layout specs
+  decide.
 - **Where the framework runs the front end:** in the layout's process, as the
   schematic parser runs, or as a build action of its own whose output the layout
   reads.

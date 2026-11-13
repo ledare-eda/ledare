@@ -4,7 +4,7 @@
 // mirror image. The action that writes a block's circuit from its schematic
 // writes them beside it (ic/ledare/schematic_circuit.py), so that one
 // function defines them for the layout and for Stick's checks
-// (docs/proposals/stick.md, "The functions", `Facts`), which read them in
+// (docs/proposals/done/stick.md, "The functions", `Facts`), which read them in
 // Rust.
 //
 // A file of its own, apart from circuit.proto, so that it reruns none of

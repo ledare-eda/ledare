@@ -1,17 +1,69 @@
 # Proposal: Stick, a stored form of a block's rows and routing
 
-Status: being built. !509 writes each variant's merged parameters in binary and
-its circuit from its schematic; !510 is step 1, buffa in the build; !511 is step
-2, the crate `stick` with its `Schema`, `read`, `print` and `stick_fmt`, and the
-seven example diagrams in `ic/framework_tests/stick/`. The format is defined in
-[../stick_format.md](../stick_format.md). !481 explored it on paper: readers'
-translations of four blocks, seven example documents, sketches of a view, and a
-comparison with today's layout files. That MR stays unmerged as the record, and
-this page and stick_format.md carry what it decided. Two proposals build on this
-one: [routing_view.md](routing_view.md), the view that draws a stick diagram and
-any lowered layout, and [stick_blocks.md](stick_blocks.md), the lowering of a
-stick diagram to the routing IR and the blocks' port from pictures. An editor
-will be a proposal of its own.
+Status: built, steps 1 to 5 ([Steps](#steps)). The front end, the crate `stick`
+in `ic/ledare/layout/stick/`, reads a stick diagram, prints it, evaluates its
+formulas and checks it in each variant of its block, and the seven example
+diagrams pass in every declared variant of their blocks, but the Miller OTA's on
+sky130A. No block draws from one yet. The format is defined in
+[stick_format.md](../../stick_format.md), and the decisions are in
+[decisions/authored_routing.md, Stick diagrams](../../decisions/authored_routing.md#stick-diagrams),
+with buffa's in decisions/pdks_and_tools.md and the build's inputs in
+decisions/blocks.md. !481 explored the format on paper: readers' translations of
+four blocks, seven example documents, sketches of a view, and a comparison with
+today's layout files. That MR stays unmerged as the record. Two proposals build
+on this one: [routing_view.md](../routing_view.md), the view that draws a stick
+diagram and any lowered layout, and [stick_blocks.md](../stick_blocks.md), the
+lowering of a stick diagram to the routing IR and the blocks' port from
+pictures. An editor will be a proposal of its own.
+
+Built, MR by MR:
+
+- **The build's inputs** (!509): each variant's merged parameters in binary,
+  `name_<pdk>_parameters.binpb`, and its circuit from its schematic alone,
+  `name_<pdk>_schematic_circuit.binpb`.
+- **Step 1, buffa in the build** (!510): the crates, `buffa_rust_library` in
+  `tools/buffa/defs.bzl`, its test, and the circuit's crate,
+  `//ic/ledare/circuit:circuit_rust_proto`.
+- **Step 2, read and print** (!511): Ruff's crates, `Schema`, `read`, `print`,
+  `format` and `stick_fmt`, `.stk` files in `//:format` and `//:format.check`,
+  Ledare's fixtures of reading, and the seven examples in
+  `ic/framework_tests/stick/`, read and printed back byte for byte by
+  `//ic/framework_tests:stick_diagrams_test`.
+- **Step 3, each variant's values** (!512): `switches` and `evaluate`, with
+  Ledare's fixtures of evaluation, and the seven evaluated in their blocks' 21
+  declared variants and PDKs.
+- **The checks' contract** (!513, docs): which checks of each statement are
+  `resolve`'s, the lowering's and `finish`'s
+  ([stick_format.md, Intents, and where each statement is checked](../../stick_format.md#intents-and-where-each-statement-is-checked)).
+- **Step 4, the checks in each variant** (!514): `Facts`, the nets' images under
+  the schematic's pairs (`name_<pdk>_net_images.binpb`, written by the circuit's
+  action), `resolve` and its `Variant`, `stick_check`, Ledare's check fixtures,
+  and the seven resolved in every variant, their unpaired points pinned in
+  `ic/framework_tests/stick/<block>_unpaired.txt`. The checks found nothing to
+  correct in the seven.
+- **Step 5, the decisions and the reference** (!515, which moved this page): the
+  decisions recorded, stick_format.md made to say what the front end settled,
+  and the decisions that a stick diagram departs from saying so.
+
+Where the steps departed from this page:
+
+- **Step 1 runs buffa's code generator as a binary** over the descriptor sets
+  that `proto_library` builds, not buffa's protoc plugin, whose files are one
+  per proto and per package, which the rule would declare before it knows the
+  packages. So `buffa-codegen` is a third pinned crate. The rule refuses a proto
+  that imports another `proto_library`'s files, until a proto needs it.
+- **Step 2 narrows `T?` by tests of `== None`**, which stick_format.md had ruled
+  out: three of the seven examples don't type without it. It prints a table's
+  keys alphabetically, whatever its key, as the formatter of `//:format` reads a
+  file without its block's descriptor and can't know an enum's order. It adds
+  `format(text)`, which reads a text's shape alone, for that formatter.
+- **Step 3 names the collection of a variant's values `Values`**, as
+  `Evaluated<T>` is each formula's value and one type can't be both: `evaluate`
+  returns `Values`, and `resolve` takes `&Values` where "The functions" below
+  writes `&Evaluated`.
+- **Step 4 settled how `resolve` judges symmetry and the written order without
+  distances**, which stick_format.md now states, and changed nothing in the
+  format.
 
 ## Names
 
@@ -20,20 +72,20 @@ will be a proposal of its own.
 for a layout drawn by its topology and not to scale, which is what the file
 says. The front end is the Rust crate `stick`. The routing view shows a stick
 diagram in the **stick view**, and the lowered layout, to scale, in the **layout
-view** ([routing_view.md](routing_view.md)).
+view** ([routing_view.md](../routing_view.md)).
 
 ## Why
 
 - **A picture is a poor thing to read and write by hand.** A routing picture
-  ([pictures.md](../pictures.md)) is a good abstraction, and agents edit it
+  ([pictures.md](../../pictures.md)) is a good abstraction, and agents edit it
   well, but an analog designer who isn't its author can hardly review one.
   Swapping two columns and their mirror images in the folded cascode is 60 to 80
   lines of its picture and 4 of its stick diagram.
 - **A stored form that tools read and write.** A viewer, and later an editor,
   need a document that they can read and write without parsing a drawing. A
   stick diagram is one, and it lowers to the general IR that the lowering takes
-  from each of its clients ([lowering.md](lowering.md), "A program on a general
-  IR").
+  from each of its clients ([lowering.md](../lowering.md), "A program on a
+  general IR").
 - **Every row, rail, track and column has a name** that an edit elsewhere
   doesn't move, so a statement or a report names what it means. A picture has no
   room to name them all.
@@ -65,7 +117,7 @@ The front end reads it: Python never runs it.
   and nobody decided isn't written.
 - Its orders narrow the solve's choices and never keep the layout legal: a
   diagram with fewer orders still draws correctly
-  ([stick_format.md, What the order binds](../stick_format.md#what-the-order-binds)).
+  ([stick_format.md, What the order binds](../../stick_format.md#what-the-order-binds)).
 - One canonical text, which the formatter writes.
 
 The voltage divider, for its two chains (2 + 1 and 2 + 2 units) on both PDKs:
@@ -145,18 +197,18 @@ On gf180mcuD the divider's layout does two things that this diagram doesn't say.
 Each head that the chain leaves is left by two landings, for electromigration
 (decisions/blocks.md, "On GF180MCU, each head that the divider's chain leaves is
 left by two landings, ..."), which a diagram can't write
-([stick_blocks.md](stick_blocks.md), "Porting a picture"). And `vss`'s landing
-on the rail keeps one cut of via1, which its parameters state today: a strap's
-landing on a rail's end, which a diagram can't name ("Open questions", "One
-contact of a set"). The divider's port settles both.
+([stick_blocks.md](../stick_blocks.md), "Porting a picture"). And `vss`'s
+landing on the rail keeps one cut of via1, which its parameters state today: a
+strap's landing on a rail's end, which a diagram can't name ("Open questions",
+"One contact of a set"). The divider's port settles both.
 
 ## The front end
 
 A Rust crate, `stick`, in `ic/ledare/layout/stick/`: a stick diagram declares a
 layout's rows as well as its routing. It reads a stick diagram, checks it, and,
-in [stick_blocks.md](stick_blocks.md), lowers it. It is Rust so that the view,
-and later an editor in a browser, use the same code, and as Ledare ports Python
-to Rust where Python strains its Bazel build.
+in [stick_blocks.md](../stick_blocks.md), lowers it. It is Rust so that the
+view, and later an editor in a browser, use the same code, and as Ledare ports
+Python to Rust where Python strains its Bazel build.
 
 ### Parsing
 
@@ -188,9 +240,9 @@ pub fn resolve(document: &Document, switches: &Switches, evaluated: &Evaluated, 
   PDKs that the block's parameters files are keyed by, which the block's BUILD
   gives. Formulas are typed against it at reading, without any variant's values.
 - **`read`** refuses everything that
-  [stick_format.md, Reading refuses](../stick_format.md#reading-refuses) lists,
-  so a `Document` is a stick diagram whose names all resolve to things of the
-  kinds their positions allow and whose formulas all type.
+  [stick_format.md, Reading refuses](../../stick_format.md#reading-refuses)
+  lists, so a `Document` is a stick diagram whose names all resolve to things of
+  the kinds their positions allow and whose formulas all type.
 - **`Document`:** the tree as written, with each node's text range.
   - A definition position holds
     `Labelled<T> { label: Option<Label>, thing: T }`.
@@ -223,11 +275,11 @@ pub fn resolve(document: &Document, switches: &Switches, evaluated: &Evaluated, 
   of their own, so that one function defines them for the layout and the front
   end.
 - **`resolve`** runs every check of
-  [stick_format.md, Each variant checks](../stick_format.md#each-variant-checks),
+  [stick_format.md, Each variant checks](../../stick_format.md#each-variant-checks),
   each statement's included, and returns a `Variant`: the entries that exist,
   with ids, each reference to the one definition that exists, each formula's
   value, and the points that no symmetry statement gives an image
-  ([stick_format.md, The symmetry statements and their listed points](../stick_format.md#the-symmetry-statements-and-their-listed-points)).
+  ([stick_format.md, The symmetry statements and their listed points](../../stick_format.md#the-symmetry-statements-and-their-listed-points)).
   A `Variant` is only of a variant that passes every check, and it is what the
   lowering reads.
 - **`Diagnostic`:** a text range, a message, and the variants that it holds in,
@@ -235,7 +287,7 @@ pub fn resolve(document: &Document, switches: &Switches, evaluated: &Evaluated, 
 
 The view draws from a `Document`, its `Switches` and its `Evaluated`, so a
 variant that fails a check still draws, its diagnostics at their places
-([routing_view.md](routing_view.md)).
+([routing_view.md](../routing_view.md)).
 
 ### The parameters
 
@@ -275,7 +327,9 @@ of scope.
 
 ## Decided
 
-In discussion of !481 and of this proposal:
+In discussion of !481 and of this proposal. Each is recorded in
+[decisions/authored_routing.md, Stick diagrams](../../decisions/authored_routing.md#stick-diagrams),
+but buffa's, in decisions/pdks_and_tools.md.
 
 - **The format is distinct from the IR, and lowers to it.** A stick diagram is a
   client of the IR, as a picture is.
@@ -322,7 +376,7 @@ In discussion of !481 and of this proposal:
   lowering states each statement on the layout, as `Layout.state` does, and
   draws it; `finish` and sign-off check the drawn cell. The front end does no
   physical check
-  ([stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)).
+  ([stick_format.md, Intents, and where each statement is checked](../../stick_format.md#intents-and-where-each-statement-is-checked)).
 - **The front end takes decoded messages**, typed by the real descriptors.
 - **buffa, and prost for the kernel and the merge tool,** as above.
 - **Ruff's parser,** not one of the project's own.
@@ -371,7 +425,7 @@ Ledare's, in the crate.
    the schematic's pairs, which the action that writes the circuit writes too.
    `resolve` with every check of stick_format.md's "Each variant checks", each
    statement's included, as
-   [stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)
+   [stick_format.md, Intents, and where each statement is checked](../../stick_format.md#intents-and-where-each-statement-is-checked)
    assigns them to it, and none of the lowering's or `finish`'s; and `read`
    refuses a blank `why`, which `Layout.state` refuses today. A `stick_check`
    binary, which checks a diagram in every declared variant of its block and
@@ -399,15 +453,19 @@ Ledare's, in the crate.
    - The proposal moves to `done/`.
 
    CLAUDE.md gains its row for stick diagrams when a block first draws from one
-   ([stick_blocks.md](stick_blocks.md)).
+   ([stick_blocks.md](../stick_blocks.md)).
 
 Steps 2 to 4 come in order, each after the one before it; step 1 comes before
 step 2's `Schema`.
 
 ## Open questions
 
-- **Four changes to !481's version 17**, which stick_format.md states and which
-  this review should confirm or reject:
+Answered by the steps:
+
+- **Narrowing** of a `T?` by a test of `== None`, which the format had ruled out
+  "until a diagram needs it": three of the seven need it, and step 2 built it.
+- **Four changes to !481's version 17**, which stick_format.md states, and which
+  step 2 built as it states them:
   - every file ends in `layout(...)`, and a frame takes its symmetry statements
     as `symmetry`: in version 17 a file ends in a `frame` or a `side_by_side`,
     and which statements a frame takes depends on where it stands;
@@ -422,6 +480,9 @@ step 2's `Schema`.
     `gap(a, b, least = , exactly = )` takes exactly one of two keywords of one
     type, which a signature can't say, and doesn't say what a `None` length
     means.
+
+Still open:
+
 - **What today's rows declare that the format doesn't:** the side of a
   capacitor's contacts (`capacitors(contacts=)`, which today's row requires, as
   a row of transistors its `sd`), and a tap's own width (`tap(width=)`, a guard
@@ -431,15 +492,19 @@ step 2's `Schema`.
   placement choosing the side.
 - **Today's statements that the format lacks.** `least_widths`, `no_end_pads`,
   `no_notch_fill`, `least_enclosures` and `least_end_caps`, which keep G13's
-  minima for a reason ([pictures.md](../pictures.md#techniques)), and which no
-  block states today; and `no_matched_enclosures`, which the double tail's
+  minima for a reason ([pictures.md](../../pictures.md#techniques)), and which
+  no block states today; and `no_matched_enclosures`, which the double tail's
   sky130A parameters and the StrongARM's variant state, before anything is
   drawn, as the rows draw by it. Whether a diagram states them, or the
   parameters keep them, waits for the port of a block that states one: the
   double tail and the StrongARM state the second.
 - **Fields with no reading:** `double`, `ledare.Ratio` and repeated fields other
   than the pins, until a diagram needs one.
-- **Frames per variant:** `when` on a frame, which can't be written.
+- **Frames per variant:** `when` on a frame, which can't be written. The Miller
+  OTA's diagram is of its gf180mcuD picture alone, and fails its
+  `require(gf180, ...)` on sky130A: its sky130A picture is another construction,
+  two frames where gf180mcuD's are three, which one diagram can hold only once a
+  frame takes `when`.
 - **Single cuts in a variant that the diagram's author didn't foresee.** Today a
   sweep's variant states its own in its parameters. A diagram states them under
   a formula, so a new variant that needs another via at one cut needs the

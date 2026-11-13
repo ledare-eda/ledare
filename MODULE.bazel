@@ -177,7 +177,7 @@ crate.spec(
     version = "0.9.2",
 )
 
-# Ruff's parser, for Stick's front end (proposals/stick.md, "Parsing"). Its
+# Ruff's parser, for Stick's front end (proposals/done/stick.md, "Parsing"). Its
 # crates are pre-1.0 and versioned with Ruff, so each is pinned exactly and an
 # upgrade is an MR of its own.
 crate.spec(

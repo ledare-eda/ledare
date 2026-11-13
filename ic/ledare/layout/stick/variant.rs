@@ -1,5 +1,5 @@
 //! The `Variant`: a stick diagram in one variant that passes every check,
-//! which the lowering reads (proposals/stick.md, "The functions";
+//! which the lowering reads (proposals/done/stick.md, "The functions";
 //! proposals/stick_blocks.md, "Scope").
 //!
 //! It holds the entries that exist in the variant and nothing else. Each

@@ -284,8 +284,8 @@ the picture's declarations hold equal as indices into the rows' gaps (`alike`).
 Steps 9 to 11 make the lowering's input and result protobuf messages, so that it
 could run as a program of its own on a request. They also make its input an IR
 that its clients expand into alike: authored routing in Python, the pictures,
-and stick diagrams ([stick.md](stick.md)), a stored form of a block's rows,
-tracks and columns that a stick view reads.
+and stick diagrams ([done/stick.md](done/stick.md)), a stored form of a block's
+rows, tracks and columns that a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over

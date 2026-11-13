@@ -3,7 +3,7 @@
 `<name>_<pdk>_parameters.txtpb` (merged_parameters.py), serialized
 deterministically. A program that decodes it by the block's descriptors
 then parses no text format, as Stick's front end doesn't
-(docs/proposals/stick.md, "The parameters").
+(docs/proposals/done/stick.md, "The parameters").
 
 It reads the built textproto rather than merging again, so the merge stays
 in one program, and an edit of a parameter file that changes no value,

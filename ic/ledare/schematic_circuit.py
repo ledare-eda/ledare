@@ -4,7 +4,7 @@ generator run on its built parameters there, with no layout drawn. The
 layout's action writes the same Package beside the layout
 (`name_<pdk>_circuit.binpb`, layout/generate.py), as its schematic is
 built so; this one is for what reads a variant's nets and devices without
-drawing its layout, as Stick's checks do (docs/proposals/stick.md, "The
+drawing its layout, as Stick's checks do (docs/proposals/done/stick.md, "The
 functions", `Facts`). Beside it, the images of its nets under its
 schematic's pairs, `<name>_<pdk>_net_images.binpb` (a binary NetImages),
 as `symmetry.partial` gives them, which those checks read too, so that one

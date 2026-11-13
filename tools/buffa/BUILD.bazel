@@ -45,7 +45,7 @@ buffa_rust_library(
 # That buffa reads a descriptor set of edition 2023 and a message of it, both
 # dynamically and through the generated code, with the two answers that the
 # Stick front end's Schema takes from the raw descriptor instead
-# (proposals/stick.md, "The protobuf library").
+# (proposals/done/stick.md, "The protobuf library").
 rust_test(
     name = "buffa_test",
     size = "small",

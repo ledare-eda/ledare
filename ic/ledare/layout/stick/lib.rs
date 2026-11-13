@@ -3,7 +3,7 @@
 //! format's one canonical text.
 //!
 //! The format is ic/ledare/docs/stick_format.md, and the plan of this crate
-//! ic/ledare/docs/proposals/stick.md, "The front end". A stick diagram is
+//! ic/ledare/docs/proposals/done/stick.md, "The front end". A stick diagram is
 //! written in Python's expression syntax, with none of Python's meaning: Ruff's
 //! parser reads it, and its syntax tree stays inside [`read`].
 //!
