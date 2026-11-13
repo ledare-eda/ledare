@@ -944,7 +944,11 @@ def _lowest(
     for a, b, distance in relations:
         constraints.add(a, b, distance, f"{b} at least {distance} nm above {a}")
     return least_gaps.lowest_room(
-        constraints, len(constraints.added), lambda _: ([], []), native, hold=hold
+        constraints,
+        len(constraints.added),
+        lambda _: ([], []),
+        passes.rows_of(native),
+        hold=hold,
     )
 
 
@@ -970,7 +974,10 @@ class FramesRoomTest(unittest.TestCase):
 
         with mock.patch.object(Constraints, "least", recorded):
             room = least_gaps.lowest_room(
-                constraints, len(constraints.added), lambda _: ([], []), native
+                constraints,
+                len(constraints.added),
+                lambda _: ([], []),
+                passes.rows_of(native),
             )
         assert room is not None and room.gaps is not None
         (values,) = found
@@ -1023,7 +1030,10 @@ class LowestRoomTest(unittest.TestCase):
             "a", "b", upper.offset + tail.offset + 2000, "upper and tail", ()
         )
         room = least_gaps.lowest_room(
-            constraints, len(constraints.added), lambda _: ([], []), native
+            constraints,
+            len(constraints.added),
+            lambda _: ([], []),
+            passes.rows_of(native),
         )
         assert room is not None and room.gaps is not None
         self.assertEqual([g.least - g.placed for g in room.gaps], [0, 1000])
@@ -1039,7 +1049,10 @@ class LowestRoomTest(unittest.TestCase):
         constraints.add("$zero", "b", 0, "b after the origin")
         constraints.reflected("a", "b", 50, "a + b", ())
         room = least_gaps.lowest_room(
-            constraints, len(constraints.added), lambda _: ([], []), native
+            constraints,
+            len(constraints.added),
+            lambda _: ([], []),
+            passes.rows_of(native),
         )
         assert room is not None
         self.assertIsNone(room.gaps)
@@ -1090,7 +1103,10 @@ class LowestRoomTest(unittest.TestCase):
                     )
                     factor(constraints)
                     room = least_gaps.lowest_room(
-                        constraints, len(constraints.added), lambda _: ([], []), native
+                        constraints,
+                        len(constraints.added),
+                        lambda _: ([], []),
+                        passes.rows_of(native),
                     )
                     assert room is not None
                     self.assertIsNone(room.gaps)
@@ -1126,7 +1142,10 @@ class LowestRoomTest(unittest.TestCase):
                     )
                     constraints.add("bad.y", "$top", 0, "bad.y within the top")
                 room = least_gaps.lowest_room(
-                    constraints, len(constraints.added), lambda _: ([], []), native
+                    constraints,
+                    len(constraints.added),
+                    lambda _: ([], []),
+                    passes.rows_of(native),
                 )
                 assert room is not None
                 if far:
@@ -1165,7 +1184,10 @@ class LowestRoomTest(unittest.TestCase):
                 )
                 constraints.summed((("z", 1),), 0, "z at the origin")
                 room = least_gaps.lowest_room(
-                    constraints, len(constraints.added), lambda _: ([], []), native
+                    constraints,
+                    len(constraints.added),
+                    lambda _: ([], []),
+                    passes.rows_of(native),
                 )
                 assert room is not None
                 self.assertIsNone(room.gaps)

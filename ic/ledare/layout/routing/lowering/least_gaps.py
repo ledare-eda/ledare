@@ -21,12 +21,12 @@ from ic.ledare.layout.routing.lowering.metric import (
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.results import Bounds, Made
-from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.routing.lowering.rows import Rows
 
 
 def reported(
     found: Made,
-    placed: NativeRows,
+    placed: Rows,
     conflict: Conflict,
     alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
@@ -45,7 +45,7 @@ def _room(
     constraints: Constraints,
     given: int,
     bounds: Bounds,
-    placed: NativeRows | None,
+    placed: Rows | None,
     conflict: Conflict | None,
     *,
     hold: bool = False,
@@ -65,9 +65,9 @@ def _room(
     least as wide as placed, which kept the rows as far apart as the rules
     between them want, so that, wider, it does too; and each transistor row
     within the latch-up distance of the tap rows that hold it with every gap
-    at its least (``NativeRows.reaches``): the one alone, or the two either
+    at its least (``Rows.reaches``): the one alone, or the two either
     side together, at the bound that every step holding it implies, the one
-    rule that keeps rows together, a step's spaces (``NativeRows.stepped``)
+    rule that keeps rows together, a step's spaces (``Rows.stepped``)
     the solve's choice. The least gaps: the top row as low as it can be, the
     rows' span the least, then each row in turn from the bottom up. The
     accesses' landings are bounded by the native metal in their lanes but
@@ -76,8 +76,8 @@ def _room(
 
     ``given`` of the relations that ``constraints`` were given come before
     the accesses' ``bounds``, which are made again with the rows free. With
-    ``hold``, the gaps that the layout pins (``NativeRows.free``, and
-    between frames ``NativeRows.frames_free``) stay as they are."""
+    ``hold``, the gaps that the layout pins (``Rows.free``, and
+    between frames ``Rows.frames_free``) stay as they are."""
     if placed is None or conflict is None or len(placed.rows) < 2:
         return None
     if not across_rows(conflict, bool(placed.frames)):
@@ -106,7 +106,7 @@ def lowest_room(
     constraints: Constraints,
     given: int,
     bounds: Bounds,
-    placed: NativeRows,
+    placed: Rows,
     *,
     hold: bool = False,
     alike: Sequence[Sequence[int]] = (),
@@ -119,7 +119,7 @@ def lowest_room(
     if len(placed.rows) < 2:
         return None
     rows = placed.rows
-    names = ["$row." + r.declaration.name for r in rows]
+    names = ["$row." + r.name for r in rows]
     try:
         freed = constraints.freed(names[:-1], given)
     except LayoutError:
@@ -129,7 +129,7 @@ def lowest_room(
         rows, rows[1:], names, names[1:], free, strict=False
     ):
         apart = upper.offset - lower.offset
-        between = f"{upper.declaration.name} above {lower.declaration.name}"
+        between = f"{upper.name} above {lower.name}"
         freed.add(v, u, apart, f"{between} at least as far as placed")
         if hold and not loose:
             freed.add(u, v, -apart, f"{between} as placed, pinned")
@@ -156,8 +156,8 @@ def lowest_room(
     return Room(
         tuple(
             RowGap(
-                upper.declaration.name,
-                lower.declaration.name,
+                upper.name,
+                lower.name,
                 upper.envelope.y0 - lower.envelope.y1,
                 upper.envelope.y0
                 - lower.envelope.y1
@@ -185,12 +185,12 @@ def _undetermined(error: BoxDependent | Unanchored) -> str:
 
 def held_alike(
     freed: Constraints,
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     alike: Sequence[Sequence[int]],
 ) -> None:
     """Hold each set of ``alike``'s gaps between ``placed``'s rows (by their
-    place in ``NativeRows.adjacent``) equal in ``freed``, whose variables
+    place in ``Rows.adjacent``) equal in ``freed``, whose variables
     ``names`` are the rows' offsets: a gap is the difference of its two
     rows' offsets and what it was placed at beyond it, so two gaps equal are
     a relation of four offsets, of the rows that no relation frees as of
@@ -202,7 +202,7 @@ def held_alike(
         u, v = placed.adjacent[k]
         upper, lower = rows[u], rows[v]
         apart = upper.envelope.y0 - lower.envelope.y1
-        named = f"{upper.declaration.name} to {lower.declaration.name}"
+        named = f"{upper.name} to {lower.name}"
         return u, v, apart - upper.offset + lower.offset, named
 
     for images in alike:
@@ -221,13 +221,13 @@ def _frames_room(
     constraints: Constraints,
     given: int,
     bounds: Bounds,
-    placed: NativeRows,
+    placed: Rows,
     *,
     hold: bool = False,
     alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """``lowest_room`` where frames stand side by side: each frame's rows'
-    offsets freed but its aligned row's (``NativeRows.aligned``), held where
+    offsets freed but its aligned row's (``Rows.aligned``), held where
     it stands, as the single-cut pass's relations, which free every row,
     don't hold it, so that the alignment holds; and each frame's offset
     across freed but the first's, each gap between the frames at least as
@@ -238,7 +238,7 @@ def _frames_room(
     on, as near it as it can be, then each frame as far left as it can
     be."""
     rows = placed.rows
-    names = ["$row." + r.declaration.name for r in rows]
+    names = ["$row." + r.name for r in rows]
     top = placed.align == "top"
     bottom = placed.align == "bottom"
     own: dict[str, list[int]] = {}
@@ -286,7 +286,7 @@ def _frames_room(
 
 def _frames_held(
     freed: Constraints,
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     kept: Collection[int],
     hold: bool,
@@ -305,7 +305,7 @@ def _frames_held(
     for (u, v), loose in zip(placed.adjacent, placed.free, strict=True):
         upper, lower = rows[u], rows[v]
         apart = upper.offset - lower.offset
-        between = f"{upper.declaration.name} above {lower.declaration.name}"
+        between = f"{upper.name} above {lower.name}"
         freed.add(names[v], names[u], apart, f"{between} at least as far as placed")
         if hold and not loose:
             freed.add(names[u], names[v], -apart, f"{between} as placed, pinned")
@@ -330,7 +330,7 @@ def _frames_held(
 
 def _frames_span_least(
     freed: Constraints,
-    placed: NativeRows,
+    placed: Rows,
     own: Mapping[str, Sequence[int]],
     aligned: Mapping[str, int],
     names: Sequence[str],
@@ -351,14 +351,14 @@ def _frames_span_least(
             lowest = rows[indices[-1]]
             freed.add(
                 "$floor",
-                "$row." + lowest.declaration.name,
+                "$row." + lowest.name,
                 lowest.offset - f.envelope.y0,
                 "the frames' span",
             )
         if not top:
             upper = rows[indices[0]]
             freed.add(
-                "$row." + upper.declaration.name,
+                "$row." + upper.name,
                 "$ceiling",
                 f.envelope.y1 - upper.offset,
                 "the frames' span",
@@ -367,10 +367,8 @@ def _frames_span_least(
         # it, as high as it can be, its image as low; above it, as low.
         at = indices.index(aligned[f.name])
         for i in indices[at + 1 :]:
-            freed.reflected(
-                "$high." + rows[i].declaration.name, names[i], 0, "a row's height"
-            )
-            ties.append("$high." + rows[i].declaration.name)
+            freed.reflected("$high." + rows[i].name, names[i], 0, "a row's height")
+            ties.append("$high." + rows[i].name)
         ties += [names[i] for i in indices[at - 1 :: -1] if at > 0]
     last = placed.frames[-1]
     freed.add(frames[-1], "$width", last.envelope.x1 - last.offset, "the frames' width")
@@ -379,15 +377,15 @@ def _frames_span_least(
 
 
 def _frames_gaps(
-    placed: NativeRows, names: Sequence[str], values: Mapping[str, int]
+    placed: Rows, names: Sequence[str], values: Mapping[str, int]
 ) -> tuple[tuple[RowGap, ...], tuple[FrameGap, ...]]:
     """The gaps between each frame's rows and between the frames, left to
     right, as placed and where ``values``, the least room's, put them."""
     rows = placed.rows
     gaps = tuple(
         RowGap(
-            rows[u].declaration.name,
-            rows[v].declaration.name,
+            rows[u].name,
+            rows[v].name,
             rows[u].envelope.y0 - rows[v].envelope.y1,
             rows[u].envelope.y0
             - rows[v].envelope.y1

@@ -62,7 +62,10 @@ from ic.ledare.layout.rows.placed import (
     StepReach,
     auto,
 )
+from ic.ledare.layout.rows.placed import adjacent as _adjacent
+from ic.ledare.layout.rows.placed import aligned as _aligned
 from ic.ledare.layout.rows.placed import at_least as at_least
+from ic.ledare.layout.rows.placed import free as _free
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import (
     Held,
@@ -339,6 +342,11 @@ class NativeRow:
     plan: planning.MosRow | None = field(default=None, compare=False)
 
     @property
+    def name(self) -> str:
+        """The row's name, its declaration's."""
+        return self.declaration.name
+
+    @property
     def obstacle(self) -> str:
         """The name of this row's active-region bound in NativeRows.objects."""
         return "row." + self.declaration.name
@@ -536,13 +544,13 @@ class NativeRows:
     @property
     def free(self) -> tuple[bool, ...]:
         """Which gaps, top to bottom, a lowering may widen."""
-        return tuple(isinstance(g, AtLeast) for g in self.stated)
+        return _free(self.stated)
 
     @property
     def frames_free(self) -> tuple[bool, ...]:
         """Which gaps between the frames, left to right, a lowering may
         widen."""
-        return tuple(isinstance(g, AtLeast) for g in self.frame_gaps)
+        return _free(self.frame_gaps)
 
     @property
     def any_free(self) -> bool:
@@ -557,19 +565,11 @@ class NativeRows:
         their tops, its bottom row for those aligned at their bottoms, else
         the row of it that ``align`` names. Empty where one frame is
         placed."""
-        own: dict[str, list[int]] = {}
-        for i, r in enumerate(self.rows):
-            own.setdefault(r.frame, []).append(i)
-        named = self.align if isinstance(self.align, tuple) else ()
-        return tuple(
-            own[f.name][0]
-            if self.align == "top"
-            else own[f.name][-1]
-            if self.align == "bottom"
-            else next(
-                i for i in own[f.name] if self.rows[i].declaration.name == named[k]
-            )
-            for k, f in enumerate(self.frames)
+        return _aligned(
+            [f.name for f in self.frames],
+            [r.frame for r in self.rows],
+            [r.declaration.name for r in self.rows],
+            self.align,
         )
 
     @property
@@ -577,11 +577,7 @@ class NativeRows:
         """The rows of each gap of ``stated``, the one above and the one
         below it, by their index in ``rows``: each two neighbours of one
         frame, top to bottom, frame by frame."""
-        return tuple(
-            (i, i + 1)
-            for i, (upper, lower) in enumerate(pairwise(self.rows))
-            if upper.frame == lower.frame
-        )
+        return _adjacent([r.frame for r in self.rows])
 
     def row(self, declaration: Native) -> NativeRow:
         """Resolve the actual declaration object; an equal copy is not owned here."""

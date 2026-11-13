@@ -3,14 +3,17 @@ routing lowering both read, apart from the placement: the gaps between rows
 and between frames as a layout states them (`AtLeast`, `at_least`, `auto`,
 `Gap`), where frames side by side are aligned (`Align`), the latch-up
 reaches and steps that placement measures (`Reach`, `Apart`, `StepReach`,
-`Stepped`), and the error of rows that can't be placed as declared
-(`RowsError`), which `AtLeast` raises. native.py and declarations.py
+`Stepped`), the error of rows that can't be placed as declared
+(`RowsError`), which `AtLeast` raises, and what both read of the gaps and
+the frames (`free`, `adjacent`, `aligned`). native.py and declarations.py
 re-export them.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 
@@ -102,3 +105,51 @@ class Stepped:
 
     row: str
     steps: tuple[StepReach, ...]
+
+
+# What the placement's rows (`native.NativeRows`) and the lowering's own
+# (`routing.lowering.rows.Rows`) both say of their gaps and their frames,
+# from the same values, so that the two read them alike.
+
+
+def free(gaps: Sequence[Gap]) -> tuple[bool, ...]:
+    """Which of ``gaps``, as a layout states them, a lowering may widen:
+    those at least a value (`AtLeast`)."""
+    return tuple(isinstance(g, AtLeast) for g in gaps)
+
+
+def adjacent(frames: Sequence[str]) -> tuple[tuple[int, int], ...]:
+    """The rows of each gap between rows, the one above and the one below
+    it, by their index among rows top to bottom, frame by frame, whose
+    frames are ``frames``: each two neighbours of one frame."""
+    return tuple(
+        (i, i + 1)
+        for i, (upper, lower) in enumerate(pairwise(frames))
+        if upper == lower
+    )
+
+
+def aligned(
+    frames: Sequence[str],
+    row_frames: Sequence[str],
+    row_names: Sequence[str],
+    align: Align | None,
+) -> tuple[int, ...]:
+    """Each frame's row that the alignment holds where it stands, by its
+    index among the rows, whose frames are ``row_frames`` and whose names
+    ``row_names``, for the frames ``frames``, left to right: its top row for
+    frames aligned at their tops, its bottom row for those aligned at their
+    bottoms, else the row of it that ``align`` names. Empty where one frame
+    is placed."""
+    own: dict[str, list[int]] = {}
+    for i, frame in enumerate(row_frames):
+        own.setdefault(frame, []).append(i)
+    named = align if isinstance(align, tuple) else ()
+    return tuple(
+        own[f][0]
+        if align == "top"
+        else own[f][-1]
+        if align == "bottom"
+        else next(i for i in own[f] if row_names[i] == named[k])
+        for k, f in enumerate(frames)
+    )

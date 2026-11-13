@@ -18,14 +18,14 @@ from ic.ledare.layout.routing.graph import Graph, Pin
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike
 from ic.ledare.layout.routing.lowering.placing import um
+from ic.ledare.layout.routing.lowering.rows import Frame, Row, Rows
 from ic.ledare.layout.rows.facing import Facing, facing
-from ic.ledare.layout.rows.native import NativeFrame, NativeRow, NativeRows
 from ic.ledare.layout.rows.placed import AtLeast, Reach, Stepped
 from ic.ledare.layout.tech import Tech
 
 
 def anchored(
-    placed: NativeRows | None,
+    placed: Rows | None,
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
@@ -41,7 +41,7 @@ def anchored(
     Others stay where they are."""
     if placed is None:
         return {}, {}, {}, {}, {}
-    rows_at = {"$row." + r.declaration.name: r.offset for r in placed.rows}
+    rows_at = {"$row." + r.name: r.offset for r in placed.rows}
     rows_at |= {"$frame." + f.name: f.offset for f in placed.frames}
     frame_of = _frame_of(placed)
     windows = {name: shape.rect for name, shape in placed.pins.items()}
@@ -65,15 +65,13 @@ def anchored(
     return rows_at, pin_rows, object_rows, pin_frames, object_frames
 
 
-def _frame_of(placed: NativeRows) -> dict[str, str]:
+def _frame_of(placed: Rows) -> dict[str, str]:
     """The variable of each row's frame's offset across ($frame.<name>), by
     the row's name, where frames stand side by side; else none."""
-    return {
-        r.declaration.name: "$frame." + r.frame for r in placed.rows if placed.frames
-    }
+    return {r.name: "$frame." + r.frame for r in placed.rows if placed.frames}
 
 
-def shape_frames(placed: NativeRows | None) -> dict[Shape, str]:
+def shape_frames(placed: Rows | None) -> dict[Shape, str]:
     """The variable of the frame of each of the rows' shapes, where frames
     stand side by side."""
     if placed is None or not placed.frames:
@@ -82,9 +80,7 @@ def shape_frames(placed: NativeRows | None) -> dict[Shape, str]:
     return {s: frame_of[r] for s, r in placed.owners.items()}
 
 
-def _row_of(
-    placed: NativeRows, name: str, rect: Rect, own: Mapping[str, Rect]
-) -> str | None:
+def _row_of(placed: Rows, name: str, rect: Rect, own: Mapping[str, Rect]) -> str | None:
     """The row that a pin's window or an object's bound moves with:
     ``placed``'s own, as placed there (``own``, by name); or a window or a
     bound of the routing's own that lies within one row's envelope across
@@ -92,7 +88,7 @@ def _row_of(
     if own.get(name) == rect and name in placed.anchors:
         return placed.anchors[name]
     within = [
-        r.declaration.name
+        r.name
         for r in placed.rows
         if r.envelope.y0 <= rect.y0
         and rect.y1 <= r.envelope.y1
@@ -104,8 +100,8 @@ def _row_of(
 
 
 def _moved(
-    placed: NativeRows,
-    moved: NativeRows,
+    placed: Rows,
+    moved: Rows,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
 ) -> tuple[dict[str, Shape], dict[str, Rect]]:
@@ -117,7 +113,7 @@ def _moved(
         for f, m in zip(placed.frames, moved.frames, strict=True)
     }
     by = {
-        r.declaration.name: (across.get(r.frame, 0), m.offset - r.offset)
+        r.name: (across.get(r.frame, 0), m.offset - r.offset)
         for r, m in zip(placed.rows, moved.rows, strict=True)
     }
     windows = {name: shape.rect for name, shape in placed.pins.items()}
@@ -148,7 +144,7 @@ def moves[K](
 
 def _frame_rows(
     constraints: Constraints,
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     alike: Sequence[Sequence[int]],
 ) -> None:
@@ -156,7 +152,7 @@ def _frame_rows(
     rows' and frames' offsets the one solve places (decisions/
     authored_routing.md, "Frames side by side are placed in the one solve,
     ..."): each frame's rows as a stack's (`_gap_rows`); each frame's
-    aligned row (`NativeRows.aligned`) level with the first frame's, as
+    aligned row (`Rows.aligned`) level with the first frame's, as
     placed, so that placing the frames again puts every row where the solve
     put it; and each two neighbouring frames' envelopes at least 0 apart."""
     _gap_rows(constraints, placed, names, alike)
@@ -165,8 +161,8 @@ def _frame_rows(
     for k in others:
         apart = rows[k].offset - rows[first].offset
         why = (
-            f"frame {rows[k].frame}'s {rows[k].declaration.name} aligned with "
-            f"frame {rows[first].frame}'s {rows[first].declaration.name}"
+            f"frame {rows[k].frame}'s {rows[k].name} aligned with "
+            f"frame {rows[first].frame}'s {rows[first].name}"
         )
         constraints.add(names[first], names[k], apart, why)
         constraints.add(names[k], names[first], -apart, why)
@@ -182,7 +178,7 @@ def _frame_rows(
 def _frames_later(
     constraints: Constraints,
     tech: Tech,
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     big: int,
     dry: bool,
@@ -197,7 +193,7 @@ def _frames_later(
     _stepped_limits(constraints, placed, big)
 
 
-def _between_frames(constraints: Constraints, placed: NativeRows) -> dict[int, int]:
+def _between_frames(constraints: Constraints, placed: Rows) -> dict[int, int]:
     """Each gap between the frames at least its stated least, between their
     envelopes, the frames' offsets across their variables ($frame.<name>);
     and of the gaps that the layout pins, by the later frame's place, the
@@ -227,7 +223,7 @@ def _between_frames(constraints: Constraints, placed: NativeRows) -> dict[int, i
 def _frames_apart(
     constraints: Constraints,
     tech: Tech,
-    placed: NativeRows,
+    placed: Rows,
     big: int,
     pinned: Mapping[int, int],
 ) -> None:
@@ -362,7 +358,7 @@ def _facing_at(
 
 
 def _frames_span(
-    constraints: Constraints, placed: NativeRows, names: Sequence[str]
+    constraints: Constraints, placed: Rows, names: Sequence[str]
 ) -> tuple[list[tuple[str, Mapping[str, int]]], list[str], list[str]]:
     """The objective's span of frames side by side, their height, from the
     lowest of their rows' envelopes' bottoms to the highest of their tops,
@@ -391,11 +387,11 @@ def _frames_span(
             "the frames' span",
         )
         for u, v in reversed(list(pairwise(own[f.name]))):
-            gap = "$gap." + rows[u].declaration.name
+            gap = "$gap." + rows[u].name
             constraints.summed(
                 ((gap, 1), (names[u], -1), (names[v], 1)),
                 0,
-                f"the gap below {rows[u].declaration.name}",
+                f"the gap below {rows[u].name}",
             )
             ties.append(gap)
             extra.append(gap)
@@ -407,17 +403,17 @@ def _frames_span(
 
 
 def frame_gaps_at(
-    placed: NativeRows, at: Mapping[str, int]
+    placed: Rows, at: Mapping[str, int]
 ) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
-    """The gaps between each frame's rows (``NativeRows.adjacent``) and
+    """The gaps between each frame's rows (``Rows.adjacent``) and
     between the frames, left to right, where ``at`` puts the rows' and the
     frames' offsets; None where it puts every one where it stands."""
     rows = placed.rows
 
-    def y(r: NativeRow) -> int:
-        return at.get("$row." + r.declaration.name, r.offset) - r.offset
+    def y(r: Row) -> int:
+        return at.get("$row." + r.name, r.offset) - r.offset
 
-    def x(f: NativeFrame) -> int:
+    def x(f: Frame) -> int:
         return at.get("$frame." + f.name, f.offset) - f.offset
 
     if not any(y(r) for r in rows) and not any(x(f) for f in placed.frames):
@@ -433,7 +429,7 @@ def frame_gaps_at(
 
 
 def gaps_at(
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     rows_at: Mapping[str, int],
     at: Mapping[str, int],
@@ -452,8 +448,8 @@ def gaps_at(
 
 
 def moved_again(
-    given: NativeRows,
-    again: NativeRows,
+    given: Rows,
+    again: Rows,
     offsets: Mapping[str, int],
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
@@ -476,14 +472,14 @@ def moved_again(
     return _moved(given, again, pins, objects)
 
 
-def _strays(again: NativeRows, offsets: Mapping[str, int]) -> list[str]:
+def _strays(again: Rows, offsets: Mapping[str, int]) -> list[str]:
     """The rows and the frames of ``again``, the rows placed again, that
     stand elsewhere than ``offsets``, the solve's, put them, by their
     variables' names ($row.<name>, $frame.<name>)."""
     return [
-        r.declaration.name
+        r.name
         for r in again.rows
-        if r.offset != offsets.get("$row." + r.declaration.name, r.offset)
+        if r.offset != offsets.get("$row." + r.name, r.offset)
     ] + [
         "frame " + f.name
         for f in again.frames
@@ -491,9 +487,7 @@ def _strays(again: NativeRows, offsets: Mapping[str, int]) -> list[str]:
     ]
 
 
-def free_rows(
-    placed: NativeRows | None, free_gaps: bool
-) -> tuple[list[str], list[str]]:
+def free_rows(placed: Rows | None, free_gaps: bool) -> tuple[list[str], list[str]]:
     """The native rows' offsets' variables, top to bottom, and where frames
     stand side by side the frames' across, and of them those that the solve
     decides with ``free_gaps``: every row's but the bottom one's, which
@@ -504,16 +498,16 @@ def free_rows(
         return [], []
     if placed.frames:
         return _frames_free(placed, free_gaps)
-    names = ["$row." + r.declaration.name for r in placed.rows]
+    names = ["$row." + r.name for r in placed.rows]
     return names, names[:-1] if free_gaps else []
 
 
-def _frames_free(placed: NativeRows, free: bool) -> tuple[list[str], list[str]]:
+def _frames_free(placed: Rows, free: bool) -> tuple[list[str], list[str]]:
     """`free_rows` of frames side by side: the rows' offsets' variables, top
     to bottom, then the frames' across, left to right, and of them, where
     ``free``, each but the first frame's bottom row's and the first frame's,
     which stay where they are, as placing the frames again keeps them."""
-    names = ["$row." + r.declaration.name for r in placed.rows]
+    names = ["$row." + r.name for r in placed.rows]
     across = ["$frame." + f.name for f in placed.frames]
     if not free:
         return [*names, *across], []
@@ -527,7 +521,7 @@ def _frames_free(placed: NativeRows, free: bool) -> tuple[list[str], list[str]]:
 
 def discovered(
     constraints: Constraints,
-    placed: NativeRows | None,
+    placed: Rows | None,
     names: Sequence[str],
     alike: Sequence[Sequence[int]],
 ) -> None:
@@ -551,7 +545,7 @@ def discovered(
 def rows_in_solve(
     constraints: Constraints,
     tech: Tech,
-    placed: NativeRows | None,
+    placed: Rows | None,
     names: Sequence[str],
     alike: Sequence[Sequence[int]],
     big: int,
@@ -582,7 +576,7 @@ def rows_in_solve(
 
 def _stack_later(
     constraints: Constraints,
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     big: int,
     dry: bool,
@@ -596,9 +590,9 @@ def _stack_later(
     _stepped_limits(constraints, placed, big)
 
 
-def _stepped_limits(constraints: Constraints, placed: NativeRows, big: int) -> None:
+def _stepped_limits(constraints: Constraints, placed: Rows, big: int) -> None:
     """Each transistor row whose latch-up limit steps as the rows move apart
-    (``NativeRows.stepped``) at one of its steps, a choice of the solve's:
+    (``Rows.stepped``) at one of its steps, a choice of the solve's:
     the step's reach, and the spaces from an n-well that it needs, each a
     difference of rows' offsets (decisions/rows.md, "As a lowering spreads
     the rows, ...")."""
@@ -644,21 +638,21 @@ def _reached(reach: Reach) -> Difference:
 
 def _gap_rows(
     constraints: Constraints,
-    placed: NativeRows,
+    placed: Rows,
     names: Sequence[str],
     alike: Sequence[Sequence[int]],
 ) -> None:
     """The relations between the rows' offsets, ``names``, of a stack or of
     each frame, in the discovery problem: each gap at least the least that
-    placement gives it with no statement (``NativeRows.least``), which the
+    placement gives it with no statement (``Rows.least``), which the
     rules between the rows' shapes and the wells' spaces set; each
     transistor row within the latch-up distance of the tap rows that hold
     it, as every step of its limit holds it, measured with every gap at its
-    least (``NativeRows.reaches``); each set of ``alike`` equal
+    least (``Rows.reaches``); each set of ``alike`` equal
     (`held_alike`)."""
     rows = placed.rows
     for (u, v), least in zip(placed.adjacent, placed.least, strict=True):
-        between = f"{rows[u].declaration.name} above {rows[v].declaration.name}"
+        between = f"{rows[u].name} above {rows[v].name}"
         constraints.add(names[v], names[u], least, f"{between} as far as the rules ask")
     for reach in placed.reaches:
         constraints.add(
@@ -668,7 +662,7 @@ def _gap_rows(
 
 
 def _stated_gaps(
-    constraints: Constraints, placed: NativeRows, names: Sequence[str], dry: bool
+    constraints: Constraints, placed: Rows, names: Sequence[str], dry: bool
 ) -> None:
     """The bounds that the layout's statements give the gaps between the
     rows' offsets, ``names``, after the discovery: each gap at least as
@@ -680,7 +674,7 @@ def _stated_gaps(
     free = placed.free or (False,) * len(placed.adjacent)
     for (u, v), loose in zip(placed.adjacent, free, strict=True):
         apart = rows[u].offset - rows[v].offset
-        between = f"{rows[u].declaration.name} above {rows[v].declaration.name}"
+        between = f"{rows[u].name} above {rows[v].name}"
         constraints.add(
             names[v], names[u], apart, f"{between} at least as far as placed"
         )

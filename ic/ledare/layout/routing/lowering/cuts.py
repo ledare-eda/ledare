@@ -49,7 +49,7 @@ def matched_vias(
       (`rows.native._rail_width`), each pad drawn by the figure, as a
       strap is narrower than a cut and the figure each side;
     - the vias at a pin of a matched device's metal, a resistor's terminal,
-      which stand on it wherever they are (`NativeRows.matched`, and
+      which stand on it wherever they are (`Rows.matched`, and
       `Layout._matched_terminals` for those that `Layout.resistors` drew,
       whose heads `passives.matched_heads` widens): the pad
       above drawn by the figure, the cut kept within the pin's metal by it,

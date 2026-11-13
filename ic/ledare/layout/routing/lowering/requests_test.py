@@ -10,7 +10,9 @@ chosen and the single-cut pass's choices, targets and stated vias, the
 orders that a picture's completion took (`own`), the gaps between frames,
 the arrays' rule's selection and the crossings of a matched band under
 equal coverage. Where the solve leaves the rows where they stand, the first
-request draws."""
+request draws. The rows that a request holds are the lowering's own
+(`passes.rows_of`): what the lowering reads of the placement's, field by
+field, as values that hold nothing of the placement's."""
 
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import copy
 import dataclasses
 import unittest
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Any
 from unittest import mock
 
@@ -281,7 +284,11 @@ class RequestsTest(unittest.TestCase):
         placed = given.snapshot.widened(again.gaps, again.apart)
         assert placed.native_rows is not None
         drawing = Drawing(
-            request, again, placed.native_rows, tuple(placed.shapes), placed.extent
+            request,
+            again,
+            passes.rows_of(placed.native_rows),
+            tuple(placed.shapes),
+            placed.extent,
         )
         drawn = passes._drawn_graph(passes.drawing(drawing), placed)
         lowered = passes.lower(*arguments, alike=given.alike, relations=given.relations)
@@ -369,6 +376,146 @@ class RequestsTest(unittest.TestCase):
         drawn = passes.first(passes.request_of(*lowering))
         assert isinstance(drawn, Drawn)
         self.assertEqual(passes._drawn_graph(drawn, snapshot), passes.lower(*lowering))
+
+
+def _held(value: object, path: str = "rows") -> list[str]:
+    """Where ``value`` holds something that could change after the fact:
+    every part of it a tuple, a frozenset, a read-only mapping, a frozen
+    dataclass or a scalar, else its path."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return []
+    if isinstance(value, (tuple, frozenset)):
+        return [w for i, v in enumerate(value) for w in _held(v, f"{path}[{i}]")]
+    if isinstance(value, MappingProxyType):
+        return [
+            w
+            for k, v in value.items()
+            for w in (*_held(k, f"{path} key"), *_held(v, f"{path}[{k!r}]"))
+        ]
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        if not getattr(value, "__dataclass_params__").frozen:
+            return [path]
+        return [
+            w
+            for f in dataclasses.fields(value)
+            for w in _held(getattr(value, f.name), f"{path}.{f.name}")
+        ]
+    return [f"{path}: {type(value).__name__}"]
+
+
+class RowsOfTest(unittest.TestCase):
+    """The lowering's rows (`passes.rows_of`) on a stack of rows, on frames
+    side by side, and on the frames and arrays picture fixtures."""
+
+    def natives(self) -> dict[str, NativeRows]:
+        rows, frames = _rows()[1], _frames()[1]
+        top = _picture("frames", "top gaps=auto", "gf180mcuD").snapshot.native_rows
+        square = _picture("widths", "square", "gf180mcuD").snapshot.native_rows
+        assert top is not None and square is not None
+        return {"rows": rows, "frames": frames, "top": top, "square": square}
+
+    def test_the_rows_say_what_the_placement_says(self) -> None:
+        # Every field that the lowering reads, as the placement holds it,
+        # and what both say of the gaps and the frames.
+        for name, native in self.natives().items():
+            with self.subTest(fixture=name):
+                rows = passes.rows_of(native)
+                self.assertEqual(
+                    [
+                        (r.name, r.offset, r.envelope, r.frame, r.clearance)
+                        for r in rows.rows
+                    ],
+                    [
+                        (r.declaration.name, r.offset, r.envelope, r.frame, r.clearance)
+                        for r in native.rows
+                    ],
+                )
+                for row, given in zip(rows.rows, native.rows, strict=True):
+                    for contact, placed in zip(
+                        (*row.contacts, row.rail),
+                        (*given.contacts, given.rail),
+                        strict=True,
+                    ):
+                        self.assertEqual(
+                            None
+                            if contact is None
+                            else (
+                                contact.name,
+                                contact.shape,
+                                contact.region,
+                                contact.kind,
+                                contact.up,
+                                contact.matched,
+                                contact.obstacle,
+                            ),
+                            None
+                            if placed is None
+                            else (
+                                placed.name,
+                                placed.shape,
+                                placed.region,
+                                placed.kind,
+                                placed.up,
+                                placed.matched,
+                                placed.obstacle,
+                            ),
+                        )
+                    self.assertEqual(row.obstacle, given.obstacle)
+                self.assertEqual(
+                    [
+                        (f.name, f.rows, f.offset, f.envelope, f.extent, f.shapes)
+                        for f in rows.frames
+                    ],
+                    [
+                        (f.name, f.rows, f.offset, f.envelope, f.extent, f.shapes)
+                        for f in native.frames
+                    ],
+                )
+                for field in (
+                    "pins",
+                    "objects",
+                    "anchors",
+                    "owners",
+                    "edges",
+                    "reaches",
+                    "stepped",
+                    "least",
+                    "stated",
+                    "frame_gaps",
+                    "align",
+                    "shapes",
+                    "matched",
+                    "free",
+                    "frames_free",
+                    "any_free",
+                    "aligned",
+                    "adjacent",
+                ):
+                    with self.subTest(field=field):
+                        self.assertEqual(getattr(rows, field), getattr(native, field))
+
+    def test_the_rows_hold_nothing_of_the_placements(self) -> None:
+        # Every part of the rows is frozen, and no mapping is the
+        # placement's: clearing the placement's, each made a plain dict,
+        # changes none of the rows'.
+        fields = ("pins", "objects", "anchors", "owners", "edges")
+        filled: set[str] = set()
+        for name, native in self.natives().items():
+            with self.subTest(fixture=name):
+                self.assertEqual(_held(passes.rows_of(native)), [])
+                given = dataclasses.replace(
+                    native, **{f: dict(getattr(native, f)) for f in fields}
+                )
+                rows = passes.rows_of(given)
+                before = {f: dict(getattr(rows, f)) for f in fields}
+                filled |= {f for f in fields if before[f]}
+                for f in fields:
+                    mapping = getattr(given, f)
+                    assert isinstance(mapping, dict)
+                    mapping.clear()
+                self.assertEqual({f: dict(getattr(rows, f)) for f in fields}, before)
+        # Each mapping has something to clear in some fixture.
+        self.assertEqual(filled, set(fields))
 
 
 if __name__ == "__main__":

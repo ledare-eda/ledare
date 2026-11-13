@@ -169,7 +169,7 @@ def _pads(
         and (access.pin, terminals[access.pin].layer) not in native_area
     }
     # The first vias above a matched device's metal, a strap, a head or a
-    # resistor's terminal (`NativeRows.matched`): an access's landing on it,
+    # resistor's terminal (`Rows.matched`): an access's landing on it,
     # or a via at its pin. Their first cut's pads enclose it as the PDK asks
     # for a matched device's cuts (GF180MCU's Vn.3iii and Vn.4iii), and so
     # do the cuts that ``contact_cuts`` fills there.

@@ -50,6 +50,7 @@ from ic.ledare.layout.routing.lowering.row_places import (
     moves,
     rows_in_solve,
 )
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.lowering.sides import NearPair, near_sides, side_choice
 from ic.ledare.layout.routing.lowering.via_choices import way
 from ic.ledare.layout.routing.lowering.via_rows import (
@@ -59,7 +60,6 @@ from ic.ledare.layout.routing.lowering.via_rows import (
     picked,
     site_picks,
 )
-from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.statements import Shielded
 from ic.ledare.layout.tech import Tech
 
@@ -72,7 +72,7 @@ def _decide(
     opened: Opened,
     order_ties: Sequence[str],
     row_ties: Sequence[str],
-    placed: NativeRows | None,
+    placed: Rows | None,
     row_names: Sequence[str],
     free_rows: Sequence[str],
     rows_at: Mapping[str, int],
@@ -137,7 +137,7 @@ def _decided(
     chosen: Mapping[str, int],
     decided: Mapping[str, int],
     opened: Opened,
-    placed: NativeRows | None,
+    placed: Rows | None,
     free_rows: Sequence[str],
     rows_at: Mapping[str, int],
     discovered: tuple[Clusters, frozenset[Crossed]],
