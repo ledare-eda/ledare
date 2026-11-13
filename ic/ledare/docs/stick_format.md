@@ -1,0 +1,1190 @@
+# The Stick format
+
+A stick diagram describes one block's rows and routing: its rows of transistors,
+taps and passive devices, the tracks between them, the columns across them, what
+each wire touches, and statements of symmetry, of techniques and of the solve's
+choices. It is stored as `<block>.stk`. The front end reads it, checks it in
+each variant, and lowers it to the routing IR, and the lowering finds the
+positions. It replaces both the routing picture and the `place_rows` call of
+today.
+
+Everything is written out in full. There is no short way to write a mirrored
+half, a crossing or a diode connection: each wire that exists is written once,
+where it stands. What is symmetric is declared in a statement and checked.
+
+This page defines the language. Nothing reads it yet:
+[proposals/stick.md](proposals/stick.md) plans the front end that reads it,
+[proposals/routing_view.md](proposals/routing_view.md) the view that draws it,
+and [proposals/stick_blocks.md](proposals/stick_blocks.md) its lowering and the
+blocks' port to it.
+
+## What a stick diagram does not say
+
+- No coordinates. The lowering finds them. A distance is written only in a
+  statement (`least_gap`, `exact_gap`, `width`) and as a rail's `width`.
+- How many fingers a transistor has and where each contact stands. That comes
+  from the schematic and the parameters.
+- The shape of a via. The lowering draws one at every join of two things on
+  different layers; the diagram can say how much room for cuts it has
+  (`cuts = `), and nothing else about it.
+- The short metal 1 pieces from a contact to the wire that collects it.
+- What a solve chose and nobody decided. The solve chooses it again. (A block
+  whose solve is too slow may keep a lockfile, which is built only if a block
+  needs one: [proposals/lowering.md](proposals/lowering.md), "The lockfile".)
+  The diagram states a choice where the design wants it (see
+  [Stating a choice](#stating-a-choice)).
+
+## Three sublanguages
+
+A stick diagram is written in Python's expression syntax, with none of Python's
+meaning. It has three sublanguages:
+
+1. **Formulas** compute values: numbers, strings, booleans and lists of strings,
+   from `p()`, `pdk()` and other formulas. Only a formula may be conditional
+   (`x if c else y`, or a table, `{"gf180mcuD": x, "sky130A": y}[pdk()]`) or
+   compound (an operator).
+2. **References** name things: a label, or a reference word (`left`, `right`,
+   `contact_set`) applied to labels and literals. A reference is never
+   conditional and never computed: no formula yields a thing, and no reference
+   holds an `if`.
+3. **Definitions** make things, statements and joins: a call of a word. A
+   thing's definition may carry a label, `pair := row(...)`. The definitions
+   that stand in lists of entries are conditional only by `when` (see
+   [Entries and conditions](#entries-and-conditions)).
+
+No position takes a thing as a value. A thing is defined in exactly one place,
+the position where it stands, and every other mention of it is a reference.
+
+### Positions
+
+Each position takes one sublanguage, and its signature says which:
+
+| Signature | Takes |
+| -- | -- |
+| `F<T>` | a formula of type `T` |
+| `Ref<K>` | a reference to a thing of kind `K` |
+| a kind (`Row`, `Join`), or a list of kinds (`[Strap]`) | a definition |
+
+So a reader knows from the signature alone whether a field is a value, a
+reference, or definitions.
+
+A few positions take a union of two sublanguages: a join is a reference to a
+column or a definition, and `pin` is a formula or two references. The branches
+of such a union differ in their syntax, so the front end knows which it reads
+before it resolves any name:
+
+- a bare name is a reference, and a call is read by its word;
+- at `pin`, a list of names is the two references, and anything else is a
+  formula. A formula of `pin`'s type is never a list.
+
+A union whose branches the syntax can't tell apart isn't allowed.
+
+### Words, keywords and names
+
+A name stands in one of three places, and each has its own names:
+
+| Place | Example | Whose name |
+| -- | -- | -- |
+| before `(` | `column(...)`, `wire(...)`, `end()` | a word of the format |
+| before `=` inside a call | `layer = `, `sd = ` | a keyword of that word |
+| anywhere else | `inp_left`, `pair`, `three_levels` | a name that the file binds |
+
+So a file may bind any name, a word of the format too: a rail may be called
+`top` and a column `gate`. A word is always written with its brackets and never
+stands as a value by itself: the block's parameters are `p()` and the PDK's name
+is `pdk()`. Python's own words (`in`, `is`, `if`, `not`, ...) can't be names.
+
+A quoted string is a fixed value or a name from outside the file: a net
+(`"inp"`), the devices in a row's pattern (`"M1 M2 | M2 M1"`), a layer (`"m2"`),
+an edge (`"top"`), a side (`"up"`), a PDK (`"gf180mcuD"`), a parameter's enum
+value, a `why`.
+
+### Labels and formulas' names
+
+`=` and `:=` look like Python's assignments, but only `=` binds a value:
+
+- `n = formula` names a formula, at the top of the file, which any formula below
+  it may use.
+- `n := word(...)` is a **label**: it names the thing at its definition, so that
+  references can name it. A label is never a value: it can't be passed, stored
+  or placed elsewhere, as a Rust loop label is used only by `break 'label`. A
+  definition position never takes a label alone, and `:=` stands only at a
+  definition position.
+
+Python's syntax allows `:=` unparenthesized in a list and as a positional
+argument, so the signatures put every labelled definition there.
+
+## The file
+
+```
+file := formula_binding* layout(...)
+```
+
+Zero or more named formulas, then the layout:
+
+```python
+gf180 = pdk() == "gf180mcuD"
+three_levels = p().output_crossing == "three_levels"
+
+layout(
+    frames = [
+        core := frame(
+            columns = [...],
+            rows = [...],
+            straps = [...],
+            symmetry = [...],
+        ),
+        frame(...),
+    ],
+    straps = [...],
+    statements = [...],
+)
+```
+
+There are no loops, no `if` blocks and no functions. Where a value depends on a
+parameter it is a formula. A list that would be empty is left out.
+
+## Types
+
+### Values
+
+| Type | Values | Literal |
+| -- | -- | -- |
+| `Bool` | true or false | `True` |
+| `Int` | integers: lengths in nm, counts | `120` |
+| `Str` | strings | `"m2"` |
+| `None` | absence | `None` |
+| `List[T]` | lists of a string type `T` | `["R1", "R2"]` |
+
+String types with fixed values:
+
+| Type | Values |
+| -- | -- |
+| `Layer` | `"m1"` `"m2"` `"m3"` `"m4"` `"m5"` |
+| `PdkLayer` | a layer of the PDK's descriptor (`"diff"`), metals included |
+| `VEdge` | `"top"` `"bottom"` |
+| `HEdge` | `"left"` `"right"` |
+| `Edge` | `VEdge` or `HEdge` |
+| `Side` | `"up"` `"down"` |
+| `Axis` | `"x"` `"y"` |
+| `Coverage` | `"none"` `"equal"` |
+| `Cuts` | `"one"` `"two_x"` `"two_y"` |
+| `PdkName` | the block's PDKs, which its parameters files are keyed by: `"gf180mcuD"` `"sky130A"` |
+
+String types checked against the block in each variant, from its schematic:
+
+| Type | Is |
+| -- | -- |
+| `Net` | a net of the block's schematic (`"M1.d"` too) |
+| `Device` | a device of the schematic |
+| `Pattern` | a row's pattern in `place_rows`'s syntax, whose words are devices |
+
+And free text, `Text`, for `why`.
+
+Composite:
+
+- `VEdges` is `VEdge` or `List[VEdge]`; `HEdges` is `HEdge` or `List[HEdge]`.
+- `Pins` is the parameters' pin placements, a `repeated ledare.EdgePin` field.
+  Only `pins_at` takes it.
+- `T?` is `T` or `None`.
+
+### Things
+
+| Kind | Word | Labelled |
+| -- | -- | -- |
+| `Row` | `row(...)` | always |
+| `Resistors` | `resistors(...)` | always |
+| `Capacitors` | `capacitors(...)` | always |
+| `Rail` | `rail(...)` | always |
+| `Track` | `track(...)` | always |
+| `Column` | `column(...)` | always |
+| `Wire` | `wire(...)` | where a statement names it |
+| `Via` | `via(...)` | where a statement names it |
+| `Frame` | `frame(...)` | where a statement names it |
+
+Unions of kinds that the signatures use:
+
+- `Band` = `Row` | `Resistors` | `Capacitors` | `Rail`: what `left_end`,
+  `right_end`, `clear` and the gaps name.
+- `Line` = `Band` | `Track`: what `within` names.
+- `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
+  name.
+- `GapEnd` = `Band` | `Frame`.
+
+### References made by reference words
+
+- `Half` = `left(Ref<Row>)` | `right(Ref<Row>)`.
+- `Of` = `Ref<Row>` | `Half`: whose contacts or gate straps a join takes.
+- `ContactsOf` = `Of` | `Ref<Resistors | Capacitors>`.
+- `ContactSet` = `contact_set(ContactsOf, Net)`: a net's contacts that exist,
+  which `over` and `about` name.
+
+### Joins
+
+- `Join` = `Ref<Column>` | `Via` | `contacts(...)` | `gate(...)` | `end()`. All
+  but the first are definitions.
+- `JoinItem` = `Join` | `[Join, ...]`, one level of brackets; `end()` stands
+  outside brackets.
+
+### Which positions take a formula
+
+`F<T>` marks a position that takes a formula of type `T`: a literal, the name of
+a formula, `p()` and its fields, `pdk()`, or a compound formula written in
+place. Every other position takes a literal, a reference or a definition.
+
+The rule behind the marks: a value that is a property of a thing or a statement
+may be a formula, and what says which thing or which join is a literal:
+
+- the net of a `column`, `rail`, `wire` or `strap`, and of a `contacts`, `gate`
+  or `contact_set`. A thing on another net in some variants is another entry,
+  under `when`;
+- every reference;
+- the dicts of the symmetry statements;
+- `why` and the mode of `cut_choices`;
+- `when`, which names switches (see
+  [Entries and conditions](#entries-and-conditions)).
+
+## Formulas
+
+### Syntax
+
+```
+formula := literal
+         | name                          # a formula bound above
+         | p() . field . field ...       # a parameter
+         | pdk()
+         | formula if formula else formula
+         | { literal: formula, ... } [ formula ]   # a table
+         | formula op formula            # op: == != < <= > >= and or + - * // %
+         | not formula | - formula
+         | ( formula )
+         | [ literal, ... ]              # a list of string literals
+```
+
+Refused: other calls, attributes other than a parameter's path, subscripts other
+than a table's, f-strings, `in`, `is`, lambdas, comprehensions, `/` (lengths are
+integers), and chained comparisons (`a < b < c`). A list whose members differ by
+variant is written as `["R1"] if short else ["R1", "R2"]`, not with formulas
+inside the brackets.
+
+### Typing from the parameters' descriptor
+
+Formulas are typed once, without evaluating any variant, from the block's
+parameters message as its descriptor declares it. The front end is given the
+block's descriptor set and the full name of its parameters message, from the
+block's BUILD, and the PDKs that the block's parameters files are keyed by.
+
+- `p()` is the parameters message. A field reads as:
+  - `int32`, `int64`, `uint32`: `Int`; `bool`: `Bool`; `string`: `Str`;
+  - an enum: the string type of its values' names in lower case
+    (`p().output_crossing` is `"three_levels"` | `"four_tracks"`);
+  - `ledare.Length`: `Int`, in nm. A length written in µm must be a whole number
+    of nm, which each variant checks;
+  - `repeated ledare.EdgePin`: `Pins`;
+  - another message: its fields, read by a further `.field`.
+- Whether a field may be unset:
+  - A scalar or enum field reads its default when unset (`[default = 2]`, else
+    zero or the first value), as Python reads it, so it is a `T`.
+  - A message field marked `[features.field_presence = LEGACY_REQUIRED]` is a
+    `T`: `ledare.MosfetSize unit = 1 [... LEGACY_REQUIRED]`.
+  - Another message field is a `T?`, `None` when unset:
+    `ledare.Length vss_width = 5;`.
+  - A further `.field` of a `T?` is refused, as there is no narrowing.
+- Other fields (`double`, `ledare.Ratio`, other repeated fields) have no reading
+  and are refused.
+- `pdk()` is `PdkName`.
+- A string literal's type is the type of that one string. `x if c else y`, with
+  `c` a `Bool`, has the union of the two sides' types; with one side `None`, it
+  is `T?`.
+- A table has the union of its values' types (see [Tables](#tables)).
+- `==` and `!=` compare two sides of one type, or a `T?` with `None`. Two string
+  types with no value in common are refused: `pdk() == "gf180"` names no PDK,
+  `pdk() == "sky130A"` none of a block on gf180mcuD alone, and
+  `p().output_crossing == "three_level"` no value.
+- `<`, `<=`, `>`, `>=` and arithmetic take `Int`. `and`, `or` and `not` take and
+  give `Bool`. (Python's `and` gives one of its operands; here it gives a
+  `Bool`.)
+- A formula fits a position of type `T` if its type is within `T`. A string
+  formula fits when each of its possible values is one of `T`'s, so
+  `chain_layer = "m2" if gf180 else "m1"` fits `Layer`. A `T?` fits only a
+  position that takes `None` (see [Signatures](#signatures)). `Net`, `Device`
+  and `Pattern` take any string formula, whose values each variant checks.
+- There is no narrowing: a `T?` stays a `T?` after a test of `== None`.
+
+A formula that fails in a declared variant, such as `//` by zero, is refused in
+that variant.
+
+### Tables
+
+A table chooses a value by a key, one entry for each value that the key can
+take:
+
+```python
+chain_layer = {"gf180mcuD": "m2", "sky130A": "m1"}[pdk()]
+```
+
+- The key is a formula of a string type with fixed values: `pdk()`, an enum
+  field, or a formula whose values are string literals (`out_edge` of
+  `"bottom" if two_below else "top"`). A `Bool` key is refused, as
+  `x if c else y` is the table of two; so is an `Int` or a `Str` key, which has
+  no list of values to cover.
+- The keys are string literals, exactly the values that the key can take, each
+  once. There is no default: a table that leaves a value out, or names one that
+  the key can't take, is refused.
+- The values are formulas. The table's type is the union of their types, and
+  `T?` if one of them is `None`.
+
+An `else` takes every value but those that its condition tests, a PDK that is
+added to the block later too. A table names each value, so a PDK added to the
+block, or a value added to an enum, is refused at each table over it until the
+table gives it its value there. `pdk() == "..."` and `if`/`else` stay allowed.
+
+### Switches
+
+A switch is a formula of type `Bool`. `when` names switches and nothing else.
+
+## Names
+
+### Binding
+
+| Form | Binds | Where | Known | Bound | Used |
+| -- | -- | -- | -- | -- | -- |
+| `n = formula` | a formula | at the top of the file | below its binding | once | at least once |
+| `n := row(...)`, `resistors`, `capacitors`, `rail`, `track`, `column` | a thing | at its definition | in the whole file | always | any number of times |
+| `n := wire(...)`, `via`, `frame` | a thing | at its definition | in the whole file | only where a statement names it | at least once |
+
+Nothing else is bound: not statements, straps, `left_end` or `right_end`
+entries, sets of contacts, `contacts` or `gate` joins.
+
+- All bound names share one namespace, so a name's kind follows from its
+  binding. A thing is known above its label too: `left_end(pair)` in `columns`
+  stands before `pair := row(...)` in `rows`, and a track in a row's `above`
+  names the row that it is written in.
+- **Alternatives.** A label may stand on several definitions of one kind, if in
+  each declared variant at most one of them exists: a column on one net in some
+  variants and on another in others. References to the label stay as they are. A
+  formula is bound once.
+- **Unused names.** A formula, or a label that is bound only where a statement
+  names its thing, that nothing uses is refused.
+
+A name is what a statement or a report calls the thing by, so it stays when the
+thing changes: a track keeps its name when a wire is added to it. Nothing is
+called by its count in a list.
+
+### Counted references
+
+Some references place or pair a thing, and those are counted in each variant:
+
+| Reference | Count |
+| -- | -- |
+| A band in its frame's `left_end` entries | exactly once |
+| A band in its frame's `right_end` entries | exactly once |
+| A rail in `ring = ` | at most once: a rail tops one ring |
+| A column in one symmetry statement's `columns` | in at most one pair (`{c: c}` is one pair) |
+
+All other references are free. A frame is defined where it stands in `frames`,
+so it stands there once.
+
+### In each variant
+
+- An entry that exists names only things that exist. `left_end` and `right_end`
+  are the exception: a name there whose thing doesn't exist counts for nothing.
+- A reference to a label with alternatives is to the one that exists.
+
+## Entries and conditions
+
+- `when = cond` on an entry means the entry exists only where `cond` is true.
+  `cond` is a switch, `not` a switch, or several of those joined by `and`:
+  `when = second_ring and gf180`. A condition that entries depend on is a
+  formula bound to a name at the top of the file
+  (`gf180 = pdk() == "gf180mcuD"`).
+- `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
+  without meaning. It must be written on `least_spaces`,
+  `allow_unrelated_conductors` and `require`.
+- These take `when` and `why`: `column`, `row`, `resistors`, `capacitors`,
+  `rail`, `track`, `wire`, `strap`, and every statement. `left_end`,
+  `right_end`, joins, frames and the layout take neither.
+- A list of entries is a literal list, never a formula: an entry comes and goes
+  with `when`, and a wire whose joins differ by variant is written as two wires,
+  each with its `when`.
+- A statement whose argument of type `F<T?>` is `None` doesn't exist in that
+  variant: `width(["vss"], p().vss_width)` with `vss_width` unset.
+
+## Signatures
+
+`word(positional: T, *rest: T, keyword: T = default) -> Kind`. The parameters
+before `*rest`, or before a bare `*`, are positional, and those after it are
+keywords. A keyword with no default must be written. `[T]` is a literal list.
+Entries take `when` and `why` besides (see
+[Entries and conditions](#entries-and-conditions)).
+
+Two marks for absence:
+
+- `F<T>? = default`: a keyword that may be left out. `None`, written or
+  computed, is as if not written, and the default holds.
+- `F<T?>` with no default: it must be written, and a `None` value removes the
+  statement in that variant.
+
+Wires are on `"m1"` to `"m5"`, and `least_spaces` may also name a PDK layer that
+is not a metal, such as `"diff"`. A rail is on m1, and unless `layer =` says
+otherwise, a strap is on m1, a wire (horizontal) on m2 and a column (vertical)
+on m3.
+
+Two wires on different layers that cross are not joined. Two things are joined
+only where one lists the other as a join. A wire, rail or strap lists only
+columns of its own net, and joins every column that it lists (see
+[Where the joins stand](#where-the-joins-stand)).
+
+### The layout and its frames
+
+```
+layout(
+    *,
+    frames: [Frame],
+    align: F<VEdge>? = None,
+    straps: [Strap] = [],           # straps that join two frames
+    statements: [Statement] = [],   # every statement but symmetry
+) -> Layout
+
+frame(
+    *,
+    columns: [Column | LeftEnd | RightEnd],
+    rows: [Row | Resistors | Capacitors | Rail | Track],
+    straps: [Strap] = [],
+    symmetry: [Symmetry] = [],
+) -> Frame
+```
+
+A frame is rows and columns that stand together. A layout of one frame is
+`layout(frames = [frame(...)], ...)`.
+
+The frames stand left to right, in the order of `frames`. How far apart two
+neighbours stand is the lowering's choice unless a gap statement says (see
+[Stating a choice](#stating-a-choice)). Everything in one frame's `columns`
+stands left of everything in the next frame's. A column that stands between two
+frames is written in the left frame's list, after its `right_end` entries. A
+wire or rail of either frame may list it.
+
+Heights in two frames have nothing to do with each other, except where a strap
+joins two rails, or a wire of one frame lists something of the other, or `align`
+is written: `align = "top"` holds the tops of the frames' top rows level, and
+`align = "bottom"` the bottoms of their bottom rows. (Today's third way, the
+middles of two named rails, is a strap between the two rails.)
+
+A strap whose joins are all of one frame is written in that frame. One that
+joins things of two frames is written in the layout's `straps`. Symmetry
+statements go in their frame's `symmetry`, and every other statement in the
+layout's `statements`. The order of `straps`, `symmetry` and `statements` means
+nothing.
+
+### Rows
+
+The list `rows` is read top to bottom.
+
+```
+row(
+    pattern: F<Pattern>,
+    *,
+    above: [Track] = [],
+    below: [Track] = [],
+    sd: F<Side>,
+    dummies: F<Int>? = 0,
+    butted: F<Bool>? = False,
+) -> Row
+```
+
+One row of transistors. `pattern` is the string that `row(...)` of `place_rows`
+takes today, unchanged (`"M1 M2 | M1 M2"`; `|` is the middle). The other three
+are that call's options, unchanged: `sd` (which side the row's sources and
+drains are contacted from), `dummies` (dummy fingers at each end; their gates
+can be named by joins) and `butted` (the row's end sources butt the taps beside
+them). `sd` says nothing about the row's tracks: a row with `sd = "down"` may
+have tracks in `above` that take its contacts.
+
+`above` and `below` are lists of tracks that belong to this row: tracks that may
+lie over the row itself, inside its outline, wherever its fingers leave room. A
+wire of such a track may run on past the row's ends; only its part over the row
+is inside the outline. `above` is read top to bottom, and so is `below`. A track
+in `rows` stands in the channel between rows instead, outside the row's outline,
+and the contacts that it names reach it by metal 1.
+
+Which of the two a track is written in says whether it may lie over the row and
+nothing else. A track in `above` is read as standing just above the row in
+`rows`, one in `below` just below it, and that order binds like any other order
+of tracks (see [What the order binds](#what-the-order-binds)).
+
+#### Halves
+
+```
+left(row: Ref<Row>) -> Half
+right(row: Ref<Row>) -> Half
+```
+
+The part of a row left or right of the `|` of its pattern. A half stands where a
+row's name stands in `contacts`, `gate` and `contact_set`, and nowhere else. A
+row whose pattern has no `|` has no halves.
+
+| Written | Says |
+| -- | -- |
+| `contacts(left(row), net)` | Every contact of `net` in the left half. |
+| `gate(right(row), net)` | The net's gate straps in the right half. |
+
+A contact that stands on the middle itself, and a gate strap that lies across
+it, is in both halves. Under `mirror_x` and `half_turn` the image of one half is
+the other.
+
+A half is how a diagram names some of a net's contacts in a way that holds at
+any finger count: a group of six fingers has three contacts of a net in its half
+and a group of four has two, and `contacts(left(row), net)` is all of them.
+
+#### Passive rows
+
+```
+resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? = []) -> Resistors
+capacitors(pattern: F<Pattern>, *, turned: F<List[Device]>? = []) -> Capacitors
+```
+
+A row of resistors holds the pattern's devices side by side, and a row of
+capacitors one capacitor, as today's rows do. `turned` lists the units that
+stand upside down (today's `flipped`, which a row of resistors has). Today's row
+of capacitors also states the side of its contacts, which a diagram doesn't yet
+([proposals/stick.md](proposals/stick.md), "Open questions"). A terminal is
+named by its net, `contacts(chain, "out")`, and that names every terminal of the
+net in the row.
+
+A row of resistors brings its own tap, below it, whose metal 1 rail is the
+units' body: `body`, a rail on the body's net that takes joins, `to` and `pin`
+as any rail does. It is the row's own tap, not a tap row placed beside it, and a
+band of its own, which the frame's `left_end` and `right_end` name. A row of
+capacitors has none. `contacts(chain, net)` names the units' end terminals on
+`net`, never the body.
+
+A passive row has no tracks of its own. Its terminals are joined by straps, each
+at its terminals' height and on the strap's layer: to each other, to a column
+beside the row or within it (the order of the strap's joins says between which
+terminals), or to a terminal of the row above or below. The diagram does not say
+whether a terminal is at the top or the bottom of its unit; `turned` decides
+that. A wire of a neighbouring frame may list a passive row's terminal; its
+track then stands at the terminal's height.
+
+#### Rails
+
+```
+rail(
+    net: Net,
+    *joins: Ref<Column> | Via | contacts(Of, Net),
+    contact_rows: F<Int>? = 1,
+    width: F<Int>? = None,          # None: the PDK's
+    ring: Ref<Rail>? = None,
+    cuts: F<Cuts>? = None,
+    to: F<HEdges>? = None,
+    pin: F<Bool | HEdge>? | [Ref<Column>, Ref<Column>] = None,
+) -> Rail
+```
+
+A row of taps with its metal 1 rail on `net`, across the frame. `contact_rows`
+and `width` are the tap's options of today (`contact_rows`, `rail_width`). A
+tap's own width (today's `tap(width=)`, a guard ring's) has no keyword yet
+([proposals/stick.md](proposals/stick.md), "Open questions").
+
+`ring` names another rail of the same net, above this one: the two are the top
+and the bottom of one ring of taps, which also run up both sides, at the two
+rails' ends, and join them. It is written on the bottom rail only. Everything
+between the two rails in `rows` is inside the ring. Rings nest. The sides are
+taps turned upright with the top rail's `contact_rows`. Rows and rails inside a
+ring end inside its sides, and nothing has to say so: their ends and the ring's
+may stand in one `left_end`.
+
+Its joins:
+
+- A column's name, or `via(column, ...)` as on a wire: that column lands on the
+  rail. A column that stands beyond the rail's end is reached by the rail's
+  metal 1 running on to it. (A piece on another layer from the rail's end to
+  such a column is a `strap`.)
+- `contacts(row, net)`: every such contact of that row is strapped on metal 1 to
+  the rail. The row is the nearest row above or below; tracks may lie between.
+
+The order of a rail's joins says nothing about where they stand: `contacts`
+joins are written first, then columns in the order of `columns`. Where along the
+rail a column lands is the lowering's choice, within what `columns` says. `cuts`
+on the rail says it of its joins with columns, as on a wire. A rail may have no
+joins.
+
+#### Tracks
+
+```
+track(*wires: Wire) -> Track
+```
+
+One horizontal track. It holds one or more wires side by side, written left to
+right. A track written in `rows` stands between its neighbours in the list.
+Every track has a name, and the name is free.
+
+### Wires and joins
+
+```
+wire(
+    net: Net,
+    *joins: JoinItem,
+    layer: F<Layer>? = "m2",
+    cuts: F<Cuts>? = None,
+    to: F<HEdges>? = None,
+    pin: F<Bool | HEdge>? | [Ref<Column>, Ref<Column>] = None,
+) -> Wire
+
+via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
+contacts(of: ContactsOf, net: Net, *, cuts: F<Cuts>? = None) -> Join
+gate(of: Of, net: Net, *, cuts: F<Cuts>? = None) -> Join
+end() -> Join
+contact_set(of: ContactsOf, net: Net) -> ContactSet
+```
+
+A wire is one horizontal piece on its track, on `net`. It runs from its leftmost
+join to its rightmost. The joins:
+
+| Join | Means |
+| -- | -- |
+| a column of the wire's net | The column is joined to the wire where they cross. |
+| `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
+| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`). Without either it is written as the column's bare name. |
+| `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is what a `net.g` label counts as one gate contact today; neighbouring gates on one net share one strap. |
+| `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
+| `[join, ...]` | Joins that stand among each other (see [Where the joins stand](#where-the-joins-stand)). |
+
+In `contacts` and `gate` a half may stand for the row (see [Halves](#halves)).
+
+No contact or gate strap is written alone, by a number or by its place. A
+diagram names all of a net's contacts or gate straps in a row or in a half,
+which holds at any finger count. So a wire takes all of a set or none of it, and
+one contact of a set can't be given its own `cuts`. Which contact or gap of a
+set a column stands at is the lowering's to choose, except that `over` on a
+column says the middle.
+
+A wire runs from the first to the last contact of a `contacts` join. A `gate`
+join is one via on the strap, and the wire runs to that via, not along the
+strap. Where on its strap the via stands is the lowering's choice, within what
+the order of the wire's joins says and what a symmetry statement holds. A wire
+may have one join only (a collector that no column takes). Where a contact of
+the row above and a contact of the row below face each other on one wire, the
+two share one via.
+
+Which rows a wire may name: a track in a row's `above` names that row, and may
+name the nearest row above it too; a track in a row's `below` names that row,
+and may name the nearest row below it too. A track in `rows` names the nearest
+row above it or the nearest row below it, or both, or none (a track of a
+crossing joins columns only). Other tracks may lie between the wire and the row,
+any number of them, never another row or a rail. A wire may also list a terminal
+of a passive row of the neighbouring frame.
+
+A wire's net and a join's net are the same net: `contacts(pair, "tail")` in a
+wire on `"tail"`.
+
+`contact_set(of, net)` names a net's contacts in a row, a half or a passive row,
+as `contacts` does, where `over` and `about` name contacts that joins take
+elsewhere. It is a reference, not a join: it takes no `cuts`, and joins nothing.
+
+#### Where the joins stand
+
+A row's contacts stand where the row puts them. A wire's joins are written left
+to right, as they stand, and that order is what places the wire's columns
+against its contacts and gate vias:
+
+- A column stands right of every contact and gate via written before it, and
+  left of every one written after it: beside them, on none of them.
+- Joins in square brackets stand among each other. A column in brackets stands
+  at or between the leftmost and the rightmost contact or gate via in the same
+  brackets. It is ordered against none of them and may stand on one. Against
+  what is written before and after the brackets, the first rule holds for
+  everything inside them.
+- So a column in brackets with one gate via and nothing else stands on that via:
+  the wire there has no length, it is a via under the column. A column in
+  brackets with a set that has one contact and nothing else stands on that
+  contact in the same way.
+- A wire lists only columns of its own net. A column of another net that passes
+  the wire's track on the wire's own layer can't cross the wire, and passes
+  beyond one of its ends: where that end is a column, `columns` orders the two
+  (see [What the order binds](#what-the-order-binds)); where it is a contact or
+  a gate via, the lowering chooses the side, and `left_of` states it where the
+  design needs one. A column on another layer is held against none of the wire's
+  contacts and gate vias.
+- The columns in a wire's list are written in the order of `columns`, inside
+  brackets too.
+- The order between two `contacts` or `gate` joins says nothing: the rows place
+  them. With no column between them they are written this frame's before another
+  frame's, the upper row first, `contacts` before `gate`. Inside brackets the
+  `contacts` and `gate` joins come first and the columns after.
+- `end()` is written first if the wire's left end is the free one and last if
+  its right end is.
+
+There is one level of brackets, and a wire may have several.
+
+| Written | Says |
+| -- | -- |
+| `wire("tail", [contacts(tail, "tail"), a, b])` | `a` and `b` land within the row's `tail` contacts: on the first, on the last, or anywhere between; `a` left of `b`. |
+| `wire("x", contacts(load, "x"), x)` | `x` stands right of the last `x` contact, and the wire runs on to it. |
+| `wire("f1", [contacts(left(quad), "f1"), c])` | `c` lands within the `f1` contacts of the row's left half, however many they are. |
+| `wire("t", [contacts(pair, "t"), contacts(tail, "t"), c])` | `c` lands within the `t` contacts of the two rows taken together. |
+| `wire("inp", inp_left, gate(pair, "inp"))` | The vias on the gate straps stand right of the column; the wire runs from the column to them. |
+| `wire("inp", [gate(left(pair), "inp"), inp_left])` | Where the left half has one `inp` strap: one via on it, under the column. |
+| `wire("ibias", [gate(tail, "ibias"), ibias], ibias_link)` | `ibias` stands at or between the first and the last gate via; `ibias_link` right of all of them. |
+
+A wire places only the columns that it lists. A column that it does not list is
+not placed against its contacts and gate vias: the lowering puts it wherever the
+other rules allow. What a wire says must agree with `columns` (a column written
+after `right_end(r)` can't stand in brackets with contacts of `r`), with `over`,
+and with the other wires that list the column.
+
+### Columns
+
+The list `columns` is read left to right.
+
+```
+column(
+    net: Net,
+    *,
+    over: ContactSet? = None,
+    layer: F<Layer>? = "m3",
+    to: F<VEdges>? = None,
+    pin: F<Bool | VEdge>? | [Ref<Track | Rail>, Ref<Track | Rail>] = None,
+) -> Column
+
+left_end(*bands: Ref<Band>) -> LeftEnd
+right_end(*bands: Ref<Band>) -> RightEnd
+```
+
+A column is one vertical wire. It runs from the highest thing that joins it to
+the lowest, and on to an edge if `to` says so. Things that list a column: wires,
+rails and straps of its net, of any frame, and the layout's straps. A column
+that only wires of one track join has no height: it is the via between their
+layers where a run changes layer.
+
+A column passes over every wire and rail between its top and its bottom that
+does not join it. Where such a wire or rail is on the column's own net, the
+front end lists the place and does not refuse it. Passing one's own net without
+a via is said only by not listing the column.
+
+`over = contact_set(row, net)` says the column stands on the net's middle
+contact in that row, or between the middle two where their number is even. A
+half may stand for the row, and the contacts are then the half's. `over` only
+places the column: what joins it there is still written, as a wire, a rail or a
+strap that lists it, and a wire that lists both the column and those contacts
+writes the column in brackets with them. `over` is written only where brackets
+can't say it: where the wire takes all the net's contacts as one
+`contacts(row, net)` and the column stands on one of them, or between the middle
+two. Where the column is in brackets with that one contact alone, the brackets
+say it and `over` is not written. A gate strap has no `over`: a column stands on
+a gate via by being in brackets with it. A column without `over` stands where
+the lowering puts it, within what the wires that list it say.
+
+Two columns may stand at one place if their heights do not overlap; they are
+written next to each other, the upper one first.
+
+#### Row ends
+
+`left_end` and `right_end` are the left or right ends of the named bands. Every
+band is named in exactly one `left_end` and one `right_end` of its frame. The
+names in one entry are in the order of `rows`; the entry does not order those
+ends against each other. Two entries of one kind are never neighbours (they
+would say no more than one).
+
+A column written after `left_end(r)` and before `right_end(r)` that reaches the
+height of `r` stands within `r`'s width. One written before the `left_end` or
+after the `right_end` stands outside.
+
+#### What the order binds
+
+An order that the lowering keeps narrows what it may choose, and is never what
+keeps the layout legal: the lowering keeps every two things apart that the PDK's
+rules require apart, whatever relation it chooses between them, with no order
+written ([proposals/lowering.md](proposals/lowering.md), "The orders'
+completion"). So the orders below are what a diagram means, and a diagram with
+fewer of them is still drawn correctly.
+
+Left to right, the lowering keeps the written order between
+
+- two columns whose metal on one layer overlaps in height. A column has metal on
+  its own layer along its run and, at each landing, on every layer from the
+  thing it lands on up to its own;
+- a column and the end of a band that it passes or joins.
+
+Between anything else the order says only how a view draws them. Against
+contacts and gate vias a column is placed only by `over` and by the wires and
+straps that list it. The lowering keeps what a wire or strap says of every
+column that it lists.
+
+Top to bottom, the lowering keeps the written order between
+
+- a track in `rows` and every band;
+- two tracks, where a wire of one and a wire of the other pass each other left
+  to right on one layer: some place along the rows lies within both runs.
+
+Two tracks whose wires nowhere pass each other are written in some order, and
+the lowering may stand them the other way round or at one height. Where the
+lowering needs an order that nothing here binds (two things on other tracks and
+at other places that would else come too close), it chooses one by its objective
+and prefers none. A track is not a picture's line: runs that a picture draws on
+one line may be written as two tracks where one may lie over a row and the other
+may not, and runs on two lines that nothing orders may be written as one track
+only if they are to stand at one height.
+
+A column that passes a wire or strap of its own layer without joining it passes
+beyond one of that wire's ends. `columns` says which where the column stands
+outside the rows that the wire joins (by `left_end` and `right_end`), or where
+the wire's end on that side is a column. Where that end is a contact or a gate
+via within a row, nothing written binds the side: the lowering chooses it, and
+`left_of` states it.
+
+Where the design needs one of the orders that nothing here binds, a statement
+holds it: `left_of(a, b)` or `above(a, b)` (see
+[Stating a choice](#stating-a-choice)).
+
+### Straps
+
+```
+strap(
+    net: Net,
+    *joins: Ref<Column | Rail> | Via | contacts(...) | gate(...) | [ ... ],
+    layer: F<Layer>? = "m1",
+    cuts: F<Cuts>? = None,
+) -> Strap
+```
+
+A strap is straight wire that takes no track. It joins things that stand in one
+line: one above the other, or side by side at one height. A strap between things
+one above the other is one piece for each contact and the thing facing it. A
+strap between things side by side is one piece from its first join to its last,
+through everything that it lists; so a rail joined to a column beyond each of
+its ends by two short pieces is two straps.
+
+| Written | Is |
+| -- | -- |
+| `strap("x", contacts(load, "x"), gate(load, "x"))` | Each `x` contact of the row joined to the gate strap beside it (a diode connection). |
+| `strap("vss", contacts(r5, "vss"), contacts(r4, "vss"))` | Each `vss` contact of `r5` joined to the one of `r4` facing it. |
+| `strap("vss", ground, ground2, layer = "m2")` | Two rails at one height joined end to end. This holds the two rails at one height. |
+| `strap("vss", tap3, s, v, layer = "m2")` | The rail's end joined to columns beyond it, at the rail's height. |
+| `strap("n", contacts(cc, "n"), contacts(rz, "n"), layer = "m5")` | Two terminals, one above the other. |
+| `strap("vin", contacts(chain, "vin"), vin, layer = "m3")` | A terminal joined to a column beside the row, at the terminal's height. |
+| `strap("top1", contacts(chain, "top1"))` | The net's terminals in the row, side by side at one height, joined. |
+
+A strap between things one above the other is written upper first, and
+`contacts` before `gate` within one row. A strap between things side by side is
+written left to right, and its order places its columns as a wire's does, with
+brackets too: `strap("mid", [contacts(chain, "mid"), c], layer = "m3")` has `c`
+within the net's terminals. A rail in such a strap stands where its ends stand;
+columns and other rails are written on the side of it where `columns` puts them.
+The strap lands on the rail's end on that side, and nothing else is written for
+that landing.
+
+### Edges and pins
+
+`to` runs a thing on to the cell's edge: `"top"`, `"bottom"` or both on a
+column; `"left"`, `"right"` or both on a rail or a wire.
+
+`pin` makes the thing, or a piece of it, a pin of its net:
+
+| Written | The pin is |
+| -- | -- |
+| `pin = True` | The whole column, wire or rail. |
+| `pin = "top"` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
+| `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire or rail. |
+
+### Free ends
+
+`end()` as a wire's first or last join means the wire stops there, short of
+anything. A free end has no place of its own: a symmetry statement must give it
+an image, and a free end that has none is refused. It stands on its track
+between the wire's other joins and the next wire of the track.
+
+### Symmetry
+
+```
+mirror_x(
+    *,
+    nets: {Net: Net} = {},
+    columns: {Ref<Column>: Ref<Column>} = {},
+    within: [Ref<Line>, Ref<Line>]? = None,
+) -> Symmetry
+
+mirror_y(
+    *,
+    nets: {Net: Net} = {},
+    within: [Ref<Line>, Ref<Line>]? = None,
+    about: Ref<Track>? = None,
+) -> Symmetry
+
+half_turn(
+    *,
+    nets: {Net: Net} = {},
+    columns: {Ref<Column>: Ref<Column>} = {},
+    within: [Ref<Line>, Ref<Line>]? = None,
+    about: [ContactSet, ContactSet]? = None,
+) -> Symmetry
+```
+
+`mirror_x` swaps left and right, `mirror_y` swaps up and down, `half_turn` does
+both. A statement speaks of its frame, between `first` and `last` of `within`
+(bands or tracks; the whole frame without `within`).
+
+**What is compared is points, not wires.** The points are:
+
+- every join of a wire, a rail or a strap (the via or the landing there);
+- every `end()`;
+- the top end and the bottom end of every column, and the two ends of every pin
+  piece;
+- every contact and every gate strap of every row.
+
+Things of one net at one place are one point, not several: a column's end and
+the join that it ends at; two joins of one wire that meet at one via (contacts
+of the row above and of the row below, facing each other); a wire of no length;
+a contact or gate strap and the join that lands on it; a pin piece's end and the
+join there.
+
+The axis of `mirror_x`, and the centre of a `half_turn` left to right, is the
+middle of the frame's rows (the `|` of their patterns). Up and down, the centre
+of a `half_turn` is the middle between `first` and `last`, unless `about` says
+otherwise.
+
+A point has an image when, at its mirror place, there is a point of the partner
+net, on the same layers, with metal leaving it in the mirrored directions (a
+join in the middle of a wire has wire to its left and right; a column's lowest
+join has column above it only; an end at an edge counts as going on; a via that
+a contact of the row above and a contact of the row below share has metal 1
+toward both rows). Only the directions are compared, not how far the metal goes.
+A point where a pin piece ends has as image only a point where a pin piece ends
+(the other way is not asked). Two points being images says nothing about the
+rest of their wires. A point that is its own image (a via on a gate strap that
+lies across the axis, a join with a column paired with itself) stands on the
+axis.
+
+The mirror place of a point is the image of its line and the image of its place
+along the line:
+
+- Lines. Under `mirror_x` every band and track is its own image. Under
+  `mirror_y` and `half_turn`:
+  - The bands from `first` to `last` pair off in reverse order, the first with
+    the last and so on. With an odd number the middle one is its own image.
+  - A row's `above` pairs with its partner's `below`, track by track, counted
+    from the rows outward.
+  - The channel between two neighbours pairs with the channel between their
+    partners. Their tracks (those written in `rows`) pair in reverse order: the
+    top track of one with the bottom track of the other, and inward.
+  - A channel that is its own image (the middle one, where the bands are even in
+    number) pairs its own tracks the same way; with an odd number the middle
+    track is its own image.
+  - `about` on `mirror_y` names a track of the middle channel: the axis lies on
+    that track. It is its own image, the tracks above it pair with the tracks
+    below it, counted from it outward, and those left over have no image.
+  - Where two lists of tracks that pair differ in length, the tracks left over
+    have no image.
+  - Where `first` and `last` are two tracks of one channel, or of one row's
+    `above` or `below`, the tracks from one to the other pair as those of a
+    channel that is its own image.
+- Places. Under `mirror_y` every column, contact and gate strap is its own
+  image, and `columns` is not written. Under `mirror_x` and `half_turn`:
+  `columns` pairs columns, `{vss_left: vss_right}` (a column paired with itself
+  stands on the axis; a column not written has no image under this statement); a
+  net's contacts or gate straps in a row or a half have as image the partner
+  net's in the image row or half, and the leftmost of the one is the rightmost
+  of the other.
+- `nets` pairs nets. A net not written is its own partner.
+- The image of `end()` is `end()`, or a join with a column that `columns` does
+  not name (the end then stands at that column's mirror place), and the other
+  way round. For such a pair the column's own direction, up or down from the
+  join, is not compared. A statement gives an `end()` this image only where the
+  mirror place is free on the end's own track, that is, not within or beyond the
+  next wire of the track; otherwise this statement gives it no image (the middle
+  tracks of a crossing under `mirror_x`). Two `end()` that are each other's
+  image stand where the lowering puts them, at mirror places.
+- `about` on a `half_turn` that turns about a point not on the middle of the
+  rows names two sets of contacts; the centre is midway between their first
+  contacts.
+
+Only points between `first` and `last` are compared. A column that passes
+through takes part with the joins and ends that it has there and with nothing
+else.
+
+What follows from the statements:
+
+- A point that at least one statement gives an image is held at its mirror
+  place, by every statement that gives it one.
+- Two points that are each other's image say the same of their vias: a `cuts`
+  written for one is written for the other, alike. (Today a statement that names
+  a via must name its image too.)
+- A point that no statement gives an image is listed, not refused.
+- A free end without an image is refused.
+- In a frame with no symmetry statement nothing is compared and nothing is
+  listed.
+
+### Other statements
+
+```
+spacing(a: F<List[Net]>, b: F<List[Net]>, *, times: F<Int>) -> Statement
+least_spaces(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
+clear(first: Ref<Band>, last: Ref<Band>? = None) -> Statement
+same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
+width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
+shield(net: F<Net>, *, by: F<Net>) -> Statement
+allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
+abut(*edges: F<Edge>) -> Statement
+pins_at(pins: F<Pins>) -> Statement
+require(test: F<Bool>, *, why: Text) -> Statement
+```
+
+| Statement | Means |
+| -- | -- |
+| `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: today's technique. |
+| `least_spaces(nets = [...], layers = [...], why = "...")` | The named layers use their least spaces; with `nets`, between wires of those nets only. |
+| `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
+| `same_metal(devices, coverage = "none")` | Today's technique of that name: no metal over the gates of the listed devices (`"none"`), or the same share of each one's gates under each metal (`"equal"`). |
+| `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
+| `shield(net, by = net)` | Wires of `net` have a wire of the `by` net on each side. |
+| `allow_unrelated_conductors(devices, why = "...")` | Today's technique of that name; one statement for each group of devices. |
+| `abut(edge, ...)` | Today's `layout.abut`: the cell abuts its neighbours on those edges. |
+| `pins_at(p().pins)` | Today's `layout.pins_at`: the parameters say where each pin stands along its edge. |
+| `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
+
+`nets`, `devices` and `layers` in these statements are always lists, of one name
+too. (In a symmetry statement `nets` and `columns` are dicts.)
+
+### Stating a choice
+
+```
+single_cuts(nets: F<List[Net]>) -> Statement
+left_of(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
+above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
+least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
+exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
+cut_choices(mode: "heuristic") -> Statement
+```
+
+The lowering chooses whatever the diagram leaves open: how much room for cuts a
+via has and which way they stand, an order that nothing binds, how far apart two
+bands are. Where the design needs another choice than the lowering's, the
+diagram states it. A choice about one thing is written on that thing. A choice
+between two things is a statement that names both.
+
+| Written | Says |
+| -- | -- |
+| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: today's `single_cuts` at that via. |
+| `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: today's `two_cuts` at that via, `along = "x"` or `"y"`. |
+| `cuts = ` on a wire, rail or strap | The same of each of its joins with columns. |
+| `single_cuts(nets)` | Every via of those nets has room for one cut: today's `single_cuts(nets)`. |
+| `left_of(a, b, layers = [...])` | `a` stands left of `b`, on those layers; without `layers`, on every layer that both have metal on. |
+| `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
+| `least_gap(a, b, n)` | The two are at least `n` nm apart. |
+| `exact_gap(a, b, n)` | The two are `n` nm apart. |
+| `cut_choices("heuristic")` | Today's statement: a smaller solve, in which each group of vias chooses between one cut and two along the wires' axis only, and may keep more single cuts than the default, which chooses along either axis. |
+| `align = "top"`, `align = "bottom"` on the layout | See [The layout and its frames](#the-layout-and-its-frames). |
+
+`cuts` is the room in one via, on each of its via layers, with the metal between
+the layers wide enough to hold it, not how many cuts are drawn: where wider
+metal holds more cuts, more are drawn, as today. Where a wire and a column are
+on one layer there is no via, and `cuts` says nothing. Without any `cuts` the
+lowering chooses the room and its axis, and takes two cuts wherever they fit.
+`cuts = None` leaves it to the lowering, as any keyword that is `None` does, so
+a formula states it for some variants:
+`via(inp_left, cuts = "one" if p().single_input_cuts else None)`.
+
+Every `cuts` becomes one of today's statements. A join of a net that
+`single_cuts` names states no `cuts` of its own, as today's `single_cuts`
+refuses a net stated whole and by its vias. A `cuts` names only vias that the
+lowering chooses for, as today's statements do, so it is refused on any other,
+such as a via whose connection can't be by one cut. The vias of a crossing that
+choose together take one `cuts`, written on each of them, as a via and its
+mirror image do.
+
+`a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
+`via` join (`tail_via := via(tail_left)` in the wire's list). The statements are
+for two things that may stand apart either way: a via's pad beside the end of a
+wire on another track clears it to the side or above, and a column passes beyond
+one end or the other of a wire of its own layer. What the written order binds
+already (see [What the order binds](#what-the-order-binds)) needs no statement,
+and a statement against it is refused. A statement between two things that never
+come near holds nothing, and isn't refused. There is no `right_of` or `below`:
+exchange the names.
+
+`a` and `b` in `least_gap` and `exact_gap` are two bands that are neighbours in
+`rows`, tracks aside, or two frames that are neighbours in `frames`. Without a
+gap statement the two stand as near as the wires between them and the PDK's
+rules allow. A gap statement whose length is `None` doesn't exist in that
+variant.
+
+## Reading and checking
+
+A text either reads, and is a document, or doesn't, and is its diagnostics, each
+at its exact place in the text. What doesn't depend on a variant is checked by
+reading. What does is checked in each declared variant, and a document may fail
+those checks in some variants.
+
+### Reading refuses
+
+- Python syntax errors, and any syntax outside the format's;
+- a comment: a note is a `why`, which stays with its entry;
+- an unknown word or keyword, a keyword written twice, a required argument left
+  out, a literal of the wrong kind;
+- a bare name at a definition position, `:=` anywhere but a definition position,
+  `=` anywhere but the top of the file;
+- a reference to no binding, or to a binding of a kind that its position doesn't
+  allow; a label whose definitions differ in kind; a formula's name bound twice,
+  or used above its binding;
+- a formula that doesn't type at its position; a table whose key isn't of a
+  string type with fixed values, or whose keys aren't exactly the key's values;
+- a formula, or a label that is bound only where a statement names its thing,
+  that nothing uses;
+- a `when` that isn't a conjunction of switches.
+
+### Each variant checks
+
+These need the variant's parameters, its PDK and its schematic:
+
+- **Formulas:** each evaluates (no `//` by zero; a length in µm a whole number
+  of nm); each `require` holds.
+- **The schematic:** each `Net`, `Device` and `Pattern` value against it; a
+  `row`'s devices are transistors, a `resistors`' resistors and a `capacitors`'
+  one capacitor.
+- **Existence:** an existing entry's references are to things that exist; at
+  most one of a label's definitions exists.
+- **Counts:** the counted references (see
+  [Counted references](#counted-references)).
+- **Order:** the order of a wire's or strap's joins; the columns in a wire's
+  list in the order of `columns`; `contacts` and `gate` before columns inside
+  brackets; `end()` first or last.
+- **Ends:** two `left_end` entries, or two `right_end` entries, never
+  neighbours.
+- **Nets:** a wire, rail or strap lists only columns of its own net, and its
+  joins' nets are its own.
+- **Rows:** which rows a wire may name; `left` and `right` only of a row whose
+  pattern has a `|`.
+- **Cuts:** a net that `single_cuts` names has no `cuts` on its joins; a via and
+  its image say the same.
+- **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
+  to the thing.
+- **Widths:** a `width`'s value is more than 0 nm, and its `layers` are metals
+  from m2 up.
+- **Gaps:** `a` and `b` are neighbours.
+- **Orders:** a `left_of` or `above` against what the written order binds is
+  refused.
+- **Symmetry:** a free end has an image.
+
+Then the lowering, which refuses a `cuts` on a via that isn't its to choose.
+Whatever else fails in the rows' placement or the lowering is a bug of theirs:
+the orders that a diagram writes only narrow the solve's choices.
+
+## Formatting
+
+One canonical text, which the formatter writes:
+
+- Lines up to 100 characters. A call, list or dict that fits on one line is on
+  one line, else it is broken after the opening bracket with one element per
+  line and a trailing comma. `layout` and `frame` are always broken, and so are
+  the lists `frames`, `columns`, `rows`, `straps`, `symmetry` and `statements`.
+- Keywords in the order of the signatures, and `why` and then `when` last.
+- A `via(column)` that has no keyword and no label is written as the bare
+  column.
+- A table's keys in the order of its key's values: an enum's as its descriptor
+  lists them, any other's alphabetically. A table that doesn't fit on one line
+  is broken as a dict is, its key after the closing brace: `}[pdk()]`.
+- A string is never broken, and a line may be longer for it. A formula that does
+  not fit stands in parentheses, broken before `if` and before `else`, or before
+  each `and` or each `or`.
+- Named formulas come first, one per line, then a blank line, then the layout.
