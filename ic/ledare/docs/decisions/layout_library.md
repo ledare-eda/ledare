@@ -33,20 +33,21 @@ Then, as the model holds: the routing's lowering, `connectivity`, `cell`'s
 `Shape` and `Pin` and `geometry`'s values, and `Layout`'s wiring and spacing
 (`connect`'s via stacks, `side_by_side`, the clearances), which call the core
 through the extension until they move. Until the lowering moves, Python's value
-types (`Rect`, `Transform`, `Shape`, `Pin`) cross the extension as they are, and
-their own methods, the arithmetic of one rectangle or two, are written in both
-languages; geometry's algorithms over many rectangles (`regions`, `union_area`,
-`encloses`, ...) move with the first piece that reads them. Python retains block
-APIs, GDS writing and external-tool orchestration; the extension includes type
-stubs for its public types. *Rejected:* porting only the rows' placement, with
-the rules and geometry it shares written again in Rust (two implementations of
-shared rules, which tests of a sample of inputs don't hold together); the core
-ported beside Python and switched whole at the end (each piece would be in both
-languages for the whole port); a subprocess for each geometry call (repeats
-setup on a fine-grained API); moving before the model stabilizes (requires
-porting it twice); staying in Python for good (enumeration and a solver need the
-speed, and Rust's types show what Python's don't, such as which stage changes
-data that other stages read).
+types (`Rect`, `Transform`, `Shape`, `Pin`) cross the extension as they are,
+their data is in both languages, and a method of theirs is in both only as "A
+value type's data may be in both languages, ..." allows; geometry's algorithms
+over many rectangles (`regions`, `union_area`, `encloses`, ...) move with the
+first piece that reads them. Python retains block APIs, GDS writing and
+external-tool orchestration; the extension includes type stubs for its public
+types. *Rejected:* porting only the rows' placement, with the rules and geometry
+it shares written again in Rust (two implementations of shared rules, which
+tests of a sample of inputs don't hold together); the core ported beside Python
+and switched whole at the end (each piece would be in both languages for the
+whole port); a subprocess for each geometry call (repeats setup on a
+fine-grained API); moving before the model stabilizes (requires porting it
+twice); staying in Python for good (enumeration and a solver need the speed, and
+Rust's types show what Python's don't, such as which stage changes data that
+other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
@@ -66,25 +67,115 @@ only where a call through the extension measured slower than Python's own lookup
 did (`has`, `is_cut`, `is_conductor`, `layer`, `cut`, `wide_space`), by its
 arguments, never an error. The spacing (spacing.py) reads the rules of the
 `Tech` that it is given, through `tech._core`, and keeps each pair of layers'
-space in `tech.spaces`, as a lowering asks it of millions of pairs. Python's
-values cross as they are: the extension reads a `Rect`'s four ints and a
-`Shape`'s layer, rectangle and net by their attributes, once each, and returns
-ints, indices and strs, of which the wrapper makes Python's values, such as
-spacing's `Obstacle`s of the shapes that it was given. The answers are Python's,
-as decisions/rows.md's "The placement computes as another language can, ..."
-asks, but where Python's float rounded: geometry's `encloses` compares doubled
-midpoints as ints where Python compared float midpoints, the same for every edge
-within 2^52 nm of the origin, and spacing's messages write lengths in um as
-Python did within 2^53 nm. *Rejected:* `least_rows` in the Rust value (a
-layout's option among the PDK's rules, which a snapshot's copy would have to
-make again, and its callers change the set in place, which the Rust wouldn't
-see); the descriptor's messages converted to values of the extension's (its
-callers read their fields as protobuf messages); an exception class of the
-extension's (a second class for one error, which every `except TechError` would
-have to name); a `Tech` of the spacing's own (a second copy of the rules, 55 µs
-to make); rectangles given as a flat list of ints that the wrapper builds
-(Python reads the same attributes, slower than the extension does, and makes a
-list at each call).
+space in `tech.spaces`, as a lowering asks it of millions of pairs. The devices'
+drawing (devices/primitives.py, mos.py and passives.py) reads them so too, with
+its `least_rows`, and the caller's errors, `MosError` and `PassivesError`, go
+with each call that may raise them. Python's values cross as they are: the
+extension reads a `Rect`'s four ints and a `Shape`'s layer, rectangle and net,
+and a row's `Group`, its MOSFET and the schematic's devices' fields, by their
+attributes, once each, and returns ints, indices, strs and tuples of them, of
+which the wrapper makes Python's values, such as spacing's `Obstacle`s of the
+shapes that it was given or the devices' own dataclasses, a dummy's MOSFET among
+them. A piece with caches holds them in its Rust value: the tap distance's
+`Distances` (taps/taps.py) holds a `taps::Distances`, which keeps each region's
+paths as it finds them; its drawing gives back the `Rect`s that it was given,
+and `at`'s points cross as lists of floats, from which the wrapper makes the
+NumPy array that its callers read. A value's data may be in both languages, and
+its own methods only as "A value type's data may be in both languages, ..."
+allows (`geometry::Rect`'s and `Group.regions`, which the planning reads in
+Python); every other step is in Rust alone. Where Python iterated a set, the
+wrapper gives its order (a row's widths, which say the first too narrow for its
+contacts). The answers are Python's, as decisions/rows.md's "The placement
+computes as another language can, ..." asks, but where Python's float rounded:
+geometry's `encloses` and the tap distance's regions compare doubled midpoints
+as ints where Python compared float midpoints, the same for every edge within
+2^52 nm of the origin, and spacing's messages write lengths in um as Python does
+at any length. The devices' crate is built with overflow checks: arithmetic past
+64 bits, which Python's ints would hold and no layout reaches, panics rather
+than wraps, which Python raises as `PanicException`, a `BaseException`, not an
+`Exception`. `Rect`'s methods check their own, as rustc compiles a small method
+into the crate that calls it, with that crate's flags, where it wrapped.
+*Rejected:* `least_rows` in the Rust value (a layout's option among the PDK's
+rules, which a snapshot's copy would have to make again, and its callers change
+the set in place, which the Rust wouldn't see); the descriptor's messages
+converted to values of the extension's (its callers read their fields as
+protobuf messages); an exception class of the extension's (a second class for
+one error, which every `except TechError` would have to name); a `Tech` of the
+spacing's own (a second copy of the rules, 55 µs to make); rectangles given as a
+flat list of ints that the wrapper builds (Python reads the same attributes,
+slower than the extension does, and makes a list at each call); the devices'
+dataclasses made by the extension (it would import the modules that call it);
+`MosError` and `PassivesError` raised by the wrapper from an error of the
+extension's (a `try` in every wrapper, for what a class given with the call
+does); NumPy's arrays read in Rust by rust-numpy (a crate for `at`, which only
+tests call, and which a list of floats serves).
+
+**A value type's data may be in both languages, but its logic only where a test
+holds the Rust's copy to Python's: a method of the Rust's type, listed and
+tested, which the build checks, and nothing inline, which review checks.**
+Python's value types (`Rect`, `Shape`, `Obstacle`, `Group`, the devices' other
+dataclasses, and `Transform` and `Pin` as they move) have Rust structs of the
+same data, which the extension reads Python's values into, each marked where it
+is defined by a doc line among its attributes that names the Python type
+("Mirrored: `ic.ledare.layout.geometry.Rect`."). A method of theirs that the
+Rust needs, or a function on them as relaxed_rules.py's `_shape_key`, is a
+method of the marked struct, in the file that defines it, never a free function
+or arithmetic written inline on its fields, and is listed in core_extension.rs's
+`mirrored!` by its path, its crate's and module's, and its trait's for a trait's
+(`devices::mos::Group::region`, `geometry::Rect::Display::fmt`), with the Python
+that it copies. mirrored_test.py calls each listed copy through `_core`'s
+`_testing_copies` and `_testing_call`, apart from the API, and holds it to
+Python's: on every pair of rectangles with corners in 0..3, which is every order
+of their edges, ties too, and at the ends of 64 bits and at random large values,
+where the answer is arithmetic. Where Python's int goes past what the Rust
+holds, the copy says so, by None (`squared_distance` past 2^128,
+`checked_width`) or a panic (`width`, `moved` past 64 bits), and the test holds
+it to that; where Python raises, by the error's words (`Rect::checked`'s
+`Empty`, `Group::region`'s) or a KeyError's key.
+
+The test reads every Rust source of the repository's own that the two
+extensions, `_core` and `_placement`, build from, whatever its package (a rule
+gives it them), without its comments and with its string and char literals
+emptied, `->` an arrow in generics, and the build fails on:
+
+- a listed copy that answers otherwise than Python's, on the test's cases;
+- a listed copy that the test has no cases for;
+- a method of a marked type that isn't listed, of its own impl or a trait's, for
+  the type or a reference to it, with generics or a `where` clause, or of a
+  trait that it derives that orders it, as Python's ordered dataclass
+  (`PartialOrd`, `Ord`), however its attributes and doc lines stand; but those
+  that make a value of its data alone (`Rect::new`); each implementation by its
+  own path, a trait's by the trait (`geometry::Rect::Display::fmt`), and one for
+  a reference to the type, or of a trait with arguments, by both as written
+  (`geometry::Rect::<&Rect as Compute>::compute`), which no path of `mirrored!`
+  names, so that it fails rather than hide behind another of its name;
+- an impl for a marked type's name, or a reference to one, in a file other than
+  the one that marks it, though another type of that name be meant (the
+  devices', the spacing's and the joined pieces' `Shape`s);
+- a `macro_rules!` that writes an impl for a marked type's name.
+
+Review must catch what a scan of the sources can't:
+
+- logic on a value type's data outside its methods: a free function, or
+  arithmetic written inline on its fields;
+- a Rust type that copies a Python value type's data without the mark;
+- an impl that a macro writes of a type that it names by a variable, or that a
+  procedural macro, a derive of another trait than those above or a build script
+  writes;
+- a type that the extensions don't build from, and an impl hidden from the
+  scan's reading of the source, as one named through a type alias.
+
+Every other piece of logic is in Rust alone, its Python a call. *Rejected:* the
+Rust `Rect` as the one Python type, with Python's methods calling it (deferred
+until the lowering moves: an attribute's read through the extension in the
+lowering's loops costs more than Python's); copies kept alike by review alone
+(they drift, and no test of a sample of callers' answers would show it); copies
+tested where they are written, each by its own test (nothing would catch a copy
+that has none); a list of the types and packages in the test (a new one would be
+out until listed); a method's type by its name alone (two crates' `Shape`s, of
+which one could hold an untested copy); a scanner that parses Rust fully (a
+source heuristic, with its gaps listed, does what is needed, as the rule forbids
+what it misses).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
@@ -459,7 +550,7 @@ search, and nothing checks what a shape is for); techniques that nothing rewards
 ## Resistors, capacitors and diodes
 
 **Resistors and MIM capacitors are drawn from rules in the PDK's descriptor.**
-`ic/ledare/layout/passives.py` draws the schematic's PDK resistors and
+`ic/ledare/layout/devices/passives.py` draws the schematic's PDK resistors and
 capacitors at their sizes from the descriptor's `ResistorLayout` and
 `CapacitorLayout`. A resistor is a strip: the body between two heads with
 contacts, and markers around parts of it, each a layer grown by an amount past a

@@ -21,8 +21,8 @@ from dataclasses import dataclass, field, replace
 from types import FrameType
 from typing import Literal, get_args
 
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Edge
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.rows.placed import RowsError
 
 __all__ = [

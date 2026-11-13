@@ -1,0 +1,810 @@
+"""Each Rust copy of a Python value type's method, held to the Python that
+it copies (decisions/layout_library.md, "A value type's data may be in
+both languages, ..."): every one that core_extension.rs's `mirrored!`
+lists, against Python's, exhaustively where the answer depends on how the
+coordinates are ordered, and at the ends of 64 bits and at random large
+values where it is arithmetic; and every method of a Rust type marked as a
+copy of a Python value type's data, in any of the repository's Rust that
+the extension builds from, listed there by its crate's and module's
+path."""
+
+from __future__ import annotations
+
+import itertools
+import math
+import random
+import re
+import tempfile
+import unittest
+from collections.abc import Callable, Iterator
+from fractions import Fraction
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import _core
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos
+from ic.ledare.layout.devices.mos import Dimensions, Group
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.relaxed_rules import _shape_key
+from ic.ledare.layout.spacing import Obstacle
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+
+# The methods of the marked types that make a value of its data alone,
+# without logic of Python's: no copy, and so no test.
+DATA = {
+    "geometry::Rect::new",
+    "devices::Shape::new",
+    "devices::passives::Terminal::new",
+}
+
+# The traits that a type derives whose methods are logic of Python's, and
+# the method of each: a dataclass's order. Equality and hashing of the
+# data are the data's.
+DERIVED = {"PartialOrd": "partial_cmp", "Ord": "cmp"}
+
+# The mark of a Rust type that copies a Python value type's data, a doc
+# line among its attributes where it is defined: "Mirrored: `<the Python
+# type>`."
+MARK = re.compile(r"///\s*Mirrored: `([\w.]+)`\.")
+
+# An item with its attributes and doc lines, which may stand between
+# them in any order: its kind and its name.
+ITEM = re.compile(
+    r"((?:[ \t]*(?:#\[[^\]]*\]|//[^\n]*)\s*\n)*)"
+    r"[ \t]*(?:pub(?:\([^)]*\))?\s+)?(struct|enum)\s+(\w+)"
+)
+
+_LOW, _HIGH = -(2**63), 2**63 - 1
+
+
+def _rects(coordinates: list[int]) -> list[Rect]:
+    """Every rectangle with corners among `coordinates`."""
+    spans = list(itertools.combinations(sorted(set(coordinates)), 2))
+    return [Rect(x0, y0, x1, y1) for (x0, x1) in spans for (y0, y1) in spans]
+
+
+# Every rectangle in 0..3: each order of two rectangles' edges, ties too.
+SMALL = _rects([0, 1, 2, 3])
+# Edges at the ends of 64 bits and of a float's 53.
+EDGES = [_LOW, _LOW + 1, -(2**53) - 1, -1, 0, 1, 2**53 + 1, _HIGH - 1, _HIGH]
+LARGE = _rects(EDGES)
+
+
+def _random(count: int) -> list[Rect]:
+    rng = random.Random(6)
+    found = []
+    for _ in range(count):
+        x0, y0 = rng.randrange(_LOW, _HIGH), rng.randrange(_LOW, _HIGH)
+        x1, y1 = rng.randrange(x0 + 1, _HIGH + 1), rng.randrange(y0 + 1, _HIGH + 1)
+        found.append(Rect(x0, y0, x1, y1))
+    return found
+
+
+RANDOM = _random(300)
+
+
+def _pairs() -> Iterator[tuple[Rect, Rect]]:
+    yield from itertools.product(SMALL, SMALL)
+    yield from itertools.product(LARGE, LARGE)
+    yield from itertools.product(RANDOM[:60], RANDOM[:60])
+
+
+def _ones() -> Iterator[tuple[Rect]]:
+    for rect in (*SMALL, *LARGE, *RANDOM):
+        yield (rect,)
+    # Lengths in nm that a float of um holds or rounds, both ways.
+    rng = random.Random(7)
+    for _ in range(2000):
+        x0 = rng.randrange(_LOW, _HIGH - 1)
+        yield (Rect(x0, -x0 // 2 - 1, x0 + 1, -x0 // 2),)
+
+
+def _sides() -> Iterator[tuple[int, int, int, int]]:
+    """Four ints, of a rectangle or of none: each order of four in -1..2,
+    ties too, and at the ends of 64 bits."""
+    for values in (list(range(-1, 3)), EDGES[::2]):
+        for a, b, c, d in itertools.product(values, repeat=4):
+            yield a, b, c, d
+
+
+def _empties() -> Iterator[tuple[int, int, int, int]]:
+    """The sides of rectangles that Python's `Rect` refuses."""
+    for x0, y0, x1, y1 in _sides():
+        if not (x0 < x1 and y0 < y1):
+            yield x0, y0, x1, y1
+
+
+def _moves() -> Iterator[tuple[Rect, int, int]]:
+    for rect in SMALL:
+        for dx, dy in itertools.product(range(-3, 4), repeat=2):
+            yield rect, dx, dy
+    for rect in LARGE[::7]:
+        for dx, dy in itertools.product((_LOW, -1, 0, 1, _HIGH), repeat=2):
+            yield rect, dx, dy
+
+
+def _boundings() -> Iterator[tuple[list[Rect]]]:
+    yield ([],)
+    for count in (1, 2, 3):
+        for rects in itertools.islice(itertools.combinations(SMALL, count), 2000):
+            yield (list(rects),)
+    yield (LARGE[:20],)
+
+
+def _obstacles() -> Iterator[tuple[Obstacle, Rect, int]]:
+    for rect, other in itertools.product(SMALL, SMALL):
+        for space, plate in itertools.product(range(3), (False, True)):
+            obstacle = Obstacle(Shape("m1", rect), space, not plate, plate)
+            for least in range(3):
+                yield obstacle, other, least
+    for rect, other in itertools.product(LARGE, LARGE):
+        for space in (0, 2**31, _HIGH):
+            yield Obstacle(Shape("m1", rect), space, True), other, space
+
+
+def _shapes() -> Iterator[tuple[Shape, Shape]]:
+    shapes = [
+        Shape(layer, rect, net, relaxed_strip=strip)
+        for layer in ("m1", "m2", "µ")
+        for rect in SMALL[::5]
+        for net in ("", "a", "b")
+        for strip in (False, True)
+    ]
+    yield from itertools.product(shapes, shapes)
+
+
+def _groups() -> Iterator[tuple[Group, int]]:
+    for fingers, flipped in itertools.product(range(5), (False, True)):
+        mosfet = circuit_pb2.Mosfet(d="d", g="g", s="s", b="b")
+        group = Group("M1", mosfet, fingers, flipped)
+        for index in range(-fingers - 3, fingers + 3):
+            yield group, index
+
+
+def _each_group() -> Iterator[tuple[Group]]:
+    for group, index in _groups():
+        if index == 0:
+            yield (group,)
+    # Enough cases, each group twice.
+    for group, index in _groups():
+        if index == 1:
+            yield (group,)
+
+
+def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
+    """Each PDK's rows' pitches, and every conductor of it, with and
+    without a strap, and a layer that it hasn't, whose KeyError's words
+    the copy gives."""
+    for name in ("gf180mcuD", "sky130A"):
+        tech = Tech(pdk_lib.load(name))
+        dimensions = mos.dimensions(tech, 500)
+        for layer in (*tech.conductors, "poly", "nowhere"):
+            yield dimensions, layer
+
+
+def _sign(a: Any, b: Any) -> int:
+    return (a > b) - (a < b)
+
+
+def _corners(rect: Rect) -> tuple[int, int, int, int]:
+    return rect.x0, rect.y0, rect.x1, rect.y1
+
+
+def _fits(*values: int) -> bool:
+    return all(_LOW <= value <= _HIGH for value in values)
+
+
+def _answer(compute: Callable[[], Any]) -> tuple[Any, str | None]:
+    """Python's answer, as the Rust gives its own (`Answer`): the value
+    and no words, or none and the words of its ValueError or IndexError,
+    or its KeyError's key."""
+    try:
+        return compute(), None
+    except KeyError as error:
+        # Its key, which the extension raises it of (str writes its repr).
+        return None, error.args[0]
+    except (ValueError, IndexError) as error:
+        return None, str(error)
+
+
+def _equal(found: Any, expected: Any) -> None:
+    assert found == expected, (found, expected)
+
+
+def _panicked(found: Any) -> None:
+    """The Rust's answer where Python's int passes 64 bits: a panic."""
+    assert isinstance(found, BaseException), found
+
+
+def _int(found: Any, expected: int) -> None:
+    """A copy that panics where Python's int passes 64 bits."""
+    _equal(found, expected) if _fits(expected) else _panicked(found)
+
+
+def _checked_int(found: Any, expected: int) -> None:
+    """A copy that is None where Python's int passes 64 bits."""
+    _equal(found, expected if _fits(expected) else None)
+
+
+def _squared(rect: Rect, other: Rect, found: Any) -> None:
+    exact = rect.squared_distance(other)
+    if found is None:
+        assert exact >= 2**128, (rect, other, exact)
+    else:
+        _equal(found, exact)
+
+
+def _distance(rect: Rect, other: Rect, found: Any) -> None:
+    """None where the square passes 2^128, as `squared_distance`."""
+    if rect.squared_distance(other) >= 2**128:
+        _equal(found, None)
+    else:
+        _equal(found, rect.distance(other))
+
+
+def _diagonal(rect: Rect, found: Any) -> None:
+    """The diagonal as taps.py computed it before its port; a panic where
+    the width or the height passes 64 bits, as `width`'s."""
+    if _fits(rect.width, rect.height):
+        _equal(found, math.sqrt(rect.width * rect.width + rect.height * rect.height))
+    else:
+        _panicked(found)
+
+
+def _holds_middle(rect: Rect, other: Rect, found: Any) -> None:
+    """Whether `rect` holds `other`'s middle, exactly; taps.py compared
+    the float middle, the same wherever the float holds it."""
+    x, y = Fraction(other.x0 + other.x1, 2), Fraction(other.y0 + other.y1, 2)
+    _equal(found, rect.x0 <= x <= rect.x1 and rect.y0 <= y <= rect.y1)
+    if all(abs(v) <= 2**52 for v in (*_corners(rect), *_corners(other))):
+        fx, fy = (other.x0 + other.x1) / 2, (other.y0 + other.y1) / 2
+        _equal(found, rect.x0 <= fx <= rect.x1 and rect.y0 <= fy <= rect.y1)
+
+
+def _moved(rect: Rect, dx: int, dy: int, found: Any) -> None:
+    if _fits(rect.x0 + dx, rect.y0 + dy, rect.x1 + dx, rect.y1 + dy):
+        _equal(found, _corners(rect.moved(dx, dy)))
+    else:
+        _panicked(found)
+
+
+def _grown(rect: Rect, x: int, y: int, found: Any) -> None:
+    if _fits(rect.x0 - x, rect.y0 - y, rect.x1 + x, rect.y1 + y):
+        _equal(found, _answer(lambda: _corners(rect.grown(x, y))))
+    else:
+        _panicked(found)
+
+
+def _post_init(x0: int, y0: int, x1: int, y1: int, found: Any) -> None:
+    """The words of the error of an empty `Rect` of these sides, which
+    `__post_init__` raises of a `Rect` made without it."""
+    rect = object.__new__(Rect)
+    for name, value in zip(("x0", "y0", "x1", "y1"), (x0, y0, x1, y1), strict=True):
+        object.__setattr__(rect, name, value)
+    _equal(found, _answer(rect.__post_init__)[1])
+
+
+def _centered(x: int, y: int, w: int, h: int, found: Any) -> None:
+    x0, y0 = x - w // 2, y - h // 2
+    if _fits(x0, y0, x0 + w, y0 + h):
+        _equal(found, _answer(lambda: _corners(Rect.centered(x, y, w, h))))
+    else:
+        _panicked(found)
+
+
+def _bounding(rects: list[Rect], found: Any) -> None:
+    """None where Python raises, for no rectangles."""
+    _equal(
+        (found, None) if found is not None else (None, "no rectangles to bound"),
+        _answer(lambda: _corners(Rect.bounding(rects))),
+    )
+
+
+# Each copy, by its type and method in `mirrored!`: the Python that it
+# copies, its cases, and a check of the Rust's answer on them (or the
+# exception it raised, a panic past 64 bits).
+CASES: dict[
+    str, tuple[str, Callable[[], Iterator[tuple[Any, ...]]], Callable[..., None]]
+] = {
+    "geometry::Rect::checked": (
+        "Rect.__init__",
+        _sides,
+        lambda *a: _equal(a[4], _answer(lambda: _corners(Rect(*a[:4])))),
+    ),
+    "geometry::Empty::Display::fmt": ("Rect.__post_init__", _empties, _post_init),
+    "geometry::Rect::centered": ("Rect.centered", _sides, _centered),
+    "geometry::Rect::bounding": ("Rect.bounding", _boundings, _bounding),
+    "geometry::Rect::width": ("Rect.width", _ones, lambda a, f: _int(f, a.width)),
+    "geometry::Rect::height": ("Rect.height", _ones, lambda a, f: _int(f, a.height)),
+    "geometry::Rect::checked_width": (
+        "Rect.width",
+        _ones,
+        lambda a, f: _checked_int(f, a.width),
+    ),
+    "geometry::Rect::checked_height": (
+        "Rect.height",
+        _ones,
+        lambda a, f: _checked_int(f, a.height),
+    ),
+    "geometry::Rect::area": ("Rect.area", _ones, lambda a, f: _int(f, a.area)),
+    "geometry::Rect::cx": ("Rect.cx", _ones, lambda a, f: _equal(f, a.cx)),
+    "geometry::Rect::cy": ("Rect.cy", _ones, lambda a, f: _equal(f, a.cy)),
+    "geometry::Rect::moved": ("Rect.moved", _moves, _moved),
+    "geometry::Rect::grown": ("Rect.grown", _moves, _grown),
+    "geometry::Rect::overlaps": (
+        "Rect.overlaps",
+        _pairs,
+        lambda a, b, f: _equal(f, a.overlaps(b)),
+    ),
+    "geometry::Rect::touches": (
+        "Rect.touches",
+        _pairs,
+        lambda a, b, f: _equal(f, a.touches(b)),
+    ),
+    "geometry::Rect::contains": (
+        "Rect.contains",
+        _pairs,
+        lambda a, b, f: _equal(f, a.contains(b)),
+    ),
+    "geometry::Rect::union": (
+        "Rect.union",
+        _pairs,
+        lambda a, b, f: _equal(f, _corners(a.union(b))),
+    ),
+    "geometry::Rect::squared_distance": ("Rect.squared_distance", _pairs, _squared),
+    "geometry::Rect::distance": ("Rect.distance", _pairs, _distance),
+    "geometry::Rect::meets": (
+        "taps.py's window: x0 <= other.x1 and ...",
+        _pairs,
+        lambda a, b, f: _equal(
+            f, a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1
+        ),
+    ),
+    "geometry::Rect::floats": (
+        "float(Rect.x0), ...",
+        _ones,
+        lambda a, f: _equal(tuple(f), tuple(float(v) for v in _corners(a))),
+    ),
+    "geometry::Rect::middle": (
+        "(Rect.x0 + Rect.x1) / 2, ...",
+        _ones,
+        lambda a, f: _equal(tuple(f), ((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2)),
+    ),
+    "geometry::Rect::diagonal": (
+        "math.sqrt(Rect.width ** 2 + Rect.height ** 2)",
+        _ones,
+        _diagonal,
+    ),
+    "geometry::Rect::holds_middle": (
+        "taps.py's region: x0 <= (other.x0 + other.x1) / 2 <= x1, ...",
+        _pairs,
+        _holds_middle,
+    ),
+    "geometry::Rect::Display::fmt": (
+        "Rect.__str__",
+        _ones,
+        lambda a, f: _equal(f, str(a)),
+    ),
+    "geometry::Rect::Ord::cmp": (
+        "Rect.__lt__",
+        _pairs,
+        lambda a, b, f: _equal(f, _sign(a, b)),
+    ),
+    "geometry::Rect::PartialOrd::partial_cmp": (
+        "Rect.__le__",
+        _pairs,
+        lambda a, b, f: _equal(f, _sign(a, b)),
+    ),
+    "spacing::Obstacle::clears": (
+        "Obstacle.clears",
+        _obstacles,
+        lambda o, r, s, f: _equal(f, o.clears(r, s)),
+    ),
+    "joined::Shape::key_order": (
+        "relaxed_rules._shape_key",
+        _shapes,
+        lambda a, b, f: _equal(f, _sign(_shape_key(a), _shape_key(b))),
+    ),
+    "devices::mos::Group::region": (
+        "Group.regions",
+        _groups,
+        lambda g, i, f: _equal(f, _answer(lambda: g.regions[i])),
+    ),
+    "devices::mos::Group::first": (
+        "Group.regions[0]",
+        _each_group,
+        lambda g, f: _equal(f, _answer(lambda: g.regions[0])),
+    ),
+    "devices::mos::Group::last": (
+        "Group.regions[-1]",
+        _each_group,
+        lambda g, f: _equal(f, _answer(lambda: g.regions[-1])),
+    ),
+    "devices::mos::Dimensions::strap_width": (
+        "Dimensions.strap_widths",
+        _strap_widths,
+        lambda d, layer, f: _equal(f, _answer(lambda: d.strap_widths[layer])),
+    ),
+}
+
+
+def _call(path: str, args: tuple[Any, ...]) -> Any:
+    """The copy's answer, or the exception that it raised, a panic too,
+    which is a BaseException."""
+    try:
+        return _core._testing_call(path, *args)
+    except Exception as error:
+        return error
+    except BaseException as error:
+        if isinstance(error, (KeyboardInterrupt, SystemExit)):
+            raise
+        return error
+
+
+def _module(path: Path, sources: set[Path]) -> str:
+    """The Rust module of source `path`, by where it is: a directory that
+    holds a crate's root named for it, as devices/devices.rs, holds its
+    modules, each a file; any other file is a crate of its own."""
+    root = path.parent / f"{path.parent.name}.rs"
+    if root in sources and path != root:
+        return f"{path.parent.name}::{path.stem}"
+    return path.stem
+
+
+# A raw string's opening, a byte string's and a C string's too: its
+# hashes.
+_RAW = re.compile(r'(?:b|c)?r(#*)"')
+
+# A char literal, a byte's too: one char or an escape between quotes, where
+# a lifetime or a label (`'a`) has no closing quote.
+_CHAR = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F_]*\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'")
+
+
+def _stripped(text: str, *, line_comments: bool) -> str:
+    """`text` as the scan reads it: its block comments, nested, dropped,
+    and each string's and char's literal emptied, raw and byte ones too, so
+    that no word or bracket in them is read; its line comments kept where
+    `line_comments` (doc lines hold the marks), else dropped. A quote in a
+    comment opens no string."""
+    out: list[str] = []
+    at, end = 0, len(text)
+    while at < end:
+        c = text[at]
+        raw = _RAW.match(text, at)
+        if text.startswith("//", at):
+            stop = text.find("\n", at)
+            stop = end if stop < 0 else stop
+            if line_comments:
+                out.append(text[at:stop])
+            at = stop
+        elif text.startswith("/*", at):
+            depth = 0
+            while at < end:
+                if text.startswith("/*", at):
+                    depth, at = depth + 1, at + 2
+                elif text.startswith("*/", at):
+                    depth, at = depth - 1, at + 2
+                    if not depth:
+                        break
+                else:
+                    at += 1
+            out.append(" ")
+        elif raw and not (at and (text[at - 1].isalnum() or text[at - 1] == "_")):
+            close = '"' + raw.group(1)
+            stop = text.find(close, raw.end())
+            at = end if stop < 0 else stop + len(close)
+            out.append('""')
+        elif c == '"':
+            at += 1
+            while at < end and text[at] != '"':
+                at += 2 if text[at] == "\\" else 1
+            at += 1
+            out.append('""')
+        elif c == "'" and (char := _CHAR.match(text, at)):
+            at = char.end()
+            out.append("''")
+        else:
+            out.append(c)
+            at += 1
+    return "".join(out)
+
+
+def _arrow(text: str, at: int) -> bool:
+    """Whether the `>` at `at` is an arrow's, `->`, which closes nothing."""
+    return at > 0 and text[at - 1] == "-"
+
+
+def _closing(text: str, start: int, opening: str, closing: str) -> int:
+    """The index just past the bracket that closes the one at `start`; of
+    angle brackets, `->` is an arrow, not a `>`."""
+    depth, at = 0, start
+    while True:
+        if text[at] == opening:
+            depth += 1
+        elif text[at] == closing and not (closing == ">" and _arrow(text, at)):
+            depth -= 1
+        at += 1
+        if not depth:
+            return at
+
+
+def _last(path: str) -> str:
+    """A type's or a trait's name, of its path, without its generics."""
+    return re.sub(r"<.*", "", path).split("::")[-1].strip()
+
+
+def _written(path: str) -> str:
+    """A type or a trait as written, without its paths' prefixes, its
+    lifetimes and its whitespace: `&'a mut geometry::Rect` is `&mut Rect`,
+    `Obstacle<'a>` is `Obstacle`, and `PartialEq<geometry::Rect>` is
+    `PartialEq<Rect>`."""
+    path = re.sub(r"\b\w+::", "", path)
+    path = re.sub(r"'\w+\s*,?", "", path)
+    path = re.sub(r"\s+", " ", path)
+    path = re.sub(r"\s*([<>(),&])\s*", r"\1", path).replace(",>", ">")
+    return re.sub(r"<>", "", path).strip()
+
+
+class Impl(NamedTuple):
+    """An impl block: its self type's name, read through `&` and `&mut`,
+    the self type and the trait as written (`_written`), the trait "" for
+    a type's own, and the functions that it holds."""
+
+    name: str
+    own: str
+    trait: str
+    functions: frozenset[str]
+
+    def prefix(self, module: str) -> str:
+        """Its functions' paths' prefix: the type's, and the trait's name
+        for a trait's (`geometry::Rect::Display::`); where the self type
+        isn't the type's name alone, or the trait has arguments, both as
+        written (`geometry::Rect::<&Rect as Compute>::`), which no path of
+        `mirrored!` can name, so that a second implementation of a
+        function's name has a key of its own, and fails."""
+        if self.own == self.name and "<" not in self.trait:
+            return f"{module}::{self.name}::" + (
+                f"{self.trait}::" if self.trait else ""
+            )
+        form = f"{self.own} as {self.trait}" if self.trait else self.own
+        return f"{module}::{self.name}::<{form}>::"
+
+
+def _impls(source: str) -> list[Impl]:
+    """Every impl block of `source`, at any depth, a macro's too, and
+    every `impl Trait` of an argument or a result, whose name is a
+    trait's, of no marked type."""
+    found = []
+    for match in re.finditer(r"\bimpl\b", source):
+        at = match.end()
+        while source[at].isspace():
+            at += 1
+        if source[at] == "<":
+            at = _closing(source, at, "<", ">")
+        brace = source.index("{", at)
+        header = re.split(r"\bwhere\b", source[at:brace])[0].strip()
+        # The trait, where the header has ` for ` outside its generics.
+        depth, split = 0, None
+        for k, c in enumerate(header):
+            if c == "<":
+                depth += 1
+            elif c == ">" and not _arrow(header, k):
+                depth -= 1
+            if not depth and header.startswith(" for ", k):
+                split = k
+                break
+        trait, own = (
+            ("", header) if split is None else (header[:split], header[split + 5 :])
+        )
+        name = _last(re.sub(r"^&\s*(?:'\w+\s+)?(?:mut\s+)?", "", own.strip()))
+        end = _closing(source, brace, "{", "}")
+        body = source[brace:end]
+        functions = frozenset(re.findall(r"\bfn\s+(\w+)", body))
+        found.append(Impl(name, _written(own), _written(trait), functions))
+    return found
+
+
+def _derived(attributes: str) -> set[str]:
+    """The methods of the logic's traits that `attributes` derive, by
+    trait, `Trait::method`."""
+    found = set()
+    for derive in re.findall(r"#\[derive\(([^)]*)\)\]", attributes):
+        for trait in derive.split(","):
+            if trait.strip() in DERIVED:
+                found.add(f"{trait.strip()}::{DERIVED[trait.strip()]}")
+    return found
+
+
+def _sources() -> list[Path]:
+    """The Rust that the extensions build from, which the test's data
+    gives it: the repository's own, wherever it is."""
+    root = Path(__file__).parents[3]
+    return sorted(root.glob("**/*.rs"))
+
+
+class Scan(NamedTuple):
+    """What the scan found: each method of a marked type by its path, the
+    trait's too for a trait's (`devices::mos::Group::region`,
+    `geometry::Rect::Display::fmt`), and what it refuses: a marked
+    name's impl outside the file that marks it, and a macro that writes an
+    impl of one."""
+
+    copies: set[str]
+    refused: list[str]
+
+
+def _scan(sources: list[Path]) -> Scan:
+    known = set(sources)
+    texts = {path: path.read_text() for path in sources}
+    # Each marked type, by the file that marks it, its doc lines read.
+    marked: dict[Path, dict[str, str]] = {}
+    for path, text in texts.items():
+        for item in ITEM.finditer(_stripped(text, line_comments=True)):
+            if MARK.search(item.group(1)):
+                marked.setdefault(path, {})[item.group(3)] = item.group(1)
+    names = {name for found in marked.values() for name in found}
+    copies: set[str] = set()
+    refused: list[str] = []
+    for path, text in texts.items():
+        module = _module(path, known)
+        own = marked.get(path, {})
+        # The code without its comments and literals, whose words may say
+        # "impl".
+        code = _stripped(text, line_comments=False)
+        for name, attributes in own.items():
+            copies |= {f"{module}::{name}::{m}" for m in _derived(attributes)}
+        macros = [
+            (m.start(), _closing(code, code.index("{", m.end()), "{", "}"))
+            for m in re.finditer(r"\bmacro_rules!\s*\w+\s*", code)
+        ]
+        for macro_start, macro_end in macros:
+            for block in _impls(code[macro_start:macro_end]):
+                if block.name in names:
+                    refused.append(
+                        f"{path.name}: a macro writes an impl of {block.name}"
+                    )
+        for block in _impls(code):
+            if block.name not in names:
+                continue
+            if block.name not in own:
+                refused.append(
+                    f"{path.name}: an impl of {block.name}, marked elsewhere"
+                )
+                continue
+            prefix = block.prefix(module)
+            copies |= {prefix + function for function in block.functions}
+    return Scan(copies, refused)
+
+
+class MirroredTest(unittest.TestCase):
+    def test_each_copy_answers_as_python(self) -> None:
+        for path, python in _core._testing_copies():
+            copied, cases, check = CASES[path]
+            self.assertEqual(python, copied, path)
+            with self.subTest(path):
+                count = 0
+                for args in cases():
+                    check(*args, _call(path, args))
+                    count += 1
+                self.assertGreater(count, 10)
+
+    def test_each_copy_has_its_cases_and_each_case_a_copy(self) -> None:
+        listed = {path for path, _ in _core._testing_copies()}
+        self.assertEqual(listed, set(CASES))
+
+    def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
+        """A method of a Rust type marked as a Python value type's copy,
+        by its crate's and module's path, and its trait's, that isn't
+        listed in `mirrored!` with its cases, fails here; and so does an
+        impl of a marked name that the scan doesn't read."""
+        sources = _sources()
+        self.assertIn("geometry.rs", {p.name for p in sources})
+        self.assertIn("placement_extension.rs", {p.name for p in sources})
+        scan = _scan(sources)
+        self.assertEqual(scan.refused, [])
+        listed = {path for path, _ in _core._testing_copies()}
+        self.assertEqual(scan.copies - DATA, listed)
+
+    def test_a_marked_type_is_found_in_every_crate_of_the_extension(self) -> None:
+        copies = _scan(_sources()).copies
+        for found in ("geometry::Rect::", "devices::mos::Group::", "joined::Shape::"):
+            self.assertTrue(any(c.startswith(found) for c in copies), found)
+
+    def test_the_scan_reads_every_way_of_declaring_a_method(self) -> None:
+        """Each way of declaring a method of a marked type that the scan
+        reads, and those that it refuses, as the decision lists them; with
+        the gaps that review found closed: a string's brackets among the
+        attributes, `->` in generics, an impl in a comment or a string, and
+        a second implementation of a name, for a reference to the type or
+        of another argument of its trait."""
+        directory = Path(tempfile.mkdtemp())
+        (directory / "geometry.rs").write_text(r"""
+            /// A rectangle.
+            #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+            /// Mirrored: `ic.ledare.layout.geometry.Rect`.
+            #[doc = "Coordinates in [nm]."]
+            #[derive(PartialOrd)]
+            #[allow(dead_code)]
+            pub struct Rect { x0: i64 }
+            impl Rect { pub fn new() {} fn inner(&self) { if x { } } }
+            impl Rect { fn brace(&self) -> char { '}' } fn after(&self) {} }
+            impl fmt::Display for Rect { fn fmt(&self) {} }
+            impl<T> From<T> for geometry::Rect where T: Into<i64> { fn from(t: T) {} }
+            impl<'a> PartialEq<Rect> for &'a mut Rect { fn eq(&self) {} }
+            impl<F: Fn() -> i64> Run<F> for Rect { fn run(&self) {} }
+            impl Compute for Rect { fn compute(&self) {} }
+            impl Compute for &Rect { fn compute(&self) {} }
+            impl Scale<i64> for Rect { fn scale(&self) {} }
+            impl Scale<f64> for Rect { fn scale(&self) {} }
+            impl RectLike { fn not_this(&self) {} }
+            impl From<Rect> for Other { fn not_this_either(r: Rect) {} }
+        """)
+        (directory / "other.rs").write_text(r"""
+            impl Rect { fn elsewhere(&self) {} }
+            macro_rules! made { () => { impl Clone for &Rect { fn clone(&self) {} } } }
+            impl<T> Trait<fn() -> T> for Rect { fn extra() {} }
+            /* impl Rect { fn commented() {} } /* nested */ impl Rect {} */
+            // impl Rect { fn line() {} } "an unclosed quote
+            const S: &str = "impl Rect { fn quoted() {} } \" }";
+            const R: &str = r#"impl Rect { fn raw() {} } "# ";"#;
+            const C: char = '{';
+        """)
+        scan = _scan(sorted(directory.glob("*.rs")))
+        self.assertEqual(
+            scan.copies,
+            {
+                "geometry::Rect::new",
+                "geometry::Rect::inner",
+                "geometry::Rect::brace",
+                "geometry::Rect::after",
+                "geometry::Rect::Display::fmt",
+                "geometry::Rect::<Rect as From<T>>::from",
+                "geometry::Rect::<&mut Rect as PartialEq<Rect>>::eq",
+                "geometry::Rect::<Rect as Run<F>>::run",
+                "geometry::Rect::Compute::compute",
+                "geometry::Rect::<&Rect as Compute>::compute",
+                "geometry::Rect::<Rect as Scale<i64>>::scale",
+                "geometry::Rect::<Rect as Scale<f64>>::scale",
+                "geometry::Rect::PartialOrd::partial_cmp",
+            },
+        )
+        self.assertEqual(
+            scan.refused,
+            [
+                "other.rs: a macro writes an impl of Rect",
+                "other.rs: an impl of Rect, marked elsewhere",
+                "other.rs: an impl of Rect, marked elsewhere",
+                "other.rs: an impl of Rect, marked elsewhere",
+            ],
+        )
+
+    def test_the_scan_reads_no_comment_nor_literal(self) -> None:
+        """Comments, nested, and every kind of literal are emptied, and a
+        lifetime is kept; a line comment only where asked for."""
+        source = (
+            'a /* b /* c */ d */ e // f "g\n'
+            "h \"i \\\" j\" k r#\"l \" m\"# n '{' o '\\'' p &'a q b'x' br\"s\" t"
+        )
+        self.assertEqual(
+            _stripped(source, line_comments=False).split(),
+            ["a", "e", "h", '""', "k", '""', "n", "''", "o", "''", "p", "&'a", "q"]
+            + ["b''", '""', "t"],
+        )
+        self.assertIn('// f "g', _stripped(source, line_comments=True))
+
+    def test_a_path_is_its_crates_and_modules(self) -> None:
+        sources = {
+            Path("a/devices/devices.rs"),
+            Path("a/devices/mos.rs"),
+            Path("a/geometry.rs"),
+        }
+        self.assertEqual(_module(Path("a/devices/mos.rs"), sources), "devices::mos")
+        self.assertEqual(_module(Path("a/devices/devices.rs"), sources), "devices")
+        self.assertEqual(_module(Path("a/geometry.rs"), sources), "geometry")
+
+
+if __name__ == "__main__":
+    unittest.main()

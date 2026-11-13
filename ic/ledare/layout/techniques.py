@@ -36,8 +36,9 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, mos, primitives
+from ic.ledare.layout import fingers
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos, primitives
 from ic.ledare.layout.geometry import Rect, covered, encloses, union_area
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.rows.native import (

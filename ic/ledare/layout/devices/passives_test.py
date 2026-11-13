@@ -9,8 +9,9 @@ import unittest
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import connectivity, passives
+from ic.ledare.layout import connectivity
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import passives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.tech import Tech
@@ -75,6 +76,19 @@ class ResistorsTest(unittest.TestCase):
                     min(r.y0 for r in heads) - diffusion.y1, rules.tap_space_nm
                 )
                 self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+    def test_devices_unpack_from_any_pair(self) -> None:
+        """A device given as a list of its name and resistor draws as one given
+        as a tuple, as Python unpacks either."""
+        pdk = pdk_lib.load("sky130A")
+        tech = Tech(pdk)
+        device = _resistor(pdk, 5)
+        self.assertEqual(
+            passives.resistors(tech, [["R", device]]),  # ty: ignore[invalid-argument-type]
+            passives.resistors(tech, [("R", device)]),
+        )
+        with self.assertRaisesRegex(ValueError, "too many values to unpack"):
+            passives.resistors(tech, [["R", device, device]])  # ty: ignore[invalid-argument-type]
 
     def test_markers_meet_their_layers_minimums(self) -> None:
         for name in _PDKS:

@@ -6,10 +6,11 @@ GF180MCU's LU.8 asks that "Butted substrate contact to source is always the
 best for latch-up immunity wherever possible", and its 14.3.4 item 3 to
 "Use butted source and substrate contacts as much as possible". The check
 reads "wherever possible" as wherever the rows can butt a tap
-(`row(..., butted=True)`, ic/ledare/layout/mos.py): at a row's outer ends,
-the device nearest each, past any dummies, which the rows turn to put its
-source there where they butt it, whichever of its terminals stands there
-now; a source between gates, or at a mirrored row's axis, they can't. A
+(`row(..., butted=True)`, ic/ledare/layout/devices/mos.py): at a row's
+outer ends, the device nearest each, past any dummies, which the rows turn
+to put its source there where they butt it, whichever of its terminals
+stands there now; a source between gates, or at a mirrored row's axis,
+they can't. A
 row is the fingers whose channels overlap across it, so that frames side
 by side in one band are read as one row, their inner ends not held. It
 holds the block's own devices, the cell's own fingers (`fingers.Finger`,

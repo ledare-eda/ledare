@@ -15,8 +15,9 @@ import unittest
 from collections.abc import Callable
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, mos, statements, techniques
+from ic.ledare.layout import fingers, statements, techniques
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
     Layout,

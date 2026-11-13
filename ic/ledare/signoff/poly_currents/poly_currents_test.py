@@ -21,8 +21,8 @@ from google.protobuf import text_format
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import passives
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import passives
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib

@@ -40,8 +40,9 @@ from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import connectivity, dummies, gds, inverter_case, mos, techniques
+from ic.ledare.layout import connectivity, dummies, gds, inverter_case, techniques
 from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import (
     Layout,

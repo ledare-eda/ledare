@@ -18,8 +18,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
-from ic.ledare.layout import primitives, techniques
+from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.layout import width as layout_width

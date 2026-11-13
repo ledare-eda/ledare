@@ -54,8 +54,8 @@ import math
 from collections.abc import Callable, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Cell, GuardRingStatement, Nets, Shape, TapRowRecord
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect, covered, encloses
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import signoff_pb2

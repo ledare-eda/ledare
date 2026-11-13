@@ -10,8 +10,9 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from itertools import pairwise
 
-from ic.ledare.layout import cut_connections, primitives
+from ic.ledare.layout import cut_connections
 from ic.ledare.layout.cell import NamedCut, Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering.request import Request

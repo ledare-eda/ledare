@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare/layout:rust_sources.bzl", "rust_sources")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ic/ledare:users"])
@@ -27,6 +28,7 @@ py_library(
         ":placed",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/taps",
     ],
 )
@@ -78,6 +80,7 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/schematic",
         "//ic/ledare/signoff",
     ],
@@ -105,6 +108,7 @@ py_test(
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
     ],
@@ -118,6 +122,7 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
     ],
 )
 
@@ -129,6 +134,7 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
     ],
 )
 
@@ -141,6 +147,7 @@ py_test(
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/taps",
         "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//numpy",
@@ -159,6 +166,7 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
     ],
@@ -208,6 +216,7 @@ py_test(
         ":placement",
         ":testing",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/taps",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],
@@ -226,6 +235,15 @@ pyo3_module(
     name = "placement_extension",
     srcs = ["placement_extension.rs"],
     module = "_placement",
+)
+
+# Every Rust source of the repository's own that the placement extension
+# builds from, for //ic/ledare/layout:mirrored_test, which holds the copies
+# of value types' methods in them to Python's.
+rust_sources(
+    name = "placement_extension_rust_sources",
+    crates = [":placement_extension_pyo3_shared"],
+    visibility = ["//ic/ledare/layout:__pkg__"],
 )
 
 py_test(

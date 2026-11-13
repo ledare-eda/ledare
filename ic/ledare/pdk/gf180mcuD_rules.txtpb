@@ -296,7 +296,7 @@ rules {
     intent { answer: "All" }
     technique {
       answer: "Has: MIM_L_MK on every top plate that Ledare draws, a multiplier\'s and a unit\'s, 0.1 um deep inside it along its edge at the start of its length (y = 0), across its width, as the PDK\'s MIM generators draw it (`CapacitorLayout.length_marker`, passives.py)"
-      refs { file: "ic/ledare/layout/passives.py" }
+      refs { file: "ic/ledare/layout/devices/passives.py" }
     }
     check {
       answer: "Has: the package\'s own deck\'s MIMTM.12, a top plate without a whole edge on MIM_L_MK (`drc`); LVS, which compares each capacitor\'s size as Magic extracts it from its plates, Magic reading no MIM_L_MK; and a test that the PDK\'s KLayout LVS deck extracts a capacitor that Ledare draws at its drawn area and perimeter, and none without the marker"
@@ -1377,7 +1377,7 @@ rules {
     intent { answer: "All" }
     technique {
       answer: "Has: the N+ diode in the substrate, the diode class `ndiode` (diode_nd2ps_03v3), and the P+ diode in an n-well, `pdiode`, which a block adds on a gate\'s net and `Layout.diode` draws, its tap and DIODE_MK with it (passives.py; layout_coverage.md, \"Diodes\"); and authored routing can take a gate\'s wire up a layer (layout_coverage.md, \"Antenna protection\")"
-      refs { file: "ic/ledare/layout/passives.py" }
+      refs { file: "ic/ledare/layout/devices/passives.py" }
     }
     check {
       answer: "Has: the PDK\'s antenna deck, as the DRC package\'s patches fix it, checks ANT.14 and ANT.15 on the MIM\'s own plates and credits a diode\'s COMP by ANT.16 (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
@@ -1496,7 +1496,7 @@ rules {
     intent { answer: "All" }
     technique {
       answer: "Has: authored routing can jump a gate\'s wire up a layer, and a block adds a diode on the gate\'s net, an N+ diode in the substrate or a P+ diode in an n-well (`Layout.diode`, passives.py), which the decks credit by its area"
-      refs { file: "ic/ledare/layout/passives.py" }
+      refs { file: "ic/ledare/layout/devices/passives.py" }
     }
     check {
       answer: "Has: the deck\'s antenna rules (`antenna`)"
@@ -3130,7 +3130,7 @@ rules {
     key: "19_SAB_52.csv:12:SB.9"
     name: "special_device_sab_ends"
     whole {
-      unchecked: "Held by the resistors\' own rules: of the devices that this case names, the descriptor draws the P+ poly resistor (PRES) and the 1K high-resistance one (HRES) alone, no OTP and no N+ poly resistor (LRES), each as straight strips (ic/ledare/layout/passives.py), whose salicide block the deck holds by their own rules: PRES.6 and HRES.9 at the width side, coded and fixture-tested on straight strips, and, at the ends, where a strip runs on into its heads, PRES.7 and HRES.8\'s space from the salicide block to the heads\' contacts, checked in full."
+      unchecked: "Held by the resistors\' own rules: of the devices that this case names, the descriptor draws the P+ poly resistor (PRES) and the 1K high-resistance one (HRES) alone, no OTP and no N+ poly resistor (LRES), each as straight strips (ic/ledare/layout/devices/passives.py), whose salicide block the deck holds by their own rules: PRES.6 and HRES.9 at the width side, coded and fixture-tested on straight strips, and, at the ends, where a strip runs on into its heads, PRES.7 and HRES.8\'s space from the salicide block to the heads\' contacts, checked in full."
     }
   }
 }
@@ -3194,7 +3194,7 @@ rules {
     key: "33_ANALOG_DEVICE1_80.csv:7:PRES.6"
     name: "compound_width_direction"
     whole {
-      unchecked: "Ledare can\'t draw it: it draws each resistor as straight rectangular strips (ic/ledare/layout/passives.py), never a branched body, to which the manual gives no single width direction; the package checks straight strips."
+      unchecked: "Ledare can\'t draw it: it draws each resistor as straight rectangular strips (ic/ledare/layout/devices/passives.py), never a branched body, to which the manual gives no single width direction; the package checks straight strips."
     }
   }
 }
@@ -3279,7 +3279,7 @@ rules {
     key: "33_ANALOG_DEVICE3_84.csv:10:HRES.9"
     name: "remaining_geometry"
     whole {
-      unchecked: "Ledare can\'t draw it: it draws each resistor as straight rectangular strips (ic/ledare/layout/passives.py), never a branched body, to which the manual gives no single width direction; the package checks straight strips."
+      unchecked: "Ledare can\'t draw it: it draws each resistor as straight rectangular strips (ic/ledare/layout/devices/passives.py), never a branched body, to which the manual gives no single width direction; the package checks straight strips."
     }
   }
 }
@@ -14104,7 +14104,7 @@ rules {
     intent { answer: "All" }
     technique {
       answer: "Has: the N+ diode in the substrate, the diode class `ndiode` (diode_nd2ps_03v3), which a block adds on a gate\'s net and `Layout.diode` draws (passives.py); and authored routing can take a gate\'s wire up a layer"
-      refs { file: "ic/ledare/layout/passives.py" }
+      refs { file: "ic/ledare/layout/devices/passives.py" }
     }
     check {
       answer: "Has: the PDK\'s antenna deck, as the DRC package\'s patches fix it, checks ANT.14 and ANT.15 on the MIM\'s own plates and credits a diode\'s COMP by ANT.16 (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"

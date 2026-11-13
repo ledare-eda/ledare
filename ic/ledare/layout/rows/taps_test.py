@@ -15,7 +15,7 @@ from unittest import mock
 import numpy as np
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.rows import building, native, stacking, taps, testing
 from ic.ledare.layout.rows.declarations import RowsError, row, tap
 from ic.ledare.layout.rows.planning import Row

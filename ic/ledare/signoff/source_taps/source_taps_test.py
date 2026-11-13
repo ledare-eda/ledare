@@ -20,8 +20,8 @@ import unittest
 
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import layout as layout_module
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Cell, RelaxationStatement, Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows, frame, least_spaces, row, tap
 from ic.ledare.layout.tech import Tech

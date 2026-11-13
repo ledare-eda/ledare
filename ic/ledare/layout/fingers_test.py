@@ -19,8 +19,9 @@ from collections.abc import Iterator, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
-from ic.ledare.layout import mos, rows_check_test
+from ic.ledare.layout import rows_check_test
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.layout import Layout, NativeRows, tap

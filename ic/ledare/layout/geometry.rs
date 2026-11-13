@@ -2,9 +2,13 @@
 //! `covered`, `within`, `regions`, `Region` and `joined` of geometry.py,
 //! which calls them through ic.ledare.layout._core
 //! (proposals/rows_in_rust.md, step 6). The rectangle stays Python's
-//! value: `Rect` here holds its four ints, and of its methods only the
-//! arithmetic of one rectangle or two that the algorithms and the spacing
-//! read.
+//! value: `Rect` here holds its four ints, and of its methods only those
+//! that the algorithms, the spacing, the devices' drawing (the crate
+//! `devices`) and the tap distance (the crate `taps`) read, each a copy of
+//! Python's `Rect`'s or of its arithmetic, which
+//! core_extension.rs's `mirrored!` lists and mirrored_test.py holds to it
+//! (decisions/layout_library.md, "A value type's data may be in both
+//! languages, ...").
 //!
 //! The answers are Python's, to the bit: lengths are whole nm, a product or
 //! a sum that could pass 64 bits is computed in 128, and where Python
@@ -12,9 +16,14 @@
 //! integers, which give the same answer for every edge within 2^52 nm of
 //! the origin (`between`).
 
+use std::fmt;
+
 /// An axis-aligned rectangle, in nm: x0 < x1 and y0 < y1, as Python's
-/// `Rect` checks when made.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// `Rect` checks when made (`Rect::checked`). Ordered as Python orders its
+/// dataclass, by x0, y0, x1, then y1.
+///
+/// Mirrored: `ic.ledare.layout.geometry.Rect`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rect {
     pub x0: i64,
     pub y0: i64,
@@ -22,9 +31,110 @@ pub struct Rect {
     pub y1: i64,
 }
 
+/// A rectangle that Python's `Rect` refuses as empty, which its error
+/// names in its words (`Display`).
+///
+/// Mirrored: `ic.ledare.layout.geometry.Rect.__post_init__`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Empty(pub Rect);
+
+impl fmt::Display for Empty {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "empty rectangle {}", self.0)
+    }
+}
+
+impl std::error::Error for Empty {}
+
 impl Rect {
     pub fn new(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
         Rect { x0, y0, x1, y1 }
+    }
+
+    /// The rectangle, or the error that Python's `Rect` raises when made
+    /// empty.
+    pub fn checked(x0: i64, y0: i64, x1: i64, y1: i64) -> Result<Rect, Empty> {
+        let rect = Rect::new(x0, y0, x1, y1);
+        if x0 < x1 && y0 < y1 {
+            Ok(rect)
+        } else {
+            Err(Empty(rect))
+        }
+    }
+
+    /// A rectangle of the given size, centred on (x, y): Python's
+    /// `Rect.centered`, the extra nm of an odd size on the high side.
+    pub fn centered(x: i64, y: i64, width: i64, height: i64) -> Result<Rect, Empty> {
+        let (x0, y0) = (
+            in_64_bits(x.checked_sub(width.div_euclid(2))),
+            in_64_bits(y.checked_sub(height.div_euclid(2))),
+        );
+        Rect::checked(
+            x0,
+            y0,
+            in_64_bits(x0.checked_add(width)),
+            in_64_bits(y0.checked_add(height)),
+        )
+    }
+
+    /// The smallest rectangle containing all of `rects`, None for none:
+    /// Python's `Rect.bounding`, which raises there.
+    pub fn bounding(rects: impl IntoIterator<Item = Rect>) -> Option<Rect> {
+        rects.into_iter().reduce(|a, b| a.union(&b))
+    }
+
+    /// The width, which panics past 64 bits (`checked_width`).
+    pub fn width(&self) -> i64 {
+        in_64_bits(self.checked_width())
+    }
+
+    /// The height, which panics past 64 bits (`checked_height`).
+    pub fn height(&self) -> i64 {
+        in_64_bits(self.checked_height())
+    }
+
+    /// The width, None past 64 bits, where Python's int goes on.
+    pub fn checked_width(&self) -> Option<i64> {
+        self.x1.checked_sub(self.x0)
+    }
+
+    /// The height, None past 64 bits, where Python's int goes on.
+    pub fn checked_height(&self) -> Option<i64> {
+        self.y1.checked_sub(self.y0)
+    }
+
+    pub fn area(&self) -> i64 {
+        in_64_bits(self.width().checked_mul(self.height()))
+    }
+
+    /// The centre's x, rounded down, exactly at either end of 64 bits.
+    pub fn cx(&self) -> i64 {
+        middle(self.x0, self.x1)
+    }
+
+    /// The centre's y, rounded down.
+    pub fn cy(&self) -> i64 {
+        middle(self.y0, self.y1)
+    }
+
+    pub fn moved(&self, dx: i64, dy: i64) -> Rect {
+        Rect::new(
+            in_64_bits(self.x0.checked_add(dx)),
+            in_64_bits(self.y0.checked_add(dy)),
+            in_64_bits(self.x1.checked_add(dx)),
+            in_64_bits(self.y1.checked_add(dy)),
+        )
+    }
+
+    /// The rectangle grown by `x` left and right and `y` at the top and
+    /// bottom: Python's `grown(x, y)`, an error where it is then empty.
+    pub fn grown(&self, x: i64, y: i64) -> Result<Rect, Empty> {
+        Rect::checked(
+            in_64_bits(self.x0.checked_sub(x)),
+            in_64_bits(self.y0.checked_sub(y)),
+            in_64_bits(self.x1.checked_add(x)),
+            in_64_bits(self.y1.checked_add(y)),
+        )
     }
 
     /// Whether the rectangles share area.
@@ -55,9 +165,9 @@ impl Rect {
     }
 
     /// The square of the Euclidean distance between the rectangles, 0 if
-    /// they touch or overlap: exact, but where it passes 2^128, which no
-    /// square of a length of 64 bits reaches, and it is held there.
-    pub fn squared_distance(&self, other: &Rect) -> u128 {
+    /// they touch or overlap, exact; None where it passes 2^128, as no
+    /// square of a length of 64 bits does, where Python's int goes on.
+    pub fn squared_distance(&self, other: &Rect) -> Option<u128> {
         let gap = |low: i64, high: i64, other_low: i64, other_high: i64| -> u128 {
             let below = i128::from(other_low) - i128::from(high);
             let above = i128::from(low) - i128::from(other_high);
@@ -65,7 +175,103 @@ impl Rect {
         };
         let dx = gap(self.x0, self.x1, other.x0, other.x1);
         let dy = gap(self.y0, self.y1, other.y0, other.y1);
-        (dx * dx).saturating_add(dy * dy)
+        (dx * dx).checked_add(dy * dy)
+    }
+
+    /// The Euclidean distance between the rectangles, 0 if they touch or
+    /// overlap: Python's `distance`, `math.sqrt` of `squared_distance`,
+    /// whose int rounds to the nearest float, ties to even, and whose root
+    /// rounds correctly; None where the square passes 2^128
+    /// (`squared_distance`).
+    pub fn distance(&self, other: &Rect) -> Option<f64> {
+        self.squared_distance(other)
+            .map(|square| (square as f64).sqrt())
+    }
+
+    /// Whether the rectangles meet: share area, a stretch of edge or a
+    /// corner, edges included, as `overlaps` excludes them and `touches`
+    /// excludes a corner.
+    pub fn meets(&self, other: &Rect) -> bool {
+        self.x0 <= other.x1 && other.x0 <= self.x1 && self.y0 <= other.y1 && other.y0 <= self.y1
+    }
+
+    /// The edges as floats, (x0, y0, x1, y1), as Python's `float()` and
+    /// NumPy's arrays make them: each int rounded to the nearest float,
+    /// ties to even.
+    pub fn floats(&self) -> [f64; 4] {
+        [
+            self.x0 as f64,
+            self.y0 as f64,
+            self.x1 as f64,
+            self.y1 as f64,
+        ]
+    }
+
+    /// The middle, (x, y), as Python divides `x0 + x1` by 2: the ints' sum,
+    /// exact, rounded to the nearest float, ties to even, then halved,
+    /// which rounds as Python's correctly rounded quotient does.
+    pub fn middle(&self) -> (f64, f64) {
+        let half = |a: i64, b: i64| (i128::from(a) + i128::from(b)) as f64 / 2.0;
+        (half(self.x0, self.x1), half(self.y0, self.y1))
+    }
+
+    /// The length of the diagonal, as Python's `math.sqrt(width * width +
+    /// height * height)`: the ints' sum exact, rounded to the nearest
+    /// float, ties to even, and its root correctly rounded. Panics where
+    /// the width or the height passes 64 bits (`width`).
+    pub fn diagonal(&self) -> f64 {
+        let (w, h) = (
+            u128::from(self.width().unsigned_abs()),
+            u128::from(self.height().unsigned_abs()),
+        );
+        // Each length is at most 2^63, its square 2^126: their sum fits.
+        ((w * w + h * h) as f64).sqrt()
+    }
+
+    /// Whether `other`'s middle lies in this rectangle, edges included:
+    /// `x0 <= (other.x0 + other.x1) / 2 <= x1`, and so in y, compared
+    /// exactly, by the doubled ints, where Python compared the float
+    /// middle with the ints, which is the same wherever the float holds the
+    /// middle, as for every edge within 2^52 nm of the origin (`between`).
+    pub fn holds_middle(&self, other: &Rect) -> bool {
+        let twice = |v: i64| 2 * i128::from(v);
+        let (x, y) = (
+            i128::from(other.x0) + i128::from(other.x1),
+            i128::from(other.y0) + i128::from(other.y1),
+        );
+        twice(self.x0) <= x && x <= twice(self.x1) && twice(self.y0) <= y && y <= twice(self.y1)
+    }
+}
+
+/// A length that Python's int holds past 64 bits, where the Rust's has
+/// none: a panic, which PyO3 raises in Python, whatever the calling crate's
+/// overflow checks: these small methods are compiled into the crate that
+/// calls them, with its flags, so that one built without them would wrap.
+fn in_64_bits(length: Option<i64>) -> i64 {
+    length.expect("a length past 64 bits")
+}
+
+/// `(a + b) // 2`, as Python's ints compute it.
+fn middle(a: i64, b: i64) -> i64 {
+    let sum = i128::from(a) + i128::from(b);
+    // Within i64's range, as the mean of two i64s is.
+    sum.div_euclid(2) as i64
+}
+
+/// A rectangle as Python's `str` of a `Rect` writes it, in um: each nm
+/// divided by 1000 as Python divides ints, correctly rounded at any
+/// length (`python_format::true_divide`), in the format "g".
+impl fmt::Display for Rect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let um = |nm: i64| python_format::format_g(python_format::true_divide(nm, 1000));
+        write!(
+            f,
+            "({}, {})-({}, {}) um",
+            um(self.x0),
+            um(self.y0),
+            um(self.x1),
+            um(self.y1)
+        )
     }
 }
 

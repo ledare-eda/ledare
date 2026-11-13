@@ -574,7 +574,7 @@ rules {
       has {
         what: "the rows' shared regions, 0.52 um, a contact between "
               "each two gates"
-        refs { code: "ic/ledare/layout/mos.py" }
+        refs { code: "ic/ledare/layout/devices/mos.py" }
       }
     }
     check { not_yet { step: "G1" figure: PDK } }

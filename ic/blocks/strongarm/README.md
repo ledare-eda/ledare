@@ -2409,14 +2409,14 @@ to centre.
     worst decision would take 686 rather than 715 ps (4 %). Since the dummy
     switches, a mark (`~`) shares them through the output's dummy switch between
     them, stepped (see "Dummy switches"). *Decision:* diffusion sharing, which
-    `mos.mos_row` (`ic/ledare/layout/mos.py`, outside the rows package) does
-    only between neighbours of the same width; `planning._flips`, which turns
-    each group to share as often as it can, counts a share only between those,
-    and `building.py` checks the same. *Classification:* engine-bug: sharing
-    with a step in the diffusion would save the gap and the junction wherever a
-    picture puts unequal neighbours on one net, as stacked transistors and a
-    latch beside its reset switch are; a block that wants matched neighbours
-    apart can keep them out of one row.
+    `mos.mos_row` (`ic/ledare/layout/devices/mos.py`, outside the rows package)
+    does only between neighbours of the same width; `planning._flips`, which
+    turns each group to share as often as it can, counts a share only between
+    those, and `building.py` checks the same. *Classification:* engine-bug:
+    sharing with a step in the diffusion would save the gap and the junction
+    wherever a picture puts unequal neighbours on one net, as stacked
+    transistors and a latch beside its reset switch are; a block that wants
+    matched neighbours apart can keep them out of one row.
 05. **The tail's net is split over two channels, joined at the cell's edges.**
     The rows are turned so that the pair's sources and drains face up, sharing a
     channel with the NMOS latch's sources (the internal nodes), and the tail's

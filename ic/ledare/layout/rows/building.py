@@ -30,8 +30,8 @@ from collections.abc import Collection, Sequence
 from dataclasses import replace
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos, primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.planning import MosRow, Row
 from ic.ledare.layout.tech import Tech

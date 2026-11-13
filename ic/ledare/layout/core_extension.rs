@@ -7,25 +7,40 @@
 //! crate `tech`, which tech.py holds, and the judgment of a hazard's answer
 //! of the crate `figures`, which figures.py calls; then geometry's
 //! algorithms over many rectangles, of the crate `geometry`, and the
-//! spacing, of the crate `spacing`, which geometry.py and spacing.py call.
+//! spacing, of the crate `spacing`, which geometry.py and spacing.py call;
+//! then the devices' drawing, of the crate `devices`, which primitives.py,
+//! mos.py and passives.py call; then the tap distance, of the crate
+//! `taps`, which taps.py calls.
 //!
 //! A rectangle crosses as Python's `Rect`, whose four ints this reads once
 //! each, and a shape as Python's `Shape`, of which this reads the layer, the
 //! rectangle and the net: no copy of them is made in Python to cross, and
 //! the strs are read where Python holds them. A sequence of them is read
 //! in its order, as Python's loop read it, and `covered` and `joined` read
-//! no further than to where they have their answer.
+//! no further than to where they have their answer. A row's `Group`, its
+//! MOSFET, a `Dimensions` and the schematic's resistors, capacitors and
+//! diodes are read so too, by their attributes, and the devices' drawings
+//! come back as ints, strs, bools and tuples of them, of which the wrapper
+//! makes Python's values: a shape as its layer, four ints and net. The tap
+//! distance's drawing gives back the `Rect`s that it was given, and its
+//! points cross as lists of floats.
 
 #[pyo3::pymodule]
 mod _core {
     use buffa::Message;
+    use devices::mos::{Group, RowOptions, TapOptions};
+    use devices::passives::{Capacitor, Diode, Head, Resistor};
+    use devices::primitives::Stack;
     use geometry::{Rect, Within};
     use pdk_rust_proto::ledare::Pdk;
-    use pyo3::exceptions::{PyIndexError, PyOverflowError, PyValueError, PyZeroDivisionError};
+    use pyo3::exceptions::{
+        PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyValueError,
+        PyZeroDivisionError,
+    };
     use pyo3::intern;
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::{PyIterator, PyList, PyTuple, PyType};
+    use pyo3::types::{PyDict, PyIterator, PyList, PyTuple, PyType};
     use tech::{Error, LeastRows, Resistances, Reversing, TapError};
 
     /// The conductors that the electromigration check's network makes
@@ -601,5 +616,1302 @@ mod _core {
         let least = least(least_rows)?;
         let found = spacing::clearance(&tech.tech, &shapes(&left), &shapes(&right), least);
         tech.check(py, found)
+    }
+
+    // The devices' drawing, of the crate `devices`, which primitives.py,
+    // mos.py and passives.py call with the rules that their `Tech` holds.
+
+    /// A rectangle as its four ints.
+    type RectOut = (i64, i64, i64, i64);
+
+    /// A shape as its layer, its rectangle's four ints and its net.
+    type ShapeOut = (String, i64, i64, i64, i64, String);
+
+    /// A row as mos.py's `Row` holds it: its shapes; its terminals, each its
+    /// net, side, strap and whether matched; its bottom and top; its active
+    /// region, kind, net, rail and rows of contacts; its fingers by device;
+    /// its dummy groups, each the index of a group that it was given or the
+    /// MOSFET of one that it made (`MosfetOut`); its end; and its butted taps.
+    type RowOut = (
+        Vec<ShapeOut>,
+        Vec<(String, &'static str, RectOut, bool)>,
+        (i64, i64),
+        RectOut,
+        String,
+        String,
+        Option<RectOut>,
+        i64,
+        Vec<(String, i64)>,
+        Vec<(Option<usize>, Option<MosfetOut>)>,
+        i64,
+        Vec<RectOut>,
+    );
+
+    /// A dummy group's MOSFET as its fields, in circuit.proto's order: d,
+    /// g, s, b, cell, device_class, polarity, finger_width_nm, length_nm,
+    /// fingers and multiplier.
+    type MosfetOut = (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        i32,
+        i64,
+        i64,
+        i64,
+        i64,
+    );
+
+    fn mosfet_out(group: Group) -> MosfetOut {
+        (
+            group.d,
+            group.g,
+            group.s,
+            group.b,
+            group.cell,
+            group.device_class,
+            group.polarity,
+            group.width,
+            group.length,
+            group.fingers,
+            1,
+        )
+    }
+
+    /// A shape of the caller's net as its layer and its rectangle's four
+    /// ints.
+    type NetlessOut = (String, i64, i64, i64, i64);
+
+    /// A drawing as passives.py's `Drawing` holds it: its shapes, its
+    /// terminals, each its device, name, shape and whether matched, whether
+    /// it turns, and its clearance.
+    type DrawingOut = (
+        Vec<ShapeOut>,
+        Vec<(String, String, ShapeOut, bool)>,
+        bool,
+        i64,
+    );
+
+    /// A `Dimensions` as its fields, its dicts as (layer, figure) pairs.
+    type DimensionsOut = (
+        i64,
+        i64,
+        i64,
+        i64,
+        Vec<String>,
+        Vec<(String, i64)>,
+        i64,
+        i64,
+        i64,
+        Vec<(String, i64)>,
+    );
+
+    fn rect_out(rect: &Rect) -> RectOut {
+        (rect.x0, rect.y0, rect.x1, rect.y1)
+    }
+
+    fn shape_out(shape: devices::Shape) -> ShapeOut {
+        let r = shape.rect;
+        (shape.layer, r.x0, r.y0, r.x1, r.y1, shape.net)
+    }
+
+    fn shapes_out(shapes: Vec<devices::Shape>) -> Vec<ShapeOut> {
+        shapes.into_iter().map(shape_out).collect()
+    }
+
+    /// An iterable's `Shape`s, their layers and rectangles, without nets.
+    fn shapes_of(shapes: &Bound<'_, PyAny>) -> PyResult<Vec<devices::Shape>> {
+        let py = shapes.py();
+        shapes
+            .try_iter()?
+            .map(|shape| {
+                let shape = shape?;
+                let layer: PyBackedStr = shape.getattr(intern!(py, "layer"))?.extract()?;
+                let rect = rect(&shape.getattr(intern!(py, "rect"))?)?;
+                Ok(devices::Shape::new(&layer, rect, ""))
+            })
+            .collect()
+    }
+
+    /// An iterable's strs.
+    fn strs(items: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+        items.try_iter()?.map(|item| item?.extract()).collect()
+    }
+
+    /// A mapping's items, in its order, or none for None.
+    fn items<'py>(
+        mapping: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Vec<(String, Bound<'py, PyAny>)>> {
+        let Some(mapping) = mapping else {
+            return Ok(Vec::new());
+        };
+        if let Ok(dict) = mapping.cast::<PyDict>() {
+            return dict
+                .iter()
+                .map(|(key, value)| Ok((key.extract()?, value)))
+                .collect();
+        }
+        mapping
+            .call_method0(intern!(mapping.py(), "items"))?
+            .try_iter()?
+            .map(|item| {
+                let (key, value): (String, Bound<'py, PyAny>) = item?.extract()?;
+                Ok((key, value))
+            })
+            .collect()
+    }
+
+    /// A mapping of strs to ints, in its order.
+    fn figures(mapping: &Bound<'_, PyAny>) -> PyResult<Vec<(String, i64)>> {
+        items(Some(mapping))?
+            .into_iter()
+            .map(|(key, value)| Ok((key, value.extract()?)))
+            .collect()
+    }
+
+    /// A row's `Group`, of its MOSFET's fields that the drawing reads.
+    fn group_of(group: &Bound<'_, PyAny>) -> PyResult<Group> {
+        let py = group.py();
+        let mosfet = group.getattr(intern!(py, "mosfet"))?;
+        let net = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<String> {
+            mosfet.getattr(name)?.extract()
+        };
+        Ok(Group {
+            device: group.getattr(intern!(py, "device"))?.extract()?,
+            d: net(intern!(py, "d"))?,
+            g: net(intern!(py, "g"))?,
+            s: net(intern!(py, "s"))?,
+            b: net(intern!(py, "b"))?,
+            cell: net(intern!(py, "cell"))?,
+            device_class: net(intern!(py, "device_class"))?,
+            polarity: mosfet.getattr(intern!(py, "polarity"))?.extract()?,
+            width: mosfet.getattr(intern!(py, "finger_width_nm"))?.extract()?,
+            length: mosfet.getattr(intern!(py, "length_nm"))?.extract()?,
+            fingers: group.getattr(intern!(py, "fingers"))?.extract()?,
+            flipped: group.getattr(intern!(py, "flipped"))?.is_truthy()?,
+            dummy: group.getattr(intern!(py, "dummy"))?.is_truthy()?,
+            matched: group.getattr(intern!(py, "matched"))?.is_truthy()?,
+        })
+    }
+
+    /// mos.py's `Dimensions`, by its fields.
+    fn dimensions_of(d: &Bound<'_, PyAny>) -> PyResult<devices::mos::Dimensions> {
+        let py = d.py();
+        let int = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<i64> {
+            d.getattr(name)?.extract()
+        };
+        Ok(devices::mos::Dimensions {
+            contact: int(intern!(py, "contact"))?,
+            contact_to_gate: int(intern!(py, "contact_to_gate"))?,
+            diff_sides: int(intern!(py, "diff_sides"))?,
+            diff_ends: int(intern!(py, "diff_ends"))?,
+            straps: strs(&d.getattr(intern!(py, "straps"))?)?,
+            strap_widths: figures(&d.getattr(intern!(py, "strap_widths"))?)?,
+            shared: int(intern!(py, "shared"))?,
+            end: int(intern!(py, "end"))?,
+            gap: int(intern!(py, "gap"))?,
+            room: figures(&d.getattr(intern!(py, "room"))?)?,
+        })
+    }
+
+    fn dimensions_out(d: devices::mos::Dimensions) -> DimensionsOut {
+        (
+            d.contact,
+            d.contact_to_gate,
+            d.diff_sides,
+            d.diff_ends,
+            d.straps,
+            d.strap_widths,
+            d.shared,
+            d.end,
+            d.gap,
+            d.room,
+        )
+    }
+
+    fn row_out(row: devices::mos::Row) -> RowOut {
+        (
+            shapes_out(row.shapes),
+            row.terminals
+                .into_iter()
+                .map(|t| (t.net, t.side, rect_out(&t.strap), t.matched))
+                .collect(),
+            (row.bottom, row.top),
+            rect_out(&row.active),
+            row.kind,
+            row.net,
+            row.rail.as_ref().map(rect_out),
+            row.contact_rows,
+            row.fingers,
+            row.dummies
+                .into_iter()
+                .map(|dummy| match dummy {
+                    devices::mos::Dummy::Given(index) => (Some(index), None),
+                    devices::mos::Dummy::Made(group) => (None, Some(mosfet_out(group))),
+                })
+                .collect(),
+            row.end,
+            row.butts.iter().map(rect_out).collect(),
+        )
+    }
+
+    fn drawing_out(drawing: devices::passives::Drawing) -> DrawingOut {
+        (
+            shapes_out(drawing.shapes),
+            drawing
+                .terminals
+                .into_iter()
+                .map(|t| (t.device, t.name, shape_out(t.shape), t.matched))
+                .collect(),
+            drawing.turnable,
+            drawing.clearance,
+        )
+    }
+
+    /// Python's error for one of the drawing's: a rule's as `Tech` raises
+    /// it, a row's or the passives' as the caller's `mos_error` or
+    /// `passives_error`, and Python's own as Python raised them.
+    fn drawn(
+        tech: &Bound<'_, Tech>,
+        mos_error: Option<&Bound<'_, PyType>>,
+        passives_error: Option<&Bound<'_, PyType>>,
+        failure: devices::Error,
+    ) -> PyErr {
+        let own = |error: Option<&Bound<'_, PyType>>, message: String| match error {
+            Some(error) => PyErr::from_type(error.clone(), message),
+            None => PyValueError::new_err(message),
+        };
+        match failure {
+            devices::Error::Tech(failure) => tech.get().fail(tech.py(), failure),
+            devices::Error::Mos(message) => own(mos_error, message),
+            devices::Error::Passives(message) => own(passives_error, message),
+            devices::Error::Key(key) => PyKeyError::new_err(key),
+            devices::Error::KeyInt(key) => PyKeyError::new_err(key),
+            devices::Error::Index(message) => PyIndexError::new_err(message),
+            failure @ (devices::Error::Empty(_) | devices::Error::Value(_)) => {
+                PyValueError::new_err(failure.to_string())
+            }
+        }
+    }
+
+    /// How many cuts fit in a row `length` long (`primitives::cut_count`).
+    #[pyfunction]
+    fn cut_count(tech: &Bound<'_, Tech>, cut: &str, length: i64) -> PyResult<i64> {
+        let found = devices::primitives::cut_count(&tech.get().tech, cut, length);
+        found.map_err(|e| drawn(tech, None, None, e))
+    }
+
+    /// A guard ring's column's contacts' space (`primitives::ring_space`).
+    #[pyfunction]
+    fn ring_space(tech: &Bound<'_, Tech>, contact_rows: i64) -> PyResult<Option<i64>> {
+        let found = devices::primitives::ring_space(&tech.get().tech, contact_rows);
+        found.map_err(|e| drawn(tech, None, None, e))
+    }
+
+    /// A guard ring's column's space from its tap rows' contacts
+    /// (`primitives::ring_gap`).
+    #[pyfunction]
+    fn ring_gap(tech: &Bound<'_, Tech>, contact_rows: i64) -> PyResult<i64> {
+        let found = devices::primitives::ring_gap(&tech.get().tech, contact_rows);
+        found.map_err(|e| drawn(tech, None, None, e))
+    }
+
+    /// The largest array of cuts that fits in `region`
+    /// (`primitives::cuts`): each cut's rectangle.
+    #[pyfunction]
+    fn cuts(
+        tech: &Bound<'_, Tech>,
+        cut: &str,
+        region: &Bound<'_, PyAny>,
+        space: Option<i64>,
+    ) -> PyResult<Vec<RectOut>> {
+        let region = rect(region)?;
+        let found = devices::primitives::cuts(&tech.get().tech, cut, &region, "", space)
+            .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(found.iter().map(|shape| rect_out(&shape.rect)).collect())
+    }
+
+    /// The smallest rectangle on `layer` that encloses `inner`
+    /// (`primitives::enclose`).
+    #[pyfunction]
+    fn enclose(
+        tech: &Bound<'_, Tech>,
+        layer: &str,
+        inner: &Bound<'_, PyAny>,
+        horizontal: Option<bool>,
+        area: bool,
+    ) -> PyResult<RectOut> {
+        let inner = shapes_of(inner)?;
+        let found = devices::primitives::enclose(&tech.get().tech, layer, &inner, horizontal, area)
+            .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(rect_out(&found))
+    }
+
+    /// `rect` grown to `layer`'s minimum width and area
+    /// (`primitives::at_least`).
+    #[pyfunction]
+    fn at_least(
+        tech: &Bound<'_, Tech>,
+        layer: &str,
+        rect: &Bound<'_, PyAny>,
+        horizontal: bool,
+        area: bool,
+    ) -> PyResult<RectOut> {
+        let rect = self::rect(rect)?;
+        let found = devices::primitives::at_least(&tech.get().tech, layer, &rect, horizontal, area)
+            .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(rect_out(&found))
+    }
+
+    /// By cut, the least enclosure by conductor (`via`'s `around`).
+    fn around_of(around: Option<&Bound<'_, PyAny>>) -> PyResult<devices::primitives::Around> {
+        items(around)?
+            .into_iter()
+            .map(|(cut, figures_of)| Ok((cut, figures(&figures_of)?)))
+            .collect()
+    }
+
+    /// A stack of cuts at (x, y) from `bottom` up to `top`
+    /// (`primitives::via`): each shape's layer and rectangle, the cuts then
+    /// the pads.
+    #[pyfunction]
+    #[pyo3(signature = (tech, bottom, top, x, y, horizontal, landed, regions, around, centers))]
+    #[allow(clippy::too_many_arguments)]
+    fn via(
+        tech: &Bound<'_, Tech>,
+        bottom: &str,
+        top: &str,
+        x: i64,
+        y: i64,
+        horizontal: Option<&Bound<'_, PyAny>>,
+        landed: &Bound<'_, PyAny>,
+        regions: Option<&Bound<'_, PyAny>>,
+        around: Option<&Bound<'_, PyAny>>,
+        centers: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<NetlessOut>> {
+        let stack = Stack {
+            horizontal: items(horizontal)?
+                .into_iter()
+                .map(|(layer, along)| Ok((layer, along.is_truthy()?)))
+                .collect::<PyResult<_>>()?,
+            landed: strs(landed)?,
+            regions: items(regions)?
+                .into_iter()
+                .map(|(cut, region)| Ok((cut, rect(&region)?)))
+                .collect::<PyResult<_>>()?,
+            around: around_of(around)?,
+            centers: items(centers)?
+                .into_iter()
+                .map(|(cut, point)| Ok((cut, point.extract()?)))
+                .collect::<PyResult<_>>()?,
+        };
+        let found = devices::primitives::via(&tech.get().tech, bottom, top, x, y, "", &stack)
+            .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(found
+            .into_iter()
+            .map(|s| (s.layer, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1))
+            .collect())
+    }
+
+    /// For `via`'s `regions`, each cut's (`primitives::row_regions`).
+    #[pyfunction]
+    fn row_regions(
+        tech: &Bound<'_, Tech>,
+        bottom: &str,
+        top: &str,
+        cuts: i64,
+        along: &str,
+        around: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<(String, RectOut)>> {
+        let around = around_of(around)?;
+        let found =
+            devices::primitives::row_regions(&tech.get().tech, bottom, top, cuts, along, &around)
+                .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(found
+            .into_iter()
+            .map(|(cut, rect)| (cut, rect_out(&rect)))
+            .collect())
+    }
+
+    /// How far an array of `cut`'s cuts stands within its pads' region
+    /// (`primitives::array_inset`).
+    #[pyfunction]
+    fn array_inset(
+        tech: &Bound<'_, Tech>,
+        cut: &str,
+        layers: &Bound<'_, PyAny>,
+        around: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<i64> {
+        let layers = strs(layers)?;
+        let layers: Vec<&str> = layers.iter().map(String::as_str).collect();
+        let around = match around {
+            Some(around) => Some(figures(around)?),
+            None => None,
+        };
+        let found =
+            devices::primitives::array_inset(&tech.get().tech, cut, &layers, around.as_deref());
+        found.map_err(|e| drawn(tech, None, None, e))
+    }
+
+    /// Whether a pad on `layer` runs along x by default
+    /// (`primitives::default_horizontal`).
+    #[pyfunction]
+    fn default_horizontal(tech: &Bound<'_, Tech>, layer: &str) -> bool {
+        devices::primitives::default_horizontal(&tech.get().tech, layer)
+    }
+
+    /// The pad on `layer` around one `cut` in a wire
+    /// (`primitives::via_pad`).
+    #[pyfunction]
+    fn via_pad(
+        tech: &Bound<'_, Tech>,
+        layer: &str,
+        cut: &str,
+        horizontal: bool,
+    ) -> PyResult<RectOut> {
+        let found = devices::primitives::via_pad(&tech.get().tech, layer, cut, horizontal)
+            .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(rect_out(&found))
+    }
+
+    /// The pitches of rows of gates `length` long (`mos::dimensions`).
+    #[pyfunction]
+    fn dimensions(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        length: i64,
+    ) -> PyResult<DimensionsOut> {
+        let least = least(least_rows)?;
+        let found = devices::mos::dimensions(&tech.get().tech, least, length)
+            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok(dimensions_out(found))
+    }
+
+    /// `d`, of a butted row (`mos::butted_dimensions`).
+    #[pyfunction]
+    fn butted_dimensions(
+        tech: &Bound<'_, Tech>,
+        mos_error: &Bound<'_, PyType>,
+        d: &Bound<'_, PyAny>,
+    ) -> PyResult<DimensionsOut> {
+        let d = dimensions_of(d)?;
+        let found = devices::mos::butted_dimensions(&tech.get().tech, &d)
+            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok(dimensions_out(found))
+    }
+
+    /// A butted row's outer region's length (`mos::butted_region`).
+    #[pyfunction]
+    fn butted_region(
+        tech: &Bound<'_, Tech>,
+        mos_error: &Bound<'_, PyType>,
+        d: &Bound<'_, PyAny>,
+    ) -> PyResult<i64> {
+        let d = dimensions_of(d)?;
+        let found = devices::mos::butted_region(&tech.get().tech, &d);
+        found.map_err(|e| drawn(tech, Some(mos_error), None, e))
+    }
+
+    /// The least length of a stepped region (`mos::step_room`).
+    #[pyfunction]
+    fn step_room(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        d: &Bound<'_, PyAny>,
+    ) -> PyResult<i64> {
+        let least = least(least_rows)?;
+        let d = dimensions_of(d)?;
+        let found = devices::mos::step_room(&tech.get().tech, least, &d);
+        found.map_err(|e| drawn(tech, None, None, e))
+    }
+
+    /// The MOSFET of `fingers` dummy fingers beside group `end`, sharing its
+    /// region on `net` (`mos::dummy`).
+    #[pyfunction]
+    fn dummy(end: &Bound<'_, PyAny>, net: &str, fingers: i64) -> PyResult<MosfetOut> {
+        Ok(mosfet_out(devices::mos::dummy(
+            &group_of(end)?,
+            net,
+            fingers,
+        )))
+    }
+
+    /// The net of a `Group`'s region `index` (`Group::region`), of what it
+    /// reads: its MOSFET's source and drain, its fingers and its side.
+    fn region_of(group: &Bound<'_, PyAny>, index: i64) -> PyResult<String> {
+        let py = group.py();
+        let mosfet = group.getattr(intern!(py, "mosfet"))?;
+        let ends = Group {
+            d: mosfet.getattr(intern!(py, "d"))?.extract()?,
+            s: mosfet.getattr(intern!(py, "s"))?.extract()?,
+            fingers: group.getattr(intern!(py, "fingers"))?.extract()?,
+            flipped: group.getattr(intern!(py, "flipped"))?.is_truthy()?,
+            ..Group::default()
+        };
+        let net = ends
+            .region(index)
+            .map_err(|failure| PyIndexError::new_err(failure.to_string()))?;
+        Ok(net.to_string())
+    }
+
+    /// Whether neighbouring groups `a` and `b` share their diffusion
+    /// (`mos::shares_lazily`), reading each group's ends and `width` only
+    /// where Python's `shares` did.
+    #[pyfunction]
+    fn shares(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>, mark: &str) -> PyResult<bool> {
+        let py = a.py();
+        devices::mos::shares_lazily(
+            mark,
+            || region_of(a, -1),
+            || region_of(b, 0),
+            || a.getattr(intern!(py, "width"))?.extract(),
+            || b.getattr(intern!(py, "width"))?.extract(),
+        )
+    }
+
+    /// A row of `groups` (`mos::mos_row`).
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn mos_row(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        groups: &Bound<'_, PyAny>,
+        axis: Option<String>,
+        join: bool,
+        clearance: i64,
+        dummies: i64,
+        single: &Bound<'_, PyAny>,
+        marks: &Bound<'_, PyAny>,
+        butted: bool,
+        widths: Vec<i64>,
+    ) -> PyResult<RowOut> {
+        let least = least(least_rows)?;
+        let groups = groups
+            .try_iter()?
+            .map(|group| group_of(&group?))
+            .collect::<PyResult<Vec<_>>>()?;
+        let options = RowOptions {
+            axis,
+            join,
+            clearance,
+            dummies,
+            single: strs(single)?,
+            marks: strs(marks)?,
+            butted,
+            widths,
+        };
+        let found = devices::mos::mos_row(&tech.get().tech, least, &groups, &options)
+            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok(row_out(found))
+    }
+
+    /// A tap from x0 to x1 (`mos::tap_row`).
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn tap_row(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        kind: &str,
+        net: &str,
+        x0: i64,
+        x1: i64,
+        rail_width: i64,
+        contact_rows: i64,
+        array_across: bool,
+        height: i64,
+    ) -> PyResult<RowOut> {
+        let least = least(least_rows)?;
+        let options = TapOptions {
+            rail_width,
+            contact_rows,
+            array_across,
+            height,
+        };
+        let found = devices::mos::tap_row(&tech.get().tech, least, kind, net, x0, x1, options)
+            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok(row_out(found))
+    }
+
+    /// How many rows of contacts a tap `width` wide holds
+    /// (`mos::contact_rows_within`).
+    #[pyfunction]
+    fn contact_rows_within(tech: &Bound<'_, Tech>, width: i64) -> PyResult<i64> {
+        let found = devices::mos::contact_rows_within(&tech.get().tech, width);
+        found.map_err(|e| drawn(tech, None, None, e))
+    }
+
+    /// A guard ring's column of taps (`mos::tap_column`).
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn tap_column(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        kind: &str,
+        net: &str,
+        x0: i64,
+        reach: &Bound<'_, PyAny>,
+        spans: Vec<(i64, i64)>,
+        rail_width: i64,
+        contact_rows: i64,
+        width: i64,
+    ) -> PyResult<Vec<ShapeOut>> {
+        let least = least(least_rows)?;
+        let reach = items(Some(reach))?
+            .into_iter()
+            .map(|(layer, ends)| Ok((layer, ends.extract()?)))
+            .collect::<PyResult<Vec<_>>>()?;
+        let options = TapOptions {
+            rail_width,
+            contact_rows,
+            array_across: false,
+            height: width,
+        };
+        let found = devices::mos::tap_column(
+            &tech.get().tech,
+            least,
+            kind,
+            net,
+            x0,
+            &reach,
+            &spans,
+            options,
+        )
+        .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok(shapes_out(found))
+    }
+
+    /// The two items of any iterable, as Python's `a, b = item` unpacks it.
+    fn pair<'py>(item: &Bound<'py, PyAny>) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        let found = item.try_iter()?.take(3).collect::<PyResult<Vec<_>>>()?;
+        let count = found.len();
+        match <[Bound<'py, PyAny>; 2]>::try_from(found) {
+            Ok([a, b]) => Ok((a, b)),
+            Err(_) if count > 2 => Err(PyValueError::new_err(
+                "too many values to unpack (expected 2)",
+            )),
+            Err(_) => Err(PyValueError::new_err(format!(
+                "not enough values to unpack (expected 2, got {count})"
+            ))),
+        }
+    }
+
+    fn int(item: &Bound<'_, PyAny>, name: &Bound<'_, pyo3::types::PyString>) -> PyResult<i64> {
+        item.getattr(name)?.extract()
+    }
+
+    fn text(item: &Bound<'_, PyAny>, name: &Bound<'_, pyo3::types::PyString>) -> PyResult<String> {
+        item.getattr(name)?.extract()
+    }
+
+    /// A row of resistors, each a name and its `PdkResistor`
+    /// (`passives::resistors`).
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn resistors(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        passives_error: &Bound<'_, PyType>,
+        devices: &Bound<'_, PyAny>,
+        flipped: &Bound<'_, PyAny>,
+        matched: &Bound<'_, PyAny>,
+    ) -> PyResult<DrawingOut> {
+        let py = tech.py();
+        let least = least(least_rows)?;
+        let devices = devices
+            .try_iter()?
+            .map(|item| {
+                let (name, device) = pair(&item?)?;
+                let name: String = name.extract()?;
+                let resistor = Resistor {
+                    a: text(&device, intern!(py, "a"))?,
+                    b: text(&device, intern!(py, "b"))?,
+                    body: text(&device, intern!(py, "body"))?,
+                    cell: text(&device, intern!(py, "cell"))?,
+                    width: int(&device, intern!(py, "width_nm"))?,
+                    length: int(&device, intern!(py, "length_nm"))?,
+                    multiplier: int(&device, intern!(py, "multiplier"))?,
+                };
+                Ok((name, resistor))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let (flipped, matched) = (strs(flipped)?, strs(matched)?);
+        let found =
+            devices::passives::resistors(&tech.get().tech, least, &devices, &flipped, &matched)
+                .map_err(|e| drawn(tech, Some(mos_error), Some(passives_error), e))?;
+        Ok(drawing_out(found))
+    }
+
+    fn capacitor_of(device: &Bound<'_, PyAny>) -> PyResult<Capacitor> {
+        let py = device.py();
+        Ok(Capacitor {
+            a: text(device, intern!(py, "a"))?,
+            b: text(device, intern!(py, "b"))?,
+            cell: text(device, intern!(py, "cell"))?,
+            width: int(device, intern!(py, "width_nm"))?,
+            length: int(device, intern!(py, "length_nm"))?,
+            multiplier: int(device, intern!(py, "multiplier"))?,
+        })
+    }
+
+    /// Capacitor `name`, its `PdkCapacitor` (`passives::capacitor`).
+    #[pyfunction]
+    fn capacitor(
+        tech: &Bound<'_, Tech>,
+        passives_error: &Bound<'_, PyType>,
+        name: &str,
+        device: &Bound<'_, PyAny>,
+        contacts: &str,
+    ) -> PyResult<DrawingOut> {
+        let device = capacitor_of(device)?;
+        let found = devices::passives::capacitor(&tech.get().tech, name, &device, contacts)
+            .map_err(|e| drawn(tech, None, Some(passives_error), e))?;
+        Ok(drawing_out(found))
+    }
+
+    /// One of capacitor `name`'s multipliers on a bottom plate of its own
+    /// (`passives::capacitor_unit`).
+    #[pyfunction]
+    fn capacitor_unit(
+        tech: &Bound<'_, Tech>,
+        passives_error: &Bound<'_, PyType>,
+        name: &str,
+        device: &Bound<'_, PyAny>,
+    ) -> PyResult<DrawingOut> {
+        let device = capacitor_of(device)?;
+        let found = devices::passives::capacitor_unit(&tech.get().tech, name, &device)
+            .map_err(|e| drawn(tech, None, Some(passives_error), e))?;
+        Ok(drawing_out(found))
+    }
+
+    /// Diode `name`, its `PdkDiode` (`passives::diode`).
+    #[pyfunction]
+    fn diode(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        passives_error: &Bound<'_, PyType>,
+        name: &str,
+        device: &Bound<'_, PyAny>,
+    ) -> PyResult<DrawingOut> {
+        let py = tech.py();
+        let least = least(least_rows)?;
+        let device = Diode {
+            a: text(device, intern!(py, "a"))?,
+            c: text(device, intern!(py, "c"))?,
+            cell: text(device, intern!(py, "cell"))?,
+            width: int(device, intern!(py, "width_nm"))?,
+            length: int(device, intern!(py, "length_nm"))?,
+        };
+        let found = devices::passives::diode(&tech.get().tech, least, name, &device)
+            .map_err(|e| drawn(tech, Some(mos_error), Some(passives_error), e))?;
+        Ok(drawing_out(found))
+    }
+
+    /// A drawing's terminals' heads widened (`passives::matched_heads`),
+    /// of its terminals, each its name, whether matched and its shape's
+    /// rectangle: None where the drawing stays as it is, else by terminal
+    /// None where it stays, or its rectangle and whether it grew.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn matched_heads(
+        tech: &Bound<'_, Tech>,
+        heads: Vec<(String, bool, Bound<'_, PyAny>)>,
+        least: bool,
+    ) -> PyResult<Option<Vec<Option<(RectOut, bool)>>>> {
+        let heads = heads
+            .into_iter()
+            .map(|(name, matched, rect)| {
+                Ok(Head {
+                    name,
+                    matched,
+                    rect: self::rect(&rect)?,
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let found = devices::passives::matched_heads(&tech.get().tech, &heads, least)
+            .map_err(|e| drawn(tech, None, None, e))?;
+        Ok(found.map(|heads| {
+            heads
+                .into_iter()
+                .map(|head| head.map(|(rect, grew)| (rect_out(&rect), grew)))
+                .collect()
+        }))
+    }
+
+    /// A `Shape` as the joined pieces compare it (`::joined::Shape`).
+    fn joined_shape(shape: &Bound<'_, PyAny>) -> PyResult<::joined::Shape> {
+        let py = shape.py();
+        Ok(::joined::Shape {
+            layer: shape.getattr(intern!(py, "layer"))?.extract()?,
+            rect: rect(&shape.getattr(intern!(py, "rect"))?)?,
+            net: shape.getattr(intern!(py, "net"))?.extract()?,
+            relaxed_strip: shape.getattr(intern!(py, "relaxed_strip"))?.extract()?,
+        })
+    }
+
+    /// The pieces of a layer's conductors of one net, as shapes are added
+    /// (`::joined::Joined`), on the rules of `tech`, which say which layers
+    /// conduct; with the `Shape`s that were added, which it returns.
+    #[pyclass]
+    struct Joined {
+        joined: ::joined::Joined,
+        tech: Py<Tech>,
+        shapes: Vec<Py<PyAny>>,
+    }
+
+    #[pymethods]
+    impl Joined {
+        #[new]
+        fn new(tech: Py<Tech>) -> Self {
+            Joined {
+                joined: ::joined::Joined::default(),
+                tech,
+                shapes: Vec::new(),
+            }
+        }
+
+        /// Adds `shape`, unless it is one of them or isn't a conductor's.
+        fn add(&mut self, shape: &Bound<'_, PyAny>) -> PyResult<()> {
+            let read = joined_shape(shape)?;
+            let conductor = self.tech.get().tech.is_conductor(&read.layer);
+            if self.joined.add(read, conductor).is_some() {
+                self.shapes.push(shape.clone().unbind());
+            }
+            Ok(())
+        }
+
+        /// The `Shape` that stands for `shape`'s piece, the same for each
+        /// of its shapes; `shape` itself if it isn't one of them.
+        fn piece(&mut self, py: Python<'_>, shape: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            let asked = joined_shape(shape)?;
+            Ok(match self.joined.piece(&asked) {
+                Some(root) if self.joined.shape(root) != &asked => self.shapes[root].clone_ref(py),
+                _ => shape.clone().unbind(),
+            })
+        }
+    }
+
+    /// Each drawn and existing shape's piece, with the drawn shapes drawn
+    /// over `joined`'s pieces (`::joined::Pieces`).
+    #[pyclass]
+    struct Pieces {
+        pieces: ::joined::Pieces,
+        joined: Py<Joined>,
+        /// The drawn then the existing `Shape`s given, each the object
+        /// that it is, which a piece's `Token::Given` names.
+        given: Vec<Py<PyAny>>,
+    }
+
+    #[pymethods]
+    impl Pieces {
+        #[new]
+        fn new(
+            py: Python<'_>,
+            joined: Py<Joined>,
+            drawn: &Bound<'_, PyAny>,
+            existing: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            let mut given = Vec::new();
+            let mut read = |shapes: &Bound<'_, PyAny>| -> PyResult<Vec<::joined::Shape>> {
+                shapes
+                    .try_iter()?
+                    .map(|shape| {
+                        let shape = shape?;
+                        let read = joined_shape(&shape)?;
+                        given.push(shape.unbind());
+                        Ok(read)
+                    })
+                    .collect()
+            };
+            let (drawn, existing) = (read(drawn)?, read(existing)?);
+            let pieces = {
+                let mut holder = joined.borrow_mut(py);
+                ::joined::Pieces::new(&mut holder.joined, &drawn, &existing)
+            };
+            Ok(Pieces {
+                pieces,
+                joined,
+                given,
+            })
+        }
+
+        /// The `Shape` that stands for `shape`'s piece, the very object
+        /// that Python's dict of them held: `shape` itself where it stands
+        /// for itself.
+        fn find(&self, py: Python<'_>, shape: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            let asked = joined_shape(shape)?;
+            let mut holder = self.joined.borrow_mut(py);
+            let (_, token) = self
+                .pieces
+                .find(&mut holder.joined, &asked, ::joined::Token::Asked);
+            Ok(match token {
+                ::joined::Token::Given(i) => self.given[i].clone_ref(py),
+                ::joined::Token::Joined(i) => holder.shapes[i].clone_ref(py),
+                ::joined::Token::Asked => shape.clone().unbind(),
+            })
+        }
+    }
+
+    /// The Rust copies of Python's value types' methods, each with the
+    /// Python that it copies, for the test that holds each to it
+    /// (mirrored_test.py; decisions/layout_library.md, "A value type's
+    /// data may be in both languages, ..."), through `_testing_copies` and
+    /// `_testing_call`, apart from the extension's API, which no layout
+    /// calls.
+    mod testing {
+        use pyo3::IntoPyObjectExt;
+        use pyo3::exceptions::PyValueError;
+        use pyo3::prelude::*;
+        use pyo3::types::PyTuple;
+
+        /// A `Rect`, read as the extension reads one.
+        struct R(geometry::Rect);
+
+        impl<'py> FromPyObject<'_, 'py> for R {
+            type Error = PyErr;
+
+            fn extract(rect: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(R(super::rect(&rect)?))
+            }
+        }
+
+        /// spacing.py's `Obstacle`, as the spacing reads it: its
+        /// rectangle, space, whether it joins and whether it is a plate's
+        /// projection; its layer the extension doesn't read.
+        struct O(spacing::Obstacle<'static>);
+
+        impl<'py> FromPyObject<'_, 'py> for O {
+            type Error = PyErr;
+
+            fn extract(obstacle: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                let shape = obstacle.getattr("shape")?;
+                Ok(O(spacing::Obstacle {
+                    of: 0,
+                    layer: "",
+                    rect: super::rect(&shape.getattr("rect")?)?,
+                    space: obstacle.getattr("space")?.extract()?,
+                    joins: obstacle.getattr("joins")?.extract()?,
+                    plate: obstacle.getattr("plate")?.extract()?,
+                }))
+            }
+        }
+
+        /// A `Shape`, as the joined pieces read one.
+        struct S(::joined::Shape);
+
+        impl<'py> FromPyObject<'_, 'py> for S {
+            type Error = PyErr;
+
+            fn extract(shape: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(S(super::joined_shape(&shape)?))
+            }
+        }
+
+        fn sides(rect: geometry::Rect) -> (i64, i64, i64, i64) {
+            (rect.x0, rect.y0, rect.x1, rect.y1)
+        }
+
+        /// Each copy, `crate::Type::method as "the Python it copies" => its
+        /// call on the arguments`, by its path, a module's too: `copies`
+        /// lists them, and `call` calls one.
+        macro_rules! mirrored {
+            ($($($path:ident)::+ as $python:literal
+                => |$($arg:ident : $at:ty),*| $body:expr;)*) => {
+                /// Each copy: its path and the Python that it copies.
+                pub fn copies() -> Vec<(String, &'static str)> {
+                    vec![$((stringify!($($path)::+).replace(' ', ""), $python)),*]
+                }
+
+                /// The copy at `path` on `args`.
+                pub fn call<'py>(
+                    py: Python<'py>,
+                    path: &str,
+                    args: &Bound<'py, PyTuple>,
+                ) -> PyResult<Bound<'py, PyAny>> {
+                    $(
+                        if path == stringify!($($path)::+).replace(' ', "") {
+                            let ($($arg,)*): ($($at,)*) = args.extract()?;
+                            return ($body).into_bound_py_any(py);
+                        }
+                    )*
+                    Err(PyValueError::new_err(format!("no copy {path}")))
+                }
+            };
+        }
+
+        /// A row's `Group`, read as the devices' drawing reads one.
+        struct G(devices::mos::Group);
+
+        impl<'py> FromPyObject<'_, 'py> for G {
+            type Error = PyErr;
+
+            fn extract(group: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(G(super::group_of(&group)?))
+            }
+        }
+
+        /// A value or the words of its error, as Python's answer or its
+        /// exception's `str`.
+        type Answer<T> = (Option<T>, Option<String>);
+
+        fn answer<T, E: std::fmt::Display>(found: Result<T, E>) -> Answer<T> {
+            match found {
+                Ok(value) => (Some(value), None),
+                Err(error) => (None, Some(error.to_string())),
+            }
+        }
+
+        /// The sides of a rectangle that Python's `Rect` would refuse, as
+        /// the four ints.
+        fn empty(x0: i64, y0: i64, x1: i64, y1: i64) -> String {
+            geometry::Empty(geometry::Rect::new(x0, y0, x1, y1)).to_string()
+        }
+
+        /// mos.py's `Dimensions`, read as the devices' drawing reads one.
+        struct D(devices::mos::Dimensions);
+
+        impl<'py> FromPyObject<'_, 'py> for D {
+            type Error = PyErr;
+
+            fn extract(dimensions: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(D(super::dimensions_of(&dimensions)?))
+            }
+        }
+
+        mirrored! {
+            geometry::Rect::checked as "Rect.__init__"
+                => |x0: i64, y0: i64, x1: i64, y1: i64|
+                    answer(geometry::Rect::checked(x0, y0, x1, y1).map(sides));
+            geometry::Empty::Display::fmt as "Rect.__post_init__"
+                => |x0: i64, y0: i64, x1: i64, y1: i64| empty(x0, y0, x1, y1);
+            geometry::Rect::centered as "Rect.centered"
+                => |x: i64, y: i64, w: i64, h: i64|
+                    answer(geometry::Rect::centered(x, y, w, h).map(sides));
+            geometry::Rect::bounding as "Rect.bounding"
+                => |rects: Vec<R>| geometry::Rect::bounding(rects.into_iter().map(|r| r.0)).map(sides);
+            geometry::Rect::width as "Rect.width" => |a: R| a.0.width();
+            geometry::Rect::height as "Rect.height" => |a: R| a.0.height();
+            geometry::Rect::checked_width as "Rect.width" => |a: R| a.0.checked_width();
+            geometry::Rect::checked_height as "Rect.height" => |a: R| a.0.checked_height();
+            geometry::Rect::area as "Rect.area" => |a: R| a.0.area();
+            geometry::Rect::cx as "Rect.cx" => |a: R| a.0.cx();
+            geometry::Rect::cy as "Rect.cy" => |a: R| a.0.cy();
+            geometry::Rect::moved as "Rect.moved"
+                => |a: R, dx: i64, dy: i64| sides(a.0.moved(dx, dy));
+            geometry::Rect::grown as "Rect.grown"
+                => |a: R, x: i64, y: i64| answer(a.0.grown(x, y).map(sides));
+            geometry::Rect::overlaps as "Rect.overlaps" => |a: R, b: R| a.0.overlaps(&b.0);
+            geometry::Rect::touches as "Rect.touches" => |a: R, b: R| a.0.touches(&b.0);
+            geometry::Rect::contains as "Rect.contains" => |a: R, b: R| a.0.contains(&b.0);
+            geometry::Rect::union as "Rect.union" => |a: R, b: R| sides(a.0.union(&b.0));
+            geometry::Rect::squared_distance as "Rect.squared_distance"
+                => |a: R, b: R| a.0.squared_distance(&b.0);
+            geometry::Rect::distance as "Rect.distance" => |a: R, b: R| a.0.distance(&b.0);
+            geometry::Rect::meets as "taps.py's window: x0 <= other.x1 and ..."
+                => |a: R, b: R| a.0.meets(&b.0);
+            geometry::Rect::floats as "float(Rect.x0), ..." => |a: R| a.0.floats();
+            geometry::Rect::middle as "(Rect.x0 + Rect.x1) / 2, ..." => |a: R| a.0.middle();
+            geometry::Rect::diagonal as "math.sqrt(Rect.width ** 2 + Rect.height ** 2)"
+                => |a: R| a.0.diagonal();
+            geometry::Rect::holds_middle as "taps.py's region: x0 <= (other.x0 + other.x1) / 2 <= x1, ..."
+                => |a: R, b: R| a.0.holds_middle(&b.0);
+            geometry::Rect::Display::fmt as "Rect.__str__" => |a: R| a.0.to_string();
+            geometry::Rect::Ord::cmp as "Rect.__lt__" => |a: R, b: R| a.0.cmp(&b.0) as i8;
+            geometry::Rect::PartialOrd::partial_cmp as "Rect.__le__"
+                => |a: R, b: R| a.0.partial_cmp(&b.0).map(|o| o as i8);
+            spacing::Obstacle::clears as "Obstacle.clears"
+                => |o: O, r: R, space: i64| o.0.clears(&r.0, space);
+            joined::Shape::key_order as "relaxed_rules._shape_key"
+                => |a: S, b: S| a.0.key_order(&b.0) as i8;
+            devices::mos::Group::region as "Group.regions"
+                => |g: G, i: i64| answer(g.0.region(i).map(str::to_string));
+            devices::mos::Group::first as "Group.regions[0]"
+                => |g: G| answer(g.0.first().map(str::to_string));
+            devices::mos::Group::last as "Group.regions[-1]"
+                => |g: G| answer(g.0.last().map(str::to_string));
+            devices::mos::Dimensions::strap_width as "Dimensions.strap_widths"
+                => |d: D, layer: String| answer(d.0.strap_width(&layer));
+        }
+    }
+
+    /// Each Rust copy of a value type's method: its path and the Python
+    /// that it copies (`testing`). For mirrored_test.py alone.
+    #[pyfunction]
+    fn _testing_copies() -> Vec<(String, &'static str)> {
+        testing::copies()
+    }
+
+    /// The Rust copy at `path` on `args` (`testing`). For
+    /// mirrored_test.py alone.
+    #[pyfunction]
+    #[pyo3(signature = (path, *args))]
+    fn _testing_call<'py>(
+        py: Python<'py>,
+        path: &str,
+        args: &Bound<'py, PyTuple>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        testing::call(py, path, args)
+    }
+
+    /// How far, at most, the furthest point's distance is below what the
+    /// tap distance gives, in nm (`taps::TOLERANCE_NM`).
+    #[pyfunction]
+    fn tap_tolerance_nm() -> f64 {
+        taps::TOLERANCE_NM
+    }
+
+    /// The `Rect`s that the tap distance reads of `shapes`, a cell's, flat
+    /// (`taps::read`): its n-wells, the contacts on its taps and its n-type
+    /// diffusion outside n-wells, each the shape's own `Rect`. A shape of a
+    /// layer that it doesn't read is read no further than its layer.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn tap_drawing<'py>(
+        shapes: &Bound<'py, PyAny>,
+    ) -> PyResult<(
+        Bound<'py, PyTuple>,
+        Bound<'py, PyTuple>,
+        Bound<'py, PyTuple>,
+    )> {
+        let py = shapes.py();
+        let mut objects = Vec::new();
+        let mut read = Vec::new();
+        for shape in shapes.try_iter()? {
+            let shape = shape?;
+            let layer: PyBackedStr = shape.getattr(intern!(py, "layer"))?.extract()?;
+            let Some(layer) = taps::Layer::of(&layer) else {
+                continue;
+            };
+            let object = shape.getattr(intern!(py, "rect"))?;
+            read.push((layer, rect(&object)?));
+            objects.push(object);
+        }
+        let found = taps::read(&read);
+        let picked = |indices: &[usize]| PyTuple::new(py, indices.iter().map(|&i| &objects[i]));
+        Ok((
+            picked(&found.wells)?,
+            picked(&found.contacts)?,
+            picked(&found.ncomp)?,
+        ))
+    }
+
+    /// The tap distance of each diffusion of a drawing
+    /// (`taps::Distances`), which keeps each region's paths and the
+    /// diffusion's spaces to n-wells as it finds them.
+    #[pyclass(frozen)]
+    struct TapDistances {
+        distances: taps::Distances,
+    }
+
+    fn furthest(found: taps::Furthest) -> (f64, f64, f64) {
+        (found.distance, found.x, found.y)
+    }
+
+    #[pymethods]
+    impl TapDistances {
+        #[new]
+        fn new(
+            wells: &Bound<'_, PyAny>,
+            contacts: &Bound<'_, PyAny>,
+            ncomp: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            Ok(TapDistances {
+                distances: taps::Distances::new(taps::Drawing {
+                    wells: rects(wells)?,
+                    contacts: rects(contacts)?,
+                    ncomp: rects(ncomp)?,
+                }),
+            })
+        }
+
+        /// The region that `rect`'s middle is in, by its first well's
+        /// index, None for the substrate.
+        fn region(&self, rect: &Bound<'_, PyAny>) -> PyResult<Option<usize>> {
+            Ok(self.distances.region(&self::rect(rect)?))
+        }
+
+        /// The furthest point of `diffusion`: its distance, x and y.
+        fn furthest(&self, diffusion: &Bound<'_, PyAny>) -> PyResult<(f64, f64, f64)> {
+            Ok(self::furthest(self.distances.furthest(&rect(diffusion)?)))
+        }
+
+        /// Each point (px, py)'s distance, of `diffusion`'s region.
+        fn at(
+            &self,
+            diffusion: &Bound<'_, PyAny>,
+            px: Vec<f64>,
+            py: Vec<f64>,
+        ) -> PyResult<Vec<f64>> {
+            if px.len() != py.len() {
+                return Err(PyValueError::new_err(format!(
+                    "{} x and {} y of points",
+                    px.len(),
+                    py.len()
+                )));
+            }
+            Ok(self.distances.at(&rect(diffusion)?, &px, &py))
+        }
+
+        /// `diffusion`'s space to an n-well within `within` nm, which
+        /// raises `emptied`'s error where that grows it empty.
+        fn well_space(&self, diffusion: &Bound<'_, PyAny>, within: i64) -> PyResult<f64> {
+            self.distances
+                .well_space(&rect(diffusion)?, within)
+                .map_err(emptied)
+        }
+    }
+
+    /// The error of a window that grew empty, Python's `Rect`'s, in its
+    /// words.
+    fn emptied(empty: geometry::Empty) -> PyErr {
+        PyValueError::new_err(empty.to_string())
+    }
+
+    /// The greatest sum of a point of `diffusion`'s distances in `a` and in
+    /// `b` (`taps::widest_sum`): its sum, x and y; AssertionError where
+    /// their wells differ.
+    #[pyfunction]
+    fn tap_widest_sum(
+        a: &Bound<'_, TapDistances>,
+        b: &Bound<'_, TapDistances>,
+        diffusion: &Bound<'_, PyAny>,
+    ) -> PyResult<(f64, f64, f64)> {
+        taps::widest_sum(&a.get().distances, &b.get().distances, &rect(diffusion)?)
+            .map(furthest)
+            .map_err(|other| PyAssertionError::new_err(other.to_string()))
+    }
+
+    /// What `tech`'s rules allow `diffusion`, of `device_class`, at its
+    /// space to an n-well in `distances` (`taps::limit`): the distance, and
+    /// the space and its reach where a rule steps by it. The rules' errors
+    /// are the `Tech`'s.
+    #[pyfunction]
+    fn tap_limit(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        distances: &Bound<'_, TapDistances>,
+        diffusion: &Bound<'_, PyAny>,
+        device_class: &str,
+    ) -> PyResult<(i64, Option<f64>, Option<i64>)> {
+        let tech = tech.get();
+        let found = taps::limit(
+            &tech.tech,
+            &distances.get().distances,
+            &rect(diffusion)?,
+            device_class,
+        )
+        .map_err(|failure| match failure {
+            TapError::Tech(failure) => tech.fail(py, failure),
+            TapError::WellSpace(empty) => emptied(empty),
+        })?;
+        let (space, within) = found.space.unzip();
+        Ok((found.allowed, space, within))
     }
 }

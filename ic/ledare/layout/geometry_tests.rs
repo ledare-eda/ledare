@@ -317,13 +317,43 @@ fn one_rectangles_arithmetic_holds_at_the_ends_of_64_bits() {
         r(i64::MAX - 1, 0, i64::MAX, 1),
     );
     let dx = u128::from(u64::MAX - 2);
-    assert_eq!(low.squared_distance(&high), dx * dx);
-    assert_eq!(high.squared_distance(&low), dx * dx);
+    assert_eq!(low.squared_distance(&high), Some(dx * dx));
+    assert_eq!(high.squared_distance(&low), Some(dx * dx));
     let corner = r(i64::MAX - 1, i64::MAX - 1, i64::MAX, i64::MAX);
     let far = r(i64::MIN, i64::MIN, i64::MIN + 1, i64::MIN + 1);
-    assert_eq!(corner.squared_distance(&far), u128::MAX);
+    assert_eq!(corner.squared_distance(&far), None);
     assert!(!low.touches(&high));
     assert!(r(0, 0, 10, 10).touches(&r(10, 5, 20, 20)));
     assert!(!r(0, 0, 10, 10).touches(&r(10, 10, 20, 20)));
-    assert_eq!(r(0, 0, 10, 10).squared_distance(&r(13, 14, 20, 20)), 25);
+    assert_eq!(
+        r(0, 0, 10, 10).squared_distance(&r(13, 14, 20, 20)),
+        Some(25)
+    );
+}
+
+#[test]
+fn one_rectangle_s_arithmetic_is_python_s() {
+    // Odd sizes put the extra nm on the high side; a centre rounds down,
+    // below 0 and at the ends of 64 bits, as Python's ints do.
+    assert_eq!(Rect::centered(-3, 0, 5, 4), Ok(Rect::new(-5, -2, 0, 2)));
+    assert_eq!(Rect::new(-3, -3, 0, 0).cx(), -2);
+    assert_eq!(Rect::new(i64::MAX - 1, 0, i64::MAX, 1).cx(), i64::MAX - 1);
+    assert_eq!(
+        Rect::new(i64::MIN, i64::MIN, i64::MIN + 1, 0).cy(),
+        i64::MIN / 2
+    );
+    let refused = Rect::new(0, 0, 10, 10).grown(-5, 0);
+    assert_eq!(refused, Err(Empty(Rect::new(5, 0, 5, 10))));
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "empty rectangle (0.005, 0)-(0.005, 0.01) um"
+    );
+    assert_eq!(Rect::bounding(Vec::new()), None);
+    let mut sorted = [
+        Rect::new(1, 0, 2, 1),
+        Rect::new(0, 5, 1, 6),
+        Rect::new(0, 1, 2, 2),
+    ];
+    sorted.sort();
+    assert_eq!(sorted[0], Rect::new(0, 1, 2, 2));
 }

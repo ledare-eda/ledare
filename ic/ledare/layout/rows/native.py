@@ -30,8 +30,8 @@ from types import MappingProxyType
 from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos, passives, primitives
 from ic.ledare.layout.cell import CellError, Shape
+from ic.ledare.layout.devices import mos, passives, primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
 from ic.ledare.layout.rows import (

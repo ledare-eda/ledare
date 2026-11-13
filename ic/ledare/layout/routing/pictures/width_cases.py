@@ -54,7 +54,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ic.ledare import units
-from ic.ledare.layout import primitives
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.layout import Layout, NativeRows, auto, row, tap
 from ic.ledare.layout.routing.pictures import Picture, Stated, parse, width
 from ic.ledare.layout.tech import Tech

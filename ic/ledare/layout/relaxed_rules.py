@@ -34,7 +34,7 @@ from collections.abc import (
 )
 from dataclasses import dataclass, field
 
-from ic.ledare.layout import abutment, connectivity
+from ic.ledare.layout import _core, abutment, connectivity
 from ic.ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.rows.declarations import Edge
@@ -266,35 +266,22 @@ class _Near:
 class _Joined:
     """Which conductors' shapes their layer joins, touching, transitively,
     as one piece of a net's metal there: each shape's piece, which shapes
-    added later join."""
+    added later join. Computed in Rust (joined.rs), through
+    ic.ledare.layout._core."""
 
     def __init__(self, tech: Tech, shapes: Iterable[Shape] = ()) -> None:
-        self._tech = tech
-        self._parent: dict[Shape, Shape] = {}
-        self._near = _Near()
+        self._joined = _core.Joined(tech._core)
         for shape in shapes:
             self.add(shape)
 
     def add(self, shape: Shape) -> None:
-        if shape in self._parent or not self._tech.is_conductor(shape.layer):
-            return
-        self._parent[shape] = shape
-        for other in self._near.near((shape.layer,), shape.rect, 0):
-            if other.net == shape.net and other.rect.touches(shape.rect):
-                self._parent[self.piece(other)] = self.piece(shape)
-        self._near.add(shape)
+        self._joined.add(shape)
 
     def piece(self, shape: Shape) -> Shape:
         """A shape that stands for `shape`'s piece, the same for each of
-        its shapes; `shape` itself if it isn't one of them."""
-        root = shape
-        while self._parent.get(root, root) != root:
-            root = self._parent[root]
-        while shape != root:
-            following = self._parent[shape]
-            self._parent[shape] = root
-            shape = following
-        return root
+        its shapes, the one that joined them last; `shape` itself if it
+        isn't one of them."""
+        return self._joined.piece(shape)
 
 
 def _offsets(a: Rect, b: Rect) -> tuple[int, int]:
@@ -1535,26 +1522,10 @@ def _pieces(
     """Each of `drawn`'s and `existing`'s shapes' piece of their net's
     metal on the layer, with `drawn` drawn: the pieces of `joined` that a
     drawn shape touches are one with it, and so are the drawn shapes that
-    touch one another."""
-    parent: dict[Shape, Shape] = {}
-    mine = set(drawn)
-
-    def find(shape: Shape) -> Shape:
-        root = shape if shape in mine else joined.piece(shape)
-        while parent.get(root, root) != root:
-            root = parent[root]
-        return root
-
-    def join(a: Shape, b: Shape) -> None:
-        low, high = sorted((find(a), find(b)), key=_shape_key)
-        if low != high:
-            parent[high] = low
-
-    for i, shape in enumerate(drawn):
-        for other in (*drawn[i + 1 :], *existing):
-            if other.rect.touches(shape.rect):
-                join(shape, other)
-    return find
+    touch one another; each piece by the least of its shapes by
+    `_shape_key`, the first of two that it ties. Computed in Rust
+    (joined.rs)."""
+    return _core.Pieces(joined._joined, drawn, existing).find
 
 
 def _notch_fill(

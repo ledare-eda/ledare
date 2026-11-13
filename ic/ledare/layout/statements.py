@@ -38,8 +38,9 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, primitives
+from ic.ledare.layout import fingers
 from ic.ledare.layout.cell import Pin, Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.tech import Tech
 

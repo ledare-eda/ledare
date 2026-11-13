@@ -5,8 +5,8 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos, primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import building, planning, testing
 from ic.ledare.layout.tech import Tech
@@ -667,8 +667,9 @@ class MoveTest(unittest.TestCase):
 
 
 class TapRowTest(unittest.TestCase):
-    """A tap row's strips carry as many cuts between them as fit
-    (`mos._strip_cuts`)."""
+    """A tap row's strips carry as many cuts between them as fit (mos.rs's
+    `strip_cuts`, whose filling twice changes nothing devices_tests.rs
+    holds)."""
 
     def test_a_tap_one_contact_long_gets_two_mcons(self) -> None:
         """sky130A's inverter's tap, 0.68 um long, one licon, whose li and
@@ -747,33 +748,17 @@ class TapRowTest(unittest.TestCase):
                 self.assertEqual(ys[1] - ys[0], cut.size_nm + space)
                 self.assertEqual(row.active.height, height)
 
-    def test_strips_without_room_keep_their_cuts(self) -> None:
-        """A tap whose strips hold no more cuts than it has keeps them where
-        they are: filling a tap's strips twice changes nothing."""
-        for name in testing.PDKS:
-            tech = testing.tech(name)
-            for half in (340, 1000, 2210):
-                row = mos.tap_row(tech, "ptap", "vss", -half, half)
-                d = mos.dimensions(tech, tech.width("poly"))
-                with self.subTest(name, length=2 * half):
-                    self.assertEqual(
-                        mos._strip_cuts(tech, row.shapes, d.straps, "vss"),
-                        row.shapes,
-                    )
-
 
 class MatchedRoomTest(unittest.TestCase):
     def test_a_matched_top_strap_keeps_room_for_its_first_via_s_pad(
         self,
     ) -> None:
         """On gf180mcuD a matched group's top strap, m1, keeps its
-        neighbours as far as a first via1's pad at the figure, 0.50 um, and
+        neighbours as far as a first via1's pad at the figure, 0.50 um
+        (mos.rs's `matched_dimensions`, which devices_tests.rs holds), and
         a mirrored row's halves keep that pad's drawn m2 space across the
         axis (`Tech.drawn_space`)."""
         tech = testing.tech("gf180mcuD")
-        length = tech.pdk.device_class("core").min_length_nm
-        d = mos.dimensions(tech, length)
-        self.assertEqual(mos._matched_dimensions(tech, d, length).room, {"m1": 500})
         plain = building.axis_clearance(tech)
         held = building.axis_clearance(tech, matched=True)
         self.assertEqual(held, tech.snap_up(250 + -(-tech.drawn_space("m2") // 2)))

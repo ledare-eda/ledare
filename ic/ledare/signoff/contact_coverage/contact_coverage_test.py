@@ -12,8 +12,9 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import inverter_case, primitives
+from ic.ledare.layout import inverter_case
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.tech import Tech

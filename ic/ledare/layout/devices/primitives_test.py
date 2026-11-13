@@ -6,8 +6,8 @@ import unittest
 
 from google.protobuf import text_format
 
-from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib

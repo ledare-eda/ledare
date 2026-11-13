@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare.layout import mos
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 

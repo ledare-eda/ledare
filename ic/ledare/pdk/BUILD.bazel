@@ -89,7 +89,7 @@ py_library(
             "gf180mcuD": [
                 "//ic/ledare/signoff/lvs:foundry_lvs_test.py",
                 "//ic/ledare/layout:intervening_rows.py",
-                "//ic/ledare/layout:passives.py",
+                "//ic/ledare/layout/devices:passives.py",
             ],
             "sky130A": [
                 "sky130A.txtpb",

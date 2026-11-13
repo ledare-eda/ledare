@@ -20,8 +20,8 @@ at the level that suits the block:
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
 * `resistors` and `capacitor`: the schematic's PDK resistors and MIM
-  capacitors (see ic/ledare/layout/passives.py), placed with the result's
-  `move`, `orient` or `place`, or a capacitor a unit at a time with
+  capacitors (see ic/ledare/layout/devices/passives.py), placed with the
+  result's `move`, `orient` or `place`, or a capacitor a unit at a time with
   `capacitor_unit`; `column` for a port's pin over the height of the cell,
   and `route` and `wire` to join terminals to it.
 * `add`, `via` and `pin`: shapes on the PDK's layers, by Ledare's layer
@@ -92,10 +92,7 @@ from ic.ledare.layout import (
     geometry,
     intervening_rows,
     latchup,
-    mos,
-    passives,
     pinning,
-    primitives,
     relaxed_rules,
     techniques,
 )
@@ -120,6 +117,7 @@ from ic.ledare.layout.cell import (
     TransistorRowRecord,
 )
 from ic.ledare.layout.connectivity import PlacedPin
+from ic.ledare.layout.devices import mos, passives, primitives
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.fill import fill_exclusion
 from ic.ledare.layout.geometry import Rect, Transform

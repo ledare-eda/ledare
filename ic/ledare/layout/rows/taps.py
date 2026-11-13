@@ -36,7 +36,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from functools import partial
 
-from ic.ledare.layout import mos
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.rows import stacking
 from ic.ledare.layout.rows.declarations import RowsError, located, tap_item
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow, in_well

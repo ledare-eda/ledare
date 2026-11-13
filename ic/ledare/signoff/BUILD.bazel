@@ -637,6 +637,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:high_voltage_well_rule_py_pb2",

@@ -105,8 +105,8 @@ With the patch, a net that has no driver but the source or drain terminals of
 devices (a resistor's ends are those) starts its network from its own location,
 as a drivepoint's net does. Nets that have a driver are unchanged, and so are
 nets with only devices' bodies or substrate terminals: a resistor's body is a
-node of its own. `//ic/ledare/layout:passives_check_test_*` checks that the ends
-of resistors between resistors are nodes of networks.
+node of its own. `//ic/ledare/layout/devices:passives_check_test_*` checks that
+the ends of resistors between resistors are nodes of networks.
 
 [`extresist_driver_wl.patch`](extresist_driver_wl.patch) makes `extresist` add
 up the W/L of parallel transistors in a float, where it truncated it to an
@@ -142,10 +142,10 @@ the head's poly `xpolyhead`, which has no capacitance), a contact's tile beside
 a head's tile is marked too, so that the contact is part of the head. Other
 resistors, such as metal resistors, whose terminals are wiring, are unchanged,
 and so are nets without the named ones.
-`//ic/ledare/layout:passives_check_test_*` checks that a resistor's ends have
-only the wiring above the contacts between the pins and the resistor, upright
-and turned, and the heads' resistance when the class's model has no heads or
-another device is named.
+`//ic/ledare/layout/devices:passives_check_test_*` checks that a resistor's ends
+have only the wiring above the contacts between the pins and the resistor,
+upright and turned, and the heads' resistance when the class's model has no
+heads or another device is named.
 
 [`mask_hints_of_the_top_cell.patch`](mask_hints_of_the_top_cell.patch) keeps a
 cell's own mask hints where DRC checks it with its subcells. Magic copies their
@@ -230,9 +230,9 @@ another branch. With the patch, the flat writer takes 1e-6 too, as it does for
 lengths and widths. See "A diode that Magic extracts is taken at the area and
 perimeter ..." in [decisions/verification.md][verification]; the DRC package
 records it as the upstream finding gf180-magic-ext2spice-diode-perimeter.
-`//ic/ledare/layout:passives_check_test_*` checks each diode class's area and
-perimeter, flat and hierarchical, with the scale and without it. Upstream Magic
-8.3.690 and its master branch have the old code (2026-11-06).
+`//ic/ledare/layout/devices:passives_check_test_*` checks each diode class's
+area and perimeter, flat and hierarchical, with the scale and without it.
+Upstream Magic 8.3.690 and its master branch have the old code (2026-11-06).
 
 [`extract_width_bias.patch`](extract_width_bias.patch) gives a wire the
 resistance of its width as made, where the tech file gives its bias:

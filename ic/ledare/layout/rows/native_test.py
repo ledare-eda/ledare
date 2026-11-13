@@ -9,8 +9,8 @@ import math
 import unittest
 from unittest import mock
 
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
 from ic.ledare.layout.rows.declarations import RowsError, Sd, Transistors, row, tap

@@ -9,6 +9,7 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
+load(":rust_sources.bzl", "rust_sources")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -33,6 +34,7 @@ py_library(
         "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/fill:fill_exclusion",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
@@ -47,6 +49,7 @@ py_library(
     deps = [
         ":abutment",
         ":cells",
+        ":core_extension",
         ":techniques",
         "//ic/ledare/layout/rows:placement",
     ],
@@ -171,6 +174,7 @@ py_library(
         ":cells",
         ":fingers",
         ":statements",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/rows:placement",
     ],
 )
@@ -187,6 +191,7 @@ py_library(
         ":cells",
         ":fingers",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/devices",
     ],
 )
 
@@ -233,6 +238,7 @@ rust_library(
     ],
     crate_name = "tech",
     deps = [
+        ":python_format_rust",
         "//ic/ledare/pdk:figures_rust",
         "//ic/ledare/pdk:pdk_rust_proto",
     ],
@@ -259,6 +265,45 @@ rust_test(
     ],
 )
 
+# Python's own formats and divisions, as Ledare's Rust writes the words
+# and computes the floats that its Python did: the crate `python_format`.
+rust_library(
+    name = "python_format_rust",
+    srcs = ["python_format.rs"],
+    crate_name = "python_format",
+)
+
+rust_test(
+    name = "python_format_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_format_rust",
+)
+
+# The pieces that a layer's shapes of one net make, touching, as shapes are
+# added: relaxed_rules.py's `_Joined` and `_pieces`, in Rust, the crate
+# `joined`, which relaxed_rules.py calls through ic.ledare.layout._core.
+rust_library(
+    name = "joined_rust",
+    srcs = [
+        "joined.rs",
+        "joined_tests.rs",
+    ],
+    crate_name = "joined",
+    deps = [":geometry_rust"],
+)
+
+rust_test(
+    name = "joined_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":joined_rust",
+)
+
 # Geometry's algorithms over many rectangles, of geometry.py, in Rust
 # (proposals/rows_in_rust.md, step 6): the crate `geometry`, which
 # geometry.py calls through ic.ledare.layout._core.
@@ -269,6 +314,13 @@ rust_library(
         "geometry_tests.rs",
     ],
     crate_name = "geometry",
+    # Overflow checks, as the devices' drawing reads its arithmetic of one
+    # rectangle: a length past 64 bits panics rather than wraps. `Rect`'s
+    # methods check their own (`in_64_bits`), as a crate that calls them
+    # compiles them with its own flags.
+    rustc_flags = ["-Coverflow-checks=on"],
+    # Python's formats and divisions, for a rectangle's words in um.
+    deps = [":python_format_rust"],
 )
 
 # What geometry_test.py can't reach: `encloses`' doubled midpoints against
@@ -326,18 +378,54 @@ rust_test(
 # Python through PyO3 extensions, ..."). The rules came first: `Tech`,
 # which tech.py calls, and the figures' judgment, which figures.py calls;
 # then geometry's algorithms and the spacing, which geometry.py and
-# spacing.py call.
+# spacing.py call; then the devices' drawing and the tap distance, which
+# devices/ and taps/taps.py call.
 pyo3_module(
     name = "core_extension",
     srcs = ["core_extension.rs"],
     module = "_core",
     deps = [
         ":geometry_rust",
+        ":joined_rust",
         ":spacing_rust",
         ":tech_rust",
+        "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/taps:taps_rust",
         "//ic/ledare/pdk:figures_rust",
         "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
+    ],
+)
+
+# Every Rust source of the repository's own that the core extension builds
+# from, whatever its package, for mirrored_test.
+rust_sources(
+    name = "core_extension_rust_sources",
+    crates = [":core_extension_pyo3_shared"],
+)
+
+# Each Rust copy of a Python value type's method held to Python's, and
+# every method of a marked value type in the extension's Rust listed as a
+# copy (decisions/layout_library.md, "A value type's data may be in both
+# languages, ...").
+py_test(
+    name = "mirrored_test",
+    # Medium: some 100,000 calls of the copies, 33 s at a load of 20.
+    size = "medium",
+    srcs = ["mirrored_test.py"],
+    data = [
+        ":core_extension_rust_sources",
+        "//ic/ledare/layout/rows:placement_extension_rust_sources",
+    ],
+    deps = [
+        ":cells",
+        ":core_extension",
+        ":relaxed_rules",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/devices",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -351,21 +439,19 @@ py_test(
     ],
 )
 
-# Cells, and the primitives, rows of transistors and of taps (mos), resistors
-# and capacitors that draw them from a PDK's rules. The rows' placement,
-# which places rows of transistors with these, is a package of its own,
-# //ic/ledare/layout/rows, which depends on this library and not the other
-# way round.
+# Cells, their geometry and the PDK's rules. The devices that draw them from
+# those rules (primitives, rows of transistors and of taps, resistors,
+# capacitors and diodes) are a package of their own,
+# //ic/ledare/layout/devices, and the rows' placement, which places rows of
+# transistors with them, another, //ic/ledare/layout/rows; both depend on
+# this library and not the other way round.
 py_library(
     name = "cells",
     srcs = [
         "cell.py",
         "connectivity.py",
         "geometry.py",
-        "mos.py",
         "native_ports.py",
-        "passives.py",
-        "primitives.py",
         "spacing.py",
         "tech.py",
     ],
@@ -451,20 +537,6 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-py_test(
-    name = "primitives_test",
-    size = "small",
-    srcs = ["primitives_test.py"],
-    deps = [
-        ":cells",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -982,6 +1054,7 @@ py_test(
     srcs = ["source_drain_test.py"],
     deps = [
         ":cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -1260,6 +1333,7 @@ py_library(
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/layout/taps:tap_distance_testing",
@@ -1300,6 +1374,7 @@ py_test(
         ":rows_check_cases",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/layout/taps:tap_distance_testing",
@@ -1401,6 +1476,7 @@ py_test(
         ":statements",
         ":techniques",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/routing/pictures:dummy_switch_cases",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
@@ -1444,6 +1520,7 @@ py_test(
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
+            "//ic/ledare/layout/devices",
             "//ic/ledare/layout/rows:placement",
             "//ic/ledare/layout/rows:testing",
             "//ic/ledare/layout/taps:tap_distance_testing",
@@ -1473,6 +1550,7 @@ py_test(
         ":layout",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/taps:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
@@ -1480,71 +1558,6 @@ py_test(
         "//ic/ledare/schematic",
     ],
 )
-
-py_test(
-    name = "passives_test",
-    size = "small",
-    srcs = ["passives_test.py"],
-    deps = [
-        ":cells",
-        ":layout",
-        "//ic/ledare:units",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
-    ],
-)
-
-# Resistors of each class and capacitors of several sizes through each PDK's
-# DRC and LVS. Medium: gf180mcuD's took 74 s and sky130A's 62 s in a run of
-# every test of //ic/ledare/..., //ic/framework_tests/... and the blocks'
-# that started at a load average of 10, on !335's code before it was rebased
-# onto main; four times 74 s, 296 s, is within medium's 300 s, by about 1 %.
-# gf180mcuD's took 141 s in one that started at 17, about 45 over its run
-# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size is
-# the least whose timeout ...".
-[
-    py_test(
-        name = "passives_check_test_" + pdk,
-        size = "medium",
-        srcs = ["passives_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "passives_check_test.py",
-        deps = [
-            ":cells",
-            ":eda",
-            ":extracted_marks",
-            ":extraction",
-            ":gds",
-            ":layout",
-            ":names",
-            "//ic/ledare:units",
-            "//ic/ledare:units_py_pb2",
-            "//ic/ledare/pdk",
-            "//ic/ledare/signoff/drc:drc_check",
-            "//ic/ledare/signoff/lvs:lvs_check",
-            "//ic/ledare/pdk:" + pdk + "_verification",
-            "//ic/ledare/pdk:pdk_py_pb2",
-            "//ic/ledare/schematic",
-            "//ic/ledare/sim:netlister",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
 
 # The parasitic extraction's devices, which read a copy of the PDK's tech
 # file, against LVS's, which read the pinned file, of every device class.
@@ -1568,6 +1581,7 @@ py_test(
             ":layout",
             ":names",
             "//ic/ledare/circuit",
+            "//ic/ledare/layout/devices",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/schematic",
@@ -1638,6 +1652,7 @@ _EXTRACTION_RULE_SOURCES = {
             ":names",
             "//ic/ledare/circuit",
             "//ic/ledare/circuit:external_spice",
+            "//ic/ledare/layout/devices",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_model_sources",
             "//ic/ledare/pdk:" + pdk + "_verification",
