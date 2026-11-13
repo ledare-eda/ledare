@@ -1,0 +1,28 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                outn_left := column("outn"),
+                outn_step := column("outn"),
+                outp_step := column("outp"),
+                outp_right := column("outp"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                high := track(wire("outn", outn_left, outn_step), wire("outp", outp_right)),
+                middle := track(
+                    wire("outn", outn_left, outn_step),
+                    wire("outp", outp_step, outp_right),
+                ),
+                low := track(wire("outn", outn_left), wire("outp", outp_step, outp_right)),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"outn": "outp"}, columns = {outn_left: outp_right}),
+            ],
+        ),
+    ],
+)

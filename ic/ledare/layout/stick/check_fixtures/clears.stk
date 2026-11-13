@@ -1,0 +1,49 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, tail, chain, body),
+                beside := column("bias"),
+                left_end(load, pair),
+                bias_col := column("bias"),
+                bias_link := column("bias"),
+                right_end(load, pair),
+                spare := column("vdd"),
+                right_end(top, tail, chain, body),
+            ],
+            rows = [
+                top := rail("vdd"),
+                load := row("M3 | M4", sd = "down"),
+                t_bias := track(wire("bias", bias_col, bias_link)),
+                pair := row(
+                    "M1 | M2",
+                    below = [
+                        t_edge := track(wire("bias", gate(tail, "bias"), to = ["left", "right"])),
+                        t_beside := track(wire("bias", gate(tail, "bias"), beside)),
+                    ],
+                    sd = "up",
+                ),
+                t_low := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                tail := row("M0", sd = "up"),
+                chain := resistors("R1 R2", body := rail("vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(far),
+                right_end(far),
+            ],
+            rows = [
+                far := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+        clear(load, pair),
+        clear(top),
+        clear(tail, body),
+        clear(pair, far),
+        clear(tail, pair),
+    ],
+)

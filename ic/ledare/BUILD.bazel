@@ -264,13 +264,16 @@ py_test(
 
 # Writes a block's circuit on a process from its schematic alone
 # (`:<name>_<pdk>_schematic_circuit`), the Package that its layout's action
-# writes too.
+# writes too, and the images of its nets under its schematic's pairs.
 py_library(
     name = "schematic_circuit",
     srcs = ["schematic_circuit.py"],
     deps = [
         ":child",
         ":parameters",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:net_images_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
@@ -285,6 +288,8 @@ py_test(
         ":schematic_circuit",
         ":units",
         ":units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/circuit:net_images_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:generate",
         "//ic/ledare/layout:inverter_case",

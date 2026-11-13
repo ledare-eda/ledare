@@ -1,0 +1,38 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, top),
+                left_end(bottom),
+                c := column("vss"),
+                d := column("vss"),
+                e := column("vss"),
+                right_end(top, pair, bottom),
+                right_end(pair),
+            ],
+            rows = [
+                top := rail("vdd"),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss", c, d, e),
+                lone := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(columns = {c: d, e: c}),
+            ],
+        ),
+        frame(
+            columns = [
+                right_end(inner),
+                left_end(other, top, inner, outer, outer2, supply),
+                right_end(other, outer, outer2, supply),
+            ],
+            rows = [
+                inner := rail("vss"),
+                other := rail("vss", ring = lone),
+                outer := rail("vss", ring = inner),
+                outer2 := rail("vss", ring = inner),
+                supply := rail("vdd", ring = outer),
+            ],
+        ),
+    ],
+)

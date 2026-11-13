@@ -1,0 +1,28 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                shield_left := column("vss"),
+                outn_col := column("outn"),
+                shield_right := column("vss"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vss", shield_left, shield_right),
+                t_out := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                pair := row("M1 | M2", sd = "up"),
+                t_tail := track(wire("tail", contacts(pair, "tail"), layer = "m1")),
+                bottom := rail("vss", shield_left, shield_right),
+            ],
+        ),
+    ],
+    statements = [
+        spacing([], ["outn"], times = 2),
+        spacing(["outn", "tail"], ["tail"], times = 1),
+        spacing(["vdd"], ["outn"], times = 2),
+        spacing(["vss"], ["outn"], times = 3),
+        spacing(["outn"], ["vss"], times = 2),
+        shield("outn", by = "vss"),
+    ],
+)

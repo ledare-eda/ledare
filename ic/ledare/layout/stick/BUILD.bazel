@@ -4,22 +4,33 @@ load(":stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//ic/ledare:users"])
 
-# Stick's front end: reads a stick diagram and prints one, and evaluates
-# its formulas in a variant (proposals/stick.md, "The front end").
+# Stick's front end: reads a stick diagram and prints one, evaluates its
+# formulas in a variant, and checks it there (proposals/stick.md, "The front
+# end").
 rust_library(
     name = "stick",
     srcs = [
+        "checks.rs",
         "diagnostic.rs",
         "document.rs",
         "evaluate.rs",
+        "facts.rs",
         "lib.rs",
         "print.rs",
         "read.rs",
+        "report.rs",
+        "resolve.rs",
         "schema.rs",
+        "shield.rs",
+        "symmetry.rs",
         "tests.rs",
         "typing.rs",
+        "variant.rs",
     ],
     deps = [
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/circuit:net_images_rust_proto",
+        "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",
         "@crates//:ruff_python_parser",
@@ -140,4 +151,154 @@ rust_binary(
     name = "stick_fmt",
     srcs = ["stick_fmt.rs"],
     deps = [":stick"],
+)
+
+# The descriptors of pdk.proto, by which `PdkLayers` decodes a PDK's
+# descriptor (`//ic/ledare/pdk:<pdk>_descriptor_binpb`).
+descriptor_set(
+    name = "pdk_descriptors",
+    deps = ["//ic/ledare/pdk:pdk_proto"],
+)
+
+# Checks a stick diagram in every declared variant of its block, given its
+# descriptors and parameters message, and per variant its parameters, its
+# circuit from its schematic, its nets' images and its PDK's descriptor;
+# prints each diagnostic with its place and its variants, and the points
+# that no symmetry statement gives an image (proposals/stick.md, step 4).
+rust_binary(
+    name = "stick_check",
+    srcs = ["stick_check.rs"],
+    deps = [":stick"],
+)
+
+# The descriptors of the check fixtures' block: its circuit, its nets'
+# images and its PDK.
+descriptor_set(
+    name = "check_fixture_block_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ic/ledare/circuit:circuit_proto",
+        "//ic/ledare/circuit:net_images_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
+)
+
+# The check fixtures' block in binary, as the build writes a block's
+# (name_<pdk>_schematic_circuit.binpb, name_<pdk>_net_images.binpb) and a
+# PDK's descriptor (<pdk>.binpb), encoded by protoc from its textprotos.
+[
+    genrule(
+        name = "check_fixture_" + name,
+        testonly = True,
+        srcs = [
+            "check_fixtures/%s.txtpb" % name,
+            ":check_fixture_block_descriptors",
+        ],
+        outs = ["check_fixtures/%s.binpb" % name],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :check_fixture_block_descriptors) " +
+              "--encode=%s %s < $(execpath check_fixtures/%s.txtpb) > $@" % (message, proto, name),
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for name, message, proto in [
+        ("circuit", "ledare.Package", "ic/ledare/circuit/circuit.proto"),
+        ("net_images", "ledare.NetImages", "ic/ledare/circuit/net_images.proto"),
+        ("pdk", "ledare.Pdk", "ic/ledare/pdk/pdk.proto"),
+    ]
+]
+
+# Each check fixture's parameters in binary.
+_CHECK_FIXTURES = [
+    fixture.removesuffix(".stk")
+    for fixture in glob(["check_fixtures/*.stk"])
+]
+
+[
+    genrule(
+        name = fixture.removeprefix("check_fixtures/") + "_check_parameters",
+        testonly = True,
+        srcs = [
+            fixture + ".txtpb",
+            ":stick_test_descriptors",
+        ],
+        outs = [fixture + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :stick_test_descriptors) " +
+              "--encode=ledare.stick_test.StickTestParameters ic/ledare/layout/stick/stick_test.proto " +
+              "< $(execpath %s.txtpb) > $@" % fixture,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for fixture in _CHECK_FIXTURES
+]
+
+# Ledare's check fixtures, each checked in its variant on gf180mcuD and
+# sky130A, a diagram of the block of check_fixtures/circuit.txtpb: each
+# check that it fails, with its diagnostics at their places, or the points
+# that its symmetry statements leave without an image, as
+# check_fixtures_golden.txt holds them. After a change that is meant to
+# change them, update the golden file with
+# `bazel run //ic/ledare/layout/stick:check_fixtures_test -- --update`.
+rust_test(
+    name = "check_fixtures_test",
+    size = "small",
+    srcs = ["check_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
+        "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
+        "--images=$(rlocationpath check_fixtures/net_images.binpb)",
+        "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
+        "--golden=$(rlocationpath check_fixtures_golden.txt)",
+    ] + [
+        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
+        for fixture in _CHECK_FIXTURES
+    ],
+    data = [
+        "check_fixtures/circuit.binpb",
+        "check_fixtures/net_images.binpb",
+        "check_fixtures/pdk.binpb",
+        "check_fixtures_golden.txt",
+        ":pdk_descriptors",
+        ":stick_test_descriptors",
+    ] + glob(["check_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _CHECK_FIXTURES],
+    use_libtest_harness = False,
+    deps = [
+        ":stick",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# stick_check on two check fixtures, one that passes and one that fails, and
+# with an argument that doesn't read: its exit codes and what it prints.
+rust_test(
+    name = "stick_check_test",
+    size = "small",
+    srcs = ["stick_check_test.rs"],
+    args = [
+        "--stick_check=$(rlocationpath :stick_check)",
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
+        "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
+        "--images=$(rlocationpath check_fixtures/net_images.binpb)",
+        "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
+        "--passes=$(rlocationpath check_fixtures/passes.stk)",
+        "--passes_parameters=$(rlocationpath check_fixtures/passes.binpb)",
+        "--order=$(rlocationpath check_fixtures/order.stk)",
+        "--order_parameters=$(rlocationpath check_fixtures/order.binpb)",
+    ],
+    data = [
+        "check_fixtures/circuit.binpb",
+        "check_fixtures/net_images.binpb",
+        "check_fixtures/order.binpb",
+        "check_fixtures/order.stk",
+        "check_fixtures/passes.binpb",
+        "check_fixtures/passes.stk",
+        "check_fixtures/pdk.binpb",
+        ":pdk_descriptors",
+        ":stick_check",
+        ":stick_test_descriptors",
+    ],
+    use_libtest_harness = False,
+    deps = ["@rules_rust//rust/runfiles"],
 )

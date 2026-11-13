@@ -23,18 +23,31 @@
 //!   value with its [`Source`]: a formula that fails in the variant is its
 //!   diagnostic.
 //!
-//! The checks against a variant's schematic (stick_format.md, "Each variant
-//! checks") come later, from a `Document` and its variant's values.
+//! - [`Facts`] are what the checks read of the block in a variant: its
+//!   circuit from its schematic, the images of its nets under its schematic's
+//!   pairs, and its PDK's layers.
+//! - [`resolve`] runs every check of stick_format.md's "Each variant checks"
+//!   on a document, its variant's switches and values, and its facts, and
+//!   gives a [`Variant`]: the entries that exist there, each reference to the
+//!   one definition that exists, each formula's value, and the points that no
+//!   symmetry statement gives an image. The lowering reads a `Variant`.
 
 #![deny(missing_docs)]
 
+mod checks;
 mod diagnostic;
 mod document;
 mod evaluate;
+mod facts;
 mod print;
 mod read;
+mod report;
+mod resolve;
 mod schema;
+mod shield;
+mod symmetry;
 mod typing;
+pub mod variant;
 
 #[cfg(test)]
 mod tests;
@@ -44,9 +57,13 @@ pub use buffa_descriptor::reflect::DynamicMessage;
 pub use diagnostic::Diagnostic;
 pub use document::*;
 pub use evaluate::{EdgePin, Evaluated, Source, Switches, Value, Values, evaluate, switches};
+pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
 pub use print::{WIDTH, print};
 pub use read::read;
+pub use report::{Report, VariantFacts, check_variants};
+pub use resolve::resolve;
 pub use schema::{Pdk, Schema};
+pub use variant::{Id, Unpaired, Variant};
 
 /// The canonical text of `text`, read for its shape alone: its words,
 /// keywords, positions, literals and labels, with no name resolved and no

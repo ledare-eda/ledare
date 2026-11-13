@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail),
+                right_end(pair, tail),
+            ],
+            rows = [
+                pair := row(
+                    "M1 | M2",
+                    below = [t := track(wire("bias", gate(tail, "bias")))],
+                    sd = "up",
+                ),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

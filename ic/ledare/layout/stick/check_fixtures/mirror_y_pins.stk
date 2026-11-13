@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column("vss"),
+                b := column("vss", pin = True),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                high := track(wire("vss", a, end())),
+                low := track(wire("vss", a, b)),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)

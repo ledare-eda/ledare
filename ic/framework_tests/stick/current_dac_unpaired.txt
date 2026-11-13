@@ -1,0 +1,37 @@
+# The points that current_dac.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+current_dac.stk:57:71: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_ibias_r5 := track(wire("ibias", [gate(r5, "ibias"), ibias])),
+                                                                      ^^^^^
+current_dac.stk:69:85: "xc" at `xc` on `t_xc_r5` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xc_r5 := track(wire("xc", contacts(r5, "xc"), contacts(r4, "xc"), xc)),
+                                                                                    ^^
+current_dac.stk:70:65: "xa" at `xa` on `t_xa_r4` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xa_r4 := track(wire("xa", contacts(r4, "xa"), xa)),
+                                                                ^^
+current_dac.stk:94:45: "xb" at `r3`'s contacts of "xb" on `t_xb_r3` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xb_r3 := track(wire("xb", contacts(r3, "xb"), contacts(r2, "xb"), xb)),
+                                            ^^^^^^^^^^^^^^^^^^
+current_dac.stk:94:65: "xb" at `r2`'s contacts of "xb" on `t_xb_r3` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xb_r3 := track(wire("xb", contacts(r3, "xb"), contacts(r2, "xb"), xb)),
+                                                                ^^^^^^^^^^^^^^^^^^
+current_dac.stk:94:85: "xb" at `xb` on `t_xb_r3` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xb_r3 := track(wire("xb", contacts(r3, "xb"), contacts(r2, "xb"), xb)),
+                                                                                    ^^
+current_dac.stk:95:87: "xd" at `xd` on `middle_xd` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                middle_xd := track(wire("xd", contacts(r3, "xd"), contacts(r2, "xd"), xd)),
+                                                                                      ^^
+current_dac.stk:119:65: "xa" at `xa` on `t_xa_r1` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xa_r1 := track(wire("xa", contacts(r1, "xa"), xa)),
+                                                                ^^
+current_dac.stk:120:85: "xc" at `xc` on `t_xc_r1` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_xc_r1 := track(wire("xc", contacts(r1, "xc"), contacts(r0, "xc"), xc)),
+                                                                                    ^^
+current_dac.stk:132:73: "ibias" at `ibias` on `t_ibias_r0_2` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_ibias_r0_2 := track(wire("ibias", [gate(r0, "ibias"), ibias])),
+                                                                        ^^^^^
+current_dac.stk:140:36: "vss" at `ground_right` on `tap3` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                strap("vss", tap3, ground_right, layer = "m2"),
+                                   ^^^^^^^^^^^^
+current_dac.stk:149:36: "vss" at `ground_right` on `tap0` has no image under the symmetry statement at line 152 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                strap("vss", tap0, ground_right, layer = "m2"),
+                                   ^^^^^^^^^^^^

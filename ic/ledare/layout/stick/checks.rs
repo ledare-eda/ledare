@@ -1,0 +1,1917 @@
+//! The checks of a variant that read the [`Variant`] that `resolve` builds
+//! (stick_format.md, "Each variant checks"): the order of joins, the nets,
+//! which rows a wire names, the pins, the gaps, the orders, and each
+//! statement's checks, as stick_format.md's "Intents, and where each
+//! statement is checked" assigns them to `resolve`. The symmetry
+//! statements' are [`crate::symmetry`]'s.
+//!
+//! None of them knows a distance, a shape or a gate: they read the written
+//! order. A column's place left to right is its place in its frame's
+//! `columns`, frames left to right, and a band's left and right ends the
+//! places of its `left_end` and `right_end`; a line's height is its place in
+//! its frame's `rows`, a row's own tracks around it, and a column's height
+//! runs from the highest line that joins it to the lowest, and on to an
+//! edge that it reaches.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::diagnostic::Diagnostic;
+use crate::document::Span;
+use crate::facts::{DeviceKind, Facts};
+use crate::variant::*;
+
+/// A place left to right: a frame's index, then an index in its `columns`.
+pub(crate) type X = (usize, usize);
+
+/// What the checks read of the variant's written order.
+pub(crate) struct Index<'v> {
+    pub variant: &'v Variant,
+    /// Each frame's lines, top to bottom: its bands and tracks, a row's own
+    /// tracks around it.
+    pub lines: Vec<Vec<Id>>,
+    /// Each line's frame and its place in that frame's lines.
+    pub line: BTreeMap<Id, (usize, usize)>,
+    /// Each frame's bands, top to bottom.
+    pub bands: Vec<Vec<Id>>,
+    /// Each column's place.
+    pub column: BTreeMap<Id, X>,
+    /// Each band's ends: the places of its `left_end` and its `right_end`.
+    pub ends: BTreeMap<Id, (X, X)>,
+    /// What joins each column: the line where, the via, and the layer of
+    /// what it joins there (a wire's, m1 for a rail, a strap's).
+    pub landings: BTreeMap<Id, Vec<(Id, Id, String)>>,
+    /// Each column's height in its frame's lines, top and bottom, an edge
+    /// that it reaches past every line; `None` for one that no line of its
+    /// frame joins and that reaches no edge.
+    pub span: BTreeMap<Id, (isize, isize)>,
+    /// The layers that each net has metal on, as written: its wires',
+    /// columns' and straps', m1 for its rails, and at each of its columns'
+    /// landings every layer from the one that it lands on to its own.
+    pub layers: BTreeMap<String, BTreeSet<String>>,
+    /// The PDK's metals, bottom up.
+    pub metals: Vec<String>,
+}
+
+impl<'v> Index<'v> {
+    pub(crate) fn new(variant: &'v Variant, facts: &Facts) -> Index<'v> {
+        let mut index = Index {
+            variant,
+            lines: Vec::new(),
+            line: BTreeMap::new(),
+            bands: Vec::new(),
+            column: BTreeMap::new(),
+            ends: BTreeMap::new(),
+            landings: BTreeMap::new(),
+            span: BTreeMap::new(),
+            layers: BTreeMap::new(),
+            metals: facts.pdk.metals.clone(),
+        };
+        for (f, &frame) in variant.frames.iter().enumerate() {
+            let frame = variant.frame(frame);
+            let mut lines = Vec::new();
+            let mut bands = Vec::new();
+            for &id in &frame.rows {
+                match &variant.thing(id).def {
+                    Def::Row(row) => {
+                        lines.extend(&row.above);
+                        lines.push(id);
+                        lines.extend(&row.below);
+                        bands.push(id);
+                    }
+                    Def::Track(_) => lines.push(id),
+                    _ => {
+                        lines.push(id);
+                        bands.push(id);
+                    }
+                }
+            }
+            for (at, &id) in lines.iter().enumerate() {
+                index.line.insert(id, (f, at));
+            }
+            index.lines.push(lines);
+            index.bands.push(bands);
+            let mut lefts = BTreeMap::new();
+            for (at, entry) in frame.columns.iter().enumerate() {
+                match entry {
+                    ColumnsEntry::Column(id) => {
+                        index.column.insert(*id, (f, at));
+                    }
+                    ColumnsEntry::LeftEnd(bands) => {
+                        for band in bands {
+                            lefts.insert(*band, (f, at));
+                        }
+                    }
+                    ColumnsEntry::RightEnd(bands) => {
+                        for band in bands {
+                            if let Some(&left) = lefts.get(band) {
+                                index.ends.insert(*band, (left, (f, at)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // What joins each column, and the layers of each net.
+        for (id, thing) in variant.things.iter().enumerate() {
+            let id = Id(id as u32);
+            match &thing.def {
+                Def::Wire(wire) => {
+                    index.metal(&wire.net, &wire.layer);
+                    for join in wire.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            Join::Via(via) => {
+                                index.land(variant.via(*via).column, wire.track, *via, &wire.layer);
+                            }
+                            // Contacts and gate straps land through every
+                            // layer from m1 to the wire's.
+                            Join::Contacts(_) | Join::Gate(_) => {
+                                for layer in index.between("m1", &wire.layer) {
+                                    index.metal(&wire.net, &layer);
+                                }
+                            }
+                            Join::End(_) => {}
+                        }
+                    }
+                }
+                Def::Rail(rail) => {
+                    index.metal(&rail.net, "m1");
+                    for join in &rail.joins {
+                        if let RailJoin::Via(via) = join {
+                            index.land(variant.via(*via).column, id, *via, "m1");
+                        }
+                    }
+                }
+                Def::Column(column) => index.metal(&column.net, &column.layer),
+                _ => {}
+            }
+        }
+        for strap in all_straps(variant) {
+            index.metal(&strap.net, &strap.layer);
+            if strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_)))
+            {
+                for layer in index.between("m1", &strap.layer) {
+                    index.metal(&strap.net, &layer);
+                }
+            }
+            if let Some(line) = index.strap_line(strap) {
+                for join in strap.joins.iter().flat_map(Item::joins) {
+                    if let StrapJoin::Via(via) = join {
+                        index.land(variant.via(*via).column, line, *via, &strap.layer);
+                    }
+                }
+            }
+        }
+        let columns: Vec<Id> = index.column.keys().copied().collect();
+        for id in columns {
+            let (f, _) = index.column[&id];
+            let column = variant.column(id);
+            let mut top: Option<isize> = None;
+            let mut bottom: Option<isize> = None;
+            for (line, ..) in index.landings.get(&id).into_iter().flatten() {
+                if let Some(&(lf, at)) = index.line.get(line)
+                    && lf == f
+                {
+                    let at = at as isize;
+                    top = Some(top.map_or(at, |t| t.min(at)));
+                    bottom = Some(bottom.map_or(at, |b| b.max(at)));
+                }
+            }
+            if column.to.contains(&Edge::Top) {
+                top = Some(-1);
+                bottom = bottom.or(Some(-1));
+            }
+            if column.to.contains(&Edge::Bottom) {
+                bottom = Some(index.lines[f].len() as isize);
+                top = top.or(bottom);
+            }
+            if let (Some(top), Some(bottom)) = (top, bottom) {
+                index.span.insert(id, (top, bottom));
+            }
+        }
+        index
+    }
+
+    fn metal(&mut self, net: &str, layer: &str) {
+        self.layers
+            .entry(net.to_string())
+            .or_default()
+            .insert(layer.to_string());
+    }
+
+    /// Records that `via` joins `column` to what stands on `line`, on
+    /// `from`, and that the column's net has metal on each layer between.
+    fn land(&mut self, column: Id, line: Id, via: Id, from: &str) {
+        let c = self.variant.column(column);
+        for layer in self.between(from, &c.layer) {
+            self.metal(&c.net, &layer);
+        }
+        self.landings
+            .entry(column)
+            .or_default()
+            .push((line, via, from.to_string()));
+    }
+
+    /// The layers that a via between `a` and `b` has metal on: the metals
+    /// from the lower to the higher, both ends included; the two alone where
+    /// either is no metal of the PDK's.
+    pub(crate) fn between(&self, a: &str, b: &str) -> Vec<String> {
+        let at = |l: &str| self.metals.iter().position(|m| m == l);
+        match (at(a), at(b)) {
+            (Some(x), Some(y)) => self.metals[x.min(y)..=x.max(y)].to_vec(),
+            _ => {
+                let mut both = vec![a.to_string(), b.to_string()];
+                both.dedup();
+                both
+            }
+        }
+    }
+
+    /// The metal of a via's landing, by layer and height in its column's
+    /// frame: every layer from what it lands on to its column's, at its
+    /// line; none where its line isn't of that frame.
+    pub(crate) fn metal_of_via(&self, via: Id) -> Vec<(String, isize, isize)> {
+        let column = self.variant.via(via).column;
+        let c = self.variant.column(column);
+        let Some(&(f, _)) = self.column.get(&column) else {
+            return Vec::new();
+        };
+        let mut metal = Vec::new();
+        for (line, landed, from) in self.landings.get(&column).into_iter().flatten() {
+            if *landed == via
+                && let Some(&(lf, at)) = self.line.get(line)
+                && lf == f
+            {
+                for layer in self.between(from, &c.layer) {
+                    metal.push((layer, at as isize, at as isize));
+                }
+            }
+        }
+        metal
+    }
+
+    /// The metal of `column` in its frame, by layer and height (top and
+    /// bottom in the frame's lines): its own layer along its height, and at
+    /// each landing, every layer from what it lands on to its own.
+    pub(crate) fn metal_of(&self, column: Id) -> Vec<(String, isize, isize)> {
+        let c = self.variant.column(column);
+        let mut metal = Vec::new();
+        if let Some(&(top, bottom)) = self.span.get(&column) {
+            metal.push((c.layer.clone(), top, bottom));
+        }
+        let Some(&(f, _)) = self.column.get(&column) else {
+            return metal;
+        };
+        for (line, _, from) in self.landings.get(&column).into_iter().flatten() {
+            if let Some(&(lf, at)) = self.line.get(line)
+                && lf == f
+            {
+                for layer in self.between(from, &c.layer) {
+                    metal.push((layer, at as isize, at as isize));
+                }
+            }
+        }
+        metal
+    }
+
+    /// The line that a strap stands on, side by side: its first rail's, or
+    /// the row of its first contacts or gate straps; `None` for a strap of
+    /// columns alone.
+    pub(crate) fn strap_line(&self, strap: &Strap) -> Option<Id> {
+        let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+        joins
+            .iter()
+            .find_map(|j| match j {
+                StrapJoin::Rail(rail) => Some(*rail),
+                _ => None,
+            })
+            .or_else(|| {
+                joins.iter().find_map(|j| match j {
+                    StrapJoin::Contacts(c) => Some(c.of.band),
+                    StrapJoin::Gate(g) => Some(g.of.band),
+                    _ => None,
+                })
+            })
+    }
+
+    /// Whether a strap joins things one above the other: contacts and gate
+    /// straps alone, of two bands or more.
+    pub(crate) fn vertical(strap: &Strap) -> bool {
+        let mut bands = BTreeSet::new();
+        for join in strap.joins.iter().flat_map(Item::joins) {
+            match join {
+                StrapJoin::Contacts(c) => bands.insert(c.of.band),
+                StrapJoin::Gate(g) => bands.insert(g.of.band),
+                _ => return false,
+            };
+        }
+        bands.len() > 1
+    }
+
+    /// The frame and place of a line.
+    pub(crate) fn height(&self, line: Id) -> Option<(usize, usize)> {
+        self.line.get(&line).copied()
+    }
+
+    /// Whether column `id`'s height reaches the place `at` of its frame's
+    /// lines.
+    pub(crate) fn reaches(&self, id: Id, at: isize) -> bool {
+        self.span
+            .get(&id)
+            .is_some_and(|&(top, bottom)| top <= at && at <= bottom)
+    }
+
+    /// The layer index of `layer` among the PDK's metals, bottom up.
+    pub(crate) fn level(facts: &Facts, layer: &str) -> Option<usize> {
+        facts.pdk.metals.iter().position(|m| m == layer)
+    }
+}
+
+/// Where a join stands left to right, as `clear` reads a wire's or a
+/// strap's: at a place, or somewhere between two.
+#[derive(Clone, Copy)]
+enum Spot {
+    At(X),
+    Within(X, X),
+}
+
+/// Where the written order puts a wire or a strap, as `clear` reads it.
+struct Extent {
+    /// The places from and to which it certainly runs: from the least of
+    /// its joins' rightmost places to the greatest of their leftmost; `None`
+    /// where no stretch is certain, as of one set of contacts alone.
+    run: Option<(X, X)>,
+    /// Each of its sets of contacts or gate straps, by the places between
+    /// which it stands: its band's ends, on its side of the columns written
+    /// before and after it. A set whose places lie within a row's ends is
+    /// certainly within them, whatever its width.
+    sets: Vec<(X, X)>,
+}
+
+/// The extent of a wire or a strap whose joins stand at `items`, in the
+/// order written.
+fn extent(items: &[Vec<Spot>]) -> Extent {
+    let columns: Vec<Vec<X>> = items
+        .iter()
+        .map(|item| {
+            item.iter()
+                .filter_map(|spot| match spot {
+                    Spot::At(x) => Some(*x),
+                    Spot::Within(..) => None,
+                })
+                .collect()
+        })
+        .collect();
+    let mut lows = Vec::new();
+    let mut highs = Vec::new();
+    let mut sets = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let before = columns[..i].iter().flatten().max().copied();
+        let after = columns[i + 1..].iter().flatten().min().copied();
+        for spot in item {
+            let (lo, hi) = match *spot {
+                Spot::At(x) => (x, x),
+                Spot::Within(l, r) => {
+                    let set = (
+                        before.map_or(l, |b| b.max(l)),
+                        after.map_or(r, |a| a.min(r)),
+                    );
+                    sets.push(set);
+                    set
+                }
+            };
+            lows.push(lo);
+            highs.push(hi);
+        }
+    }
+    let run = match (highs.iter().min(), lows.iter().max()) {
+        (Some(&from), Some(&to)) if from <= to => Some((from, to)),
+        _ => None,
+    };
+    Extent { run, sets }
+}
+
+/// A statement's layers as a set: their order and repeats mean nothing.
+fn same_layers(layers: &[String]) -> BTreeSet<&str> {
+    layers.iter().map(String::as_str).collect()
+}
+
+/// Every strap: each frame's, then the layout's.
+pub(crate) fn all_straps(variant: &Variant) -> impl Iterator<Item = &Strap> {
+    variant
+        .frames
+        .iter()
+        .flat_map(|&f| variant.frame(f).straps.iter())
+        .chain(&variant.straps)
+}
+
+/// Every symmetry statement, with its frame's index.
+pub(crate) fn all_symmetry(variant: &Variant) -> impl Iterator<Item = (usize, &Symmetry)> {
+    variant
+        .frames
+        .iter()
+        .enumerate()
+        .flat_map(move |(i, &f)| variant.frame(f).symmetry.iter().map(move |s| (i, s)))
+}
+
+/// Where a join stands left to right, as its order reads it.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// A column, at its place.
+    Column(X),
+    /// Contacts or gate straps of a band, or a rail's end: within its ends.
+    Band {
+        band: Id,
+        left: X,
+        right: X,
+        rail: bool,
+    },
+    /// Something whose place the order doesn't read: `end()`.
+    Free,
+}
+
+pub(crate) fn check(variant: &Variant, facts: &Facts) -> Vec<Diagnostic> {
+    let index = Index::new(variant, facts);
+    let mut checker = Checker {
+        v: variant,
+        facts,
+        ix: &index,
+        diagnostics: Vec::new(),
+    };
+    checker.run();
+    checker.diagnostics
+}
+
+struct Checker<'a> {
+    v: &'a Variant,
+    facts: &'a Facts,
+    ix: &'a Index<'a>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl<'a> Checker<'a> {
+    fn fail(&mut self, range: Span, message: impl Into<String>) {
+        self.diagnostics.push(Diagnostic::new(range, message));
+    }
+
+    fn name(&self, id: Id) -> String {
+        self.v.name(id)
+    }
+
+    fn run(&mut self) {
+        for (id, thing) in self.v.things.iter().enumerate() {
+            let id = Id(id as u32);
+            match &thing.def {
+                Def::Wire(wire) => self.wire(id, wire),
+                Def::Rail(rail) => self.rail(id, rail),
+                Def::Column(column) => self.column(id, column),
+                _ => {}
+            }
+        }
+        for strap in all_straps(self.v) {
+            self.strap(strap);
+        }
+        for (f, symmetry) in all_symmetry(self.v) {
+            if let Some((a, b)) = &symmetry.about {
+                self.contact_set(a);
+                self.contact_set(b);
+            }
+            // A statement speaks of its frame: the lines that it names are
+            // its frame's.
+            let named = symmetry
+                .within
+                .iter()
+                .flat_map(|&(a, b)| [a, b])
+                .chain(symmetry.about_track);
+            for line in named {
+                if self.ix.height(line).is_some_and(|(lf, _)| lf != f) {
+                    self.fail(
+                        symmetry.range,
+                        format!(
+                            "{} is a line of another frame than this statement's, which speaks \
+                             of its own",
+                            self.name(line)
+                        ),
+                    );
+                }
+            }
+        }
+        self.statements();
+    }
+
+    /// The place of a band's ends, or a diagnostic.
+    fn ends(&self, band: Id) -> Option<(X, X)> {
+        self.ix.ends.get(&band).copied()
+    }
+
+    /// Checks whose contacts or gate straps: a half only of a row whose
+    /// pattern has a `|`, and a net that the devices there have such a
+    /// terminal on (`gate`: gates, and the row's bulk where it has dummies).
+    fn set(&mut self, of: Of, net: &str, gate: bool, range: Span) {
+        let (pattern, dummies) = match &self.v.thing(of.band).def {
+            Def::Row(row) => (&row.pattern, row.dummies),
+            Def::Resistors(r) => (&r.pattern, 0),
+            Def::Capacitors(c) => (&c.pattern, 0),
+            _ => return,
+        };
+        if of.half.is_some() && pattern.right.is_none() {
+            self.fail(
+                range,
+                format!(
+                    "{} has no halves, as its pattern {:?} has no `|`",
+                    self.name(of.band),
+                    pattern.text
+                ),
+            );
+            return;
+        }
+        let terminals: &[&str] = match (gate, &self.v.thing(of.band).def) {
+            (true, _) => &["g"],
+            (false, Def::Row(_)) => &["d", "s"],
+            (false, _) => &["a", "b"],
+        };
+        let found = pattern.half(of.half).iter().any(|device| {
+            self.facts.devices.get(device.as_str()).is_some_and(|d| {
+                terminals.iter().any(|t| d.net(t) == Some(net))
+                    || (gate && dummies > 0 && d.net("b") == Some(net))
+            })
+        });
+        if !found {
+            let whose = match of.half {
+                None => self.name(of.band),
+                Some(Half::Left) => format!("the left half of {}", self.name(of.band)),
+                Some(Half::Right) => format!("the right half of {}", self.name(of.band)),
+            };
+            let what = if gate { "gate strap" } else { "contact" };
+            self.fail(range, format!("{whose} has no {what} of {net:?}"));
+        }
+    }
+
+    fn contact_set(&mut self, set: &ContactSet) {
+        self.set(set.of, &set.net, false, set.range);
+    }
+
+    /// The bands that a wire or a rail on `line` may name: a row's own track
+    /// its row and the nearest row beyond it on its side; a track in `rows`,
+    /// or a rail, the nearest band above and below, with only tracks between.
+    fn nameable(&self, line: Id) -> BTreeSet<Id> {
+        let mut found = BTreeSet::new();
+        let Some((f, at)) = self.ix.height(line) else {
+            return found;
+        };
+        let lines = &self.ix.lines[f];
+        let nearest = |from: usize, up: bool| -> Option<Id> {
+            let mut i = from as isize;
+            loop {
+                i += if up { -1 } else { 1 };
+                let id = *lines.get(usize::try_from(i).ok()?)?;
+                match &self.v.thing(id).def {
+                    Def::Track(_) => continue,
+                    Def::Row(_) | Def::Resistors(_) | Def::Capacitors(_) => return Some(id),
+                    _ => return None,
+                }
+            }
+        };
+        let row = match &self.v.thing(line).def {
+            Def::Track(track) => track.row,
+            _ => None,
+        };
+        match row {
+            Some((row, side)) => {
+                found.insert(row);
+                let (_, row_at) = self.ix.line[&row];
+                found.extend(nearest(row_at, side == Side::Up));
+            }
+            None => {
+                found.extend(nearest(at, true));
+                found.extend(nearest(at, false));
+            }
+        }
+        found
+    }
+
+    /// Checks that a wire or a rail on `line` may name `band`'s contacts or
+    /// gate straps: a row that `nameable` gives, or a passive row of a
+    /// neighbouring frame, for a wire.
+    fn names_row(&mut self, line: Id, band: Id, wire: bool, range: Span) {
+        let here = self.ix.height(line).map(|(f, _)| f);
+        let there = self.ix.height(band).map(|(f, _)| f);
+        let passive = matches!(
+            self.v.thing(band).def,
+            Def::Resistors(_) | Def::Capacitors(_)
+        );
+        // A passive row has no tracks of its own: straps join its terminals
+        // in its frame, and a wire lists them only from a neighbouring frame
+        // (stick_format.md, "Passive rows").
+        if passive {
+            if let (Some(a), Some(b)) = (here, there)
+                && a.abs_diff(b) == 1
+            {
+                return;
+            }
+            self.fail(
+                range,
+                format!(
+                    "{} names {}, a passive row of {}: straps join a passive row's terminals, \
+                     and a wire lists them only from a neighbouring frame",
+                    self.name(line),
+                    self.name(band),
+                    if here == there {
+                        "its own frame"
+                    } else {
+                        "a frame that isn't its neighbour"
+                    }
+                ),
+            );
+            return;
+        }
+        if self.nameable(line).contains(&band) {
+            return;
+        }
+        let what = if wire {
+            "a wire on it may name its row, the nearest row beyond it on its side, or for a \
+             track in `rows` the nearest row above or below it, with only tracks between, and \
+             a passive row of a neighbouring frame"
+        } else {
+            "a rail's contacts are of the nearest row above or below it, with only tracks \
+             between"
+        };
+        self.fail(
+            range,
+            format!(
+                "{} names {}, which {} can't: {what}",
+                self.name(line),
+                self.name(band),
+                self.name(line)
+            ),
+        );
+    }
+
+    /// Where `band`'s ends stand, as a place of contacts or a rail's end.
+    fn band_place(&self, band: Id, rail: bool) -> Place {
+        match self.ends(band) {
+            Some((left, right)) => Place::Band {
+                band,
+                left,
+                right,
+                rail,
+            },
+            None => Place::Free,
+        }
+    }
+
+    /// Checks that the order of joins, items of one join or joins in
+    /// brackets, each with where it stands and its range, agrees with
+    /// `columns`: columns in their order; a column after a band's contacts
+    /// right of its left end, before them left of its right end, among them
+    /// within its ends; a rail's end beyond the columns before and after it.
+    fn order(&mut self, what: &str, items: &[Vec<(Place, Span)>]) {
+        let mut last_column: Option<(X, Span)> = None;
+        for (i, item) in items.iter().enumerate() {
+            for &(place, range) in item {
+                if let Place::Column(x) = place {
+                    if let Some((before, _)) = last_column
+                        && before >= x
+                    {
+                        self.fail(
+                            range,
+                            format!(
+                                "this column stands before, or is, the one written before it in \
+                                 {what}, where they are written in the order of `columns`"
+                            ),
+                        );
+                    }
+                    last_column = Some((x, range));
+                }
+            }
+            // Within brackets: columns among the contacts and gate straps,
+            // all their bands' taken together.
+            let bands: Vec<(Id, X, X)> = item
+                .iter()
+                .filter_map(|&(place, _)| match place {
+                    Place::Band {
+                        band, left, right, ..
+                    } => Some((band, left, right)),
+                    _ => None,
+                })
+                .collect();
+            if let (Some(left), Some(right)) = (
+                bands.iter().map(|b| b.1).min(),
+                bands.iter().map(|b| b.2).max(),
+            ) {
+                for &(place, range) in item {
+                    let Place::Column(x) = place else { continue };
+                    if !(left < x && x < right) {
+                        let names: Vec<String> = bands.iter().map(|b| self.name(b.0)).collect();
+                        self.fail(
+                            range,
+                            format!(
+                                "this column is in brackets with contacts or gate straps of {}, \
+                                 but `columns` doesn't stand it within their ends",
+                                names.join(" and ")
+                            ),
+                        );
+                    }
+                }
+            }
+            for later in &items[i + 1..] {
+                for &(a, _) in item {
+                    for &(b, range) in later {
+                        self.before(what, a, b, range);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Checks that `b`, written after `a`, may stand right of it.
+    fn before(&mut self, what: &str, a: Place, b: Place, range: Span) {
+        let problem = match (a, b) {
+            (Place::Column(_), Place::Column(_)) | (Place::Free, _) | (_, Place::Free) => None,
+            (Place::Column(x), Place::Band { band, left, right, rail }) => {
+                let fits = if rail { x < left } else { x < right };
+                (!fits).then(|| {
+                    if rail {
+                        format!("a column written before {} stands right of its left end", self.name(band))
+                    } else {
+                        format!(
+                            "a column written before {}'s contacts or gate straps stands right of its right end",
+                            self.name(band)
+                        )
+                    }
+                })
+            }
+            (Place::Band { band, left, right, rail }, Place::Column(x)) => {
+                let fits = if rail { x > right } else { x > left };
+                (!fits).then(|| {
+                    if rail {
+                        format!(
+                            "this column, written after {}, stands left of its right end",
+                            self.name(band)
+                        )
+                    } else {
+                        format!(
+                            "this column, written after {}'s contacts or gate straps, stands left \
+                             of its left end",
+                            self.name(band)
+                        )
+                    }
+                })
+            }
+            (
+                Place::Band { band: x, right: xr, rail: true, .. },
+                Place::Band { band: y, left: yl, rail: true, .. },
+            ) => (xr >= yl).then(|| {
+                format!(
+                    "{} is written after {}, but its left end doesn't stand right of {}'s right end",
+                    self.name(y),
+                    self.name(x),
+                    self.name(x)
+                )
+            }),
+            _ => None,
+        };
+        if let Some(problem) = problem {
+            self.fail(range, format!("{problem}, against the order of {what}"));
+        }
+    }
+
+    /// Checks that contacts and gate straps written one after another, with
+    /// no column between, are in the canonical order: the wire's frame's
+    /// first, the upper row first, `contacts` before `gate`.
+    fn canonical(&mut self, frame: Option<usize>, runs: &[Vec<(Of, bool, Span)>]) {
+        for run in runs {
+            let key = |of: Of, gate: bool| {
+                let (f, at) = self.ix.height(of.band).unwrap_or((usize::MAX, 0));
+                (Some(f) != frame, at, gate)
+            };
+            for pair in run.windows(2) {
+                let (a, ag, _) = pair[0];
+                let (b, bg, range) = pair[1];
+                if key(a, ag) > key(b, bg) {
+                    self.fail(
+                        range,
+                        "contacts and gate straps with no column between them are written this \
+                         frame's before another frame's, the upper row first, `contacts` before \
+                         `gate`",
+                    );
+                }
+            }
+        }
+    }
+
+    fn wire(&mut self, id: Id, wire: &Wire) {
+        let what = format!("{}'s joins", self.name(id));
+        let mut items = Vec::new();
+        let mut runs: Vec<Vec<(Of, bool, Span)>> = vec![Vec::new()];
+        let count = wire.joins.len();
+        for (i, item) in wire.joins.iter().enumerate() {
+            let mut places = Vec::new();
+            let mut seen_column = false;
+            for join in item.joins() {
+                match join {
+                    Join::Via(via) => {
+                        let column = self.v.via(*via).column;
+                        let range = self.v.thing(*via).range;
+                        self.same_net(&wire.net, column, range, "a wire");
+                        if let Some(&x) = self.ix.column.get(&column) {
+                            places.push((Place::Column(x), range));
+                        }
+                        seen_column = true;
+                        runs.push(Vec::new());
+                    }
+                    Join::Contacts(Contacts { of, net, range, .. })
+                    | Join::Gate(Gate { of, net, range, .. }) => {
+                        let gate = matches!(join, Join::Gate(_));
+                        if seen_column {
+                            self.fail(
+                                *range,
+                                "inside brackets, `contacts` and `gate` are written first and the \
+                                 columns after",
+                            );
+                        }
+                        self.join_net(&wire.net, net, *range);
+                        self.set(*of, net, gate, *range);
+                        self.names_row(wire.track, of.band, true, *range);
+                        places.push((self.band_place(of.band, false), *range));
+                        runs.last_mut().expect("a run").push((*of, gate, *range));
+                    }
+                    Join::End(range) => {
+                        if i != 0 && i + 1 != count {
+                            self.fail(*range, "`end()` is a wire's first join or its last");
+                        }
+                        places.push((Place::Free, *range));
+                    }
+                }
+            }
+            items.push(places);
+        }
+        self.order(&what, &items);
+        let frame = self.ix.height(wire.track).map(|(f, _)| f);
+        self.canonical(frame, &runs);
+        self.pin(id, wire.pin.as_ref(), &wire.to);
+    }
+
+    fn rail(&mut self, id: Id, rail: &Rail) {
+        let mut seen_column = false;
+        for join in &rail.joins {
+            match join {
+                RailJoin::Via(via) => {
+                    let column = self.v.via(*via).column;
+                    let range = self.v.thing(*via).range;
+                    self.same_net(&rail.net, column, range, "a rail");
+                    seen_column = true;
+                }
+                RailJoin::Contacts(c) => {
+                    if seen_column {
+                        self.fail(
+                            c.range,
+                            "a rail's `contacts` are written first, then its columns",
+                        );
+                    }
+                    self.join_net(&rail.net, &c.net, c.range);
+                    self.set(c.of, &c.net, false, c.range);
+                    self.names_row(id, c.of.band, false, c.range);
+                }
+            }
+        }
+        let mut last: Option<X> = None;
+        for join in &rail.joins {
+            if let RailJoin::Via(via) = join
+                && let Some(&x) = self.ix.column.get(&self.v.via(*via).column)
+            {
+                if last.is_some_and(|l| l >= x) {
+                    self.fail(
+                        self.v.thing(*via).range,
+                        "a rail's columns are written in the order of `columns`",
+                    );
+                }
+                last = Some(x);
+            }
+        }
+        self.pin(id, rail.pin.as_ref(), &rail.to);
+    }
+
+    fn column(&mut self, id: Id, column: &Column) {
+        if let Some(over) = &column.over {
+            self.contact_set(over);
+            if over.net != column.net {
+                self.fail(
+                    over.range,
+                    format!(
+                        "{} is on {:?}, and stands over contacts of {:?}: `over` names the \
+                         column's own net's contacts",
+                        self.name(id),
+                        column.net,
+                        over.net
+                    ),
+                );
+            }
+        }
+        self.pin(id, column.pin.as_ref(), &column.to);
+    }
+
+    fn strap(&mut self, strap: &Strap) {
+        let what = "the strap's joins";
+        for join in strap.joins.iter().flat_map(Item::joins) {
+            match join {
+                StrapJoin::Rail(rail) => {
+                    let net = self.v.rail(*rail).net.clone();
+                    if net != strap.net {
+                        self.fail(
+                            strap.range,
+                            format!(
+                                "the strap on {:?} names {}, a rail on {net:?}: a strap's joins \
+                                 are of its own net",
+                                strap.net,
+                                self.name(*rail)
+                            ),
+                        );
+                    }
+                }
+                StrapJoin::Via(via) => {
+                    let column = self.v.via(*via).column;
+                    self.same_net(&strap.net, column, self.v.thing(*via).range, "a strap");
+                }
+                StrapJoin::Contacts(c) => {
+                    self.join_net(&strap.net, &c.net, c.range);
+                    self.set(c.of, &c.net, false, c.range);
+                }
+                StrapJoin::Gate(g) => {
+                    self.join_net(&strap.net, &g.net, g.range);
+                    self.set(g.of, &g.net, true, g.range);
+                }
+            }
+        }
+        if Index::vertical(strap) {
+            // Upper first, `contacts` before `gate` within one row.
+            let mut last: Option<((usize, usize), bool)> = None;
+            for join in strap.joins.iter().flat_map(Item::joins) {
+                let (of, gate, range) = match join {
+                    StrapJoin::Contacts(c) => (c.of, false, c.range),
+                    StrapJoin::Gate(g) => (g.of, true, g.range),
+                    _ => continue,
+                };
+                let key = (self.ix.height(of.band).unwrap_or_default(), gate);
+                if last.is_some_and(|l| l > key) {
+                    self.fail(
+                        range,
+                        "a strap between things one above the other is written upper first, and \
+                         `contacts` before `gate` within one row",
+                    );
+                }
+                last = Some(key);
+            }
+            return;
+        }
+        let items: Vec<Vec<(Place, Span)>> = strap
+            .joins
+            .iter()
+            .map(|item| {
+                item.joins()
+                    .iter()
+                    .map(|join| match join {
+                        StrapJoin::Rail(rail) => (self.band_place(*rail, true), strap.range),
+                        StrapJoin::Via(via) => {
+                            let column = self.v.via(*via).column;
+                            let range = self.v.thing(*via).range;
+                            match self.ix.column.get(&column) {
+                                Some(&x) => (Place::Column(x), range),
+                                None => (Place::Free, range),
+                            }
+                        }
+                        StrapJoin::Contacts(c) => (self.band_place(c.of.band, false), c.range),
+                        StrapJoin::Gate(g) => (self.band_place(g.of.band, false), g.range),
+                    })
+                    .collect()
+            })
+            .collect();
+        self.order(what, &items);
+    }
+
+    fn same_net(&mut self, net: &str, column: Id, range: Span, what: &str) {
+        let theirs = &self.v.column(column).net;
+        if theirs != net {
+            self.fail(
+                range,
+                format!(
+                    "{} is on {theirs:?}, where {what} on {net:?} lists only columns of its own net",
+                    self.name(column)
+                ),
+            );
+        }
+    }
+
+    fn join_net(&mut self, net: &str, theirs: &str, range: Span) {
+        if theirs != net {
+            self.fail(
+                range,
+                format!("this join is of {theirs:?}, where its wire, rail or strap is on {net:?}"),
+            );
+        }
+    }
+
+    /// Checks a pin: an edge in `to`; `[a, b]` two things joined to the
+    /// thing.
+    fn pin(&mut self, id: Id, pin: Option<&Pin>, to: &[Edge]) {
+        let range = self.v.thing(id).range;
+        match pin {
+            Some(Pin::Edge(edge)) if !to.contains(edge) => self.fail(
+                range,
+                format!(
+                    "{}'s pin is from the {edge} edge, which it doesn't run on to: `to` has no {:?}",
+                    self.name(id),
+                    edge.as_str()
+                ),
+            ),
+            Some(Pin::Between(a, b)) => {
+                for &end in [a, b] {
+                    if !self.joined(id, end) {
+                        self.fail(
+                            range,
+                            format!(
+                                "{}'s pin is between things joined to it, and {} isn't",
+                                self.name(id),
+                                self.name(end)
+                            ),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether `other` is joined to `id`: a column listed by a wire or a
+    /// rail, a track one of whose wires lists a column, a rail that lists
+    /// it or a strap that joins both.
+    fn joined(&self, id: Id, other: Id) -> bool {
+        let (column, line) = match (&self.v.thing(id).def, &self.v.thing(other).def) {
+            (Def::Column(_), _) => (id, other),
+            (_, Def::Column(_)) => (other, id),
+            _ => return false,
+        };
+        let landed = self
+            .ix
+            .landings
+            .get(&column)
+            .is_some_and(|l| l.iter().any(|(at, ..)| *at == line));
+        if landed {
+            return true;
+        }
+        match &self.v.thing(id).def {
+            Def::Wire(wire) => wire
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, Join::Via(v) if self.v.via(*v).column == column)),
+            _ => false,
+        }
+    }
+
+    // ---- The statements ----
+
+    fn statements(&mut self) {
+        let statements = &self.v.statements;
+        let mut widths: BTreeMap<&str, Span> = BTreeMap::new();
+        let mut single: BTreeMap<&str, Span> = BTreeMap::new();
+        let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut cut_choices = 0;
+        let metals = &self.facts.pdk.metals;
+        let routed: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
+        for s in statements {
+            let range = s.range;
+            match &s.kind {
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } => {
+                    if nets.is_empty() {
+                        self.fail(range, "this `width` names no net");
+                    }
+                    if *value <= 0 {
+                        self.fail(
+                            range,
+                            format!("a width of {value} nm: a width is more than 0 nm"),
+                        );
+                    }
+                    if let Some(layers) = layers {
+                        if layers.is_empty() {
+                            self.fail(
+                                range,
+                                "`layers = []` names no layer, which would read as every metal: \
+                                 leave `layers` out for every metal from m2 up",
+                            );
+                        }
+                        for layer in layers {
+                            if !routed.contains(layer.as_str()) {
+                                self.fail(
+                                    range,
+                                    format!(
+                                        "{layer:?} is no layer that a width sizes: the PDK's metals \
+                                         from m2 up"
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                    for net in nets {
+                        if widths.contains_key(net.as_str()) {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{net:?} is sized by another `width` too, where one sizes a net"
+                                ),
+                            );
+                        }
+                        widths.insert(net, range);
+                        if !self.routed(net) {
+                            self.fail(
+                                range,
+                                format!("{net:?} has no metal from m2 up in the diagram for a width to size"),
+                            );
+                        }
+                        for (_, symmetry) in all_symmetry(self.v) {
+                            let partner = symmetry.partner(net);
+                            if partner == net || !self.routed(partner) {
+                                continue;
+                            }
+                            let sized = statements.iter().any(|o| {
+                                matches!(&o.kind, StatementKind::Width { nets: n, value: v, layers: l }
+                                    if n.iter().any(|x| x == partner) && v == value
+                                        && l.as_deref().map(same_layers) == layers.as_deref().map(same_layers))
+                            });
+                            if !sized {
+                                self.fail(
+                                    range,
+                                    format!(
+                                        "{net:?}'s partner under {}, {partner:?}, isn't sized alike: \
+                                         state a `width` of it of the same value and layers",
+                                        symmetry.kind.word()
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+                StatementKind::Spacing { a, b, times } => {
+                    if a.is_empty() || b.is_empty() {
+                        self.fail(range, "each list of a `spacing` names a net");
+                    }
+                    let both: Vec<&String> = a.iter().filter(|n| b.contains(n)).collect();
+                    if !both.is_empty() {
+                        self.fail(
+                            range,
+                            format!("{both:?} are in both lists of this `spacing`"),
+                        );
+                    }
+                    if *times < 2 {
+                        self.fail(
+                            range,
+                            format!("times = {times}: a whole number of each layer's least spacing, at least 2"),
+                        );
+                    }
+                    let layers = |nets: &[String]| -> BTreeSet<String> {
+                        nets.iter()
+                            .flat_map(|n| self.ix.layers.get(n).into_iter().flatten())
+                            .filter(|l| routed.contains(l.as_str()))
+                            .cloned()
+                            .collect()
+                    };
+                    let (la, lb) = (layers(a), layers(b));
+                    if la.is_empty() || lb.is_empty() {
+                        self.fail(
+                            range,
+                            "a list of this `spacing` has no metal from m2 up in the diagram, which \
+                             it would keep apart",
+                        );
+                    } else if la.is_disjoint(&lb) {
+                        self.fail(
+                            range,
+                            "the two lists of this `spacing` have metal on no layer from m2 up alike, \
+                             where it would keep them apart",
+                        );
+                    }
+                    for o in statements {
+                        if let StatementKind::Shield { net, by } = &o.kind
+                            && ((a.contains(net) && b.contains(by))
+                                || (b.contains(net) && a.contains(by)))
+                        {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{by:?} shields {net:?}, within room for another wire of it, \
+                                     which a spacing of the two contradicts: state one or the other"
+                                ),
+                            );
+                        }
+                    }
+                }
+                StatementKind::Shield { net, by } => {
+                    let mut refused = false;
+                    if !self.facts.is_power(by) {
+                        self.fail(
+                            range,
+                            format!("{by:?} is no supply or ground port, which a shield is"),
+                        );
+                        refused = true;
+                    }
+                    if net == by {
+                        self.fail(range, "a net can't shield itself");
+                        refused = true;
+                    }
+                    match shields.get(net.as_str()) {
+                        Some(other) if other != by => {
+                            self.fail(
+                                range,
+                                format!("{net:?} is shielded by {other:?} already: one net shields a net"),
+                            );
+                            refused = true;
+                        }
+                        _ => {
+                            shields.insert(net, by);
+                        }
+                    }
+                    // The written order beside its columns, of a shield that
+                    // could hold.
+                    if !refused {
+                        crate::shield::check(
+                            self.ix,
+                            self.facts,
+                            net,
+                            by,
+                            range,
+                            &mut self.diagnostics,
+                        );
+                    }
+                }
+                StatementKind::Clear { first, last } => self.clear(*first, *last, range),
+                StatementKind::SameMetal { devices, .. } => {
+                    self.group(devices, range, true);
+                    for device in devices {
+                        let in_row = self.v.things.iter().any(|t| {
+                            matches!(&t.def, Def::Row(row) if row.pattern.devices().any(|d| d == device))
+                        });
+                        if !in_row {
+                            self.fail(
+                                range,
+                                format!("{device:?} is in no row of transistors of the diagram"),
+                            );
+                        }
+                    }
+                }
+                StatementKind::AllowUnrelatedConductors { devices } => {
+                    self.group(devices, range, false);
+                }
+                StatementKind::LeastSpaces { nets, layers } => {
+                    let rows_figures = layers.iter().any(|l| l == "poly" || l == "diff");
+                    for layer in layers {
+                        if !(metals.contains(layer) || layer == "poly" || layer == "diff") {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{layer:?} is none of the PDK's metals, \"poly\" or \"diff\""
+                                ),
+                            );
+                        }
+                    }
+                    if rows_figures
+                        && (!nets.is_empty() || layers.iter().any(|l| metals.contains(l)))
+                    {
+                        self.fail(
+                            range,
+                            "the rows' poly and diffusion figures are the block's, of no net and of \
+                             no metal: state them apart",
+                        );
+                    }
+                    for o in statements {
+                        if std::ptr::eq(o, s) {
+                            break;
+                        }
+                        let StatementKind::LeastSpaces { nets: n, layers: l } = &o.kind else {
+                            continue;
+                        };
+                        let nets_meet =
+                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x));
+                        let layers_meet = layers.is_empty()
+                            || l.is_empty()
+                            || layers.iter().any(|x| l.contains(x));
+                        if nets_meet && layers_meet {
+                            self.fail(
+                                range,
+                                "another `least_spaces` covers some of the same nets on the same \
+                                 layers: a line is kept at the least by one statement",
+                            );
+                        }
+                    }
+                    for net in nets {
+                        let image = self.facts.image(net);
+                        if image == net {
+                            continue;
+                        }
+                        let covered = statements.iter().any(|o| {
+                            matches!(&o.kind, StatementKind::LeastSpaces { nets: n, layers: l }
+                                if same_layers(l) == same_layers(layers)
+                                    && (n.is_empty() || n.iter().any(|x| x == image)))
+                        });
+                        if !covered {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{net:?}'s image under the schematic's pairs, {image:?}, needs \
+                                     the same `least_spaces` on the same layers"
+                                ),
+                            );
+                        }
+                    }
+                }
+                StatementKind::SingleCuts { nets } => {
+                    if nets.is_empty() {
+                        self.fail(range, "this `single_cuts` names no net");
+                    }
+                    for net in nets {
+                        if single.insert(net, range).is_some() {
+                            self.fail(
+                                range,
+                                format!("{net:?} is named by another `single_cuts` too"),
+                            );
+                        }
+                    }
+                }
+                StatementKind::CutChoices { .. } => {
+                    cut_choices += 1;
+                    if cut_choices > 1 {
+                        self.fail(
+                            range,
+                            "a second `cut_choices`, where a diagram states one at most",
+                        );
+                    }
+                }
+                StatementKind::PinsAt { pins } => {
+                    let mut seen = BTreeSet::new();
+                    for pin in pins {
+                        match self.facts.ports.get(&pin.port) {
+                            None => self.fail(
+                                range,
+                                format!("the pin {:?} is of no port of the schematic", pin.port),
+                            ),
+                            Some(port) if port.edge.is_none() => self.fail(
+                                range,
+                                format!(
+                                    "the port {:?} declares no edge, along which its pin would stand",
+                                    pin.port
+                                ),
+                            ),
+                            Some(_) => {}
+                        }
+                        if !seen.insert(&pin.port) {
+                            self.fail(range, format!("the port {:?} is placed twice", pin.port));
+                        }
+                    }
+                }
+                StatementKind::LeftOf { a, b, .. } | StatementKind::Above { a, b, .. } => {
+                    self.ordered(&s.kind, *a, *b, range);
+                }
+                StatementKind::LeastGap { a, b, .. } | StatementKind::ExactGap { a, b, .. } => {
+                    self.gap(*a, *b, range);
+                }
+                StatementKind::Abut { .. } => {}
+            }
+        }
+        // The nets of `single_cuts`: no `cuts` on their joins, and their
+        // partners and images named too.
+        for (net, &range) in &single {
+            for (_, symmetry) in all_symmetry(self.v) {
+                let partner = symmetry.partner(net);
+                if !single.contains_key(partner) {
+                    self.fail(
+                        range,
+                        format!(
+                            "{net:?}'s partner under {}, {partner:?}, keeps two cuts: name it too, \
+                             as mirror images take their cuts alike",
+                            symmetry.kind.word()
+                        ),
+                    );
+                }
+            }
+            let image = self.facts.image(net);
+            if !single.contains_key(image) {
+                self.fail(
+                    range,
+                    format!(
+                        "{net:?}'s image under the schematic's pairs, {image:?}, keeps two cuts: \
+                         name it too, as mirror images take their cuts alike"
+                    ),
+                );
+            }
+        }
+        if !single.is_empty() {
+            self.cuts_of_single(&single);
+        }
+    }
+
+    /// Whether `net` has metal from m2 up in the diagram.
+    fn routed(&self, net: &str) -> bool {
+        let routed: BTreeSet<&str> = self
+            .facts
+            .pdk
+            .metals
+            .iter()
+            .skip(1)
+            .map(String::as_str)
+            .collect();
+        self.ix
+            .layers
+            .get(net)
+            .is_some_and(|l| l.iter().any(|x| routed.contains(x.as_str())))
+    }
+
+    /// The joins of single cuts' nets that write a `cuts`.
+    fn cuts_of_single(&mut self, single: &BTreeMap<&str, Span>) {
+        let mut found = Vec::new();
+        for thing in &self.v.things {
+            if let Def::Via(via) = &thing.def
+                && via.cuts.is_some()
+            {
+                let net = &self.v.column(via.column).net;
+                if single.contains_key(net.as_str()) {
+                    found.push((thing.range, net.clone()));
+                }
+            }
+        }
+        let mut sets = Vec::new();
+        for thing in &self.v.things {
+            if let Def::Wire(wire) = &thing.def {
+                for join in wire.joins.iter().flat_map(Item::joins) {
+                    match join {
+                        Join::Contacts(c) if c.cuts.is_some() => {
+                            sets.push((c.range, c.net.clone()))
+                        }
+                        Join::Gate(g) if g.cuts.is_some() => sets.push((g.range, g.net.clone())),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        for strap in all_straps(self.v) {
+            for join in strap.joins.iter().flat_map(Item::joins) {
+                match join {
+                    StrapJoin::Contacts(c) if c.cuts.is_some() => {
+                        sets.push((c.range, c.net.clone()))
+                    }
+                    StrapJoin::Gate(g) if g.cuts.is_some() => sets.push((g.range, g.net.clone())),
+                    _ => {}
+                }
+            }
+        }
+        for (range, net) in found {
+            self.fail(
+                range,
+                format!("{net:?} keeps single cuts by `single_cuts`, so its joins state no `cuts`"),
+            );
+        }
+        for (range, net) in sets {
+            if single.contains_key(net.as_str()) {
+                self.fail(
+                    range,
+                    format!(
+                        "{net:?} keeps single cuts by `single_cuts`, so its joins state no `cuts`"
+                    ),
+                );
+            }
+        }
+    }
+
+    /// `same_metal`'s or `allow_unrelated_conductors`' devices: none twice,
+    /// MOSFETs for `same_metal`, and exactly the members of one matched group
+    /// that asks for what the statement serves.
+    fn group(&mut self, devices: &[String], range: Span, same_metal: bool) {
+        let mut seen = BTreeSet::new();
+        for device in devices {
+            if !seen.insert(device) {
+                self.fail(range, format!("{device:?} is named twice"));
+            }
+            if same_metal
+                && let Some(d) = self.facts.devices.get(device)
+                && d.kind != DeviceKind::Mosfet
+            {
+                self.fail(
+                    range,
+                    format!(
+                        "{device:?} is {}, where `same_metal` names MOSFETs",
+                        d.kind.what()
+                    ),
+                );
+            }
+        }
+        let mut members: Vec<String> = seen.into_iter().cloned().collect();
+        members.sort();
+        let asking: Vec<&crate::facts::MatchGroup> = self
+            .facts
+            .groups
+            .iter()
+            .filter(|g| {
+                if same_metal {
+                    g.equal_metal_coverage
+                } else {
+                    g.no_unrelated_conductors
+                }
+            })
+            .collect();
+        if !asking.iter().any(|g| g.members == members) {
+            let (what, property) = if same_metal {
+                ("the same metal", "EqualMetalCoverage")
+            } else {
+                ("no unrelated conductors", "NoUnrelatedConductors")
+            };
+            let groups: Vec<String> = asking.iter().map(|g| g.members.join("/")).collect();
+            self.fail(
+                range,
+                format!(
+                    "the devices {} aren't exactly the members of one matched group of the \
+                     schematic's that asks for {what} ({property}); those that do: {}",
+                    members.join(", "),
+                    if groups.is_empty() {
+                        "none".to_string()
+                    } else {
+                        groups.join(", ")
+                    }
+                ),
+            );
+        }
+    }
+
+    fn clear(&mut self, first: Id, last: Id, range: Span) {
+        let (Some((ff, fa)), Some((lf, la))) = (self.ix.height(first), self.ix.height(last)) else {
+            return;
+        };
+        if ff != lf {
+            self.fail(range, "a `clear`'s bands are of one frame");
+            return;
+        }
+        if fa > la {
+            self.fail(range, "a `clear`'s last band stands above its first");
+            return;
+        }
+        // From the first band's own tracks above to the last's below.
+        let lines = &self.ix.lines[ff];
+        let mut top = fa;
+        while top > 0
+            && matches!(&self.v.thing(lines[top - 1]).def, Def::Track(t) if t.row == Some((first, Side::Up)))
+        {
+            top -= 1;
+        }
+        let mut bottom = la;
+        while bottom + 1 < lines.len()
+            && matches!(&self.v.thing(lines[bottom + 1]).def, Def::Track(t) if t.row == Some((last, Side::Down)))
+        {
+            bottom += 1;
+        }
+        let range_lines: Vec<Id> = lines[top..=bottom].to_vec();
+        let mut allowed: BTreeSet<String> = BTreeSet::new();
+        let mut rows = Vec::new();
+        for &line in &range_lines {
+            match &self.v.thing(line).def {
+                Def::Row(row) => {
+                    rows.push(line);
+                    for device in row.pattern.devices() {
+                        if let Some(d) = self.facts.devices.get(device) {
+                            allowed.extend(d.nets().into_iter().map(String::from));
+                        }
+                    }
+                }
+                Def::Rail(rail) => {
+                    allowed.insert(rail.net.clone());
+                }
+                Def::Resistors(_) | Def::Capacitors(_) => {
+                    self.fail(
+                        range,
+                        format!(
+                            "{} is a passive row, which a `clear` keeps none of",
+                            self.name(line)
+                        ),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if rows.is_empty() {
+            self.fail(
+                range,
+                "a `clear` keeps a row of transistors clear, and names none",
+            );
+            return;
+        }
+        let within: Vec<(X, X)> = rows.iter().filter_map(|&r| self.ends(r)).collect();
+        let inside = |x: X| within.iter().any(|&(l, r)| l < x && x < r);
+        let overlaps = |a: X, b: X| within.iter().any(|&(l, r)| a < r && l < b);
+        // Where a wire or a strap certainly runs over the rows' ends, or one
+        // of its sets stands wholly within them. Strictly within: a set's
+        // place equals a row's end only where one `left_end` or `right_end`
+        // names both bands, which doesn't order their ends ("Row ends"), so
+        // the set's band may be the wider.
+        let stands_within = |extent: &Extent| {
+            extent.run.is_some_and(|(a, b)| overlaps(a, b))
+                || extent
+                    .sets
+                    .iter()
+                    .any(|&(lo, hi)| within.iter().any(|&(l, r)| l < lo && hi < r))
+        };
+        // Columns over the lines.
+        for (&column, &x) in &self.ix.column {
+            if x.0 != ff || !inside(x) {
+                continue;
+            }
+            let net = &self.v.column(column).net;
+            if allowed.contains(net) {
+                continue;
+            }
+            let crosses = self
+                .ix
+                .span
+                .get(&column)
+                .is_some_and(|&(t, b)| t <= bottom as isize && b >= top as isize);
+            if crosses {
+                self.fail(
+                    self.v.thing(column).range,
+                    format!(
+                        "{} on {net:?} stands within the rows' ends over the bands that a `clear` \
+                         keeps clear of other nets",
+                        self.name(column)
+                    ),
+                );
+            }
+        }
+        // Wires and straps on the lines.
+        for &line in &range_lines {
+            let Def::Track(track) = &self.v.thing(line).def else {
+                continue;
+            };
+            for &wire_id in &track.wires {
+                let wire = self.v.wire(wire_id);
+                if allowed.contains(&wire.net) {
+                    continue;
+                }
+                if stands_within(&self.wire_extent(wire, ff)) {
+                    self.fail(
+                        self.v.thing(wire_id).range,
+                        format!(
+                            "this wire on {:?} runs within the rows' ends over the bands that a \
+                             `clear` keeps clear of other nets",
+                            wire.net
+                        ),
+                    );
+                }
+            }
+        }
+        for strap in all_straps(self.v) {
+            if allowed.contains(&strap.net) || Index::vertical(strap) {
+                continue;
+            }
+            let Some(line) = self.ix.strap_line(strap) else {
+                continue;
+            };
+            if !range_lines.contains(&line) {
+                continue;
+            }
+            if stands_within(&self.strap_extent(strap)) {
+                self.fail(
+                    strap.range,
+                    format!(
+                        "this strap on {:?} runs within the rows' ends over the bands that a \
+                         `clear` keeps clear of other nets",
+                        strap.net
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Where the written order puts a wire of frame `frame` (`extent`): its
+    /// columns, its contacts and gate straps within their bands' ends and on
+    /// their side of the columns written around them, and the edges in its
+    /// `to`.
+    fn wire_extent(&self, wire: &Wire, frame: usize) -> Extent {
+        let mut items: Vec<Vec<Spot>> = Vec::new();
+        if wire.to.contains(&Edge::Left) {
+            items.push(vec![Spot::At((frame, 0))]);
+        }
+        for item in &wire.joins {
+            items.push(
+                item.joins()
+                    .iter()
+                    .filter_map(|join| match join {
+                        Join::Via(via) => self
+                            .ix
+                            .column
+                            .get(&self.v.via(*via).column)
+                            .map(|&x| Spot::At(x)),
+                        Join::Contacts(Contacts { of, .. }) | Join::Gate(Gate { of, .. }) => {
+                            self.ends(of.band).map(|(l, r)| Spot::Within(l, r))
+                        }
+                        Join::End(_) => None,
+                    })
+                    .collect(),
+            );
+        }
+        if wire.to.contains(&Edge::Right) {
+            items.push(vec![Spot::At((frame, usize::MAX))]);
+        }
+        extent(&items)
+    }
+
+    /// Where the written order puts a strap side by side, as `wire_extent`
+    /// a wire: its columns, its contacts and gate straps, and its
+    /// landing on a rail's end, the right end of a rail written first and
+    /// the left of one written last.
+    fn strap_extent(&self, strap: &Strap) -> Extent {
+        let count = strap.joins.len();
+        let items: Vec<Vec<Spot>> = strap
+            .joins
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                item.joins()
+                    .iter()
+                    .filter_map(|join| {
+                        let (band, rail) = match join {
+                            StrapJoin::Via(via) => {
+                                return self
+                                    .ix
+                                    .column
+                                    .get(&self.v.via(*via).column)
+                                    .map(|&x| Spot::At(x));
+                            }
+                            StrapJoin::Rail(rail) => (*rail, true),
+                            StrapJoin::Contacts(c) => (c.of.band, false),
+                            StrapJoin::Gate(g) => (g.of.band, false),
+                        };
+                        let (l, r) = self.ends(band)?;
+                        Some(match (rail, i) {
+                            (true, 0) => Spot::At(r),
+                            (true, i) if i + 1 == count => Spot::At(l),
+                            _ => Spot::Within(l, r),
+                        })
+                    })
+                    .collect()
+            })
+            .collect();
+        extent(&items)
+    }
+
+    fn gap(&mut self, a: Id, b: Id, range: Span) {
+        let frames = &self.v.frames;
+        let fa = frames.iter().position(|&f| f == a);
+        let fb = frames.iter().position(|&f| f == b);
+        let neighbours = match (fa, fb) {
+            (Some(x), Some(y)) => x.abs_diff(y) == 1,
+            (None, None) => self.ix.bands.iter().any(|bands| {
+                let x = bands.iter().position(|&id| id == a);
+                let y = bands.iter().position(|&id| id == b);
+                matches!((x, y), (Some(x), Some(y)) if x.abs_diff(y) == 1)
+            }),
+            _ => false,
+        };
+        if !neighbours {
+            self.fail(
+                range,
+                format!(
+                    "{} and {} aren't neighbours: a gap is between two bands next to each other in \
+                     `rows`, tracks aside, or two frames next to each other",
+                    self.name(a),
+                    self.name(b)
+                ),
+            );
+        }
+    }
+
+    /// `left_of` or `above`: two things, not against what the written order
+    /// binds.
+    fn ordered(&mut self, kind: &StatementKind, a: Id, b: Id, range: Span) {
+        let layers = match kind {
+            StatementKind::LeftOf { layers, .. } | StatementKind::Above { layers, .. } => {
+                layers.clone()
+            }
+            _ => None,
+        };
+        if a == b {
+            self.fail(
+                range,
+                format!("this statement names {} twice", self.name(a)),
+            );
+            return;
+        }
+        match kind {
+            StatementKind::LeftOf { .. } => {
+                let column = |id: Id| match &self.v.thing(id).def {
+                    Def::Column(_) => Some(id),
+                    Def::Via(via) => Some(via.column),
+                    _ => None,
+                };
+                let (Some(x), Some(y)) = (column(a), column(b)) else {
+                    return;
+                };
+                let (Some(&px), Some(&py)) = (self.ix.column.get(&x), self.ix.column.get(&y))
+                else {
+                    return;
+                };
+                // Where both have metal on one layer, of the statement's
+                // where it names them, at heights that overlap: a column's
+                // own along its height, and a landing's on every layer from
+                // what it lands on to the column's.
+                // A via's metal is its own landing's; a column's, all of it.
+                let metal = |id: Id, column: Id| match &self.v.thing(id).def {
+                    Def::Via(_) => self.ix.metal_of_via(id),
+                    _ => self.ix.metal_of(column),
+                };
+                let shared = (px.0 == py.0).then(|| {
+                    let (mx, my) = (metal(a, x), metal(b, y));
+                    mx.into_iter().find_map(|(layer, t1, b1)| {
+                        let named = layers.as_ref().is_none_or(|l| l.contains(&layer));
+                        (named
+                            && my
+                                .iter()
+                                .any(|(l, t2, b2)| *l == layer && t1 <= *b2 && *t2 <= b1))
+                        .then_some(layer)
+                    })
+                });
+                if let Some(Some(layer)) = shared
+                    && px > py
+                {
+                    self.fail(
+                        range,
+                        format!(
+                            "{} stands right of {} by the order of `columns`, as their metal on {} \
+                             overlaps in height: this statement is against the written order",
+                            self.name(x),
+                            self.name(y),
+                            layer
+                        ),
+                    );
+                }
+            }
+            _ => {
+                let track = |id: Id| match &self.v.thing(id).def {
+                    Def::Track(_) => Some(id),
+                    Def::Wire(wire) => Some(wire.track),
+                    Def::Via(via) => via.of.and_then(|w| match &self.v.thing(w).def {
+                        Def::Wire(wire) => Some(wire.track),
+                        _ => None,
+                    }),
+                    _ => None,
+                };
+                let (Some(x), Some(y)) = (track(a), track(b)) else {
+                    return;
+                };
+                let (Some((fx, hx)), Some((fy, hy))) = (self.ix.height(x), self.ix.height(y))
+                else {
+                    return;
+                };
+                if fx != fy || hx < hy {
+                    return;
+                }
+                // Bound where a wire of each, on one layer, passes the other:
+                // both ends columns, and their places overlapping.
+                let runs = |t: Id| -> Vec<(String, X, X)> {
+                    self.v
+                        .track(t)
+                        .wires
+                        .iter()
+                        .filter_map(|&w| {
+                            let wire = self.v.wire(w);
+                            let joins: Vec<&Join> =
+                                wire.joins.iter().flat_map(Item::joins).collect();
+                            let place = |j: &Join| match j {
+                                Join::Via(v) => self.ix.column.get(&self.v.via(*v).column).copied(),
+                                _ => None,
+                            };
+                            let (first, last) = (place(joins.first()?)?, place(joins.last()?)?);
+                            Some((wire.layer.clone(), first.min(last), first.max(last)))
+                        })
+                        .collect()
+                };
+                let bound = runs(x).iter().any(|(l1, a1, b1)| {
+                    layers.as_ref().is_none_or(|l| l.contains(l1))
+                        && runs(y)
+                            .iter()
+                            .any(|(l2, a2, b2)| l1 == l2 && a1 < b2 && a2 < b1)
+                });
+                if bound {
+                    self.fail(
+                        range,
+                        format!(
+                            "{} stands below {} by the order of `rows`, as their wires pass each \
+                             other on one layer: this statement is against the written order",
+                            self.name(x),
+                            self.name(y)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+}

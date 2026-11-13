@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, bottom),
+                outn_col := column("outn"),
+                outp_col := column("outp"),
+                right_end(top, load, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd", contacts(load, "vdd")),
+                load := row("M3 | M4", sd = "down"),
+                t_out := track(
+                    wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
+                    wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"outn": "outp"}, columns = {outn_col: outp_col}),
+            ],
+        ),
+    ],
+    statements = [
+        width([], 500),
+        width(["outn"], 0, layers = ["m1", "m3"]),
+        width(["outn"], 500, layers = []),
+        width(["vdd"], 500),
+        width(["outp"], 700),
+    ],
+)

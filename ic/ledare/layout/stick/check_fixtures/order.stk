@@ -1,0 +1,41 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, tail, bottom),
+                outn_col := column("outn"),
+                tail_left := column("tail"),
+                bias_col := column("bias"),
+                tail_right := column("tail"),
+                outp_col := column("outp"),
+                right_end(top, load, pair, tail, bottom),
+                vss_col := column("vss"),
+                vdd_col := column("vdd"),
+            ],
+            rows = [
+                top := rail("vdd", vdd_col, contacts(load, "vdd")),
+                t_diode := track(
+                    wire("outn", gate(load, "outn"), contacts(load, "outn"), outn_col),
+                ),
+                load := row("M3 | M4", sd = "down"),
+                t_out := track(
+                    wire("outn", outn_col, [contacts(pair, "outn"), contacts(load, "outn")]),
+                    wire("outp", [outp_col, contacts(load, "outp")], end(), contacts(pair, "outp")),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_tail := track(
+                    wire("tail", tail_right, tail_left, contacts(pair, "tail")),
+                    wire("tail", [contacts(tail, "tail"), vss_col]),
+                ),
+                tail := row("M0", sd = "up"),
+                t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                bottom := rail("vss", contacts(tail, "vss")),
+            ],
+            straps = [
+                strap("vss", vss_col, bottom, layer = "m2"),
+                strap("vdd", contacts(pair, "tail"), contacts(load, "vdd")),
+                strap("vss", bottom, outn_col, layer = "m2"),
+            ],
+        ),
+    ],
+)

@@ -81,6 +81,24 @@ buffa_rust_library(
     proto = ":circuit_proto",
 )
 
+# The images of a block's nets under its schematic's pairs, which the action
+# that writes its circuit from its schematic writes beside it
+# (ic/ledare/schematic_circuit.py), for Stick's checks.
+proto_library(
+    name = "net_images_proto",
+    srcs = ["net_images.proto"],
+)
+
+py_proto_library(
+    name = "net_images_py_pb2",
+    deps = [":net_images_proto"],
+)
+
+buffa_rust_library(
+    name = "net_images_rust_proto",
+    proto = ":net_images_proto",
+)
+
 py_binary(
     name = "circuit_compiler",
     testonly = True,

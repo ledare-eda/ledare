@@ -58,8 +58,9 @@ report action, the children alone, which say whose cells hold its wires);
 as the child's own LedareBlockInfo has them. Empty for a block that names
 no children; a variant's are its block's.""",
         "circuit_writer": """The FilesToRunProvider of the binary that
-writes the block's circuit from its schematic alone, from a parameter file
-on a process (`name_circuit_writer`; ic/ledare/schematic_circuit.py), in
+writes the block's circuit from its schematic alone, and the images of its
+nets under its schematic's pairs, from a parameter file on a process
+(`name_circuit_writer`; ic/ledare/schematic_circuit.py), in
 the exec configuration, which `name_<pdk>_schematic_circuit` runs. It
 imports the block's code without its layout's. Every block has it.""",
         "declined_estimates": """Dict from an estimate of Ledare's of what
