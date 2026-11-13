@@ -34,7 +34,7 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.routing.lowering import assembly, keep_off, passes, results
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.keep_off import (
@@ -810,8 +810,7 @@ class EqualTest(unittest.TestCase):
                     layout,
                     graph,
                     pins,
-                    native.objects,
-                    native.object_layers,
+                    objects_of(native),
                     widen=False,
                 )
             # The room is a request of its own, built when it is asked for.

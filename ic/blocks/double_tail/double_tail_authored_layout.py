@@ -80,6 +80,7 @@ from ic.ledare.layout.routing import (
     Via,
     Wire,
     lower,
+    objects_of,
 )
 
 
@@ -746,8 +747,7 @@ def route_authored(
         layout.snapshot(),
         routing.graph(),
         native.pins,
-        native.objects,
-        native.object_layers,
+        objects_of(native),
     )
     # What it drew, which the lowering returns, drawing nothing itself.
     layout.apply(drawn.routed)

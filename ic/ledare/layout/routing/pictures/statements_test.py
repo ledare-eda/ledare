@@ -18,7 +18,7 @@ from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.routing.graph import Spacing
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -1101,9 +1101,7 @@ class StateTest(unittest.TestCase):
             LayoutError,
             re.escape('spacing apart: spacing("ina", "vss", times=2): vss shields ina'),
         ):
-            apply_lowering(
-                layout, graph, native.pins, native.objects, native.object_layers
-            )
+            apply_lowering(layout, graph, native.pins, objects_of(native))
         # A picture that states both is refused when drawn.
         layout, native = _placed("gf180mcuD")
         stated = [shield("ina", by="vss"), spacing("ina", "vss", times=2)]

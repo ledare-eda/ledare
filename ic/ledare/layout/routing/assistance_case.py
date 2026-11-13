@@ -6,7 +6,7 @@ from ic.ledare import units
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import Design, DrawnGraph, MatchedNets, Routing
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -91,7 +91,5 @@ def build(pdk: Pdk, *, assisted: bool = True, reverse: bool = False) -> Case:
         if i == 0:
             d.export("ground_port", "vss", strap)
     routing = d.finish()
-    drawn = apply_lowering(
-        layout, routing.graph(), native.pins, native.objects, native.object_layers
-    )
+    drawn = apply_lowering(layout, routing.graph(), native.pins, objects_of(native))
     return Case(block, layout.finish(), native, routing, drawn)

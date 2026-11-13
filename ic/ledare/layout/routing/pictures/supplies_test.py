@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import unittest
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import cast
 
 from ic.ledare import units
@@ -23,7 +24,8 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.layout import layout as declares_layout
 from ic.ledare.layout.routing import Design, Layer, Unproven
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -60,6 +62,13 @@ from ic.ledare.schematic.schematic import (
     out,
 )
 from ic.ledare.units_pb2 import Length
+
+
+def _layerless(native: NativeRows) -> dict[str, Object]:
+    """The rows' objects as this test lowers them, each standing for every
+    layer (`lowered.objects_of`, its layers dropped)."""
+    return {name: replace(o, layers=()) for name, o in objects_of(native).items()}
+
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -756,7 +765,10 @@ class RoutingTest(unittest.TestCase):
                 )
                 d.export("vss_port", "vss", wire)
                 drawn = apply_lowering(
-                    layout, d.finish().graph(), native.pins, native.objects
+                    layout,
+                    d.finish().graph(),
+                    native.pins,
+                    _layerless(native),
                 )
                 at = {n: (x, y) for n, x, y in drawn.points}
                 half = rail.height // 2
@@ -802,10 +814,12 @@ class RoutingTest(unittest.TestCase):
             with self.subTest(width=width), self.assertRaisesRegex(Unproven, "rail"):
                 layout, native = _placed("gf180mcuD")
                 graph = design(width, continues=False).finish().graph()
-                apply_lowering(layout, graph, native.pins, native.objects)
+                apply_lowering(layout, graph, native.pins, _layerless(native))
         layout, native = _placed("gf180mcuD")
         graph = design(0, continues=True).finish().graph()
-        drawn = dict(apply_lowering(layout, graph, native.pins, native.objects).shapes)
+        drawn = dict(
+            apply_lowering(layout, graph, native.pins, _layerless(native)).shapes
+        )
         self.assertEqual(drawn["rail"].rect.height, rail.height)
         # A width other than the rail's height can't continue it.
         layout, native = _placed("gf180mcuD")
@@ -813,7 +827,7 @@ class RoutingTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, "rail: continues .*, which is .* um across it, but is"
         ):
-            apply_lowering(layout, graph, native.pins, native.objects)
+            apply_lowering(layout, graph, native.pins, _layerless(native))
 
     def test_a_wire_as_wide_as_its_terminal_meets_nothing_unmarked(self) -> None:
         # A wire from the input's gate to the top edge, as wide as the
@@ -832,7 +846,12 @@ class RoutingTest(unittest.TestCase):
             across = gate.rect.width if width is None else width
             d.wire("up", start, top, layer=layer, direction="up", width=across)
             with self.subTest(width=across):
-                apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+                apply_lowering(
+                    layout,
+                    d.finish().graph(),
+                    native.pins,
+                    _layerless(native),
+                )
                 with self.assertRaisesRegex(
                     LayoutError,
                     "ina is 0 um from the cell's top edge, where the cell abuts",
@@ -854,7 +873,12 @@ class RoutingTest(unittest.TestCase):
             LayoutError,
             "up: continues pair.ina.gate.0, which is no tap row's rail",
         ):
-            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(
+                layout,
+                d.finish().graph(),
+                native.pins,
+                _layerless(native),
+            )
         # A rail is continued along it, left or right, and not across it.
         layout, native = _placed("gf180mcuD")
         (row_,) = [r for r in native.rows if r.rail is not None]
@@ -868,7 +892,12 @@ class RoutingTest(unittest.TestCase):
             f"down: continues {re.escape(row_.rail.name)} down, across it: a rail "
             "is continued along it, left or right",
         ):
-            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(
+                layout,
+                d.finish().graph(),
+                native.pins,
+                _layerless(native),
+            )
 
     def test_a_wire_narrower_than_its_layer_allows_is_refused(self) -> None:
         layout, native = _placed("sky130A")
@@ -879,7 +908,12 @@ class RoutingTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, "w: 0.1 um wide, under m1's least width, 0.14 um"
         ):
-            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(
+                layout,
+                d.finish().graph(),
+                native.pins,
+                _layerless(native),
+            )
 
     def test_a_runs_export_is_its_whole_run(self) -> None:
         layout, native = _placed("gf180mcuD")
@@ -894,7 +928,9 @@ class RoutingTest(unittest.TestCase):
         upper = d.wire("upper", landing, top, layer="m3", direction="up")
         d.wire("lower", landing, bottom, layer="m3", direction="down")
         d.export("vss_port", "vss", upper, run=True)
-        drawn = apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+        drawn = apply_lowering(
+            layout, d.finish().graph(), native.pins, _layerless(native)
+        )
         x = {n: x for n, x, _ in drawn.points}["landing"]
         (pin,) = _pins(layout, "vss")
         box = layout.cell.bbox

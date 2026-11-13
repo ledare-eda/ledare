@@ -17,7 +17,8 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, single_cuts
 from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
@@ -41,6 +42,13 @@ from ic.ledare.layout.routing.pictures.testing import (
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+
+
+def _layerless(native: NativeRows) -> dict[str, Object]:
+    """The rows' objects as this test lowers them, each standing for every
+    layer (`lowered.objects_of`, its layers dropped)."""
+    return {name: replace(o, layers=()) for name, o in objects_of(native).items()}
+
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -392,7 +400,9 @@ class LoweringTest(unittest.TestCase):
             layer="m2",
             direction="up",
         )
-        drawn = apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+        drawn = apply_lowering(
+            layout, d.finish().graph(), native.pins, _layerless(native)
+        )
         (pad,) = [s.rect for o, s in drawn.shapes if o == "landing" and s.layer == "m1"]
         self.assertTrue(_rail(native).contains(pad))
 
@@ -423,7 +433,7 @@ class LoweringTest(unittest.TestCase):
     def test_a_wire_continues_the_rail_on_from_one_that_does(self) -> None:
         layout, native = _placed("between")
         graph = self._continued().finish().graph()
-        drawn = apply_lowering(layout, graph, native.pins, native.objects)
+        drawn = apply_lowering(layout, graph, native.pins, _layerless(native))
         rail = _rail(native)
         runs = dict(drawn.runs)
         (head,) = [h for h, members in runs.items() if "to" in members]
@@ -469,7 +479,7 @@ class LoweringTest(unittest.TestCase):
                     layout,
                     replace(graph, segments=tuple(chosen)),
                     native.pins,
-                    native.objects,
+                    _layerless(native),
                 )
         # Nor does Design.wire take it on another layer.
         _, native = _placed("between")
@@ -507,7 +517,7 @@ class LoweringTest(unittest.TestCase):
                 "continues it left: a rail is continued along it, one way"
             ),
         ):
-            apply_lowering(layout, graph, native.pins, native.objects)
+            apply_lowering(layout, graph, native.pins, _layerless(native))
         # Nothing but a rail's pin or such a wire's end starts one.
         d = Design("loose")
         free = d.via("free", bottom="m1", top="m2")

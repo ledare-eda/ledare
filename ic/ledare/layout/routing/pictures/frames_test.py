@@ -30,7 +30,7 @@ from ic.ledare.layout.layout import (
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing.lowered import room
+from ic.ledare.layout.routing.lowered import objects_of, room
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -846,9 +846,7 @@ class FreeGapsTest(unittest.TestCase):
                     layout.snapshot(),
                     expansion.graph,
                     native.pins,
-                    native.objects,
-                    native.object_layers,
-                    native.object_spaces,
+                    objects_of(native),
                 )
                 assert found is not None
                 after = draw(layout, expansion, native).native
@@ -889,9 +887,7 @@ class FreeGapsTest(unittest.TestCase):
             layout.snapshot(),
             expansion.graph,
             native.pins,
-            native.objects,
-            native.object_layers,
-            native.object_spaces,
+            objects_of(native),
         )
         alone = room(*given)
         assert alone is not None and alone.gaps is not None

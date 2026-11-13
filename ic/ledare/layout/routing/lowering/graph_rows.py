@@ -40,7 +40,7 @@ from ic.ledare.layout.routing.lowering.placing import (
 from ic.ledare.layout.routing.lowering.proofs import separated
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice, Edge
-from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.lowering.spacings import Asked
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.transforms import transformed_side
@@ -456,8 +456,7 @@ class OrderSpaces(NamedTuple):
     extents: Mapping[str, list[Footprint]]
     own: Mapping[str, list[Footprint]]
     widened_by: Mapping[str, str]
-    object_layers: Mapping[str, Sequence[str]]
-    object_spaces: Mapping[str, Mapping[str, int]]
+    objects: Mapping[str, Object]
     default_space: int
     spaced: Asked
     clustered: Clusters
@@ -468,14 +467,12 @@ class OrderSpaces(NamedTuple):
     wide: dict[int, int]
 
 
-def _layers_of(
-    object_layers: Mapping[str, Sequence[str]], f: Footprint
-) -> tuple[str, ...] | None:
+def _layers_of(objects: Mapping[str, Object], f: Footprint) -> tuple[str, ...] | None:
     """A shape's layer; an object's own, else None: every layer."""
     if f.layer:
         return (f.layer,)
-    on = object_layers.get(f.owner)
-    return tuple(on) if on else None
+    o = objects.get(f.owner)
+    return o.layers if o is not None and o.layers else None
 
 
 def order_differences(
@@ -492,8 +489,7 @@ def order_differences(
         extents,
         own_extents,
         widened_by,
-        object_layers,
-        object_spaces,
+        objects,
         default_space,
         spaced,
         clustered,
@@ -532,8 +528,8 @@ def order_differences(
             for second in shapes(b):
                 key = (
                     order.layers,
-                    _layers_of(object_layers, first),
-                    _layers_of(object_layers, second),
+                    _layers_of(objects, first),
+                    _layers_of(objects, second),
                 )
                 gap = order_gaps.get(key, -1)
                 if gap == -1:
@@ -545,7 +541,7 @@ def order_differences(
                 if first.layer and first.layer == second.layer:
                     gap = max(gap, wide_space(first), wide_space(second))
                 why = reason
-                own, of = _own_space(object_spaces, order.layers, first, second)
+                own, of = _own_space(objects, order.layers, first, second)
                 if own > gap or (of and own == 0):
                     gap = own
                     why = f"{reason}, {um(own)} um apart on {of}"
@@ -587,7 +583,7 @@ def graph_orders(
     """The differences of the graph's orders but ``held``'s (`_held_open`),
     each checked: a supported direction, items that it names once, each an
     object with shapes, on the order's layers where it names them."""
-    extents, object_layers = spaces.extents, spaces.object_layers
+    extents, objects = spaces.extents, spaces.objects
     for i, order in enumerate(graph.orders):
         label = order.label(i)
         if order.direction not in ("left_to_right", "bottom_to_top", "top_to_bottom"):
@@ -601,8 +597,7 @@ def graph_orders(
                 raise LayoutError(f"{label}: unknown or empty object {name}")
         for name in order.items if order.layers else ():
             if not any(
-                (on := _layers_of(object_layers, f)) is None
-                or set(on) & set(order.layers)
+                (on := _layers_of(objects, f)) is None or set(on) & set(order.layers)
                 for f in extents[name]
             ):
                 raise LayoutError(
@@ -1014,19 +1009,21 @@ def _order_gap(
 
 
 def _own_space(
-    spaces: Mapping[str, Mapping[str, int]],
+    objects: Mapping[str, Object],
     order: Sequence[str],
     first: Footprint,
     second: Footprint,
 ) -> tuple[int, str]:
-    """The space of its own (``spaces``, by object and layer) that an
-    object among ``first`` and ``second`` keeps from the other, a shape, on
-    the shape's layer, where an order of ``order``'s layers keeps them apart
-    there; and what keeps it, for a reason: 0 where neither does."""
+    """The space of its own (`Object.spaces`, by layer) that an object of
+    ``objects`` among ``first`` and ``second`` keeps from the other, a
+    shape, on the shape's layer, where an order of ``order``'s layers keeps
+    them apart there; and what keeps it, for a reason: 0 where neither
+    does."""
     for shape, other in ((first, second), (second, first)):
         if not shape.layer or other.layer or (order and shape.layer not in order):
             continue
-        own = spaces.get(other.owner, {}).get(shape.layer)
+        o = objects.get(other.owner)
+        own = None if o is None else o.spaces.get(shape.layer)
         if own is not None:
             return own, f"{shape.layer} by {other.owner}'s own space"
     return 0, ""

@@ -25,7 +25,7 @@ from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.layout import width as layout_width
 from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing.graph import Graph, Width
-from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -433,9 +433,7 @@ class LayersTest(unittest.TestCase):
                     LayoutError,
                     f'^width w: width\\("out", 2400, layers="{layer}"\\): {message}',
                 ):
-                    apply_lowering(
-                        layout, graph, native.pins, native.objects, native.object_layers
-                    )
+                    apply_lowering(layout, graph, native.pins, objects_of(native))
 
     def test_a_layer_where_a_net_has_no_metal_is_refused(self) -> None:
         # The picture doesn't show a via's pads, which a width on their
@@ -590,8 +588,7 @@ class LayersTest(unittest.TestCase):
                 layout,
                 d.finish().graph(),
                 {**native.pins, **pads},
-                native.objects,
-                native.object_layers,
+                objects_of(native),
             )
             unsized = techniques.narrow_wires(layout.tech, layout.cell.shapes, [stated])
             if k == 0:
@@ -715,7 +712,7 @@ class RefusalsTest(unittest.TestCase):
         return layout, expansion.graph, native
 
     def _lower(self, layout: Layout, graph: Graph, native: NativeRows) -> None:
-        apply_lowering(layout, graph, native.pins, native.objects, native.object_layers)
+        apply_lowering(layout, graph, native.pins, objects_of(native))
 
     def test_a_width_under_a_layers_least(self) -> None:
         layout, graph, native = self._graph("sky130A", 200)
@@ -810,9 +807,7 @@ class RefusalsTest(unittest.TestCase):
         d.wire("up", via, top, layer="m3", direction="up")
         d.width("w", "out", 2400)
         pins = {**native.pins, "pad": Shape("m1", pad, "out")}
-        drawn = apply_lowering(
-            layout, d.finish().graph(), pins, native.objects, native.object_layers
-        )
+        drawn = apply_lowering(layout, d.finish().graph(), pins, objects_of(native))
         cuts = [shape.layer for owner, shape in drawn.shapes if owner == "v"]
         self.assertEqual(cuts.count("via1"), 2)
         self.assertEqual(cuts.count("via2"), 16)

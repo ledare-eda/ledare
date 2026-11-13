@@ -64,9 +64,11 @@ from ic.ledare.layout.routing.authoring import (
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph as DrawnGraph
 from ic.ledare.layout.routing.lowered import lower as lower
+from ic.ledare.layout.routing.lowered import objects_of as objects_of
 from ic.ledare.layout.routing.lowering import Lack as Lack
 from ic.ledare.layout.routing.lowering import Unproven as Unproven
 from ic.ledare.layout.routing.lowering.metric import ConstraintError as ConstraintError
 from ic.ledare.layout.routing.lowering.metric import (
     UnspecifiedGeometry as UnspecifiedGeometry,
 )
+from ic.ledare.layout.routing.lowering.rows import Object as Object

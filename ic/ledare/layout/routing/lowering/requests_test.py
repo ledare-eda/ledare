@@ -12,7 +12,9 @@ the arrays' rule's selection and the crossings of a matched band under
 equal coverage. Where the solve leaves the rows where they stand, the first
 request draws. The rows that a request holds are the lowering's own
 (`lowered.rows_of`): what the lowering reads of the placement's, field by
-field, as values that hold nothing of the placement's."""
+field, as values that hold nothing of the placement's, their objects records
+with the role and the net that the graph's order read from their names
+before (`Object`)."""
 
 from __future__ import annotations
 
@@ -34,14 +36,15 @@ from ic.ledare.layout.layout import (
     Snapshot,
     auto,
     frame,
+    resistors,
     row,
     single_cuts,
     tap,
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
-from ic.ledare.layout.routing.lowered import DrawnGraph
-from ic.ledare.layout.routing.lowering import graph_rows, passes
+from ic.ledare.layout.routing.lowered import DrawnGraph, objects_of
+from ic.ledare.layout.routing.lowering import Object, graph_order, graph_rows, passes
 from ic.ledare.layout.routing.lowering.request import Drawing
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -200,9 +203,7 @@ class _Lowering:
     snapshot: Snapshot
     graph: core.Graph
     pins: Mapping[str, Shape]
-    objects: Mapping[str, Rect] | None = None
-    object_layers: Mapping[str, Sequence[str]] | None = None
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None
+    objects: Mapping[str, Object] | None = None
     alike: Sequence[Sequence[int]] = ()
     relations: Relations | None = None
 
@@ -211,9 +212,7 @@ def _on(
     layout: Layout, native: NativeRows, graph: core.Graph, pins: Mapping[str, Shape]
 ) -> _Lowering:
     """``graph`` lowered on ``layout``'s rows ``native`` at ``pins``."""
-    return _Lowering(
-        layout.snapshot(), graph, pins, native.objects, native.object_layers
-    )
+    return _Lowering(layout.snapshot(), graph, pins, objects_of(native))
 
 
 def _picture(family: str, name: str, pdk: str) -> _Lowering:
@@ -276,8 +275,6 @@ class RequestsTest(unittest.TestCase):
             given.graph,
             given.pins,
             given.objects,
-            given.object_layers,
-            given.object_spaces,
         )
         request = lowered.request_of(*arguments, alike=given.alike)
         decision = passes.first(request, relations=given.relations)
@@ -319,13 +316,7 @@ class RequestsTest(unittest.TestCase):
             return offered(joined, lack)
 
         request = lowered.request_of(
-            given.snapshot,
-            given.graph,
-            given.pins,
-            given.objects,
-            given.object_layers,
-            given.object_spaces,
-            alike=given.alike,
+            given.snapshot, given.graph, given.pins, given.objects, alike=given.alike
         )
         passes.first(request, relations=relations)
         expected = graph_rows.joined_of(given.graph)
@@ -404,19 +395,35 @@ class RequestsTest(unittest.TestCase):
         # request draws what `lower` draws.
         layout, native = _rows()
         decision = passes.first(
-            lowered.request_of(
-                layout.snapshot(), ROWS, ROWS_PINS, native.objects, native.object_layers
-            )
+            lowered.request_of(layout.snapshot(), ROWS, ROWS_PINS, objects_of(native))
         )
         assert isinstance(decision, Decision)
         at, placed = _rows(decision.gaps[0])
         snapshot = at.snapshot()
-        lowering = (snapshot, ROWS, ROWS_PINS, placed.objects, placed.object_layers)
+        lowering = (snapshot, ROWS, ROWS_PINS, objects_of(placed))
         drawn = passes.first(lowered.request_of(*lowering))
         assert isinstance(drawn, Drawn)
         self.assertEqual(
             lowered._drawn_graph(drawn, snapshot), lowered.lower(*lowering)
         )
+
+
+def _parsed(native: NativeRows, name: str) -> tuple[str | None, str]:
+    """The role and the net of the placement's object ``name`` as the
+    graph's order parsed them from the name before the records
+    (`graph_order.places`): a row's bound, ``row.``; a box of one net's
+    metal, ``metal.``, its net the name's last part; a rail or a contact's
+    support, ``native.``, a rail's name ending in ``.rail``, its net its
+    pin's."""
+    if name.startswith("row."):
+        return "bound", ""
+    if name.startswith("metal."):
+        return "metal", name.rsplit(".", 1)[1]
+    if name.startswith("native."):
+        pin = native.pins.get(name.removeprefix("native."))
+        role = "rail" if name.endswith(".rail") else "support"
+        return role, pin.net if pin is not None else ""
+    return None, ""
 
 
 def _held(value: object, path: str = "rows") -> list[str]:
@@ -446,14 +453,21 @@ def _held(value: object, path: str = "rows") -> list[str]:
 
 class RowsOfTest(unittest.TestCase):
     """The lowering's rows (`lowered.rows_of`) on a stack of rows, on frames
-    side by side, and on the frames and arrays picture fixtures."""
+    side by side, and on the frames, arrays, resistors and capacitors
+    picture fixtures."""
 
     def natives(self) -> dict[str, NativeRows]:
-        rows, frames = _rows()[1], _frames()[1]
-        top = _picture("frames", "top gaps=auto", "gf180mcuD").snapshot.native_rows
-        square = _picture("widths", "square", "gf180mcuD").snapshot.native_rows
-        assert top is not None and square is not None
-        return {"rows": rows, "frames": frames, "top": top, "square": square}
+        natives = {"rows": _rows()[1], "frames": _frames()[1]}
+        for name, family, fixture in (
+            ("top", "frames", "top gaps=auto"),
+            ("square", "widths", "square"),
+            ("resistors", "resistors", "pair"),
+            ("capacitors", "capacitors", "over"),
+        ):
+            native = _picture(family, fixture, "gf180mcuD").snapshot.native_rows
+            assert native is not None
+            natives[name] = native
+        return natives
 
     def test_the_rows_say_what_the_placement_says(self) -> None:
         # Every field that the lowering reads, as the placement holds it,
@@ -514,7 +528,6 @@ class RowsOfTest(unittest.TestCase):
                 )
                 for field in (
                     "pins",
-                    "objects",
                     "anchors",
                     "owners",
                     "edges",
@@ -535,28 +548,91 @@ class RowsOfTest(unittest.TestCase):
                     with self.subTest(field=field):
                         self.assertEqual(getattr(rows, field), getattr(native, field))
 
+    def test_the_objects_are_records_with_the_roles_of_their_names(self) -> None:
+        # Each of the placement's objects as a record: its bound, layers,
+        # spaces of its own and row as the placement's maps give them, and
+        # the role and the net that the graph's order read from its name
+        # before the records (`_parsed`), so that no object's key moves. No
+        # fixture has a net whose name holds a dot, the one case where the
+        # two differ, as the next test shows.
+        roles: set[str | None] = set()
+        for name, native in self.natives().items():
+            with self.subTest(fixture=name):
+                objects = lowered.rows_of(native).objects
+                self.assertEqual(list(objects), list(native.objects))
+                for key, o in objects.items():
+                    self.assertEqual(
+                        (o.rect, o.layers, o.spaces, o.row, o.role, o.net),
+                        (
+                            native.objects[key],
+                            tuple(native.object_layers.get(key, ())),
+                            native.object_spaces.get(key, {}),
+                            native.anchors[key],
+                            *_parsed(native, key),
+                        ),
+                        key,
+                    )
+                    roles.add(o.role)
+        # Every role, and none that the parse left out.
+        self.assertEqual(roles, {"bound", "rail", "metal", "support"})
+
+    def test_a_box_of_a_dotted_nets_metal_is_keyed_by_its_net(self) -> None:
+        # Net names may hold dots (circuit/validate.py). R1 from a.b to z
+        # and R2 from z to a.b, in one row: its boxes of a.b's m1 and of
+        # z's are one rectangle, which their nets' places in the
+        # schematic's nets order. The graph's order keys each by its whole
+        # net's place (`graph_order.places`), never by a part of a name
+        # after its last dot, here b, which is no net.
+        pdk = pdks.load("gf180mcuD")
+        unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
+        netlist = Netlist()
+        netlist.add("R1", unit, a="a.b", b="z", body="vss")
+        netlist.add("R2", unit, a="z", b="a.b", body="vss")
+        ports = [inout("a.b"), inout("z"), ground("vss")]
+        layout = Layout(netlist.build("dotted", ports), pdk)
+        native = layout.place_rows(resistors("R1 R2", name="loads"))
+        graph = core.Graph((), ())
+        request = lowered.request_of(
+            layout.snapshot(), graph, native.pins, objects_of(native)
+        )
+        places = graph_order.places(request, graph, tech=layout.tech)
+        dotted, other = places.native["metal.loads.a.b"], places.native["metal.loads.z"]
+        self.assertEqual(dotted[:3], other[:3])
+        self.assertNotIn("b", places.nets)
+        self.assertEqual((dotted[3], other[3]), (places.nets["a.b"], places.nets["z"]))
+
     def test_the_rows_hold_nothing_of_the_placements(self) -> None:
         # Every part of the rows is frozen, and no mapping is the
         # placement's: clearing the placement's, each made a plain dict,
-        # changes none of the rows'.
-        fields = ("pins", "objects", "anchors", "owners", "edges")
+        # changes none of the rows', the objects' layers and spaces of their
+        # own, which their records hold, among them.
+        cleared = (
+            "pins",
+            "objects",
+            "object_layers",
+            "object_spaces",
+            "anchors",
+            "owners",
+            "edges",
+        )
+        held = ("pins", "objects", "anchors", "owners", "edges")
         filled: set[str] = set()
         for name, native in self.natives().items():
             with self.subTest(fixture=name):
                 self.assertEqual(_held(lowered.rows_of(native)), [])
                 given = dataclasses.replace(
-                    native, **{f: dict(getattr(native, f)) for f in fields}
+                    native, **{f: dict(getattr(native, f)) for f in cleared}
                 )
+                filled |= {f for f in cleared if getattr(given, f)}
                 rows = lowered.rows_of(given)
-                before = {f: dict(getattr(rows, f)) for f in fields}
-                filled |= {f for f in fields if before[f]}
-                for f in fields:
+                before = {f: dict(getattr(rows, f)) for f in held}
+                for f in cleared:
                     mapping = getattr(given, f)
                     assert isinstance(mapping, dict)
                     mapping.clear()
-                self.assertEqual({f: dict(getattr(rows, f)) for f in fields}, before)
+                self.assertEqual({f: dict(getattr(rows, f)) for f in held}, before)
         # Each mapping has something to clear in some fixture.
-        self.assertEqual(filled, set(fields))
+        self.assertEqual(filled, set(cleared))
 
 
 if __name__ == "__main__":

@@ -66,6 +66,18 @@ py_library(
     ],
 )
 
+# The lowering's records of the objects that the routing keeps its shapes
+# from (rows.Object).
+py_test(
+    name = "rows_test",
+    size = "small",
+    srcs = ["rows_test.py"],
+    deps = [
+        ":lowering",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
 # The lowering's library imports none of its caller's modules: every module
 # of it imports in a process that depends on it alone, which carries none
 # of them.
@@ -239,8 +251,10 @@ py_test(
     ]
 ]
 
-# Apart from the list above, as it draws two of the picture fixtures
-# (fixture_goldens), frames and arrays, for decisions whose fields are filled.
+# Apart from the list above, as it draws some of the picture fixtures
+# (fixture_goldens): frames and arrays, for decisions whose fields are
+# filled; landings, for the order completion's joins; and resistors and
+# capacitors, for the rows' objects' records.
 py_test(
     name = "requests_test",
     size = "small",

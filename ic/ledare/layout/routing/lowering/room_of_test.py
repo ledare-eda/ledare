@@ -21,6 +21,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
+from ic.ledare.layout.routing.lowered import objects_of
 from ic.ledare.layout.routing.lowering import _cpsat, passes
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, IntegerMetric
 from ic.ledare.layout.routing.lowering.request import RoomRequest
@@ -71,8 +72,7 @@ def _failed() -> tuple[Layout, NativeRows, ConstraintError]:
             layout.snapshot(),
             GRAPH,
             PINS,
-            native.objects,
-            native.object_layers,
+            objects_of(native),
             widen=False,
         )
     except ConstraintError as error:
@@ -93,13 +93,11 @@ class RoomOfTest(unittest.TestCase):
                     layout.snapshot(),
                     GRAPH,
                     PINS,
-                    native.objects,
-                    native.object_layers,
+                    objects_of(native),
                 ),
                 GRAPH,
                 PINS,
-                native.objects,
-                native.object_layers,
+                objects_of(native),
                 tech=layout.tech,
             )
         error = raised.exception
@@ -113,9 +111,9 @@ class RoomOfTest(unittest.TestCase):
         # constraints are built again with no metric model and no call of
         # the solver.
         layout, native, error = _failed()
-        objects, object_layers = native.objects, native.object_layers
+        objects = objects_of(native)
         request = lowered.request_of(
-            layout.snapshot(), GRAPH, PINS, objects, object_layers, widen=False
+            layout.snapshot(), GRAPH, PINS, objects, widen=False
         )
         assert error.conflict is not None and error.crossings is not None
         unsolved = AssertionError("the room's constraints are built with a solve")
@@ -130,8 +128,6 @@ class RoomOfTest(unittest.TestCase):
                 GRAPH,
                 PINS,
                 objects,
-                object_layers,
-                None,
                 error.orders,
                 error.crossings,
                 (),
@@ -168,8 +164,7 @@ class RoomOfTest(unittest.TestCase):
                     at.snapshot(),
                     GRAPH,
                     PINS,
-                    native.objects,
-                    native.object_layers,
+                    objects_of(native),
                 )
                 if holds:
                     lowered.lower(*lowering, widen=False)
@@ -180,29 +175,23 @@ class RoomOfTest(unittest.TestCase):
     def test_the_room_holds_whatever_becomes_of_lowers_arguments(self) -> None:
         # The room is built when it is asked for, from copies of what
         # `lower` was given: a caller that clears or reuses its mappings
-        # after the error gets the same room.
+        # after the error gets the same room. The objects' records hold
+        # their layers as tuples, which no caller changes.
         layout, native = _placed()
         snapshot = layout.snapshot()
-        pins, objects = dict(PINS), dict(native.objects)
-        object_layers = {n: list(ls) for n, ls in native.object_layers.items()}
+        pins, objects = dict(PINS), objects_of(native)
         alike: list[list[int]] = [[0]]
         with self.assertRaises(ConstraintError) as raised:
-            lowered.lower(
-                snapshot, GRAPH, pins, objects, object_layers, widen=False, alike=alike
-            )
+            lowered.lower(snapshot, GRAPH, pins, objects, widen=False, alike=alike)
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
-        request = lowered.request_of(
-            snapshot, GRAPH, PINS, native.objects, native.object_layers
-        )
+        request = lowered.request_of(snapshot, GRAPH, PINS, objects_of(native))
         given = passes.room_of(
             RoomRequest(request, error.conflict, error.orders, error.crossings)
         )
         self.assertIsNotNone(given)
         pins.clear()
         objects.clear()
-        for layers in object_layers.values():
-            layers.clear()
         alike[0].append(1)
         self.assertEqual(error.room, given)
 
@@ -219,8 +208,7 @@ class RoomOfTest(unittest.TestCase):
                     layout.snapshot(),
                     GRAPH,
                     PINS,
-                    native.objects,
-                    native.object_layers,
+                    objects_of(native),
                     widen=False,
                 )
             text = str(raised.exception)

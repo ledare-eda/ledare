@@ -26,7 +26,7 @@ from ic.ledare.layout.layout import (
     row,
     tap,
 )
-from ic.ledare.layout.routing.lowered import room
+from ic.ledare.layout.routing.lowered import objects_of, room
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -140,9 +140,7 @@ class ImageGapsTest(unittest.TestCase):
                         layout.snapshot(),
                         expansion.graph,
                         native.pins,
-                        native.objects,
-                        native.object_layers,
-                        native.object_spaces,
+                        objects_of(native),
                         alike=alike if held else (),
                     )
                     for held in (False, True)

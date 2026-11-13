@@ -28,7 +28,7 @@ from ic.ledare.layout.routing.graph import (
     path,
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
-from ic.ledare.layout.routing.lowering import straight_runs
+from ic.ledare.layout.routing.lowering import Object, straight_runs
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
@@ -315,7 +315,7 @@ class SegmentsTest(unittest.TestCase):
                         layout,
                         graph,
                         {"a": Shape("m1", rail, "link")},
-                        {"wall": wall},
+                        {"wall": Object(wall)},
                     )
                     pad = next(
                         s.rect for o, s in drawn.shapes if o == "v" and s.layer == "m1"
@@ -394,7 +394,7 @@ class SegmentsTest(unittest.TestCase):
                 )
                 # One cut's pad, which the test is of: two would make room.
                 layout.state(single_cuts("link", at="v", why="the test's subject"))
-                drawn = apply_lowering(layout, graph, pins, {"wall": wall})
+                drawn = apply_lowering(layout, graph, pins, {"wall": Object(wall)})
                 shapes = {o: s.rect for o, s in drawn.shapes if s.layer == "m1"}
                 (fill,) = [r for o, r in shapes.items() if o.startswith("$native_end:")]
                 self.assertEqual(shapes["strap"].y0, top)
@@ -639,7 +639,7 @@ class SegmentsTest(unittest.TestCase):
                 (Export("link", "two"),),
             )
             drawn = apply_lowering(
-                layout, graph, pins, {"limit": Rect(0, 10000, 500, 11000)}
+                layout, graph, pins, {"limit": Object(Rect(0, 10000, 500, 11000))}
             )
             points = {n: (x, y) for n, x, y in drawn.points}
             self.assertEqual(points["joint"], (2000, 0))
@@ -652,7 +652,7 @@ class SegmentsTest(unittest.TestCase):
             before = tuple(blocked.cell.shapes)
             with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
                 apply_lowering(
-                    blocked, graph, pins, {"limit": Rect(0, 10000, 500, 11000)}
+                    blocked, graph, pins, {"limit": Object(Rect(0, 10000, 500, 11000))}
                 )
             self.assertEqual(tuple(blocked.cell.shapes), before)
 
@@ -842,8 +842,8 @@ class SegmentsTest(unittest.TestCase):
     def test_obstacle_needs_a_selected_side(self) -> None:
         f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
         a, b = f.pins["R0.a"].rect, f.pins["R1.a"].rect
-        gap = f.objects["R1"].x0 - f.objects["R0"].x1
-        x = f.objects["R0"].x1 + gap // 2
+        gap = f.objects["R1"].rect.x0 - f.objects["R0"].rect.x1
+        x = f.objects["R0"].rect.x1 + gap // 2
         obstacle = Rect(x, a.y1 + gap // 2, x + gap // 4, b.y0 - gap // 2)
         f.layout.add("m1", obstacle, "b0")
         graph = replace(cases.program("dogleg"), orders=())
@@ -851,7 +851,7 @@ class SegmentsTest(unittest.TestCase):
         with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
             apply_lowering(f.layout, graph, f.pins, f.objects)
         self.assertEqual(tuple(f.layout.cell.shapes), before)
-        f.objects["obstacle"] = obstacle
+        f.objects["obstacle"] = Object(obstacle)
         # No emission on failure; the same Layout can accept a selected repair.
         graph = replace(
             graph, orders=(left_to_right(["R0", "link.spine", "obstacle", "R1"]),)
@@ -870,11 +870,11 @@ class SegmentsTest(unittest.TestCase):
         apart: dict[str, dict[str, int]] = {}
         for on in ((), ("m1",), ("diff",)):
             f = cases.prepare(pdk, "transition")
-            layers = {"R0": on, "R1": on} if on else {}
-            drawn = apply_lowering(f.layout, graph, f.pins, f.objects, layers)
+            objects = {n: replace(o, layers=on) for n, o in f.objects.items()}
+            drawn = apply_lowering(f.layout, graph, f.pins, objects)
             pads = {s.layer: s.rect for o, s in drawn.shapes if o == "a_lift"}
             apart[str(on)] = {
-                layer: r.x0 - f.objects["R0"].x1 for layer, r in pads.items()
+                layer: r.x0 - f.objects["R0"].rect.x1 for layer, r in pads.items()
             }
         tech = f.layout.tech
         self.assertLess(tech.space("m1"), tech.space("m3"))
@@ -893,11 +893,8 @@ class SegmentsTest(unittest.TestCase):
                     orders=(replace(left_to_right(["R0", "a_lift"]), layers=("m2",)),),
                 ),
                 f.pins,
-                f.objects,
-                {"R0": ("m1",)},
+                {**f.objects, "R0": replace(f.objects["R0"], layers=("m1",))},
             )
-        with self.assertRaisesRegex(LayoutError, "R9: layers need an object"):
-            apply_lowering(f.layout, graph, f.pins, f.objects, {"R9": ("m1",)})
 
     def test_path_exposes_named_segments_and_turns(self) -> None:
         route = path(
@@ -1026,7 +1023,7 @@ def _joined_vias(
     low = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
     pins = {"a": next(s for s in low if s.layer == "m1")}
     orders: tuple[SpatialOrder, ...] = ()
-    objects: dict[str, Rect] = {}
+    objects: dict[str, Object] = {}
     if gap is not None:
         # The upper via's shapes about its point, two cuts, as the lowering
         # draws it where only the run holds it.
@@ -1044,10 +1041,10 @@ def _joined_vias(
         at = (a.x1 - b.x0 if horizontal else a.y1 - b.y0) + gap
         edge = at + nearest - tech.drawn_space("m2")
         if horizontal:
-            objects["wall"] = Rect(-6000, 2000, edge, 2400)
+            objects["wall"] = Object(Rect(-6000, 2000, edge, 2400))
             orders = (left_to_right(["wall", "vb"]),)
         else:
-            objects["wall"] = Rect(2000, -6000, 2400, edge)
+            objects["wall"] = Object(Rect(2000, -6000, 2400, edge))
             orders = (bottom_to_top(["wall", "vb"]),)
     graph = Graph(
         (Pin("a", "a"), Via("va", "m1", "m2", "a"), Via("vb", "m2", "m3")),

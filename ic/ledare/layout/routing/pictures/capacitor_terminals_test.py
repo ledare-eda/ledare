@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
@@ -24,7 +25,8 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing import Design, Unproven
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -51,6 +53,13 @@ from ic.ledare.layout.routing.pictures.testing import (
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
+
+
+def _spaceless(native: NativeRows) -> dict[str, Object]:
+    """The rows' objects as this test lowers them, with no space of their
+    own (`lowered.objects_of`, its spaces dropped)."""
+    return {name: replace(o, spaces={}) for name, o in objects_of(native).items()}
+
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -280,16 +289,14 @@ class DrawTest(unittest.TestCase):
                             layout,
                             expansion.graph,
                             native.pins,
-                            native.objects,
-                            native.object_layers,
+                            _spaceless(native),
                         )
                 else:
                     apply_lowering(
                         layout,
                         expansion.graph,
                         native.pins,
-                        native.objects,
-                        native.object_layers,
+                        _spaceless(native),
                     )
 
     def test_the_plate_s_space_widens_a_gap(self) -> None:
@@ -338,9 +345,7 @@ class DrawTest(unittest.TestCase):
                 layout,
                 design.finish().graph(),
                 native.pins,
-                native.objects,
-                native.object_layers,
-                native.object_spaces,
+                objects_of(native),
             )
         self.assertIn(
             ("down", "m3", "row.cc", "m3"),
@@ -354,25 +359,19 @@ class DrawTest(unittest.TestCase):
         layout, native = _placed("over", "sky130A")
         expansion = expand(CASES["over"].routing("sky130A"), native, name="over")
         for spaces, message in (
-            ({"row.none": {"m3": 1200}}, "row.none: spaces need an object"),
-            ({"row.cc": {}}, "row.cc: spaces need an object, and at least one"),
             (
-                {"row.cc": {"m5": 1200}},
-                "on a layer that it stands for, in nonnegative nm.*not 1200 on m5",
+                {"m5": 1200},
+                "row.cc: a space of its own is on a layer that it stands for, "
+                "in nonnegative nm.*not 1200 on m5",
             ),
-            ({"row.cc": {"capm": 1200}}, "not 1200 on capm"),
-            ({"row.cc": {"m3": -1}}, "not -1 on m3"),
+            ({"capm": 1200}, "not 1200 on capm"),
+            ({"m3": -1}, "not -1 on m3"),
         ):
             with self.subTest(spaces=spaces):
+                objects = _spaceless(native)
+                objects["row.cc"] = replace(objects["row.cc"], spaces=spaces)
                 with self.assertRaisesRegex(LayoutError, message):
-                    apply_lowering(
-                        layout,
-                        expansion.graph,
-                        native.pins,
-                        native.objects,
-                        native.object_layers,
-                        spaces,
-                    )
+                    apply_lowering(layout, expansion.graph, native.pins, objects)
 
 
 def _paired(pdk: pdks.Pdk, capacitors: bool = True) -> Block:

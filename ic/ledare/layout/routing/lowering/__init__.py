@@ -35,5 +35,6 @@ from ic.ledare.layout.routing.lowering.results import Relations as Relations
 from ic.ledare.layout.routing.lowering.results import Unproven as Unproven
 from ic.ledare.layout.routing.lowering.rows import Contact as Contact
 from ic.ledare.layout.routing.lowering.rows import Frame as Frame
+from ic.ledare.layout.routing.lowering.rows import Object as Object
 from ic.ledare.layout.routing.lowering.rows import Row as Row
 from ic.ledare.layout.routing.lowering.rows import Rows as Rows

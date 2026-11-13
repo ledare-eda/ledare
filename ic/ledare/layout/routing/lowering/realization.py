@@ -80,7 +80,7 @@ def filled(
     # And between a landing's pad and other native metal of its net, which
     # the proof doesn't keep a spacing from: the pad of a gate's access that
     # overhangs its bar towards the row, by a diode's drain strap (the bank
-    # once its rows stood for their own layers alone, see object_layers).
+    # once its rows stood for their own layers alone, see `Object.layers`).
     for access in graph.accesses:
         footprints += _native_notches(
             tech,

@@ -10,6 +10,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import Design, Unproven
 from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.spacing import obstacles_of, plate_obstacles, plate_problems
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, inout
@@ -210,9 +211,7 @@ class CapacitorEdgesTest(unittest.TestCase):
             layout,
             d.finish().graph(),
             pins,
-            {"plate": Rect(0, 0, 10000, 10000)},
-            {"plate": ["m1"]},
-            {"plate": {"m1": 0}},
+            {"plate": Object(Rect(0, 0, 10000, 10000), ("m1",), {"m1": 0})},
         )
         self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 

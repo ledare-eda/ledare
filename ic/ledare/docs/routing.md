@@ -18,12 +18,13 @@ layout construction.
 ## Authoring and lowering
 
 Here is a dogleg between two placed M1 terminals. `pins` maps source identities
-to net-labelled `Shape` windows; `objects` maps obstacle names to fixed `Rect`
-bounds, each standing for every layer unless `object_layers` names its own, and
-`object_spaces` the space of its own that some keep on a layer (a capacitor
-row's bound). These windows and obstacles come from the actual placed geometry,
-not estimated coordinates. `layout` already contains the devices and their
-native metal.
+to net-labelled `Shape` windows; `objects` maps obstacle names to records
+(`Object`) of their fixed `Rect` bounds, each standing for every layer unless it
+gives layers of its own, and with the space of its own that some keep on a layer
+(a capacitor row's bound). `objects_of(native)` gives the native rows' as
+records, with the row, the role and the net of each. These windows and obstacles
+come from the actual placed geometry, not estimated coordinates. `layout`
+already contains the devices and their native metal.
 
 ```python
 from ic.ledare.layout.routing import Design, Leg, lower
@@ -205,8 +206,9 @@ ground_bound = d.obstacle(rail.obstacle)
 device_bound = d.obstacle(devices.obstacle)
 d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_bound])
 # Add the remaining connections and port exports before lowering:
+# from ic.ledare.layout.routing import lower, objects_of
 # drawn = lower(layout.snapshot(), d.finish().graph(), native.pins,
-#               native.objects, native.object_layers, native.object_spaces)
+#               objects_of(native))
 # layout.apply(drawn.routed)
 ```
 
@@ -364,10 +366,10 @@ a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
   a well as a row of resistors does.
 - Its bound, `row.<name>`, the box of its conductors and cuts, keeps other metal
   of the bottom plate's layer that space: `native.object_spaces` gives it, and
-  an order against the bound keeps it on that layer
-  (`lower(..., object_spaces=)`, which pictures pass). The lowering's proof
-  keeps unrelated metal from the plate itself; its own net's keeps the layer's
-  space from it, unless the proof takes the two as one conductor (see
+  an order against the bound keeps it on that layer (its record's `spaces`,
+  which `objects_of` gives and pictures pass). The lowering's proof keeps
+  unrelated metal from the plate itself; its own net's keeps the layer's space
+  from it, unless the proof takes the two as one conductor (see
   [Lowering boundary and limits](#lowering-boundary-and-limits)). On the
   descriptor's no-straddle layers the bound instead carries zero space: shapes
   may abut the bound, and the proof requires disjointness from each top plate or
@@ -523,9 +525,13 @@ native = layout.place_frames(first, second, compensation, align="top")
 contact returns the corresponding name. `native.object_layers` gives each row's
 bound the row's own layers, those that its shapes conduct on or join (its
 diffusion, poly, contacts and metal, not its wells and implants); the other
-objects stand for every layer. A bounding box can contain empty space; native
-shapes in the Layout remain the physical clearance obstacles. The result also
-exposes the native shapes, actual row envelopes and finger/dummy accounting.
+objects stand for every layer. `objects_of(native)` gives them as the records
+that `lower` takes (`Object`), each with its layers and spaces of its own, its
+row, its role there (its bound, rail, box of one net's metal or contact's
+support) and its net, which the lowering's tie-breaks read in place of the
+names. A bounding box can contain empty space; native shapes in the Layout
+remain the physical clearance obstacles. The result also exposes the native
+shapes, actual row envelopes and finger/dummy accounting.
 
 Placement checks devices, body topology and mirrored pairs (the rows' own rules,
 `rows/checking.py`, and the schematic's pairs) before any shapes are added.
@@ -553,16 +559,16 @@ no global order if their separation follows from the supplied constraints.
 An order separates every shape of one item from every shape of the next, by the
 rules' space between their layers, or a grid where the rules give none, so that
 each stays on its side. A placed object stands for every layer, and an order
-keeps every shape the graph's largest space from it, unless `object_layers`
-gives it layers of its own: then it keeps shapes from it as from shapes on those
-layers, and at least the space of its own on a layer that `object_spaces` gives
-it, as a capacitor row's bound keeps other metal of its bottom plate's layer the
-plate's space. A native row's bound stands for the row's own layers, so an order
-keeps an item's `m1` `m1`'s space from the row, and its `m2` and `m3` a grid: a
-column beside a row needn't keep `m3`'s space from diffusion that `m3` never
-meets. With `layers=["m2"]` an order separates only their shapes on the same one
-of those layers, and any of their shapes from a layerless object such as a rail:
-where they face. The layer names may include cuts, for example
+keeps every shape the graph's largest space from it, unless its record
+(`Object.layers`) gives it layers of its own: then it keeps shapes from it as
+from shapes on those layers, and at least the space of its own on a layer that
+its `spaces` give it, as a capacitor row's bound keeps other metal of its bottom
+plate's layer the plate's space. A native row's bound stands for the row's own
+layers, so an order keeps an item's `m1` `m1`'s space from the row, and its `m2`
+and `m3` a grid: a column beside a row needn't keep `m3`'s space from diffusion
+that `m3` never meets. With `layers=["m2"]` an order separates only their shapes
+on the same one of those layers, and any of their shapes from a layerless object
+such as a rail: where they face. The layer names may include cuts, for example
 `layers=["via1"]`, to order the cuts while allowing their metal pads to overlap.
 An item with no shape on the order's layers is refused, since the order would
 separate nothing. Shapes the order no longer separates are still checked, and an

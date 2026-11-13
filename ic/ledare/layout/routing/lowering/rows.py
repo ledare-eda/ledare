@@ -2,14 +2,18 @@
 "The lowering is a pure function from data to data, ..."): frozen values of
 their own (`Rows`, `Row`, `Frame`, `Contact`), which the lowering's caller
 builds from the rows' placement's (`lowered.rows_of`), holding nothing that
-the caller holds, the placement's plans and declarations among it. What they
-say of their gaps and their frames, the placement says from the same values
-(rows/placed.py: `free`, `adjacent`, `aligned`)."""
+the caller holds, the placement's plans and declarations among it; and the
+objects that the routing keeps its shapes from, as records (`Object`), the
+rows' among them with their row, role and net, which the graph's order reads
+in place of their names. What the rows say of their gaps and their frames,
+the placement says from the same values (rows/placed.py: `free`,
+`adjacent`, `aligned`)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal
 
 from ic.ledare.layout.cell import Shape
@@ -24,6 +28,37 @@ from ic.ledare.layout.rows.placed import (
     aligned,
     free,
 )
+
+# What a native row's object is of its row (`Object.role`): its bound, its
+# tap's rail, a box of one net's metal, or a contact's support.
+Role = Literal["bound", "rail", "metal", "support"]
+
+
+@dataclass(frozen=True)
+class Object:
+    """An object that a lowering keeps the routing's shapes from and that
+    the graph's orders name, by the name that keys it among a request's
+    objects: its rectangle; the layers that it stands for, every layer
+    where it gives none (decisions/authored_routing.md, "A native row's
+    bound stands for the row's own layers"); its space of its own from other
+    metal, by layer ("A row of a capacitor's bound keeps other metal of its
+    bottom plate's layer the plate's space, ..."); and, of a native row's,
+    the row that holds it, what it is of that row (``role``) and its net, ""
+    for a bound, which the graph's order reads (`graph_order.places`) in
+    place of the object's name. One that no row holds has no row, role or
+    net. Its layers are a tuple and its spaces a read-only copy, whatever
+    it is given."""
+
+    rect: Rect
+    layers: tuple[str, ...] = ()
+    spaces: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    row: str = ""
+    role: Role | None = None
+    net: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "layers", tuple(self.layers))
+        object.__setattr__(self, "spaces", MappingProxyType(dict(self.spaces)))
 
 
 @dataclass(frozen=True)
@@ -93,7 +128,8 @@ class Rows:
     `NativeRows`): the rows, top to bottom, frame by frame; the frames side
     by side, left to right, none where one frame is placed; the routing's
     sources bound to native metal (``pins``) and the objects that orders
-    name (``objects``); the row of each pin and object (``anchors``) and of
+    name, each with its row, role and net (``objects``); the row of each pin
+    and object (``anchors``) and of
     each of the rows' shapes (``owners``); the edges of the implants, wells
     and rings' taps that no row owns (``edges``); the latch-up reaches and
     the rows whose limit steps (``reaches``, ``stepped``); each gap's least
@@ -106,7 +142,7 @@ class Rows:
     rows: tuple[Row, ...]
     frames: tuple[Frame, ...]
     pins: Mapping[str, Shape]
-    objects: Mapping[str, Rect]
+    objects: Mapping[str, Object]
     anchors: Mapping[str, str]
     owners: Mapping[Shape, str]
     edges: Mapping[Shape, Edges]

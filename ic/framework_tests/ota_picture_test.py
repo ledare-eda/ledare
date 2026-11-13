@@ -37,6 +37,8 @@ from ic.ledare.layout.routing import (
     Routing,
     lower,
 )
+from ic.ledare.layout.routing.lowered import objects_of
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -63,6 +65,13 @@ from ic.ledare.layout.routing.renaming import (
     relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
+
+
+def _layerless(native: NativeRows) -> dict[str, Object]:
+    """The rows' objects as this test lowers them, each standing for every
+    layer (`lowered.objects_of`, its layers dropped)."""
+    return {name: replace(o, layers=()) for name, o in objects_of(native).items()}
+
 
 PDKS = ota_parameters.PROCESSES
 
@@ -443,7 +452,7 @@ class OtaPictureTest(unittest.TestCase):
                         target.snapshot(),
                         replace(graph, orders=turned),
                         native.pins,
-                        native.objects,
+                        _layerless(native),
                     )
                 # Nothing but the native rows, as they were placed.
                 self.assertIs(target.native_rows, native)
@@ -453,7 +462,7 @@ class OtaPictureTest(unittest.TestCase):
                     target.snapshot(),
                     replace(graph, orders=()),
                     native.pins,
-                    native.objects,
+                    _layerless(native),
                 )
                 target.apply(result.routed)
                 self.assertEqual(

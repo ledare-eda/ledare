@@ -18,6 +18,7 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
 )
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import expand, landing_cases, mirror_x, parse
 from ic.ledare.layout.routing.renaming import (
@@ -55,11 +56,11 @@ class ReversingTest(unittest.TestCase):
             spacings=(Spacing("apart", ("x",), ("y",), 2),),
             same_metals=(SameMetal("off", ("M1", "M2"), "none"),),
         )
-        renamed, objects, layers, spaces = reversing(
-            graph, {"row": Rect(0, 0, 1, 1)}, {"row": ("m1",)}, {"row": {"m1": 9}}
-        )
-        self.assertEqual(layers, {next(iter(objects)): ("m1",)})
-        self.assertEqual(spaces, {next(iter(objects)): {"m1": 9}})
+        row = Object(Rect(0, 0, 1, 1), ("m1",), {"m1": 9}, "upper", "bound")
+        renamed, objects = reversing(graph, {"row": row})
+        # Renamed, each object keeps its record, its layers, spaces, row and
+        # role among it.
+        self.assertEqual(list(objects.values()), [row])
         old = ["a", "b", "v", "s", "row"]
         new = [*(n.name for n in renamed.nodes), renamed.segments[0].name, *objects]
         # Every two names compare the other way round.

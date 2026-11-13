@@ -322,10 +322,11 @@ class NativeRow:
     where several stand side by side (`place_frames`), else "".
     ``clearance`` is a passive row's drawing's clearance
     (`passives.Drawing.clearance`), which other rows' shapes keep from its
-    envelope; 0 for other rows. ``plan`` is a transistor row's as planned,
-    which `building.build_mos` draws, and which a cell records for the
-    source's distance to its taps' check to draw again; None for other
-    rows.
+    envelope; 0 for other rows. ``metal`` names the row's boxes of one net's
+    "m1" among NativeRows.objects, each with its net. ``plan`` is a
+    transistor row's as planned, which `building.build_mos` draws, and which
+    a cell records for the source's distance to its taps' check to draw
+    again; None for other rows.
     """
 
     declaration: Native
@@ -338,6 +339,7 @@ class NativeRow:
     frame: str = ""
     clearance: int = 0
     tap_distance: TapDistance | None = None
+    metal: tuple[tuple[str, str], ...] = ()
     # Not compared: a plan is mutable, and the row is its placement.
     plan: planning.MosRow | None = field(default=None, compare=False)
 
@@ -1463,7 +1465,7 @@ def _place(
         # The row's own layers, which its shapes conduct on or join: not its
         # wells and implants, which no routing layer keeps a space from.
         object_layers["row." + name] = _own_layers(tech, drawn.shapes)
-        _metal(name, drawn.shapes, objects, anchors)
+        metal = _metal(name, drawn.shapes, objects, anchors)
         extent = Rect.bounding(s.rect for s in drawn.shapes)
         native.append(
             NativeRow(
@@ -1476,6 +1478,7 @@ def _place(
                 offset,
                 frame,
                 tap_distance=measured.get(name),
+                metal=metal,
                 plan=plans.get(name),
             )
         )
@@ -1828,13 +1831,18 @@ def _metal(
     shapes: Sequence[Shape],
     objects: dict[str, Rect],
     anchors: dict[str, str],
-) -> None:
-    """Row ``name``'s per-net "m1" bounding boxes, as objects."""
+) -> tuple[tuple[str, str], ...]:
+    """Row ``name``'s per-net "m1" bounding boxes, as objects: their names,
+    each with its net (`NativeRow.metal`)."""
+    named: list[tuple[str, str]] = []
     for net in sorted({s.net for s in shapes if s.layer == "m1" and s.net}):
-        objects[f"metal.{name}.{net}"] = Rect.bounding(
+        box = f"metal.{name}.{net}"
+        objects[box] = Rect.bounding(
             s.rect for s in shapes if s.layer == "m1" and s.net == net
         )
-        anchors[f"metal.{name}.{net}"] = name
+        anchors[box] = name
+        named.append((box, net))
+    return tuple(named)
 
 
 def _moved(drawing: passives.Drawing, dy: int) -> passives.Drawing:
@@ -2025,7 +2033,7 @@ def _passive_row(
     objects["row." + name] = bound
     anchors["row." + name] = name
     object_layers["row." + name] = layers
-    _metal(name, drawn.shapes, objects, anchors)
+    metal = _metal(name, drawn.shapes, objects, anchors)
     return NativeRow(
         declaration,
         bound,
@@ -2036,6 +2044,7 @@ def _passive_row(
         offset,
         frame,
         drawn.clearance,
+        metal=metal,
     )
 
 
