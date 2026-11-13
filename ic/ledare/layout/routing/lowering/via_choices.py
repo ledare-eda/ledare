@@ -16,7 +16,13 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph, FirstPass
-from ic.ledare.layout.statements import TwoCuts
+from ic.ledare.layout.statements import (
+    TwoCuts,
+    cut_mode,
+    single_nets,
+    single_vias,
+    stated_two_cut_vias,
+)
 from ic.ledare.layout.tech import Tech
 
 
@@ -34,7 +40,7 @@ def named_two_cuts(snapshot: Snapshot, graph: Graph) -> frozenset[str]:
     """The vias of ``graph`` that the block's statements of two cuts
     (`Layout.two_cuts`) name, which `drew` notes as found."""
     names = {n.name for n in graph.nodes}
-    return frozenset(v for v in snapshot.two_cut_vias() if v in names)
+    return frozenset(v for v in stated_two_cut_vias(snapshot.stated) if v in names)
 
 
 def cut_choices(
@@ -44,6 +50,8 @@ def cut_choices(
     targets: Mapping[str, Collection[str]],
     groups: Mapping[str, str],
     pins: Mapping[str, Shape],
+    *,
+    tech: Tech,
 ) -> list[CutChoice]:
     """Each group of ``targets``' vias as a choice of its cuts, in the
     kind's mode (proposals/lowering.md, "Open choices"): full auto, by
@@ -61,7 +69,7 @@ def cut_choices(
     members: dict[str, list[str]] = {}
     for via, group in groups.items():
         members.setdefault(group, []).append(via)
-    heuristic = snapshot.cut_mode() == "heuristic"
+    heuristic = cut_mode(snapshot.stated) == "heuristic"
     choices: list[CutChoice] = []
     for group, vias in sorted(
         members.items(), key=lambda g: min(order[v] for v in g[1])
@@ -82,7 +90,7 @@ def cut_choices(
             wire = line = None
         else:
             wire = _wire_axis(graph, nodes, vias)
-            line = _line_axis(snapshot.tech, graph, nodes, pins, vias, cuts)
+            line = _line_axis(tech, graph, nodes, pins, vias, cuts)
             ways = (line or wire or "x", None) if heuristic else ("x", "y", None)
         choices.append(
             CutChoice(
@@ -107,7 +115,8 @@ def _stated_two_cuts(
     for one that names a wire or an access of the routing, or a via that
     makes no connection by one cut (none of ``targets``)."""
     name = snapshot.schematic.name
-    stated = {v: two for v, two in snapshot.two_cut_vias().items() if v in nodes}
+    two = stated_two_cut_vias(snapshot.stated)
+    stated = {v: given for v, given in two.items() if v in nodes}
     kinds = {
         **{s.name: "a wire" for s in graph.segments},
         **{a.name: "an access" for a in graph.accesses},
@@ -124,8 +133,8 @@ def _stated_two_cuts(
                 "the lowering chooses nothing there: name the vias whose cuts it "
                 "chooses, as the layout reports them (DrawnGraph.routed.cuts_chosen)"
             )
-    for via in sorted(kinds.keys() & snapshot.two_cut_vias().keys()):
-        statement = snapshot.two_cut_vias()[via][1]
+    for via in sorted(kinds.keys() & two.keys()):
+        statement = two[via][1]
         raise LayoutError(
             f"{name}: {statement}: {via} is {kinds[via]} of the routing, not a via"
         )
@@ -185,7 +194,7 @@ def room_targets(
         if isinstance(pin, Pin) and pin.source in pins:
             layer = pins[pin.source].layer
             join((standing(a.pin), layer), (standing(a.landing), layer))
-    native, single = snapshot.native_rows, snapshot.single_nets()
+    native, single = snapshot.native_rows, single_nets(snapshot.stated)
     owners = native.owners if native is not None else {}
     anchors = native.anchors if native is not None else {}
     by_row: dict[tuple[str, str], list[Shape]] = {}
@@ -246,7 +255,7 @@ def stated_vias(
     drew it, and one of ``targets``, which make a connection by one cut,
     whose mirror image among them, as the lowering takes them alike
     (`mirror_groups`), the block doesn't name too."""
-    single = snapshot.single_vias()
+    single = single_vias(snapshot.stated)
     if not single:
         return frozenset()
     kinds = {
@@ -288,7 +297,7 @@ def stated_vias(
 
 
 def drew(
-    snapshot: Snapshot,
+    tech: Tech,
     drawn: DrawnGraph,
     stated: frozenset[str],
     two: frozenset[str] = frozenset(),
@@ -300,7 +309,7 @@ def drew(
     counts it for `Layout.state` and `Layout.finish`)."""
     if not stated and not two:
         return drawn
-    cuts = {c.name for c in snapshot.tech.rules.cuts}
+    cuts = {c.name for c in tech.rules.cuts}
     return replace(
         drawn,
         routed=replace(

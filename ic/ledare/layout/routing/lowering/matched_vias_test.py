@@ -200,7 +200,9 @@ class MatchedViasTest(unittest.TestCase):
             segments=(Segment("s", "m1", "v", "x", "right"),),
         )
         nodes = {n.name: n for n in graph.nodes}
-        around, within = matched_vias(layout.snapshot(), graph, nodes, pins)
+        around, within = matched_vias(
+            layout.snapshot(), graph, nodes, pins, tech=layout.tech
+        )
         self.assertEqual(
             around,
             {"v": {"via1": {"m2": 120}}, "x": {"via1": {"m1": 120, "m2": 120}}},

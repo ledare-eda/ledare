@@ -86,7 +86,12 @@ class RoomOfTest(unittest.TestCase):
         layout, native = _placed()
         with self.assertRaises(ConstraintError) as raised:
             passes._lower_cut_choices(
-                layout.snapshot(), GRAPH, PINS, native.objects, native.object_layers
+                layout.snapshot(),
+                GRAPH,
+                PINS,
+                native.objects,
+                native.object_layers,
+                tech=layout.tech,
             )
         error = raised.exception
         self.assertIsNotNone(error.conflict)
@@ -120,6 +125,7 @@ class RoomOfTest(unittest.TestCase):
                 error.crossings,
                 (),
                 None,
+                tech=layout.tech,
             )
         self.assertIsNotNone(made)
         room = passes.room_of(

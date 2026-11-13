@@ -36,6 +36,7 @@ from ic.ledare.layout.routing.pictures.derived_gaps import (
     stated,
     unlike,
 )
+from ic.ledare.layout.tech import Tech
 from tools.python import sharded_unittest
 
 # Each case: a fixture's family and name, and a PDK.
@@ -85,8 +86,8 @@ def first_keys() -> Iterator[list[Read]]:
     found: list[Read] = []
     places = graph_order.places
 
-    def keying(snapshot: Snapshot, graph: Graph) -> graph_order.Places:
-        made = places(snapshot, graph)
+    def keying(snapshot: Snapshot, graph: Graph, *, tech: Tech) -> graph_order.Places:
+        made = places(snapshot, graph, tech=tech)
         native = snapshot.native_rows
         if not found and native is not None:
             frames = {f.name: f.envelope.x0 for f in native.frames}

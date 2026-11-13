@@ -37,11 +37,14 @@ from ic.ledare.layout.statements import (
     EQUAL_METAL,
     AllowUnrelatedConductors,
     SameMetal,
+    block_same_metal_problem,
     covered_area,
     stated_problem,
     unequal_shares,
 )
 from ic.ledare.layout.statements import gates as statements_gates
+from ic.ledare.layout.statements import mosfets as mosfets_of
+from ic.ledare.layout.tech import Tech
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,8 @@ def kept_off(
     shape_frames: Mapping[Shape, str],
     rows_at: Mapping[str, int],
     crossings: Collection[Crossed] | None,
+    *,
+    tech: Tech,
 ) -> tuple[list[Gate], Conflict | None, frozenset[Crossed]]:
     """The gates that ``graph``'s statements of the same metal hold its
     metal over: each of the members' channels among the shapes drawn
@@ -101,7 +106,7 @@ def kept_off(
     if not statements and not intent_groups:
         return [], None, frozenset()
     equal = {m.name for m in statements if m.coverage == "equal"}
-    mosfets = snapshot.mosfets()
+    mosfets = mosfets_of(snapshot.schematic.module)
     gate_at = partial(
         _gate_at, shape_rows=shape_rows, shape_frames=shape_frames, rows_at=rows_at
     )
@@ -129,7 +134,7 @@ def kept_off(
     # The shapes that cross the gates of each statement of equal coverage.
     crossing: dict[str, list[_Crossing]] = {}
     crossed_bands: set[Crossed] = set()
-    keeping = _Keeping(constraints, area, fixed, snapshot.tech.grid)
+    keeping = _Keeping(constraints, area, fixed, tech.grid)
     for f in footprints:
         if f.layer not in COVERING:
             continue
@@ -253,7 +258,7 @@ def _intent_groups(
         for s in snapshot.stated
         if isinstance(s, AllowUnrelatedConductors)
     }
-    known = snapshot.mosfets()
+    known = mosfets_of(snapshot.schematic.module)
     intent_groups: list[tuple[str, tuple[str, ...]]] = []
     own: dict[str, frozenset[str]] = {}
     for intent in snapshot.schematic.module.netlist.intents:
@@ -310,7 +315,7 @@ def _stated_gates(
     name, written wrongly, of no matched group, or of a member whose
     fingers aren't all drawn before the routing."""
     names = [m.name for m in statements]
-    mosfets = snapshot.mosfets()
+    mosfets = mosfets_of(snapshot.schematic.module)
     gates: list[Gate] = []
     for m in statements:
         if not m.name or m.name.startswith("$") or names.count(m.name) > 1:
@@ -319,7 +324,12 @@ def _stated_gates(
                 "unique, nonempty names without a $ prefix"
             )
         statement = SameMetal(m.members, m.coverage)
-        wrong = stated_problem(statement) or snapshot.same_metal_problem(statement)
+        wrong = stated_problem(statement) or block_same_metal_problem(
+            snapshot.schematic.module,
+            snapshot.schematic.name,
+            snapshot.frozen,
+            statement,
+        )
         if wrong:
             raise LayoutError(f"same_metal {m.name}: {wrong}")
         held = statements_gates(base_shapes, statement, mosfets)

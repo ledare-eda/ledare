@@ -30,6 +30,8 @@ def matched_vias(
     graph: Graph,
     nodes: Mapping[str, Node],
     pins: Mapping[str, Shape],
+    *,
+    tech: Tech,
 ) -> tuple[dict[str, dict[str, dict[str, int]]], dict[str, list[Rect]]]:
     """The first vias above a matched device's metal: by name, how far each
     one's first cut's conductors must enclose that cut on every side, by the
@@ -63,7 +65,6 @@ def matched_vias(
     matched = (native.matched if native is not None else frozenset()) | drawn
     if not matched:
         return {}, {}
-    tech = snapshot.tech
 
     def on_matched(name: str | None) -> bool:
         pin = nodes.get(name) if name is not None else None

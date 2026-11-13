@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 
-from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import Routed, Snapshot
@@ -31,7 +31,13 @@ from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed
 from ic.ledare.layout.routing.lowering.proofs import one_conductor
 from ic.ledare.layout.routing.lowering.results import CutChoice, DrawnGraph
 from ic.ledare.layout.routing.lowering.via_choices import way
-from ic.ledare.layout.statements import SameMetal, Spaced, widened
+from ic.ledare.layout.statements import (
+    SameMetal,
+    Spaced,
+    generated_problem,
+    single_vias,
+    widened,
+)
 from ic.ledare.layout.tech import Tech
 
 
@@ -50,6 +56,8 @@ def filled(
     footprints: list[Footprint],
     coordinates: Mapping[str, int],
     at: Callable[[Footprint], Shape],
+    *,
+    tech: Tech,
 ) -> Callable[[Footprint, Footprint], bool]:
     """``footprints``, as the solve placed them (``at``), with the fills of
     the small same-net notches that the drawing leaves appended: between an
@@ -63,7 +71,6 @@ def filled(
     gap stays open, which the proof lacks (`proofs.lacks`), as it lacks a
     gap that a fill leaves beside a shape that it takes as one with it.
     Returns what the proof takes as one conductor, with the fills."""
-    tech = snapshot.tech
     # A narrow escape can leave two sub-spacing notches between a wide native
     # bar and its via pad. Close only that selected, connected native joint.
     # This is physical normalization, not a detour or a spacing exemption.
@@ -268,6 +275,8 @@ def drawn_graph(
     choices: Sequence[CutChoice],
     chosen: Mapping[str, int],
     chosen_of: Mapping[str, tuple[CutChoice, frozenset[str]]],
+    *,
+    tech: Tech,
 ) -> DrawnGraph:
     """What the lowering draws, ``footprints`` at the solved
     ``coordinates``, its exports checked: each node's point, the shapes,
@@ -291,7 +300,7 @@ def drawn_graph(
         base_shapes,
     )
     for _, shape in drawn:
-        snapshot.check_drawable(shape)
+        _check_drawable(snapshot, shape, tech=tech)
     exported, to_edges, meets = _at_edges(
         snapshot,
         graph,
@@ -328,7 +337,7 @@ def drawn_graph(
                 (c.name, "the solve finds no room for a second cut")
                 for c in choices
                 if way(c.options[chosen[c.name]]) is None
-                and c.name not in snapshot.single_vias()
+                and c.name not in single_vias(snapshot.stated)
             ),
             cuts_chosen=tuple(
                 sorted(
@@ -411,7 +420,7 @@ def _at_edges(
         else:
             shape = local_segments[export.segment].shape(coordinates)
             meeting.add(export.segment)
-        snapshot.check_open()
+        _check_open(snapshot)
         exported.append((export.net, shape))
     # The edges are those of what is drawn now: `finish` checks that nothing
     # drawn later moves them past these wires.
@@ -826,3 +835,23 @@ def _native_end(
         pad.joins | held,
         (pad.owner,),
     )
+
+
+def _check_open(snapshot: Snapshot) -> None:
+    """Raises CellError where ``snapshot``'s cell is finished, as
+    `Layout.apply` couldn't draw in it."""
+    if snapshot.frozen:
+        raise CellError(f"{snapshot.schematic.name} is finished and can't change")
+
+
+def _check_drawable(snapshot: Snapshot, shape: Shape, *, tech: Tech) -> None:
+    """Raises where `Layout.apply` couldn't draw ``shape`` as routing on
+    ``snapshot``, as `Layout._add_generated` would: in a finished cell
+    (CellError), on a layer that the PDK hasn't, by ``tech``, or on a net
+    that the schematic hasn't."""
+    _check_open(snapshot)
+    wrong = generated_problem(
+        tech, snapshot.schematic.module, snapshot.schematic.name, shape
+    )
+    if wrong:
+        raise LayoutError(wrong)

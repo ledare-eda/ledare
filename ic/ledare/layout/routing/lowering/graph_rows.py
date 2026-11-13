@@ -778,6 +778,8 @@ def edges(
     rows_at: Mapping[str, int] | None = None,
     options: Mapping[str, Sequence[Sequence[Shape]]] | None = None,
     option: Callable[[str, int, Difference], None] | None = None,
+    *,
+    tech: Tech,
 ) -> None:
     """The cell's edges that ``boundaries`` reach, a variable for each side
     ($top, $bottom, $left, $right): at or beyond every node's pads and every
@@ -800,7 +802,6 @@ def edges(
     placed = {b.name: b.side for b in boundaries}
     if not placed:
         return
-    tech = snapshot.tech
     # None where nothing is drawn yet: only the routing bounds the edges.
     drawn = snapshot.extent
     abutting = snapshot.abutting & set(placed.values())

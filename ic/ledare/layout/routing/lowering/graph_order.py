@@ -14,6 +14,7 @@ from ic.ledare.layout.layout import Snapshot
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.tech import Tech
 
 
 @dataclass(frozen=True)
@@ -67,13 +68,13 @@ class Places:
         return (1, self.of(f.owner), self.layer(base.layer), box, self.net(base.net))
 
 
-def places(snapshot: Snapshot, graph: Graph) -> Places:
+def places(snapshot: Snapshot, graph: Graph, *, tech: Tech) -> Places:
     """The graph's order for ``graph`` lowered on ``snapshot``'s rows."""
     places = {n.name: i for i, n in enumerate(graph.nodes)}
     places.update({s.name: len(graph.nodes) + i for i, s in enumerate(graph.segments)})
     nets = {n: i for i, n in enumerate(snapshot.schematic.module.netlist.nets)}
     layers: dict[str, int] = {}
-    for cut in snapshot.tech.rules.cuts:
+    for cut in tech.rules.cuts:
         for layer in (*cut.below, cut.name, cut.above):
             layers.setdefault(layer, len(layers))
     native: dict[str, tuple[int, int, tuple[int, int, int, int], int]] = {}
