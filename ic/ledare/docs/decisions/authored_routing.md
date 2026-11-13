@@ -4172,11 +4172,17 @@ sign-off check the drawn cell. stick_format.md, "Intents, and where each
 statement is checked", assigns each check. Where `resolve` is stricter than
 today it says so there: two identical `least_spaces` are refused, which
 `Layout.state` lets pass. Of a row's pattern, `resolve` checks the devices and
-their kinds; its marks, its halves' lengths and its dummies are the rows'
-placement's to check, as `place_rows`' are. *Rejected:* checking a statement in
-the front end alone (it knows no distance or shape, and a layout drawn otherwise
-would go unchecked); a diagram's symmetry statements as intents (sign-off would
-hold what the construction pairs rather than what the circuit needs).
+their kinds; what the rows' placement refuses of a declaration, a pattern's
+axis, marks and halves, a row's dummies, a row of resistors' units, a row of
+capacitors' one capacitor and a rail's `contact_rows` and `width`, `resolve`
+refuses with the rows' crate, in its words, as `place_rows` refuses them, and
+reads a pattern with it: Stick parses no pattern of its own. *Rejected:*
+checking a statement in the front end alone (it knows no distance or shape, and
+a layout drawn otherwise would go unchecked); a diagram's symmetry statements as
+intents (sign-off would hold what the construction pairs rather than what the
+circuit needs); Stick's own parsing of a pattern (it split at Rust's whitespace,
+not Python's, and left the marks and the halves to a placement that a diagram
+doesn't reach yet).
 
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**

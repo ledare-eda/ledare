@@ -82,33 +82,44 @@ paths as it finds them; its drawing gives back the `Rect`s that it was given,
 and `at`'s points cross as lists of floats, from which the wrapper makes the
 NumPy array that its callers read. A value's data may be in both languages, and
 its own methods only as "A value type's data may be in both languages, ..."
-allows (`geometry::Rect`'s and `Group.regions`, which the planning reads in
-Python); every other step is in Rust alone. Where Python iterated a set, the
-wrapper gives its order (a row's widths, which say the first too narrow for its
-contacts). The answers are Python's, as decisions/rows.md's "The placement
-computes as another language can, ..." asks, but where Python's float rounded:
-geometry's `encloses` and the tap distance's regions compare doubled midpoints
-as ints where Python compared float midpoints, the same for every edge within
-2^52 nm of the origin, and spacing's messages write lengths in um as Python does
-at any length. The devices' crate is built with overflow checks: arithmetic past
-64 bits, which Python's ints would hold and no layout reaches, panics rather
-than wraps, which Python raises as `PanicException`, a `BaseException`, not an
-`Exception`. `Rect`'s methods check their own, as rustc compiles a small method
-into the crate that calls it, with that crate's flags, where it wrapped.
-*Rejected:* `least_rows` in the Rust value (a layout's option among the PDK's
-rules, which a snapshot's copy would have to make again, and its callers change
-the set in place, which the Rust wouldn't see); the descriptor's messages
-converted to values of the extension's (its callers read their fields as
-protobuf messages); an exception class of the extension's (a second class for
-one error, which every `except TechError` would have to name); a `Tech` of the
-spacing's own (a second copy of the rules, 55 µs to make); rectangles given as a
-flat list of ints that the wrapper builds (Python reads the same attributes,
-slower than the extension does, and makes a list at each call); the devices'
-dataclasses made by the extension (it would import the modules that call it);
-`MosError` and `PassivesError` raised by the wrapper from an error of the
-extension's (a `try` in every wrapper, for what a class given with the call
-does); NumPy's arrays read in Rust by rust-numpy (a crate for `at`, which only
-tests call, and which a list of floats serves).
+allows (`geometry::Rect`'s, and `Group.regions` and `Group.flip`, which the
+rows' planning reads); every other step is in Rust alone. Where Python iterated
+a set, the wrapper gives its order (a row's widths, which say the first too
+narrow for its contacts). The answers are Python's, as decisions/rows.md's "The
+placement computes as another language can, ..." asks, but where Python's float
+rounded: geometry's `encloses` and the tap distance's regions compare doubled
+midpoints as ints where Python compared float midpoints, the same for every edge
+within 2^52 nm of the origin, and spacing's messages write lengths in um as
+Python does at any length. The devices' crate is built with overflow checks:
+arithmetic past 64 bits, which Python's ints would hold and no layout reaches,
+panics rather than wraps, which Python raises as `PanicException`, a
+`BaseException`, not an `Exception`. `Rect`'s methods check their own, as rustc
+compiles a small method into the crate that calls it, with that crate's flags,
+where it wrapped. The rows' declarations (rows/declarations.py) hold a
+`Declarations` of `_placement`, made with their classes and their errors, as
+`Tech` is made with `TechError`: it reads a declaration by its attributes, an
+argument that a check may find of the wrong type as its value, with its repr
+where it is none of Python's plain values, and the circuit's MOSFETs as their
+messages' bytes, and raises `DeclarationError` or `RowsError` with the crate's
+words. The planning (rows/planning.py) reads the declarations so too, a row's
+groups as `_core` reads them, and gives back each planned group's device,
+fingers, turning and matching, of which the wrapper makes `mos.Group`s with the
+caller's own MOSFETs, and its rows as `MosRow`s and `TapRow`s, Python's
+dataclasses, whose data the crate's marked structs hold. *Rejected:*
+`least_rows` in the Rust value (a layout's option among the PDK's rules, which a
+snapshot's copy would have to make again, and its callers change the set in
+place, which the Rust wouldn't see); the descriptor's messages converted to
+values of the extension's (its callers read their fields as protobuf messages);
+an exception class of the extension's (a second class for one error, which every
+`except TechError` would have to name); a `Tech` of the spacing's own (a second
+copy of the rules, 55 µs to make); rectangles given as a flat list of ints that
+the wrapper builds (Python reads the same attributes, slower than the extension
+does, and makes a list at each call); the devices' dataclasses made by the
+extension (it would import the modules that call it); `MosError` and
+`PassivesError` raised by the wrapper from an error of the extension's (a `try`
+in every wrapper, for what a class given with the call does); NumPy's arrays
+read in Rust by rust-numpy (a crate for `at`, which only tests call, and which a
+list of floats serves).
 
 **A value type's data may be in both languages, but its logic only where a test
 holds the Rust's copy to Python's: a method of the Rust's type, listed and
@@ -120,10 +131,14 @@ is defined by a doc line among its attributes that names the Python type
 ("Mirrored: `ic.ledare.layout.geometry.Rect`."). A method of theirs that the
 Rust needs, or a function on them as relaxed_rules.py's `_shape_key`, is a
 method of the marked struct, in the file that defines it, never a free function
-or arithmetic written inline on its fields, and is listed in core_extension.rs's
-`mirrored!` by its path, its crate's and module's, and its trait's for a trait's
-(`devices::mos::Group::region`, `geometry::Rect::Display::fmt`), with the Python
-that it copies. mirrored_test.py calls each listed copy through `_core`'s
+or arithmetic written inline on its fields, and is listed in the `mirrored!` of
+the extension that links its crate (the macro is the crate `mirrored`'s):
+core_extension.rs's, or placement_extension.rs's for the rows' crate, which
+`_core` doesn't link, as the lowering may import `_core` but not the placement.
+It is listed by its path, its crate's and module's, and its trait's for a
+trait's (`devices::mos::Group::region`, `geometry::Rect::Display::fmt`,
+`rows::declarations::Taps::on`, whose defaults are `Taps`'), with the Python
+that it copies. mirrored_test.py calls each listed copy through its extension's
 `_testing_copies` and `_testing_call`, apart from the API, and holds it to
 Python's: on every pair of rectangles with corners in 0..3, which is every order
 of their edges, ties too, and at the ends of 64 bits and at random large values,

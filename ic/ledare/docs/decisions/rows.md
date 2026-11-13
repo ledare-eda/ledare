@@ -199,25 +199,25 @@ the one with the most groups unflipped, which can leave the fractions apart
 where another would not: `M1 / M2 | M1 / M2`, three fingers a place, left M1
 unflipped and M2 flipped, M1 with 4 of its 6 sources on the left and M2 2. So
 where a group that asks for it, from moderate up or by `CurrentDirection()`, has
-fractions that differ, `planning._parallel` turns the rows that hold its members
-another way that `_flips` rates as high and that shares as often as drawn, both
-halves and the axis (`planning.shared`), the one that leaves the fewest groups'
-fractions apart, and the least, turning the fewest rows: that pair then has M1
-flipped too, half each. Where every such way shares less, the row keeps
-`_flips`'s turning, and the check shows the shortfall: `M1 M2 | M1 M2`, three
-fingers a place, shares the tail between M1 and M2 in each half, and turned for
-the current direction would share it once, at the axis, a run of diffusion more.
-Mirroring is kept, an image turned as its twin, so a plain mirrored pair of an
-odd number of fingers a side (the StrongARM's latches and the double tail's NMOS
-latch, a finger each) still falls short: a mirror turns each of the image's
-fingers, so the pair meets it only with an even number each, a size that the
-schematic states. A common centroid that shares its diffusion, as `M1 M2 M2 M1`
-does, has each member half each way, and keeps its turning; a row turned over
-keeps its left and right; a butted row's turnings are rated as `_flips` rates
-them, its ends on the bulk first; each frame's rows are turned by what they hold
-alone; and rows of more than 12 groups (a half's), or more than 4096 ways
-together, keep `_flips`'s. No block's layout changed: every group that falls
-short is such a mirrored pair. *Rejected:* a row option
+fractions that differ, the planning's `parallel` (rows/planning.rs) turns the
+rows that hold its members another way that `flips` rates as high and that
+shares as often as drawn, both halves and the axis (`planning.shared`), the one
+that leaves the fewest groups' fractions apart, and the least, turning the
+fewest rows: that pair then has M1 flipped too, half each. Where every such way
+shares less, the row keeps `flips`'s turning, and the check shows the shortfall:
+`M1 M2 | M1 M2`, three fingers a place, shares the tail between M1 and M2 in
+each half, and turned for the current direction would share it once, at the
+axis, a run of diffusion more. Mirroring is kept, an image turned as its twin,
+so a plain mirrored pair of an odd number of fingers a side (the StrongARM's
+latches and the double tail's NMOS latch, a finger each) still falls short: a
+mirror turns each of the image's fingers, so the pair meets it only with an even
+number each, a size that the schematic states. A common centroid that shares its
+diffusion, as `M1 M2 M2 M1` does, has each member half each way, and keeps its
+turning; a row turned over keeps its left and right; a butted row's turnings are
+rated as `flips` rates them, its ends on the bulk first; each frame's rows are
+turned by what they hold alone; and rows of more than 12 groups (a half's), or
+more than 4096 ways together, keep `flips`'s. No block's layout changed: every
+group that falls short is such a mirrored pair. *Rejected:* a row option
 (`row(..., current=...)`: the group's intent states it, and a block asks it of a
 minimal group with `CurrentDirection()`); giving up shared diffusion unasked (it
 costs area; a `/` between neighbours frees their turnings, which the rows then
@@ -990,7 +990,10 @@ source. `row` refuses at once, after its line, a string that isn't a row (a
 second `|`, sides of different lengths, no names, several lines, `tap ...` or
 `#`), a turning that is none of "up" and "down", and dummies that aren't a whole
 number from 0: a `DeclarationError`, which `place_rows` and `place_frames` turn
-into a `LayoutError` that names the block. *Rejected:* rows named only by their
+into a `LayoutError` that names the block. What a declaration refuses, its
+pattern and its code are the rows' crate's (rows/declarations.rs), which the
+constructors call after taking their source from the stack, and which the Stick
+front end checks a diagram's rows with. *Rejected:* rows named only by their
 content (the line is cheap and says where to change the layout); `source` as
 each declaration's last positional field (an argument too many would be taken
 for it).
@@ -1025,15 +1028,19 @@ compares squares (`Rect.squared_distance`), exact at any length, where the
 float's square root rounds to a length that it is short of from 2^26 nm (67 mm,
 spacing_test.py); a ceiling square root is `math.isqrt` and a correction; a
 ratio that a search ranks is a whole number over a denominator that the search
-shares (planning's `_scale`), not a `Fraction`. The tap distance (taps/taps.py,
-computed by taps.rs) sums lengths that are no whole nm: a length is the square
-root of the sum of the squares, as is `Rect.distance`; no array of floats is
-summed in an order that a library chooses, as NumPy's was; a selection orders
-its ties by index, as Dijkstra's queue does; and the whole nm that the rows take
-of a distance is its floor. *Rejected:* `math.hypot` and `np.hypot` (libm's and
-Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
-needn't round correctly); `Fraction` (no such type in Rust's standard library);
-`np.argpartition` (its ties fall as its algorithm leaves them).
+shares (rows/planning.rs's `scale`), not a `Fraction`. The tap distance
+(taps/taps.py, computed by taps.rs) sums lengths that are no whole nm: a length
+is the square root of the sum of the squares, as is `Rect.distance`; no array of
+floats is summed in an order that a library chooses, as NumPy's was; a selection
+orders its ties by index, as Dijkstra's queue does; and the whole nm that the
+rows take of a distance is its floor. The rows' words are Python's too: the
+crate writes a str as Python's repr does, splits a row's string at `str.split`'s
+whitespace and reads a frame's name by `\w` as Python's regular expressions do,
+by tables of the hermetic interpreter's Unicode that placement_extension_test
+holds to it over every character. *Rejected:* `math.hypot` and `np.hypot`
+(libm's and Python's own algorithms, which round otherwise); `** 0.5` (libm's
+pow, which needn't round correctly); `Fraction` (no such type in Rust's standard
+library); `np.argpartition` (its ties fall as its algorithm leaves them).
 
 **A row's dummies are a statement of its declaration: fingers at its outer ends,
 tied to its bulk, which the layout reports for LVS and the checks.** The

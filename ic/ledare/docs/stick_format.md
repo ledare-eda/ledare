@@ -1409,9 +1409,15 @@ These need the variant's parameters, its PDK and its schematic:
   holds.
 - **The schematic:** each `Net`, `Device` and `Pattern` value against it; a
   `row`'s devices are transistors, a `resistors`' resistors and a `capacitors`'
-  one capacitor; a pattern has one `|` at most. The rows' placement checks the
-  rest: a pattern's marks, its halves' lengths and its dummies, a turned unit's
-  being the row's, and a rail's `contact_rows` and `width`.
+  capacitors.
+- **The rows' declarations:** what the rows' placement refuses of a declaration,
+  by its crate (`rows`) and in its words: a `row`'s pattern (an axis and marks
+  apart from the names, one axis at most, marks between two names, halves of one
+  length, the right half's marks the left's mirrored) and its `dummies`; a
+  `resistors`' pattern (an axis apart from the names, one at most, halves of one
+  length, no unit twice) and its `turned` units, the row's own; a `capacitors`'
+  one capacitor, without an axis; and a rail's `contact_rows` and `width`,
+  `rail_width` of today. A ring's rails are the rows' placement's to check.
 - **Existence:** an existing entry's references are to things that exist; at
   most one of a label's definitions exists; each set of contacts or gate straps
   that a join or `contact_set` names exists: the row, half or passive row has a

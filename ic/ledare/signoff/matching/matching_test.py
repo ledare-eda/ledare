@@ -267,7 +267,7 @@ class RowsTest(unittest.TestCase):
         would share it once, at the axis, so they keep it. With a `/`
         between M1 and M2, which gives that sharing up, the rows turn M1
         over to share the tail at the axis, half each
-        (`rows.planning`'s `_parallel`), and so they do in a row turned
+        (rows/planning.rs's `parallel`), and so they do in a row turned
         over, its sources and drains down. Two fingers a place, half each.
         A single finger at each place of ABAB has its source on the side
         that it shares with its neighbour, which no turning that shares as

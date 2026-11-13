@@ -1,8 +1,11 @@
 """The rows' placement in Rust, ic.ledare.layout.rows._placement
 (placement_extension.rs), imported as a layout's program would import it,
-beside the layout's core (ic.ledare.layout._core), before any stage moves:
-names cross it both ways."""
+beside the layout's core (ic.ledare.layout._core): names cross it both ways;
+and the crate reads Python's text as the hermetic interpreter does, its
+repr, its whitespace and its regular expressions' words, over every
+character, so that an upgrade of either that changes one fails here."""
 
+import re
 import sys
 import unittest
 
@@ -28,6 +31,39 @@ class PlacementExtensionTest(unittest.TestCase):
         self.assertEqual(_placement.echo(["M1"]), ["M1"])
         self.assertIn("ic.ledare.layout._core", sys.modules)
         self.assertIn("ic.ledare.layout.rows._placement", sys.modules)
+
+
+class TextTest(unittest.TestCase):
+    """Python's text as the rows' crate reads it (rows/text.rs, and
+    python_format.rs's repr), for each character but the surrogates, which
+    no str of Rust's holds."""
+
+    @staticmethod
+    def characters() -> list[str]:
+        return [chr(c) for c in range(0x110000) if not 0xD800 <= c < 0xE000]
+
+    def test_repr_is_pythons(self) -> None:
+        wrong = [c for c in self.characters() if _placement.repr(c) != repr(c)]
+        self.assertEqual(wrong, [])
+        self.assertEqual(_placement.repr('it\'s "µ"\n'), repr('it\'s "µ"\n'))
+
+    def test_words_are_pythons(self) -> None:
+        word = re.compile(r"\w")
+        wrong = [
+            c
+            for c in self.characters()
+            if _placement.words(c) != bool(word.fullmatch(c))
+        ]
+        self.assertEqual(wrong, [])
+        self.assertFalse(_placement.words(""))
+
+    def test_whitespace_is_pythons(self) -> None:
+        wrong = [
+            c
+            for c in self.characters()
+            if _placement.split(f"a{c}b") != f"a{c}b".split()
+        ]
+        self.assertEqual(wrong, [])
 
 
 if __name__ == "__main__":

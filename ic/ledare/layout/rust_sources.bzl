@@ -3,7 +3,7 @@ dependencies' too, for mirrored_test.py, which reads them for the copies of
 value types' methods that they hold (decisions/layout_library.md, "A value
 type's data may be in both languages, ...")."""
 
-_RustSources = provider(
+_RustSourcesInfo = provider(
     doc = "The repository's own Rust sources of a target and its dependencies.",
     fields = ["files"],
 )
@@ -15,19 +15,19 @@ def _listed(value):
         return value
     return [value]
 
-def _aspect_impl(target, ctx):
+def _aspect_impl(_target, ctx):
     own = [
         f
         for f in getattr(ctx.rule.files, "srcs", [])
         if f.is_source and f.extension == "rs" and not f.owner.workspace_name
     ]
     deps = [
-        dep[_RustSources].files
+        dep[_RustSourcesInfo].files
         for attr in ("deps", "crate")
         for dep in _listed(getattr(ctx.rule.attr, attr, None))
-        if _RustSources in dep
+        if _RustSourcesInfo in dep
     ]
-    return [_RustSources(files = depset(own, transitive = deps))]
+    return [_RustSourcesInfo(files = depset(own, transitive = deps))]
 
 _rust_sources_aspect = aspect(
     implementation = _aspect_impl,
@@ -35,7 +35,7 @@ _rust_sources_aspect = aspect(
 )
 
 def _rust_sources_impl(ctx):
-    files = depset(transitive = [dep[_RustSources].files for dep in ctx.attr.crates])
+    files = depset(transitive = [dep[_RustSourcesInfo].files for dep in ctx.attr.crates])
     return [DefaultInfo(files = files)]
 
 rust_sources = rule(

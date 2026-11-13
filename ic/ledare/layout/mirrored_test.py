@@ -1,11 +1,11 @@
 """Each Rust copy of a Python value type's method, held to the Python that
 it copies (decisions/layout_library.md, "A value type's data may be in
-both languages, ..."): every one that core_extension.rs's `mirrored!`
-lists, against Python's, exhaustively where the answer depends on how the
+both languages, ..."): every one that an extension's `mirrored!` lists,
+core_extension.rs's and placement_extension.rs's, against Python's, exhaustively where the answer depends on how the
 coordinates are ordered, and at the ends of 64 bits and at random large
 values where it is arithmetic; and every method of a Rust type marked as a
 copy of a Python value type's data, in any of the repository's Rust that
-the extension builds from, listed there by its crate's and module's
+the extensions build from, listed there by its crate's and module's
 path."""
 
 from __future__ import annotations
@@ -28,6 +28,9 @@ from ic.ledare.layout.devices import mos
 from ic.ledare.layout.devices.mos import Dimensions, Group
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.relaxed_rules import _shape_key
+from ic.ledare.layout.rows import _placement
+from ic.ledare.layout.rows.declarations import Taps, Transistors
+from ic.ledare.layout.rows.native import Resistors
 from ic.ledare.layout.spacing import Obstacle
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -38,6 +41,7 @@ DATA = {
     "geometry::Rect::new",
     "devices::Shape::new",
     "devices::passives::Terminal::new",
+    "rows::checking::Problem::new",
 }
 
 # The traits that a type derives whose methods are logic of Python's, and
@@ -174,6 +178,39 @@ def _each_group() -> Iterator[tuple[Group]]:
             yield (group,)
 
 
+def _turned() -> Iterator[tuple[Group]]:
+    """Groups of every field's values that a copy of the whole group
+    keeps: fingers, turning, dummy and matched, of MOSFETs of either
+    polarity."""
+    for polarity in (circuit_pb2.NMOS, circuit_pb2.PMOS):
+        mosfet = circuit_pb2.Mosfet(
+            d="d",
+            g="g",
+            s="s",
+            b="b",
+            cell="nfet",
+            device_class="core",
+            polarity=polarity,
+            finger_width_nm=1000,
+            length_nm=150,
+        )
+        flags = (False, True)
+        for fingers in range(3):
+            for flipped, dummy, matched in itertools.product(flags, flags, flags):
+                yield (Group("M1", mosfet, fingers, flipped, dummy, matched),)
+
+
+def _group_fields(g: Group) -> tuple[Any, ...]:
+    """A group's fields as the copies give them."""
+    m = g.mosfet
+    return (
+        g.device,
+        (m.d, m.g, m.s, m.b),
+        (m.cell, m.device_class, m.polarity, g.width, g.length),
+        (g.fingers, g.flipped, g.dummy, g.matched),
+    )
+
+
 def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
     """Each PDK's rows' pitches, and every conductor of it, with and
     without a strap, and a layer that it hasn't, whose KeyError's words
@@ -183,6 +220,47 @@ def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
         dimensions = mos.dimensions(tech, 500)
         for layer in (*tech.conductors, "poly", "nowhere"):
             yield dimensions, layer
+
+
+# Devices' names, of a row's string or not, as the rows name them.
+_NAMES = ["M1", "M2", "µ", "a b", "", "M'1"]
+
+
+def _transistors() -> Iterator[tuple[Transistors]]:
+    for count in range(4):
+        for left in itertools.product(_NAMES[:4], repeat=count):
+            for right in (None, (), left[::-1], ("M9",)):
+                yield (Transistors(left, right, sd="up", source=None),)
+
+
+def _resistors() -> Iterator[tuple[Resistors]]:
+    for count in range(1, 4):
+        for left in itertools.permutations(_NAMES, count):
+            yield (Resistors(left, None, "r"),)
+            right = tuple(f"{name}'" for name in left)
+            yield (Resistors(left, right, "r", flipped=left[:1]),)
+
+
+def _nets() -> Iterator[tuple[str]]:
+    for net in (*_NAMES, "vss", "vdd", 'v"dd', "\x85", "名", "a\\b"):
+        yield (net,)
+
+
+def _taps_fields(net: str, found: Any) -> None:
+    taps = Taps(net, source=None)
+    _equal(
+        found,
+        (
+            taps.name,
+            taps.net,
+            repr(taps.rail_width),
+            repr(taps.contact_rows),
+            repr(taps.width),
+            taps.ring,
+            taps.around,
+            taps.source,
+        ),
+    )
 
 
 def _sign(a: Any, b: Any) -> int:
@@ -423,11 +501,45 @@ CASES: dict[
         _each_group,
         lambda g, f: _equal(f, _answer(lambda: g.regions[-1])),
     ),
+    "devices::mos::Group::flip": (
+        "Group.flip",
+        _turned,
+        lambda g, f: _equal(f, _group_fields(g.flip())),
+    ),
     "devices::mos::Dimensions::strap_width": (
         "Dimensions.strap_widths",
         _strap_widths,
         lambda d, layer, f: _equal(f, _answer(lambda: d.strap_widths[layer])),
     ),
+    "rows::declarations::Transistors::names": (
+        "Transistors.left + (Transistors.right or ())",
+        _transistors,
+        lambda t, f: _equal(f, list(t.left + (t.right or ()))),
+    ),
+    "rows::declarations::Resistors::names": (
+        "Resistors.names",
+        _resistors,
+        lambda r, f: _equal(f, list(r.names)),
+    ),
+    "rows::declarations::Taps::on": ("Taps(net, source=None)", _nets, _taps_fields),
+}
+
+# The extensions that list copies: the core's, and the rows' placement's,
+# whose crates the core doesn't link.
+EXTENSIONS = (_core, _placement)
+
+
+def _copies() -> list[tuple[str, str]]:
+    """Each copy that an extension lists: its path and the Python that it
+    copies."""
+    return [copy for extension in EXTENSIONS for copy in extension._testing_copies()]
+
+
+# The extension that lists each copy, by its path.
+_LISTING = {
+    path: extension
+    for extension in EXTENSIONS
+    for path, _ in extension._testing_copies()
 }
 
 
@@ -435,7 +547,7 @@ def _call(path: str, args: tuple[Any, ...]) -> Any:
     """The copy's answer, or the exception that it raised, a panic too,
     which is a BaseException."""
     try:
-        return _core._testing_call(path, *args)
+        return _LISTING[path]._testing_call(path, *args)
     except Exception as error:
         return error
     except BaseException as error:
@@ -681,7 +793,7 @@ def _scan(sources: list[Path]) -> Scan:
 
 class MirroredTest(unittest.TestCase):
     def test_each_copy_answers_as_python(self) -> None:
-        for path, python in _core._testing_copies():
+        for path, python in _copies():
             copied, cases, check = CASES[path]
             self.assertEqual(python, copied, path)
             with self.subTest(path):
@@ -691,8 +803,11 @@ class MirroredTest(unittest.TestCase):
                     count += 1
                 self.assertGreater(count, 10)
 
+    def test_no_copy_is_listed_by_both_extensions(self) -> None:
+        self.assertEqual(len(_copies()), len(_LISTING))
+
     def test_each_copy_has_its_cases_and_each_case_a_copy(self) -> None:
-        listed = {path for path, _ in _core._testing_copies()}
+        listed = {path for path, _ in _copies()}
         self.assertEqual(listed, set(CASES))
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
@@ -705,12 +820,17 @@ class MirroredTest(unittest.TestCase):
         self.assertIn("placement_extension.rs", {p.name for p in sources})
         scan = _scan(sources)
         self.assertEqual(scan.refused, [])
-        listed = {path for path, _ in _core._testing_copies()}
+        listed = {path for path, _ in _copies()}
         self.assertEqual(scan.copies - DATA, listed)
 
     def test_a_marked_type_is_found_in_every_crate_of_the_extension(self) -> None:
         copies = _scan(_sources()).copies
-        for found in ("geometry::Rect::", "devices::mos::Group::", "joined::Shape::"):
+        for found in (
+            "geometry::Rect::",
+            "devices::mos::Group::",
+            "joined::Shape::",
+            "rows::declarations::Transistors::",
+        ):
             self.assertTrue(any(c.startswith(found) for c in copies), found)
 
     def test_the_scan_reads_every_way_of_declaring_a_method(self) -> None:

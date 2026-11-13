@@ -9,6 +9,12 @@ messages to name; it is excluded from equality.
 `DeclarationError.invalid_native` renders the problems that `checking`
 finds in the rows (`Problem`), each after its row's source and
 declaration, then the rows as `place_rows` or a frame took them.
+
+What a declaration's constructor refuses, a row's pattern and the code
+that `repr` gives are the rows' crate's (`crate`, rows/declarations.rs),
+which reads these values: the constructors call it, after taking their
+source from the stack, so that an error stands at the call that wrote the
+row.
 """
 
 from __future__ import annotations
@@ -19,10 +25,10 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from types import FrameType
-from typing import Literal, get_args
+from typing import Literal
 
 from ic.ledare.layout.cell import Edge
-from ic.ledare.layout.devices import mos
+from ic.ledare.layout.rows import _placement
 from ic.ledare.layout.rows.placed import RowsError
 
 __all__ = [
@@ -35,6 +41,7 @@ __all__ = [
     "Source",
     "Taps",
     "Transistors",
+    "crate",
     "located",
     "parse_row",
     "ring",
@@ -178,48 +185,10 @@ class Taps(_Statement):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if self.rail_width is not None and (
-            not _whole(self.rail_width) or self.rail_width == 0
-        ):
-            raise _failed(
-                self.source,
-                repr(self),
-                f"rail_width is {_code(self.rail_width)}; a rail's width is "
-                "a positive whole number of nanometres, or None for the PDK's least",
-            )
-        if not _whole(self.contact_rows) or self.contact_rows == 0:
-            raise _failed(
-                self.source,
-                repr(self),
-                f"contact_rows is {_code(self.contact_rows)}; a tap's contact "
-                "rows are a whole number from 1",
-            )
-        if self.width is not None and (not _whole(self.width) or self.width == 0):
-            raise _failed(
-                self.source,
-                repr(self),
-                f"width is {_code(self.width)}; a tap's width is a positive "
-                "whole number of nanometres, or None for what its contacts need",
-            )
-        if self.width is not None and self.contact_rows != 1:
-            raise _failed(
-                self.source,
-                repr(self),
-                "a tap of a width holds as many rows of contacts as fit in it: "
-                "state its width or its contact_rows, not both",
-            )
+        crate.check_taps(self)
 
     def __repr__(self) -> str:
-        return _call(
-            "tap",
-            self.net,
-            name=self.name or None,
-            rail_width=self.rail_width,
-            contact_rows=None if self.contact_rows == 1 else self.contact_rows,
-            width=self.width,
-            ring=self.ring or None,
-            around=self.around or None,
-        )
+        return crate.code(self)
 
 
 @dataclass(frozen=True, repr=False)
@@ -257,39 +226,16 @@ class Transistors(_Statement):
     butted: bool = field(default=False, kw_only=True)
 
     def __repr__(self) -> str:
-        try:
-            text = _row_text(self)
-            sides = _row(text)
-        except (_Wrong, TypeError, ValueError):
-            pass
-        else:
-            if (
-                sides == (self.left, self.right, self.marks)
-                and (self.sd is None or self.sd in get_args(Sd))
-                and _whole(self.dummies)
-            ):
-                return _call(
-                    "row",
-                    text,
-                    sd=self.sd,
-                    dummies=self.dummies or None,
-                    butted=self.butted or None,
-                    name=self.name or None,
-                )
-        right = "" if self.right is None else f", {_code(self.right)}"
-        sd = "None" if self.sd is None else _quote(self.sd)
-        dummies = f", dummies={self.dummies!r}" if self.dummies != 0 else ""
-        butted = f", butted={self.butted!r}" if self.butted else ""
-        name = f", name={self.name!r}" if self.name else ""
-        marks = f", marks={_code(self.marks)}" if self.marks else ""
-        return (
-            f"Transistors({_code(self.left)}{right}, sd={sd}{dummies}{butted}"
-            f"{name}{marks})"
-        )
+        return crate.code(self)
 
 
 # A row of transistors or of taps.
 CellRow = Taps | Transistors
+
+# The rows' crate (`ic.ledare.layout.rows._placement`), which reads these
+# declarations and raises these errors: the declarations' checks and
+# patterns, the rows' checks (`checking`) and the mirroring (`mirroring`).
+crate = _placement.Declarations(Taps, Transistors, DeclarationError, RowsError)
 
 
 def tap(
@@ -339,26 +285,7 @@ def row(
     that aren't a whole number from 0, and `butted` that isn't a bool, are
     a DeclarationError, after this call's line."""
     source = _caller()
-    call = _call("row", names, sd=sd, dummies=dummies or None, butted=butted or None)
-    try:
-        left, right, marks = _row(names)
-    except _Wrong as wrong:
-        raise _failed(source, call, wrong) from None
-    if sd not in get_args(Sd):
-        raise _failed(
-            source,
-            call,
-            f'sd is {_code(sd)}; a row\'s sources and drains are "up" or "down"',
-        )
-    if not _whole(dummies):
-        raise _failed(source, call, _DUMMIES_WRONG.format(_code(dummies)))
-    if not isinstance(butted, bool):
-        raise _failed(
-            source,
-            call,
-            f"butted is {_code(butted)}; whether a row's ends are butted to taps "
-            "is True or False",
-        )
+    left, right, marks = _sides(crate.row(names, sd, dummies, butted, source))
     return Transistors(
         left,
         right,
@@ -391,96 +318,14 @@ def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
     that aren't so are a DeclarationError, after this call's line; what the
     rows place checks (`checking`)."""
     source = _caller()
-    call = _call("ring", *rows, name=name)
-    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]+", name):
-        raise _failed(
-            source,
-            call,
-            f"name is {_code(name)}; a ring's name is letters, digits or '_'",
-        )
-    if len(rows) < 3 or not all(isinstance(r, (Taps, Transistors)) for r in rows):
-        raise _failed(
-            source,
-            call,
-            "a ring is its top tap, the rows that it surrounds and its bottom "
-            "tap: tap(...), one row(...) or more, tap(...)",
-        )
+    around = crate.ring(rows, name, source)
     top, bottom = rows[0], rows[-1]
-    if not isinstance(top, Taps) or not isinstance(bottom, Taps):
-        raise _failed(
-            source,
-            call,
-            "a ring's first and last rows are its taps, tap(...), at its top "
-            "and its bottom",
-        )
-    if top.net != bottom.net:
-        raise _failed(
-            source,
-            call,
-            f"its top tap is on {top.net} and its bottom tap on {bottom.net}; "
-            "a ring's taps are on one net",
-        )
-    if top.ring or bottom.ring:
-        raise _failed(
-            source, call, "its taps are another ring's already; rings don't share taps"
-        )
-    if not any(isinstance(r, Transistors) for r in rows[1:-1]):
-        raise _failed(source, call, "a ring surrounds one row of transistors or more")
-    inner = [r for r in rows[1:-1] if isinstance(r, Taps) and r.ring]
-    around = ""
-    if inner:
-        first, last = rows[1], rows[-2]
-        if isinstance(first, Taps) and first.around:
-            raise _failed(
-                source,
-                call,
-                f"ring {first.ring!r} surrounds a ring already; a ring around a "
-                "ring is the outer of two",
-            )
-        if (
-            not isinstance(first, Taps)
-            or not isinstance(last, Taps)
-            or first.ring != last.ring
-            or not first.ring
-            or len(inner) != 2
-        ):
-            raise _failed(
-                source,
-                call,
-                "a ring surrounds rows, or one ring and nothing else beside it: "
-                "*ring(tap(...), *ring(...), tap(...), name=...)",
-            )
-        if first.net == top.net:
-            raise _failed(
-                source,
-                call,
-                f"it surrounds ring {first.ring!r} on {top.net}, its own net; a "
-                "ring around a ring is of the other region's taps, on another net",
-            )
-        around = first.ring
+    assert isinstance(top, Taps) and isinstance(bottom, Taps)
     return (
         replace(top, ring=name, around=around),
         *rows[1:-1],
         replace(bottom, ring=name, around=around),
     )
-
-
-# What is wrong with a row's dummies that aren't a whole number from 0.
-_DUMMIES_WRONG = (
-    "dummies is {}; a row's dummies are a whole number from 0, the dummy fingers "
-    "at each of its ends"
-)
-
-
-def _whole(value: object) -> bool:
-    """Whether `value` is a whole number from 0, as a row's dummies are: an
-    int, not a bool."""
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
-
-
-# A row string's glyphs between names: the axis and the marks.
-_MARKS = (mos.SHARE, mos.BREAK)
-_GLYPHS = ("|", *_MARKS)
 
 
 def parse_row(
@@ -490,117 +335,25 @@ def parse_row(
     right None for a row without an axis, and the marks between the left
     side's neighbours, () where it has none; a `RowsError` if it isn't a
     row."""
-    try:
-        return _row(text)
-    except _Wrong as wrong:
-        raise RowsError(f"{_quote(text)}: {wrong}") from None
+    return _sides(crate.parse_row(text))
 
 
-def _side(words: Sequence[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """The names of a side of a row string, its `words`, and the marks
-    between them, "" where there is none."""
-    names: list[str] = []
-    marks: list[str] = []
-    mark: str | None = None
-    for word in words:
-        if word in _MARKS:
-            if not names or mark is not None:
-                raise _Wrong(_MISPLACED.format(word))
-            mark = word
-            continue
-        if names:
-            marks.append(mark or "")
-        names.append(word)
-        mark = None
-    if mark is not None:
-        raise _Wrong(_MISPLACED.format(mark))
-    return tuple(names), tuple(marks)
-
-
-# What is wrong with a mark that isn't between two names.
-_MISPLACED = (
-    '"{}" stands between two devices\' names, as in "M1 ~ M2": a mark at a '
-    "row's end, or beside its axis, where the nets decide, joins nothing"
-)
-
-
-def _row(
-    text: str,
+def _sides(
+    sides: tuple[list[str], list[str] | None, list[str]],
 ) -> tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...]]:
-    """The left and the right side of row string `text` (see `row`), the
-    right None for a row without an axis, and the marks between the left
-    side's neighbours, () where it has none."""
-    if "\n" in text or "\r" in text:
-        raise _Wrong(
-            "a row string is one row; declare each row with a row(...) of its "
-            "own, from the top down"
-        )
-    if "#" in text:
-        raise _Wrong(
-            "a row string names devices; write a comment after it, as Python's"
-        )
-    words = text.split()
-    if words and words[0] == "tap":
-        taps = f"tap({_quote(words[1])})" if len(words) == 2 else "tap(net)"
-        raise _Wrong(f"a row string names devices; write a tap row as {taps}")
-    for word in words:
-        glyph = next((g for g in _GLYPHS if g in word and word != g), None)
-        if glyph is None:
-            continue
-        what = '"|", the axis,' if glyph == "|" else f'"{glyph}", a mark,'
-        example = "M1 | M2" if glyph == "|" else f"M1 {glyph} M2"
-        raise _Wrong(
-            f"{_quote(word)} isn't a device's name; {what} stands apart from "
-            f'the names, as in "{example}"'
-        )
-    axes = words.count("|")
-    if axes > 1:
-        raise _Wrong(f'it has {axes} axes; a row has at most one "|"')
-    if not axes:
-        left, marks = _side(words)
-        if not left:
-            raise _Wrong("it names no devices; a row names one or more")
-        return left, None, marks if any(marks) else ()
-    k = words.index("|")
-    left, marks = _side(words[:k])
-    right, right_marks = _side(words[k + 1 :])
-    if not left and not right:
-        raise _Wrong("it names no devices; a row names one or more")
-    if len(left) != len(right):
-        raise _Wrong(
-            f"it names {len(left)} {'device' if len(left) == 1 else 'devices'} "
-            f"left of the axis and {len(right)} right of it; a mirrored row names "
-            "as many on each side, each the mirror image of the one at the "
-            "mirrored place"
-        )
-    if right_marks != marks[::-1]:
-        raise _Wrong(
-            "its right half's marks aren't the mirror images of its left "
-            'half\'s: a mirrored row is written "MD3 ~ M3 | M4 ~ MD4", each mark '
-            "at the mirrored place, as the halves are drawn as mirror images"
-        )
-    return left, right, marks if any(marks) else ()
+    """A pattern's sides and marks, as the crate gives them, as tuples."""
+    left, right, marks = sides
+    return tuple(left), None if right is None else tuple(right), tuple(marks)
 
 
 # --- Messages ---------------------------------------------------------------
-
-
-class _Wrong(Exception):
-    """What is wrong with what was asked, and what would be valid: the end
-    of a DeclarationError's message, which the public function that was
-    called begins with its call."""
-
-
-def _failed(source: Source, call: str, wrong: str | _Wrong) -> DeclarationError:
-    """The DeclarationError of `call`, made at `source`."""
-    return DeclarationError(located(source, f"{call}: {wrong}"))
 
 
 def located(source: Source, text: str) -> str:
     """`text` after where its declaration was written, as the rows'
     messages name it: "ota_layout.py:31: ..."; `text` alone for a
     declaration without a source."""
-    return f"{source}: {text}" if source else text
+    return _placement.located(source, text)
 
 
 # The rows package: declarations made in it state their sources rather than
@@ -632,58 +385,7 @@ def _caller() -> Source:
     return f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno}"
 
 
-def _quote(text: str) -> str:
-    """`text` as a string literal, in double quotes unless it has some."""
-    literal = repr(text)
-    if literal.startswith("'") and '"' not in text:
-        return f'"{literal[1:-1]}"'
-    return literal
-
-
-def _tuple(items: Sequence[str]) -> str:
-    """The code of a tuple of `items`, themselves code."""
-    if len(items) == 1:
-        return f"({items[0]},)"
-    return f"({', '.join(items)})"
-
-
-def _code(value: object) -> str:
-    """`value`, an argument of a call, as code."""
-    if isinstance(value, str):
-        return _quote(value)
-    if isinstance(value, tuple):
-        return _tuple([_code(v) for v in value])
-    if isinstance(value, list):
-        return f"[{', '.join(_code(v) for v in value)}]"
-    return repr(value)
-
-
-def _call(name: str, /, *args: object, **keywords: object) -> str:
-    """The call of `name` with these arguments, as code; keywords that are
-    None are left out, as not given."""
-    given = [_code(a) for a in args]
-    given += [f"{k}={_code(v)}" for k, v in keywords.items() if v is not None]
-    return f"{name}({', '.join(given)})"
-
-
 def tap_item(net: str) -> str:
     """A row of taps on `net` as a declaration writes it, tap("vss"): how
     the rows' messages name a tap row."""
-    return _call("tap", net)
-
-
-def _row_text(row: Transistors) -> str:
-    """The names, marks and axis of `row` joined as text, which may not
-    read back."""
-    marks = list(row.marks) or [""] * (len(row.left) - 1)
-
-    def side(names: Sequence[str], between: Sequence[str]) -> list[str]:
-        words = list(names[:1])
-        for mark, name in zip(between, names[1:], strict=True):
-            words += [mark, name] if mark else [name]
-        return words
-
-    words = side(row.left, marks)
-    if row.right is not None:
-        words += ["|", *side(row.right, marks[::-1])]
-    return " ".join(words)
+    return _placement.tap_item(net)

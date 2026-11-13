@@ -48,7 +48,8 @@ pub fn format_g(value: f64) -> String {
 
 /// `text` as Python's repr of a str writes it, for the names in errors: in
 /// single quotes, or double where it holds a single quote and no double
-/// one, with backslashes, its quote and ASCII's control characters escaped.
+/// one, with backslashes, its quote, and the characters that Python doesn't
+/// print (`printable`) escaped, as `\xhh`, `\uhhhh` or `\Uhhhhhhhh`.
 pub fn repr(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
@@ -70,7 +71,10 @@ pub fn repr(text: &str) -> String {
             c if (c as u32) < 0x20 || c as u32 == 0x7f => {
                 written.push_str(&format!("\\x{:02x}", c as u32));
             }
-            c => written.push(c),
+            c if c.is_ascii() || printable::printable(c) => written.push(c),
+            c if (c as u32) < 0x100 => written.push_str(&format!("\\x{:02x}", c as u32)),
+            c if (c as u32) < 0x10000 => written.push_str(&format!("\\u{:04x}", c as u32)),
+            c => written.push_str(&format!("\\U{:08x}", c as u32)),
         }
     }
     written.push(quote);
@@ -107,6 +111,9 @@ pub fn true_divide(n: i64, d: i64) -> f64 {
     };
     if negative { -magnitude } else { magnitude }
 }
+
+#[path = "python_printable.rs"]
+mod printable;
 
 #[cfg(test)]
 mod tests {
@@ -146,6 +153,14 @@ mod tests {
         assert_eq!(repr("'\""), "'\\'\"'");
         assert_eq!(repr("a\\b\n\t\u{1}"), "'a\\\\b\\n\\t\\x01'");
         assert_eq!(repr("µm"), "'µm'");
+        // What Python doesn't print, by its code point's size: a C1 control,
+        // a no-break space, a format character, a line separator, and one
+        // unassigned beyond the basic plane.
+        assert_eq!(
+            repr("\u{85}\u{a0}\u{200b}\u{2028}\u{e0080}"),
+            "'\\x85\\xa0\\u200b\\u2028\\U000e0080'"
+        );
+        assert_eq!(repr("\u{3000}x\u{1f600}"), "'\\u3000x\u{1f600}'");
     }
 
     #[test]

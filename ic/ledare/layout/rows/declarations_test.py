@@ -28,6 +28,12 @@ _MISPLACED = (
 )
 
 
+def _quoted(text: str) -> str:
+    """`text`, which holds no quote, as a declaration's string literal: in
+    double quotes, escaped as Python's repr escapes it."""
+    return f'"{repr(text)[1:-1]}"'
+
+
 def _here(offset: int = 0) -> str:
     """This file's name and the line of the call, `offset` lines on: the
     source of a declaration made there."""
@@ -185,8 +191,7 @@ class ItemsTest(unittest.TestCase):
                     row(text, sd="up")
                 self.assertEqual(
                     str(raised.exception),
-                    f"{_here(-3)}: row({declarations._quote(text)}, "
-                    f'sd="up"): {message}',
+                    f'{_here(-3)}: row({_quoted(text)}, sd="up"): {message}',
                 )
 
     def test_marks_between_neighbours(self) -> None:
@@ -210,16 +215,16 @@ class ItemsTest(unittest.TestCase):
     def test_a_turning_that_isnt_one_is_an_error(self) -> None:
         """At once, after the line of the call of `row`: one that is none of
         the choices, and none, as nothing chooses a row's turning."""
-        for wrong, call in (
-            ("Up", 'row("M1 | M2", sd="Up")'),
-            (None, 'row("M1 | M2")'),
+        for wrong, call, shown in (
+            ("Up", 'row("M1 | M2", sd="Up")', '"Up"'),
+            (None, 'row("M1 | M2")', "None"),
         ):
             with self.subTest(sd=wrong):
                 with self.assertRaises(DeclarationError) as raised:
                     row("M1 | M2", sd=cast(Any, wrong))
                 self.assertEqual(
                     str(raised.exception),
-                    f"{_here(-3)}: {call}: sd is {declarations._code(wrong)}; a row's "
+                    f"{_here(-3)}: {call}: sd is {shown}; a row's "
                     'sources and drains are "up" or "down"',
                 )
 

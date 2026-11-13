@@ -30,6 +30,7 @@ rust_library(
     deps = [
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/circuit:net_images_rust_proto",
+        "//ic/ledare/layout/rows:rows_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",

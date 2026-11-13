@@ -1,0 +1,23 @@
+nothing = None if pdk() == "gf180mcuD" or pdk() == "sky130A" else 1
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, load, chain, body, bottom),
+                right_end(top, pair, load, chain, body, bottom),
+            ],
+            rows = [
+                top := rail("vdd", contact_rows = None, width = None),
+                pair := row("M1 | M2", sd = "up", dummies = None, butted = None),
+                load := row("M3 | M4", sd = "down", dummies = nothing),
+                chain := resistors(
+                    "R1 R2",
+                    body := rail("vss", contact_rows = nothing, width = nothing),
+                    turned = None,
+                ),
+                bottom := rail("vss", contact_rows = nothing),
+            ],
+        ),
+    ],
+)

@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ic/ledare/layout:rust_sources.bzl", "rust_sources")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -26,6 +27,7 @@ py_library(
     ],
     deps = [
         ":placed",
+        ":placement_extension",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/devices",
@@ -230,11 +232,65 @@ py_test(
 # core's crates (//ic/ledare/layout:core_extension), it links its own copy
 # of them, as no Rust value crosses between extensions
 # (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
-# extensions, ..."). No layout depends on it yet.
+# extensions, ..."). The declarations' checks and patterns, the rows' checks
+# and the mirroring came first, of the crate `rows`, then the planning.
 pyo3_module(
     name = "placement_extension",
     srcs = ["placement_extension.rs"],
     module = "_placement",
+    deps = [
+        ":rows_rust",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:mirrored_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout/devices:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate `rows`: the rows' placement in Rust, stage by stage, beside the
+# Python that it replaces (proposals/rows_in_rust.md): the declarations'
+# checks and patterns (declarations.py, and native.py's passive rows' and
+# frames' constructors), the rows' checks (checking.py), the mirroring
+# (mirroring.py) and the planning (planning.py), which the wrappers call
+# through placement_extension, and the Stick front end reads a row's
+# pattern and checks a declaration with. Built with overflow checks, so
+# that a sum of fingers or a scaled fraction past what its ints hold, which
+# Python's would hold and no layout reaches, panics rather than wraps.
+rust_library(
+    name = "rows_rust",
+    srcs = [
+        "checking.rs",
+        "checking_tests.rs",
+        "declarations.rs",
+        "declarations_tests.rs",
+        "mirroring.rs",
+        "mirroring_tests.rs",
+        "planning.rs",
+        "planning_tests.rs",
+        "rows.rs",
+        "text.rs",
+    ],
+    crate_name = "rows",
+    crate_root = "rows.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout/devices:devices_rust",
+    ],
+)
+
+# What the Python tests, which test the crate through the wrappers, don't
+# reach: the patterns' and the problems' words where no wrapper's caller
+# asks, the dicts' orders, and Python's text as the crate reads it.
+rust_test(
+    name = "rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":rows_rust",
 )
 
 # Every Rust source of the repository's own that the placement extension
