@@ -17,7 +17,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, single_cuts
 from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,

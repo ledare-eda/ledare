@@ -15,7 +15,9 @@ package(default_visibility = ["//ic/ledare:users"])
 # the proofs, the metric solve and the constraints, and where cuts fit
 # (cut_room.py). One library: metric.py reads the lowering's types, as its
 # errors carry what a failed lowering made, and every layout that lowers
-# loads all of it.
+# loads all of it. Apart from its caller's side (routing/lowered.py), it
+# depends on none of layout.py, techniques.py and the rows' placement
+# (imports_test).
 py_library(
     name = "lowering",
     srcs = [
@@ -50,7 +52,7 @@ py_library(
     deps = [
         ":cpsat",
         "//ic/ledare/circuit",
-        "//ic/ledare/layout",
+        "//ic/ledare/layout:abutment",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:cut_connections",
         "//ic/ledare/layout:errors",
@@ -62,6 +64,16 @@ py_library(
         "@pypi//numpy",
         "@pypi//scipy",
     ],
+)
+
+# The lowering's library imports none of its caller's modules: every module
+# of it imports in a process that depends on it alone, which carries none
+# of them.
+py_test(
+    name = "imports_test",
+    size = "small",
+    srcs = ["imports_test.py"],
+    deps = [":lowering"],
 )
 
 # The metric solve's solver, CP-SAT behind a native boundary
@@ -348,6 +360,7 @@ py_test(
         ":cluster_cases",
         ":lowering",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

@@ -21,7 +21,8 @@ from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
 from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import DrawnGraph, open_orders
+from ic.ledare.layout.routing.lowered import DrawnGraph
+from ic.ledare.layout.routing.lowering import open_orders
 from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Row
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (

@@ -43,11 +43,10 @@ from ic.ledare.layout.routing.authoring import (
     Via,
     Wire,
 )
+from ic.ledare.layout.routing.lowered import DrawnGraph, lower
 from ic.ledare.layout.routing.lowering import (
-    DrawnGraph,
     Lack,
     Unproven,
-    lower,
     order_options,
     straight_runs,
 )

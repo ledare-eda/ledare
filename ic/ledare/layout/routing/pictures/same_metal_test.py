@@ -33,14 +33,9 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing import lowering
-from ic.ledare.layout.routing.lowering import (
-    apply_lowering,
-    assembly,
-    keep_off,
-    passes,
-    results,
-)
+from ic.ledare.layout.routing import lowered
+from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowering import assembly, keep_off, passes, results
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.keep_off import (
     Gate,
@@ -620,7 +615,7 @@ class EqualTest(unittest.TestCase):
         layout, _ = _placed("gf180mcuD")
         graph = replace(self.COLUMNS, same_metals=_EQUAL_OFF)
         with _crossings_found() as found:
-            self.assertIsNotNone(lowering.room(layout.snapshot(), graph, self.ABSOLUTE))
+            self.assertIsNotNone(lowered.room(layout.snapshot(), graph, self.ABSOLUTE))
         self.assertEqual(found, [])
 
     def test_a_reported_room_keeps_off_a_crossing_that_only_pinned_gaps_prove(
@@ -752,7 +747,7 @@ class EqualTest(unittest.TestCase):
             mock.patch.object(assembly, "lower", deciding),
             mock.patch.object(passes, "_build", built),
         ):
-            self.assertIsNotNone(lowering.room(layout.snapshot(), graph, pins))
+            self.assertIsNotNone(lowered.room(layout.snapshot(), graph, pins))
             apply_lowering(layout, graph, pins)
         self.assertEqual(len(decided), 1)
         self.assertEqual(roomed, decided)

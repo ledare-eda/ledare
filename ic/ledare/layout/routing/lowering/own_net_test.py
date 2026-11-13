@@ -31,11 +31,11 @@ from ic.ledare.layout.routing.graph import (
     Segment,
     Via,
 )
-from ic.ledare.layout.routing.lowering import Lack, Unproven, apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, request_of
+from ic.ledare.layout.routing.lowering import Lack, Unproven
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
-from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, at, fixed
 from ic.ledare.layout.routing.lowering.proofs import lacks, native_joints, one_conductor
 from ic.ledare.layout.routing.lowering.realization import _joined_gaps

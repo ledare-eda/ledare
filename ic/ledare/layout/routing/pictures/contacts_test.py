@@ -19,7 +19,8 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Routed, Snapshot, row, tap
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven, open_orders
+from ic.ledare.layout.routing.lowered import DrawnGraph
+from ic.ledare.layout.routing.lowering import Lack, Unproven, open_orders
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,

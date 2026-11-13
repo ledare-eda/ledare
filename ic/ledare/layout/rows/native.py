@@ -486,7 +486,7 @@ class NativeRows:
     bound the space that other shapes on its bottom plate's layer keep from
     it, its drawing's clearance (the capacitor rules' ``space_nm``), which
     is no rule between layers: an order keeps it as it keeps the rules'
-    (see `lowering.lower`). It also gives the no-straddle layers zero
+    (see `lowered.lower`). It also gives the no-straddle layers zero
     space: their projections allow abutment, and the proof checks that
     their shapes are disjoint from, or enclose, every top plate.
 

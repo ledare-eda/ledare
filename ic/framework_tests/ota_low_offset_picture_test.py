@@ -26,7 +26,7 @@ from ic.blocks.ota.ota_low_offset_layout import (
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
-from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -199,7 +199,7 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
                 layout.state(*parameters_single_cuts(params(name)))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
-                    wraps=lowering.lower,
+                    wraps=lowered.lower,
                 )
                 with counted as lower:
                     result = draw_ota_low_offset(layout)

@@ -5,7 +5,7 @@ passes raise their error with plain values, the conflict and what the
 room's request reads of the failure (its orders and its crossings), and no
 room; from those the room builds the failed lowering's constraints again
 without a solve, when it is asked for, from copies of `lower`'s arguments
-(`passes.request_of`), and is the room that `lower`'s error reports, the
+(`lowered.request_of`), and is the room that `lower`'s error reports, the
 least gaps at which the routing holds; a fault in building it is said after
 the conflict."""
 
@@ -20,6 +20,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowering import _cpsat, passes
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, IntegerMetric
 from ic.ledare.layout.routing.lowering.request import RoomRequest
@@ -66,7 +67,7 @@ def _failed() -> tuple[Layout, NativeRows, ConstraintError]:
     """The rows at their least and `lower`'s error there."""
     layout, native = _placed()
     try:
-        passes.lower(
+        lowered.lower(
             layout.snapshot(),
             GRAPH,
             PINS,
@@ -88,7 +89,7 @@ class RoomOfTest(unittest.TestCase):
         layout, native = _placed()
         with self.assertRaises(ConstraintError) as raised:
             passes._lower_cut_choices(
-                passes.request_of(
+                lowered.request_of(
                     layout.snapshot(),
                     GRAPH,
                     PINS,
@@ -113,7 +114,7 @@ class RoomOfTest(unittest.TestCase):
         # the solver.
         layout, native, error = _failed()
         objects, object_layers = native.objects, native.object_layers
-        request = passes.request_of(
+        request = lowered.request_of(
             layout.snapshot(), GRAPH, PINS, objects, object_layers, widen=False
         )
         assert error.conflict is not None and error.crossings is not None
@@ -171,10 +172,10 @@ class RoomOfTest(unittest.TestCase):
                     native.object_layers,
                 )
                 if holds:
-                    passes.lower(*lowering, widen=False)
+                    lowered.lower(*lowering, widen=False)
                 else:
                     with self.assertRaises(ConstraintError):
-                        passes.lower(*lowering, widen=False)
+                        lowered.lower(*lowering, widen=False)
 
     def test_the_room_holds_whatever_becomes_of_lowers_arguments(self) -> None:
         # The room is built when it is asked for, from copies of what
@@ -186,12 +187,12 @@ class RoomOfTest(unittest.TestCase):
         object_layers = {n: list(ls) for n, ls in native.object_layers.items()}
         alike: list[list[int]] = [[0]]
         with self.assertRaises(ConstraintError) as raised:
-            passes.lower(
+            lowered.lower(
                 snapshot, GRAPH, pins, objects, object_layers, widen=False, alike=alike
             )
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
-        request = passes.request_of(
+        request = lowered.request_of(
             snapshot, GRAPH, PINS, native.objects, native.object_layers
         )
         given = passes.room_of(
@@ -214,7 +215,7 @@ class RoomOfTest(unittest.TestCase):
         fault = RuntimeError("a fault")
         with mock.patch.object(passes, "_single_room", side_effect=fault):
             with self.assertRaises(ConstraintError) as raised:
-                passes.lower(
+                lowered.lower(
                     layout.snapshot(),
                     GRAPH,
                     PINS,

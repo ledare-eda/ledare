@@ -32,7 +32,8 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
 )
-from ic.ledare.layout.routing.lowering import apply_lowering, assembly, cut_room
+from ic.ledare.layout.routing.lowered import apply_lowering, request_of
+from ic.ledare.layout.routing.lowering import assembly, cut_room
 from ic.ledare.layout.routing.lowering.cuts import (
     _apart,
     _Contact,
@@ -43,7 +44,6 @@ from ic.ledare.layout.routing.lowering.cuts import (
     contact_cuts,
     matched_vias,
 )
-from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
 from ic.ledare.layout.routing.lowering.spacings import (
     Asked,

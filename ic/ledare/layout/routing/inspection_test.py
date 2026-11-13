@@ -14,7 +14,7 @@ from ic.ledare.layout.layout import Layout, LayoutError, Routed
 from ic.ledare.layout.routing import inspection_pb2
 from ic.ledare.layout.routing.assistance_case import build
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
-from ic.ledare.layout.routing.lowering import DrawnGraph
+from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout

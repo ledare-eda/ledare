@@ -14,8 +14,8 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.lowering.array_rule import (
     _cluster_gaps,
     _named_before,

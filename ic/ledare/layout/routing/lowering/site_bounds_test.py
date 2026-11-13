@@ -32,7 +32,7 @@ from unittest import mock
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Stated, single_cuts, two_cuts
-from ic.ledare.layout.routing import lowering, segment_cases
+from ic.ledare.layout.routing import lowered, segment_cases
 from ic.ledare.layout.routing.authoring import Design
 from ic.ledare.layout.routing.graph import (
     Boundary,
@@ -127,7 +127,7 @@ class SiteBoundsTest(unittest.TestCase):
         layout, graph, prepared = junction("gf180mcuD")
         layout.state(two_cuts(("v1", "v2"), along="y"))
         with passes() as taken:
-            drawn = lowering.apply_lowering(
+            drawn = lowered.apply_lowering(
                 layout, graph, prepared.pins, prepared.objects
             )
         widths = {s.rect.width for owner, s in drawn.shapes if s.layer == "m2"}
@@ -154,7 +154,7 @@ class SiteBoundsTest(unittest.TestCase):
                     single_cuts("link", at=("vp", "vq"), why="the test's subject")
                 )
             with passes() as taken:
-                lowering.apply_lowering(
+                lowered.apply_lowering(
                     prepared.layout, graph, prepared.pins, prepared.objects
                 )
             for one in (taken[1], taken[2]):
@@ -219,7 +219,7 @@ class SiteBoundsTest(unittest.TestCase):
                 )
             captured.clear()
             with mock.patch.object(assembly, "choose_cuts", holding):
-                lowering.apply_lowering(
+                lowered.apply_lowering(
                     prepared.layout, graph, prepared.pins, prepared.objects
                 )
             before, taken = captured[0]
@@ -254,7 +254,7 @@ class SiteBoundsTest(unittest.TestCase):
             return filled(*args, **kwargs)
 
         with mock.patch.object(assembly, "filled", reading):
-            lowering.apply_lowering(layout, graph, prepared.pins, prepared.objects)
+            lowered.apply_lowering(layout, graph, prepared.pins, prepared.objects)
         self.assertEqual(
             [sum(s.layer == "m2" for s in pads) for pads in found], [2] * len(found)
         )
@@ -277,7 +277,7 @@ def decided() -> Iterator[list[dict[str, int]]]:
 
 def drawn_alone(
     graph: Graph, pins: Mapping[str, Shape], statement: Stated
-) -> tuple[Layout, lowering.DrawnGraph, list[dict[str, int]]]:
+) -> tuple[Layout, lowered.DrawnGraph, list[dict[str, int]]]:
     """``graph`` lowered on gf180mcuD on ``pins`` alone, with ``statement``,
     the layout, what it drew, and the decide pass's point."""
     pdk = pdks.load("gf180mcuD")
@@ -286,7 +286,7 @@ def drawn_alone(
         layout.add(shape.layer, shape.rect, shape.net)
     layout.state(statement)
     with decided() as points:
-        drawn = lowering.apply_lowering(layout, graph, pins)
+        drawn = lowered.apply_lowering(layout, graph, pins)
     return layout, drawn, points
 
 
@@ -473,7 +473,7 @@ class ManyMembersTest(unittest.TestCase):
             self.assertEqual(len(vias), n)
             layout.state(single_cuts("link", at=vias, why="the test's subject"))
             with passes() as taken:
-                lowering.apply_lowering(layout, graph, pins)
+                lowered.apply_lowering(layout, graph, pins)
             rows = taken[1][1]
             sizes.append(
                 (
@@ -541,7 +541,7 @@ class ManyGroupsTest(unittest.TestCase):
             ),
             passes() as taken,
         ):
-            lowering.apply_lowering(layout, graph, pins)
+            lowered.apply_lowering(layout, graph, pins)
         choices = taken[1][0]
         self.assertEqual(len({c.free for c in choices}), 5)
         self.assertGreater(3 ** len(choices), via_rows._JOINT)

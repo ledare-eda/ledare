@@ -31,13 +31,12 @@ from ic.ledare.layout.layout import (
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing import Design, segment_cases
+from ic.ledare.layout.routing import Design, lowered, segment_cases
+from ic.ledare.layout.routing.lowered import apply_lowering, lower
 from ic.ledare.layout.routing.lowering import (
     _cpsat,
-    apply_lowering,
     assembly,
     least_gaps,
-    lower,
     passes,
     results,
 )
@@ -539,7 +538,7 @@ class RoomTest(unittest.TestCase):
         graph = d.finish().graph()
         with self.assertRaises(results.Built) as built:
             assembly.lower(
-                passes.request_of(
+                lowered.request_of(
                     layout.snapshot(), graph, native.pins, native.objects
                 ),
                 graph,
@@ -947,7 +946,7 @@ def _lowest(
         constraints,
         len(constraints.added),
         lambda _: ([], []),
-        passes.rows_of(native),
+        lowered.rows_of(native),
         hold=hold,
     )
 
@@ -977,7 +976,7 @@ class FramesRoomTest(unittest.TestCase):
                 constraints,
                 len(constraints.added),
                 lambda _: ([], []),
-                passes.rows_of(native),
+                lowered.rows_of(native),
             )
         assert room is not None and room.gaps is not None
         (values,) = found
@@ -1033,7 +1032,7 @@ class LowestRoomTest(unittest.TestCase):
             constraints,
             len(constraints.added),
             lambda _: ([], []),
-            passes.rows_of(native),
+            lowered.rows_of(native),
         )
         assert room is not None and room.gaps is not None
         self.assertEqual([g.least - g.placed for g in room.gaps], [0, 1000])
@@ -1052,7 +1051,7 @@ class LowestRoomTest(unittest.TestCase):
             constraints,
             len(constraints.added),
             lambda _: ([], []),
-            passes.rows_of(native),
+            lowered.rows_of(native),
         )
         assert room is not None
         self.assertIsNone(room.gaps)
@@ -1106,7 +1105,7 @@ class LowestRoomTest(unittest.TestCase):
                         constraints,
                         len(constraints.added),
                         lambda _: ([], []),
-                        passes.rows_of(native),
+                        lowered.rows_of(native),
                     )
                     assert room is not None
                     self.assertIsNone(room.gaps)
@@ -1145,7 +1144,7 @@ class LowestRoomTest(unittest.TestCase):
                     constraints,
                     len(constraints.added),
                     lambda _: ([], []),
-                    passes.rows_of(native),
+                    lowered.rows_of(native),
                 )
                 assert room is not None
                 if far:
@@ -1187,7 +1186,7 @@ class LowestRoomTest(unittest.TestCase):
                     constraints,
                     len(constraints.added),
                     lambda _: ([], []),
-                    passes.rows_of(native),
+                    lowered.rows_of(native),
                 )
                 assert room is not None
                 self.assertIsNone(room.gaps)

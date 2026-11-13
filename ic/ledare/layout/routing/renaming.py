@@ -28,7 +28,8 @@ from ic.ledare.layout.routing.graph import (
     Pin,
     Via,
 )
-from ic.ledare.layout.routing.lowering import Relations, lower, order_options
+from ic.ledare.layout.routing.lowered import lower
+from ic.ledare.layout.routing.lowering import Relations, order_options
 from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
 from ic.ledare.layout.techniques import SingleCuts, Stated, TwoCuts
 

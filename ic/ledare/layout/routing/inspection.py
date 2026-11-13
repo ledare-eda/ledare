@@ -14,7 +14,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import NativeRows
 from ic.ledare.layout.routing import inspection_pb2
 from ic.ledare.layout.routing.assistance import MatchedNets
-from ic.ledare.layout.routing.lowering import DrawnGraph
+from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.schematic.schematic import Block
 
 NamedShape = tuple[str, Shape]

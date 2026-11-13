@@ -9,7 +9,7 @@ from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import Design, Unproven
-from ic.ledare.layout.routing.lowering import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.layout.spacing import obstacles_of, plate_obstacles, plate_problems
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, inout
