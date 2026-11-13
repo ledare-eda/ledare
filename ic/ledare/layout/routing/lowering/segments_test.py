@@ -366,13 +366,21 @@ class SegmentsTest(unittest.TestCase):
                 strap = Rect(
                     rail.x1 - tech.grid - width, top, rail.x1 - tech.grid, 3000
                 )
+                # The strap and v's m1 pad are one net that only the fill,
+                # drawn after the solve, joins, which the order completion's
+                # search doesn't see: unordered, the completion would keep
+                # the strap a space above v's pad. The test states the
+                # relation that it draws, the strap left of v on m1.
                 graph = Graph(
                     (Pin("a", "a"), Pin("b", "b"), Pin("c", "c"), Via("v", "m1", "m2")),
                     (
                         Segment("extension", "m1", "a", "v", "right"),
                         Segment("strap", "m1", "c", "b", "down"),
                     ),
-                    (left_to_right(["wall", "v"]),),
+                    (
+                        left_to_right(["wall", "v"]),
+                        SpatialOrder("left_to_right", ("strap", "v"), layers=("m1",)),
+                    ),
                 )
                 pins = {
                     # The extension leaves the rail's bottom, the strap
@@ -656,7 +664,7 @@ class SegmentsTest(unittest.TestCase):
                 )
             self.assertEqual(tuple(blocked.cell.shapes), before)
 
-    def test_native_pin_mirror_axes_and_missing_obstacle_order(self) -> None:
+    def test_native_pin_mirror_axes_and_a_completed_obstacle_order(self) -> None:
         for transform in ("mirror_x", "mirror_y"):
             f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
             relation = Correspondence(
@@ -670,9 +678,21 @@ class SegmentsTest(unittest.TestCase):
                 a[axis], (f.pins["R0.a"].rect.cx, f.pins["R0.a"].rect.cy)[axis]
             )
         f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
-        # A correspondence does not authorize moving the spine past an obstacle.
-        with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
-            apply_lowering(f.layout, replace(graph, orders=()), f.pins, f.objects)
+        # Without the dogleg's order, the proof can't keep the spine from R1
+        # unordered: the order completion relates them, as every lowering
+        # completes the orders that its graph leaves open, and the drawing
+        # keeps the spine's m1 m1's space left of R1, an object that stands
+        # for every layer.
+        drawn = apply_lowering(f.layout, replace(graph, orders=()), f.pins, f.objects)
+        self.assertIn(
+            ("left_to_right", ("link.spine", "R1"), ("m1",)),
+            {(o.direction, o.items, o.layers) for o in drawn.orders},
+        )
+        spine = Rect.bounding(
+            [s.rect for o, s in drawn.shapes if o == "link.spine" and s.layer == "m1"]
+        )
+        space = f.layout.tech.space("m1")
+        self.assertLessEqual(spine.x1 + space, f.objects["R1"].rect.x0)
 
     def test_reflected_constraints_against_integer_enumeration(self) -> None:
         for grid, total, gap in product((1, 5), range(-2, 3), range(3)):

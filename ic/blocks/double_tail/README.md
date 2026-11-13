@@ -545,9 +545,12 @@ the gaps that its own routing needs (above), with the authored routing API
 and orders). The pictures were drawn from it, and draw the same construction,
 but for the crossing's turns and ends (above), `clkb`'s jogs to the dummy
 switches (below) and where the lowering puts some tracks, tens of nanometres
-apart; its cell is 0.40 µm wider and 1.28 µm taller on gf180mcuD, and 0.17 µm
-wider and 0.35 µm taller on sky130A. It is kept as the API's example of routes
-that depend on the parameters, which it chooses in Python:
+apart; its cell is 0.40 µm wider and 1.36 µm taller on gf180mcuD, and 0.63 µm
+narrower and 0.075 µm taller on sky130A. The lowering completes the orders that
+it leaves open, as it completes a picture's: on sky130A, two of them, the
+precharge row's `vdd` metal and supply below `clk_hub` on `m1`, take 0.19 µm of
+its height. It is kept as the API's example of routes that depend on the
+parameters, which it chooses in Python:
 
 - a supply's landing beside the rail's outer strap where the rail leaves room
   for it, else beyond the rail, on an `m1` extension of the rail;

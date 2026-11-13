@@ -144,7 +144,8 @@ Joined = Mapping[frozenset[str], frozenset[str]]
 # keeps not apart: the orders that the lowering's solve may take between
 # them, in the order in which a choice's tie takes them: by the IR's rule,
 # every relation that keeps them apart, by line first (open_orders.py,
-# ``order_options``), which a picture's `draw` gives `lower`.
+# ``order_options``), which every lowering takes unless its caller gives
+# another (`passes.first`).
 Relations = Callable[[Joined, Lack], tuple[SpatialOrder, ...]]
 
 

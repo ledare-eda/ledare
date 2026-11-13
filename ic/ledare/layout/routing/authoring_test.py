@@ -245,7 +245,9 @@ class NamedTest(unittest.TestCase):
     def test_the_lowering_keeps_a_spacing_or_says_what_it_lacks(self) -> None:
         # The transition's lifts reach m3, where vss's column stands left of
         # R0: far enough for 6 times m3's least spacing, which the order
-        # against R0 proves, but not for 40.
+        # against R0 proves, but not for 40. The column, drawn before the
+        # routing, is no object's, so no order, stated or completed, can
+        # keep the lifts from it, and the proof lacks them.
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
@@ -289,14 +291,18 @@ class NamedTest(unittest.TestCase):
         ):
             f.layout.finish()
 
-    def test_the_proof_keeps_routed_nets_apart_that_no_order_relates(self) -> None:
+    def test_the_completion_keeps_routed_nets_apart_that_no_order_relates(
+        self,
+    ) -> None:
         # A second net, b0, lifted to m3 from R0's other terminal, which no
-        # order relates to link's lift from R0's first: the rules' space
-        # follows from the two terminals' windows, a larger spacing doesn't.
-        # The solve keeps each lift's pads, whose room it chooses, apart on
-        # a side of the other's that it chooses, by the spacing too; at one
-        # cut's room, which no choice makes larger, nothing does, and the
-        # proof refuses the pair.
+        # stated order relates to link's lift from R0's first: the rules'
+        # space follows from the two terminals' windows, a larger spacing
+        # doesn't. The solve keeps each lift's pads, whose room it chooses,
+        # apart on a side of the other's that it chooses, by the spacing
+        # too; at one cut's room, which no choice makes larger, the proof
+        # can't keep them apart unordered, and the order completion relates
+        # the two lifts, as every lowering completes the orders that its
+        # graph leaves open: the drawing keeps the spacing.
         pdk = pdks.load("gf180mcuD")
         graph = segment_cases.program("transition")
         graph = replace(
@@ -308,7 +314,9 @@ class NamedTest(unittest.TestCase):
             ),
         )
 
-        def lowered(times: int | None, single: bool = False) -> int:
+        def lowered(
+            times: int | None, single: bool = False
+        ) -> tuple[int, set[tuple[str, tuple[str, ...], tuple[str, ...]]]]:
             f = segment_cases.prepare(pdk, "transition")
             if single:
                 f.layout.state(single_cuts(("link", "b0"), why="one cut"))
@@ -319,23 +327,21 @@ class NamedTest(unittest.TestCase):
                 f.layout, replace(graph, spacings=spaced), pins, f.objects
             )
             nets = [(s.net, s.rect) for _, s in drawn.shapes if s.layer == "m2"]
-            return min(
+            apart = min(
                 max(q.x0 - p.x1, p.x0 - q.x1, q.y0 - p.y1, p.y0 - q.y1)
                 for a, p in nets
                 if a == "link"
                 for b, q in nets
                 if b == "b0"
             )
+            return apart, {(o.direction, o.items, o.layers) for o in drawn.orders}
 
         lowered(None)
         space = segment_cases.prepare(pdk, "transition").layout.tech.space("m2")
-        self.assertGreaterEqual(lowered(40), 40 * space)
-        with self.assertRaisesRegex(
-            Unproven,
-            r"^(a_lift|c_lift) \(m\d, (link|b0)\) and (a_lift|c_lift) \(m\d, "
-            r"(link|b0)\) lack a proven separation of \S+ um, by spacing apart; ",
-        ):
-            lowered(40, single=True)
+        self.assertGreaterEqual(lowered(40)[0], 40 * space)
+        apart, orders = lowered(40, single=True)
+        self.assertGreaterEqual(apart, 40 * space)
+        self.assertIn(("left_to_right", ("a_lift", "c_lift"), ("m2", "m3")), orders)
 
     def test_the_lowering_refuses_a_spacing_that_keeps_nothing_apart(self) -> None:
         pdk = pdks.load("gf180mcuD")

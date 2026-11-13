@@ -173,9 +173,8 @@ def fingerprints(
 ) -> tuple[str, str]:
     """The fingerprints of ``graph`` lowered on rows that ``placed`` places
     afresh: with its names, and with their order reversed, the vias that
-    the layout's statements name (`single_cuts`'s `at`) with them; a graph
-    that draw() lowered (`Drawn`) with its orders completed as draw()
-    completes them. An
+    the layout's statements name (`single_cuts`'s `at`) with them, its
+    orders completed as every lowering completes them. An
     AssertionError where the renamed lowering finds other vias of the
     statements than the first, renamed: a via that can't take a second cut
     draws the same whether it is named or not, so the fingerprints alone

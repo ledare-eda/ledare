@@ -17,19 +17,25 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from types import MappingProxyType
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.graph import Graph, Node
 from ic.ledare.layout.routing.lowering import assembly
+from ic.ledare.layout.routing.lowering.graph_order import UNHELD
 from ic.ledare.layout.routing.lowering.least_gaps import lowest_room, reported
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     Room,
     WorkLimit,
 )
-from ic.ledare.layout.routing.lowering.open_orders import ordered, stated_orders
+from ic.ledare.layout.routing.lowering.open_orders import (
+    order_options,
+    ordered,
+    stated_orders,
+)
 from ic.ledare.layout.routing.lowering.proofs import check_single_cuts
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
@@ -73,12 +79,19 @@ def first(request: Request, *, relations: Relations | None = None) -> Drawn | De
     drawing request draws by (`drawing`) on the rows that its caller places at
     its gaps. Refuses pins and objects of the rows as they stood before a
     lowering placed them again (`_current`). Its rules are its own, built from
-    the request's PDK descriptor (`_rules`), as each request's are; and the
-    picture's ``relations``, a function of the caller's that step 10
-    replaces, are no part of the request."""
+    the request's PDK descriptor (`_rules`), as each request's are. Its
+    single-cut and decide passes complete the orders that the graph leaves
+    open, whatever its client, by the IR's rule (`order_options`) unless
+    the caller gives other ``relations``, a function of the caller's that
+    step 10 replaces, no part of the request (decisions/
+    authored_routing.md, "A picture's layout completes its orders in the
+    lowering's solve, ...")."""
     objects = request.objects or {}
     _current(request, request.pins, objects)
+    _unreserved(request.graph, objects)
     tech = _rules(request)
+    if relations is None:
+        relations = partial(order_options, tech)
     stated, used = stated_orders(request, request.graph, objects)
     found = _lower_cut_choices(
         request,
@@ -165,13 +178,17 @@ def room_of(room: RoomRequest, *, relations: Relations | None = None) -> Room | 
     with the orders that the layout states (`stated_orders`), as the failed
     lowering lowered it, and the least gaps at which they hold (`reported`),
     each set of the request's ``alike`` held equal. None where the rows
-    aren't native, or the constraints couldn't be built. The picture's
-    ``relations`` are the caller's, as for the first request (`first`)."""
+    aren't native, or the constraints couldn't be built. It completes the
+    graph's open orders as the first request does, by ``relations`` or the
+    IR's rule (`first`)."""
     request = room.request
     native = request.placed.native_rows
     if native is None:
         return None
+    _unreserved(request.graph, request.objects or {})
     tech = _rules(request)
+    if relations is None:
+        relations = partial(order_options, tech)
     stated, _ = stated_orders(request, request.graph, request.objects or {})
     found = _room_made(
         request,
@@ -261,6 +278,26 @@ def _current(
             "a lowering placed the rows again, wider: take the pins and objects "
             "from layout.native_rows, as the rows stand now"
         )
+
+
+def _unreserved(graph: Graph, objects: Mapping[str, Object]) -> None:
+    """Refuse a node, a segment or an object named `UNHELD`, the lowering's
+    own name for the shapes drawn before the routing that no object holds:
+    the owners of shapes, of lacks and of the cuts that an array holds
+    apart are names, one namespace with it (decisions/authored_routing.md,
+    "A picture's layout completes its orders in the lowering's solve,
+    ...")."""
+    for kind, names in (
+        ("node", [n.name for n in graph.nodes]),
+        ("segment", [s.name for s in graph.segments]),
+        ("object", list(objects)),
+    ):
+        if UNHELD in names:
+            raise LayoutError(
+                f"{kind} {UNHELD!r}: the name is the lowering's own, for the "
+                "shapes drawn before the routing that no object holds; name it "
+                "otherwise"
+            )
 
 
 def _rules(request: Request) -> Tech:

@@ -16,7 +16,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph, Pin, Segment
 from ic.ledare.layout.routing.lowering import proofs, spacings
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
-from ic.ledare.layout.routing.lowering.graph_order import Places, holder
+from ic.ledare.layout.routing.lowering.graph_order import UNHELD, Places, holder
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
@@ -514,9 +514,10 @@ def _order_candidates(
     faces the other object (`_facing_end`, of ``run_ends``), each of its
     items' own shapes, which the proof lacked one for (`SpatialOrder.own`),
     but those that an order of the graph's already keeps apart on those
-    layers: those with one relation, forced; those with more in the order
-    in which the completion offers them (`Completion`), which a choice's
-    tie takes first."""
+    layers, and none of a shape drawn before the routing that no object
+    holds (`graph_order.UNHELD`), which no order can name: those with one
+    relation, forced; those with more in the order in which the completion
+    offers them (`Completion`), which a choice's tie takes first."""
     routing: list[Footprint] = []
     for f in footprints:
         if f.owner in ways:
@@ -555,6 +556,11 @@ def _order_candidates(
             proven(constraints, low, high, gap, metric=False)
             for low, high in ((b.x0, a.x1), (a.x0, b.x1), (b.y0, a.y1), (a.y0, b.y1))
         ):
+            return
+        if UNHELD in (a.owner, b.owner):
+            # An order names objects, so none keeps apart a shape drawn
+            # before the routing that no object holds: the pair's lack
+            # stays the proof's.
             return
         # The earlier in the graph's order first.
         a, b = sorted((a, b), key=lambda f: places.of(f.owner))
