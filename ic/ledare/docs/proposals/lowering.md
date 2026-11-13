@@ -278,14 +278,16 @@ The lowering is pure, but before step 9 its input was objects of its caller's
 process: it read a snapshot (`Snapshot`) that held the PDK's rules as a `Tech`,
 the schematic and the native rows. Since step 9 it reads a request of plain
 values, which its caller (routing/lowered.py) builds from the snapshot. It still
-takes the picture's relations, a function over the picture's expansion
-(`order_options`) that only `draw` passes, and its request holds the gaps that
-the picture's declarations hold equal as indices into the rows' gaps (`alike`).
-Steps 9 to 11 make the lowering's input and result protobuf messages, so that it
-could run as a program of its own on a request. They also make its input an IR
-that its clients expand into alike: authored routing in Python, the pictures,
-and stick diagrams ([done/stick.md](done/stick.md)), a stored form of a block's
-rows, tracks and columns that a stick view reads.
+takes the order completion's relations as a function (`order_options`, the IR's
+rule over the graph's joins), which `draw` passes, and the renamed-graph tests'
+`fingerprints` for a drawn graph, and every other lowering takes by default, and
+its request holds the gaps that the picture's declarations hold equal as indices
+into the rows' gaps (`alike`). Steps 9 to 11 make the lowering's input and
+result protobuf messages, so that it could run as a program of its own on a
+request. They also make its input an IR that its clients expand into alike:
+authored routing in Python, the pictures, and stick diagrams
+([done/stick.md](done/stick.md)), a stored form of a block's rows, tracks and
+columns that a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over
@@ -339,21 +341,24 @@ layer. A client narrows that with statements, by the objects' names:
 - of a pair, the relations that the completion may take, and the one that the
   client prefers, which the objective's term of the choices counts the solve for
   not taking. A pair with no relation stays the proof's, which refuses a drawing
-  that stands its two shapes nearer than their space (`Unproven`);
-- that a pair it names not has no relation, for a client that states its orders
-  itself.
+  that stands its two shapes nearer than their space (`Unproven`), as does a
+  pair of a shape drawn before the routing that no object holds, which no order
+  can name.
 
-Each client states its own rule. Today it is in the lowering: authored routing
-in Python completes no order, and a picture completes one with the relations
-that it draws (decisions/authored_routing.md, "A picture's layout completes its
-orders in the lowering's solve."). In the IR:
+No client states a rule of its own: every lowering completes by the IR's, a
+picture's and authored routing's alike (decisions/authored_routing.md, "A
+picture's layout completes its orders in the lowering's solve, ..."). In the IR:
 
 - A picture states nothing of the completion, which the IR's rule completes,
   preferring no relation. What its drawing binds it states already, as orders: a
   row's against the nearest item beyond its brackets, and those of its
   expansion. An author who means a relation that the picture leaves open states
   an `order`.
-- Authored routing states that no pair it names not has a relation.
+- Authored routing in Python states nothing of the completion either: its orders
+  narrow the solve's choices, as a stick diagram's do, and a pair that it
+  doesn't order gets the completion's relations where the proof lacks it apart.
+  With every lowering completing so, of the 59 block layouts only the authored
+  double tail on SKY130 moved, 0.19 µm taller, its verdicts the same.
 - A stick diagram states its written order, as the one relation where it binds,
   and prefers none where it doesn't.
 
@@ -823,7 +828,7 @@ the loop did, and its goldens move with it.
     - The order completion takes its options by the IR's rule, narrowed by the
       statements. The picture's relations leave `lower`'s arguments, and with
       them the pictures' `Expansion` that the order completion reads through a
-      Protocol; authored routing states that a pair it names not has none. The
+      Protocol; every lowering completes, authored routing's too. The
       objective's term counts a choice that doesn't take its client's preferred
       relation, its ties taking that relation first. The Protocol's second
       member, the layers of the runs that join two vias (`joined`), which keeps
@@ -863,7 +868,10 @@ the loop did, and its goldens move with it.
     `lower`'s one `objects`, and the graph's order reads their row, role and net
     in place of their names: its keys are the parse's but for a box of the m1 of
     a net whose name holds a dot, which the parse keyed by the part after the
-    last dot and the record keys by the whole net; no layout moved.
+    last dot and the record keys by the whole net; no layout moved. Every
+    lowering completes its orders, authored routing's too, and none against a
+    shape that no object holds; of the 59 block layouts, that moved the authored
+    double tail on SKY130 alone, 0.19 µm taller.
 
 11. **The messages and the program.**
 
@@ -897,10 +905,6 @@ choice's value as a field of their result, by the graph's names.
   discovery problem. So which orders a block leaves open isn't read from its
   picture or its stick diagram. A client learns them from a lowering's report
   (step 6), as a stick diagram's `left_of` and `above` would need to.
-- **How much authored routing restricts.** Whether authored routing should leave
-  the pairs it names not to the completion rather than to the proof is authored
-  routing's question, not the IR's. It would move the layouts drawn so, as
-  stating nothing moves the pictures'; the probe didn't run it.
 - **Sweeps.** A sweep's variants have no targets; a base variant's lockfile
   could give each variant a start, its entries kept where they still work there,
   rather than pins. The IR's rule moves a block's choices more with its sizes:

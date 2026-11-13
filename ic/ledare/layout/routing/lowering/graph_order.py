@@ -117,11 +117,16 @@ def _frames_of(placed: Rows | None) -> dict[str, tuple[int, int]]:
     return {n: rows.get(o.row, (0, 0)) for n, o in placed.objects.items()}
 
 
+# The holder of a shape drawn before the routing that no placed object holds
+# (`holder`), which no order can name.
+UNHELD = "existing geometry"
+
+
 def holder(objects: Mapping[str, Object], rect: Rect, places: Places) -> str:
     """The native object that holds a shape drawn before the routing at
     ``rect``: the smallest whose rectangle contains it, by area, the first
-    by the native objects' key among those as small (``places``); "existing
-    geometry" where none does."""
+    by the native objects' key among those as small (``places``); `UNHELD`
+    where none does."""
     containing: list[tuple[int, tuple[object, ...], str]] = []
     for name, o in objects.items():
         box = o.rect
@@ -132,4 +137,4 @@ def holder(objects: Mapping[str, Object], rect: Rect, places: Places) -> str:
             and box.y1 >= rect.y1
         ):
             containing.append((box.area, places.of(name), name))
-    return min(containing)[2] if containing else "existing geometry"
+    return min(containing)[2] if containing else UNHELD

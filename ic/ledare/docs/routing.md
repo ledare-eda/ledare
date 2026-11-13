@@ -66,8 +66,10 @@ an exact comparison with the explicit graph.
 The authoring objects are typed Python references. Every constructor has an
 explicit name for inspection and errors. Passing a reference from another
 builder, reusing a name for a different object, or supplying an incomplete
-transform attachment map raises `LayoutError`. Names do not replace object
-references in layout Python. Source names bind to placed geometry at the
+transform attachment map raises `LayoutError`; so does lowering a node, a
+segment or an object named `existing geometry`, the lowering's own name for the
+shapes drawn before the routing that no object holds. Names do not replace
+object references in layout Python. Source names bind to placed geometry at the
 lowering boundary.
 
 A `wire` is one directed straight segment on a selected layer. A `junction` is a
@@ -554,7 +556,9 @@ An order list means adjacent entries have the selected coordinate relationship:
 `[a, b, c]` means `a` before `b`, and `b` before `c`. It does not demand
 physical adjacency, set routing priority, or choose layers. Orders may refer to
 wires, points or fixed objects. Overlapping lists combine. Unrelated routes need
-no global order if their separation follows from the supplied constraints.
+no global order if their separation follows from the supplied constraints; where
+it doesn't, the lowering's solve completes an order between them (below, "The
+lowering's choices and their statements").
 
 An order separates every shape of one item from every shape of the next, by the
 rules' space between their layers, or a grid where the rules give none, so that
@@ -586,17 +590,18 @@ x or along y; `times` is a whole number of at least 2. Every order between an
 item of one set and an item of the other keeps that distance where their shapes
 face on one layer, and the separation proof asks it of every pair of their
 shapes on one layer of which the lowering draws one or both, against shapes
-drawn before it too, so that two that no order relates raise `Unproven`, for an
-order, whose message names the spacing. Pairs that were both drawn before the
-lowering are `finish`'s. Shapes on different layers, and the rows' own metal,
-`m1` and below, keep the rules' space. Lowering refuses a spacing whose name is
-empty, starts with `$` or names another spacing too; one whose sets share a net
-or are empty; one naming a net that neither the graph nor its pins nor what is
-drawn before it has, such as a misspelling; one whose two sets have no shapes on
-one metal from `m2` up, which it would keep nothing apart on; and one of a net
-from the shield that the layout states for it (see below). The lowering keeps
-each spacing for `finish`, which checks it in the drawn cell, placed blocks'
-metal included, whether or not the rows are native, as it checks those that
+drawn before it too, so that two that no order relates get one in the solve
+where an order can name them, and raise `Unproven` where none can, whose message
+names the spacing. Pairs that were both drawn before the lowering are
+`finish`'s. Shapes on different layers, and the rows' own metal, `m1` and below,
+keep the rules' space. Lowering refuses a spacing whose name is empty, starts
+with `$` or names another spacing too; one whose sets share a net or are empty;
+one naming a net that neither the graph nor its pins nor what is drawn before it
+has, such as a misspelling; one whose two sets have no shapes on one metal from
+`m2` up, which it would keep nothing apart on; and one of a net from the shield
+that the layout states for it (see below). The lowering keeps each spacing for
+`finish`, which checks it in the drawn cell, placed blocks' metal included,
+whether or not the rows are native, as it checks those that
 `Layout.state(spacing(...))` takes (see [pictures.md](pictures.md#techniques)).
 
 The same metal over a matched group's gates keeps everything that the lowering
@@ -1185,7 +1190,7 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
 | Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, with the cuts drawn before the routing too, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold (decisions/authored_routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
 | A larger pad's side of a shape that it comes near | the objective's | `order(first, second, relation)` between the via and the shape's object |
-| The order of two items that a picture leaves out | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `order(first, second, relation)`; authored code `Design.order` |
+| The order of two items that the graph leaves out, a picture's or authored routing's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `order(first, second, relation)`; authored code `Design.order` |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(*members, coverage=...)` and the keep-off, never stated as a value |
 | Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(*members, why=...)`, the group's keep-off waived, with its reason |
 | Other keep-outs | none | `same_metal(..., coverage="none")`, `clear(*rows)`, `shield(net, by=...)`, `spacing(a, b, times=...)` |
@@ -1193,27 +1198,30 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 | Wire widths | the least | `width(nets, nm, layers=...)` |
 | Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them |
 
-A picture's orders that its expansion leaves out are completed in the solve by
-the IR's rule, of which the picture states nothing
+The orders that a graph leaves out, a picture's expansion or authored routing,
+are completed in the solve by the IR's rule, of which neither states anything
 (decisions/authored_routing.md, "A picture's layout completes its orders in the
 lowering's solve, ..."): where two objects need an order, the solve takes any
 relation that keeps them apart, either left of the other or either below the
 other, wherever the picture draws them, preferring none: where all else ties, by
 line first, by line the earlier of the two in the graph's order above the later
 first, left to right the earlier left of the later first, each choice held alike
-with its images under the picture's symmetry. Such an order keeps apart the two
-objects' own shapes, a wire's but not its ends' pads, which the proof checks on
-their own; of a straight run of several wires, the run's, named along it by its
-wire that faces the other object. A block that means a relation that the picture
-leaves open, as where its specs need one, states it with
+with its images under the graph's correspondences. An order names objects, so
+none keeps a shape drawn before the routing that no placed object holds from
+another: the proof lacks such a pair (`Unproven`). Such an order keeps apart the
+two objects' own shapes, a wire's but not its ends' pads, which the proof checks
+on their own; of a straight run of several wires, the run's, named along it by
+its wire that faces the other object. A block that means a relation that the
+picture leaves open, as where its specs need one, states it with
 `order(first, second, relation)`, a picture statement and the layout's, its
 relation `"left of"`, `"right of"`, `"below"` or `"above"`, on `layers=` where
-it names them, which the solve holds at that side among the orders that the
-picture leaves open, found as if it weren't stated; it also settles a larger
-pad's side of a shape that it comes near, between the via and the shape's
-object. The layout reports the orders that the solve took, the stated ones among
-them (`DrawnGraph.routed.orders_chosen`), as `order` would state them; one that
-pins an order that the solve took holds what that order holds.
+it names them, as authored routing does with `Design.order`, which the solve
+holds at that side among the orders that the graph leaves open, found as if it
+weren't stated; it also settles a larger pad's side of a shape that it comes
+near, between the via and the shape's object. The layout reports the orders that
+the solve took, the stated ones among them (`DrawnGraph.routed.orders_chosen`),
+as `order` would state them; one that pins an order that the solve took holds
+what that order holds.
 
 A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
 other nets' routing kept off its members' gates, all of a member's crossings
@@ -1283,18 +1291,19 @@ that layer pieces that the graph joins only through another layer, one net's, as
 the fill between an access's pad and other native metal of its net does. A
 routed cut keeps the cut layer's space from every cut drawn before the routing.
 Where the two are one, the lowering fills a notch between them as between two
-routed shapes; where they aren't, a picture's completion relates them as it
-relates two nets' shapes. The proof holds a fill apart from what it doesn't take
-as one with it, another net's shapes and those of its own net that it isn't
-joined to, and a lack of its proof names the objects whose shapes it joins, so
-that `draw` can order them. Where two shapes that it takes as one conductor face
-each other across a gap under the space that nothing fills, as a fill would be
-narrower than the layer's least width or the gap is beside a fill, which isn't
-filled in turn, the proof lacks the two where the solve put them, so that an
-order can part them. `Layout.finish` names a gap under a conductor's least space
-between two shapes of one net that face each other, which nothing fills, of
-native metal and direct drawing too. `DrawnGraph` reports points, named emitted
-shapes, normalized run membership and native-access bounds for inspection.
+routed shapes; where they aren't, the completion relates them as it relates two
+nets' shapes, where an object holds the shape drawn before. The proof holds a
+fill apart from what it doesn't take as one with it, another net's shapes and
+those of its own net that it isn't joined to, and a lack of its proof names the
+objects whose shapes it joins, so that `draw` can order them. Where two shapes
+that it takes as one conductor face each other across a gap under the space that
+nothing fills, as a fill would be narrower than the layer's least width or the
+gap is beside a fill, which isn't filled in turn, the proof lacks the two where
+the solve put them, so that an order can part them. `Layout.finish` names a gap
+under a conductor's least space between two shapes of one net that face each
+other, which nothing fills, of native metal and direct drawing too. `DrawnGraph`
+reports points, named emitted shapes, normalized run membership and
+native-access bounds for inspection.
 
 This is conservative modeled clearance, not a complete DRC engine. The proof
 also keeps edges on the descriptor's `no_straddle` layers out from under a

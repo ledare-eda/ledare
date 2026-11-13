@@ -58,7 +58,7 @@ class DrawnGraph:
     # snapshot, placed again wider where the first request decided gaps
     # (Snapshot.widened), which the caller puts here (_drawn_graph).
     native: NativeRows | None = None
-    # The orders that a picture leaves open, as the lowering's solve stated
+    # The orders that the graph leaves open, as the lowering's solve stated
     # or chose them (``relations``), which the separation proof needed.
     orders: tuple[SpatialOrder, ...] = ()
     # What it drew, which its caller applies to the layout (Layout.apply):
@@ -124,12 +124,12 @@ def lower(
 
     The vias' cuts, the gaps between native rows that ``Layout.place_rows``
     was given as at least a value (``at_least``, ``auto``) and the orders
-    that a picture leaves open between two of its objects (``relations``,
-    ``draw``'s) are decided in one solve with the coordinates, the first
-    request's (`passes.first`), under the objective of
-    decisions/authored_routing.md ("The lowering's objective is
-    lexicographic: ..."), each set of ``alike``, gaps by their place in
-    ``NativeRows.adjacent``, held equal: a picture's gaps that its
+    that the graph leaves open between two of its objects, whatever its
+    client, by the IR's rule unless ``relations`` gives others, are decided
+    in one solve with the coordinates, the first request's (`passes.first`),
+    under the objective of decisions/authored_routing.md ("The lowering's
+    objective is lexicographic: ..."), each set of ``alike``, gaps by their
+    place in ``NativeRows.adjacent``, held equal: a picture's gaps that its
     declarations keep each other's images (``draw``). Where the solve puts
     the rows elsewhere than they stand, the first request returns its
     decision, and ``lower``, the caller's side, places the rows again where
