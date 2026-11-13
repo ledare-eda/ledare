@@ -875,6 +875,116 @@ class EndPadsTest(unittest.TestCase):
                 relaxed_rules.end_pad_candidates_at_cut(GF, cut, shapes), []
             )
 
+    def test_a_pad_that_a_withdrawn_pad_covered_goes_without_too(self) -> None:
+        """Two via1 cuts of a's along an m1 line, the lower beside a's
+        relaxed enclosure of the contact below, and y's metal down to its
+        right: the first reading pads both, filling the notch between
+        them; the pads widen the line, and the second reads the lower cut
+        on the wider line, whose pad y's metal leaves no room for, so that
+        it goes without, and the upper on its own wider line, which takes a
+        wider pad, judged against the first reading's lower pad and fill,
+        which covered the gap to the enclosure. Without them it faces the
+        enclosure 205 nm apart, under m1's 230, across a gap that nothing
+        fills, the notch that `Layout.finish` refuses and DRC finds (met on
+        the inverter at inverter_x3's widths with a well tap on gf180mcuD,
+        its gate's access via standing 55 nm lower): the upper pad goes
+        without too, and the drawing has no notch."""
+        lower = Shape("via1", Rect(-130, -35, 130, 225), "a")
+        upper = Shape("via1", Rect(-130, 485, 130, 745), "a")
+        shapes = [
+            lower,
+            upper,
+            Shape("m1", Rect(-130, -95, 130, 805), "a"),
+            Shape("m1", Rect(-180, -95, 180, 220), "a", relaxed_strip=True),
+            Shape("m1", Rect(270, -740, 530, -340), "y"),
+        ]
+        pads = relaxed_rules.end_pads(GF, [lower, upper], shapes, Room(GF, BOX))
+        self.assertEqual(
+            [(pad.cut, pad.pad, pad.why) for pad in pads],
+            [
+                (lower, None, "metal or cut spacing, or abutment"),
+                (upper, None, relaxed_rules.UNCOVERED_NOTCH),
+            ],
+        )
+        drawn = list(shapes)
+        for pad in pads:
+            drawn += [*((pad.pad,) if pad.pad else ()), *pad.fills]
+        self.assertEqual(connectivity.notches(drawn, GF), [])
+        # Without y's metal, the lower cut keeps its wider pad, which holds
+        # the gap, and both are drawn.
+        pads = relaxed_rules.end_pads(GF, [lower, upper], shapes[:-1], Room(GF, BOX))
+        self.assertTrue(all(pad.pad is not None for pad in pads))
+
+    def test_a_withdrawn_pad_s_matched_groups_go_without_in_turn(self) -> None:
+        """a and b match, and b and c: a's pad stands across a notch from
+        a's metal, so a, b and then c go without, as each group's pads go
+        alike or not at all."""
+        pads = [_padded(net, x, 0) for net, x in (("a", -2000), ("b", 0), ("c", 2000))]
+        notch = Shape("m1", Rect(-1710, -190, -1400, 190), "a")
+        withdrawn = relaxed_rules._withdrawn_notches(
+            GF,
+            Room(GF, BOX),
+            pads,
+            [notch, *(p.line for p in pads)],
+            {},
+            [[{"a"}, {"b"}], [{"b"}, {"c"}]],
+        )
+        self.assertEqual(
+            [(p.cut.net, p.pad, p.why) for p in withdrawn],
+            [(net, None, relaxed_rules.UNCOVERED_NOTCH) for net in "abc"],
+        )
+
+    def test_a_withdrawn_pad_s_mirror_images_go_without_in_turn(self) -> None:
+        """Four pads, each the others' images about the cell's centre lines:
+        one stands across a notch from its net's metal, so its images go
+        without, and theirs, the diagonal one among them."""
+        pads = [_padded("n", x, y) for x in (-1000, 1000) for y in (-1000, 1000)]
+        notch = Shape("m1", Rect(400, 810, 710, 1190), "n")
+        withdrawn = relaxed_rules._withdrawn_notches(
+            GF,
+            Room(GF, BOX),
+            pads,
+            [notch, *(p.line for p in pads)],
+            {"n": "n"},
+            [],
+        )
+        self.assertEqual(
+            [(p.pad, p.why) for p in withdrawn],
+            [(None, relaxed_rules.UNCOVERED_NOTCH)] * 4,
+        )
+
+    def test_a_pad_whose_corner_meets_its_net_s_metal_goes_without(self) -> None:
+        """A pad whose corner stands 141 nm from a's metal, diagonally, under
+        m1's 230 nm space: no gap faces it, but the corner meeting is one
+        that `Layout.finish` refuses, so the pad goes without."""
+        pad = _padded("a", 0, 0)
+        corner = Shape("m1", Rect(290, 290, 700, 700), "a")
+        assert pad.pad is not None
+        self.assertNotEqual(connectivity.notches([pad.line, pad.pad, corner], GF), [])
+        withdrawn = relaxed_rules._withdrawn_notches(
+            GF, Room(GF, BOX), [pad], [corner, pad.line], {}, []
+        )
+        self.assertEqual(
+            [(p.pad, p.why) for p in withdrawn],
+            [(None, relaxed_rules.UNCOVERED_NOTCH)],
+        )
+        self.assertEqual(connectivity.notches([pad.line, corner], GF), [])
+
+
+def _padded(net: str, x: int, y: int) -> EndPad:
+    """A via1 cut at (x, y) on the end of an m1 line from the cell's
+    nearer side along x, and its pad."""
+    line = (
+        Rect(x, y - 140, x + 800, y + 140)
+        if x > 0
+        else Rect(x - 800, y - 140, x, y + 140)
+    )
+    return EndPad(
+        Shape("via1", Rect(x - 130, y - 130, x + 130, y + 130), net),
+        Shape("m1", line, net),
+        Shape("m1", Rect(x - 190, y - 190, x + 190, y + 190), net),
+    )
+
 
 def _fill(net: str, rect: Rect, layer: str = "m1") -> Shape:
     return Shape(layer, rect, net, relaxed_strip=True)

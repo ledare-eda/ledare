@@ -147,18 +147,40 @@ The pass records why each pad stays out, which the sign-off names. On the
 gf180mcuD blocks' cells, 488 of the 1,016 take a pad with a fill, 317 a pad
 without one, as the net's metal already covered the room, and 202 of the 244 a
 pad, 138 with a fill; the fill is 410 rectangles, 40 µm². sky130A's descriptor
-names no end pads, so nothing is filled there. *Rejected:* leaving the pads out
-(their DMF.5 findings stay open); an L-shaped fill at a corner notch (more
-shapes, and a width that one rectangle's run guarantees); filling each cluster
-of pads at once alone (one notch in it that no fill closes would keep out every
-pad of the cluster); filling toward another net's metal (a short); filling
-between pieces that only other layers join (joins on the layer what the routing
-joins elsewhere: on the double tail it made another via1 one of a matched
-device's first vias, which failed their matched cuts, and the low-offset OTA's
-inn and inp took different resistances); filling over gates and leaving matched
-coverage to the matching check (a parent doesn't see its children's groups, and
-its fill over a child's pair failed the pair's same metal in a test of
-Ledare's).
+names no end pads, so nothing is filled there. A pad that the finished drawing
+leaves in a notch, a gap or a corner meeting of its net's metal that
+`Layout.finish` refuses (`connectivity.notch_sites`, the rule that
+`connectivity.notches` reads) goes without, its fill with it, with every pad
+that mirroring or a matched group ties to it and theirs in turn, so that each
+mirror pair and group stays padded alike (`relaxed_rules._withdrawn_notches`):
+the rounds judge each pad among what is drawn so far, and a later reading that
+reads an end again, on the line that the pads widened, withdraws its pad where
+the new line takes none, though the pads judged beside it found the room between
+them and more of their net covered by it and took no fill. An inverter with a
+well tap between its rows on gf180mcuD drew such a pad 205 nm from the contact's
+relaxed enclosure, under m1's 230, which `finish` refused; none of the layouts
+that the golden tests draw has one. *Rejected:* keeping a withdrawn pad drawn,
+which the later readings read (it added shapes to the cells of 15 golden files,
+and the inverter's then failed DRC); withdrawing only a pad that faces its net's
+metal across a gap (a corner can meet that metal under the space where no edges
+face, which `finish` refuses too); withdrawing a pad's own mirror images and
+matched pads but not theirs in turn (the diagonal one of four mirrored pads, or
+the third net of two groups that share one, would stay padded, unlike its
+partners); judging each end once (a pad whose line its neighbour's pad widens
+would keep the narrower pad, short of what DMF.5 reads on the wider line);
+taking a withdrawn pad out of what the later readings read (the pads of its own
+reading had read it already, and a fill that it shares with a partner would face
+the gap alone); leaving the pads out (their DMF.5 findings stay open); an
+L-shaped fill at a corner notch (more shapes, and a width that one rectangle's
+run guarantees); filling each cluster of pads at once alone (one notch in it
+that no fill closes would keep out every pad of the cluster); filling toward
+another net's metal (a short); filling between pieces that only other layers
+join (joins on the layer what the routing joins elsewhere: on the double tail it
+made another via1 one of a matched device's first vias, which failed their
+matched cuts, and the low-offset OTA's inn and inp took different resistances);
+filling over gates and leaving matched coverage to the matching check (a parent
+doesn't see its children's groups, and its fill over a child's pair failed the
+pair's same metal in a test of Ledare's).
 
 **G13 lengthens a gate's end cap and grows a cut's metal past its least
 enclosure where the finished cell has room, as it widens lines.** GF180MCU 5.3
