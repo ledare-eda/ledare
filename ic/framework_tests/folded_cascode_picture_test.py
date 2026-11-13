@@ -31,7 +31,7 @@ from ic.blocks.folded_cascode.folded_cascode_layout import (
 )
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
 from ic.ledare.layout.layout import Gap, Layout, NativeRows, parameters_single_cuts
-from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
@@ -241,7 +241,7 @@ class BDrawTest(unittest.TestCase):
         layout.state(*parameters_single_cuts(params()))
         counted = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
-            wraps=lowering.lower,
+            wraps=lowered.lower,
         )
         with counted as lower:
             cls.result = draw_folded_cascode(params(), layout)

@@ -21,7 +21,7 @@ from ic.ledare.layout.cell import NamedCut, SingleCutsStatement
 from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
 from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.graph import Graph
-from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering, lower
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering, lower
 from ic.ledare.layout.routing.lowering.results import CutChoice
 from ic.ledare.layout.routing.lowering.via_choices import every_way, one_cut
 from ic.ledare.layout.routing.lowering.via_rows import (

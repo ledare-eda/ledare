@@ -6,25 +6,22 @@ solve, and which draws where the solve leaves every native row where it
 stands, else returns its decision (`Decision`); and the drawing request
 (`drawing`), whose draw pass draws on the rows placed again at the
 decision's gaps; and the room of a failed lowering, a request of its own
-(`room_of`), which builds again the constraints that it reads. The requests
-are values (request.py), and what they draw too (`Drawn`). `lower` is their
-caller's side, until step 9's MR 9 moves it out of the lowering's package:
-it builds the requests from its snapshot (`request_of`), places the rows
-between the first and the drawing, and builds its own types from what they
-drew (`_drawn_graph`); and `room`."""
+(`room_of`), which builds again the constraints that it reads, and the room
+that a request needs (`needed_room`). The requests are values (request.py),
+and what they draw too (`Drawn`). Their caller's side, which builds the
+requests from its snapshot, places the rows between the first and the
+drawing, and builds its own types from what they drew, is
+``routing.lowered``'s, apart from the lowering's library."""
 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import partial
 from types import MappingProxyType
 
-from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, Routed, Snapshot
 from ic.ledare.layout.routing.graph import Graph, Node
 from ic.ledare.layout.routing.lowering import assembly
 from ic.ledare.layout.routing.lowering.least_gaps import lowest_room, reported
@@ -35,13 +32,7 @@ from ic.ledare.layout.routing.lowering.metric import (
 )
 from ic.ledare.layout.routing.lowering.open_orders import ordered, stated_orders
 from ic.ledare.layout.routing.lowering.proofs import check_single_cuts
-from ic.ledare.layout.routing.lowering.request import (
-    Circuit,
-    Drawing,
-    Placed,
-    Request,
-    RoomRequest,
-)
+from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Built,
     Clusters,
@@ -50,13 +41,11 @@ from ic.ledare.layout.routing.lowering.results import (
     Decided,
     Decision,
     Drawn,
-    DrawnGraph,
     Dried,
     Made,
     Relations,
 )
 from ic.ledare.layout.routing.lowering.row_places import moved_again
-from ic.ledare.layout.routing.lowering.rows import Contact, Frame, Row, Rows
 from ic.ledare.layout.routing.lowering.via_choices import (
     coupled_groups,
     cut_choices,
@@ -69,286 +58,8 @@ from ic.ledare.layout.routing.lowering.via_choices import (
     stated_vias,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
-from ic.ledare.layout.rows.native import NativeContact, NativeRows
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
-
-
-def apply_lowering(
-    layout: Layout,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
-    *,
-    widen: bool = True,
-    alike: Sequence[Sequence[int]] = (),
-) -> DrawnGraph:
-    """Lowers ``graph`` on a snapshot of ``layout`` and applies what it drew
-    to ``layout``: the caller's side of a lowering, for a caller that only
-    lowers and applies. ``lower`` is the lowering, a pure function that
-    draws nothing into the layout; this applies its result
-    (``Layout.apply``), which a caller that tries lowerings, or reads one
-    before applying it, does itself."""
-    drawn = lower(
-        layout.snapshot(),
-        graph,
-        pins,
-        objects,
-        object_layers,
-        object_spaces,
-        widen=widen,
-        alike=alike,
-    )
-    layout.apply(drawn.routed)
-    return drawn
-
-
-def lower(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
-    *,
-    widen: bool = True,
-    alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
-) -> DrawnGraph:
-    """Compile a selected segment graph against already placed native
-    geometry, a snapshot of a layout (``Layout.snapshot``), drawing nothing
-    into the layout: the result says what it drew (``DrawnGraph.routed``),
-    which its caller applies (``Layout.apply``).
-
-    Its shapes are drawn only where structure, window, order and modeled
-    separation checks pass. Modeled separation is conservative; final DRC
-    and LVS are still required.
-
-    ``object_layers`` gives the layers that some of the ``objects`` stand
-    for, such as a native row's own (``NativeRows.object_layers``): an order
-    keeps an item's shapes from such an object as from shapes on those
-    layers, by the rules' space between the two layers, else by a grid. An
-    object without layers stands for every layer, and an order keeps every
-    shape the largest space of the graph's layers from it. ``object_spaces``
-    gives some objects a space of their own, by layer, which isn't a rule
-    between layers, such as a capacitor row's bound, whose bottom plate
-    keeps other metal of its layer the capacitor rules' space
-    (``NativeRows.object_spaces``): an order keeps an item's shapes on such
-    a layer at least that from the object. Zero gives a projection no
-    margin, even on nonmetal layers. The proof keeps every shape that space
-    from a MIM capacitor's bottom plate drawn before the routing, on other
-    nets. On its descriptor's no-straddle layers a top plate instead needs a
-    proof of disjointness, with no margin, or of enclosure by the whole
-    shape, whatever its net.
-
-    The vias' cuts, the gaps between native rows that ``Layout.place_rows``
-    was given as at least a value (``at_least``, ``auto``) and the orders
-    that a picture leaves open between two of its objects (``relations``,
-    ``draw``'s) are decided in one solve with the coordinates, the first
-    request's (`first`), under the objective of decisions/authored_routing.md
-    ("The lowering's objective is lexicographic: ..."), each set of
-    ``alike``, gaps by their place in ``NativeRows.adjacent``, held equal: a
-    picture's gaps that its declarations keep each other's images
-    (``draw``). Where the solve puts the rows elsewhere than they stand, the
-    first request returns its decision, and ``lower``, the caller's side,
-    places the rows again where the solve put them, on its snapshot, not in
-    the layout (``Snapshot.widened``), and asks the drawing request
-    (`drawing`) to draw on them, with what of ``pins`` and ``objects`` moves
-    with a row moved with it: the result's rows and snapshot are those that
-    it placed (``DrawnGraph.native``, ``Routed.snapshot``). The result
-    reports the orders that the solve took (``DrawnGraph.orders``).
-
-    Constraints that can't all hold raise ConstraintError with a conflict
-    among them; on native rows, where they relate coordinates across the
-    rows, with the room between the rows that they need too
-    (``ConstraintError.room``): the least gaps at which they hold, which on
-    rows whose gaps are free in the solve widen none of those, and where
-    ``widen`` is False, the room with every gap free. The room is a request
-    of its own (`room_of`), found when it is first asked for: the failed
-    lowering with what its failure found, from which it builds again, without
-    a solve, the constraints that it reads. Where frames of rows
-    stand side by side (``Layout.place_frames``), the gaps between the
-    frames and between each frame's rows that the layout lets widen are the
-    one solve's too, with the frames' offsets across (decisions/
-    authored_routing.md, "Frames side by side are placed in the one solve,
-    ..."): what moves with a row moves across with its frame, every row's x
-    kept within its frame, and the room gives the gaps between the frames
-    beside each frame's rows'; the room holds each set of ``alike`` equal.
-    """
-    request = request_of(
-        snapshot,
-        graph,
-        pins,
-        objects,
-        object_layers,
-        object_spaces,
-        alike=alike,
-        widen=widen,
-    )
-    try:
-        found = first(request, relations=relations)
-        if isinstance(found, Drawn):
-            return _drawn_graph(found, snapshot)
-        # The rows placed again where the solve put them, on the snapshot,
-        # by the caller, as the rows' placement is the caller's; the drawing
-        # request draws on them.
-        placed = snapshot.widened(found.gaps, found.apart)
-        return _drawn_graph(drawing(_drawing_of(request, found, placed)), placed)
-    except ConstraintError as error:
-        failed = _failed(request, error, relations=relations)
-        if failed is None:
-            raise
-        raise failed from None
-
-
-def request_of(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
-    *,
-    alike: Sequence[Sequence[int]] = (),
-    widen: bool = True,
-) -> Request:
-    """The lowering's first request (`Request`) from the caller's
-    ``snapshot`` and its arguments, each mutable one copied: its mappings
-    read-only copies, its sequences tuples, the schematic's module and the
-    PDK's descriptor copies of their messages, and the native rows the
-    lowering's own values (`rows_of`), so that nothing that the caller
-    holds, or changes later, reaches the lowering
-    (decisions/authored_routing.md, "The lowering is a pure function from
-    data to data, ...")."""
-    rules = pdk_pb2.Pdk()
-    rules.CopyFrom(snapshot.pdk.descriptor)
-    module = circuit_pb2.Module()
-    module.CopyFrom(snapshot.schematic.module)
-    return Request(
-        rules=rules,
-        circuit=Circuit(
-            snapshot.schematic.name,
-            module,
-            MappingProxyType(dict(snapshot.schematic.edges)),
-        ),
-        stated=tuple(snapshot.stated),
-        placed=Placed(
-            shapes=tuple(snapshot.shapes),
-            extent=snapshot.extent,
-            abutting=frozenset(snapshot.abutting),
-            pin_positions=MappingProxyType(dict(snapshot.pin_positions)),
-            matched_terminals=frozenset(snapshot.matched_terminals),
-            frozen=snapshot.frozen,
-            native_rows=None
-            if snapshot.native_rows is None
-            else rows_of(snapshot.native_rows),
-        ),
-        graph=graph,
-        pins=MappingProxyType(dict(pins)),
-        objects=None if objects is None else MappingProxyType(dict(objects)),
-        object_layers=None
-        if object_layers is None
-        else MappingProxyType({n: tuple(ls) for n, ls in object_layers.items()}),
-        object_spaces=None
-        if object_spaces is None
-        else MappingProxyType(
-            {n: MappingProxyType(dict(s)) for n, s in object_spaces.items()}
-        ),
-        alike=tuple(tuple(images) for images in alike),
-        widen=widen,
-    )
-
-
-def _drawing_of(request: Request, decision: Decision, placed: Snapshot) -> Drawing:
-    """The drawing request (`Drawing`) of the first ``request`` and its
-    ``decision``, on ``placed``, the caller's snapshot with the rows placed
-    again at the decision's gaps: its rows, and the shapes drawn so far
-    there and their extent."""
-    assert placed.native_rows is not None
-    return Drawing(
-        request,
-        decision,
-        rows_of(placed.native_rows),
-        tuple(placed.shapes),
-        placed.extent,
-    )
-
-
-def rows_of(native: NativeRows) -> Rows:
-    """The lowering's own rows (`Rows`) from the rows' placement's
-    ``native``: each field that the lowering reads, as values that hold
-    nothing of ``native``'s, its mappings read-only copies, its sequences
-    tuples of frozen values (the placement's plans and declarations, which
-    the caller may change, stay behind)."""
-
-    def contact(c: NativeContact) -> Contact:
-        return Contact(c.name, c.shape, c.region, c.kind, c.up, c.matched)
-
-    return Rows(
-        rows=tuple(
-            Row(
-                r.declaration.name,
-                r.offset,
-                r.envelope,
-                r.frame,
-                None if r.rail is None else contact(r.rail),
-                tuple(contact(c) for c in r.contacts),
-                r.clearance,
-            )
-            for r in native.rows
-        ),
-        frames=tuple(
-            Frame(
-                f.name, tuple(f.rows), f.offset, f.envelope, f.extent, tuple(f.shapes)
-            )
-            for f in native.frames
-        ),
-        pins=MappingProxyType(dict(native.pins)),
-        objects=MappingProxyType(dict(native.objects)),
-        anchors=MappingProxyType(dict(native.anchors)),
-        owners=MappingProxyType(dict(native.owners)),
-        edges=MappingProxyType(dict(native.edges)),
-        reaches=tuple(native.reaches),
-        stepped=tuple(native.stepped),
-        least=tuple(native.least),
-        stated=tuple(native.stated),
-        frame_gaps=tuple(native.frame_gaps),
-        align=native.align,
-        shapes=tuple(native.shapes),
-    )
-
-
-def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
-    """What a request ``drawn`` drew on the rows of the caller's ``snapshot``,
-    in the caller's own types: the drawing with the rows that it drew on
-    (``DrawnGraph.native``), and what the caller applies to the layout with
-    the snapshot (``Routed``, `Layout.apply`)."""
-    return DrawnGraph(
-        drawn.points,
-        drawn.shapes,
-        drawn.constraints,
-        drawn.runs,
-        drawn.access_bounds,
-        snapshot.native_rows,
-        drawn.orders,
-        routed=Routed(
-            snapshot,
-            tuple(shape for _, shape in drawn.shapes),
-            drawn.pins,
-            drawn.to_edges,
-            drawn.meeting,
-            drawn.kept,
-            drawn.cuts_kept,
-            drawn.cuts_chosen,
-            drawn.orders_chosen,
-            drawn.vias_found,
-            drawn.named_cuts,
-            drawn.orders_found,
-        ),
-    )
 
 
 def first(request: Request, *, relations: Relations | None = None) -> Drawn | Decision:
@@ -446,38 +157,6 @@ def drawing(request: Drawing) -> Drawn:
         tech=tech,
     )
     return replace(drawn, orders_found=used)
-
-
-def _failed(
-    request: Request, error: ConstraintError, *, relations: Relations | None
-) -> ConstraintError | None:
-    """``error``, which a request of the lowering raised with plain values,
-    its conflict and what the room's request reads of its failure
-    (``orders``, ``crossings``), as ``lower``, their caller, raises it: with
-    the room between the native rows that the constraints need, a function
-    of that request (`RoomRequest`) called when the room is first asked for
-    (`room_of`), and where the request lets gaps widen (``widen``), led by
-    what can't hold whatever the gaps (``whatever_the_gaps``). None where
-    ``lower`` raises ``error`` as it is: where it has no conflict, the rows
-    aren't native, or the lowering failed before it made its constraints,
-    which ``crossings`` None says. The room's request holds the first
-    request, whose inputs are copies (`request_of`), as the room is built
-    later, after its caller may have changed or reused them."""
-    native = request.placed.native_rows
-    conflict, orders, crossings = error.conflict, error.orders, error.crossings
-    if conflict is None or native is None or crossings is None:
-        return None
-    found = partial(
-        room_of,
-        RoomRequest(request, conflict, tuple(orders), frozenset(crossings)),
-        relations=relations,
-    )
-    failed = ConstraintError.of(conflict, found).with_traceback(error.__traceback__)
-    failed.orders = orders
-    failed.crossings = crossings
-    if request.widen and native.any_free:
-        failed = failed.whatever_the_gaps()
-    return failed
 
 
 def room_of(room: RoomRequest, *, relations: Relations | None = None) -> Room | None:
@@ -604,30 +283,18 @@ def _rules(request: Request) -> Tech:
     return Tech(Pdk(request.rules))
 
 
-def room(
-    snapshot: Snapshot,
-    graph: Graph,
-    pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
-    *,
-    alike: Sequence[Sequence[int]] = (),
-) -> Room | None:
-    """The least gaps between the layout's native rows at which the
-    constraints that lowering ``graph`` there would state hold, every row's
+def needed_room(request: Request) -> Room | None:
+    """The least gaps between the native rows of ``request`` at which the
+    constraints that lowering its graph there would state hold, every row's
     order and x kept, each gap at least as placed and those that the layout
     pins held (see ``ConstraintError.room``), without solving them as
     placed; None where the rows aren't native, or they couldn't be found.
     It builds them as the room of a failed lowering on frames side by side
     does (`_built`, `room_of`), the crossings as the decide pass finds them.
-    Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
-    held equal: the gaps that a picture's declarations keep each other's
-    images, so that the rows stand as their images do. The caller's side,
-    which builds the request (`request_of`) for the lowering's functions."""
-    request = request_of(
-        snapshot, graph, pins, objects, object_layers, object_spaces, alike=alike
-    )
+    Each of the request's ``alike``, gaps by their place in
+    ``Rows.adjacent``, is held equal: the gaps that a picture's
+    declarations keep each other's images, so that the rows stand as their
+    images do. Its caller's side is ``lowered.room``."""
     native = request.placed.native_rows
     tech = _rules(request)
     made = _built(

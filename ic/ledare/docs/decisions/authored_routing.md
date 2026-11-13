@@ -322,20 +322,19 @@ from a name's spelling. Protobuf messages are the boundary (the proposal's step
 and the code tells the IR's kinds apart by their types; an order that the
 solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
 repeated field. A change adds nothing that the lowering writes outside its
-result, or reads of its caller but the request. Today's code differs, until
-steps 9 to 11 of the proposal: the requests (`passes.first`, `passes.drawing`,
-`passes.room_of`) are frozen dataclasses (request.py), their rows the lowering's
-own (`Rows`, which the caller builds from `NativeRows`), each building its
-`Tech` from the request's PDK descriptor, not the caller's, whose own options
-(`Tech.least_rows`) are the rows' placement's, and checking the statements on
-their data (statements.py), and they return their drawing as plain values
-(`Drawn`); the caller's side, which builds the requests from its snapshot
-(`passes.request_of`), places the rows between them, builds its own types from
-the drawing (`DrawnGraph`, `Routed`) and holds the room's request as a function
-on its error, is `lower`, in the lowering's package; `draw` passes the order
-completion's options as a function (`relations`, the IR's rule, which reads the
-expansion's runs that join two vias), which step 10's later MRs take out of
-`lower`'s arguments; and the lowering parses the names of the rows' objects
+result, or reads of its caller but the request: the lowering's library
+(`routing/lowering/`, whose entries are `passes.first`, `passes.drawing` and
+`passes.room_of`) imports none of layout.py, techniques.py and the rows'
+placement (its `imports_test`), and builds its `Tech` from the request's PDK
+descriptor, not the caller's, whose own options (`Tech.least_rows`) are the
+rows' placement's; the caller's side, which builds the requests from its
+snapshot (`request_of`, its rows by `rows_of`), places the rows between them,
+builds its own types from the drawing (`DrawnGraph`, `Routed`) and holds the
+room's request as a function on its error, is `routing/lowered.py`'s (`lower`).
+Today's code differs, until step 10's later MRs of the proposal: `draw` passes
+the order completion's options as a function (`relations`, the IR's rule, which
+reads the expansion's runs that join two vias), which they take out of `lower`'s
+arguments; and the lowering parses the names of the rows' objects
 (graph_order.py), as `draw` parses a conflict's text. *Rejected:* drawing into
 the `Layout` with an undo for each trial, as before step 2 (what a trial leaves
 behind makes the drawing depend on the trials before it, and derived gaps would

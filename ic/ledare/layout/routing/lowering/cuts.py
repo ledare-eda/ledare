@@ -10,7 +10,6 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
-from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Pin as CellPin
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import facing_gap
@@ -20,7 +19,7 @@ from ic.ledare.layout.routing.lowering import cut_room
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.spacings import SpacesAsked, asked
-from ic.ledare.layout.statements import Shielded
+from ic.ledare.layout.statements import Shielded, unshielded_columns
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 
@@ -560,11 +559,11 @@ def _matched_metal(
 
 class _Shields:
     """The shields that the layout states (``shields``), as their check
-    reads them (`techniques.unshielded_columns`) on the shapes drawn before
-    the lowering and by it: what `contact_cuts` draws, the cuts, the metal
-    and the joins together, as the check reads columns from them all, may
-    add no problem to what that check finds without them, which it reads
-    once, where the shields are stated. As what it draws is never a
+    reads them (`unshielded_columns`) on the shapes drawn before the
+    lowering and by it: what `contact_cuts` draws, the cuts, the metal and
+    the joins together, as the check reads columns from them all, may add
+    no problem to what that check finds without them, which it reads once,
+    where the shields are stated. As what it draws is never a
     shield's landing, every shape of a shield's net is taken as landed, so
     that a landing elsewhere hides no problem that it adds."""
 
@@ -589,9 +588,7 @@ class _Shields:
         shapes = [*self._base, *(self._at(f) for f in drawing)]
         by = {s.by for s in self._shields}
         pins = [CellPin(s.net, s.layer, s.rect) for s in shapes if s.net in by]
-        return set(
-            techniques.unshielded_columns(self._tech, shapes, pins, self._shields)
-        )
+        return set(unshielded_columns(self._tech, shapes, pins, self._shields))
 
     def added(self, drawing: Sequence[Footprint]) -> set[str]:
         """What the shields' check finds with ``drawing`` drawn in place

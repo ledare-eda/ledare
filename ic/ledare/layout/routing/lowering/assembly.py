@@ -816,7 +816,7 @@ def lower(
     drawing: bool = False,
     tech: Tech,
 ) -> Drawn:
-    """One lowering of ``lower``'s, on what ``request`` places, by the rules
+    """One lowering of a request's, on what ``request`` places, by the rules
     ``tech``, the request's own, which its entry builds from its PDK
     descriptor (``passes.first``): with
     ``build_only``, it raises Built with its constraints once it has made

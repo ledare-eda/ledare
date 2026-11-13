@@ -698,7 +698,7 @@ def opened_orders(
         opened = _held_open(opened, held, forced, pairs, constraints, order_spaces)
     except ConstraintError as error:
         # The room of frames side by side counts the orders that it states
-        # (`lower`).
+        # (`passes.room_of`).
         error.orders = tuple(forced)
         raise
     images, order_ties = _order_terms(opened, graph, places, runs)

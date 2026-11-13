@@ -16,7 +16,7 @@ from ic.ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, single_cuts
 from ic.ledare.layout.routing import segment_cases
-from ic.ledare.layout.routing.lowering import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib

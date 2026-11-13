@@ -29,12 +29,8 @@ from ic.ledare.layout.routing.authoring import (
     EscapeSide,
     Routing,
 )
-from ic.ledare.layout.routing.lowering import (
-    DrawnGraph,
-    Unproven,
-    apply_lowering,
-    cut_room,
-)
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
+from ic.ledare.layout.routing.lowering import Unproven, cut_room
 from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top

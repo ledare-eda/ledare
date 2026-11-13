@@ -30,7 +30,7 @@ from ic.ledare.layout.layout import (
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing.lowering import room
+from ic.ledare.layout.routing.lowered import room
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,

@@ -33,7 +33,8 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
 )
 from ic.ledare.layout.routing.graph import Via as GraphVia
-from ic.ledare.layout.routing.lowering import Unproven, apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowering import Unproven
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.pdk import pdk as pdks
 

@@ -45,7 +45,7 @@ from ic.ledare.layout.layout import (
     parameters_no_matched_enclosures,
     parameters_single_cuts,
 )
-from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -329,7 +329,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 layout.state(*parameters_single_cuts(params(pdk_name)))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
-                    wraps=lowering.lower,
+                    wraps=lowered.lower,
                 )
                 with counted as lower:
                     drawn = draw_strongarm(params(pdk_name), layout)
@@ -710,7 +710,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 )
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
-                    wraps=lowering.lower,
+                    wraps=lowered.lower,
                 )
                 with counted as lower:
                     drawn = draw_four_tracks(params(pdk_name), layout)

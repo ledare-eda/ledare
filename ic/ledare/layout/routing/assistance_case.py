@@ -6,7 +6,7 @@ from ic.ledare import units
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import Design, DrawnGraph, MatchedNets, Routing
-from ic.ledare.layout.routing.lowering import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out

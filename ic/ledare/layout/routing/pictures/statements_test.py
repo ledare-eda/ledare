@@ -18,7 +18,7 @@ from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.routing.graph import Spacing
-from ic.ledare.layout.routing.lowering import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,

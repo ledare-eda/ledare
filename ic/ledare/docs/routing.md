@@ -47,9 +47,12 @@ layout.apply(drawn.routed)
 
 `lower` is a pure function: it reads a snapshot of the layout
 (`layout.snapshot()`) and draws nothing into it, returning what it drew, which
-the caller applies (`layout.apply(drawn.routed)`). A caller that tries lowerings
-discards those it doesn't apply; `apply` refuses a result once anything is drawn
-or stated in the layout after its snapshot.
+the caller applies (`layout.apply(drawn.routed)`). It is the lowering's caller's
+side (`routing/lowered.py`): it builds the lowering's requests, plain values,
+from the snapshot, and the lowering's library (`routing/lowering/`) reads them
+alone. A caller that tries lowerings discards those it doesn't apply; `apply`
+refuses a result once anything is drawn or stated in the layout after its
+snapshot.
 
 The terminals must be on the same schematic net (`link` here), which must be a
 module port if exported. `export` also accepts a terminal: its placed window is
@@ -960,15 +963,16 @@ footprints, which the orders and the separation proof keep apart as any other.
 An order keeps the layer's wide-metal space from a segment at least the layer's
 wide width (`LayoutRules`' `wide_width_nm`, 3.005 um on sky130A, 10.005 um on
 gf180mcuD), as its length is free, and the proof measures the shapes as drawn.
-Where the wider wires need more room between native rows, the lowering places
-the rows again as far apart as they need, at gaps that are `auto` or `at_least`,
-as it does for any construction; where a gap is pinned, or no gaps would do, the
-constraints contradict, and the conflict's lines say what the widths make of
-their items: a segment's width (`wire.mid.A-B 1.5 um wide by width supplies`), a
-via at the end of one (`at the end of a wire 1.5 um wide by ...`) or its arrays'
-pads (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths
-are stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's
-pin window `in a rail 0.33 um tall`), as a rail's height is native placement's.
+Where the wider wires need more room between native rows, the lowering's solve
+widens the gaps that are `auto` or `at_least` as far as they need, and `lower`
+places the rows again there, as for any construction; where a gap is pinned, or
+no gaps would do, the constraints contradict, and the conflict's lines say what
+the widths make of their items: a segment's width
+(`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end of one
+(`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
+(`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
+stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's pin
+window `in a rail 0.33 um tall`), as a rail's height is native placement's.
 
 The lowering refuses a width without a unique name, of no net, of a net that
 nothing in the graph, its pins or what is drawn before it has, of a net that

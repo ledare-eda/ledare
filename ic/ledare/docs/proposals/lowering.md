@@ -5,8 +5,10 @@ Status: started; steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step
 statements, and its definition of optimality are a stable contract ...", "The
 lowering's objective is lexicographic: ..."), and step 8 ("The files"), before
 step 6: the lowering's code in a package of its own, its long functions broken
-up. The concepts of "What the IR means", "The line between the IR and the
-lowering", "One solve" and "A pure function" below are decisions in
+up; and step 9 ("The request as a value"): the lowering reads requests of plain
+values, apart from its caller's code. The concepts of "What the IR means", "The
+line between the IR and the lowering", "One solve" and "A pure function" below
+are decisions in
 [decisions/authored_routing.md](../decisions/authored_routing.md) ("The routing
 IR denotes the set of layouts that have what it states, ...", "The IR fixes what
 is discrete; ...", "The lowering decides every open choice inside one solve,
@@ -261,25 +263,29 @@ The caller applies the result to the `Layout`. Before step 2,
 (`Layout._widened`), recorded what it drew for `Layout.state` and
 `Layout.finish` (`_drew`), restored the rows when it failed
 (`Layout._restoring_rows`), and filled `made` as an output parameter. Now
-`lower` reads a snapshot (`Layout.snapshot`), places the rows again on it
-(`Snapshot.widened`), and returns what it drew (`DrawnGraph.routed`), which
-`Layout.apply` draws; a failed lowering's error carries what the room's request
-reads of it, from which the room builds its constraints again. A pure lowering
-needs no undo: a trial's result is discarded. Caches that depend on the PDK
-alone (`Tech`'s cached properties, as `Tech.conductors`) can stay.
+`lower`, since step 9 the lowering's caller's side (routing/lowered.py), reads a
+snapshot (`Layout.snapshot`), builds the lowering's requests from it, places the
+rows again on it between them (`Snapshot.widened`), and returns what they drew
+(`DrawnGraph.routed`), which `Layout.apply` draws; a failed lowering's error
+carries what the room's request reads of it, from which the room builds its
+constraints again. A pure lowering needs no undo: a trial's result is discarded.
+Caches that depend on the PDK alone (`Tech`'s cached properties, as
+`Tech.conductors`) can stay.
 
 ## A program on a general IR
 
-The lowering is pure, but its input is objects of its caller's process. It reads
-a snapshot (`Snapshot`) that holds the PDK's rules as a `Tech`, the schematic
-and the native rows. It also takes two arguments that only `draw` passes: the
-picture's relations, a function over the picture's expansion (`order_options`),
-and the gaps that the picture's declarations hold equal (`alike`), indices into
-the rows' gaps. Steps 9 to 11 make the lowering's input and result protobuf
-messages, so that it could run as a program of its own on a request. They also
-make its input an IR that its clients expand into alike: authored routing in
-Python, the pictures, and stick diagrams ([stick.md](stick.md)), a stored form
-of a block's rows, tracks and columns that a stick view reads.
+The lowering is pure, but before step 9 its input was objects of its caller's
+process: it read a snapshot (`Snapshot`) that held the PDK's rules as a `Tech`,
+the schematic and the native rows. Since step 9 it reads a request of plain
+values, which its caller (routing/lowered.py) builds from the snapshot. It still
+takes the picture's relations, a function over the picture's expansion
+(`order_options`) that only `draw` passes, and its request holds the gaps that
+the picture's declarations hold equal as indices into the rows' gaps (`alike`).
+Steps 9 to 11 make the lowering's input and result protobuf messages, so that it
+could run as a program of its own on a request. They also make its input an IR
+that its clients expand into alike: authored routing in Python, the pictures,
+and stick diagrams ([stick.md](stick.md)), a stored form of a block's rows,
+tracks and columns that a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over
@@ -319,8 +325,8 @@ The request:
   its `Tech`; and of the schematic, the nets in their order, the ports' edges,
   and the devices and intents that the statements read.
 
-Step 9 lists every field of the snapshot and the rows that the lowering reads,
-and the request holds each; this list is what is known before it.
+Step 9's request holds every field of the snapshot and the rows that the
+lowering reads (request.py, rows.py); this list was written before it.
 
 **The orders' completion.** Where the separation proof lacks an order between
 two objects, the IR's rule completes it with every relation that keeps them
@@ -387,29 +393,29 @@ The result:
   they come from as fields, where `draw` parses their text today;
 - or the work limit.
 
-The room is a solve of its own, which today's error solves when it is read; it
-becomes a request of its own.
+The room is a solve of its own, which the error solves when it is read: since
+step 9 a request of its own (`passes.room_of`).
 
-**The rows placed again** are the one input that isn't data now. Between its
-decide pass and its draw pass, the lowering places the rows again at the solved
-gaps (`Snapshot.widened`). That runs the rows' placement, its planning,
-stacking, implants and wells, taps and rings: about 9,700 lines. The program
-places no rows. Where the solve decides gaps, it returns its decision and what
-its first passes found, so that nothing is solved twice: the option that it took
-of each choice (`Decided`), with each choice's options; the gaps, the orders,
-the arrays' selection and the crossings; and the vias that the single-cut pass
-found may keep one cut, and those that statements name, which the single
-connections' final check reads after the drawing. The caller places the rows
-there, as `Layout` does, and asks for the drawing: a second request that holds
-the first whole, the decision and the rows as placed, and solves the draw pass
-alone. So a lowering solves what it solves today, the single-cut, decide and
-draw passes once each; the requests split it where it places the rows again
-today, between the decide pass and the draw pass. The single-cut pass's
-constraints, which only the room of a failed drawing reads, are built again for
-the room's request, without a solve, as the room builds them today
-(`_single_room`). The draw pass already is the lowering with every choice
-stated, on the rows pinned. So the pins' guarantee holds across the two requests
-as it holds across the passes.
+**The rows placed again** were the one input that wasn't data before step 9.
+Between its decide pass and its draw pass, the lowering placed the rows again at
+the solved gaps (`Snapshot.widened`), which runs the rows' placement, its
+planning, stacking, implants and wells, taps and rings: about 9,700 lines. Since
+step 9 the program places no rows. Where the solve decides gaps, it returns its
+decision and what its first passes found, so that nothing is solved twice: the
+option that it took of each choice (`Decided`), with each choice's options; the
+gaps, the orders, the arrays' selection and the crossings; and the vias that the
+single-cut pass found may keep one cut, and those that statements name, which
+the single connections' final check reads after the drawing. The caller
+(routing/lowered.py) places the rows there, as `Layout` does, and asks for the
+drawing: a second request that holds the first whole, the decision and the rows
+as placed, and solves the draw pass alone. So a lowering solves what it solved
+before, the single-cut, decide and draw passes once each; the requests split it
+where it placed the rows again, between the decide pass and the draw pass. The
+single-cut pass's constraints, which only the room of a failed drawing reads,
+are built again for the room's request, without a solve (`_single_room`). The
+draw pass already is the lowering with every choice stated, on the rows pinned.
+So the pins' guarantee holds across the two requests as it holds across the
+passes.
 
 The caller keeps what makes a lowering a transaction, outside the program: it
 holds the snapshot that it lowered on, places the rows again on it, not in the
@@ -742,7 +748,7 @@ the loop did, and its goldens move with it.
     relations, which step 10 replaces:
 
     - It builds its `Tech` from the descriptor.
-    - The statements' checks that it asks of the snapshot today
+    - The statements' checks that it asked of the snapshot
       (`Snapshot.same_metal_problem` and the like) read the request.
     - Its result holds no snapshot and no rows (`Routed.snapshot`,
       `DrawnGraph.native`), and its error no callable or mutable state
@@ -762,6 +768,18 @@ the loop did, and its goldens move with it.
     byte; every solve's model, hashed on main and after as in step 8, the same;
     and the derived-gaps tests, pinned equal to derived, through the two
     requests.
+
+    Status: done. The lowering's library reads its requests, frozen dataclasses
+    of plain values (request.py, its rows rows.py), builds its `Tech` from the
+    descriptor, and returns plain values (`Drawn`, `Decision`) or raises errors
+    that hold plain values; it imports none of layout.py, techniques.py and the
+    rows' placement (`imports_test`), and the shields' check that it reads,
+    `unshielded_columns`, is statements.py's. Its caller's side, which builds
+    the requests from a snapshot, places the rows between the first and the
+    drawing and builds `DrawnGraph` and `Routed`, is routing/lowered.py. No
+    layout moved: the goldens stood, and from the room's request on each MR
+    hashed every solve's model on main and after, over the 59 layouts and the
+    tests, the same, in another order only where a test draws on threads.
 
 10. **The general IR.** A fix of the separation proof comes first, in an MR of
     its own, as the IR's rule draws a layout that `finish` refuses without it.

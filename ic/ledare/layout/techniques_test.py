@@ -15,7 +15,7 @@ import unittest
 from collections.abc import Callable
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, mos, techniques
+from ic.ledare.layout import fingers, mos, statements, techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
@@ -985,7 +985,7 @@ class ColumnsTest(unittest.TestCase):
         # sized to that area alone (on gf180mcuD two cuts and their spacing
         # are taller than that).
         tech = testing.tech("sky130A")
-        tallest = techniques._pad_height(tech, "m3")
+        tallest = statements._pad_height(tech, "m3")
         cut, width = tech.cut("via2").size_nm, tech.width("m3")
         margin = tech.enclosure("m3", "via2").sides
         top = tallest - tech.grid
@@ -996,18 +996,18 @@ class ColumnsTest(unittest.TestCase):
         self.assertGreater(cuts[1].rect.y0, cuts[0].rect.y1)
         strip = Shape("m3", Rect(0, 0, width, top), "a")
         self.assertEqual(
-            techniques._columns(tech, [strip, *cuts], "m3"), [("a", [strip.rect])]
+            statements._columns(tech, [strip, *cuts], "m3"), [("a", [strip.rect])]
         )
         # One via's: a pad, not a column.
-        self.assertEqual(techniques._columns(tech, [strip, cuts[0]], "m3"), [])
+        self.assertEqual(statements._columns(tech, [strip, cuts[0]], "m3"), [])
         # Two cuts at one height, as of a stack, aren't one above the other,
         # though one reaches higher than the other.
         low = cuts[0].rect
         stacked = Shape("via3", Rect(low.x0, low.y0, low.x1 + 20, low.y1 + 20), "a")
-        self.assertEqual(techniques._columns(tech, [strip, cuts[0], stacked], "m3"), [])
+        self.assertEqual(statements._columns(tech, [strip, cuts[0], stacked], "m3"), [])
         # Another net's cuts don't make it one.
         other = [dataclasses.replace(c, net="b") for c in cuts]
-        self.assertEqual(techniques._columns(tech, [strip, *other], "m3"), [])
+        self.assertEqual(statements._columns(tech, [strip, *other], "m3"), [])
 
 
 class ArrayPadTest(unittest.TestCase):

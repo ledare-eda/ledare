@@ -21,12 +21,12 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.graph import Graph, Junction, Pin, Segment, Via
-from ic.ledare.layout.routing.lowering import Lack, apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, request_of
+from ic.ledare.layout.routing.lowering import Lack
 from ic.ledare.layout.routing.lowering.array_rule import _array_rule
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
-from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, fixed
 from ic.ledare.layout.routing.lowering.proofs import lacks, native_joints, one_conductor
 from ic.ledare.layout.routing.lowering.results import Before, Clusters

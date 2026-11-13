@@ -26,7 +26,7 @@ from ic.blocks.preamp.preamp_layout import (
 )
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare.layout.layout import Gap, Layout, NativeRows, parameters_single_cuts
-from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -183,7 +183,7 @@ class PreampPictureTest(unittest.TestCase):
         layout.state(*parameters_single_cuts(params()))
         counted = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
-            wraps=lowering.lower,
+            wraps=lowered.lower,
         )
         with counted as lower:
             result = draw_preamp(params(), layout)

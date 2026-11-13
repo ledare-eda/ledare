@@ -329,11 +329,11 @@ class ConstraintError(LayoutError):
 
     The lowering's passes raise it with plain values: its conflict, and what
     the room's request reads of their failure (``orders``, ``crossings``).
-    ``lower``, their caller, raises one of the same class with the room as a
-    function of that request (``passes.room_of``), called once, when it is
-    first asked for (by ``room`` or the message), as finding it builds the
-    failed lowering's constraints again and solves them. The solve's own
-    errors hold no room either."""
+    ``lowered.lower``, their caller, raises one of the same class with the
+    room as a function of that request (``passes.room_of``), called once,
+    when it is first asked for (by ``room`` or the message), as finding it
+    builds the failed lowering's constraints again and solves them. The
+    solve's own errors hold no room either."""
 
     def __init__(
         self,
@@ -351,9 +351,9 @@ class ConstraintError(LayoutError):
         # What the room's request reads of the failed lowering
         # (``passes.room_of``), set by the lowering that raised it and kept
         # by the errors made from this one (`_copy`, `whatever_the_gaps`,
-        # ``lower``'s): the orders that it stated of those that a picture
-        # leaves open, which the room of frames side by side holds, and the
-        # shapes that its discovery found to cross a matched band
+        # ``lowered.lower``'s): the orders that it stated of those that a
+        # picture leaves open, which the room of frames side by side holds,
+        # and the shapes that its discovery found to cross a matched band
         # (`keep_off.kept_off`), None where it failed before it made its
         # constraints.
         self.orders: tuple[SpatialOrder, ...] = ()

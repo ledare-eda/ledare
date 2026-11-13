@@ -21,7 +21,7 @@ from ic.ledare.layout.routing.graph import (
     Via,
     path,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
 from ic.ledare.layout.routing.orders import left_to_right
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout

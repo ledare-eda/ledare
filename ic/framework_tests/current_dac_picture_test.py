@@ -35,7 +35,7 @@ from ic.ledare.layout.layout import (
     NativeRows,
     parameters_single_cuts,
 )
-from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -367,7 +367,7 @@ class BDrawTest(unittest.TestCase):
                 layout.state(*parameters_single_cuts(p))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
-                    wraps=lowering.lower,
+                    wraps=lowered.lower,
                 )
                 with counted as lower:
                     result = draw_current_dac(p, layout)

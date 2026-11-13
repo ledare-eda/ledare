@@ -1251,13 +1251,16 @@ class _Origin:
 @dataclass(frozen=True)
 class Snapshot:
     """A layout as drawn so far, as a value that nothing drawn later changes
-    (`Layout.snapshot`): what the routing lowering reads, which draws
-    nothing into the layout (decisions/authored_routing.md, "The lowering is
-    a pure function from data to data, ..."). Its PDK, rules and schematic;
-    its native rows; every shape drawn so far, as `Layout` reads them, and
-    their extent, None where nothing is drawn; the edges at which the cell
-    abuts its neighbours and where the parameters state its pins; the
-    techniques stated of it; the terminals of its matched passives;
+    (`Layout.snapshot`): the routing lowering's caller's transaction, from
+    which it builds the lowering's requests (`routing.lowered.request_of`),
+    places the native rows again between them (`widened`) and applies what
+    they drew (`Layout.apply`); the lowering reads the requests alone, and
+    draws nothing into the layout (decisions/authored_routing.md, "The
+    lowering is a pure function from data to data, ..."). Its PDK, rules and
+    schematic; its native rows; every shape drawn so far, as `Layout` reads
+    them, and their extent, None where nothing is drawn; the edges at which
+    the cell abuts its neighbours and where the parameters state its pins;
+    the techniques stated of it; the terminals of its matched passives;
     whether it is finished, whether nothing is drawn in its cell (``bare``)
     and how many routing lowerings drew in it; and the techniques stated of
     it since the layout's (``staged``), which applying what a lowering drew

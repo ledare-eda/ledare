@@ -27,7 +27,8 @@ from ic.ledare.layout.routing.graph import (
     Via,
     path,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, apply_lowering, straight_runs
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
+from ic.ledare.layout.routing.lowering import straight_runs
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,

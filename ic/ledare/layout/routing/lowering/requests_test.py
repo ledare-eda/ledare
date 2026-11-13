@@ -11,7 +11,7 @@ orders that a picture's completion took (`own`), the gaps between frames,
 the arrays' rule's selection and the crossings of a matched band under
 equal coverage. Where the solve leaves the rows where they stand, the first
 request draws. The rows that a request holds are the lowering's own
-(`passes.rows_of`): what the lowering reads of the placement's, field by
+(`lowered.rows_of`): what the lowering reads of the placement's, field by
 field, as values that hold nothing of the placement's."""
 
 from __future__ import annotations
@@ -39,13 +39,14 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing import lowered
+from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.layout.routing.lowering import passes
 from ic.ledare.layout.routing.lowering.request import Drawing
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Decision,
     Drawn,
-    DrawnGraph,
     Relations,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -218,11 +219,11 @@ def _picture(family: str, name: str, pdk: str) -> _Lowering:
     ``pdk`` (fixture_goldens.py), its relations among it."""
     (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
     calls: list[_Lowering] = []
-    lowered = passes.lower
+    lower = lowered.lower
 
     def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
         calls.append(_Lowering(*args, **kwargs))
-        return lowered(*args, **kwargs)
+        return lower(*args, **kwargs)
 
     with mock.patch("ic.ledare.layout.routing.pictures.expansion.lower", lowering):
         fixture.drawn(pdk)
@@ -276,7 +277,7 @@ class RequestsTest(unittest.TestCase):
             given.object_layers,
             given.object_spaces,
         )
-        request = passes.request_of(*arguments, alike=given.alike)
+        request = lowered.request_of(*arguments, alike=given.alike)
         decision = passes.first(request, relations=given.relations)
         assert isinstance(decision, Decision)
         again = _rebuilt(decision)
@@ -286,15 +287,17 @@ class RequestsTest(unittest.TestCase):
         drawing = Drawing(
             request,
             again,
-            passes.rows_of(placed.native_rows),
+            lowered.rows_of(placed.native_rows),
             tuple(placed.shapes),
             placed.extent,
         )
-        drawn = passes._drawn_graph(passes.drawing(drawing), placed)
-        lowered = passes.lower(*arguments, alike=given.alike, relations=given.relations)
-        self.assertEqual(drawn, lowered)
-        self.assertEqual(_routed(drawn), _routed(lowered))
-        self.assertEqual(drawn.routed.snapshot.shapes, lowered.routed.snapshot.shapes)
+        drawn = lowered._drawn_graph(passes.drawing(drawing), placed)
+        by_lower = lowered.lower(
+            *arguments, alike=given.alike, relations=given.relations
+        )
+        self.assertEqual(drawn, by_lower)
+        self.assertEqual(_routed(drawn), _routed(by_lower))
+        self.assertEqual(drawn.routed.snapshot.shapes, by_lower.routed.snapshot.shapes)
         self.assertIs(drawn.native, placed.native_rows)
         return decision
 
@@ -365,7 +368,7 @@ class RequestsTest(unittest.TestCase):
         # request draws what `lower` draws.
         layout, native = _rows()
         decision = passes.first(
-            passes.request_of(
+            lowered.request_of(
                 layout.snapshot(), ROWS, ROWS_PINS, native.objects, native.object_layers
             )
         )
@@ -373,9 +376,11 @@ class RequestsTest(unittest.TestCase):
         at, placed = _rows(decision.gaps[0])
         snapshot = at.snapshot()
         lowering = (snapshot, ROWS, ROWS_PINS, placed.objects, placed.object_layers)
-        drawn = passes.first(passes.request_of(*lowering))
+        drawn = passes.first(lowered.request_of(*lowering))
         assert isinstance(drawn, Drawn)
-        self.assertEqual(passes._drawn_graph(drawn, snapshot), passes.lower(*lowering))
+        self.assertEqual(
+            lowered._drawn_graph(drawn, snapshot), lowered.lower(*lowering)
+        )
 
 
 def _held(value: object, path: str = "rows") -> list[str]:
@@ -404,7 +409,7 @@ def _held(value: object, path: str = "rows") -> list[str]:
 
 
 class RowsOfTest(unittest.TestCase):
-    """The lowering's rows (`passes.rows_of`) on a stack of rows, on frames
+    """The lowering's rows (`lowered.rows_of`) on a stack of rows, on frames
     side by side, and on the frames and arrays picture fixtures."""
 
     def natives(self) -> dict[str, NativeRows]:
@@ -419,7 +424,7 @@ class RowsOfTest(unittest.TestCase):
         # and what both say of the gaps and the frames.
         for name, native in self.natives().items():
             with self.subTest(fixture=name):
-                rows = passes.rows_of(native)
+                rows = lowered.rows_of(native)
                 self.assertEqual(
                     [
                         (r.name, r.offset, r.envelope, r.frame, r.clearance)
@@ -502,11 +507,11 @@ class RowsOfTest(unittest.TestCase):
         filled: set[str] = set()
         for name, native in self.natives().items():
             with self.subTest(fixture=name):
-                self.assertEqual(_held(passes.rows_of(native)), [])
+                self.assertEqual(_held(lowered.rows_of(native)), [])
                 given = dataclasses.replace(
                     native, **{f: dict(getattr(native, f)) for f in fields}
                 )
-                rows = passes.rows_of(given)
+                rows = lowered.rows_of(given)
                 before = {f: dict(getattr(rows, f)) for f in fields}
                 filled |= {f for f in fields if before[f]}
                 for f in fields:

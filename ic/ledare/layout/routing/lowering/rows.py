@@ -1,7 +1,7 @@
 """The native rows as the lowering reads them (decisions/authored_routing.md,
 "The lowering is a pure function from data to data, ..."): frozen values of
 their own (`Rows`, `Row`, `Frame`, `Contact`), which the lowering's caller
-builds from the rows' placement's (`passes.rows_of`), holding nothing that
+builds from the rows' placement's (`lowered.rows_of`), holding nothing that
 the caller holds, the placement's plans and declarations among it. What they
 say of their gaps and their frames, the placement says from the same values
 (rows/placed.py: `free`, `adjacent`, `aligned`)."""

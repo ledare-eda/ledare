@@ -14,9 +14,9 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, order
 from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.graph import Graph
+from ic.ledare.layout.routing.lowered import request_of
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.open_orders import held_orders
-from ic.ledare.layout.routing.lowering.passes import request_of
 from ic.ledare.layout.routing.lowering.placing import at
 from ic.ledare.layout.routing.lowering.results import Clusters
 from ic.ledare.layout.routing.lowering.spacings import Asked

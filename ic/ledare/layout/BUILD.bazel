@@ -1246,6 +1246,7 @@ py_test(
         ":cells",
         ":fingers",
         ":layout",
+        ":statements",
         ":techniques",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/routing/pictures:dummy_switch_cases",

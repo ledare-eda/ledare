@@ -45,12 +45,8 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.graph import (
     path as path,
 )
-from ic.ledare.layout.routing.lowering import (
-    DrawnGraph as DrawnGraph,
-)
-from ic.ledare.layout.routing.lowering import (
-    lower as lower,
-)
+from ic.ledare.layout.routing.lowered import DrawnGraph as DrawnGraph
+from ic.ledare.layout.routing.lowered import lower as lower
 from ic.ledare.layout.routing.lowering import (
     straight_runs as straight_runs,
 )
