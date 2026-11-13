@@ -877,7 +877,11 @@ the loop did, and its goldens move with it.
     a point and an axis (`Unanchored.points`), which `draw` reads in place of
     their text. The picture's relations left `lower`'s arguments: the lowering
     takes the IR's rule itself and decides which of its passes complete, as they
-    did, and no layout moved.
+    did, and no layout moved. What a lowering's discovery problem found is a
+    field of its result (`Discovery`, on `Drawn` and `DrawnGraph`): the groups
+    of vias whose cuts its solve chose together, and each pass's orders'
+    candidates and the arrays' selection, which pictures/derived_gaps.py reads
+    in place of its three patches.
 
 11. **The messages and the program.**
 

@@ -29,7 +29,9 @@ from ic.ledare.layout.routing.lowering.request import Placed as Placed
 from ic.ledare.layout.routing.lowering.request import Request as Request
 from ic.ledare.layout.routing.lowering.request import RoomRequest as RoomRequest
 from ic.ledare.layout.routing.lowering.results import Decision as Decision
+from ic.ledare.layout.routing.lowering.results import Discovery as Discovery
 from ic.ledare.layout.routing.lowering.results import Drawn as Drawn
+from ic.ledare.layout.routing.lowering.results import Found as Found
 from ic.ledare.layout.routing.lowering.results import Lack as Lack
 from ic.ledare.layout.routing.lowering.results import Unproven as Unproven
 from ic.ledare.layout.routing.lowering.rows import Contact as Contact

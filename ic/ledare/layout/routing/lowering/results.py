@@ -4,14 +4,15 @@ graph joins, which the order completion reads (`Joined`), a pass's outcome
 (`Built`, `Dried`, `FirstPass`, `Decided`), what a request drew as plain
 values (`Drawn`) and the first request's decision (`Decision`), and the data
 that they carry: a lowering's constraints (`Made`), a choice of vias' cuts
-(`CutChoice`) and the arrays' rule's selection (`Clusters`). What a
-lowering drew in its caller's types (`DrawnGraph`) is the caller's
-(``routing.lowered``)."""
+(`CutChoice`), the arrays' rule's selection (`Clusters`) and what its
+discovery problem found (`Discovery`). What a lowering drew in its caller's
+types (`DrawnGraph`) is the caller's (``routing.lowered``)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 
 from ic.ledare.layout.cell import Edge as CellEdge
 from ic.ledare.layout.cell import NamedCut, Shape
@@ -138,6 +139,68 @@ class Unproven(UnspecifiedGeometry):
 Joined = Mapping[frozenset[str], frozenset[str]]
 
 
+# The orders' candidates of a pass that completes the orders that the graph
+# leaves open (`open_orders._order_candidates`): those of one relation,
+# forced, and those of more, each with its relations, as found.
+Candidates = tuple[tuple[SpatialOrder, ...], tuple[tuple[SpatialOrder, ...], ...]]
+
+
+@dataclass(frozen=True)
+class Found:
+    """What one pass of a lowering found in its discovery problem: the vias
+    that the arrays' rule holds apart, a decide pass's selection before its
+    rooms hold it (`array_rule.selected`), None in a pass that selects
+    none; and the orders' candidates (`Candidates`), None in a pass that
+    completes no order. Whatever it is given, the selection's mappings are
+    read-only copies, its sets frozen, and the candidates tuples, so that it
+    shares nothing that can change with the pass that found it or with a
+    caller."""
+
+    clusters: Clusters | None = None
+    candidates: Candidates | None = None
+
+    def __post_init__(self) -> None:
+        if self.clusters is not None:
+            given = self.clusters
+            clusters = replace(
+                given,
+                pairs=frozenset(given.pairs),
+                gaps=MappingProxyType(dict(given.gaps)),
+                tight=frozenset(given.tight),
+                before=MappingProxyType(dict(given.before)),
+            )
+            object.__setattr__(self, "clusters", clusters)
+        if self.candidates is not None:
+            forced, pairs = self.candidates
+            candidates = (tuple(forced), tuple(tuple(p) for p in pairs))
+            object.__setattr__(self, "candidates", candidates)
+
+
+@dataclass(frozen=True)
+class Discovery:
+    """What a lowering found in its discovery problem
+    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    statements, ..."), which no statement of a gap changes: the groups of
+    vias whose cuts its solve chooses together, each a choice of its
+    single-cut pass's, its vias sorted, in the order found
+    (`passes._choices_of`); and what each pass found that found anything,
+    in their order: the single-cut pass's, then the decide pass's
+    (`Found`). Its groups and passes are tuples, whatever it is given."""
+
+    groups: tuple[tuple[str, ...], ...] = ()
+    passes: tuple[Found, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "groups", tuple(tuple(g) for g in self.groups))
+        object.__setattr__(self, "passes", tuple(self.passes))
+
+    def then(self, *found: Found) -> Discovery:
+        """This discovery with ``found`` after its passes, but each that
+        found nothing."""
+        kept = tuple(f for f in found if f != Found())
+        return replace(self, passes=(*self.passes, *kept))
+
+
 @dataclass(frozen=True)
 class Drawn:
     """What a request of the lowering drew (`passes.first`,
@@ -153,8 +216,9 @@ class Drawn:
     of the same metal that it kept; why it kept vias at one cut; the way
     that it chose for each via whose cuts it chose; the orders that it
     chose; the vias that statements of single or of two cuts name that its
-    graph held, with the cuts that the single ones drew; and the statements
-    of orders whose two objects it held."""
+    graph held, with the cuts that the single ones drew; the statements of
+    orders whose two objects it held; and what its discovery problem found
+    (`Discovery`)."""
 
     points: tuple[tuple[str, int, int], ...]
     shapes: tuple[tuple[str, Shape], ...]
@@ -172,6 +236,7 @@ class Drawn:
     vias_found: frozenset[str] = frozenset()
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
+    discovery: Discovery = field(default_factory=Discovery)
 
 
 class Built(Exception):
@@ -239,6 +304,9 @@ class Dried(Exception):
     def __init__(self, first: FirstPass) -> None:
         super().__init__("solved, not drawn")
         self.first = first
+        # What the pass found in its discovery problem, which
+        # ``assembly.lower`` gives it.
+        self.found = Found()
 
 
 @dataclass(frozen=True)
@@ -276,6 +344,9 @@ class Decided(Exception):
     apart: tuple[int, ...]
     clusters: Clusters
     crossings: frozenset[Crossed]
+    # What the pass found in its discovery problem, which ``assembly.lower``
+    # gives it.
+    found: Found = field(default_factory=Found)
 
 
 @dataclass(frozen=True)
@@ -294,8 +365,9 @@ class Decision:
     (`passes._choices_of`): the choices of vias' cuts (``choices``); the
     vias whose cut a connection has alone, with those cuts (``targets``);
     and those that statements of single cuts name (``stated``), which the
-    drawing's connections by one cut are held to. Its mappings are
-    read-only copies, its sequences tuples."""
+    drawing's connections by one cut are held to. And what the two passes'
+    discovery problems found, which the drawing reports (``discovery``).
+    Its mappings are read-only copies, its sequences tuples."""
 
     chosen: Mapping[str, int]
     offsets: Mapping[str, int]
@@ -307,3 +379,4 @@ class Decision:
     choices: tuple[CutChoice, ...]
     targets: Mapping[str, frozenset[str]]
     stated: frozenset[str]
+    discovery: Discovery = field(default_factory=Discovery)

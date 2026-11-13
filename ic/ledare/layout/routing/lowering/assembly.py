@@ -36,9 +36,11 @@ from ic.ledare.layout.routing.lowering.results import (
     Crossed,
     CutChoice,
     Decided,
+    Discovery,
     Drawn,
     Dried,
     FirstPass,
+    Found,
     Unproven,
 )
 from ic.ledare.layout.routing.lowering.row_places import (
@@ -190,11 +192,13 @@ class _Discovery(NamedTuple):
 class _Orders(NamedTuple):
     """The clusters whose gaps the arrays' rule holds (`selected`), and
     the orders that a picture leaves open, as the solve takes them
-    (`opened_orders`), with the ties of their choices."""
+    (`opened_orders`), with the ties of their choices; and what the
+    discovery found of both (`Found`)."""
 
     clustered: Clusters
     opened: Opened
     ties: list[str]
+    found: Found
 
 
 class _Solved(NamedTuple):
@@ -299,6 +303,7 @@ def _orders_opened(
         assembled.moving,
     )
     kind_pads, big = assembled.pad_sets.kind_pads, discovery.big
+    found = Found()
     if clustered is None and not dry:
         # The cuts drawn before the routing take part, where they move with
         # their rows and frames, by the objects that hold them.
@@ -307,9 +312,10 @@ def _orders_opened(
             for s in base_shapes
             if read.tech.is_cut(s.layer)
         ]
-        order_spaces = selected(
+        order_spaces, selection = selected(
             constraints, graph, order_spaces, stated_held, footprints, choices, before
         )
+        found = replace(found, clusters=selection)
     clustered = order_spaces.clustered
     # The orders that the graph leaves open, by the IR's rule, stated or
     # chosen in the solve with the cuts and the gaps, stated before the
@@ -320,7 +326,7 @@ def _orders_opened(
     opened = Opened()
     order_ties: list[str] = []
     if completing:
-        opened, order_ties = opened_orders(
+        opened, order_ties, candidates = opened_orders(
             request,
             graph,
             constraints,
@@ -342,7 +348,8 @@ def _orders_opened(
             tech=read.tech,
             joined=read.joined,
         )
-    return _Orders(clustered, opened, order_ties)
+        found = replace(found, candidates=candidates)
+    return _Orders(clustered, opened, order_ties, found)
 
 
 def _bounds_by_option(assembled: Assembled) -> list[AccessBound]:
@@ -468,7 +475,7 @@ def _solved(
         discovery.own_variables,
         discovery.later,
     )
-    clustered, opened, order_ties = orders
+    clustered, opened, order_ties, _ = orders
     # The gaps' bounds that statements give, so that a pinned gap proves
     # no pair apart that the solve takes an order for with it open.
     later()
@@ -862,7 +869,7 @@ def lower(
     discovery = _discovery(
         read, held_rows, assembled, alike, crossings, build_only, dry
     )
-    opened = Opened()
+    opened, found = Opened(), Found()
     # The one solve, as decisions/authored_routing.md's contract reads: the
     # candidates of its choices, the orders that the picture leaves open
     # (`opened_orders`) and the pads that a room brings near other shapes
@@ -877,13 +884,19 @@ def lower(
         orders = _orders_opened(
             read, assembled, discovery, clustered, choices, completing, dry
         )
-        opened = orders.opened
+        opened, found = orders.opened, orders.found
         solved = _solved(
             read, held_rows, assembled, discovery, orders, choices, dry, drawing
         )
-        return _realized(
+        drawn = _realized(
             read, held_rows, assembled, discovery, orders, solved, choices, dry
         )
+        return replace(drawn, discovery=Discovery().then(found))
+    except (Decided, Dried) as outcome:
+        # What this pass found in its discovery problem, which the passes
+        # report (`Discovery`).
+        outcome.found = found
+        raise
     except ConstraintError as error:
         # What the room's request reads of the failed lowering
         # (``passes.room_of``): the orders that it stated of those that a

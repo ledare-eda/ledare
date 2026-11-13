@@ -494,7 +494,7 @@ def selected(
     footprints: Sequence[Footprint],
     choices: Sequence[CutChoice],
     before: Sequence[tuple[Footprint, Shape]] = (),
-) -> OrderSpaces:
+) -> tuple[OrderSpaces, Clusters]:
     """``spaces`` with the vias that the arrays' rule holds apart
     (`_array_rule`), of each other and of the cuts drawn ``before`` the
     routing, selected in the discovery problem, which ``constraints`` hold
@@ -503,7 +503,8 @@ def selected(
     (`Clusters.held`): the gaps that the rule holds, its result, aren't
     among them, so the graph's orders but ``held``'s that keep one of its
     vias' cuts apart from another's, or from a placed object, are stated
-    again with them."""
+    again with them; and the rule's selection, before the rooms hold it,
+    which the discovery reports (`results.Found`)."""
     clustered = _array_rule(spaces.tech, constraints, footprints, before)
     spaces = spaces._replace(clustered=clustered.held(choices))
     vias = {v for _, pair in clustered.pairs for v in pair}
@@ -514,7 +515,7 @@ def selected(
         ):
             for difference in order_differences(spaces, order, order.labelled(i)):
                 constraints.add(*difference)
-    return spaces
+    return spaces, clustered
 
 
 def _tight(cuts: Sequence[Footprint], space: int) -> bool:
