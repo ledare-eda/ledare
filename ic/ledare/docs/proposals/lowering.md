@@ -856,6 +856,8 @@ the loop did, and its goldens move with it.
     to 686 and from 45.8 to 53.6 units of work. The order completion reads which
     vias are one conductor on a layer of the graph (`graph_rows.joined`), no
     longer of the picture's expansion, and it moves no layout.
+    `Correspondence.free` is open to authored routing, on any axis that its
+    transform reflects.
 
 11. **The messages and the program.**
 

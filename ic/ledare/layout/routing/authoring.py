@@ -196,6 +196,9 @@ class Derived(Named):
     attach: tuple[tuple[Terminal, Terminal], ...]
     about: tuple[Terminal, Terminal]
     pairs: tuple[tuple[Named, Named], ...]
+    # The axes on which the pairs reflect about a centre where they put it,
+    # rather than about ``about``'s (`Design.transform`).
+    free: tuple[Literal["x", "y"], ...] = ()
 
     def counterpart(self, item: T) -> T:
         for source, target in self.pairs:
@@ -351,6 +354,7 @@ class Routing:
                         ),
                         (n.about[0].name, n.about[1].name),
                         n.transform,
+                        n.free,
                     )
                 )
             elif isinstance(n, Order):
@@ -460,7 +464,8 @@ class Routing:
                 call = f"group({args}, [{', '.join(refs[m] for m in n.members)}])"
             elif isinstance(n, Derived):
                 mapping = ", ".join(f"{refs[a]}: {refs[b]}" for a, b in n.attach)
-                call = f"transform({args}, {refs[n.source]}, kind={n.transform!r}, attach={{{mapping}}}, about=({refs[n.about[0]]}, {refs[n.about[1]]}))"
+                free = f", free={list(n.free)!r}" if n.free else ""
+                call = f"transform({args}, {refs[n.source]}, kind={n.transform!r}, attach={{{mapping}}}, about=({refs[n.about[0]]}, {refs[n.about[1]]}){free})"
                 for source, target in n.pairs:
                     if target not in refs:
                         refs[target] = f"{variable}.counterpart({refs[source]})"
@@ -786,7 +791,14 @@ class Design:
         kind: Transform,
         attach: Mapping[Terminal, Terminal],
         about: tuple[Terminal, Terminal],
+        free: Sequence[Literal["x", "y"]] = (),
     ) -> Derived:
+        """The counterpart of ``source`` under ``kind``, each of its
+        terminals attached to another (``attach``), its pairs reflected about
+        the centre of ``about``'s two native pins; on an axis in ``free``,
+        which ``kind`` must reflect, about a centre that the pairs put where
+        they stand, the same for all of them, as a picture's declaration
+        over channel lines does across them."""
         self._require(source, *attach, *attach.values(), *about)
         members = contents(source)
         terminals = {n for n in members if isinstance(n, Terminal)}
@@ -795,6 +807,15 @@ class Design:
                 f"{name}: attachment map must cover every source terminal exactly once, with distinct targets"
             )
         transformed("right", kind)  # Validate even for a group without wires.
+        reflects = {"mirror_x": ("x",), "mirror_y": ("y",), "half_turn": ("x", "y")}
+        for axis in free:
+            if axis not in reflects[kind]:
+                raise LayoutError(
+                    f"{name}: free {axis!r}: {kind} doesn't reflect {axis!r}, "
+                    "so it has no centre on that axis"
+                )
+        if len(set(free)) != len(free):
+            raise LayoutError(f"{name}: free names an axis twice")
         copies: dict[Named, Named] = {a: b for a, b in attach.items()}
 
         def copy(n: T) -> T:
@@ -892,6 +913,7 @@ class Design:
                 tuple(attach.items()),
                 about,
                 tuple((n, copies[n]) for n in members),
+                tuple(free),
             )
         )
 
@@ -903,6 +925,7 @@ class Design:
         start: Terminal,
         end: Terminal | None = None,
         about: tuple[Terminal, Terminal] | None = None,
+        free: Sequence[Literal["x", "y"]] = (),
     ) -> Derived:
         if not isinstance(source.start, Terminal) or (
             not source.free_end and not isinstance(source.end, Terminal)
@@ -923,6 +946,7 @@ class Design:
             kind="half_turn",
             attach=mapping,
             about=about or (source.start, start),
+            free=free,
         )
 
     def order(

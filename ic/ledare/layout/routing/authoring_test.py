@@ -6,7 +6,7 @@ import re
 import unittest
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any, assert_type, cast
+from typing import Any, Literal, assert_type, cast
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -35,6 +35,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.graph import Via as GraphVia
 from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.layout.routing.lowering import Unproven
+from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.pdk import pdk as pdks
 
@@ -490,6 +491,101 @@ class NamedTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(LayoutError, "provide end"):
             d.half_turn("bad", route, start=b)
+
+
+def _mirrored_pads(about_pads: bool, free: tuple[Literal["x", "y"], ...]) -> Routing:
+    """`segment_cases.three_vias`'s mirrored pads, p and q either side of x =
+    0, with a via on each, joined on m2 through vj to the m1 that joins
+    R0's a to R1's a: q's via the image of p's under mirror_x, about p and q
+    or about R0's a and R1's a, with ``free``."""
+    d = Design("link")
+    a = d.pin("a", source="R0.a")
+    b = d.pin("b", source="R1.a")
+    p = d.pin("p", source="p")
+    q = d.pin("q", source="q")
+    vj = d.via("vj", bottom="m1", top="m2")
+    rise = d.wire("rise", a, vj, layer="m1", direction="up")
+    d.wire("across", vj, b, layer="m1", direction="right")
+    d.export("link_port", "link", rise)
+    vp = d.via("vp", bottom="m1", top="m2", at=p)
+    image = d.transform(
+        "image",
+        d.group("pad", [vp]),
+        kind="mirror_x",
+        attach={p: q},
+        about=(p, q) if about_pads else (a, b),
+        free=free,
+    )
+    d.wire("p-j", vp, vj, layer="m2", direction="right")
+    d.wire("j-q", vj, image.counterpart(vp), layer="m2", direction="right")
+    return d.finish()
+
+
+class FreeCentreTest(unittest.TestCase):
+    def test_a_transform_may_free_an_axis_that_it_reflects(self) -> None:
+        """About R0's a and R1's a, whose midpoint is off the pads', the
+        pads' vias can't be each other's images; with x free, the lowering
+        reflects them about a centre where they stand, x = 0, as about the
+        pads themselves."""
+        pdk = pdks.load("gf180mcuD")
+        for about_pads, free in ((True, ()), (False, ("x",))):
+            with self.subTest(about_pads=about_pads, free=free):
+                prepared, _ = segment_cases.three_vias(pdk, mirrored=True)
+                routing = _mirrored_pads(about_pads, free)
+                (relation,) = routing.graph().correspondences
+                self.assertEqual(relation.free, free)
+                drawn = apply_lowering(
+                    prepared.layout, routing.graph(), prepared.pins, prepared.objects
+                )
+                x = {n: x for n, x, _ in drawn.points}
+                self.assertEqual(x["vp"] + x["image.vp"], 0)
+                self.assertLess(x["vp"], 0)
+        prepared, _ = segment_cases.three_vias(pdk, mirrored=True)
+        with self.assertRaisesRegex(ConstraintError, r"about a, b \(x\)"):
+            apply_lowering(
+                prepared.layout,
+                _mirrored_pads(False, ()).graph(),
+                prepared.pins,
+                prepared.objects,
+            )
+
+    def test_a_free_axis_survives_replay_and_must_be_reflected(self) -> None:
+        for kind, free in (
+            ("mirror_x", ("x",)),
+            ("mirror_y", ("y",)),
+            ("half_turn", ("x", "y")),
+        ):
+            with self.subTest(kind=kind):
+                d = Design("free")
+                a = d.pin("a", source="a")
+                b = d.pin("b", source="b")
+                route = d.path("route", a, layer="m2", legs=[Leg("run", "right")])
+                other = d.transform(
+                    "other", route, kind=kind, attach={a: b}, about=(a, b), free=free
+                )
+                self.assertEqual(other.free, free)
+                namespace: dict[str, object] = {}
+                exec(d.finish().python(), namespace)
+                replay = cast(Callable[[], Routing], namespace["build"])()
+                self.assertEqual(replay.graph(), d.finish().graph())
+                self.assertEqual(replay.graph().correspondences[0].free, free)
+        d = Design("kept")
+        a = d.pin("a", source="a")
+        b = d.pin("b", source="b")
+        route = d.path("route", a, layer="m2", legs=[Leg("run", "right")])
+        with self.assertRaisesRegex(LayoutError, "mirror_x doesn't reflect 'y'"):
+            d.transform(
+                "other",
+                route,
+                kind="mirror_x",
+                attach={a: b},
+                about=(a, b),
+                free=("y",),
+            )
+        with self.assertRaisesRegex(LayoutError, "free names an axis twice"):
+            d.half_turn("twice", route, start=b, free=("x", "x"))
+        turned = d.half_turn("turned", route, start=b, free=("y",))
+        self.assertEqual(turned.free, ("y",))
 
 
 def _to_the_edges(d: Design) -> tuple[Terminal, Wire, Wire]:
