@@ -70,7 +70,6 @@ def _decide(
     decision: Decision,
     spans: Sequence[tuple[str, Mapping[str, int]]],
     opened: Opened,
-    order_preference: Mapping[str, int],
     order_ties: Sequence[str],
     row_ties: Sequence[str],
     placed: NativeRows | None,
@@ -99,7 +98,7 @@ def _decide(
     # each choice in the graph's order, each row from the bottom up.
     decided = constraints.decide(
         [*decision.levels, *spans],
-        {**decision.preference, **order_preference},
+        decision.preference,
         [*decision.ties, *order_ties, *row_ties],
     )
     for c in choices:
@@ -193,12 +192,10 @@ class _Discovery(NamedTuple):
 class _Orders(NamedTuple):
     """The clusters whose gaps the arrays' rule holds (`selected`), and
     the orders that a picture leaves open, as the solve takes them
-    (`opened_orders`), with the objective's preferences and ties of their
-    choices."""
+    (`opened_orders`), with the ties of their choices."""
 
     clustered: Clusters
     opened: Opened
-    preference: dict[str, int]
     ties: list[str]
 
 
@@ -320,12 +317,11 @@ def _orders_opened(
     # accesses' bounds, whose proofs read them, as the draw pass's graph
     # states them; the pass that decides nothing states those that it
     # needn't choose (decisions/authored_routing.md, "A picture's
-    # layout completes its orders in the lowering's solve").
+    # layout completes its orders in the lowering's solve, ...").
     opened = Opened()
-    order_preference: dict[str, int] = {}
     order_ties: list[str] = []
     if relations is not None:
-        opened, order_preference, order_ties = opened_orders(
+        opened, order_ties = opened_orders(
             request,
             graph,
             constraints,
@@ -347,7 +343,7 @@ def _orders_opened(
             dry,
             tech=read.tech,
         )
-    return _Orders(clustered, opened, order_preference, order_ties)
+    return _Orders(clustered, opened, order_ties)
 
 
 def _bounds_by_option(assembled: Assembled) -> list[AccessBound]:
@@ -473,7 +469,7 @@ def _solved(
         discovery.own_variables,
         discovery.later,
     )
-    clustered, opened, order_preference, order_ties = orders
+    clustered, opened, order_ties = orders
     # The gaps' bounds that statements give, so that a pinned gap proves
     # no pair apart that the solve takes an order for with it open.
     later()
@@ -494,7 +490,6 @@ def _solved(
         decision,
         spans,
         opened,
-        order_preference,
         order_ties,
         row_ties,
         placed,

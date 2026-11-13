@@ -842,17 +842,18 @@ class ComparedTest(unittest.TestCase):
                     outcome.detail, r"^asymmetric: lost \['via\.C\d+\.x has"
                 )
 
-    def test_the_pictures_orders_are_compared_through_the_edit(self) -> None:
+    def test_where_the_picture_draws_what_the_graph_orders_not_is_its_own(
+        self,
+    ) -> None:
         # A line inserted or deleted moves the vias on line 4 off the row,
-        # which the picture then orders against them; columns don't.
+        # which the graph orders against nothing: the lowering completes
+        # their orders by the IR's rule, which reads nothing of where the
+        # picture draws them, so no edit changes the routing.
         found = outcomes(lambda picture, symmetry: reported(picture, row=True))
+        self.assertTrue(any(op.endswith("_lines") for op, _ in found))
         for (operation, at), outcome in found.items():
             with self.subTest(operation=operation, at=at):
-                if operation.endswith("_lines"):
-                    self.assertEqual(outcome.verdict, "changed")
-                    self.assertIn("the picture orders", outcome.detail)
-                else:
-                    self.assertEqual(outcome.verdict, "same", outcome.detail)
+                self.assertEqual(outcome.verdict, "same", outcome.detail)
 
 
 # Four vias on one line, and a row between columns 5 and 12 with a via

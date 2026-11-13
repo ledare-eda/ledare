@@ -1,12 +1,13 @@
 """The order completion's rule (`open_orders.COMPLETION`), which a test may
 replace to lower under another (decisions/authored_routing.md, "The
-separation proof holds whatever the solve prefers, ..."): today's offers
-the relations that the picture draws, by line first, left to right
-counting 1; and the objective's terms of the choices read any rule's, its
-images under a correspondence matched by direction and, where a choice
-offers both, by the sense that the transform gives, a straight run of
-several segments one object whichever end a relation names
-(`_order_terms`)."""
+separation proof holds whatever the solve prefers, ..."): the IR's, every
+relation that keeps two objects apart, none preferred, by line first, by line
+the earlier in the graph's order above the later first, left to right the
+earlier left of the later first; and the objective's terms of the choices,
+which prefer no relation, a choice's images under a correspondence held to it
+relation by relation, by the sense that the transform gives, under any rule,
+a straight run of several segments one object whichever end a relation names,
+where the correspondence maps it whole (`_order_terms`)."""
 
 from __future__ import annotations
 
@@ -15,25 +16,16 @@ from unittest import mock
 
 from ic.ledare.layout.routing.graph import Correspondence, Graph, Segment
 from ic.ledare.layout.routing.lowering import open_orders
+from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import (
     COMPLETION,
     Completion,
     Opened,
+    _open_orders,
     _order_terms,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
-
-
-def _every(pair: tuple[str, str]) -> tuple[SpatialOrder, ...]:
-    """Every relation of ``pair``: by line and left to right, each way
-    round."""
-    first, second = pair
-    return tuple(
-        SpatialOrder(direction, items)
-        for direction in ("bottom_to_top", "left_to_right")
-        for items in ((first, second), (second, first))
-    )
 
 
 def _choice(
@@ -55,56 +47,36 @@ PLACES = Places({"A": 0, "B": 1, "C": 2, "D": 3}, {}, {}, {})
 
 
 class CompletionTest(unittest.TestCase):
-    def test_today_s_rule_takes_by_line_first_and_counts_left_to_right(
-        self,
-    ) -> None:
-        below = SpatialOrder("bottom_to_top", ("A", "B"))
-        left = SpatialOrder("left_to_right", ("A", "B"))
-        self.assertEqual(COMPLETION.offered((below, left), "A", "B"), (below, left))
-        self.assertEqual(COMPLETION.offered((), "A", "B"), ())
-        self.assertEqual([COMPLETION.counted(o) for o in (below, left)], [0, 1])
-        # A pair's choice and its image's: by line first, left to right
-        # counted, the image's binaries held to its own by direction.
-        opened = Opened(
-            choices=(
-                _choice("ab", (below, left)),
-                _choice(
-                    "cd",
-                    (
-                        SpatialOrder("bottom_to_top", ("C", "D")),
-                        SpatialOrder("left_to_right", ("D", "C")),
-                    ),
-                ),
-            )
-        )
-        rows, preference, ties = _order_terms(opened, GRAPH, PLACES)
-        self.assertEqual(preference, {"$z.ab.1": 1})
-        self.assertEqual(ties, ["$z.ab.1"])
+    def test_the_ir_s_rule_offers_every_relation_by_line_first(self) -> None:
         self.assertEqual(
-            sorted(r.terms for r in rows),
-            [(("$z.ab.0", 1), ("$z.cd.0", -1)), (("$z.ab.1", 1), ("$z.cd.1", -1))],
+            [(o.direction, o.items) for o in COMPLETION.offered("A", "B")],
+            [
+                ("bottom_to_top", ("B", "A")),
+                ("bottom_to_top", ("A", "B")),
+                ("left_to_right", ("A", "B")),
+                ("left_to_right", ("B", "A")),
+            ],
         )
 
-    def test_any_rule_s_images_match_by_their_sense(self) -> None:
-        # Every relation of each pair, none counted: each of A and B's four
-        # is held to its image's, the one of its direction whose sense the
-        # mirror gives, by line as it is, left to right turned round.
+    def test_a_choice_and_its_image_s_prefer_none_and_tie_as_offered(
+        self,
+    ) -> None:
+        # Each of A and B's four relations is held to its image's, the one
+        # of its direction whose sense the mirror gives, by line as it is,
+        # left to right turned round; none is preferred, and the tie takes
+        # the first as offered.
         opened = Opened(
             choices=(
-                _choice("ab", _every(("A", "B"))),
-                _choice("cd", _every(("C", "D"))),
+                _choice("ab", COMPLETION.offered("A", "B")),
+                _choice("cd", COMPLETION.offered("C", "D")),
             )
         )
-        with mock.patch.object(
-            open_orders, "COMPLETION", Completion(COMPLETION.offered, lambda o: 0)
-        ):
-            rows, preference, ties = _order_terms(opened, GRAPH, PLACES)
-        self.assertEqual(preference, {})
-        self.assertEqual(ties, ["$z.ab.1", "$z.ab.2", "$z.ab.3"])
+        rows, ties = _order_terms(opened, GRAPH, PLACES)
+        self.assertEqual(sorted(ties), ["$z.ab.1", "$z.ab.2", "$z.ab.3"])
         self.assertEqual(
             sorted(r.terms for r in rows),
             [
-                # A below B is C below D, B below A D below C.
+                # B below A is D below C, A below B C below D.
                 (("$z.ab.0", 1), ("$z.cd.0", -1)),
                 (("$z.ab.1", 1), ("$z.cd.1", -1)),
                 # A left of B is D left of C, B left of A C left of D.
@@ -112,6 +84,93 @@ class CompletionTest(unittest.TestCase):
                 (("$z.ab.3", 1), ("$z.cd.2", -1)),
             ],
         )
+
+    def test_another_rule_s_choices_hold_alike_by_their_sense(self) -> None:
+        # The rule's relations reversed, as the soundness test perturbs it:
+        # the images are held to them all the same.
+        def reversed_rule(first: str, second: str) -> tuple[SpatialOrder, ...]:
+            return COMPLETION.offered(first, second)[::-1]
+
+        with mock.patch.object(open_orders, "COMPLETION", Completion(reversed_rule)):
+            opened = Opened(
+                choices=(
+                    _choice("ab", open_orders.COMPLETION.offered("A", "B")),
+                    _choice("cd", open_orders.COMPLETION.offered("C", "D")),
+                )
+            )
+            rows, ties = _order_terms(opened, GRAPH, PLACES)
+        self.assertEqual(sorted(ties), ["$z.ab.1", "$z.ab.2", "$z.ab.3"])
+        self.assertEqual(
+            sorted(r.terms for r in rows),
+            [
+                # B left of A is C left of D, A left of B D left of C.
+                (("$z.ab.0", 1), ("$z.cd.1", -1)),
+                (("$z.ab.1", 1), ("$z.cd.0", -1)),
+                # A below B is C below D, B below A D below C.
+                (("$z.ab.2", 1), ("$z.cd.2", -1)),
+                (("$z.ab.3", 1), ("$z.cd.3", -1)),
+            ],
+        )
+
+
+def _taken(costly: tuple[int, ...]) -> SpatialOrder:
+    """The relation that the solve takes between A and B, two points free
+    in a box 1000 nm square, kept 100 nm apart by the completion's rule's
+    relations, A the earlier in the graph's order, where an objective
+    before the ties costs 1 for each relation of ``costly``, by its place
+    among the rule's: the choice's tie takes the first that costs nothing."""
+    constraints = Constraints(1)
+    names = ("A.x", "A.y", "B.x", "B.y")
+    for name in names:
+        constraints.add("$zero", name, 0, f"{name} from 0")
+        constraints.add(name, "$zero", -1000, f"{name} up to 1000")
+
+    def differences(
+        order: SpatialOrder,
+    ) -> list[tuple[str, str, int, str, tuple[str, ...]]]:
+        axis = "y" if order.direction == "bottom_to_top" else "x"
+        low, high = order.items
+        return [(f"{low}.{axis}", f"{high}.{axis}", 100, order.label(0), order.items)]
+
+    offered = open_orders.COMPLETION.offered("A", "B")
+    opened = _open_orders(constraints, [], [offered], differences, 10_000, choose=True)
+    rows, ties = _order_terms(
+        opened, Graph((), ()), Places({"A": 0, "B": 1}, {}, {}, {})
+    )
+    constraints.transient((*opened.rows, *rows), opened.binaries, ())
+    (options,) = opened.choices
+    constraints.objective = {options[k][0]: 1 for k in costly}
+    constraints.ties = [*ties, *names]
+    solved = constraints.solve()
+    (taken,) = (o for z, o in options if solved[z] > 0)
+    return taken
+
+
+class TieTest(unittest.TestCase):
+    def test_the_tie_takes_the_first_relation_that_the_terms_before_allow(
+        self,
+    ) -> None:
+        # A above B, A below B, A left of B, B left of A: where the
+        # objective costs the first k, the solve takes the next. Each
+        # non-first binary held low in turn from the first, the solve
+        # took B left of A where both relations by line cost 1.
+        offered = COMPLETION.offered("A", "B")
+        for k in range(4):
+            with self.subTest(costly=k):
+                self.assertEqual(_taken(tuple(range(k))), offered[k])
+
+    def test_the_rule_reversed_takes_them_the_other_way_round(self) -> None:
+        # As the soundness test perturbs the rule (`PERTURBED`): B left of
+        # A first, then A left of B, then A below B, then B below A.
+        def reversed_rule(first: str, second: str) -> tuple[SpatialOrder, ...]:
+            return COMPLETION.offered(first, second)[::-1]
+
+        with mock.patch.object(open_orders, "COMPLETION", Completion(reversed_rule)):
+            for k in range(4):
+                with self.subTest(costly=k):
+                    self.assertEqual(
+                        _taken(tuple(range(k))), COMPLETION.offered("A", "B")[3 - k]
+                    )
 
 
 # Two runs of two segments, each mirrored about x onto the other: R, r0 then
@@ -139,6 +198,7 @@ RUN_GRAPH = Graph(
         ),
     ),
 )
+
 
 # Two runs of three segments, R's middle one mirrored onto S's but not their
 # ends: the correspondence maps the runs in part.
@@ -178,14 +238,12 @@ class RunImageTest(unittest.TestCase):
     def test_a_run_s_choice_is_held_to_its_image_s_whichever_end_it_names(
         self,
     ) -> None:
-        # Every relation of R and B, and of S and D, as the candidates name
-        # them: across a run by its first segment, along it by the end that
-        # faces the other object. R below B is S below D, B below R D below
-        # S, R left of B (r1 left of B) D left of S, and B left of R S left
-        # of D (s1 left of D), though r0's own image is s1 and r1's s0.
-        # Matched by the names, the first relation's image, s1 below D,
-        # named no choice, so the two weren't held alike.
-        rb = _choice(
+        # Each choice's relations as the candidates name them: across a run,
+        # by its first segment; along it, by the end that faces the other
+        # object. R below B is S below D, B below R D below S, R left of B
+        # (r1 left of B) D left of S, and B left of R S left of D (s1 left
+        # of D), though r0's own image is s1.
+        rs = _choice(
             "rb",
             (
                 SpatialOrder("bottom_to_top", ("r0", "B")),
@@ -206,14 +264,8 @@ class RunImageTest(unittest.TestCase):
         places = Places(
             {"r0": 0, "r1": 1, "s0": 2, "s1": 3, "B": 4, "D": 5}, {}, {}, {}
         )
-        with mock.patch.object(
-            open_orders, "COMPLETION", Completion(COMPLETION.offered, lambda o: 0)
-        ):
-            rows, preference, ties = _order_terms(
-                Opened(choices=(rb, sd)), RUN_GRAPH, places, RUNS
-            )
-            alone, _, _ = _order_terms(Opened(choices=(rb, sd)), RUN_GRAPH, places)
-        self.assertEqual((preference, ties), ({}, ["$z.rb.1", "$z.rb.2", "$z.rb.3"]))
+        rows, ties = _order_terms(Opened(choices=(rs, sd)), RUN_GRAPH, places, RUNS)
+        self.assertEqual(sorted(ties), ["$z.rb.1", "$z.rb.2", "$z.rb.3"])
         self.assertEqual(
             sorted(r.terms for r in rows),
             [
@@ -225,7 +277,8 @@ class RunImageTest(unittest.TestCase):
         )
         # Without the runs, r0 and r1 are objects of their own, and the
         # choices aren't each other's images.
-        self.assertEqual(alone, [])
+        rows, ties = _order_terms(Opened(choices=(rs, sd)), RUN_GRAPH, places)
+        self.assertEqual(rows, [])
 
     def test_a_run_mapped_in_part_is_held_to_no_image(self) -> None:
         # R's middle segment is S's middle one's image, but their ends are
@@ -240,15 +293,13 @@ class RunImageTest(unittest.TestCase):
             {},
             {},
         )
-        with mock.patch.object(
-            open_orders, "COMPLETION", Completion(COMPLETION.offered, lambda o: 0)
-        ):
-            rows, _, ties = _order_terms(
-                Opened(choices=(rb, sd)), PARTIAL_GRAPH, places, PARTIAL_RUNS
-            )
+        rows, ties = _order_terms(
+            Opened(choices=(rb, sd)), PARTIAL_GRAPH, places, PARTIAL_RUNS
+        )
         self.assertEqual(rows, [])
         self.assertEqual(
-            ties, ["$z.rb.1", "$z.rb.2", "$z.rb.3", "$z.sd.1", "$z.sd.2", "$z.sd.3"]
+            sorted(ties),
+            ["$z.rb.1", "$z.rb.2", "$z.rb.3", "$z.sd.1", "$z.sd.2", "$z.sd.3"],
         )
 
 

@@ -1410,7 +1410,12 @@ proposal is built.
   the drain to that via draws (!210). *Proposal:* the proof takes two shapes of
   one net that touch or overlap as one conductor, or the lowering fills between
   them as it fills that notch; or an access's escape and its notch take the
-  access's extent, so that `draw` orders them as drawn.
+  access's extent, so that `draw` orders them as drawn. Since step 10's first MR
+  of proposals/lowering.md, the completion offers every relation that keeps two
+  objects apart and reads no extent (decisions/authored_routing.md, "A picture's
+  layout completes its orders in the lowering's solve, ..."), so such a pair is
+  completed where any relation fits; the blocks keep the workarounds above,
+  which nothing has tried without.
 
 - **Gap 19: Row gaps that the routing needs.** **Built:** room estimates and
   derived `auto` / `at_least` gaps between rows and frames, with images' row

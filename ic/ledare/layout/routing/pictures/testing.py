@@ -13,25 +13,27 @@ declarations. Through the names that the edit moved, it compares:
 
 - the routing graph but its correspondences, up to orders that the orders
   before imply;
-- the order that the picture states between any two drawn objects
-  (``Expansion.relate``), from which ``draw`` completes the orders that the
-  lowering can't prove;
 - the symmetry check's correspondences and its report.
 
-A move or a swap of columns may change the orders, and the picture's
-orders, between what went along with a moved column and what it passed
-(``_Exempt``), and nothing else.
+Where the picture draws two objects that the graph orders not, it doesn't
+compare: the lowering completes their order by the IR's rule, which reads
+nothing of the picture (decisions/authored_routing.md, "A picture's layout
+completes its orders in the lowering's solve, ...").
+
+A move or a swap of columns may change the orders between what went along
+with a moved column and what it passed (``_Exempt``), and nothing else.
 
 It doesn't lower the edited pictures, which would take minutes per block:
-the lowering reads the graph, and ``draw`` the picture's orders. Lowering
-every edit that keeps all three, of the four picture blocks on both PDKs,
-drew the same geometry as before (!116).
+the lowering reads the graph. Lowering every edit that kept the graph, the
+picture's relations between its objects and the symmetry check's findings,
+of the four picture blocks on both PDKs, drew the same geometry as before
+(!116).
 
 ``assert_edits_keep_routing`` asserts the result for a block's test: no edit
-may change the graph or the picture's orders, and how many edits, moves and
-swaps each constant takes, with which verdict, is pinned, with those that
-change what the symmetry check finds and those that add an order only a
-wire at its ends implies. A block whose check takes long splits it between
+may change the graph, and how many edits, moves and swaps each constant
+takes, with which verdict, is pinned, with those that change what the
+symmetry check finds and those that add an order only a wire at its ends
+implies. A block whose check takes long splits it between
 two test classes, which ``tools/python/sharded_unittest.py`` deals to shards
 of their own where the test's ``shard_count`` gives each one, each trying
 one kind of edit (``only``): the edits of lines and columns, or the moves
@@ -45,12 +47,11 @@ import inspect
 import re
 import textwrap
 import unittest
-from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
-from itertools import accumulate, combinations, pairwise
+from itertools import combinations, pairwise
 from types import ModuleType
 from typing import Literal
 
@@ -208,8 +209,7 @@ class Outcome:
       against what another constant draws on the same lines, and the
       composition takes it but says something else: what the tools, which
       check one constant, don't check. A block's test pins these;
-    - ``changed``: the graph or the picture's orders differ, as ``detail``
-      says. A block's test pins these too, each with why the change is the
+    - ``changed``: the graph differs, as ``detail`` says. A block's test pins these too, each with why the change is the
       picture's (a swap that changes which column a row faces on every
       layer, say), so that a new one fails it;
     - ``error``: an edit that kept its picture aligned failed to expand.
@@ -225,7 +225,7 @@ class Outcome:
     the composed picture's lines. ``change`` is the first difference of a
     changed or unchecked outcome without the names, which an edit may
     change where they fall back to positions: which field of the graph lost
-    and gained how many, or the picture's orders.
+    and gained how many.
     """
 
     picture: str
@@ -554,8 +554,8 @@ def assert_edits_keep_routing(
     """Assert that no edit of one line or column, and no move or swap of
     columns, that the tools accept on a picture of ``module`` fails to
     expand, and that the outcomes are the ``summary`` of each composition in
-    ``expected``: which keep the graph and the picture's orders that
-    ``expand`` gives with ``symmetry`` (a move or a swap but for the orders
+    ``expected``: which keep the graph and its orders that ``expand``
+    gives with ``symmetry`` (a move or a swap but for the orders
     between what went along with a moved column and what it passed), which
     move the picture against one it is composed with, and, pinned by name,
     which change them. Each composition comes with the picture
@@ -1312,7 +1312,6 @@ def _compared(
         rename,
         exempt,
     )
-    changes += _relations(before, after, rename, exempt)
     if changes:
         detail = "; ".join(said for _, said in changes)
         return "changed", detail, tolerated, changes[0][0]
@@ -1457,65 +1456,3 @@ def _correspondences(
             ):
                 found.append(f"{name}: about {was.about}, now {now.about}")
     return found
-
-
-def _relations(
-    before: Expansion,
-    after: Expansion,
-    rename: Callable[[str], str],
-    exempt: _Exempt | None = None,
-) -> list[tuple[str, str]]:
-    """Two drawn objects between which the picture states another order
-    after the edit (``Expansion.relate``), if any, as ``_differences`` gives
-    its differences. For a move or a swap of columns, the objects that
-    didn't go along with a column keep their orders, as the columns that
-    don't move keep theirs, and those between one that went along and one
-    it passed may change."""
-    both: list[tuple[str, Extent, Extent]] = []
-    for name, extent in before.extents.items():
-        now = after.extents.get(rename(name))
-        if now is not None:
-            both.append((name, extent, now))
-    # Quick: no object ends before another begins, along lines or along
-    # columns, after the edit but not before or before but not after.
-    if _kept(both, 0, 1) and _kept(both, 2, 3):
-        return []
-    # Relate compares columns only where lines overlap: compare each pair.
-    if exempt is None:
-        pairs = list(combinations(both, 2))
-    else:
-        went = [x for x in both if exempt.went(rename(x[0]))]
-        pairs = [(x, y) for x in went for y in both if y is not x]
-    for (a, _, _), (b, _, _) in pairs:
-        was, now = before.relate(a, b), after.relate(rename(a), rename(b))
-        old = rename(_said(was)) if was is not None else None
-        new = _said(now) if now is not None else None
-        if old != new:
-            if exempt is not None and exempt.pair(rename(a), rename(b)):
-                continue
-            old = old or f"nothing between {rename(a)} and {rename(b)}"
-            said = f"the picture orders {old}, now {new or 'nothing'}"
-            return [("the picture's orders", said)]
-    return []
-
-
-def _kept(both: Sequence[tuple[str, Extent, Extent]], first: int, last: int) -> bool:
-    """Whether the objects of which one ends (at ``last``) before the other
-    begins (at ``first``) are the same before and after the edit."""
-    # Those that end before another begins, before the edit, still do.
-    ends = sorted((old[last], new[last]) for _, old, new in both)
-    keys = [old for old, _ in ends]
-    highest = list(accumulate((new for _, new in ends), max))
-    for _, old, new in both:
-        k = bisect_left(keys, old[first])
-        if k and highest[k - 1] >= new[first]:
-            return False
-    # Those that don't, still don't.
-    begins = sorted((old[first], new[first]) for _, old, new in both)
-    keys = [old for old, _ in begins]
-    highest = list(accumulate((new for _, new in begins), max))
-    for _, old, new in both:
-        k = bisect_right(keys, old[last])
-        if k and highest[k - 1] > new[last]:
-            return False
-    return True

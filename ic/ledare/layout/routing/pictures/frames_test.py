@@ -24,6 +24,7 @@ from ic.ledare.layout.layout import (
     capacitors,
     clear,
     frame,
+    order,
     resistors,
     row,
     single_cuts,
@@ -406,19 +407,35 @@ class RailTest(unittest.TestCase):
 
 
 # A placement and a picture of the fixtures' frames.
+# O's via at the resistor, which WIDE's picture draws right of the second
+# stage's ground rail and of its landing, as `order` states it: the
+# completion, which reads nothing of the picture, stands it left of them,
+# where the frames need less room between them, and a test whose subject
+# is that room states the relation that the picture draws.
+_RIGHT_OF_THE_RAIL = tuple(
+    order(rail, "via.O+9.rz+1", "left of", layers="m1")
+    for rail in ("native.ground2.rail", "ground2.landing")
+)
+
+
 def _placed(
     name: str = "top",
     pdk: str = "gf180mcuD",
     gaps: Sequence[Gap] | None = None,
     single: Sequence[str] = (),
+    drawn: bool = False,
 ) -> tuple[Layout, NativeRows]:
-    """Case `name` placed, the nets of `single` keeping single cuts."""
+    """Case `name` placed, the nets of `single` keeping single cuts; with
+    `drawn`, WIDE with O's via right of the second stage's ground rail, as
+    its picture draws it (`_RIGHT_OF_THE_RAIL`)."""
     loaded = pdks.load(pdk)
     layout = Layout(CASES[name].block(loaded), loaded)
     if single:
         layout.state(
             single_cuts(single, why="the test's subject is the frames, not the cuts")
         )
+    if drawn:
+        layout.state(*_RIGHT_OF_THE_RAIL)
     if gaps is None:
         return layout, CASES[name].place(layout)
     return layout, frame_cases.PLACES[name](layout, list(gaps))
@@ -503,23 +520,6 @@ class ExpandTest(unittest.TestCase):
         self.assertIn("access driver.x.gate.access: driver's x gate", notes)
         self.assertIn("access input.inp.gate.access: input's inp gate", notes)
 
-    def test_what_stands_in_two_frames_is_related_left_to_right(self) -> None:
-        # The first stage's input's access and the via on the resistor's
-        # terminal a, in the compensation's columns, on lines far apart.
-        expansion = _expanded()
-        order = expansion.relate("input.inp.gate.access.via", "via.O+9.rz+1")
-        assert order is not None
-        self.assertEqual(
-            (order.direction, order.items),
-            ("left_to_right", ("input.inp.gate.access.via", "via.O+9.rz+1")),
-        )
-        # Within one frame, by line.
-        order = expansion.relate(
-            "load.bias.gate.access.via", "input.inp.gate.access.via"
-        )
-        assert order is not None
-        self.assertEqual(order.direction, "bottom_to_top")
-
 
 # The gaps between TOP's and BOTTOM's frames and rows at composition.md's
 # step 5's pinned gaps between the frames (frame_cases.PINNED): the rules
@@ -545,8 +545,8 @@ PINNED = {
 # (`Tech.drawn_space`).
 DERIVED = {
     ("top", "gf180mcuD"): ((2260, 2105), (1115, 2325, 935, 965, 4325, 935, 1200)),
-    ("bottom", "gf180mcuD"): ((3330, 2120), (935, 5385, 935, 935, 5175, 935, 1200)),
-    ("wide", "gf180mcuD"): ((2260, 1420), (1115, 3325, 935, 965, 5325, 935, 1200)),
+    ("bottom", "gf180mcuD"): ((3330, 2020), (935, 5385, 935, 935, 5175, 935, 1200)),
+    ("wide", "gf180mcuD"): ((2260, 650), (1115, 3325, 935, 965, 5325, 935, 1200)),
     ("top", "sky130A"): ((1620, 1550), (1240, 2690, 660, 885, 4290, 860, 1200)),
     ("bottom", "sky130A"): ((2500, 2180), (660, 5695, 660, 860, 4690, 860, 1200)),
     ("wide", "sky130A"): ((1620, 960), (1040, 4090, 660, 685, 5690, 660, 1200)),
@@ -670,11 +670,11 @@ class LowerTest(unittest.TestCase):
         # WIDE's second gap pinned at 0, where the rules let the frames
         # stand as placed, too narrow for O's via at the resistor, which
         # the picture draws right of the second stage's ground rail and
-        # left of the resistor: the error, its room counting the orders
+        # left of the resistor, stated so (`_RIGHT_OF_THE_RAIL`): the error, its room counting the orders
         # that the failed lowering stated, names that gap, pinned, beside
         # the rows' gaps that the routing needs, and says how to state
         # them.
-        layout, native = _placed("wide", "gf180mcuD", gaps=(2260, 0))
+        layout, native = _placed("wide", "gf180mcuD", gaps=(2260, 0), drawn=True)
         with self.assertRaises(ConstraintError) as caught:
             draw(layout, _expanded("wide", native=native), native)
         room = caught.exception.room
@@ -710,7 +710,7 @@ class LowerTest(unittest.TestCase):
         for apart in (900, 895):
             at = derived_gaps.Gaps(rows, (frames[0], apart), False)
             with self.subTest(apart=apart), derived_gaps.stated(at):
-                layout, native = _placed("wide", "gf180mcuD")
+                layout, native = _placed("wide", "gf180mcuD", drawn=True)
                 expansion = _expanded("wide", native=native)
                 if apart == 895:
                     with self.assertRaises(ConstraintError):
@@ -826,7 +826,8 @@ class FreeGapsTest(unittest.TestCase):
     ) -> None:
         # WIDE's second stage, as placed first, faces only the capacitor,
         # whose clearance keeps it from the compensation's envelope less
-        # far than the routing needs there; widened, its lower rows face
+        # far than the routing needs there, O's via right of the second
+        # stage's ground rail as the picture draws it (`_RIGHT_OF_THE_RAIL`); widened, its lower rows face
         # the wide resistor below the capacitor, which the rules keep
         # further from them. The solve stands the frames apart by the rules
         # at those heights, further apart than the room of the rows as
@@ -839,7 +840,7 @@ class FreeGapsTest(unittest.TestCase):
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 single = _NETS if pdk == "sky130A" else ()
-                layout, native = _placed("wide", pdk, single=single)
+                layout, native = _placed("wide", pdk, single=single, drawn=True)
                 expansion = _expanded("wide", pdk, native=native)
                 found = room(
                     layout.snapshot(),
@@ -980,10 +981,12 @@ class FreeGapsTest(unittest.TestCase):
             layout._widened(rows)
 
     def test_the_error_names_only_the_pinned_gaps_that_need_room(self) -> None:
-        # WIDE's second gap pinned too narrow, the first free: the room
+        # WIDE's second gap pinned too narrow for O's via right of the
+        # second stage's ground rail (`_RIGHT_OF_THE_RAIL`), the first free:
+        # the room
         # holds the pinned gap, so draw can't widen it, and the error names
         # it, pinned, beside the free one, which it would widen.
-        layout, native = _placed("wide", "gf180mcuD", gaps=(auto, 0))
+        layout, native = _placed("wide", "gf180mcuD", gaps=(auto, 0), drawn=True)
         with self.assertRaises(ConstraintError) as caught:
             draw(layout, _expanded("wide", native=native), native)
         room = caught.exception.room

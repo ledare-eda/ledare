@@ -341,21 +341,27 @@ class ColumnTest(unittest.TestCase):
 
     def test_draw_offers_their_order_where_the_proof_lacks_them(self) -> None:
         # Where the proof lacks a landing's cut and that of the via that its
-        # column joins it to apart, the lowering's solve takes their order by
-        # line, on the cut and the metal that the column doesn't join, the
-        # one relation that the picture draws between them.
+        # column joins it to apart, the lowering's solve takes their order,
+        # any relation that keeps them apart, by line first, on the cut and
+        # the metal that the column doesn't join.
         pdk = pdks.load("gf180mcuD")
         case = CASES["latch"]
         layout = Layout(case.block(pdk), pdk)
         native = case.place(layout)
         expanded = expand(parse(TRACKS), native, name="test")
-        lack = Lack("vdd.landing", "via2", "via.A.L3", "via2")
+        landing, via = "vdd.landing", "via.A.L3"
+        lack = Lack(landing, "via2", via, "via2")
         self.assertEqual(
             [
                 (o.direction, o.items, o.layers)
                 for o in open_orders.order_options(layout.tech, expanded, lack)
             ],
-            [("bottom_to_top", ("vdd.landing", "via.A.L3"), ("via2", "m2"))],
+            [
+                ("bottom_to_top", (via, landing), ("via2", "m2")),
+                ("bottom_to_top", (landing, via), ("via2", "m2")),
+                ("left_to_right", (landing, via), ("via2", "m2")),
+                ("left_to_right", (via, landing), ("via2", "m2")),
+            ],
         )
 
     def test_draw_lowers_once_and_reports_the_orders_that_it_took(self) -> None:
@@ -394,11 +400,9 @@ class ColumnTest(unittest.TestCase):
         layout = Layout(case.block(pdk), pdk)
         expanded = expand(parse(TRACKS), case.place(layout), name="test")
         lack = Lack("via.A.L1", "via2", "via.B.L1", "via2")
-        (order,) = open_orders.order_options(layout.tech, expanded, lack)
-        self.assertEqual(
-            (order.direction, order.items, order.layers),
-            ("left_to_right", ("via.A.L1", "via.B.L1"), ("via2", "m3")),
-        )
+        orders = open_orders.order_options(layout.tech, expanded, lack)
+        self.assertEqual(len(orders), 4)
+        self.assertEqual({o.layers for o in orders}, {("via2", "m3")})
 
     def test_a_via_of_one_layer_names_a_run_that_passes_beside_it(self) -> None:
         # As a column or a track drawn a cell out of line does, where the
@@ -458,9 +462,9 @@ def _conflict(*orders: SpatialOrder, stopped: str = "") -> ConstraintError:
 
 
 class OrderOptionsTest(unittest.TestCase):
-    """The relations that the picture draws between two objects that the
-    proof lacks apart, which the lowering's solve takes one of; and draw,
-    which lowers once."""
+    """The relations that the IR's rule offers between two objects that the
+    proof lacks apart, every one that keeps them apart, by line first, of
+    which the lowering's solve takes one; and draw, which lowers once."""
 
     # Two vias drawn on different lines and in different columns, C's below
     # and left of Q's, which the expansion doesn't order.
@@ -477,43 +481,32 @@ class OrderOptionsTest(unittest.TestCase):
             )
         ]
 
-    def test_a_diagonal_pair_offers_by_line_then_left_to_right(self) -> None:
-        self.assertEqual(
-            self.options(self.LOW, self.HIGH),
-            [
-                ("bottom_to_top", (self.LOW, self.HIGH)),
-                ("left_to_right", (self.LOW, self.HIGH)),
-            ],
-        )
-
-    def test_a_pair_in_one_column_offers_by_line_alone(self) -> None:
-        self.assertEqual(
-            self.options("via.Q.low", "via.Q.high"),
-            [("bottom_to_top", ("via.Q.low", "via.Q.high"))],
-        )
+    def test_every_pair_offers_every_relation_by_line_first(self) -> None:
+        # Wherever the picture draws the two: diagonally apart, or in one
+        # column, by line the earlier in the graph's order above first, left
+        # to right the earlier left first.
+        for low, high in ((self.LOW, self.HIGH), ("via.Q.low", "via.Q.high")):
+            with self.subTest(pair=(low, high)):
+                self.assertEqual(
+                    self.options(low, high),
+                    [
+                        ("bottom_to_top", (high, low)),
+                        ("bottom_to_top", (low, high)),
+                        ("left_to_right", (low, high)),
+                        ("left_to_right", (high, low)),
+                    ],
+                )
 
     def test_a_stated_order_takes_the_place_of_the_solves(self) -> None:
-        # Of two objects that the picture draws on other lines and columns,
-        # the solve takes one relation. Stated, the same draws the same, the
-        # solve holding it at its side among the open orders, which are
-        # found without it (`_held_open`), so that it takes the order that
-        # it took open; the other, which the contacts rule out here, is
-        # stated after them, so that the conflict names it.
+        # Of two objects that the proof lacks apart, the solve takes one
+        # relation. Stated, the same draws the same, the solve holding it
+        # at its side among the open orders, which are found without it
+        # (`_held_open`), so that it takes the order that it took open; the
+        # reverse, which the contacts rule out here, is stated after them,
+        # so that the conflict names it.
         drawn = draw(self.layout, self.expanded, self.native)
-        tech = self.layout.tech
-        taken, other = next(
-            (o, next(r for r in options if r.direction != o.direction))
-            for o in drawn.completed
-            if o.layers
-            and len(
-                options := open_orders.order_options(
-                    tech,
-                    self.expanded,
-                    Lack(o.items[0], o.layers[0], o.items[1], o.layers[0]),
-                )
-            )
-            == 2
-        )
+        taken = next(o for o in drawn.completed if o.layers)
+        other = replace(taken, items=taken.items[::-1])
         pair = set(taken.items)
         for order, holds in ((taken, True), (other, False)):
             relation = {"left_to_right": "left of", "bottom_to_top": "below"}[
@@ -525,7 +518,9 @@ class OrderOptionsTest(unittest.TestCase):
             layout.state(stated)
             with self.subTest(relation=relation):
                 if not holds:
-                    with self.assertRaisesRegex(ConstraintError, f"{first} .* left of"):
+                    with self.assertRaisesRegex(
+                        ConstraintError, f"{re.escape(first)} .* {relation}"
+                    ):
                         draw(layout, expanded, native)
                     continue
                 again = draw(layout, expanded, native)
@@ -544,20 +539,7 @@ class OrderOptionsTest(unittest.TestCase):
         # beside it on the statement's, never forcing the pair's choice on
         # layers that it doesn't name, nor kept apart on fewer than it names.
         drawn = draw(self.layout, self.expanded, self.native)
-        tech = self.layout.tech
-        taken = next(
-            o
-            for o in drawn.completed
-            if len(o.layers) > 1
-            and len(
-                open_orders.order_options(
-                    tech,
-                    self.expanded,
-                    Lack(o.items[0], o.layers[0], o.items[1], o.layers[0]),
-                )
-            )
-            == 2
-        )
+        taken = next(o for o in drawn.completed if len(o.layers) > 1)
         relation = {"left_to_right": "left of", "bottom_to_top": "below"}[
             taken.direction
         ]
@@ -644,28 +626,14 @@ class OrderOptionsTest(unittest.TestCase):
             draw(self.layout, self.expanded, self.native)
         self.assertEqual(calls, [1])
 
-    def test_a_lack_that_the_picture_relates_not_is_named_so(self) -> None:
-        # A row's own object within the picture's one frame, which the
-        # picture draws nowhere, beside a via that it draws: the proof's
-        # lack of the two is named as a pair that the picture relates not,
-        # for the block's author to relate.
-        row = next(iter(self.native.objects))
-        self.assertIsNone(self.expanded.relate(self.LOW, row))
-        lack = Lack(self.LOW, "m2", row, "m2")
-        calls = self.lowerings(Unproven("lacks", [lack]))
-        with self.assertRaisesRegex(
-            Unproven,
-            re.escape(f"lacks. The picture relates by no order {self.LOW} (L")
-            + f".*and {re.escape(row)}: draw them on different lines",
-        ) as raised:
-            draw(self.layout, self.expanded, self.native)
-        self.assertEqual(raised.exception.lacks, (lack,))
-        self.assertEqual(calls, [1])
-
     def test_a_conflict_is_reported_located_without_lowering_again(self) -> None:
-        order = self.expanded.relate(self.LOW, self.HIGH)
-        assert order is not None
-        calls = self.lowerings(_conflict(replace(order, layers=("m2",))))
+        order = SpatialOrder(
+            "bottom_to_top",
+            (self.LOW, self.HIGH),
+            f"completed: {self.LOW} below {self.HIGH}",
+            layers=("m2",),
+        )
+        calls = self.lowerings(_conflict(order))
         with self.assertRaises(ConstraintError) as raised:
             draw(self.layout, self.expanded, self.native)
         self.assertEqual(calls, [1])

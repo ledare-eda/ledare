@@ -137,7 +137,13 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   an access's escape and its notch take the access's extent, as a collector's
   escapes take the collector's, so that `draw` orders them as drawn; or gap 18's
   own; and `draw` locates both objects of a lack that it can't complete, as it
-  locates a conflict's, saying which has no extent.
+  locates a conflict's, saying which has no extent. Since step 10's first MR of
+  [lowering.md](lowering.md), the completion offers every relation that keeps
+  two objects apart and reads no extent, so these lacks are completed where any
+  relation fits; the blocks keep their workarounds (the preamplifier's diode
+  track, the current DAC's drains collected below their rows, the resistor-load
+  preamplifier's stub, the Miller OTA's `at_least(825)`), which nothing has
+  tried without, which remains to do.
 
 - **Two runs that leave one terminal on one line are kept apart** (!210). The
   resistor-load preamplifier's loads' upper terminals each start two `m1` runs,

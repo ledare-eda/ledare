@@ -448,11 +448,12 @@ restriction is wanted it is a value or a kind of its own.
 
 Each kind's default is the solve's choice under the contract's objective, among
 the options of a rule that the contract states, as an order's relations are
-those that the picture draws between its two items. Row gaps are the pattern
-already: `auto`, `at_least(n)` or a number. A small block leaves its choices at
-their defaults; a slow one states some; searching again is setting them back to
-auto. routing.md lists every kind, its default and the statements that pin it,
-with those to come ("The lowering's choices and their statements").
+those that keep its two items apart (the IR's rule, "A program on a general
+IR"). Row gaps are the pattern already: `auto`, `at_least(n)` or a number. A
+small block leaves its choices at their defaults; a slow one states some;
+searching again is setting them back to auto. routing.md lists every kind, its
+default and the statements that pin it, with those to come ("The lowering's
+choices and their statements").
 
 The solve's objective (area and wire length) is a proxy for what a block cares
 about, not its specs: a choice that barely moves the area can matter
@@ -824,6 +825,15 @@ the loop did, and its goldens move with it.
 
     The step's later MRs move no layout, shown as in step 9, with the completed
     orders of each picture the same.
+
+    Status: the proof's fix, the contract and the first bullet are done
+    (decisions/authored_routing.md, "A picture's layout completes its orders in
+    the lowering's solve, ..."), with G13's end pads checked against the notch
+    rule that `finish` reads, and the pads' sides breaking no tie in the decide
+    pass ("The lowering's objective is lexicographic: ..."). The IR's rule moved
+    eight of the 59 block layouts' cells, none larger, the folded cascode on
+    gf180mcuD 1.1 % smaller, and took the decide passes from 368 order choices
+    to 686 and from 45.8 to 53.6 units of work.
 
 11. **The messages and the program.**
 

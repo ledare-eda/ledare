@@ -101,12 +101,17 @@ COVERED = (
 
 # How many orders draw()'s one lowering takes of those that the picture
 # leaves out, and their digest, which the failure lists to re-pin: each
-# pair of drawn objects that the differences prove apart on no side, with
-# the relation that the picture draws between them, on the rows where the
-# solve puts their gaps (GAPS). Eight, at the inputs' and the outputs'
-# crossings, each a via on a track and a run beside it, diagonal
-# neighbours on m2, which the solve orders left to right.
-DRAWS = (8, "140570f0741b5d85")
+# pair of drawn objects that the differences prove apart on no side, a
+# row's own objects among them, with any relation that keeps them apart, by
+# the IR's rule (decisions/authored_routing.md, "A picture's layout
+# completes its orders in the lowering's solve, ..."), on the rows where the
+# solve puts their gaps (GAPS): 40. Eight, which the picture's rule, the
+# relations that the picture draws, took too, at the inputs' and the
+# outputs' crossings, each a via on a track and a run beside it, diagonal
+# neighbours on m2, which the solve orders left to right; and 32 of pairs
+# that that rule related not, by line, 30 of them against the rows' own
+# objects.
+DRAWS = (40, "24fe3c7ef78aa897")
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
 # them: between the loads and the top tap, the outputs' and the inputs'

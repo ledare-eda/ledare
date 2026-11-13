@@ -130,38 +130,45 @@ ASYMMETRIC = {
 
 # By PDK: how many orders draw()'s one lowering takes of those that the
 # picture leaves out, and their digest, which the failure lists to re-pin:
-# each pair of drawn objects that the differences prove apart on no side,
-# with the relation that the picture draws between them. The lowering
-# places the frames in the same solve (decisions/authored_routing.md,
-# "Frames side by side are placed in the one solve, ..."). On gf180mcuD,
-# its supplies' and out's wires 0.9 um wide (wire_width) and its rails as
-# tall (rail_width), out's lane to CC (K) on m4, and the second stage's
-# middle well tap (well_mid): 34, 24 of them by line on m1 and m2, the input
-# pair's tail's escapes below its gates' accesses, the well tap's landings
-# below the tail's collector, x's collectors' vias and buses against y's in the
-# input pair and in the load, each bias source's gate access against its out
-# collector's escape, the top tap's landing below the second stage's well
-# tap's, and the compensation resistor's via at L below out's collector's bus
-# and first via and the substrate tap's landing in the second stage; and 10
-# left to right, two of them at the inputs' crossing on the tracks t0 to t3, on
-# m2, three of y's bus in the load against out's collector, named by the run's
-# end that faces it, the wire on line rz to L that continues the bus straight,
-# the compensation resistor's via at L against the collector's second via, y's
-# gate access against K's via at the load, and that via and y's m1 wire from it
+# each pair of drawn objects that the differences prove apart on no side, a
+# row's own objects among them, with any relation that keeps them apart, by
+# the IR's rule (decisions/authored_routing.md, "A picture's layout
+# completes its orders in the lowering's solve, ..."). The lowering places
+# the frames in the same solve ("Frames side by side are placed in the one
+# solve, ..."). On gf180mcuD, its supplies' and out's wires 0.9 um wide
+# (wire_width) and its rails as tall (rail_width), out's lane to CC (K) on
+# m4, and the second stage's middle well tap (well_mid): 81, 75 of them by
+# line and 6 left to right, 47 of pairs that the picture's rule, the
+# relations that the picture draws, related not, 44 of those against the
+# rows' own objects. Of the 34 that the picture's rule took, 30 again: by
+# line on m1 and m2, the input pair's tail's escapes below its gates'
+# accesses, the well tap's landings below the tail's collector, x's
+# collectors' vias and buses against y's in the input pair and in the load,
+# each bias source's gate access against its out collector's escape, the top
+# tap's landing below the second stage's well tap's, and the compensation
+# resistor's via at L below out's collector's bus and first via and the
+# substrate tap's landing in the second stage; and left to right, two of
+# them at the inputs' crossing on the tracks t0 to t3, on m2, y's gate
+# access against K's via at the load, and that via and y's m1 wire from it
 # into RZ against the driver's gate metal, of y, which the picture joins to
 # them through m2 alone, so that the proof holds them apart on m1
 # (decisions/authored_routing.md, "The lowering fills the gap between two
-# shapes of one net ..."). One of
+# shapes of one net ..."). L's via stands below out's collector's second
+# via, where the picture's rule stood it left of it; and the differences
+# prove the wire on line rz to L, which continues y's bus straight, apart
+# from out's collector, which the picture's rule ordered it against. One of
 # those keeps two pieces of one conductor apart: via.Q+13.well left of
 # wire.K.tail-well (on m4), the via up to the lane from M6's drains' track
 # and K's column, which the lane's m4 feed and its bend at K join
 # (ic/ledare/docs/proposals/framework_feedback.md, "A completion spaces a
-# column from the via at the end of its own hop"). On sky130A 5: four left
-# to right at the inputs' crossing, on m2, and the compensation resistor's
-# terminal a's landing above the other landing on its row, on m3.
+# column from the via at the end of its own hop"). On sky130A 39: the 5 that
+# the picture's rule took, four left to right at the inputs' crossing, on
+# m2, and the compensation resistor's terminal a's landing above the other
+# landing on its row, on m3; and 34 of pairs that it related not, 32 against
+# the rows' own objects.
 DRAWS = {
-    "gf180mcuD": (34, "64cf5681472bbaad"),
-    "sky130A": (5, "cf78c5c0050edbd4"),
+    "gf180mcuD": (81, "2fa6b6186267a4df"),
+    "sky130A": (39, "63058da96128d7dd"),
 }
 
 # By PDK: the gaps between the frames' envelopes, left to right, and
@@ -197,13 +204,15 @@ DRAWS = {
 # line ends none (README.md, "Single cuts"); and since the orders that the
 # lowering completes keep their objects' own shapes apart, a wire's but
 # not its ends' pads, the input row 2655 nm from its well tap and the
-# fifth gap 110 nm narrower.
+# fifth gap 110 nm narrower; and since the completion takes any relation
+# that keeps two objects apart, on sky130A the load 1530 nm below the
+# substrate tap.
 GAPS = {
     "gf180mcuD": (
         (5860, 1630),
         (995, 285, 2655, 390, 1235, 255, 1255, 905, 905, 1255, 510, 945, 345, 1200),
     ),
-    "sky130A": ((5000,), (340, 635, 140, 140, 2160, 870, 1535, 300, 500, 1200)),
+    "sky130A": ((5000,), (340, 635, 140, 140, 2160, 870, 1530, 300, 500, 1200)),
 }
 
 TECHNIQUES_STATED = {

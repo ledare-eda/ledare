@@ -224,10 +224,13 @@ class DoubleTailPictureTest(unittest.TestCase):
     def test_draws_on_both_pdks(self) -> None:
         # The orders that draw()'s one lowering takes of those that the
         # picture leaves out, by PDK, each pair of drawn objects that the
-        # differences prove apart on no side, with the relation that the
-        # picture draws between them, and with their mirror images: 60 on
-        # gf180mcuD and 34 on sky130A, by a digest of the sorted list, which
-        # the failure lists to re-pin, and among them these. On both, the
+        # differences prove apart on no side, a row's own objects among
+        # them, with any relation that keeps them apart, by the IR's rule
+        # (decisions/authored_routing.md, "A picture's layout completes its
+        # orders in the lowering's solve, ..."), and with their mirror
+        # images: 110 on gf180mcuD and 64 on sky130A, by a digest of the
+        # sorted list, which the failure lists to re-pin, and among them
+        # these. On both, the
         # clkb gate accesses, and the risers K and L that land on them,
         # beside the lifts to high on N and P, the tracks they leave and the
         # columns N and P, which stand nearer the latch_n gates that they
@@ -236,8 +239,8 @@ class DoubleTailPictureTest(unittest.TestCase):
         # different lines and in different columns, and the solve takes left
         # to right, as N's top below the clkb access and K would need the
         # rows further apart, whose span its objective counts before the
-        # picture's relation (decisions/authored_routing.md, "A picture's
-        # layout completes its orders in the lowering's solve"); the m4 vias
+        # wires' length ("The lowering's objective is lexicographic: ...");
+        # the m4 vias
         # on O and Q, at high and low, beside the turns T (F+21) and U
         # (L+3); and the latch's output collectors below its fn and fp
         # gates' accesses, which their orders against the latch_n row don't
@@ -328,8 +331,8 @@ class DoubleTailPictureTest(unittest.TestCase):
             ],
         }
         taken = {
-            "gf180mcuD": (60, "fbeed740d5502e4a"),
-            "sky130A": (34, "0b03707ad4301935"),
+            "gf180mcuD": (110, "bcf30d3f34265381"),
+            "sky130A": (64, "6b55ddea527fe962"),
         }
         for pdk_name, among in completed.items():
             count, digest = taken[pdk_name]
@@ -353,18 +356,22 @@ class DoubleTailPictureTest(unittest.TestCase):
 
     def test_draws_with_the_dummy_switches_on_both_pdks(self) -> None:
         # The orders that draw()'s one lowering takes of those that the
-        # pictures with the dummy switches leave out, by PDK, with their
-        # mirror images: 102 on gf180mcuD and 66 on sky130A, by a digest of
-        # the sorted list, which the failure lists to re-pin, and among them
-        # these. M11's clkb accesses and MD11's clk accesses above what
-        # passes below them on the latch's lines, the outputs' gate accesses,
-        # the jogs on low+1 to E and H, the clk feeds on low+2 and the
-        # outputs' lower collectors; the inputs' gate accesses above the
-        # precharge's fp collector and fn feed on precharge+1, and the
+        # pictures with the dummy switches leave out, by PDK, by the IR's
+        # rule, with their mirror images: 196 on gf180mcuD and 124 on
+        # sky130A, by a digest of the sorted list, which the failure lists to
+        # re-pin, and among them these. M11's clkb accesses above what passes
+        # below them on the latch's lines, the outputs' gate accesses and the
+        # jogs on low+1 to E and H; MD11's clk accesses above the clk feeds on
+        # low+2, the run on the latch_n line from O and the outputs' lower
+        # collector, as the picture draws them, where nothing that the solve
+        # counts decides, its tie taking by line first the earlier in the
+        # graph's order, the access, above; the inputs' gate accesses above
+        # the precharge's fp collector and fn feed on precharge+1, and the
         # inputs' runs from their ports on input+3 above both and above the
-        # vias on F and G; and the m4 vias on O and Q beside the crossing's
-        # turns T (K+7) and U (H+4). On gf180mcuD, the clkb accesses also
-        # beside N's and P's highs and above their lows, and, at G13's
+        # vias on F and G; and the m4 vias on O and Q beside
+        # the crossing's turns T (K+7) and U (H+4). On gf180mcuD, the clkb
+        # accesses also beside N's and P's highs and above their lows, and,
+        # at G13's
         # relaxed spaces, the latch_p tail2 collector's vias below the
         # outputs' collectors' first vias, on m2. The others are mostly vdd's
         # bottom rail's landings and runs below the precharge row's
@@ -432,8 +439,8 @@ class DoubleTailPictureTest(unittest.TestCase):
             "sky130A": [o for o in latch if o not in gf_only] + rest,
         }
         taken = {
-            "gf180mcuD": (102, "d530cf0c0c11e16d"),
-            "sky130A": (66, "e97c9cb6c09439ed"),
+            "gf180mcuD": (196, "97edb966482436d2"),
+            "sky130A": (124, "3309ac2bcb243396"),
         }
         for pdk_name, among in completed.items():
             count, digest = taken[pdk_name]

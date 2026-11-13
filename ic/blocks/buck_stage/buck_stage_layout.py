@@ -14,6 +14,7 @@ from ic.ledare.layout.layout import (
     Native,
     NativeRows,
     layout,
+    order,
     ring,
     row,
     tap,
@@ -164,4 +165,18 @@ def buck_stage_layout(p: BuckStageParameters, layout: Layout) -> None:
     well tap beyond each, and MN's in a row in a guard ring below them, in
     a second ring where the parameters ask."""
     native = place_stage(layout, p)
+    if p.second_ring:
+        # The guard ring's vss landing, S's, left of the outer ring's vdd
+        # landing, W's, as the picture draws them: the order completion
+        # takes either side where the two rails' landings can't stand a line
+        # apart, and with W's left of S's, vss's m1 rail on gf180mcuD carries
+        # 1.03 of its electromigration limit where vss's strap meets it.
+        layout.state(
+            order(
+                "ringtop.landing",
+                "outer_top.landing",
+                "left of",
+                layers=("via2", "m2", "m3"),
+            )
+        )
     draw(layout, expansion(p, native), native)

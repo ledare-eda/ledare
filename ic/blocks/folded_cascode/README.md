@@ -522,7 +522,7 @@ the rows engine drew 8), and routes them so:
 
 ### Critique
 
-The layout is 40.74 × 93.245 µm on gf180mcuD (3799 µm²; 3376 µm² when the
+The layout is 40.74 × 91.795 µm on gf180mcuD (3740 µm²; 3376 µm² when the
 picture replaced the rows engine's 40.74 × 85.16 µm, 3469 µm², before two cuts
 by default and the vias that keep one cut stated by name, "Single cuts"), and
 passes DRC, LVS and the symmetry test. The picture draws the parameter file's

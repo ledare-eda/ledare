@@ -81,7 +81,6 @@ from ic.ledare.layout.rows.native import (
     PassiveRow,
     Resistors,
 )
-from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     SameMetal,
     SingleCuts,
@@ -207,11 +206,6 @@ def _pairs(names: Mapping[str, str] | None, pairs: Mapping[str, str]) -> dict[st
     return {**(names or {}), **pairs}
 
 
-# Where a picture draws an object: its first and last lines, and its first
-# and last columns.
-_Extent = tuple[int, int, int, int]
-
-
 @dataclass(frozen=True)
 class Expansion:
     """The routing a picture states, and what its symmetry check found."""
@@ -250,7 +244,8 @@ class Expansion:
     # The pairs of vias that a run joins, by their names, and the layers
     # of the runs that join them, on which their pads are one conductor: the
     # expansion orders no two that a column joins, and the lowering
-    # completes an order between two on any layer but those.
+    # completes an order between two on any layer but those
+    # (`order_options`).
     joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
     # On each track that two rows share, the collector and the contact (its
     # binding name) that each via, escape and access is of, by the member's
@@ -380,78 +375,6 @@ class Expansion:
                     return self.elements[drawn[0]][0]
         return None
 
-    def relate(self, a: str, b: str, *, beside: bool = False) -> SpatialOrder | None:
-        """The order the picture states between two objects, if it states one:
-        by line where they are on different lines, else left to right; or,
-        ``beside``, left to right only."""
-        ea, eb = self._extents(a, b)
-        if ea is None or eb is None:
-            return None
-        # Lines say nothing of heights across frames side by side: what
-        # stands in two frames' columns is related left to right only.
-        if not beside and self._framed_apart(ea, eb):
-            beside = True
-        if not beside and (ea[1] < eb[0] or eb[1] < ea[0]):
-            low, high = (a, b) if ea[0] > eb[1] else (b, a)
-            return SpatialOrder(
-                "bottom_to_top", (low, high), f"picture: {low} below {high}"
-            )
-        if ea[3] < eb[2] or eb[3] < ea[2]:
-            left, right = (a, b) if ea[3] < eb[2] else (b, a)
-            return SpatialOrder(
-                "left_to_right", (left, right), f"picture: {left} left of {right}"
-            )
-        return None
-
-    def _framed_apart(
-        self, a: tuple[int, int, int, int], b: tuple[int, int, int, int]
-    ) -> bool:
-        """Whether extents ``a`` and ``b`` stand in the columns of two
-        different frames side by side, each within one frame's."""
-        p = self.picture
-        if p is None or not p.frames:
-            return False
-        one = {p.frame_at(a[2]), p.frame_at(a[3])}
-        two = {p.frame_at(b[2]), p.frame_at(b[3])}
-        return len(one) == len(two) == 1 and None not in one | two and one != two
-
-    def _extent(self, name: str) -> tuple[int, int, int, int] | None:
-        if name in self.extents:
-            return self.extents[name]
-        # A collector's own vias and escapes are drawn as the collector.
-        for owner, extent in self.extents.items():
-            if name.startswith(owner + "."):
-                return extent
-        return None
-
-    def _extents(self, a: str, b: str) -> tuple[_Extent | None, _Extent | None]:
-        """Where the picture draws ``a`` and ``b`` for `relate`
-        (`_extent`): a row's own object where the picture draws its row
-        (`_row_extent`), where the other stands in another frame's columns,
-        which relates them left to right; neither where it relates them
-        not."""
-        ea, eb = self._extent(a), self._extent(b)
-        if ea is not None and eb is not None:
-            return ea, eb
-        ea, eb = ea or self._row_extent(a), eb or self._row_extent(b)
-        if ea is None or eb is None or not self._framed_apart(ea, eb):
-            return None, None
-        return ea, eb
-
-    def _row_extent(self, name: str) -> _Extent | None:
-        """Where the picture draws the row whose own object ``name`` is (its
-        bound, its rail, its contacts' supports, its metal or a strap on
-        it): its lines, between its brackets."""
-        p = self.picture
-        if p is None:
-            return None
-        parts = name.split(".")
-        candidates = parts[1:2] if parts[0] in ("row", "native", "metal") else parts[:1]
-        for band in p.bands:
-            if band.name in candidates:
-                return (min(band.lines), max(band.lines), band.left, band.right)
-        return None
-
 
 def _said(order: SpatialOrder) -> str:
     """An order as explain prints it: ``a below b (on m1, m2)``, its items in
@@ -545,14 +468,12 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     """Lower an expansion, once. The orders that the picture leaves out,
     between two objects that the separation proof can't relate without
     them, are the lowering's to take in its one solve with the vias' cuts
-    and the rows' gaps, among the relations that the picture draws between
-    the two (`order_options`): one where they share a line or a column, by
-    line or left to right where they don't, by line where both are as good
-    (decisions/authored_routing.md, "A picture's layout completes its orders
-    in the lowering's solve"). A pair that the picture relates not, or
-    whose relations the constraints all rule out, is left to the proof,
-    which raises Unproven for it, naming those that the picture relates not
-    (`_unrelated`): no order is added and no lowering repeated.
+    and the rows' gaps, by the IR's rule, of which the picture states
+    nothing: every relation that keeps the two apart, none preferred
+    (`order_options`, decisions/authored_routing.md, "A picture's layout
+    completes its orders in the lowering's solve, ..."). A pair whose
+    relations the constraints all rule out is left to the proof, which
+    raises Unproven for it: no order is added and no lowering repeated.
 
     First, the picture's statements of techniques are stated on draw's
     snapshot of the layout (``Snapshot.state``), and of the layout with
@@ -663,34 +584,13 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
         raise _unanchored(checked, error) from None
     except Unproven as error:
         _crowded(checked, error.lacks, snapshot.pdk.name)
-        raise _unrelated(checked, snapshot.tech, error) from None
+        raise
     layout.apply(lowered.routed)
     if top_to_bottom:
         layout.cell.top_to_bottom = True
     layout._completed += [_said(order) for order in lowered.orders]
     return Drawn(
         lowered, lowered.orders, lowered.native or native, time.perf_counter() - start
-    )
-
-
-def _unrelated(expansion: Expansion, tech: Tech, error: Unproven) -> Unproven:
-    """``error``, naming the pairs of its lacks that the picture relates by
-    no order (`order_options`), whose separation the lowering's solve
-    can't complete: the block's author relates them (decisions/
-    authored_routing.md, "A picture's layout completes its orders in the
-    lowering's solve")."""
-    pairs = [
-        f"{expansion.located(lack.first)} and {expansion.located(lack.second)}"
-        for lack in error.lacks
-        if not order_options(tech, expansion, lack)
-    ]
-    if not pairs:
-        return error
-    return Unproven(
-        f"{error}. The picture relates by no order {'; '.join(pairs)}: draw "
-        "them on different lines or in different columns, or state an order "
-        "between them",
-        error.lacks,
     )
 
 

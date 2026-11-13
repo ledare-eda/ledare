@@ -1,11 +1,11 @@
 """The lowering's results, and what its passes hand each other: what a
 lowering drew (`DrawnGraph`), the separations that its proof lacks
-(`Lack`, `Unproven`), the relations that a picture draws (`Relations`), a
-pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`), what a request
-drew as plain values (`Drawn`) and the first request's decision
-(`Decision`), and the data that they carry: a lowering's
-constraints (`Made`), a choice of vias' cuts (`CutChoice`) and the arrays'
-rule's selection (`Clusters`)."""
+(`Lack`, `Unproven`), the relations that the order completion offers
+(`Relations`), a pass's outcome (`Built`, `Dried`, `FirstPass`, `Decided`),
+what a request drew as plain values (`Drawn`) and the first request's decision
+(`Decision`), and the data that they carry: a lowering's constraints (`Made`),
+a choice of vias' cuts (`CutChoice`) and the arrays' rule's selection
+(`Clusters`)."""
 
 from __future__ import annotations
 
@@ -132,11 +132,12 @@ class Unproven(UnspecifiedGeometry):
         self.lacks = tuple(lacks)
 
 
-# The relations that a picture draws between two objects that the
-# separation proof can't relate (`Lack`), the orders that the lowering's
-# solve takes between them: one, a pair in one line or one column; by line,
-# then left to right, a diagonal pair; none where the picture relates them
-# not (pictures/expansion.py, ``order_options``).
+# The relations that the order completion offers between two objects that
+# the separation proof can't relate (`Lack`, the earlier in the graph's
+# order first), the orders that the lowering's solve may take between them,
+# in the order in which a choice's tie takes them: by the IR's rule, every
+# relation that keeps them apart, by line first (open_orders.py,
+# ``order_options``), which a picture's `draw` gives `lower`.
 Relations = Callable[[Lack], tuple[SpatialOrder, ...]]
 
 

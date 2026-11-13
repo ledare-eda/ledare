@@ -83,7 +83,7 @@ class HeldInTheDrawTest(unittest.TestCase):
         snapshot = layout.snapshot()
         request = request_of(snapshot, Graph((), ()), {})
         stated = SpatialOrder("bottom_to_top", ("w", "v"), layers=("m2",))
-        completed = replace(stated, name="picture: w below v", own=True)
+        completed = replace(stated, name="completed: w below v", own=True)
         for orders, held in (
             ((stated, completed), (stated,)),
             ((stated, replace(completed, layers=("m1", "m2"))), ()),

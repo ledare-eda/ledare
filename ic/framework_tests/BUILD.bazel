@@ -835,9 +835,9 @@ layout_golden_test(
 # The separation proof's soundness (decisions/authored_routing.md, "The
 # separation proof holds whatever the solve prefers, ..."): each picture
 # layout, a block's or a variant's on each of its PDKs and its size
-# variants, drawn with the order completion perturbed, every relation of
-# every pair offered and none preferred, must draw and finish wherever it
-# does under the completion's rule (proof_soundness_test.py). Of the
+# variants, drawn with the order completion perturbed, each choice's
+# relations reversed, must draw and finish wherever it does under the
+# completion's rule (proof_soundness_test.py). Of the
 # layouts whose size variants a golden test above draws, from that test's
 # arguments, sharded as it is; the double tail's authored construction
 # completes no order, which the perturbation would leave as it is. Their
