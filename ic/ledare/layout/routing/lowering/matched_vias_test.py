@@ -32,7 +32,7 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
 )
-from ic.ledare.layout.routing.lowered import apply_lowering, request_of
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of, request_of
 from ic.ledare.layout.routing.lowering import assembly, cut_room
 from ic.ledare.layout.routing.lowering.cuts import (
     _apart,
@@ -628,9 +628,7 @@ class ShieldsTest(unittest.TestCase):
             (bottom_to_top(["native.pair.a.gate.0", "v"]),),
             accesses=(NativeAccess("acc", "h", "v", "up"),),
         )
-        drawn = apply_lowering(
-            layout, graph, native.pins, native.objects, native.object_layers
-        )
+        drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertEqual(unshielded(), [])
         cuts = [s for _, s in drawn.shapes if s.layer == "via1"]
         self.assertEqual(len(cuts), 1)

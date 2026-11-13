@@ -32,7 +32,7 @@ from ic.ledare.layout.routing.graph import (
     Via,
 )
 from ic.ledare.layout.routing.lowered import apply_lowering, request_of
-from ic.ledare.layout.routing.lowering import Lack, Unproven
+from ic.ledare.layout.routing.lowering import Lack, Object, Unproven
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
@@ -373,7 +373,7 @@ class ProofTest(unittest.TestCase):
         }
         floor = Rect(1000, -5000, 2000, piece.y1 + gap - _TECH.drawn_space("m1"))
         with self.assertRaises(Unproven) as raised:
-            apply_lowering(layout, graph, pins, {"floor": floor})
+            apply_lowering(layout, graph, pins, {"floor": Object(floor)})
         self.assertEqual(
             raised.exception.lacks,
             (

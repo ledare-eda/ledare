@@ -38,6 +38,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Drawn,
     Lack,
 )
+from ic.ledare.layout.routing.lowering.rows import Object
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.spacing import capacitor_spaces, layer_space, plate_obstacles
 from ic.ledare.layout.statements import single_nets
@@ -103,14 +104,12 @@ def checked(
     request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect],
-    object_layers: Mapping[str, Sequence[str]],
-    object_spaces: Mapping[str, Mapping[str, int]],
+    objects: Mapping[str, Object],
     *,
     tech: Tech,
 ) -> _Checked:
     """``graph`` checked against ``request``, ``pins`` and ``objects``,
-    with the objects' layers and spaces of their own, a LayoutError where
+    with their layers and spaces of their own, a LayoutError where
     it doesn't hold together: the names of its nodes, segments and
     objects; each node by name; the pins' terminals; the metals that each
     node reaches; each point's alias, a via at a pin or a junction being
@@ -118,7 +117,7 @@ def checked(
     continues a rail as wide as the rail (`_continuing`), and those
     segments; its boundaries and reaching junctions, by name; and each
     node's net."""
-    _check_objects(tech, objects, object_layers, object_spaces)
+    _check_objects(tech, objects)
     names = (
         [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
     )
@@ -150,23 +149,12 @@ def checked(
     )
 
 
-def _check_objects(
-    tech: Tech,
-    objects: Mapping[str, Rect],
-    object_layers: Mapping[str, Sequence[str]],
-    object_spaces: Mapping[str, Mapping[str, int]],
-) -> None:
-    """Refuse a layer or a space of its own of an object that ``objects``
-    lacks, or none, and a space of its own on a layer that the object
+def _check_objects(tech: Tech, objects: Mapping[str, Object]) -> None:
+    """Refuse a space of its own of an object on a layer that the object
     doesn't stand for, or not in nonnegative nm (`checked`)."""
-    for name, on in object_layers.items():
-        if name not in objects or not on:
-            raise LayoutError(f"{name}: layers need an object, and at least one")
-    for name, by in object_spaces.items():
-        if name not in objects or not by:
-            raise LayoutError(f"{name}: spaces need an object, and at least one")
-        for layer, nm in by.items():
-            on = object_layers.get(name)
+    for name, o in objects.items():
+        on = o.layers
+        for layer, nm in o.spaces.items():
             if (
                 (layer not in tech.metals and (nm != 0 or not tech.has(layer)))
                 or (on and layer not in on)
@@ -343,7 +331,7 @@ def lacks(
     footprints: Sequence[Footprint],
     base_shapes: tuple[Shape, ...],
     joints: Sequence[frozenset[str]],
-    objects: Mapping[str, Rect],
+    objects: Mapping[str, Object],
     places: Places,
     spaced: Asked,
     clustered: Clusters,

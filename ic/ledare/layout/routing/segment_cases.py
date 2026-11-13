@@ -22,6 +22,7 @@ from ic.ledare.layout.routing.graph import (
     path,
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.orders import left_to_right
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -34,7 +35,7 @@ class Prepared:
     block: Block
     layout: Layout
     pins: dict[str, Shape]
-    objects: dict[str, Rect]
+    objects: dict[str, Object]
 
 
 def prepare(pdk: Pdk, kind: Kind) -> Prepared:
@@ -79,7 +80,7 @@ def prepare(pdk: Pdk, kind: Kind) -> Prepared:
         block,
         layout,
         {name + ".a": d.terminal(name, "a") for name, d in devices.items()},
-        {name: d.bbox for name, d in devices.items()},
+        {name: Object(d.bbox) for name, d in devices.items()},
     )
 
 
@@ -176,7 +177,7 @@ def three_vias(pdk: Pdk, *, mirrored: bool = False) -> tuple[Prepared, Graph]:
     )
     across = -(-(via1.size_nm + 2 * enclosure) // (2 * grid)) * 2 * grid
     y = fixture.pins["R1.a"].rect.cy
-    far = max(r.x1 for r in fixture.objects.values()) + 4000
+    far = max(o.rect.x1 for o in fixture.objects.values()) + 4000
     far = -(-far // (2 * grid)) * 2 * grid
     pads = {
         "p": Shape("m1", Rect.centered(-far, y, across, across), "link"),

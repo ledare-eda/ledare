@@ -11,7 +11,6 @@ from functools import partial
 from typing import NamedTuple
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import AccessBound, Graph, Pin
 from ic.ledare.layout.routing.lowering import graph_footprints, placing, proofs, reading
 from ic.ledare.layout.routing.lowering.array_rule import check_clusters, selected
@@ -50,7 +49,7 @@ from ic.ledare.layout.routing.lowering.row_places import (
     moves,
     rows_in_solve,
 )
-from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.lowering.sides import NearPair, near_sides, side_choice
 from ic.ledare.layout.routing.lowering.via_choices import way
 from ic.ledare.layout.routing.lowering.via_rows import (
@@ -559,7 +558,7 @@ def _moved_with_rows(
     held_rows: RowsHeld,
     coordinates: Mapping[str, int],
     dry: bool,
-) -> tuple[tuple[Shape, ...], dict[str, Shape], Mapping[str, Rect]]:
+) -> tuple[tuple[Shape, ...], dict[str, Shape], Mapping[str, Object]]:
     """``read``'s shapes drawn before the routing, its pins and its
     objects, as the single-cut pass moves them with the rows."""
     base_shapes, terminals, objects = read.base_shapes, read.terminals, read.objects
@@ -587,7 +586,9 @@ def _moved_with_rows(
         terminals = {
             n: replace(t, rect=t.rect.moved(*by_pin(n))) for n, t in terminals.items()
         }
-        objects = {n: box.moved(*by_object(n)) for n, box in objects.items()}
+        objects = {
+            n: replace(o, rect=o.rect.moved(*by_object(n))) for n, o in objects.items()
+        }
     return base_shapes, terminals, objects
 
 
@@ -609,7 +610,7 @@ def _filled_and_proven(
     assembled: Assembled,
     base_shapes: tuple[Shape, ...],
     terminals: Mapping[str, Shape],
-    objects: Mapping[str, Rect],
+    objects: Mapping[str, Object],
     coordinates: Mapping[str, int],
     clustered: Clusters,
     at: Callable[[Footprint], Shape],
@@ -802,10 +803,8 @@ def lower(
     request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None,
-    object_layers: Mapping[str, Sequence[str]] | None,
+    objects: Mapping[str, Object] | None,
     *,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     build_only: bool = False,
     dry: bool = False,
     clustered: Clusters | None = None,
@@ -849,9 +848,7 @@ def lower(
     ``clustered``, else of the decide pass's selection (`selected`), but in
     the single-cut pass; the drawing refuses cuts that the decks would read
     as an array that it doesn't hold (`check_clusters`)."""
-    read = reading.read(
-        request, graph, pins, objects, object_layers, object_spaces, tech=tech
-    )
+    read = reading.read(request, graph, pins, objects, tech=tech)
     held_rows = reading.rows_held(request, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
         read, held_rows, pins, choices, clustered, relations

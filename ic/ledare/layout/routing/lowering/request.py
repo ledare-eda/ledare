@@ -8,7 +8,7 @@ native rows the lowering's own values (`rows.Rows`)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
@@ -17,7 +17,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.metric import Conflict
 from ic.ledare.layout.routing.lowering.results import Crossed, Decision
-from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.statements import Stated
 from ic.ledare.pdk import pdk_pb2
@@ -57,11 +57,11 @@ class Request:
     """What the lowering's first request reads (`passes.first`): the rules,
     the PDK's descriptor, from which it builds its `Tech`; the circuit; the
     techniques stated of the layout; what is drawn before the routing; the
-    graph, with the pins and objects that it lands on, the layers and the
-    spaces of the objects, and the gaps between the rows that a picture's
-    declarations hold equal (``alike``, by their place in
-    ``Rows.adjacent``); and whether the gaps that the layout pins may
-    widen in the room of a conflict (``widen``), which its caller reads."""
+    graph, with the pins that it lands on and the objects that it keeps its
+    shapes from, as records (`Object`), and the gaps between the rows that a
+    picture's declarations hold equal (``alike``, by their place in
+    ``Rows.adjacent``); and whether the gaps that the layout pins may widen
+    in the room of a conflict (``widen``), which its caller reads."""
 
     rules: pdk_pb2.Pdk
     circuit: Circuit
@@ -69,9 +69,7 @@ class Request:
     placed: Placed
     graph: Graph
     pins: Mapping[str, Shape]
-    objects: Mapping[str, Rect] | None
-    object_layers: Mapping[str, Sequence[str]] | None
-    object_spaces: Mapping[str, Mapping[str, int]] | None
+    objects: Mapping[str, Object] | None
     alike: tuple[tuple[int, ...], ...]
     widen: bool
 

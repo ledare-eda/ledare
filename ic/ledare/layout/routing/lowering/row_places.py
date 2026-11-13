@@ -18,7 +18,7 @@ from ic.ledare.layout.routing.graph import Graph, Pin
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike
 from ic.ledare.layout.routing.lowering.placing import um
-from ic.ledare.layout.routing.lowering.rows import Frame, Row, Rows
+from ic.ledare.layout.routing.lowering.rows import Frame, Object, Row, Rows
 from ic.ledare.layout.rows.facing import Facing, facing
 from ic.ledare.layout.rows.placed import AtLeast, Reach, Stepped
 from ic.ledare.layout.tech import Tech
@@ -28,7 +28,7 @@ def anchored(
     placed: Rows | None,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect],
+    objects: Mapping[str, Object],
 ) -> tuple[
     dict[str, int], dict[str, str], dict[str, str], dict[str, str], dict[str, str]
 ]:
@@ -56,8 +56,9 @@ def anchored(
                     pin_frames[n.name] = frame_of[row]
     object_rows: dict[str, str] = {}
     object_frames: dict[str, str] = {}
-    for name, rect in objects.items():
-        row = _row_of(placed, name, rect, placed.objects)
+    bounds = {name: o.rect for name, o in placed.objects.items()}
+    for name, o in objects.items():
+        row = _row_of(placed, name, o.rect, bounds)
         if row is not None:
             object_rows[name] = "$row." + row
             if row in frame_of:
@@ -103,8 +104,8 @@ def _moved(
     placed: Rows,
     moved: Rows,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect],
-) -> tuple[dict[str, Shape], dict[str, Rect]]:
+    objects: Mapping[str, Object],
+) -> tuple[dict[str, Shape], dict[str, Object]]:
     """``pins`` and ``objects`` where the rows ``placed`` stand ``moved``:
     each that moves with a row (``_row_of``) by as much as the row, and
     across by as much as its frame."""
@@ -122,10 +123,12 @@ def _moved(
         row = _row_of(placed, name, shape.rect, windows)
         dx, dy = by[row] if row is not None else (0, 0)
         new_pins[name] = replace(shape, rect=shape.rect.moved(dx, dy))
-    new_objects: dict[str, Rect] = {}
-    for name, rect in objects.items():
-        row = _row_of(placed, name, rect, placed.objects)
-        new_objects[name] = rect.moved(*(by[row] if row is not None else (0, 0)))
+    new_objects: dict[str, Object] = {}
+    bounds = {name: o.rect for name, o in placed.objects.items()}
+    for name, o in objects.items():
+        row = _row_of(placed, name, o.rect, bounds)
+        dx, dy = by[row] if row is not None else (0, 0)
+        new_objects[name] = replace(o, rect=o.rect.moved(dx, dy))
     return new_pins, new_objects
 
 
@@ -452,9 +455,9 @@ def moved_again(
     again: Rows,
     offsets: Mapping[str, int],
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect],
+    objects: Mapping[str, Object],
     name: str,
-) -> tuple[dict[str, Shape], dict[str, Rect]]:
+) -> tuple[dict[str, Shape], dict[str, Object]]:
     """``pins`` and ``objects`` of the rows ``given`` where ``again``, the
     rows placed again at the gaps that the solve chose (``Snapshot.widened``,
     which the lowering's caller places), stands them: each that moves with a

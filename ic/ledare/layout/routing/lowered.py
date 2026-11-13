@@ -18,7 +18,6 @@ from types import MappingProxyType
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Routed, Snapshot
 from ic.ledare.layout.routing.graph import AccessBound, Graph
 from ic.ledare.layout.routing.lowering import passes
@@ -31,7 +30,14 @@ from ic.ledare.layout.routing.lowering.request import (
     RoomRequest,
 )
 from ic.ledare.layout.routing.lowering.results import Decision, Drawn, Relations
-from ic.ledare.layout.routing.lowering.rows import Contact, Frame, Row, Rows
+from ic.ledare.layout.routing.lowering.rows import (
+    Contact,
+    Frame,
+    Object,
+    Role,
+    Row,
+    Rows,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows.native import NativeContact, NativeRows
 from ic.ledare.pdk import pdk_pb2
@@ -65,9 +71,7 @@ def apply_lowering(
     layout: Layout,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    objects: Mapping[str, Object] | None = None,
     *,
     widen: bool = True,
     alike: Sequence[Sequence[int]] = (),
@@ -77,16 +81,7 @@ def apply_lowering(
     lowers and applies. ``lower`` draws nothing into the layout; this
     applies its result (``Layout.apply``), which a caller that tries
     lowerings, or reads one before applying it, does itself."""
-    drawn = lower(
-        layout.snapshot(),
-        graph,
-        pins,
-        objects,
-        object_layers,
-        object_spaces,
-        widen=widen,
-        alike=alike,
-    )
+    drawn = lower(layout.snapshot(), graph, pins, objects, widen=widen, alike=alike)
     layout.apply(drawn.routed)
     return drawn
 
@@ -95,9 +90,7 @@ def lower(
     snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    objects: Mapping[str, Object] | None = None,
     *,
     widen: bool = True,
     alike: Sequence[Sequence[int]] = (),
@@ -112,18 +105,18 @@ def lower(
     separation checks pass. Modeled separation is conservative; final DRC
     and LVS are still required.
 
-    ``object_layers`` gives the layers that some of the ``objects`` stand
+    ``objects`` are records (`Object`), by name, the native rows' as
+    `objects_of` gives them. An object's ``layers`` are those that it stands
     for, such as a native row's own (``NativeRows.object_layers``): an order
     keeps an item's shapes from such an object as from shapes on those
     layers, by the rules' space between the two layers, else by a grid. An
     object without layers stands for every layer, and an order keeps every
-    shape the largest space of the graph's layers from it. ``object_spaces``
-    gives some objects a space of their own, by layer, which isn't a rule
-    between layers, such as a capacitor row's bound, whose bottom plate
-    keeps other metal of its layer the capacitor rules' space
-    (``NativeRows.object_spaces``): an order keeps an item's shapes on such
-    a layer at least that from the object. Zero gives a projection no
-    margin, even on nonmetal layers. The proof keeps every shape that space
+    shape the largest space of the graph's layers from it. Its ``spaces``
+    are a space of its own, by layer, which isn't a rule between layers,
+    such as a capacitor row's bound's, whose bottom plate keeps other metal
+    of its layer the capacitor rules' space (``NativeRows.object_spaces``):
+    an order keeps an item's shapes on such a layer at least that from the
+    object. Zero gives a projection no margin, even on nonmetal layers. The proof keeps every shape that space
     from a MIM capacitor's bottom plate drawn before the routing, on other
     nets. On its descriptor's no-straddle layers a top plate instead needs a
     proof of disjointness, with no margin, or of enclosure by the whole
@@ -164,16 +157,7 @@ def lower(
     kept within its frame, and the room gives the gaps between the frames
     beside each frame's rows'; the room holds each set of ``alike`` equal.
     """
-    request = request_of(
-        snapshot,
-        graph,
-        pins,
-        objects,
-        object_layers,
-        object_spaces,
-        alike=alike,
-        widen=widen,
-    )
+    request = request_of(snapshot, graph, pins, objects, alike=alike, widen=widen)
     try:
         found = passes.first(request, relations=relations)
         if isinstance(found, Drawn):
@@ -195,9 +179,7 @@ def request_of(
     snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    objects: Mapping[str, Object] | None = None,
     *,
     alike: Sequence[Sequence[int]] = (),
     widen: bool = True,
@@ -236,14 +218,6 @@ def request_of(
         graph=graph,
         pins=MappingProxyType(dict(pins)),
         objects=None if objects is None else MappingProxyType(dict(objects)),
-        object_layers=None
-        if object_layers is None
-        else MappingProxyType({n: tuple(ls) for n, ls in object_layers.items()}),
-        object_spaces=None
-        if object_spaces is None
-        else MappingProxyType(
-            {n: MappingProxyType(dict(s)) for n, s in object_spaces.items()}
-        ),
         alike=tuple(tuple(images) for images in alike),
         widen=widen,
     )
@@ -294,7 +268,7 @@ def rows_of(native: NativeRows) -> Rows:
             for f in native.frames
         ),
         pins=MappingProxyType(dict(native.pins)),
-        objects=MappingProxyType(dict(native.objects)),
+        objects=MappingProxyType(objects_of(native)),
         anchors=MappingProxyType(dict(native.anchors)),
         owners=MappingProxyType(dict(native.owners)),
         edges=MappingProxyType(dict(native.edges)),
@@ -306,6 +280,38 @@ def rows_of(native: NativeRows) -> Rows:
         align=native.align,
         shapes=tuple(native.shapes),
     )
+
+
+def objects_of(native: NativeRows) -> dict[str, Object]:
+    """The objects of the rows' placement's ``native`` as the lowering's
+    records (`Object`), by name: each row's bound, its rail, its contacts'
+    supports and its boxes of one net's metal, as the placement names them
+    (`NativeRow.obstacle`, `NativeContact.obstacle`, `NativeRow.metal`),
+    with the row that holds it (``NativeRows.anchors``), its role there and
+    its net, a contact's its metal's, and with the layers that it stands for
+    and its spaces of its own (``NativeRows.object_layers``,
+    ``object_spaces``)."""
+    kinds: dict[str, tuple[Role, str]] = {}
+    for r in native.rows:
+        kinds[r.obstacle] = ("bound", "")
+        if r.rail is not None:
+            kinds[r.rail.obstacle] = ("rail", r.rail.shape.net)
+        for c in r.contacts:
+            kinds[c.obstacle] = ("support", c.shape.net)
+        for name, net in r.metal:
+            kinds[name] = ("metal", net)
+    found: dict[str, Object] = {}
+    for name, rect in native.objects.items():
+        role, net = kinds.get(name, (None, ""))
+        found[name] = Object(
+            rect,
+            tuple(native.object_layers.get(name, ())),
+            native.object_spaces.get(name, {}),
+            native.anchors.get(name, ""),
+            role,
+            net,
+        )
+    return found
 
 
 def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
@@ -374,9 +380,7 @@ def room(
     snapshot: Snapshot,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None = None,
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    objects: Mapping[str, Object] | None = None,
     *,
     alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
@@ -390,8 +394,4 @@ def room(
     Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
     held equal: the gaps that a picture's declarations keep each other's
     images, so that the rows stand as their images do."""
-    return passes.needed_room(
-        request_of(
-            snapshot, graph, pins, objects, object_layers, object_spaces, alike=alike
-        )
-    )
+    return passes.needed_room(request_of(snapshot, graph, pins, objects, alike=alike))

@@ -15,7 +15,8 @@ from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ic.ledare.layout.routing import Design
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -47,6 +48,13 @@ from ic.ledare.layout.routing.pictures.testing import Composition, edit_outcomes
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import Symmetric
 from ic.ledare.schematic.schematic import Block, Edge, Netlist, ground, inp, out
+
+
+def _layerless(native: NativeRows) -> dict[str, Object]:
+    """The rows' objects as this test lowers them, each standing for every
+    layer (`lowered.objects_of`, its layers dropped)."""
+    return {name: replace(o, layers=()) for name, o in objects_of(native).items()}
+
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -713,7 +721,12 @@ class LoweringTest(unittest.TestCase):
                 pin = d.wire("pin", via, down, layer="m3", direction="down")
                 d.order("under", "bottom_to_top", [via, d.obstacle(pair.obstacle)])
                 d.export("vss_port", "vss", pin)
-                apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+                apply_lowering(
+                    layout,
+                    d.finish().graph(),
+                    native.pins,
+                    _layerless(native),
+                )
                 box = layout.cell.bbox
                 self.assertEqual(box.y0, before.y0)
                 self.assertEqual(_pin(layout, "vss").rect.y0, box.y0)

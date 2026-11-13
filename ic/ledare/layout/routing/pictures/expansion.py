@@ -43,7 +43,7 @@ from ic.ledare.layout.routing.authoring import (
     Via,
     Wire,
 )
-from ic.ledare.layout.routing.lowered import DrawnGraph, lower
+from ic.ledare.layout.routing.lowered import DrawnGraph, lower, objects_of
 from ic.ledare.layout.routing.lowering import (
     Lack,
     Unproven,
@@ -568,9 +568,7 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
             snapshot,
             graph,
             native.pins,
-            native.objects,
-            native.object_layers,
-            native.object_spaces,
+            objects_of(native),
             alike=alike,
             relations=partial(order_options, snapshot.tech),
         )

@@ -336,26 +336,25 @@ builds its own types from the drawing (`DrawnGraph`, `Routed`) and holds the
 room's request as a function on its error, is `routing/lowered.py`'s (`lower`).
 Today's code differs, until step 10's later MRs of the proposal: `draw` passes
 the order completion's options as a function (`relations`, the IR's rule), which
-they take out of `lower`'s arguments; and the lowering parses the names of the
-rows' objects (graph_order.py), as `draw` parses a conflict's text. *Rejected:*
-drawing into the `Layout` with an undo for each trial, as before step 2 (what a
-trial leaves behind makes the drawing depend on the trials before it, and
-derived gaps would then draw otherwise than stated, "A gap between native rows
-is pinned, ..."); a copy of the `Layout` for each trial (a cell copied a trial,
-the result still read from a mutable object); the failed lowering's constraints
-in a list that the loops pass for it to fill (an output parameter); the caller's
-objects as the input, as step 2 left them (a snapshot holds identities, the
-layout's `Tech` and the rows' declarations, which no other program can read, and
-the input is whatever the code reaches, not a stated list); the rows' placement
-in the lowering, their declarations in the request (one request, but the
-placement's code in the program and an input shaped by the declarations); the
-rows moved as data between the passes (not exact: a ring's columns gain contacts
-as the rows part, and the latch-up check and the placement's refusals wouldn't
-run); the messages as the code's types (above); the conflict and the work limit
-as result values before the messages (each raise and catch changed twice); the
-caller's error a subclass (a type that `located`, `noted`, `whatever_the_gaps`
-and each catch would keep, for a slot that the solve's own errors leave empty
-too).
+they take out of `lower`'s arguments; and `draw` parses a conflict's text.
+*Rejected:* drawing into the `Layout` with an undo for each trial, as before
+step 2 (what a trial leaves behind makes the drawing depend on the trials before
+it, and derived gaps would then draw otherwise than stated, "A gap between
+native rows is pinned, ..."); a copy of the `Layout` for each trial (a cell
+copied a trial, the result still read from a mutable object); the failed
+lowering's constraints in a list that the loops pass for it to fill (an output
+parameter); the caller's objects as the input, as step 2 left them (a snapshot
+holds identities, the layout's `Tech` and the rows' declarations, which no other
+program can read, and the input is whatever the code reaches, not a stated
+list); the rows' placement in the lowering, their declarations in the request
+(one request, but the placement's code in the program and an input shaped by the
+declarations); the rows moved as data between the passes (not exact: a ring's
+columns gain contacts as the rows part, and the latch-up check and the
+placement's refusals wouldn't run); the messages as the code's types (above);
+the conflict and the work limit as result values before the messages (each raise
+and catch changed twice); the caller's error a subclass (a type that `located`,
+`noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
+solve's own errors leave empty too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -946,15 +945,15 @@ row's bound, which stands for its layers ("A native row's bound stands for the
 row's own layers"), kept a column or a via's pad on that layer the layer's own
 space from it, a quarter of what the plate asks on sky130A's `m3`. So
 `NativeRows.object_spaces` gives the bound a space of its own on the plate's
-layer, which `lower(..., object_spaces=)` (and `room`) takes as it takes
-`object_layers`, and pictures pass: an order keeps an item's shapes on that
-layer at least that far from the bound. The proof keeps it too, from the plate
-drawn before the routing, as `spacing.obstacles_of` gives it to `side_by_side`,
-for another net; its own net's metal, which may join the plate
-(layout_library.md, "Capacitor arrays place their units one at a time"), keeps
-the layer's space from it unless the proof takes the two as one conductor ("The
-lowering fills the gap between two shapes of one net ..."), as no pin of the
-routing is on the plate's layer: a via at terminal b down onto the plate is
+layer, which its record that `lower` (and `room`) takes holds as it holds its
+layers (`Object.spaces`, `objects_of`), and pictures pass: an order keeps an
+item's shapes on that layer at least that far from the bound. The proof keeps it
+too, from the plate drawn before the routing, as `spacing.obstacles_of` gives it
+to `side_by_side`, for another net; its own net's metal, which may join the
+plate (layout_library.md, "Capacitor arrays place their units one at a time"),
+keeps the layer's space from it unless the proof takes the two as one conductor
+("The lowering fills the gap between two shapes of one net ..."), as no pin of
+the routing is on the plate's layer: a via at terminal b down onto the plate is
 refused. A lowering given no spaces fails where the proof lacks the space to
 another net; `capacitor_terminals_test` checks both. *Rejected:* inferring the
 bound's space in the lowering from the shapes inside it (objects are names for
@@ -1968,17 +1967,17 @@ coordinates kept the shapes the space apart on none, as it did (as safe, at the
 cost of proofs sought on sides that can't hold); solving every proof again
 without presolve (a second solve for each of them); trusting the solver.
 
-**A native row's bound stands for the row's own layers.**
-`lower(..., object_layers=)` gives some placed objects layers, and an order
-keeps an item's shapes from such an object as from shapes on those layers: by
-the rules' space between the two layers, else by a grid, so that the item stays
-on its side. An object without layers stands for every layer, and keeps every
-shape the graph's largest space from it. `NativeRows.object_layers` gives each
-row's bound the layers that its shapes conduct on or join (not its wells and
-implants), plus a capacitor's restricted layers ("A capacitor row's bound also
-stands for its no-straddle layers"), and pictures and authored code pass them:
-on every layer, a column beside a row kept `m3`'s space from diffusion that `m3`
-never meets, which made pictures infeasible and cost channels height
+**A native row's bound stands for the row's own layers.** An object's record
+that `lower` takes (`Object.layers`) gives some placed objects layers, and an
+order keeps an item's shapes from such an object as from shapes on those layers:
+by the rules' space between the two layers, else by a grid, so that the item
+stays on its side. An object without layers stands for every layer, and keeps
+every shape the graph's largest space from it. `NativeRows.object_layers` gives
+each row's bound the layers that its shapes conduct on or join (not its wells
+and implants), plus a capacitor's restricted layers ("A capacitor row's bound
+also stands for its no-straddle layers"), and pictures and authored code pass
+them: on every layer, a column beside a row kept `m3`'s space from diffusion
+that `m3` never meets, which made pictures infeasible and cost channels height
 (proposals/routing_pictures.md, gap 5, and !140 measure it). Where a row's
 spacing kept two routes apart by accident, the proof asks for orders, which a
 picture's lowering completes in its solve and authored code states; and the

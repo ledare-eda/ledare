@@ -22,7 +22,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.graph import Graph, Junction, Pin, Segment, Via
 from ic.ledare.layout.routing.lowered import apply_lowering, request_of
-from ic.ledare.layout.routing.lowering import Lack
+from ic.ledare.layout.routing.lowering import Lack, Object
 from ic.ledare.layout.routing.lowering.array_rule import _array_rule
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import Places
@@ -370,7 +370,7 @@ class LoweringTest(unittest.TestCase):
             (Segment("s", "m2", "v", "j", "right"),),
             (left_to_right(["arr", "v"]),),
         )
-        drawn = apply_lowering(layout, graph, {"a": pin}, {"arr": pad}, {"arr": ["m2"]})
+        drawn = apply_lowering(layout, graph, {"a": pin}, {"arr": Object(pad, ("m2",))})
         (cut,) = (s.rect for _, s in drawn.shapes if s.layer == "via1")
         self.assertEqual(cut.x0 - pad.x1, ARRAY)
 

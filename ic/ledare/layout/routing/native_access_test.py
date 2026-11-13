@@ -30,7 +30,7 @@ from ic.ledare.layout.routing.authoring import (
     Routing,
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
-from ic.ledare.layout.routing.lowering import Unproven, cut_room
+from ic.ledare.layout.routing.lowering import Object, Unproven, cut_room
 from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
@@ -242,7 +242,7 @@ class NativeAccessTest(unittest.TestCase):
                         ),
                     )
                     old = apply_lowering(
-                        explicit, manual, pins, {"floor": native_floor.rect}
+                        explicit, manual, pins, {"floor": Object(native_floor.rect)}
                     )
                     self.assertEqual(
                         Counter(s for _, s in drawn.shapes),

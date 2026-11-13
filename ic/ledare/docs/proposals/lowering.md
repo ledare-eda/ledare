@@ -316,8 +316,8 @@ The request:
   - which devices it encloses as matched, and which of its contacts are matched;
   - its objects as typed records (its bound, rail, contacts' supports and metal,
     by row, role and net, with their layers and own spaces), in place of names
-    that the lowering parses: graph_order.py's key reads `row.`, `metal.`,
-    `native.` and `.rail`;
+    that the lowering parsed: graph_order.py's key read `row.`, `metal.`,
+    `native.` and `.rail` (step 10 made them records, `Object`);
   - the shapes that it owns and the edges anchored to it;
   - each gap's mode, and its stated bound kept apart from the placement's least;
   - the reaches and the latch-up limit's steps, measured at the least placement.
@@ -857,7 +857,13 @@ the loop did, and its goldens move with it.
     vias are one conductor on a layer of the graph (`graph_rows.joined`), no
     longer of the picture's expansion, and it moves no layout.
     `Correspondence.free` is open to authored routing, on any axis that its
-    transform reflects.
+    transform reflects. The rows' objects are typed records (`Object`, of each
+    its rectangle, layers, spaces of its own, row, role and net), which the
+    caller builds from the placement's maps (`objects_of`) and passes as
+    `lower`'s one `objects`, and the graph's order reads their row, role and net
+    in place of their names: its keys are the parse's but for a box of the m1 of
+    a net whose name holds a dot, which the parse keyed by the part after the
+    last dot and the record keys by the whole net; no layout moved.
 
 11. **The messages and the program.**
 

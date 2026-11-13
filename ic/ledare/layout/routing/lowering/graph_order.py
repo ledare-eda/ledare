@@ -13,7 +13,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.lowering.request import Request
-from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.routing.lowering.rows import Object, Role, Rows
 from ic.ledare.layout.tech import Tech
 
 
@@ -68,6 +68,18 @@ class Places:
         return (1, self.of(f.owner), self.layer(base.layer), box, self.net(base.net))
 
 
+# A native object's role's place in its key: a row's bound first, then its
+# rail, its boxes of one net's metal and its contacts' supports, and an
+# object that no row holds last.
+_ROLES: Mapping[Role | None, int] = {
+    "bound": 0,
+    "rail": 1,
+    "metal": 2,
+    "support": 3,
+    None: 4,
+}
+
+
 def places(request: Request, graph: Graph, *, tech: Tech) -> Places:
     """The graph's order for ``graph`` lowered on ``request``'s rows."""
     places = {n.name: i for i, n in enumerate(graph.nodes)}
@@ -82,24 +94,14 @@ def places(request: Request, graph: Graph, *, tech: Tech) -> Places:
     frames = _frames_of(placed)
     if placed is not None:
         rows = {r.name: k for k, r in enumerate(placed.rows)}
-        for name, rect in placed.objects.items():
-            if name.startswith("row."):
-                role, net = 0, ""
-            elif name.startswith("metal."):
-                role, net = 2, name.rsplit(".", 1)[1]
-            elif name.startswith("native."):
-                pin = placed.pins.get(name.removeprefix("native."))
-                role = 1 if name.endswith(".rail") else 3
-                net = pin.net if pin is not None else ""
-            else:
-                role, net = 4, ""
-            at = rows.get(placed.anchors.get(name, ""), len(placed.rows))
+        for name, o in placed.objects.items():
+            rect = o.rect
             dx, dy = frames[name]
             native[name] = (
-                at,
-                role,
+                rows.get(o.row, len(placed.rows)),
+                _ROLES[o.role],
                 (rect.x0 - dx, rect.y0 - dy, rect.x1 - dx, rect.y1 - dy),
-                nets.get(net, len(nets)),
+                nets.get(o.net, len(nets)),
             )
     return Places(places, native, layers, nets, frames)
 
@@ -112,20 +114,22 @@ def _frames_of(placed: Rows | None) -> dict[str, tuple[int, int]]:
         return {}
     frames = {f.name: f.envelope.x0 for f in placed.frames}
     rows = {r.name: (frames.get(r.frame, 0), r.offset) for r in placed.rows}
-    return {n: rows.get(placed.anchors.get(n, ""), (0, 0)) for n in placed.objects}
+    return {n: rows.get(o.row, (0, 0)) for n, o in placed.objects.items()}
 
 
-def holder(objects: Mapping[str, Rect], rect: Rect, places: Places) -> str:
+def holder(objects: Mapping[str, Object], rect: Rect, places: Places) -> str:
     """The native object that holds a shape drawn before the routing at
     ``rect``: the smallest whose rectangle contains it, by area, the first
     by the native objects' key among those as small (``places``); "existing
     geometry" where none does."""
-    containing = [
-        (box.area, places.of(name), name)
-        for name, box in objects.items()
-        if box.x0 <= rect.x0
-        and box.y0 <= rect.y0
-        and box.x1 >= rect.x1
-        and box.y1 >= rect.y1
-    ]
+    containing: list[tuple[int, tuple[object, ...], str]] = []
+    for name, o in objects.items():
+        box = o.rect
+        if (
+            box.x0 <= rect.x0
+            and box.y0 <= rect.y0
+            and box.x1 >= rect.x1
+            and box.y1 >= rect.y1
+        ):
+            containing.append((box.area, places.of(name), name))
     return min(containing)[2] if containing else "existing geometry"

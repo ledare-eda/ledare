@@ -19,7 +19,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.graph import (
     Boundary,
@@ -28,26 +27,20 @@ from ic.ledare.layout.routing.graph import (
     Pin,
     Via,
 )
-from ic.ledare.layout.routing.lowered import lower
-from ic.ledare.layout.routing.lowering import Relations, order_options
+from ic.ledare.layout.routing.lowered import lower, objects_of
+from ic.ledare.layout.routing.lowering import Object, Relations, order_options
 from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
 from ic.ledare.layout.techniques import SingleCuts, Stated, TwoCuts
 
 
 def reversing(
-    graph: Graph,
-    objects: Mapping[str, Rect],
-    object_layers: Mapping[str, Sequence[str]] | None = None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
-) -> tuple[
-    Graph, dict[str, Rect], dict[str, Sequence[str]], dict[str, Mapping[str, int]]
-]:
-    """``graph``, ``objects``, the layers of those that stand for some
-    (``object_layers``) and the spaces of those that keep their own
-    (``object_spaces``), with every name of a node, a segment, an object, a
-    correspondence, an access, a spacing, a width and a statement of the
-    same metal renamed so that the names sort in reverse (`_reversed`); pins
-    keep their native sources."""
+    graph: Graph, objects: Mapping[str, Object]
+) -> tuple[Graph, dict[str, Object]]:
+    """``graph`` and ``objects`` with every name of a node, a segment, an
+    object, a correspondence, an access, a spacing, a width and a statement
+    of the same metal renamed so that the names sort in reverse
+    (`_reversed`), each object's record as it was; pins keep their native
+    sources."""
     new = _reversed(graph, objects)
 
     def node(n: Pin | Junction | Via | Boundary) -> Pin | Junction | Via | Boundary:
@@ -93,12 +86,10 @@ def reversing(
         widths=tuple(replace(w, name=new[w.name]) for w in graph.widths),
         same_metals=tuple(replace(m, name=new[m.name]) for m in graph.same_metals),
     )
-    layers = {new[k]: v for k, v in (object_layers or {}).items()}
-    spaces = {new[k]: v for k, v in (object_spaces or {}).items()}
-    return renamed, {new[k]: v for k, v in objects.items()}, layers, spaces
+    return renamed, {new[k]: v for k, v in objects.items()}
 
 
-def _reversed(graph: Graph, objects: Mapping[str, Rect]) -> dict[str, str]:
+def _reversed(graph: Graph, objects: Mapping[str, Object]) -> dict[str, str]:
     """The names that `reversing` gives ``graph``'s objects and ``objects``,
     by their names, sorting in reverse."""
     names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
@@ -195,14 +186,12 @@ def fingerprints(
         layout, native = placed()
         if isinstance(graph, Drawn) and graph.gaps is not None:
             native = layout._widened(graph.gaps, graph.apart)
-        objects: Mapping[str, Rect] = native.objects
-        layers: Mapping[str, Sequence[str]] = native.object_layers
-        spaces: Mapping[str, Mapping[str, int]] = native.object_spaces
+        objects: Mapping[str, Object] = objects_of(native)
         lowered = graph
         if rename:
             new = _reversed(graph, objects)
             _restated(layout, lambda name: new.get(name, name))
-            lowered, objects, layers, spaces = reversing(graph, objects, layers, spaces)
+            lowered, objects = reversing(graph, objects)
             named = {new.get(via, via) for via in named}
         relations: Relations | None = (
             partial(order_options, layout.tech) if isinstance(graph, Drawn) else None
@@ -212,8 +201,6 @@ def fingerprints(
             lowered,
             native.pins,
             objects,
-            layers,
-            spaces,
             relations=relations,
         )
         layout.apply(result.routed)

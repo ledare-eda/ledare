@@ -19,7 +19,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing import Design
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.lowered import apply_lowering
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
@@ -409,9 +409,7 @@ class LowerTest(unittest.TestCase):
         (image,) = [n for n in graph.nodes if n.name == "image.landing"]
         assert isinstance(image, core.Via)
         self.assertEqual(image.on, ("image.track.via0", "image.track.via2"))
-        lowered = apply_lowering(
-            layout, graph, native.pins, native.objects, native.object_layers
-        )
+        lowered = apply_lowering(layout, graph, native.pins, objects_of(native))
         x = {name: value for name, value, _ in lowered.points}
         self.assertEqual(x["image.landing"], -x["landing"])
         self.assertTrue(
@@ -458,8 +456,7 @@ class LowerTest(unittest.TestCase):
                         layout,
                         changed,
                         native.pins,
-                        native.objects,
-                        native.object_layers,
+                        objects_of(native),
                     )
 
 

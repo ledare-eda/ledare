@@ -38,7 +38,6 @@ def spaces() -> OrderSpaces:
         {"w": [wire]},
         {},
         {},
-        {},
         0,
         Asked(),
         Clusters(),

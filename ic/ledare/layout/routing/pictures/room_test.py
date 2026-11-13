@@ -32,8 +32,9 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing import Design, lowered, segment_cases
-from ic.ledare.layout.routing.lowered import apply_lowering, lower
+from ic.ledare.layout.routing.lowered import apply_lowering, lower, objects_of
 from ic.ledare.layout.routing.lowering import (
+    Object,
     _cpsat,
     assembly,
     least_gaps,
@@ -58,6 +59,16 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 from ic.ledare.signoff.tap_distance import tap_distance as signoff
+
+
+def _layerless(native: NativeRows) -> dict[str, Object]:
+    """The rows' objects as this test lowers them, each standing for every
+    layer (`lowered.objects_of`, its layers dropped)."""
+    return {
+        name: dataclasses.replace(o, layers=())
+        for name, o in objects_of(native).items()
+    }
+
 
 _CASE = CASES["track"]
 
@@ -332,8 +343,7 @@ class RoomTest(unittest.TestCase):
                 layout.snapshot(),
                 expansion.graph,
                 native.pins,
-                native.objects,
-                native.object_layers,
+                objects_of(native),
             )
         error = raised.exception
         self.assertIsNotNone(error.crossings)
@@ -372,8 +382,7 @@ class RoomTest(unittest.TestCase):
                             layout,
                             expansion.graph,
                             native.pins,
-                            native.objects,
-                            native.object_layers,
+                            objects_of(native),
                         )
                     else:
                         draw(layout, expansion, native)
@@ -416,8 +425,7 @@ class RoomTest(unittest.TestCase):
                     layout,
                     expansion.graph,
                     native.pins,
-                    native.objects,
-                    native.object_layers,
+                    objects_of(native),
                 )
             self.assertEqual(found.call_count, 0)
             self.assertIn("More room between the rows", str(caught.exception))
@@ -441,7 +449,12 @@ class RoomTest(unittest.TestCase):
         d.wire("link", vias[0], vias[1], layer="m2", direction="right")
         d.order("crossed", "left_to_right", [vias[1], vias[0]])
         with self.assertRaises(ConstraintError) as caught:
-            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(
+                layout,
+                d.finish().graph(),
+                native.pins,
+                _layerless(native),
+            )
         self.assertIsNone(caught.exception.room)
         self.assertNotIn("room", str(caught.exception))
 
@@ -461,7 +474,12 @@ class RoomTest(unittest.TestCase):
         )
         d.order("above", "bottom_to_top", [d.obstacle(tail.obstacle), via])
         with self.assertRaises(ConstraintError) as caught:
-            apply_lowering(layout, d.finish().graph(), native.pins, native.objects)
+            apply_lowering(
+                layout,
+                d.finish().graph(),
+                native.pins,
+                _layerless(native),
+            )
         room = caught.exception.room
         assert room is not None and room.conflict is not None
         self.assertIsNone(room.gaps)
@@ -497,7 +515,10 @@ class RoomTest(unittest.TestCase):
                 d.order("above", "bottom_to_top", [d.obstacle(tail.obstacle), via])
                 with self.assertRaises(ConstraintError) as caught:
                     apply_lowering(
-                        layout, d.finish().graph(), native.pins, native.objects
+                        layout,
+                        d.finish().graph(),
+                        native.pins,
+                        _layerless(native),
                     )
                 message = str(caught.exception)
                 self.assertEqual(message.startswith(lead), leads, message)
@@ -539,12 +560,14 @@ class RoomTest(unittest.TestCase):
         with self.assertRaises(results.Built) as built:
             assembly.lower(
                 lowered.request_of(
-                    layout.snapshot(), graph, native.pins, native.objects
+                    layout.snapshot(),
+                    graph,
+                    native.pins,
+                    _layerless(native),
                 ),
                 graph,
                 native.pins,
-                native.objects,
-                None,
+                _layerless(native),
                 build_only=True,
                 tech=Tech(pdk),
             )
@@ -890,7 +913,7 @@ class WidenedTest(unittest.TestCase):
         expansion = expand(
             _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
         )
-        args = (expansion.graph, native.pins, native.objects, native.object_layers)
+        args = (expansion.graph, native.pins, objects_of(native))
         drawn = apply_lowering(layout, *args, widen=False)
         moved = layout.native_rows
         assert moved is not None

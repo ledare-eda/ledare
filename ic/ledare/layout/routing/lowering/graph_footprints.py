@@ -966,9 +966,10 @@ def _extents(
     own = {s.name: list(extents[s.name]) for s in graph.segments}
     for s in graph.segments:
         extents[s.name].extend(extents[s.start] + extents[s.end])
-    for name, rect in objects.items():
+    for name, o in objects.items():
         # Across the rows, from the offset of the row that the object is of;
         # across the frames, from its frame's.
+        rect = o.rect
         row = object_rows.get(name)
         at = rows_at.get(row, 0) if row else 0
         across = object_frames.get(name, "$zero")
@@ -1010,12 +1011,7 @@ def _orders(
         read.terminals,
         read.reaching,
     )
-    widened_by, object_layers, object_spaces, spaced = (
-        read.widened_by,
-        read.object_layers,
-        read.object_spaces,
-        read.spaced,
-    )
+    widened_by, objects, spaced = read.widened_by, read.objects, read.spaced
     rows_at, pin_rows, pin_frames = (
         held_rows.rows_at,
         held_rows.pin_rows,
@@ -1032,8 +1028,7 @@ def _orders(
         extents,
         own,
         widened_by,
-        object_layers,
-        object_spaces,
+        objects,
         default_space,
         spaced,
         (clustered or Clusters()).held(choices),

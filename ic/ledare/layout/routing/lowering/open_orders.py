@@ -23,6 +23,7 @@ from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_widt
 from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Clusters, Joined, Lack, Relations
+from ic.ledare.layout.routing.lowering.rows import Object
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.spacing import layer_space
@@ -110,7 +111,7 @@ def ordered(order: SpatialOrder) -> Ordered:
 
 
 def stated_orders(
-    request: Request, graph: Graph, objects: Mapping[str, Rect]
+    request: Request, graph: Graph, objects: Mapping[str, Object]
 ) -> tuple[Graph, tuple[Ordered, ...]]:
     """``graph`` with the orders that the layout states (`order`) between
     two of its objects, or its native objects, among its orders; and those
@@ -640,7 +641,7 @@ def opened_orders(
     footprints: Sequence[Footprint],
     base_shapes: Sequence[Shape],
     joints: Sequence[frozenset[str]],
-    objects: Mapping[str, Rect],
+    objects: Mapping[str, Object],
     places: Places,
     moving: Callable[[str, Shape], Footprint],
     kind_pads: Mapping[str, Mapping[str | None, Sequence[Shape]]],

@@ -10,7 +10,6 @@ from typing import NamedTuple
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -27,7 +26,7 @@ from ic.ledare.layout.routing.lowering.placing import um
 from ic.ledare.layout.routing.lowering.proofs import checked
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.row_places import anchored
-from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.lowering.spacings import (
     Asked,
     check_spacings,
@@ -64,9 +63,7 @@ class Read(NamedTuple):
     reaching: dict[str, Junction]
     nets: dict[str, str]
     places: Places
-    objects: Mapping[str, Rect]
-    object_layers: Mapping[str, Sequence[str]]
-    object_spaces: Mapping[str, Mapping[str, int]]
+    objects: Mapping[str, Object]
     base_shapes: tuple[Shape, ...]
     stated: frozenset[str]
     widened_by: dict[str, str]
@@ -133,9 +130,7 @@ def read(
     request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect] | None,
-    object_layers: Mapping[str, Sequence[str]] | None,
-    object_spaces: Mapping[str, Mapping[str, int]] | None,
+    objects: Mapping[str, Object] | None,
     *,
     tech: Tech,
 ) -> Read:
@@ -144,8 +139,6 @@ def read(
     isn't met where it asks for it."""
     objects = objects or {}
     places = graph_order.places(request, graph, tech=tech)
-    object_layers = object_layers or {}
-    object_spaces = object_spaces or {}
     (
         graph,
         names,
@@ -158,7 +151,7 @@ def read(
         boundaries,
         reaching,
         nets,
-    ) = checked(request, graph, pins, objects, object_layers, object_spaces, tech=tech)
+    ) = checked(request, graph, pins, objects, tech=tech)
     base_shapes = tuple(request.placed.shapes)
     graph, stated, widened_by = widths(
         request, graph, nets, pins, base_shapes, tech=tech
@@ -210,8 +203,6 @@ def read(
         nets,
         places,
         objects,
-        object_layers,
-        object_spaces,
         base_shapes,
         stated,
         widened_by,
@@ -230,7 +221,7 @@ def rows_held(
     request: Request,
     graph: Graph,
     pins: Mapping[str, Shape],
-    objects: Mapping[str, Rect],
+    objects: Mapping[str, Object],
     free_gaps: bool,
 ) -> RowsHeld:
     """What moves with ``request``'s native rows, and the rows whose
