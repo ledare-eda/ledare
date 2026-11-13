@@ -17,7 +17,6 @@ import dataclasses
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import partial
 
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.graph import (
@@ -28,7 +27,7 @@ from ic.ledare.layout.routing.graph import (
     Via,
 )
 from ic.ledare.layout.routing.lowered import lower, objects_of
-from ic.ledare.layout.routing.lowering import Object, Relations, order_options
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
 from ic.ledare.layout.techniques import SingleCuts, Stated, TwoCuts
 
@@ -193,16 +192,7 @@ def fingerprints(
             _restated(layout, lambda name: new.get(name, name))
             lowered, objects = reversing(graph, objects)
             named = {new.get(via, via) for via in named}
-        relations: Relations | None = (
-            partial(order_options, layout.tech) if isinstance(graph, Drawn) else None
-        )
-        result = lower(
-            layout.snapshot(),
-            lowered,
-            native.pins,
-            objects,
-            relations=relations,
-        )
+        result = lower(layout.snapshot(), lowered, native.pins, objects)
         layout.apply(result.routed)
         if rename and layout._vias_found != named:
             raise AssertionError(

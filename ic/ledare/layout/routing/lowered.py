@@ -29,7 +29,7 @@ from ic.ledare.layout.routing.lowering.request import (
     Request,
     RoomRequest,
 )
-from ic.ledare.layout.routing.lowering.results import Decision, Drawn, Relations
+from ic.ledare.layout.routing.lowering.results import Decision, Drawn
 from ic.ledare.layout.routing.lowering.rows import (
     Contact,
     Frame,
@@ -59,7 +59,7 @@ class DrawnGraph:
     # (Snapshot.widened), which the caller puts here (_drawn_graph).
     native: NativeRows | None = None
     # The orders that the graph leaves open, as the lowering's solve stated
-    # or chose them (``relations``), which the separation proof needed.
+    # or chose them by the IR's rule, which the separation proof needed.
     orders: tuple[SpatialOrder, ...] = ()
     # What it drew, which its caller applies to the layout (Layout.apply):
     # with the snapshot that it drew on, so no part of what the lowering
@@ -94,7 +94,6 @@ def lower(
     *,
     widen: bool = True,
     alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
 ) -> DrawnGraph:
     """Compile a selected segment graph against already placed native
     geometry, a snapshot of a layout (``Layout.snapshot``), drawing nothing
@@ -125,8 +124,8 @@ def lower(
     The vias' cuts, the gaps between native rows that ``Layout.place_rows``
     was given as at least a value (``at_least``, ``auto``) and the orders
     that the graph leaves open between two of its objects, whatever its
-    client, by the IR's rule unless ``relations`` gives others, are decided
-    in one solve with the coordinates, the first request's (`passes.first`),
+    client, by the IR's rule, are decided in one solve with the
+    coordinates, the first request's (`passes.first`),
     under the objective of decisions/authored_routing.md ("The lowering's
     objective is lexicographic: ..."), each set of ``alike``, gaps by their
     place in ``NativeRows.adjacent``, held equal: a picture's gaps that its
@@ -159,7 +158,7 @@ def lower(
     """
     request = request_of(snapshot, graph, pins, objects, alike=alike, widen=widen)
     try:
-        found = passes.first(request, relations=relations)
+        found = passes.first(request)
         if isinstance(found, Drawn):
             return _drawn_graph(found, snapshot)
         # The rows placed again where the solve put them, on the snapshot,
@@ -169,7 +168,7 @@ def lower(
         drawn = passes.drawing(_drawing_of(request, found, placed))
         return _drawn_graph(drawn, placed)
     except ConstraintError as error:
-        failed = _failed(request, error, relations=relations)
+        failed = _failed(request, error)
         if failed is None:
             raise
         raise failed from None
@@ -344,9 +343,7 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
     )
 
 
-def _failed(
-    request: Request, error: ConstraintError, *, relations: Relations | None
-) -> ConstraintError | None:
+def _failed(request: Request, error: ConstraintError) -> ConstraintError | None:
     """``error``, which a request of the lowering raised with plain values,
     its conflict and what the room's request reads of its failure
     (``orders``, ``crossings``), as ``lower``, their caller, raises it: with
@@ -366,7 +363,6 @@ def _failed(
     found = partial(
         passes.room_of,
         RoomRequest(request, conflict, tuple(orders), frozenset(crossings)),
-        relations=relations,
     )
     failed = ConstraintError.of(conflict, found).with_traceback(error.__traceback__)
     failed.orders = orders

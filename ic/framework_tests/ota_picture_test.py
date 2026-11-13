@@ -410,19 +410,19 @@ class OtaPictureTest(unittest.TestCase):
                 self.assertEqual(result.lowered.access_bounds, ())
 
     def test_draws_the_same_without_its_orders(self) -> None:
-        # The graph lowered without the orders that its picture states, and
-        # without the relations that draw() offers for those that it leaves
-        # out, draws the cell that the picture draws, shape for shape: its
-        # solve puts every pair apart from the contacts' fixed coordinates,
-        # where the proof finds them so, and its objective and tie-breaks
-        # choose the same layout. But on gf180mcuD, where the input pair's
-        # gate accesses stand their two cuts along y, the picture's orders
-        # that keep them between row.bias and row.pair, each the largest
-        # space of the graph's layers from a row's object, stand them 15 nm
-        # higher than the proof alone does, which moves inn's and inp's
-        # shapes and nothing else. With the order between X's and O's
-        # columns turned, which their contacts' x contradict, it raises,
-        # and leaves the layout as it was given.
+        # The graph lowered with the orders that its picture writes removed
+        # draws the cell that the picture draws, shape for shape: its solve
+        # puts every pair apart, from the contacts' fixed coordinates where
+        # the proof finds them so, else by the orders that the lowering
+        # completes, as it completes every graph's (`passes.first`), and its
+        # objective and tie-breaks choose the same layout. But on gf180mcuD,
+        # where the input pair's gate accesses stand their two cuts along y,
+        # the picture's orders that keep them between row.bias and row.pair,
+        # each the largest space of the graph's layers from a row's object,
+        # stand them 15 nm higher than the lowering does without them, which
+        # moves inn's and inp's shapes and nothing else. With the order
+        # between X's and O's columns turned, which their contacts' x
+        # contradict, it raises, and leaves the layout as it was given.
         for name in PDKS:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)

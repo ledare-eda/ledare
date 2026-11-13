@@ -39,7 +39,6 @@ from ic.ledare.layout.routing.lowering.results import (
     Drawn,
     Dried,
     FirstPass,
-    Relations,
     Unproven,
 )
 from ic.ledare.layout.routing.lowering.row_places import (
@@ -275,12 +274,13 @@ def _orders_opened(
     discovery: _Discovery,
     clustered: Clusters | None,
     choices: Sequence[CutChoice],
-    relations: Relations | None,
+    completing: bool,
     dry: bool,
 ) -> _Orders:
     """The clusters that the arrays' rule holds, ``clustered``, else the
     decide pass's selection (`selected`), but in the single-cut pass; and
-    the orders that the picture leaves open, ``relations`` (`_Orders`)."""
+    the orders that the graph leaves open, where the pass is ``completing``
+    (`_Orders`)."""
     request = read.request
     graph, terminals, continued, places, objects, base_shapes, spaced = (
         read.graph,
@@ -311,7 +311,7 @@ def _orders_opened(
             constraints, graph, order_spaces, stated_held, footprints, choices, before
         )
     clustered = order_spaces.clustered
-    # The orders that the picture leaves open (``relations``), stated or
+    # The orders that the graph leaves open, by the IR's rule, stated or
     # chosen in the solve with the cuts and the gaps, stated before the
     # accesses' bounds, whose proofs read them, as the draw pass's graph
     # states them; the pass that decides nothing states those that it
@@ -319,7 +319,7 @@ def _orders_opened(
     # layout completes its orders in the lowering's solve, ...").
     opened = Opened()
     order_ties: list[str] = []
-    if relations is not None:
+    if completing:
         opened, order_ties = opened_orders(
             request,
             graph,
@@ -335,7 +335,6 @@ def _orders_opened(
             clustered,
             terminals,
             continued,
-            relations,
             order_spaces,
             read.runs,
             big,
@@ -812,7 +811,7 @@ def lower(
     choices: Sequence[CutChoice] = (),
     free_gaps: bool = False,
     alike: Sequence[Sequence[int]] = (),
-    relations: Relations | None = None,
+    completing: bool = False,
     drawing: bool = False,
     tech: Tech,
 ) -> Drawn:
@@ -847,11 +846,18 @@ def lower(
     proof keep the gaps that the arrays' rule holds between the vias of
     ``clustered``, else of the decide pass's selection (`selected`), but in
     the single-cut pass; the drawing refuses cuts that the decks would read
-    as an array that it doesn't hold (`check_clusters`)."""
+    as an array that it doesn't hold (`check_clusters`). Where
+    ``completing``, as the first request's single-cut and decide passes are,
+    it completes the orders that the graph leaves open by the IR's rule
+    (`opened_orders`), and holds the orders that the layout states after
+    them (`held_orders`, `_held_open`). The room's single-cut pass is
+    ``completing`` too, but with ``build_only`` it raises Built before it
+    would complete any: its flag decides only which of the stated orders
+    its constraints leave to be held after the completion (`held_orders`)."""
     read = reading.read(request, graph, pins, objects, tech=tech)
     held_rows = reading.rows_held(request, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
-        read, held_rows, pins, choices, clustered, relations
+        read, held_rows, pins, choices, clustered, completing
     )
     discovery = _discovery(
         read, held_rows, assembled, alike, crossings, build_only, dry
@@ -869,7 +875,7 @@ def lower(
         if discovery.ruled_out is not None:
             raise ConstraintError.of(discovery.ruled_out)
         orders = _orders_opened(
-            read, assembled, discovery, clustered, choices, relations, dry
+            read, assembled, discovery, clustered, choices, completing, dry
         )
         opened = orders.opened
         solved = _solved(

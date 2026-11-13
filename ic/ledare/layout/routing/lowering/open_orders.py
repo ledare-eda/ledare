@@ -22,7 +22,7 @@ from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
 from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
 from ic.ledare.layout.routing.lowering.request import Request
-from ic.ledare.layout.routing.lowering.results import Clusters, Joined, Lack, Relations
+from ic.ledare.layout.routing.lowering.results import Clusters, Joined, Lack
 from ic.ledare.layout.routing.lowering.rows import Object
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -656,7 +656,6 @@ def opened_orders(
     clustered: Clusters,
     terminals: Mapping[str, Shape],
     continued: Mapping[str, str],
-    relations: Relations,
     order_spaces: OrderSpaces,
     runs: Sequence[tuple[Segment, ...]],
     big: int,
@@ -665,13 +664,13 @@ def opened_orders(
     tech: Tech,
     joined: Joined,
 ) -> tuple[Opened, list[str]]:
-    """The orders that a picture leaves open (``relations``, given the vias
-    that the graph's segments and tracks join, ``joined``) and the solve
-    states or chooses, in the graph's order (`_order_candidates`, of the
-    graph's straight ``runs``, `_open_orders`), with their choices' ties
-    (`_order_terms`): the pass that decides nothing (``dry``) states those
-    that it needn't choose. Each of ``base_shapes`` joins its ``joints``
-    (`proofs.native_joints`)."""
+    """The orders that the graph leaves open, by the IR's rule
+    (`order_options`, given the vias that the graph's segments and tracks
+    join, ``joined``), and the solve states or chooses, in the graph's
+    order (`_order_candidates`, of the graph's straight ``runs``,
+    `_open_orders`), with their choices' ties (`_order_terms`): the pass
+    that decides nothing (``dry``) states those that it needn't choose.
+    Each of ``base_shapes`` joins its ``joints`` (`proofs.native_joints`)."""
     held = held_orders(request, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = proofs.held(request, graph, terminals, sources_of, footprints, continued)
@@ -688,7 +687,7 @@ def opened_orders(
         clustered,
         partial(one_conductor, continued=continued, sources=sources_of, held=held_by),
         [o for o in graph.orders if o not in held],
-        partial(relations, joined),
+        partial(order_options, tech, joined),
         {run[0].name: run[-1] for run in runs if len(run) > 1},
         places,
     )

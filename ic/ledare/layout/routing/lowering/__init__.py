@@ -31,7 +31,6 @@ from ic.ledare.layout.routing.lowering.request import RoomRequest as RoomRequest
 from ic.ledare.layout.routing.lowering.results import Decision as Decision
 from ic.ledare.layout.routing.lowering.results import Drawn as Drawn
 from ic.ledare.layout.routing.lowering.results import Lack as Lack
-from ic.ledare.layout.routing.lowering.results import Relations as Relations
 from ic.ledare.layout.routing.lowering.results import Unproven as Unproven
 from ic.ledare.layout.routing.lowering.rows import Contact as Contact
 from ic.ledare.layout.routing.lowering.rows import Frame as Frame

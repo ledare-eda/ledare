@@ -1,9 +1,9 @@
 """The lowering's results, and what its passes hand each other: the
-separations that its proof lacks (`Lack`, `Unproven`), the relations that
-the order completion offers (`Relations`), a pass's outcome (`Built`,
-`Dried`, `FirstPass`, `Decided`), what a request drew as plain values
-(`Drawn`) and the first request's decision (`Decision`), and the data that
-they carry: a lowering's constraints (`Made`), a choice of vias' cuts
+separations that its proof lacks (`Lack`, `Unproven`), the vias that the
+graph joins, which the order completion reads (`Joined`), a pass's outcome
+(`Built`, `Dried`, `FirstPass`, `Decided`), what a request drew as plain
+values (`Drawn`) and the first request's decision (`Decision`), and the data
+that they carry: a lowering's constraints (`Made`), a choice of vias' cuts
 (`CutChoice`) and the arrays' rule's selection (`Clusters`). What a
 lowering drew in its caller's types (`DrawnGraph`) is the caller's
 (``routing.lowered``)."""
@@ -136,17 +136,6 @@ class Unproven(UnspecifiedGeometry):
 # segment, on its layer, and a landing with its track's run's vias and the
 # track's other landings, on the track's layer.
 Joined = Mapping[frozenset[str], frozenset[str]]
-
-# The relations that the order completion offers between two objects that
-# the separation proof can't relate (`Lack`, the earlier in the graph's
-# order first), given the vias that the graph's segments and tracks join
-# (`Joined`), whose pads on a layer that joins them an order of the two
-# keeps not apart: the orders that the lowering's solve may take between
-# them, in the order in which a choice's tie takes them: by the IR's rule,
-# every relation that keeps them apart, by line first (open_orders.py,
-# ``order_options``), which every lowering takes unless its caller gives
-# another (`passes.first`).
-Relations = Callable[[Joined, Lack], tuple[SpatialOrder, ...]]
 
 
 @dataclass(frozen=True)

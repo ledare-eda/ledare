@@ -334,26 +334,24 @@ rows' placement's; the caller's side, which builds the requests from its
 snapshot (`request_of`, its rows by `rows_of`), places the rows between them,
 builds its own types from the drawing (`DrawnGraph`, `Routed`) and holds the
 room's request as a function on its error, is `routing/lowered.py`'s (`lower`).
-Today's code differs, until step 10's later MRs of the proposal: `draw` passes
-the order completion's options as a function (`relations`, the IR's rule), which
-they take out of `lower`'s arguments. *Rejected:* drawing into the `Layout` with
-an undo for each trial, as before step 2 (what a trial leaves behind makes the
-drawing depend on the trials before it, and derived gaps would then draw
-otherwise than stated, "A gap between native rows is pinned, ..."); a copy of
-the `Layout` for each trial (a cell copied a trial, the result still read from a
-mutable object); the failed lowering's constraints in a list that the loops pass
-for it to fill (an output parameter); the caller's objects as the input, as step
-2 left them (a snapshot holds identities, the layout's `Tech` and the rows'
-declarations, which no other program can read, and the input is whatever the
-code reaches, not a stated list); the rows' placement in the lowering, their
-declarations in the request (one request, but the placement's code in the
-program and an input shaped by the declarations); the rows moved as data between
-the passes (not exact: a ring's columns gain contacts as the rows part, and the
-latch-up check and the placement's refusals wouldn't run); the messages as the
-code's types (above); the conflict and the work limit as result values before
-the messages (each raise and catch changed twice); the caller's error a subclass
-(a type that `located`, `noted`, `whatever_the_gaps` and each catch would keep,
-for a slot that the solve's own errors leave empty too).
+*Rejected:* drawing into the `Layout` with an undo for each trial, as before
+step 2 (what a trial leaves behind makes the drawing depend on the trials before
+it, and derived gaps would then draw otherwise than stated, "A gap between
+native rows is pinned, ..."); a copy of the `Layout` for each trial (a cell
+copied a trial, the result still read from a mutable object); the failed
+lowering's constraints in a list that the loops pass for it to fill (an output
+parameter); the caller's objects as the input, as step 2 left them (a snapshot
+holds identities, the layout's `Tech` and the rows' declarations, which no other
+program can read, and the input is whatever the code reaches, not a stated
+list); the rows' placement in the lowering, their declarations in the request
+(one request, but the placement's code in the program and an input shaped by the
+declarations); the rows moved as data between the passes (not exact: a ring's
+columns gain contacts as the rows part, and the latch-up check and the
+placement's refusals wouldn't run); the messages as the code's types (above);
+the conflict and the work limit as result values before the messages (each raise
+and catch changed twice); the caller's error a subclass (a type that `located`,
+`noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
+solve's own errors leave empty too).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -3630,50 +3628,59 @@ with the row, which costs area but breaks nothing).
 **A picture's layout completes its orders in the lowering's solve, as every
 lowering does, by the IR's rule, of which the picture states nothing: every
 relation that keeps two objects apart, none preferred.** `draw()` lowers a
-picture's expansion once, and authored routing its graph; each completes alike.
-Two drawn objects that no order relates, whose shapes are on layers that the
-rules keep apart and that the differences prove apart on none of their four
-sides, are an order's candidates (`_order_candidates`, a structure pass before
-the solve, a choice via's pad at one cut about its point). A shape drawn before
-the routing that no placed object holds is no candidate's
-(`graph_order.UNHELD`): an order names objects, so none can keep such a shape
-apart, and its pair's lack stays the proof's. That name, "existing geometry", is
-the lowering's own, and it refuses a graph whose node or segment, or an object,
-is named so: the owners of shapes, of lacks and of the cuts that an array holds
-apart are names, one namespace with it, so an item named so would be taken for
-shapes that no object holds. *Rejected:* an owner that isn't a name
-(`str | None`), which every footprint, lack and holder set would carry, for a
-name that no client needs. The IR's rule completes each with every relation that
-keeps the two apart: either one left of the other, or either one below the other
-(proposals/lowering.md, "A program on a general IR"). The differences before the
-solve drop those that they rule out; a pair left one, or one that holds wherever
-the coordinates stand, gets that order, stated; one left several is a choice of
-the solve's, a disjunction of its orders (`_open_orders`); one left none stays
-the proof's, which refuses a drawn layout that stands its two shapes nearer than
-their space (`Unproven`). A choice's tie takes by line first, then left to
-right, by line the earlier of the two in the graph's order above the later
-first, left to right the earlier left of the later first ("The lowering's
-objective is lexicographic: ..."). That sense follows a picture's drawing more
-often than its opposite, as the expansion adds its objects kind by kind, each
-kind in reading order: of the IR's rule's 672 choices in the decide passes of
-the 55 block layouts that lower, the earlier of the two stands above the later
-in 372 of the 559 that the picture draws on different lines, and left of it in
-242 of the 449 drawn in different columns, so that the tie's first relation goes
-against the drawing in 187 by line and 207 across, where the opposite senses
-would in 372 and 242. Each choice is held alike with its images under the
-graph's correspondences, relation by relation, each by its sense under the
-transform: a mirror about x reverses an order left to right, one about y an
-order by line, a half turn both. A client narrows the rule with statements, by
-the objects' names: an order (`order(first, second, relation)`, routing.md, "The
-lowering's choices and their statements"), which the solve holds at that side,
-the open orders found without it ("The lowering's input, the IR and the
-statements, ..."); and of a pair, the relations that the completion may take and
-the one that the client prefers, which the objective counts the solve for not
-taking. A relation that a client prefers for a pair it prefers for the pair's
-images too, each by its sense under the transform; statements whose preferences
-so disagree, as a pair (a, b) and its image (c, d) under a mirror about x that
-each prefer their first object left, are refused, naming the pairs; and a pair
-and its images, one choice, count once ("The lowering's objective is
+picture's expansion once, and authored routing its graph; each completes alike,
+no client giving a rule or saying whether to complete: the lowering completes in
+the passes that decide, the first request's single-cut and decide passes, and
+its draw pass draws the orders that they took, while the discovery of a matched
+band's crossings and the constraints built again without a solve (`_built`),
+which the room of frames side by side and `lowered.room` read, complete none.
+The room's single-cut pass is completing, as the first request's is, but raises
+`Built` with its constraints before it would complete any, so that its flag
+decides only which of the orders that the layout states its constraints leave to
+be held after the completion (`held_orders`; `requests_test.py`'s
+`CompletingTest` holds each pass's flag). Two drawn objects that no order
+relates, whose shapes are on layers that the rules keep apart and that the
+differences prove apart on none of their four sides, are an order's candidates
+(`_order_candidates`, a structure pass before the solve, a choice via's pad at
+one cut about its point). A shape drawn before the routing that no placed object
+holds is no candidate's (`graph_order.UNHELD`): an order names objects, so none
+can keep such a shape apart, and its pair's lack stays the proof's. That name,
+"existing geometry", is the lowering's own, and it refuses a graph whose node or
+segment, or an object, is named so: the owners of shapes, of lacks and of the
+cuts that an array holds apart are names, one namespace with it, so an item
+named so would be taken for shapes that no object holds. *Rejected:* an owner
+that isn't a name (`str | None`), which every footprint, lack and holder set
+would carry, for a name that no client needs. The IR's rule completes each with
+every relation that keeps the two apart: either one left of the other, or either
+one below the other (proposals/lowering.md, "A program on a general IR"). The
+differences before the solve drop those that they rule out; a pair left one, or
+one that holds wherever the coordinates stand, gets that order, stated; one left
+several is a choice of the solve's, a disjunction of its orders
+(`_open_orders`); one left none stays the proof's, which refuses a drawn layout
+that stands its two shapes nearer than their space (`Unproven`). A choice's tie
+takes by line first, then left to right, by line the earlier of the two in the
+graph's order above the later first, left to right the earlier left of the later
+first ("The lowering's objective is lexicographic: ..."). That sense follows a
+picture's drawing more often than its opposite, as the expansion adds its
+objects kind by kind, each kind in reading order: of the IR's rule's 672 choices
+in the decide passes of the 55 block layouts that lower, the earlier of the two
+stands above the later in 372 of the 559 that the picture draws on different
+lines, and left of it in 242 of the 449 drawn in different columns, so that the
+tie's first relation goes against the drawing in 187 by line and 207 across,
+where the opposite senses would in 372 and 242. Each choice is held alike with
+its images under the graph's correspondences, relation by relation, each by its
+sense under the transform: a mirror about x reverses an order left to right, one
+about y an order by line, a half turn both. A client narrows the rule with
+statements, by the objects' names: an order (`order(first, second, relation)`,
+routing.md, "The lowering's choices and their statements"), which the solve
+holds at that side, the open orders found without it ("The lowering's input, the
+IR and the statements, ..."); and of a pair, the relations that the completion
+may take and the one that the client prefers, which the objective counts the
+solve for not taking. A relation that a client prefers for a pair it prefers for
+the pair's images too, each by its sense under the transform; statements whose
+preferences so disagree, as a pair (a, b) and its image (c, d) under a mirror
+about x that each prefer their first object left, are refused, naming the pairs;
+and a pair and its images, one choice, count once ("The lowering's objective is
 lexicographic: ..."). So the objective is the same whichever of them an
 implementation takes for the choice, and a preference that the solve can't
 follow with its images is an error, not one silently lost. A picture states
@@ -3733,10 +3740,8 @@ below `clk_hub` on m1, its sign-off's and qualification's verdicts the same; on
 GF180MCU it drew the same cell, and the authored voltage dividers have no
 candidates.
 
-Today's code differs until step 10's later MRs of proposals/lowering.md: the
-rule is an argument of the lowering's (`relations`), which `draw` gives and
-every other lowering takes as its default (`passes.first`, `passes.room_of`);
-and no client states a pair's relations or the one that it prefers.
+Today's code differs until step 10's later MRs of proposals/lowering.md: no
+client states a pair's relations or the one that it prefers.
 
 *Rejected:* authored routing stating that no pair it names not has a relation, a
 statement that its lowering completes nothing, as this entry had it before (its

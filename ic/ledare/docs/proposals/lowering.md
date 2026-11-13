@@ -277,17 +277,15 @@ Caches that depend on the PDK alone (`Tech`'s cached properties, as
 The lowering is pure, but before step 9 its input was objects of its caller's
 process: it read a snapshot (`Snapshot`) that held the PDK's rules as a `Tech`,
 the schematic and the native rows. Since step 9 it reads a request of plain
-values, which its caller (routing/lowered.py) builds from the snapshot. It still
-takes the order completion's relations as a function (`order_options`, the IR's
-rule over the graph's joins), which `draw` passes, and the renamed-graph tests'
-`fingerprints` for a drawn graph, and every other lowering takes by default, and
-its request holds the gaps that the picture's declarations hold equal as indices
-into the rows' gaps (`alike`). Steps 9 to 11 make the lowering's input and
-result protobuf messages, so that it could run as a program of its own on a
-request. They also make its input an IR that its clients expand into alike:
-authored routing in Python, the pictures, and stick diagrams
-([done/stick.md](done/stick.md)), a stored form of a block's rows, tracks and
-columns that a stick view reads.
+values, which its caller (routing/lowered.py) builds from the snapshot. Its
+order completion's rule is its own (`open_orders.COMPLETION`, over the graph's
+joins), which no caller passes, and its request holds the gaps that the
+picture's declarations hold equal as indices into the rows' gaps (`alike`).
+Steps 9 to 11 make the lowering's input and result protobuf messages, so that it
+could run as a program of its own on a request. They also make its input an IR
+that its clients expand into alike: authored routing in Python, the pictures,
+and stick diagrams ([done/stick.md](done/stick.md)), a stored form of a block's
+rows, tracks and columns that a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over
@@ -877,7 +875,9 @@ the loop did, and its goldens move with it.
     conflict's rows carry the correspondence that they come from (`Row.source`),
     and the lowering's error of what nothing places its points, each split into
     a point and an axis (`Unanchored.points`), which `draw` reads in place of
-    their text.
+    their text. The picture's relations left `lower`'s arguments: the lowering
+    takes the IR's rule itself and decides which of its passes complete, as they
+    did, and no layout moved.
 
 11. **The messages and the program.**
 
