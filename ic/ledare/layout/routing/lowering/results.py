@@ -179,13 +179,11 @@ Crossed = tuple[str, str, tuple[object, ...]]
 
 class Dried(Exception):
     """A lowering solved and its cuts placed, not drawn (``assembly.lower``'s
-    ``dry``): ``first``, what it would draw; and ``made``, its constraints
-    on the rows as given, for the room that a failure reports."""
+    ``dry``): ``first``, what it would draw."""
 
-    def __init__(self, first: FirstPass, made: Made) -> None:
+    def __init__(self, first: FirstPass) -> None:
         super().__init__("solved, not drawn")
         self.first = first
-        self.made = made
 
 
 @dataclass(frozen=True)

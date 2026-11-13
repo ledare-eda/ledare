@@ -801,10 +801,9 @@ More room between the rows and the frames would let them all hold, at the least 
 
 Stated so (the rows' gaps may stay `auto`, which `draw` widens), or `auto`, from
 which the lowering derives 2260 and 1725 nm, the frames hold the routing.
-Finding the room is a solve of its own, which runs only once the error's message
-or its `room` is asked for, so that `draw`, which recovers from some conflicts
-by turning orders, doesn't pay for it; where finding it fails, the message says
-so after the conflict.
+Finding the room is a request of its own, which builds the failed lowering's
+constraints again and solves them, only once the error's message or its `room`
+is asked for; where finding it fails, the message says so after the conflict.
 
 ## Optional schematic assistance
 

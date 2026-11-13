@@ -40,7 +40,6 @@ from ic.ledare.layout.routing.lowering.results import (
     DrawnGraph,
     Dried,
     FirstPass,
-    Made,
     Relations,
     Unproven,
 )
@@ -174,15 +173,13 @@ class _Discovery(NamedTuple):
     """What a lowering states after the graph's relations and before its
     solve: the gates that the same metal holds its metal over, the
     conflict that rules it out, if any, and the crossings that the
-    discovery found (`kept_off`); the relations that a failure carries
-    (``made``); more than any distance of the solve (`placing.big`); and
-    the rows' terms in the solve and what joins it after the discovery
-    (`rows_in_solve`)."""
+    discovery found (`kept_off`); more than any distance of the solve
+    (`placing.big`); and the rows' terms in the solve and what joins it
+    after the discovery (`rows_in_solve`)."""
 
     gates: list[Gate]
     ruled_out: Conflict | None
     crossed: frozenset[Crossed]
-    made: Made
     big: int
     spans: list[tuple[str, Mapping[str, int]]]
     row_ties: list[str]
@@ -257,19 +254,18 @@ def _discovery(
         rows_at,
         classifying(graph, crossings, row_names, free_rows),
     )
-    made: Made = (constraints, len(constraints.added), bounds)
     if build_only:
-        raise Built(made, crossed)
+        raise Built((constraints, len(constraints.added), bounds), crossed)
     # The rows' span, the least after the fewest single cuts, then each row
     # from the bottom up, and the statements' bounds held after the
-    # discovery (`rows_in_solve`), after the relations that a failure
-    # carries (``made``), as the room states them itself.
+    # discovery (`rows_in_solve`), after the relations that the room reads
+    # (`Built`), as the room states them itself.
     big = placing.big([*base_shapes, *terminals.values()])
     spans, row_ties, own_variables, later = rows_in_solve(
         constraints, tech, placed if free_rows else None, row_names, alike, big, dry
     )
     return _Discovery(
-        gates, ruled_out, crossed, made, big, spans, row_ties, own_variables, later
+        gates, ruled_out, crossed, big, spans, row_ties, own_variables, later
     )
 
 
@@ -609,7 +605,6 @@ def _filled_and_proven(
     coordinates: Mapping[str, int],
     clustered: Clusters,
     at: Callable[[Footprint], Shape],
-    made: Made,
     dry: bool,
 ) -> None:
     """The fills appended to the footprints (`filled`) and the proof
@@ -686,8 +681,7 @@ def _filled_and_proven(
                 base=tuple(base_shapes),
                 nets=dict(nets),
                 terminals=dict(terminals),
-            ),
-            made,
+            )
         )
 
 
@@ -749,7 +743,6 @@ def _realized(
         coordinates,
         clustered,
         at,
-        discovery.made,
         dry,
     )
     # A via's first cut is as many cuts as fit within the shapes of its
@@ -804,10 +797,12 @@ def lower(
 ) -> DrawnGraph:
     """One lowering of ``lower``'s, on ``snapshot``: with
     ``build_only``, it raises Built with its constraints once it has made
-    them, but for the accesses' bounds, rather than solve them; a
-    ConstraintError that it raises after that carries them (``made``), for
-    the room that reads a failed lowering's constraints. The vias of
-    ``choices`` take the cuts that the solve chooses for them among each
+    them, but for the accesses' bounds, rather than solve them, which the
+    room of a failed lowering reads (``passes.room_of``); a ConstraintError
+    that it raises after that carries what the room's request reads of it,
+    the orders that it stated of those that a picture leaves open and the
+    crossings that its discovery found (``orders``, ``crossings``). The vias
+    of ``choices`` take the cuts that the solve chooses for them among each
     choice's options (`choose_cuts`), their pads' edges variables of the
     solve where the options' pads differ, kept apart from what they may
     come near by a side that the solve chooses (`near_sides`); every other
@@ -823,14 +818,13 @@ def lower(
     the pinned too, the rows' shapes, pins and objects moved with them in
     its relations rather than placed again, and it raises Dried once it has
     solved and placed the cuts, rather than draw them, with what it would
-    draw (`FirstPass`) and its constraints on the rows as given, whether
-    or not its proof lacks a separation: what counts is the proof of the
-    pass that draws, as no layout stands where that pass places it. The
-    orders and the separation proof keep the gaps that the arrays' rule
-    holds between the vias of ``clustered``, else of the decide pass's
-    selection (`selected`), but in the single-cut pass; the drawing
-    refuses cuts that the decks would read as an array that it doesn't
-    hold (`check_clusters`)."""
+    draw (`FirstPass`), whether or not its proof lacks a separation: what
+    counts is the proof of the pass that draws, as no layout stands where
+    that pass places it. The orders and the separation proof keep the gaps
+    that the arrays' rule holds between the vias of ``clustered``, else of
+    the decide pass's selection (`selected`), but in the single-cut pass;
+    the drawing refuses cuts that the decks would read as an array that it
+    doesn't hold (`check_clusters`)."""
     read = reading.read(snapshot, graph, pins, objects, object_layers, object_spaces)
     held_rows = reading.rows_held(snapshot, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
@@ -862,10 +856,10 @@ def lower(
             read, held_rows, assembled, discovery, orders, solved, choices, dry
         )
     except ConstraintError as error:
-        # The failed lowering's data, which the room reads (``made``), the
-        # orders that it stated of those that a picture leaves open, and the
-        # crossings that its discovery found, which the room is built with (`lower`).
-        error.made = discovery.made
+        # What the room's request reads of the failed lowering
+        # (``passes.room_of``): the orders that it stated of those that a
+        # picture leaves open, and the crossings that its discovery found,
+        # with which the room's constraints are built again.
         error.orders = error.orders or opened.stated
         error.crossings = (
             discovery.crossed if crossings is None else frozenset(crossings)
