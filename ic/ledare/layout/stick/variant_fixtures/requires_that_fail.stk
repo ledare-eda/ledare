@@ -1,0 +1,29 @@
+gf180 = pdk() == "gf180mcuD"
+two = p().count == 2
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss),
+            ],
+        ),
+    ],
+    statements = [
+        require(p().count == 3 and two, why = "the diagram is for three units"),
+        require(two or p().unit.fingers > 4, why = "two units, or wide ones"),
+        require(gf180, why = "the diagram is drawn for gf180mcuD alone"),
+        require(p().width == None or p().width > 0, why = "a width is positive"),
+        require(
+            p().crossing == "three_levels",
+            why = "sky130A crosses the outputs on three levels",
+            when = not gf180,
+        ),
+        require(p().label != "", why = "the label names the block"),
+    ],
+)

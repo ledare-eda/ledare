@@ -4,13 +4,14 @@ load(":stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//ic/ledare:users"])
 
-# Stick's front end: reads a stick diagram and prints one
-# (proposals/stick.md, "The front end").
+# Stick's front end: reads a stick diagram and prints one, and evaluates
+# its formulas in a variant (proposals/stick.md, "The front end").
 rust_library(
     name = "stick",
     srcs = [
         "diagnostic.rs",
         "document.rs",
+        "evaluate.rs",
         "lib.rs",
         "print.rs",
         "read.rs",
@@ -74,6 +75,57 @@ rust_test(
         "fixtures_golden.txt",
         ":stick_test_descriptors",
     ] + glob(["fixtures/*.stk"]),
+    use_libtest_harness = False,
+    deps = [
+        ":stick",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each variant fixture's parameters in binary, as the build writes a
+# block's (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
+# beside the fixture.
+_VARIANT_FIXTURES = [fixture.removesuffix(".stk") for fixture in glob(["variant_fixtures/*.stk"])]
+
+[
+    genrule(
+        name = fixture.removeprefix("variant_fixtures/") + "_parameters",
+        testonly = True,
+        srcs = [
+            fixture + ".txtpb",
+            ":stick_test_descriptors",
+        ],
+        outs = [fixture + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :stick_test_descriptors) " +
+              "--encode=ledare.stick_test.StickTestParameters ic/ledare/layout/stick/stick_test.proto " +
+              "< $(execpath %s.txtpb) > $@" % fixture,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for fixture in _VARIANT_FIXTURES
+]
+
+# Ledare's variant fixtures, each evaluated in its variant, its parameters
+# and each of gf180mcuD and sky130A: each formula's value, or each formula
+# that fails, with its diagnostic at its place, as
+# variant_fixtures_golden.txt holds them. After a change that is meant to
+# change them, update the golden file with
+# `bazel run //ic/ledare/layout/stick:variant_fixtures_test -- --update`.
+rust_test(
+    name = "variant_fixtures_test",
+    size = "small",
+    srcs = ["variant_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--golden=$(rlocationpath variant_fixtures_golden.txt)",
+    ] + [
+        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
+        for fixture in _VARIANT_FIXTURES
+    ],
+    data = [
+        "variant_fixtures_golden.txt",
+        ":stick_test_descriptors",
+    ] + glob(["variant_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _VARIANT_FIXTURES],
     use_libtest_harness = False,
     deps = [
         ":stick",

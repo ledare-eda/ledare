@@ -1,0 +1,25 @@
+half = p().count // (p().count - 2)
+odd = p().unit.fingers % 0
+big = p().count * 9223372036854775807
+small = -9223372036854775807 - p().count
+flipped = (-9223372036854775807 - 1) // -1
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss, width = -(p().count - 9223372036854775807 - 4)),
+            ],
+        ),
+    ],
+    statements = [
+        spacing(["out"], ["vss"], times = half),
+        width(["vss"], big),
+        least_gap(top, top, small + odd + flipped),
+    ],
+)

@@ -1363,7 +1363,44 @@ _STICK_DIAGRAMS = {
     for block in _STICK_DIAGRAMS
 ]
 
-# That each reads, and prints back to itself byte for byte.
+# Each diagram's block's declared variants, by their targets' names in the
+# block's package: the block and its ledare_variants, each on the block's
+# PDKs. No other package declares a variant of the seven.
+_STICK_VARIANTS = {
+    "buck_stage": ["buck_stage"],
+    "current_dac": ["current_dac"],
+    "folded_cascode": ["folded_cascode"],
+    "miller_ota": ["miller_ota"],
+    "mirror_bank": ["mirror_bank"],
+    "strongarm": [
+        "strongarm",
+        "strongarm_four_tracks",
+    ],
+    "voltage_divider": [
+        "voltage_divider",
+        "voltage_divider_authored",
+        "voltage_divider_units2_2",
+        "voltage_divider_units2_2_authored",
+    ],
+}
+
+_STICK_VARIANT_PARAMETERS = {
+    (block, variant, pdk): "//ic/blocks/%s:%s_%s_parameters_binary" % (block, variant, pdk)
+    for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    for variant in _STICK_VARIANTS[block]
+    for pdk in pdks
+}
+
+# The variants in which a diagram fails, until step 4 of proposals/stick.md
+# corrects the diagrams, each with the one diagnostic that the test holds it
+# to, so that no other failure hides behind it.
+_STICK_FAILURES = {
+    # Its `require(gf180, ...)`: the diagram is of the gf180mcuD picture only.
+    ("miller_ota", "sky130A"): "this `require` fails, where pdk() = \"sky130A\": this document is the gf180mcuD picture only",
+}
+
+# That each reads, prints back to itself byte for byte, and evaluates in each
+# declared variant of its block (proposals/stick.md, steps 2 and 3).
 rust_test(
     name = "stick_diagrams_test",
     size = "small",
@@ -1376,11 +1413,18 @@ rust_test(
             ",".join(pdks),
         )
         for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variant=%s:%s:%s:$(rlocationpath %s)" % (block, variant, pdk, target)
+        for (block, variant, pdk), target in _STICK_VARIANT_PARAMETERS.items()
+    ] + [
+        # In single quotes, as test arguments are tokenized as a shell does.
+        "'--fails=%s:%s:%s'" % (variant, pdk, message)
+        for (variant, pdk), message in _STICK_FAILURES.items()
     ],
     data = ["stick/%s.stk" % block for block in _STICK_DIAGRAMS] + [
         ":%s_parameters_descriptors" % block
         for block in _STICK_DIAGRAMS
-    ],
+    ] + _STICK_VARIANT_PARAMETERS.values(),
     use_libtest_harness = False,
     deps = [
         "//ic/ledare/layout/stick",

@@ -1,0 +1,37 @@
+gf180 = pdk() == "gf180mcuD"
+wide = p().width != None and p().width > 100
+layer = {"gf180mcuD": "m2", "sky130A": "m3"}[pdk()]
+crossing_layer = {"four_tracks": "m4", "three_levels": "m3"}[p().crossing]
+floor = -7 // 2
+remainder = -7 % 2
+negative_remainder = 7 % -2
+least_remainder = (-9223372036854775807 - 1) % -1
+fingers = p().unit.fingers * p().unit.multiplier
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss", layer = layer),
+                out := column("out", layer = crossing_layer, to = "top", pin = "top"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", vss, width = p().width, cuts = None if gf180 else "one"),
+            ],
+        ),
+    ],
+    statements = [
+        width(["out"], p().width, when = wide),
+        width(["vss"], p().gap, layers = ["m2"] if gf180 else ["m2", "m3"]),
+        spacing(["out"], ["vss"], times = fingers),
+        pins_at(p().pins),
+        require(
+            floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0,
+            why = "`//` and `%` round as Python's do",
+        ),
+        require(p().count == 2 and -p().count == -2, why = "an unset count is its default, 2"),
+        require(p().label == "" and not p().doubled, why = "an unset string is empty"),
+    ],
+)

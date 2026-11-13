@@ -1,0 +1,152 @@
+# What each fixture of variant_fixtures/ evaluates to, as variant_fixtures_test writes it.
+
+== arithmetic_that_fails.stk
+fails on gf180mcuD
+fails on sky130A
+arithmetic_that_fails.stk:1:8: `//` by zero: 2 // 0 (in gf180mcuD, sky130A)
+half = p().count // (p().count - 2)
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+arithmetic_that_fails.stk:2:7: `%` by zero: 1 % 0 (in gf180mcuD, sky130A)
+odd = p().unit.fingers % 0
+      ^^^^^^^^^^^^^^^^^^^^
+arithmetic_that_fails.stk:3:7: `*` gives an integer beyond 64 bits (in gf180mcuD, sky130A)
+big = p().count * 9223372036854775807
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+arithmetic_that_fails.stk:4:9: `-` gives an integer beyond 64 bits (in gf180mcuD, sky130A)
+small = -9223372036854775807 - p().count
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+arithmetic_that_fails.stk:5:11: `//` gives an integer beyond 64 bits (in gf180mcuD, sky130A)
+flipped = (-9223372036854775807 - 1) // -1
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+arithmetic_that_fails.stk:16:51: `-` gives an integer beyond 64 bits (in gf180mcuD, sky130A)
+                top := rail("vss", vss, width = -(p().count - 9223372036854775807 - 4)),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== entries_that_do_not_exist.stk
+evaluates on gf180mcuD:
+  gf180 = True, computed
+  three = False, computed
+  18:33 {"four_tracks": "m4", "three_levels": "m3"}[p().crossing] = "m3", computed
+fails on sky130A, where its switches are gf180 False, three False
+entries_that_do_not_exist.stk:13:49: `//` by zero: 100 // 0 (in sky130A)
+                top := rail("vss", vss, width = 100 // (p().count - 2), when = not gf180),
+                                                ^^^^^^^^^^^^^^^^^^^^^^
+entries_that_do_not_exist.stk:27:17: this `require` fails, where p().count = 2: three units on sky130A (in sky130A)
+        require(p().count == 3, why = "three units on sky130A", when = not gf180),
+                ^^^^^^^^^^^^^^
+
+== enum_number_unknown.stk
+fails on gf180mcuD
+fails on sky130A
+enum_number_unknown.stk:1:53: `p().crossing` is 7, which `ledare.stick_test.StickTestParameters.Crossing` names no value (in gf180mcuD, sky130A)
+layer = {"four_tracks": "m4", "three_levels": "m3"}[p().crossing]
+                                                    ^^^^^^^^^^^^
+
+== lengths_that_fail.stk
+fails on gf180mcuD
+fails on sky130A
+lengths_that_fail.stk:10:49: `p().width` is a length with no value (in gf180mcuD, sky130A)
+                top := rail("vss", vss, width = p().width),
+                                                ^^^^^^^^^
+lengths_that_fail.stk:15:24: `p().gap` is 0.0005 µm, which is no whole number of nm (in gf180mcuD, sky130A)
+        width(["vss"], p().gap),
+                       ^^^^^^^
+lengths_that_fail.stk:16:17: the pin "out" of `p().pins` is 0.1234 µm, which is no whole number of nm (in gf180mcuD, sky130A)
+        pins_at(p().pins),
+                ^^^^^^^^
+lengths_that_fail.stk:17:43: `p().unit.w` is NaN µm, which is no length (in gf180mcuD, sky130A)
+        spacing(["vss"], ["out"], times = p().unit.w),
+                                          ^^^^^^^^^^
+lengths_that_fail.stk:18:42: `p().unit.l` is 10000000000000000 µm, a number of nm beyond 64 bits (in gf180mcuD, sky130A)
+        spacing(["vss"], ["in"], times = p().unit.l),
+                                         ^^^^^^^^^^
+
+== required_fields_unset.stk
+fails on gf180mcuD
+fails on sky130A
+required_fields_unset.stk:15:24: `p().gap` is unset, as a length is always set (in gf180mcuD, sky130A)
+        width(["vss"], p().gap),
+                       ^^^^^^^
+required_fields_unset.stk:16:43: `p().unit.w` is unset, as a length is always set (in gf180mcuD, sky130A)
+        spacing(["vss"], ["out"], times = p().unit.w),
+                                          ^^^^^^^^^^
+
+== requires_that_fail.stk
+fails on gf180mcuD, where its switches are gf180 True
+fails on sky130A, where its switches are gf180 False
+requires_that_fail.stk:18:17: this `require` fails, where p().count = 2: the diagram is for three units (in gf180mcuD, sky130A)
+        require(p().count == 3 and two, why = "the diagram is for three units"),
+                ^^^^^^^^^^^^^^^^^^^^^^
+requires_that_fail.stk:20:17: this `require` fails, where pdk() = "sky130A": the diagram is drawn for gf180mcuD alone (in sky130A)
+        require(gf180, why = "the diagram is drawn for gf180mcuD alone"),
+                ^^^^^
+requires_that_fail.stk:21:17: this `require` fails, where p().width = -5: a width is positive (in gf180mcuD, sky130A)
+        require(p().width == None or p().width > 0, why = "a width is positive"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+requires_that_fail.stk:23:13: this `require` fails, where p().crossing = "four_tracks": sky130A crosses the outputs on three levels (in sky130A)
+            p().crossing == "three_levels",
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+requires_that_fail.stk:27:17: this `require` fails, where p().label = "": the label names the block (in gf180mcuD, sky130A)
+        require(p().label != "", why = "the label names the block"),
+                ^^^^^^^^^^^^^^^
+
+== switch_that_fails.stk
+fails on gf180mcuD, where its switches are even unknown, gf180 True
+fails on sky130A, where its switches are even unknown, gf180 False
+switch_that_fails.stk:2:8: `//` by zero: 2 // 0 (in gf180mcuD, sky130A)
+even = p().count // (p().count - 2) == 1
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== values.stk
+evaluates on gf180mcuD:
+  gf180 = True, computed
+  wide = False, computed
+  layer = "m2", computed
+  crossing_layer = "m4", computed
+  floor = -4, computed
+  remainder = 1, computed
+  negative_remainder = -1, computed
+  least_remainder = 0, computed
+  fingers = 3, computed
+  16:46 layer = "m2", computed
+  17:46 crossing_layer = "m4", computed
+  17:67 "top" = "top", a literal
+  17:80 "top" = "top", a literal
+  21:49 p().width = None, p().width
+  21:67 None if gf180 else "one" = None, computed
+  27:15 ["vss"] = ["vss"], a literal
+  27:24 p().gap = 250, p().gap
+  27:42 ["m2"] if gf180 else ["m2", "m3"] = ["m2"], computed
+  28:17 ["out"] = ["out"], a literal
+  28:26 ["vss"] = ["vss"], a literal
+  28:43 fingers = 3, computed
+  29:17 p().pins = ["out" at 1500 nm, "vss" at -200 nm, "in" at 9210000000000000000 nm], p().pins
+  31:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
+  34:17 p().count == 2 and -p().count == -2 = True, computed
+  35:17 p().label == "" and not p().doubled = True, computed
+evaluates on sky130A:
+  gf180 = False, computed
+  wide = False, computed
+  layer = "m3", computed
+  crossing_layer = "m4", computed
+  floor = -4, computed
+  remainder = 1, computed
+  negative_remainder = -1, computed
+  least_remainder = 0, computed
+  fingers = 3, computed
+  16:46 layer = "m3", computed
+  17:46 crossing_layer = "m4", computed
+  17:67 "top" = "top", a literal
+  17:80 "top" = "top", a literal
+  21:49 p().width = None, p().width
+  21:67 None if gf180 else "one" = "one", computed
+  27:15 ["vss"] = ["vss"], a literal
+  27:24 p().gap = 250, p().gap
+  27:42 ["m2"] if gf180 else ["m2", "m3"] = ["m2", "m3"], computed
+  28:17 ["out"] = ["out"], a literal
+  28:26 ["vss"] = ["vss"], a literal
+  28:43 fingers = 3, computed
+  29:17 p().pins = ["out" at 1500 nm, "vss" at -200 nm, "in" at 9210000000000000000 nm], p().pins
+  31:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
+  34:17 p().count == 2 and -p().count == -2 = True, computed
+  35:17 p().label == "" and not p().doubled = True, computed

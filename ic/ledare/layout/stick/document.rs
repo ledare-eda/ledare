@@ -1027,14 +1027,21 @@ pub mod kinds {
 pub mod types {
     use std::marker::PhantomData;
 
+    use crate::evaluate::{EdgePin, Value};
     use crate::typing::{Expect, Strings};
 
-    /// A formula type: what a position of it takes.
+    /// A formula type: what a position of it takes, and what a formula of it
+    /// evaluates to.
     pub trait FormulaType {
+        /// A value of the type in a variant: `i64` for an `Int`, `String`
+        /// for a string type, `Option<_>` for a `T?`.
+        type Value;
         /// Adds what the type takes to `expect`.
         fn expect(expect: &mut Expect);
         /// The type's name, as the signatures write it.
         fn name() -> String;
+        /// `value` as a value of the type, if it is one.
+        fn value(value: &Value) -> Option<Self::Value>;
     }
 
     /// What a position of type `T` takes.
@@ -1050,19 +1057,39 @@ pub mod types {
     }
 
     macro_rules! scalar {
-        ($(#[$doc:meta])* $name:ident, |$e:ident| $body:expr) => {
+        ($(#[$doc:meta])* $name:ident, $value:ty, |$v:ident| $read:expr, |$e:ident| $body:expr) => {
             $(#[$doc])*
             #[derive(Clone, Copy, Debug, PartialEq, Eq)]
             pub enum $name {}
             impl FormulaType for $name {
+                type Value = $value;
                 fn expect($e: &mut Expect) {
                     $body;
                 }
                 fn name() -> String {
                     stringify!($name).to_string()
                 }
+                fn value($v: &Value) -> Option<$value> {
+                    $read
+                }
             }
         };
+    }
+
+    fn string(value: &Value) -> Option<String> {
+        match value {
+            Value::Str(value) => Some(value.clone()),
+            _ => None,
+        }
+    }
+
+    /// An edge or a list of them, as a list.
+    fn edges(value: &Value) -> Option<Vec<String>> {
+        match value {
+            Value::Str(value) => Some(vec![value.clone()]),
+            Value::List(values) => Some(values.clone()),
+            _ => None,
+        }
     }
 
     /// The layers that wires are on.
@@ -1082,55 +1109,55 @@ pub mod types {
 
     scalar!(
         /// `True` or `False`.
-        Bool, |e| e.bool = true);
+        Bool, bool, |v| match v { Value::Bool(b) => Some(*b), _ => None }, |e| e.bool = true);
     scalar!(
         /// An integer: a length in nm, or a count.
-        Int, |e| e.int = true);
+        Int, i64, |v| match v { Value::Int(i) => Some(*i), _ => None }, |e| e.int = true);
     scalar!(
         /// A net of the block's schematic, checked in each variant.
-        Net, |e| e.str = Some(Strings::Any));
+        Net, String, |v| string(v), |e| e.str = Some(Strings::Any));
     scalar!(
         /// A device of the schematic, checked in each variant.
-        Device, |e| e.str = Some(Strings::Any));
+        Device, String, |v| string(v), |e| e.str = Some(Strings::Any));
     scalar!(
         /// A row's pattern, checked in each variant.
-        Pattern, |e| e.str = Some(Strings::Any));
+        Pattern, String, |v| string(v), |e| e.str = Some(Strings::Any));
     scalar!(
         /// `"m1"` to `"m5"`.
-        Layer, |e| e.str = Some(Strings::Of(LAYERS)));
+        Layer, String, |v| string(v), |e| e.str = Some(Strings::Of(LAYERS)));
     scalar!(
         /// A layer of the PDK's descriptor, checked in each variant.
-        PdkLayer, |e| e.str = Some(Strings::Any));
+        PdkLayer, String, |v| string(v), |e| e.str = Some(Strings::Any));
     scalar!(
         /// `"top"` or `"bottom"`.
-        VEdge, |e| e.str = Some(Strings::Of(V_EDGES)));
+        VEdge, String, |v| string(v), |e| e.str = Some(Strings::Of(V_EDGES)));
     scalar!(
         /// `"left"` or `"right"`.
-        HEdge, |e| e.str = Some(Strings::Of(H_EDGES)));
+        HEdge, String, |v| string(v), |e| e.str = Some(Strings::Of(H_EDGES)));
     scalar!(
         /// A `VEdge` or an `HEdge`.
-        Edge, |e| e.str = Some(Strings::Of(EDGES)));
+        Edge, String, |v| string(v), |e| e.str = Some(Strings::Of(EDGES)));
     scalar!(
         /// `"up"` or `"down"`.
-        Side, |e| e.str = Some(Strings::Of(SIDES)));
+        Side, String, |v| string(v), |e| e.str = Some(Strings::Of(SIDES)));
     scalar!(
         /// `"none"` or `"equal"`.
-        Coverage, |e| e.str = Some(Strings::Of(COVERAGES)));
+        Coverage, String, |v| string(v), |e| e.str = Some(Strings::Of(COVERAGES)));
     scalar!(
         /// `"one"`, `"two_x"` or `"two_y"`.
-        Cuts, |e| e.str = Some(Strings::Of(CUTS)));
+        Cuts, String, |v| string(v), |e| e.str = Some(Strings::Of(CUTS)));
     scalar!(
         /// The parameters' pin placements, a `repeated ledare.EdgePin` field.
-        Pins, |e| e.pins = true);
+        Pins, Vec<EdgePin>, |v| match v { Value::Pins(pins) => Some(pins.clone()), _ => None }, |e| e.pins = true);
     scalar!(
     /// A `VEdge` or a list of them.
-    VEdges, |e| {
+    VEdges, Vec<String>, |v| edges(v), |e| {
         e.str = Some(Strings::Of(V_EDGES));
         e.list = Some(Strings::Of(V_EDGES));
     });
     scalar!(
     /// An `HEdge` or a list of them.
-    HEdges, |e| {
+    HEdges, Vec<String>, |v| edges(v), |e| {
         e.str = Some(Strings::Of(H_EDGES));
         e.list = Some(Strings::Of(H_EDGES));
     });
@@ -1140,6 +1167,7 @@ pub mod types {
     pub struct List<T>(PhantomData<fn() -> T>);
 
     impl<T: FormulaType> FormulaType for List<T> {
+        type Value = Vec<String>;
         fn expect(e: &mut Expect) {
             let mut item = Expect::default();
             T::expect(&mut item);
@@ -1148,13 +1176,29 @@ pub mod types {
         fn name() -> String {
             format!("List[{}]", T::name())
         }
+        fn value(value: &Value) -> Option<Vec<String>> {
+            match value {
+                Value::List(values) => Some(values.clone()),
+                _ => None,
+            }
+        }
     }
 
     /// `Bool` or `T`.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub struct BoolOr<T>(PhantomData<fn() -> T>);
 
+    /// A value of a `Bool | T`.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum BoolOrValue<V> {
+        /// `True` or `False`.
+        Bool(bool),
+        /// A `T`.
+        Value(V),
+    }
+
     impl<T: FormulaType> FormulaType for BoolOr<T> {
+        type Value = BoolOrValue<T::Value>;
         fn expect(e: &mut Expect) {
             e.bool = true;
             T::expect(e);
@@ -1162,10 +1206,17 @@ pub mod types {
         fn name() -> String {
             format!("Bool | {}", T::name())
         }
+        fn value(value: &Value) -> Option<Self::Value> {
+            match value {
+                Value::Bool(b) => Some(BoolOrValue::Bool(*b)),
+                other => T::value(other).map(BoolOrValue::Value),
+            }
+        }
     }
 
     /// `T?`: `T` or `None`.
     impl<T: FormulaType> FormulaType for Option<T> {
+        type Value = Option<T::Value>;
         fn expect(e: &mut Expect) {
             e.none = true;
             T::expect(e);
@@ -1176,6 +1227,12 @@ pub mod types {
                 format!("({name})?")
             } else {
                 format!("{name}?")
+            }
+        }
+        fn value(value: &Value) -> Option<Self::Value> {
+            match value {
+                Value::None => Some(None),
+                other => T::value(other).map(Some),
             }
         }
     }
