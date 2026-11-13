@@ -684,9 +684,14 @@ mate_wire = mate.counterpart(arm.segments[0])
 Here the terminal layers must be M2. The helper uses the midpoint of the two
 native pin-window centers as its half-turn frame. The general `transform` takes
 `about=(terminal_a, terminal_b)` explicitly. Reflection about x reverses the x
-coordinate and preserves y; reflection about y does the converse. These are
-construction constraints, not declarations of electrical matching. Only the
-selected group is transformed; the rest of the circuit can remain asymmetric.
+coordinate and preserves y; reflection about y does the converse. `transform`
+and `half_turn` take `free`: the axes, of those that the transform reflects, on
+which the pairs reflect about a centre where they stand, the same for all of
+them, rather than about `about`'s pins, such as `free=("x",)` for a construction
+that no two pins are centred on across x. An axis that the transform keeps is
+refused. These are construction constraints, not declarations of electrical
+matching. Only the selected group is transformed; the rest of the circuit can
+remain asymmetric.
 
 Ordinary Python helpers can return typed records of useful handles, without
 becoming framework primitives. Paths, collectors and transformed groups retain

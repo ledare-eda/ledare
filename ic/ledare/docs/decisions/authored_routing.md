@@ -2039,6 +2039,17 @@ at their greatest values in the difference solve, which would keep other wires
 where they were (it takes the larger cell on a tie, and the vias and bends on
 the way need it too).
 
+**An authored transform frees any axis that it reflects.** `Design.transform`
+and `half_turn` take `free`, the axes on which the pairs reflect about a centre
+where they stand, the same for all of them, rather than about `about`'s pins
+(`Correspondence.free`), as a picture's declaration over channel lines frees y
+("A declaration over channel lines keeps its centre across them free."). An axis
+that the transform keeps is refused, as the pairs have no centre on it.
+*Rejected:* y alone, as pictures free it (a picture's lines are why it frees y,
+not the lowering, whose reflection about a free centre is the same on x);
+accepting an axis that the transform keeps, as the lowering does, which holds
+the pairs alike on it (a `free` that frees nothing).
+
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,
 not distances, and the rows engine's `Stack.spacing` counted pitches, which the
