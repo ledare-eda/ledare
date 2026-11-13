@@ -1,0 +1,22 @@
+// A proto of //tools/buffa's test that imports another of its proto_library
+// (base.proto), of the same package as ledare's pdk.proto and units.proto are,
+// with each kind of field that can hold an imported type.
+
+edition = "2023";
+
+package buffa_test;
+
+import "tools/buffa/base.proto";
+
+message User {
+  Base base = 1;
+  Base.Nested nested = 2;
+  Base.Kind kind = 3;
+  repeated Colour colours = 4;
+  map<string, Base> by_name = 5;
+
+  oneof choice {
+    Base one = 6;
+    string text = 7;
+  }
+}

@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -205,6 +206,16 @@ proto_library(
 py_proto_library(
     name = "cell_py_pb2",
     deps = [":cell_proto"],
+)
+
+# The cell in Rust, for the rows' placement (proposals/rows_in_rust.md).
+buffa_rust_library(
+    name = "cell_rust_proto",
+    proto = ":cell_proto",
+    deps = [
+        "//ic/ledare:parameters_rust_proto",
+        "//ic/ledare/circuit:circuit_rust_proto",
+    ],
 )
 
 # Cells, and the primitives, rows of transistors and of taps (mos), resistors
