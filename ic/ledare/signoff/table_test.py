@@ -4013,6 +4013,57 @@ class PackageGuidelineTextTest(unittest.TestCase):
         self.assertEqual(poly.check, "Relaxed poly-to-diffusion space")
         self.assertEqual(poly.status, table.OK)
 
+    def test_gaps_held_equal_are_listed_with_their_widths_and_reason(self) -> None:
+        """A cell's statement that gaps between its rows are held equal is
+        listed with its gaps, their width as the cell measured them and its
+        reason, those of one cell and reason together: OK where each
+        statement's gaps stand equal, Not OK where one's don't; Unlisted
+        where no cell states one."""
+        signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+        self.assertEqual(table.gaps_alike_line(signoff).status, table.UNLISTED)
+        for upper, lower, other, width in (("a", "b", "c", 600), ("b", "e", "f", 900)):
+            held = signoff.stated_gaps_alike.add(path="", why="images")
+            held.gaps.add(upper=upper, lower=lower, width=width)
+            held.gaps.add(upper=other, lower=other + "2", width=width)
+        line = table.gaps_alike_line(signoff)
+        self.assertEqual(
+            (line.check, line.result, line.status),
+            (
+                "Gaps held equal",
+                "a to b and c to c2, 0.6 um; b to e and f to f2, 0.9 um: images",
+                table.OK,
+            ),
+        )
+        self.assertIn("between the rows' envelopes in the cell", line.by)
+        self.assertIn("a routing picture's draw states", line.by)
+        apart = signoff.stated_gaps_alike.add(path="X1", why="images")
+        apart.gaps.add(upper="a", lower="b", width=600)
+        apart.gaps.add(upper="c", lower="d", width=700)
+        line = table.gaps_alike_line(signoff)
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertTrue(
+            line.result.startswith(
+                "X1's a to b 0.6 um and c to d 0.7 um stand apart: images. "
+            ),
+            line.result,
+        )
+
+    def test_gaps_held_equal_follow_the_drops_where_a_cell_states_them(
+        self,
+    ) -> None:
+        """The table lists the gaps held equal on a line of their own after
+        the drops, where a cell states them, and none where none does."""
+        reports = _reports()
+        self.assertNotIn("Gaps held equal", _results(reports))
+        assert reports.signoff is not None
+        held = reports.signoff.stated_gaps_alike.add(path="X1", why="images")
+        held.gaps.add(upper="a", lower="b", width=600)
+        held.gaps.add(upper="c", lower="d", width=600)
+        found = _results(reports)
+        checks = list(found)
+        self.assertEqual(checks[checks.index("Drops") + 1], "Gaps held equal")
+        self.assertEqual(found["Gaps held equal"].status, table.OK)
+
     def test_g13_statements_are_visible_as_accepted_guidelines(self) -> None:
         signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
         signoff.g13_lines.add(

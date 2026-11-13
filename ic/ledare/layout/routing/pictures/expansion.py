@@ -79,6 +79,7 @@ from ic.ledare.layout.rows.native import (
     Resistors,
 )
 from ic.ledare.layout.techniques import (
+    Alike,
     SameMetal,
     SingleCuts,
     Spaced,
@@ -497,9 +498,10 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     The gaps between the rows that the layout lets widen (``place_rows``'s
     ``auto``, ``at_least``) are the solve's. Gaps that the picture's
     declarations keep each other's images (``_gaps_together``) are held
-    equal in the solve and in its errors' rooms (``lower``'s ``alike``), as
-    alone it may be one side's, a pinned one holding the others as wide,
-    which draw places so before it lowers (``_held_images``). Where frames
+    equal in the solve and in its errors' rooms, which draw states of the
+    layout (`Alike`), as alone it may be one side's, a pinned one holding
+    the others as wide, which draw places so before it lowers
+    (``_held_images``). Where frames
     stand side by side (``place_frames``), the gaps between them that the
     layout lets widen are the solve's too, and the lowering places the
     frames again where it put them. The lowering is on the snapshot, and draws
@@ -550,8 +552,11 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
         )
     picture = expansion.picture
     together = [] if picture is None else _gaps_together(picture, expansion, native)
-    # The sets of gaps that the room holds equal, each of more than one.
+    # The sets of gaps that the room holds equal, each of more than one,
+    # which draw states of the layout, each gap by its two rows.
     alike = [images for images in together if len(images) > 1]
+    if alike:
+        snapshot = snapshot.state(*(_alike(native, images) for images in alike))
     # The lowering is on the snapshot, where the rows are placed again, and
     # what it drew is applied to the layout, the techniques stated on the
     # snapshot with it.
@@ -567,7 +572,6 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
             graph,
             native.pins,
             objects_of(native),
-            alike=alike,
         )
     except ConstraintError as error:
         located = error.located(checked.located)
@@ -887,6 +891,17 @@ def _placed_gaps(native: NativeRows) -> list[int]:
     return [rows[u].envelope.y0 - rows[v].envelope.y1 for u, v in native.adjacent]
 
 
+def _alike(native: NativeRows, images: Sequence[int]) -> Alike:
+    """The statement that the gaps ``images`` (by their place in
+    ``native.adjacent``) are held equal, each by its two rows, as the
+    picture's declarations keep them each other's images."""
+    names = [r.declaration.name for r in native.rows]
+    return Alike(
+        tuple((names[u], names[v]) for u, v in (native.adjacent[k] for k in images)),
+        "the picture's declarations keep the gaps each other's images",
+    )
+
+
 def _gap_name(native: NativeRows, k: int) -> str:
     u, v = native.adjacent[k]
     return f"{native.rows[u].declaration.name} to {native.rows[v].declaration.name}"
@@ -958,11 +973,15 @@ def _pinned_images(
     which they are; else empty."""
     if room is None or room.gaps is None:
         return ""
+    # The room's gaps by their two rows.
+    names = [r.declaration.name for r in native.rows]
+    gaps = {(g.upper, g.lower): g for g in room.gaps}
+    by_place = [gaps[(names[u], names[v])] for u, v in native.adjacent]
     held = [
         (k, p)
         for images in alike
         for p in images
-        if not native.free[p] and room.gaps[p].least > room.gaps[p].placed
+        if not native.free[p] and by_place[p].least > by_place[p].placed
         for k in images
         if native.free[k]
     ]

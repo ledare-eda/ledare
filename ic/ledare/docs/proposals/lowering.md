@@ -279,13 +279,13 @@ process: it read a snapshot (`Snapshot`) that held the PDK's rules as a `Tech`,
 the schematic and the native rows. Since step 9 it reads a request of plain
 values, which its caller (routing/lowered.py) builds from the snapshot. Its
 order completion's rule is its own (`open_orders.COMPLETION`, over the graph's
-joins), which no caller passes, and its request holds the gaps that the
-picture's declarations hold equal as indices into the rows' gaps (`alike`).
-Steps 9 to 11 make the lowering's input and result protobuf messages, so that it
-could run as a program of its own on a request. They also make its input an IR
-that its clients expand into alike: authored routing in Python, the pictures,
-and stick diagrams ([done/stick.md](done/stick.md)), a stored form of a block's
-rows, tracks and columns that a stick view reads.
+joins), which no caller passes, and the gaps that the picture's declarations
+hold equal are its request's statements (`alike`). Steps 9 to 11 make the
+lowering's input and result protobuf messages, so that it could run as a program
+of its own on a request. They also make its input an IR that its clients expand
+into alike: authored routing in Python, the pictures, and stick diagrams
+([done/stick.md](done/stick.md)), a stored form of a block's rows, tracks and
+columns that a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over
@@ -306,8 +306,8 @@ The request:
   correspondences and the techniques' statements.
 - **The statements,** as messages keyed by the graph's names: the vias' cuts and
   the cut mode, orders, least spaces, unrelated conductors, spacings, widths,
-  shields and the same metal; gaps held equal, by the rows' names, in place of
-  `alike`; and those of the orders' completion, below.
+  shields and the same metal; gaps held equal, by the rows' names (`alike`); and
+  those of the orders' completion, below.
 - **The placed geometry:** the shapes drawn so far, their extent, the matched
   passives' terminals, the edges that abut, the pins' places and whether the
   cell is finished; and the native rows as data, where there are any:
@@ -881,7 +881,9 @@ the loop did, and its goldens move with it.
     field of its result (`Discovery`, on `Drawn` and `DrawnGraph`): the groups
     of vias whose cuts its solve chose together, and each pass's orders'
     candidates and the arrays' selection, which pictures/derived_gaps.py reads
-    in place of its three patches.
+    in place of its three patches. Gaps held equal are a statement by the rows'
+    names (`alike`), which `draw` states for the picture and the sign-off table
+    lists, in place of the lowering's `alike` argument; no layout moved.
 
 11. **The messages and the program.**
 

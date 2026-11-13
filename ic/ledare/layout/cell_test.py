@@ -12,6 +12,7 @@ from ic.ledare.layout.cell import (
     EndPadOutcome,
     G13Line,
     G13Outcome,
+    GapsAlikeStatement,
     Pin,
     RelaxationStatement,
     Shape,
@@ -304,6 +305,9 @@ class ProtoTest(unittest.TestCase):
         cell.least_widths = [RelaxationStatement(("clk",), ("m3",), "measured")]
         cell.no_end_pads = [RelaxationStatement((), ("m2", "m3"), "coupling")]
         cell.least_rows = [RelaxationStatement((), ("diff",), "pinned columns")]
+        cell.gaps_alike = [
+            GapsAlikeStatement((("a", "b", 600), ("c", "d", 600)), "images")
+        ]
         cell.g13_lines = [G13Line(line, 310, 280, "outcome", "its mirror image")]
         cell.g13_outcomes = [G13Outcome(line, "a facing line wants the room")]
         cell.end_pad_outcomes = [
@@ -318,6 +322,7 @@ class ProtoTest(unittest.TestCase):
             "least_widths",
             "no_end_pads",
             "least_rows",
+            "gaps_alike",
             "g13_lines",
             "g13_outcomes",
             "end_pad_outcomes",

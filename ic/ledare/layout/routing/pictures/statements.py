@@ -35,6 +35,7 @@ from ic.ledare.layout.rows.declarations import Transistors
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
+    Alike,
     AllowUnrelatedConductors,
     Cleared,
     CutChoices,
@@ -393,6 +394,11 @@ def check(traced: Traced, statement: Stated) -> Verdict:
             f"{statement}: a block states its vias' cuts with Layout.state, by "
             "the names of the routing objects that the picture expands into, "
             "not in a picture, which states techniques that it draws"
+        )
+    if isinstance(statement, Alike):
+        raise PictureError(
+            f"{statement}: a picture holds gaps equal by its declarations, "
+            "whose images draw states so, not by a statement of its own"
         )
     return _clear(traced, statement)
 

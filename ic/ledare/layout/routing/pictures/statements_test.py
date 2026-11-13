@@ -344,6 +344,15 @@ class DeclarationTest(unittest.TestCase):
         ):
             _expanded(SHIELDED, [stated])
 
+    def test_a_picture_holds_no_gaps_equal_by_a_statement(self) -> None:
+        # Its declarations hold equal the gaps that they keep each other's
+        # images, which draw states (`Alike`): a picture states none itself.
+        stated = layout_lib.alike(("top", "pair"), ("pair", "other"), why="w")
+        self.assertIn(
+            "a picture holds gaps equal by its declarations",
+            _refused(SHIELDED, [stated]),
+        )
+
     def test_a_layout_without_a_picture_states_them_too(self) -> None:
         # Layout's own, which refuse with a LayoutError, not a PictureError.
         self.assertEqual(layout_lib.shield("clk", by="vss"), shield("clk", by="vss"))

@@ -11,7 +11,7 @@ none of this module, layout.py, techniques.py or the rows' placement."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from types import MappingProxyType
@@ -78,14 +78,13 @@ def apply_lowering(
     objects: Mapping[str, Object] | None = None,
     *,
     widen: bool = True,
-    alike: Sequence[Sequence[int]] = (),
 ) -> DrawnGraph:
     """Lowers ``graph`` on a snapshot of ``layout`` and applies what it drew
     to ``layout``: the caller's side of a lowering, for a caller that only
     lowers and applies. ``lower`` draws nothing into the layout; this
     applies its result (``Layout.apply``), which a caller that tries
     lowerings, or reads one before applying it, does itself."""
-    drawn = lower(layout.snapshot(), graph, pins, objects, widen=widen, alike=alike)
+    drawn = lower(layout.snapshot(), graph, pins, objects, widen=widen)
     layout.apply(drawn.routed)
     return drawn
 
@@ -97,7 +96,6 @@ def lower(
     objects: Mapping[str, Object] | None = None,
     *,
     widen: bool = True,
-    alike: Sequence[Sequence[int]] = (),
 ) -> DrawnGraph:
     """Compile a selected segment graph against already placed native
     geometry, a snapshot of a layout (``Layout.snapshot``), drawing nothing
@@ -131,9 +129,10 @@ def lower(
     client, by the IR's rule, are decided in one solve with the
     coordinates, the first request's (`passes.first`),
     under the objective of decisions/authored_routing.md ("The lowering's
-    objective is lexicographic: ..."), each set of ``alike``, gaps by their
-    place in ``NativeRows.adjacent``, held equal: a picture's gaps that its
-    declarations keep each other's images (``draw``). Where the solve puts
+    objective is lexicographic: ..."), each set of gaps that the layout's
+    statements hold equal (`Alike`) held so, as ``draw`` states
+    those that a picture's declarations keep each other's images. Where the
+    solve puts
     the rows elsewhere than they stand, the first request returns its
     decision, and ``lower``, the caller's side, places the rows again where
     the solve put them, on its snapshot, not in the layout
@@ -158,9 +157,10 @@ def lower(
     authored_routing.md, "Frames side by side are placed in the one solve,
     ..."): what moves with a row moves across with its frame, every row's x
     kept within its frame, and the room gives the gaps between the frames
-    beside each frame's rows'; the room holds each set of ``alike`` equal.
+    beside each frame's rows'; the room holds each set of gaps that the
+    statements hold equal so.
     """
-    request = request_of(snapshot, graph, pins, objects, alike=alike, widen=widen)
+    request = request_of(snapshot, graph, pins, objects, widen=widen)
     try:
         found = passes.first(request)
         if isinstance(found, Drawn):
@@ -184,7 +184,6 @@ def request_of(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None = None,
     *,
-    alike: Sequence[Sequence[int]] = (),
     widen: bool = True,
 ) -> Request:
     """The lowering's first request (`Request`) from the caller's
@@ -221,7 +220,6 @@ def request_of(
         graph=graph,
         pins=MappingProxyType(dict(pins)),
         objects=None if objects is None else MappingProxyType(dict(objects)),
-        alike=tuple(tuple(images) for images in alike),
         widen=widen,
     )
 
@@ -382,8 +380,6 @@ def room(
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None = None,
-    *,
-    alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """The least gaps between the layout's native rows at which the
     constraints that lowering ``graph`` there would state hold, every row's
@@ -392,7 +388,7 @@ def room(
     placed; None where the rows aren't native, or they couldn't be found:
     the room that the lowering finds of the request (`passes.needed_room`)
     that this builds from ``snapshot`` and the arguments (`request_of`).
-    Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
-    held equal: the gaps that a picture's declarations keep each other's
+    Each set of gaps that the layout's statements hold equal (`Alike`) is
+    held so: the gaps that a picture's declarations keep each other's
     images, so that the rows stand as their images do."""
-    return passes.needed_room(request_of(snapshot, graph, pins, objects, alike=alike))
+    return passes.needed_room(request_of(snapshot, graph, pins, objects))

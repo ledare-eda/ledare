@@ -79,6 +79,27 @@ message SignoffReport {
   // or a step's wider gate at the PDK's least (cell.proto's `least_rows`),
   // which the sign-off table names with their reasons.
   repeated StatedLeastRows stated_least_rows = 16;
+  // The block's cells' statements that gaps between their native rows are
+  // held equal (cell.proto's `gaps_alike`), each gap with its width as the
+  // rows stand, which the sign-off table lists with their reasons.
+  repeated StatedGapsAlike stated_gaps_alike = 17;
+}
+
+message StatedGapsAlike {
+  // The path of the instances that place the cell whose statement it is
+  // ("X1", "X1/X3"); "" for the block's own.
+  string path = 1;
+  // Each gap, by the row above it and the row below it, with its width in
+  // nm as the cell measured it, between the rows' envelopes as they
+  // finally stand (cell.proto's `GapAlike`).
+  repeated StatedGap gaps = 2;
+  string why = 3;
+}
+
+message StatedGap {
+  string upper = 1;
+  string lower = 2;
+  int64 width = 3;
 }
 
 message StatedLeastRows {

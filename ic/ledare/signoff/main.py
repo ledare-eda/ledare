@@ -123,6 +123,10 @@ def measure(
     for path, part, to_top in _cells(cell):
         for stated in part.least_rows:
             found.stated_least_rows.add(path=path, layers=stated.layers, why=stated.why)
+        for held in part.gaps_alike:
+            recorded = found.stated_gaps_alike.add(path=path, why=held.why)
+            for upper, lower, width in held.gaps:
+                recorded.gaps.add(upper=upper, lower=lower, width=width)
         for finding in part.g13_lines:
             r = finding.line.rect
             key = (

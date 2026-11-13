@@ -265,7 +265,7 @@ def _discovery(
     # (`Built`), as the room states them itself.
     big = placing.big([*base_shapes, *terminals.values()])
     spans, row_ties, own_variables, later = rows_in_solve(
-        constraints, tech, placed if free_rows else None, row_names, alike, big, dry
+        constraints, tech, placed if free_rows else None, row_names, big, dry
     )
     return _Discovery(
         gates, ruled_out, crossed, big, spans, row_ties, own_variables, later

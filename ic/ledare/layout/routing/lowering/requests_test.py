@@ -31,7 +31,7 @@ import dataclasses
 import inspect
 import itertools
 import unittest
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from typing import Any
 from unittest import mock
@@ -40,10 +40,13 @@ from ic.ledare import units
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
+    Alike,
     Layout,
+    LayoutError,
     NativeRows,
     Routed,
     Snapshot,
+    alike,
     auto,
     frame,
     resistors,
@@ -59,6 +62,7 @@ from ic.ledare.layout.routing.lowering import (
     assembly,
     graph_order,
     graph_rows,
+    least_gaps,
     open_orders,
     passes,
 )
@@ -224,7 +228,6 @@ class _Lowering:
     graph: core.Graph
     pins: Mapping[str, Shape]
     objects: Mapping[str, Object] | None = None
-    alike: Sequence[Sequence[int]] = ()
 
 
 def _on(
@@ -313,7 +316,7 @@ class RequestsTest(unittest.TestCase):
             given.pins,
             given.objects,
         )
-        request = lowered.request_of(*arguments, alike=given.alike)
+        request = lowered.request_of(*arguments)
         decision = passes.first(request)
         assert isinstance(decision, Decision)
         again = _rebuilt(decision)
@@ -328,7 +331,7 @@ class RequestsTest(unittest.TestCase):
             placed.extent,
         )
         drawn = lowered._drawn_graph(passes.drawing(drawing), placed)
-        by_lower = lowered.lower(*arguments, alike=given.alike)
+        by_lower = lowered.lower(*arguments)
         self.assertEqual(drawn, by_lower)
         self.assertEqual(_routed(drawn), _routed(by_lower))
         self.assertEqual(drawn.routed.snapshot.shapes, by_lower.routed.snapshot.shapes)
@@ -352,7 +355,7 @@ class RequestsTest(unittest.TestCase):
             return offered(tech, joined, lack)
 
         request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects, alike=given.alike
+            given.snapshot, given.graph, given.pins, given.objects
         )
         with mock.patch.object(open_orders, "order_options", relations):
             passes.first(request)
@@ -448,10 +451,10 @@ class RequestsTest(unittest.TestCase):
         # via1, with those two layers' gaps.
         given = _picture("widths", "neighbours", "gf180mcuD")
         arguments = (given.snapshot, given.graph, given.pins, given.objects)
-        request = lowered.request_of(*arguments, alike=given.alike)
+        request = lowered.request_of(*arguments)
         first = passes.first(request)
         assert isinstance(first, Decision)
-        drawn = lowered.lower(*arguments, alike=given.alike)
+        drawn = lowered.lower(*arguments)
         via, landing = "switch.g.gate.collect.via0", "vss.landing"
         collector = tuple(sorted(f"switch.out.sd.collect.via{i}" for i in range(16)))
 
@@ -514,7 +517,7 @@ class RequestsTest(unittest.TestCase):
         # of vias held apart on via2, and candidates.
         given = _picture("widths", "stacked_pads", "gf180mcuD")
         request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects, alike=given.alike
+            given.snapshot, given.graph, given.pins, given.objects
         )
         drawn = passes.first(request)
         assert isinstance(drawn, Drawn)
@@ -541,7 +544,7 @@ class RequestsTest(unittest.TestCase):
         # nothing that can change.
         given = _picture("widths", "square", "gf180mcuD")
         request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects, alike=given.alike
+            given.snapshot, given.graph, given.pins, given.objects
         )
         decision = passes.first(request)
         assert isinstance(decision, Decision)
@@ -790,6 +793,24 @@ def _held(value: object, path: str = "rows") -> list[str]:
             for w in _held(getattr(value, f.name), f"{path}.{f.name}")
         ]
     return [f"{path}: {type(value).__name__}"]
+
+
+class AlikeTest(unittest.TestCase):
+    def test_the_request_holds_the_gaps_that_the_layout_states_equal(self) -> None:
+        # The gaps of a statement of gaps held equal, by their two rows, as
+        # the request's rows place them (`Rows.adjacent`), in the order
+        # stated; a gap that isn't two adjacent rows of one frame refused.
+        layout, native = _rows()
+        layout.state(alike(("lower", "vss"), ("upper", "lower"), why="the test"))
+        request = lowered.request_of(layout.snapshot(), ROWS, ROWS_PINS)
+        self.assertEqual(
+            least_gaps.stated_alike(request.placed.native_rows, request.stated),
+            ((1, 0),),
+        )
+        wrong = Alike((("upper", "lower"), ("upper", "vss")), "the test")
+        with self.assertRaisesRegex(LayoutError, "upper and vss aren't two adjacent"):
+            least_gaps.stated_alike(request.placed.native_rows, (wrong,))
+        self.assertEqual(least_gaps.stated_alike(None, (wrong,)), ())
 
 
 class RowsOfTest(unittest.TestCase):

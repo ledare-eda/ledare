@@ -550,7 +550,6 @@ def rows_in_solve(
     tech: Tech,
     placed: Rows | None,
     names: Sequence[str],
-    alike: Sequence[Sequence[int]],
     big: int,
     dry: bool,
 ) -> tuple[

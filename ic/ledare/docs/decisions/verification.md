@@ -5066,6 +5066,26 @@ report (none lists every device and port whatever the spec declares, the
 resistor currents' only at DC states, and a field of the sign-off report would
 rerun every layout's sign-off action to carry what the circuit has).
 
+**A layout's gaps held equal have a line of the sign-off table, "Gaps held
+equal", in Rules beside Symmetry: OK where each stated set's gaps are drawn
+equal, Not OK where a set's widths differ, and Unlisted where no cell states
+one.** The statement is the layout's (`alike`; authored_routing.md, "Gaps held
+equal are a statement by the rows' names, ..."), which a routing picture's
+`draw` states for each set of gaps that the picture's declarations keep each
+other's images. `finish` records each with its gaps' widths (cell.proto's
+`gaps_alike`), and the sign-off report reads them from every cell of the block
+with its instance path (`stated_gaps_alike`). A gap's width is measured: between
+its two rows' envelopes as the rows finally stand in the cell, placed again
+where the lowering put them, not the statement's or the solve's value, so that
+the line checks what the placement drew. The line lists each set's gaps, their
+width and its reason, the cell's path before them, the sets of one cell and
+reason together, and what checked it says that a picture's `draw` states it.
+*Rejected:* no line (what the lowering held would be read nowhere that its
+result is); the solve's widths (the line would check nothing that the solve
+didn't say); a part of the Symmetry line (the symmetry check reads the extracted
+netlist's parasitics, not the rows' places); a Guidelines line (no PDK asks for
+it).
+
 ## The tap distance
 
 **The tap distance is the furthest point's: each point of a transistor's

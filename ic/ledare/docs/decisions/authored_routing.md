@@ -1061,65 +1061,67 @@ any gaps that the layout lets widen, the error's room says which pinned gap
 needs room ("A lowering that can't hold on native rows says what room between
 them it needs"). Gaps that the picture's declarations keep each other's images
 (a `mirror_y` or `half_turn` that pairs points, `_gaps_together`) are held equal
-in the solve and in its errors' rooms (`lower`'s `alike`), so that the rows
-stand as their images do. Without them it holds the points that the
-correspondences pair, but a row that no pair's place fixes stands where its
-tie-break puts it, each row as low as it can be, so its gaps can be one side's:
-the current DAC's array on GF180MCU, with ground's landings two cuts, came to
-745 against 625 nm and 995 against 1115 nm either side of its middle, its tap
-rows off their images and its sources' rows not; and where a matched group's
-rows are so free, its centroids move apart, though the check passes it as its
-gaps are images ("A group in several rows across a derived gap ...":
-`image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). Before it first lowers,
-`draw` places each set equal (`_held_images`): the rules or an author's
-`at_least` can place images apart, and where the routing fits there no room
-would even them (`PlacedImagesTest`). Each gap of a set that the layout lets
-widen stands as wide as the widest of the set, or, where the layout pins one, as
-the pinned one is placed, which then holds the others: the room holds them so,
-so that where one needs more no room fits, and the error notes which gaps it
-holds to a pinned one, to let both widen (`PinnedImageTest`). `draw` refuses a
-set whose pinned gaps are placed at different widths, and a gap that the layout
-lets widen which the rules or the author's `at_least` place wider than its
-pinned image, as neither can stand as its images do. No declaration pairs gaps
-between frames, as `expand` refuses symmetry across frames. The gaps are the
-least span at which the routing holds with the fewest connections by one cut, as
-the solve proves them. A construction fails where no gaps fit, or only gaps that
-the layout pins, saying what can't hold whatever the gaps or which pinned gap
-needs room. A number stays pinned, as it was, so that a sweep's variant of gaps
-that don't fit fails, saying what room it needs, rather than drawing as another
-under its name. Nothing drawn before the routing is left behind: the layout
-refuses to place the rows again then, and the lowering refuses the rows as they
-stood before they were placed again (`DrawnGraph.native`, `layout.native_rows`
-give them as drawn). Tap rails span native diffusion. Where frames of rows stand
-side by side (`Layout.place_frames`), each frame's gaps between its rows are its
-own, stated so, and the gaps between the frames are stated alike, every one
-`auto` where none are stated; the one solve decides those that the layout lets
-widen, with the frames' offsets across, and every frame is placed again where
-the solve put it, as the rows are ("Frames side by side are placed in the one
-solve, ..."). The current mirror and its framework specimen's M3 collector
-validate the public boundary on both PDKs, and the mirror bank's rows with a
-dummy at each end; `frame_cases.py`'s frames, whose rows' gaps and the gaps
-between which widen, on both PDKs. A gap between native rows or between frames
-that the layout lets widen is a variable of the one solve, a continuous choice
-of the lowering's ("The IR fixes what is discrete; ...", "The lowering decides
-every open choice inside one solve, ..."). So the rows' offsets, which this
-entry and the room entry once rejected as variables of the solve, are its
-variables for the gaps that the layout lets widen, and the frames' offsets
-across. What of that rejection still holds is below: a proof of separation over
-gaps that aren't fixed. The decide pass finds the orders that a picture leaves
-open, and the vias that the arrays' rule holds, in the discovery problem, each
-gap at least the least that placement gives it with no statement, and holds the
-gaps' stated bounds, the pinned at their places, only after them ("The
-lowering's input, the IR and the statements, ..."). *Rejected:* numbers as lower
-bounds, which proposals/routing_pictures.md's gap 19 first proposed; numbers as
-the normal form (an author would find by trial what the lowering derives); using
-automatic routing track counts to silently reserve space; a proof of separation
-over gaps that aren't fixed, which would hold at every gap above the bound
-rather than at the one drawn; a weighted sum of height and wire length (a unit
-to choose, and a gap that fits could grow); widening before turning (taller
-where a turn costs nothing); keeping `draw`'s orders across a new placement (the
-layout would depend on the gaps tried: kept as added, they would take 17 % off
-the folded cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
+in the solve and in its errors' rooms, so that the rows stand as their images
+do: `draw` states each set of them of the layout ("Gaps held equal are a
+statement by the rows' names, ..."), which the lowering reads. Without them it
+holds the points that the correspondences pair, but a row that no pair's place
+fixes stands where its tie-break puts it, each row as low as it can be, so its
+gaps can be one side's: the current DAC's array on GF180MCU, with ground's
+landings two cuts, came to 745 against 625 nm and 995 against 1115 nm either
+side of its middle, its tap rows off their images and its sources' rows not; and
+where a matched group's rows are so free, its centroids move apart, though the
+check passes it as its gaps are images ("A group in several rows across a
+derived gap ...": `image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). Before it
+first lowers, `draw` places each set equal (`_held_images`): the rules or an
+author's `at_least` can place images apart, and where the routing fits there no
+room would even them (`PlacedImagesTest`). Each gap of a set that the layout
+lets widen stands as wide as the widest of the set, or, where the layout pins
+one, as the pinned one is placed, which then holds the others: the room holds
+them so, so that where one needs more no room fits, and the error notes which
+gaps it holds to a pinned one, to let both widen (`PinnedImageTest`). `draw`
+refuses a set whose pinned gaps are placed at different widths, and a gap that
+the layout lets widen which the rules or the author's `at_least` place wider
+than its pinned image, as neither can stand as its images do. No declaration
+pairs gaps between frames, as `expand` refuses symmetry across frames. The gaps
+are the least span at which the routing holds with the fewest connections by one
+cut, as the solve proves them. A construction fails where no gaps fit, or only
+gaps that the layout pins, saying what can't hold whatever the gaps or which
+pinned gap needs room. A number stays pinned, as it was, so that a sweep's
+variant of gaps that don't fit fails, saying what room it needs, rather than
+drawing as another under its name. Nothing drawn before the routing is left
+behind: the layout refuses to place the rows again then, and the lowering
+refuses the rows as they stood before they were placed again
+(`DrawnGraph.native`, `layout.native_rows` give them as drawn). Tap rails span
+native diffusion. Where frames of rows stand side by side
+(`Layout.place_frames`), each frame's gaps between its rows are its own, stated
+so, and the gaps between the frames are stated alike, every one `auto` where
+none are stated; the one solve decides those that the layout lets widen, with
+the frames' offsets across, and every frame is placed again where the solve put
+it, as the rows are ("Frames side by side are placed in the one solve, ...").
+The current mirror and its framework specimen's M3 collector validate the public
+boundary on both PDKs, and the mirror bank's rows with a dummy at each end;
+`frame_cases.py`'s frames, whose rows' gaps and the gaps between which widen, on
+both PDKs. A gap between native rows or between frames that the layout lets
+widen is a variable of the one solve, a continuous choice of the lowering's
+("The IR fixes what is discrete; ...", "The lowering decides every open choice
+inside one solve, ..."). So the rows' offsets, which this entry and the room
+entry once rejected as variables of the solve, are its variables for the gaps
+that the layout lets widen, and the frames' offsets across. What of that
+rejection still holds is below: a proof of separation over gaps that aren't
+fixed. The decide pass finds the orders that a picture leaves open, and the vias
+that the arrays' rule holds, in the discovery problem, each gap at least the
+least that placement gives it with no statement, and holds the gaps' stated
+bounds, the pinned at their places, only after them ("The lowering's input, the
+IR and the statements, ..."). *Rejected:* numbers as lower bounds, which
+proposals/routing_pictures.md's gap 19 first proposed; numbers as the normal
+form (an author would find by trial what the lowering derives); using automatic
+routing track counts to silently reserve space; a proof of separation over gaps
+that aren't fixed, which would hold at every gap above the bound rather than at
+the one drawn; a weighted sum of height and wire length (a unit to choose, and a
+gap that fits could grow); widening before turning (taller where a turn costs
+nothing); keeping `draw`'s orders across a new placement (the layout would
+depend on the gaps tried: kept as added, they would take 17 % off the folded
+cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
 `frame_cases.py`'s BOTTOM at 2000 and 2500 nm between its frames, on GF180MCU,
 two orders kept from nearer rows move vss's m3 column and its vias 100 nm from
 where its gaps stated draw them); the error's room for widening (above); trying
@@ -2062,6 +2064,31 @@ set (`Graph.python`). *Rejected:* a field of its own for each kind (an order's
 label in the authoring API (no authored block needs one, and its reasons name
 its objects by their names); the label in the equality, each site that matches
 items setting it aside (every site would have to, and a new one would forget).
+
+**Gaps held equal are a statement by the rows' names, `alike(*gaps, why=...)`,
+which any client may state and the sign-off table lists; a routing picture's
+`draw` states it for the picture.** Each gap is named by the row above it and
+the row below it, two adjacent rows of one frame, and a statement holds two gaps
+or more, each once, for a reason (`Alike`, refused otherwise by `stated_problem`
+and `Layout.state`). The lowering reads each statement once, into the gaps'
+places among its rows (`least_gaps.stated_alike`), in the order stated, and
+holds each set equal in its solve and in its errors' rooms, a gap that the
+layout pins holding the others as wide ("A gap between native rows is pinned, or
+at least a value, ..."). `draw` states one for each set of gaps that the
+picture's declarations keep each other's images, in `_gaps_together`'s order,
+for the reason that they do, so a picture's gaps held equal are its statements
+as an author's would be. `finish` records each with its gaps' widths as drawn,
+measured between the rows' envelopes as the rows finally stand in the cell, not
+the statement's or the solve's value (cell.proto's `gaps_alike`), and the
+sign-off table lists them in Rules beside Symmetry, on a line of their own,
+"Gaps held equal" (verification.md, "A layout's gaps held equal have a line of
+the sign-off table, ..."). *Rejected:* the gaps by their places among the rows,
+as an argument of the lowering's (`alike`), as before (an argument that no
+request names, and an index that a placement's other rows shift); the statement
+by the picture's declaration (the lowering can't read a declaration, and no
+other client has one); a statement that only `draw` makes, which the sign-off
+leaves out (authored routing in Python may hold gaps equal as well, and what the
+lowering held should be read where its result is).
 
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,

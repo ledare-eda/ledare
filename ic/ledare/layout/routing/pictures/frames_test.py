@@ -20,6 +20,7 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
+    alike,
     auto,
     capacitors,
     clear,
@@ -878,8 +879,8 @@ class FreeGapsTest(unittest.TestCase):
 
     def test_a_frames_room_holds_gaps_of_a_frame_equal(self) -> None:
         # WIDE's room for the rows as placed, of two gaps of one frame that
-        # it gives apart, and with those two held equal (``alike``, as draw
-        # holds a frame's gaps that a declaration keeps images): equal, and
+        # it gives apart, and with those two held equal (`alike`, as draw
+        # states a frame's gaps that a declaration keeps images): equal, and
         # the gaps between the frames still found.
         layout, native = _placed("wide", "gf180mcuD")
         expansion = _expanded("wide", "gf180mcuD", native=native)
@@ -899,10 +900,28 @@ class FreeGapsTest(unittest.TestCase):
         ]
         self.assertTrue(apart)
         i, j = apart[0]
-        held = room(*given, alike=[[i, j]])
+        gaps = [(g.upper, g.lower) for g in (alone.gaps[i], alone.gaps[j])]
+        layout.state(alike(*gaps, why="the test's subject"))
+        held = room(layout.snapshot(), *given[1:])
         assert held is not None and held.gaps is not None
         self.assertEqual(held.gaps[i].least, held.gaps[j].least)
         self.assertEqual(len(held.frames), len(alone.frames))
+
+    def test_gaps_held_equal_are_each_of_one_frame(self) -> None:
+        # The last row of WIDE's first frame and the first of its second
+        # stand next to each other in the rows' order, but no gap of one
+        # frame is between them.
+        layout, native = _placed("wide", "gf180mcuD")
+        first, second = native.frames[:2]
+        last = [r for r in native.rows if r.frame == first.name][-1]
+        top = next(r for r in native.rows if r.frame == second.name)
+        upper, lower = native.adjacent[0]
+        gap = (native.rows[upper].declaration.name, native.rows[lower].declaration.name)
+        across = (last.declaration.name, top.declaration.name)
+        with self.assertRaisesRegex(
+            LayoutError, "aren't two adjacent rows of one frame"
+        ):
+            layout.state(alike(gap, across, why="the test's subject"))
 
     def test_named_rows_are_held_as_the_bottom_rows_are(self) -> None:
         # PAIRS's frames aligned at their taps' rails, each its frame's
