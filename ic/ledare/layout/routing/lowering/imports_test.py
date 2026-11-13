@@ -26,7 +26,8 @@ CALLERS = (
 )
 
 # The rows' modules that the library reads, rows:placed's: every other
-# module of the rows is their placement's.
+# module of the rows is their placement's, its extension in Rust
+# (_placement) among them.
 PLACED = frozenset({"ic.ledare.layout.rows.facing", "ic.ledare.layout.rows.placed"})
 ROWS = "ic.ledare.layout.rows"
 
