@@ -26,6 +26,8 @@ class Edge:
     reason: str
     # The routing objects that ``reason`` names (see Row.names).
     names: tuple[str, ...] = ()
+    # The graph's object that the edge comes from (see Row.source).
+    source: str = ""
 
 
 # What a Constraints was given, as given: a method's name and its
@@ -99,9 +101,15 @@ class Constraints:
         self._determined: list[Determined] = []
 
     def add(
-        self, a: str, b: str, distance: int, reason: str, names: Sequence[str] = ()
+        self,
+        a: str,
+        b: str,
+        distance: int,
+        reason: str,
+        names: Sequence[str] = (),
+        source: str = "",
     ) -> None:
-        self.added.append(("add", (a, b, distance, reason, tuple(names))))
+        self.added.append(("add", (a, b, distance, reason, tuple(names), source)))
         if a in self.pinned:
             a, distance = "$zero", distance + self.pinned[a]
         if b in self.pinned:
@@ -109,7 +117,9 @@ class Constraints:
         if a == b and distance <= 0:
             return  # what it states holds
         self.variables.update((a, b))
-        edge = Edge(a, b, -(-distance // self.grid) * self.grid, reason, tuple(names))
+        edge = Edge(
+            a, b, -(-distance // self.grid) * self.grid, reason, tuple(names), source
+        )
         i = self._edge.get((a, b))
         if i is None:
             self._edge[(a, b)] = len(self.edges)
@@ -122,9 +132,16 @@ class Constraints:
         self._tied = None
         self._differences_checked = False
 
-    def equal(self, a: str, b: str, reason: str, names: Sequence[str] = ()) -> None:
-        self.add(a, b, 0, reason, names)
-        self.add(b, a, 0, reason, names)
+    def equal(
+        self,
+        a: str,
+        b: str,
+        reason: str,
+        names: Sequence[str] = (),
+        source: str = "",
+    ) -> None:
+        self.add(a, b, 0, reason, names, source)
+        self.add(b, a, 0, reason, names, source)
 
     def reflected(
         self,
@@ -134,13 +151,14 @@ class Constraints:
         reason: str,
         names: Sequence[str] = (),
         rows: Sequence[str] = (),
+        source: str = "",
     ) -> None:
         """a + b = total, plus each of ``rows`` (once for each time that it
         is named): two points reflected about a centre that moves with the
         rows of the two pins that it is between; a point that is its own
         image, a and b one, on the centre."""
         self.added.append(
-            ("reflected", (a, b, total, reason, tuple(names), tuple(rows)))
+            ("reflected", (a, b, total, reason, tuple(names), tuple(rows), source))
         )
         free: dict[str, int] = {}
         for row in rows:
@@ -158,7 +176,7 @@ class Constraints:
                 f"{reason}: a point that is its own image stands on the centre, "
                 "which is half a grid step off the grid"
             )
-        self.sums.append(Row(terms, units, units, reason, tuple(names)))
+        self.sums.append(Row(terms, units, units, reason, tuple(names), source=source))
 
     def summed(
         self,
@@ -190,13 +208,22 @@ class Constraints:
         self.sums.append(Row(kept, units, units, reason, tuple(names)))
 
     def reflected_about(
-        self, a: str, b: str, centre: str, reason: str, names: Sequence[str] = ()
+        self,
+        a: str,
+        b: str,
+        centre: str,
+        reason: str,
+        names: Sequence[str] = (),
+        source: str = "",
     ) -> None:
         """a and b reflected about a centre that is a variable itself; a
         point that is its own image, a and b one, on it."""
-        self.added.append(("reflected_about", (a, b, centre, reason, tuple(names))))
+        self.added.append(
+            ("reflected_about", (a, b, centre, reason, tuple(names), source))
+        )
         self.variables.update((a, b, centre))
-        self.sums.append(Row((*_sum(a, b), (centre, -2)), 0, 0, reason, tuple(names)))
+        terms = (*_sum(a, b), (centre, -2))
+        self.sums.append(Row(terms, 0, 0, reason, tuple(names), source=source))
 
     def one_of(
         self,
@@ -463,15 +490,20 @@ class Constraints:
             self.add(a, b, distance, why, of)
 
     def at_least_apart(
-        self, gap: str, a: str, b: str, reason: str, names: Sequence[str] = ()
+        self,
+        gap: str,
+        a: str,
+        b: str,
+        reason: str,
+        names: Sequence[str] = (),
+        source: str = "",
     ) -> None:
         """gap >= |a - b|, for an objective that draws a and b together."""
-        self.added.append(("at_least_apart", (gap, a, b, reason, tuple(names))))
+        self.added.append(("at_least_apart", (gap, a, b, reason, tuple(names), source)))
         self.variables.update((gap, a, b))
         for sign in (-1, 1):
-            self.sums.append(
-                Row(((gap, 1), (a, sign), (b, -sign)), 0, None, reason, tuple(names))
-            )
+            terms = ((gap, 1), (a, sign), (b, -sign))
+            self.sums.append(Row(terms, 0, None, reason, tuple(names), source=source))
 
     def bound(self, before: str, after: str) -> int | None:
         # Without reflections the relations are all differences, whose
@@ -578,6 +610,7 @@ class Constraints:
                 None,
                 e.reason,
                 e.names,
+                source=e.source,
             )
             for e in self.edges
         ]
@@ -664,7 +697,8 @@ class Constraints:
             terms = tuple(
                 (n, k) for n, k in ((e.after, 1), (e.before, -1)) if n != "$zero"
             )
-            rows.append(Row(terms, units, units if equal else None, e.reason, e.names))
+            upper = units if equal else None
+            rows.append(Row(terms, units, upper, e.reason, e.names, source=e.source))
         return Conflict(tuple(rows), self.grid, (1,) * len(rows), len(self.edges))
 
     def from_variable(self, start: str) -> dict[str, int]:

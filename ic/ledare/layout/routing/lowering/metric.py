@@ -43,6 +43,12 @@ class Row:
     # lengths in grid units, which a report gives in um: a report then
     # gives them as they are, in this.
     unit: str = ""
+    # The graph's object that the row comes from, by its name, where a
+    # client reads which, as a field rather than from ``reason``: a
+    # correspondence's rows carry its name, its reflections' and
+    # equalities' (graph_rows.correspondences) and its reaching ends' pulls
+    # (graph_rows.reach).
+    source: str = ""
 
     def value(self, values: Mapping[str, int]) -> int:
         return sum(values[n] * c for n, c in self.terms)
@@ -454,15 +460,39 @@ class UnspecifiedGeometry(LayoutError):
 
 class Unanchored(UnspecifiedGeometry):
     """Coordinates that no relation bounds from below, through others, by
-    anything placed: ``names``, each an object's name and its axis
-    (``end.C27.load+2.x``)."""
+    anything placed: ``names``, each a variable of the solve, a point's
+    coordinate named by the point and its axis (``end.C27.load+2.x``); and
+    ``points``, each of them split into its point and its axis, "x" or "y",
+    or whole with no axis (`point_of`), which a client reads in place of
+    the names. A point is one of the lowering's own, by the name that it
+    gives its variables: mostly the graph's object, but a correspondence's
+    free centre too (``$centre.<name>``), or a row whose name is x or y
+    (``$row``)."""
 
     def __init__(self, names: Sequence[str]) -> None:
         self.names = tuple(sorted(names))
+        self.points = tuple(point_of(n) for n in self.names)
         super().__init__(
             f"no lower anchor for {list(self.names)}; add a spatial relation to "
             "a terminal or placed object"
         )
+
+
+def point_of(variable: str) -> tuple[str, Literal["x", "y", ""]]:
+    """``variable`` split into its point and its axis, by the suffix that
+    the lowering gives a point's coordinates, ``<point>.x`` and
+    ``<point>.y`` (`placing.at`): a point of the lowering's own, mostly the
+    graph's object, but whatever the lowering names so, a free centre's
+    coordinate (``$centre.<name>.x``) or the offset of a row whose name is
+    x or y (``$row.x``) among them, as the pictures' parse read them
+    before; ``variable`` itself, whole and with no axis, where it has
+    neither suffix or nothing before it (a bare ``y``)."""
+    name, _, axis = variable.rpartition(".")
+    if name and axis == "x":
+        return name, "x"
+    if name and axis == "y":
+        return name, "y"
+    return variable, ""
 
 
 class BoxDependent(UnspecifiedGeometry):

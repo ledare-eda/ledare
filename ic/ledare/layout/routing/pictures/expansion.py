@@ -594,12 +594,11 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
 
 def _unanchored(expansion: Expansion, error: Unanchored) -> PictureError:
     """``error`` where the picture draws what nothing places, and for a
-    run's free end, what would place it."""
+    run's free end, what would place it: each of its points as the lowering
+    splits them (`Unanchored.points`), which may be one of the lowering's
+    own, a free centre or a row, rather than the picture's, said by name."""
     said: list[str] = []
-    for variable in error.names:
-        name, _, axis = variable.rpartition(".")
-        if axis not in ("x", "y"):
-            name, axis = variable, ""
+    for name, axis in error.points:
         way = {"x": " left to right", "y": " bottom to top", "": ""}[axis]
         drawn = expansion.elements.get(name)
         named = f"{drawn[1]} ({name})" if drawn else name
@@ -692,12 +691,12 @@ def _on_its_axis(expansion: Expansion, error: ConstraintError) -> ConstraintErro
         point = row.names[0] if own else ""
         if not point or dict(row.terms) != {point + ".x": 2}:
             continue
-        # The declaration whose row it is, which its reason names first.
+        # The declaration whose row it is (``Row.source``).
         held = next(
             (
                 c
                 for c in expansion.graph.correspondences
-                if row.reason.startswith(c.name + ": ")
+                if row.source == c.name
                 and c.transform in ("mirror_x", "half_turn")
                 and "x" not in c.free
             ),
