@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, regions_by
 
 # The side of the squares of the index that finds shapes near a place, in
 # nm: about a cut's pitch and a wire's width, so that a query reads few.
@@ -50,24 +50,7 @@ def pieces(rects: Sequence[Rect], nets: Sequence[str]) -> list[int]:
     one net, `nets`' each, that touch or overlap, joined; a piece by the
     index of its first. A shape without a net, a channel's, joins none, as
     a source and a drain on either side of a gate are no conductor."""
-    parent = list(range(len(rects)))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    index = Index(rects)
-    for i, r in enumerate(rects):
-        if not nets[i]:
-            continue
-        for j in index.near(r):
-            if j < i and nets[j] == nets[i] and r.touches(rects[j]):
-                a, b = root(i), root(j)
-                if a != b:
-                    parent[max(a, b)] = min(a, b)
-    return [root(i) for i in range(len(rects))]
+    return regions_by(rects, [net or None for net in nets])
 
 
 def connections(

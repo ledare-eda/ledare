@@ -56,7 +56,7 @@ from collections.abc import Callable, Sequence
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Cell, GuardRingStatement, Nets, Shape, TapRowRecord
-from ic.ledare.layout.geometry import Rect, encloses
+from ic.ledare.layout.geometry import Rect, covered, encloses
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import signoff_pb2
 from ic.ledare.signoff import report_pb2
@@ -491,7 +491,7 @@ def _room(
             return False
     if ring.well:
         reach = tech.enclosure("nwell", "tap").sides
-        return _covered(strip.grown(reach), wells)
+        return covered(strip.grown(reach), wells)
     space = _space(tech, "nwell", "tap")
     return all(w.distance(strip) >= space for w in wells)
 
@@ -507,26 +507,6 @@ def _space(tech: Tech, a: str, b: str) -> int:
         except TechError:
             pass
     return 0
-
-
-def _covered(target: Rect, rects: Sequence[Rect]) -> bool:
-    """Whether the union of `rects` covers `target`."""
-    held = [r for r in rects if r.overlaps(target)]
-    edges = sorted(
-        {target.x0, target.x1}
-        | {max(target.x0, min(target.x1, x)) for r in held for x in (r.x0, r.x1)}
-    )
-    for x0, x1 in zip(edges, edges[1:]):
-        cursor = target.y0
-        for low, high in sorted(
-            (r.y0, r.y1) for r in held if r.x0 <= x0 and x1 <= r.x1
-        ):
-            if low > cursor:
-                break
-            cursor = max(cursor, high)
-        if cursor < target.y1:
-            return False
-    return True
 
 
 def _bound(ring: GuardRingStatement) -> Rect:

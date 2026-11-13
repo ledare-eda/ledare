@@ -17,7 +17,7 @@ from ic.ledare.layout import cut_connections
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import cornered, facing_gap
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.geometry import Rect, covered
+from ic.ledare.layout.geometry import Rect, covered, regions_by
 from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -696,34 +696,11 @@ def native_joints(
 
 
 def _pieces(shapes: Sequence[Shape]) -> list[int]:
-    """Each of ``shapes``' piece, by the index of one shape of it: the
+    """Each of ``shapes``' piece, by the index of its first shape: the
     shapes of its net on its layer that touch it, joined in turn
     (`Rect.touches`, as `Layout.finish`'s connectivity joins them)."""
-    parent = list(range(len(shapes)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    by: dict[tuple[str, str], list[int]] = {}
-    for i, s in enumerate(shapes):
-        if s.net:
-            by.setdefault((s.layer, s.net), []).append(i)
-    for members in by.values():
-        # By their left edges, to pair only those that can touch.
-        order = sorted(members, key=lambda i: shapes[i].rect.x0)
-        for k, i in enumerate(order):
-            r = shapes[i].rect
-            for j in order[k + 1 :]:
-                if shapes[j].rect.x0 > r.x1:
-                    break
-                if r.touches(shapes[j].rect):
-                    a, b = find(i), find(j)
-                    if a != b:
-                        parent[max(a, b)] = min(a, b)
-    return [find(i) for i in range(len(shapes))]
+    keys = [(s.layer, s.net) if s.net else None for s in shapes]
+    return regions_by([s.rect for s in shapes], keys)
 
 
 def held(

@@ -76,7 +76,7 @@ from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell, Nets
 from ic.ledare.layout.cut_connections import pieces
-from ic.ledare.layout.geometry import Rect, covered
+from ic.ledare.layout.geometry import Rect, covered, regions
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.signoff import items, report_pb2
@@ -497,9 +497,7 @@ class _Joined:
                 by_net[net].append(rect)
         self._rects = dict(by_net)
         self._near = {net: _Near(rects) for net, rects in by_net.items()}
-        self._groups = {
-            net: _groups(rects, self._near[net]) for net, rects in by_net.items()
-        }
+        self._groups = {net: _groups(rects) for net, rects in by_net.items()}
 
     def joining(self, rect: Rect, net: str, taken: set[tuple[str, int]]) -> list[Rect]:
         """The shapes of `net` that make one conductor with those that
@@ -519,21 +517,14 @@ class _Joined:
         return [r for i, r in enumerate(rects) if groups[i] in new]
 
 
-def _groups(rects: Sequence[Rect], near: _Near) -> list[int]:
-    """Each of `rects`' conductor, by one of its shapes, of those that
-    touch or overlap each other, transitively, whose `near` they are."""
-    parent = list(range(len(rects)))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, rect in enumerate(rects):
-        for j in near.touching(rect):
-            parent[root(j)] = root(i)
-    return [root(i) for i in range(len(rects))]
+def _groups(rects: Sequence[Rect]) -> list[int]:
+    """Each of `rects`' conductor, by the first of its shapes, of those that
+    touch or overlap each other, transitively (`geometry.regions`)."""
+    first = [0] * len(rects)
+    for group in regions(rects):
+        for i in group:
+            first[i] = group[0]
+    return first
 
 
 @dataclass(frozen=True)

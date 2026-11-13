@@ -2963,8 +2963,9 @@ class Layout:
         polygon: dict[int, int] = {}
         for obstacles in others.values():
             joinable = [o for o in obstacles if o.joins and o.shape.net == net]
-            for o, root in zip(joinable, _polygons([o.shape.rect for o in joinable])):
-                polygon[id(o)] = id(joinable[root])
+            for group in geometry.regions([o.shape.rect for o in joinable]):
+                for i in group:
+                    polygon[id(joinable[i])] = id(joinable[group[0]])
 
         def clear(a: _Obstacle, y: int) -> bool:
             rect = a.shape.rect.moved(0, y)
@@ -4741,24 +4742,6 @@ def _placed_shapes(instance: Instance) -> list[Shape]:
     """The shapes of `instance`'s cell and of the cells in it, where they
     are in the cell `instance` is in."""
     return [s.transformed(instance.transform) for _, s in instance.cell.flat()]
-
-
-def _polygons(rects: list[Rect]) -> list[int]:
-    """For each of `rects`, the index of the first of those that it is
-    joined to by touching ones: which polygon of their union it is in."""
-    parent = list(range(len(rects)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, a in enumerate(rects):
-        for j in range(i):
-            if a.touches(rects[j]):
-                parent[max(find(i), find(j))] = min(find(i), find(j))
-    return [find(i) for i in range(len(rects))]
 
 
 class LayoutGenerator(Generic[P]):

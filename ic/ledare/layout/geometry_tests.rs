@@ -1,0 +1,329 @@
+//! What geometry_test.py, which tests the algorithms through geometry.py,
+//! doesn't reach: `encloses`' doubled midpoints against Python's floats,
+//! the orders that Python's answers keep, how far `covered` reads, and
+//! lengths at the ends of 64 bits.
+
+use std::convert::Infallible;
+
+use super::*;
+
+fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+/// geometry.py's `encloses` as Python computed it, with each cell's
+/// midpoint a float, `(xs[i] + xs[i + 1]) / 2`, compared with the ints.
+fn encloses_by_floats(ring: &[Rect], inner: &Rect) -> bool {
+    if ring.is_empty() {
+        return false;
+    }
+    let mut every = ring.to_vec();
+    every.push(*inner);
+    let (xs, ys) = grid(&every).expect("rectangles");
+    let (nx, ny) = (xs.len() - 1, ys.len() - 1);
+    // An int and a float compared exactly, as Python compares them; the
+    // ints here are within a float's 53 bits, as are the edges' sums.
+    let mid = |edges: &[i128], i: usize| (edges[i] + edges[i + 1]) as f64 / 2.0;
+    let inside = |low: i64, c: f64, high: i64| (low as f64) < c && c < (high as f64);
+    let filled = |i: usize, j: usize| {
+        let (cx, cy) = (mid(&xs, i), mid(&ys, j));
+        ring.iter()
+            .any(|r| inside(r.x0, cx, r.x1) && inside(r.y0, cy, r.y1))
+    };
+    let mut seen = std::collections::HashSet::from([(0usize, 0usize)]);
+    let mut stack = vec![(0usize, 0usize)];
+    while let Some((i, j)) = stack.pop() {
+        for di in -1i64..=1 {
+            for dj in -1i64..=1 {
+                let (k, m) = (i as i64 + di, j as i64 + dj);
+                if k < 0 || m < 0 || k >= nx as i64 || m >= ny as i64 {
+                    continue;
+                }
+                let (k, m) = (k as usize, m as usize);
+                if !seen.contains(&(k, m)) && !filled(k, m) {
+                    seen.insert((k, m));
+                    stack.push((k, m));
+                }
+            }
+        }
+    }
+    for i in 0..nx {
+        for j in 0..ny {
+            let (cx, cy) = (mid(&xs, i), mid(&ys, j));
+            if inside(inner.x0, cx, inner.x1)
+                && inside(inner.y0, cy, inner.y1)
+                && seen.contains(&(i, j))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// A deterministic sequence of numbers, for many small cases.
+struct Lcg(u64);
+
+impl Lcg {
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 33) % n as u64) as i64
+    }
+
+    fn rect(&mut self, origin: i64, span: i64) -> Rect {
+        let (x, y) = (origin + self.below(span), origin + self.below(span));
+        r(
+            x,
+            y,
+            x + 1 + self.below(span / 2),
+            y + 1 + self.below(span / 2),
+        )
+    }
+}
+
+#[test]
+fn enclosing_by_doubled_ints_is_pythons_answer_by_floats() {
+    // Edges of both parities, so that midpoints fall on halves, near the
+    // origin and as far from it as a float holds every midpoint, the
+    // grid's margins too (2^52 nm).
+    let mut lcg = Lcg(7);
+    let mut enclosed = 0;
+    for origin in [-6, 0, (1 << 52) - 40, -(1 << 52) + 2] {
+        for _ in 0..4000 {
+            let ring: Vec<Rect> = (0..lcg.below(6)).map(|_| lcg.rect(origin, 13)).collect();
+            let inner = lcg.rect(origin, 13);
+            let found = encloses(&ring, &inner);
+            assert_eq!(
+                found,
+                encloses_by_floats(&ring, &inner),
+                "{ring:?} {inner:?}"
+            );
+            enclosed += usize::from(found);
+        }
+    }
+    // The cases reach both answers.
+    assert!(enclosed > 100, "{enclosed}");
+}
+
+#[test]
+fn beyond_2_52_nm_the_floats_midpoint_rounded_and_the_ints_dont() {
+    // Walls 1 nm thick at 2^52 nm: the midpoint of a wall's cell, 2^52 +
+    // 0.5, is no float, and Python's rounded to the wall's edge, which left
+    // a gap in it.
+    let at = 1 << 52;
+    let ring = [
+        r(at, at, at + 10, at + 1),
+        r(at, at + 9, at + 10, at + 10),
+        r(at, at, at + 1, at + 10),
+        r(at + 9, at, at + 10, at + 10),
+    ];
+    let inner = r(at + 4, at + 4, at + 6, at + 6);
+    assert!(encloses(&ring, &inner));
+    assert!(!encloses_by_floats(&ring, &inner));
+}
+
+#[test]
+fn a_ring_encloses_through_its_corners_only_if_they_meet_along_an_edge() {
+    let inner = r(400, 400, 600, 600);
+    let ring = [
+        r(0, 0, 1000, 100),
+        r(0, 900, 1000, 1000),
+        r(0, 0, 100, 1000),
+        r(900, 0, 1000, 1000),
+    ];
+    assert!(encloses(&ring, &inner));
+    // A gap of a nm on one side is a path.
+    let mut gapped = ring;
+    gapped[3] = r(900, 0, 1000, 899);
+    assert!(!encloses(&gapped, &inner));
+    // Pieces that meet at a corner's point alone leave a path through it.
+    let cornered = [
+        r(0, 0, 500, 100),
+        r(500, 100, 1000, 200),
+        r(0, 900, 1000, 1000),
+        r(0, 0, 100, 1000),
+        r(900, 100, 1000, 1000),
+    ];
+    assert!(!encloses(&cornered, &inner));
+    assert!(!encloses(&[], &inner));
+}
+
+#[test]
+fn edges_at_the_ends_of_64_bits_have_a_margin_beyond_them() {
+    let (low, high) = (i64::MIN, i64::MAX);
+    let ring = [
+        r(low, low, high, low + 1),
+        r(low, high - 1, high, high),
+        r(low, low, low + 1, high),
+        r(high - 1, low, high, high),
+    ];
+    assert!(encloses(&ring, &r(-1, -1, 1, 1)));
+}
+
+#[test]
+fn regions_keep_pythons_order() {
+    // The groups in the order of their first index, each ascending, as
+    // Python's sorted lists were, though a later rectangle joins them.
+    let rects = [
+        r(100, 0, 110, 10),
+        r(0, 0, 10, 10),
+        r(50, 0, 60, 10),
+        r(10, 0, 50, 10),
+        r(110, 0, 120, 10),
+        r(500, 500, 510, 510),
+    ];
+    assert_eq!(regions(&rects), [vec![0, 4], vec![1, 2, 3], vec![5]]);
+    assert_eq!(regions(&[]), Vec::<Vec<usize>>::new());
+    // A corner alone joins nothing.
+    assert_eq!(
+        regions(&[r(0, 0, 10, 10), r(10, 10, 20, 20)]),
+        [vec![0], vec![1]]
+    );
+}
+
+#[test]
+fn regions_swept_by_x_are_those_of_every_pair() {
+    let mut lcg = Lcg(11);
+    for _ in 0..4000 {
+        let rects: Vec<Rect> = (0..lcg.below(12)).map(|_| lcg.rect(0, 30)).collect();
+        // Every pair's joins, the groups by their least index.
+        let mut first: Vec<usize> = (0..rects.len()).collect();
+        loop {
+            let mut moved = false;
+            for i in 0..rects.len() {
+                for j in 0..rects.len() {
+                    if rects[i].touches(&rects[j]) && first[j] < first[i] {
+                        first[i] = first[j];
+                        moved = true;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        for i in 0..rects.len() {
+            match groups.iter_mut().find(|g| first[g[0]] == first[i]) {
+                Some(group) => group.push(i),
+                None => groups.push(vec![i]),
+            }
+        }
+        assert_eq!(regions(&rects), groups, "{rects:?}");
+    }
+}
+
+#[test]
+fn a_regions_part_is_its_first_rectangle() {
+    let wells = Region::new(vec![
+        r(200, 0, 300, 100),
+        r(0, 0, 50, 100),
+        r(250, 50, 400, 100),
+        r(50, 0, 100, 100),
+    ]);
+    assert_eq!(wells.lying(&r(60, 10, 70, 20)), (Within::In, Some(1)));
+    assert_eq!(wells.lying(&r(350, 60, 360, 70)), (Within::In, Some(0)));
+    assert_eq!(wells.lying(&r(90, 10, 210, 20)), (Within::Across, None));
+    assert_eq!(wells.lying(&r(120, 10, 130, 20)), (Within::Out, None));
+}
+
+#[test]
+fn union_area_counts_each_point_once() {
+    assert_eq!(union_area(&[]), Some(0));
+    // Nested, overlapping and touching spans in one slab.
+    let rects = [
+        r(0, 0, 10, 10),
+        r(0, 2, 10, 4),
+        r(0, 8, 10, 15),
+        r(0, 15, 10, 20),
+        r(5, 30, 10, 40),
+    ];
+    assert_eq!(union_area(&rects), Some(10 * 20 + 5 * 10));
+    // The area of lengths of 64 bits, past 64 bits itself.
+    let wide = r(0, 0, i64::MAX, i64::MAX);
+    let side = i128::from(i64::MAX);
+    assert_eq!(union_area(&[wide]), Some(side * side));
+    // Past 128 bits.
+    assert_eq!(
+        union_area(&[r(i64::MIN, i64::MIN, i64::MAX, i64::MAX)]),
+        None
+    );
+}
+
+#[test]
+fn covered_reads_no_further_than_its_answer() {
+    let rect = r(0, 0, 100, 100);
+    let read = [
+        Ok(r(0, 0, 60, 100)),
+        Ok(r(50, 0, 100, 100)),
+        Err("past the answer"),
+    ];
+    assert_eq!(covered(&rect, read), Ok(true));
+    let short = [Ok(r(0, 0, 60, 100)), Err("before the answer")];
+    assert_eq!(covered(&rect, short), Err("before the answer"));
+    let none: [Result<Rect, Infallible>; 0] = [];
+    assert_eq!(covered(&rect, none), Ok(false));
+}
+
+#[test]
+fn a_rectangle_lies_in_out_of_or_across_a_region() {
+    let rect = r(0, 0, 100, 100);
+    assert_eq!(
+        within(&rect, &[r(-10, -10, 50, 110), r(50, -10, 110, 110)]),
+        Within::In
+    );
+    assert_eq!(within(&rect, &[r(100, 0, 200, 100)]), Within::Out);
+    assert_eq!(within(&rect, &[r(50, -10, 110, 110)]), Within::Across);
+}
+
+/// Rectangles that need no reading, for `covered` and `joined`.
+fn read(rects: &[Rect]) -> impl Iterator<Item = Result<Rect, Infallible>> + '_ {
+    rects.iter().map(|r| Ok(*r))
+}
+
+#[test]
+fn a_gap_is_joined_where_filled_and_a_corner_by_the_bounding_rectangle() {
+    let (arm, strap, rail) = (
+        r(0, 0, 1000, 200),
+        r(1100, 100, 1300, 2000),
+        r(0, 0, 1500, 200),
+    );
+    assert_eq!(joined(&arm, &strap, read(&[arm, strap, rail])), Ok(true));
+    assert_eq!(joined(&arm, &strap, read(&[arm, strap])), Ok(false));
+    // Diagonal neighbours: their bounding rectangle must be filled.
+    let (a, b) = (r(0, 0, 10, 10), r(20, 20, 30, 30));
+    assert_eq!(joined(&a, &b, read(&[a, b])), Ok(false));
+    assert_eq!(joined(&a, &b, read(&[r(0, 0, 30, 30)])), Ok(true));
+}
+
+#[test]
+fn joined_reads_nothing_where_the_rectangles_touch() {
+    let (a, b) = (r(0, 0, 10, 10), r(10, 0, 20, 10));
+    assert_eq!(joined(&a, &b, [Err("read")]), Ok(true));
+    let apart = r(30, 0, 40, 10);
+    assert_eq!(joined(&a, &apart, [Err("read")]), Err("read"));
+    // Apart, it reads no further than to the gap's being filled.
+    let filled = [Ok(r(0, 0, 40, 10)), Err("past the answer")];
+    assert_eq!(joined(&a, &apart, filled), Ok(true));
+}
+
+#[test]
+fn one_rectangles_arithmetic_holds_at_the_ends_of_64_bits() {
+    let (low, high) = (
+        r(i64::MIN, 0, i64::MIN + 1, 1),
+        r(i64::MAX - 1, 0, i64::MAX, 1),
+    );
+    let dx = u128::from(u64::MAX - 2);
+    assert_eq!(low.squared_distance(&high), dx * dx);
+    assert_eq!(high.squared_distance(&low), dx * dx);
+    let corner = r(i64::MAX - 1, i64::MAX - 1, i64::MAX, i64::MAX);
+    let far = r(i64::MIN, i64::MIN, i64::MIN + 1, i64::MIN + 1);
+    assert_eq!(corner.squared_distance(&far), u128::MAX);
+    assert!(!low.touches(&high));
+    assert!(r(0, 0, 10, 10).touches(&r(10, 5, 20, 20)));
+    assert!(!r(0, 0, 10, 10).touches(&r(10, 10, 20, 20)));
+    assert_eq!(r(0, 0, 10, 10).squared_distance(&r(13, 14, 20, 20)), 25);
+}

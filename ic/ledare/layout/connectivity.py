@@ -34,7 +34,7 @@ from typing import NamedTuple
 import klayout.db as kdb
 
 from ic.ledare.layout.cell import Pin, Shape
-from ic.ledare.layout.geometry import Rect, Transform, covered
+from ic.ledare.layout.geometry import Rect, Transform, covered, regions
 from ic.ledare.layout.tech import Tech
 
 # The size of the squares the index sorts shapes into, in nm.
@@ -203,11 +203,11 @@ def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Prob
     draws no isolated p-wells), so taps of two nets in one of them short
     the nets. `wells` are the shapes of `_WELL_LAYERS`, by layer."""
     nwells = wells.get("nwell", [])
-    sets = _Sets(len(nwells))
-    for i, a in enumerate(nwells):
-        for j in range(i):
-            if a.touches(nwells[j]):
-                sets.union(i, j)
+    # Each n-well's region, by its first n-well.
+    region = [0] * len(nwells)
+    for group in regions(nwells):
+        for i in group:
+            region[i] = group[0]
     # The first tap of each net, by n-well (-1 for the substrate).
     taps: dict[int, dict[str, Shape]] = defaultdict(dict)
     for tap in conductors:
@@ -216,7 +216,7 @@ def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Prob
         inside = [i for i, well in enumerate(nwells) if well.overlaps(tap.rect)]
         implant = "nplus" if inside else "pplus"
         if any(rect.overlaps(tap.rect) for rect in wells.get(implant, [])):
-            taps[sets.find(inside[0]) if inside else -1].setdefault(tap.net, tap)
+            taps[region[inside[0]] if inside else -1].setdefault(tap.net, tap)
     problems = []
     for well, first in sorted(taps.items()):
         if len(first) > 1:

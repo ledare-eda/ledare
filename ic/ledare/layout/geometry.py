@@ -1,14 +1,20 @@
-"""Rectangles and transformations in integer nanometers."""
+"""Rectangles and transformations in integer nanometers.
+
+`Rect` and `Transform` are Python's values. The algorithms over many
+rectangles (`encloses`, `union_area`, `covered`, `within`, `regions`,
+`Region` and `joined`) are computed in Rust, by the crate `geometry`
+(geometry.rs), which this module calls through ic.ledare.layout._core
+(proposals/rows_in_rust.md, step 6), giving it the `Rect`s as they are.
+"""
 
 from __future__ import annotations
 
-import itertools
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from ic.ledare.layout import cell_pb2
+from ic.ledare.layout import _core, cell_pb2
 
 # How a rectangle lies against a region, the union of some rectangles, as a
 # channel or a resistor's strip against the n-wells (`within`): wholly in
@@ -145,123 +151,62 @@ class Rect:
         )
 
 
-def _grid(rects: Sequence[Rect], *more: Rect) -> tuple[list[int], list[int]]:
-    """The x and y edges of `rects` and `more`, sorted, with a margin."""
-    every = [*rects, *more]
-    xs = sorted({e for r in every for e in (r.x0, r.x1)})
-    ys = sorted({e for r in every for e in (r.y0, r.y1)})
-    return [xs[0] - 1, *xs, xs[-1] + 1], [ys[0] - 1, *ys, ys[-1] + 1]
-
-
 def encloses(ring: Sequence[Rect], inner: Rect) -> bool:
     """Whether the union of `ring` encloses `inner`: no path from beyond
     them all reaches it without crossing them, a gap as narrow as a
     corner's point being a path (the cells beside one another, corners
-    too, joined)."""
-    if not ring:
-        return False
-    xs, ys = _grid(ring, inner)
-    nx, ny = len(xs) - 1, len(ys) - 1
-
-    def covered(i: int, j: int) -> bool:
-        cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
-        return any(r.x0 < cx < r.x1 and r.y0 < cy < r.y1 for r in ring)
-
-    seen = {(0, 0)}
-    stack = [(0, 0)]
-    while stack:
-        i, j = stack.pop()
-        for di in (-1, 0, 1):
-            for dj in (-1, 0, 1):
-                k, m = i + di, j + dj
-                if 0 <= k < nx and 0 <= m < ny and (k, m) not in seen:
-                    if not covered(k, m):
-                        seen.add((k, m))
-                        stack.append((k, m))
-    for i in range(nx):
-        for j in range(ny):
-            cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
-            if inner.x0 < cx < inner.x1 and inner.y0 < cy < inner.y1:
-                if (i, j) in seen:
-                    return False
-    return True
+    too, joined). The Rust compares each cell's doubled midpoint, an int,
+    where Python compared the midpoint as a float: the same answer for
+    every edge within 2^52 nm of the origin, beyond which the float
+    rounded."""
+    return _core.encloses(ring, inner)
 
 
 def union_area(rects: Iterable[Rect]) -> int:
     """The area that `rects` cover together, each point once."""
-    rects = list(rects)
-    xs = sorted({r.x0 for r in rects} | {r.x1 for r in rects})
-    area = 0
-    for x0, x1 in itertools.pairwise(xs):
-        spans = sorted((r.y0, r.y1) for r in rects if r.x0 <= x0 and r.x1 >= x1)
-        covered, top = 0, None
-        for y0, y1 in spans:
-            if top is None or y0 >= top:
-                covered += y1 - y0
-                top = y1
-            elif y1 > top:
-                covered += y1 - top
-                top = y1
-        area += covered * (x1 - x0)
-    return area
+    return _core.union_area(rects)
 
 
-def covered(rect: Rect, actual: Sequence[Rect]) -> bool:
+def covered(rect: Rect, actual: Iterable[Rect]) -> bool:
     """Whether the union of `actual` covers `rect` exactly, however its
-    conductors are fractured or coalesced."""
-    missing = [rect]
-    for shape in actual:
-        remains = []
-        for r in missing:
-            if not r.overlaps(shape):
-                remains.append(r)
-                continue
-            x0, x1 = max(r.x0, shape.x0), min(r.x1, shape.x1)
-            y0, y1 = max(r.y0, shape.y0), min(r.y1, shape.y1)
-            if r.x0 < x0:
-                remains.append(Rect(r.x0, r.y0, x0, r.y1))
-            if x1 < r.x1:
-                remains.append(Rect(x1, r.y0, r.x1, r.y1))
-            if r.y0 < y0:
-                remains.append(Rect(x0, r.y0, x1, y0))
-            if y1 < r.y1:
-                remains.append(Rect(x0, y1, x1, r.y1))
-        missing = remains
-        if not missing:
-            return True
-    return not missing
+    conductors are fractured or coalesced. `actual` is read no further
+    than to where it does."""
+    return _core.covered(rect, actual)
+
+
+# The answers of `within` by the index that the Rust gives them.
+_WITHIN: tuple[Within, Within, Within] = ("in", "out", "across")
 
 
 def within(rect: Rect, region: Sequence[Rect]) -> Within:
     """How `rect` lies against the union of `region`: wholly in it, wholly
     out of it, or across its edge. A side on the region's edge isn't
     across it."""
-    near = [r for r in region if r.overlaps(rect)]
-    if not near:
-        return "out"
-    return "in" if covered(rect, near) else "across"
+    return _WITHIN[_core.within(rect, region)]
 
 
 def regions(rects: Sequence[Rect]) -> list[list[int]]:
     """`rects`' indices grouped by touch, transitively, as shapes of one
     layer join (`Rect.touches`): each group in the order of its first
     index, the groups in the order of theirs."""
-    parent = list(range(len(rects)))
+    return _core.regions(rects)
 
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
 
-    for i, a in enumerate(rects):
-        for j in range(i):
-            if a.touches(rects[j]):
-                parent[find(i)] = find(j)
-    groups: dict[int, list[int]] = {}
-    for i in range(len(rects)):
-        groups.setdefault(find(i), []).append(i)
-    return sorted(groups.values())
+def regions_by(rects: Sequence[Rect], keys: Sequence[Hashable | None]) -> list[int]:
+    """Each of `rects`' region among those of its key, `keys`' each, as
+    `regions` groups them, by the index in `rects` of the region's first
+    rectangle: as a layer's shapes of one net join. A rectangle whose key
+    is None, as a shape without a net, is a region of its own."""
+    by: dict[Hashable, list[int]] = {}
+    for i, key in enumerate(keys):
+        if key is not None:
+            by.setdefault(key, []).append(i)
+    first = list(range(len(rects)))
+    for members in by.values():
+        for group in regions([rects[i] for i in members]):
+            for k in group:
+                first[members[k]] = members[group[0]]
+    return first
 
 
 class Region:
@@ -272,17 +217,14 @@ class Region:
 
     def __init__(self, rects: Iterable[Rect]) -> None:
         self.rects = list(rects)
-        self._first = {i: group[0] for group in regions(self.rects) for i in group}
+        self._region = _core.Region(self.rects)
 
     def lying(self, rect: Rect) -> tuple[Within, int | None]:
         """How `rect` lies against the union (`within`) and, where it lies
         in it, the connected part that holds it, by the index of that
         part's first rectangle; None where it doesn't."""
-        where = within(rect, self.rects)
-        if where != "in":
-            return where, None
-        first = next(i for i, r in enumerate(self.rects) if r.overlaps(rect))
-        return where, self._first[first]
+        where, part = self._region.lying(rect)
+        return _WITHIN[where], part
 
 
 def joined(a: Rect, b: Rect, actual: Sequence[Rect]) -> bool:
@@ -294,15 +236,7 @@ def joined(a: Rect, b: Rect, actual: Sequence[Rect]) -> bool:
     a strap while both stand on one continuous rail; a notch that nothing
     fills still fails.
     """
-    if a.touches(b):
-        return True
-    x0, x1 = max(a.x0, b.x0), min(a.x1, b.x1)
-    y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
-    if x0 < x1:
-        return covered(Rect(x0, min(a.y1, b.y1), x1, max(a.y0, b.y0)), actual)
-    if y0 < y1:
-        return covered(Rect(min(a.x1, b.x1), y0, max(a.x0, b.x0), y1), actual)
-    return covered(a.union(b), actual)
+    return _core.joined(a, b, actual)
 
 
 @dataclass(frozen=True)

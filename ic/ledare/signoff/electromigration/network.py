@@ -50,6 +50,7 @@ from scipy import sparse
 
 from ic.ledare.layout.cell import Cell, Pin, Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import regions as touching
 from ic.ledare.layout.tech import NODE_LAYERS, Resistances, Tech
 from ic.ledare.signoff.electromigration.mesh import (
     MESH_ASPECT,
@@ -283,21 +284,10 @@ def networks(
 
 def _pieces(rects: Sequence[Rect]) -> list[list[Rect]]:
     """`rects` by piece of metal: those that overlap or share a stretch of
-    edge are one (`Rect.touches`), as those that touch only at a corner
-    share no face of a mesh; each piece's in their order."""
-    sets = Sets()
-    index = Index()
-    for k, rect in enumerate(rects):
-        sets.new()
-        index.add(k, rect)
-    for k, rect in enumerate(rects):
-        for j in index.near(rect):
-            if j > k and rect.touches(rects[j]):
-                sets.union(k, j)
-    found: dict[int, list[Rect]] = defaultdict(list)
-    for k, rect in enumerate(rects):
-        found[sets.find(k)].append(rect)
-    return list(found.values())
+    edge are one (`Rect.touches`, `geometry.regions`), as those that touch
+    only at a corner share no face of a mesh; each piece's in their
+    order."""
+    return [[rects[k] for k in group] for group in touching(rects)]
 
 
 class _Builder:

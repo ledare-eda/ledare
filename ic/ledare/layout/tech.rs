@@ -282,7 +282,8 @@ impl Tech {
         self.required(self.layer(layer)?.min_width_nm, || format!("{layer} width"))
     }
 
-    fn is_metal(&self, layer: &str) -> bool {
+    /// Whether `layer` is one of the descriptor's `metals`.
+    pub fn is_metal(&self, layer: &str) -> bool {
         self.layout().metals.iter().any(|metal| metal == layer)
     }
 
@@ -419,6 +420,13 @@ impl Tech {
             ),
             _ => self.required(self.layer(layer)?.min_space_nm, || format!("{layer} space")),
         }
+    }
+
+    /// The space that a rule gives from `layer`'s shapes to `other`'s, a
+    /// layer of its own; None where none does, which `space` makes an
+    /// error, without the error's words, which the spacing would drop.
+    pub fn rule_space(&self, layer: &str, other: &str) -> Option<i64> {
+        self.rule(layer, other).and_then(|rule| rule.space_nm)
     }
 
     /// The space that other shapes of `layer` keep from one at least
