@@ -2,6 +2,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ic/ledare/layout:rust_sources.bzl", "rust_sources")
+load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ic/ledare:users"])
@@ -233,7 +234,9 @@ py_test(
 # of them, as no Rust value crosses between extensions
 # (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
 # extensions, ..."). The declarations' checks and patterns, the rows' checks
-# and the mirroring came first, of the crate `rows`, then the planning.
+# and the mirroring came first, of the crate `rows`, then the planning, then
+# the building, the stacking, the rings and the rows' taps, with the
+# placement's own copy of the PDK's rules and the tap distance's crate.
 pyo3_module(
     name = "placement_extension",
     srcs = ["placement_extension.rs"],
@@ -243,7 +246,10 @@ pyo3_module(
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout:mirrored_rust",
         "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/taps:taps_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -252,23 +258,33 @@ pyo3_module(
 # Python that it replaces (proposals/rows_in_rust.md): the declarations'
 # checks and patterns (declarations.py, and native.py's passive rows' and
 # frames' constructors), the rows' checks (checking.py), the mirroring
-# (mirroring.py) and the planning (planning.py), which the wrappers call
-# through placement_extension, and the Stick front end reads a row's
-# pattern and checks a declaration with. Built with overflow checks, so
-# that a sum of fingers or a scaled fraction past what its ints hold, which
-# Python's would hold and no layout reaches, panics rather than wraps.
+# (mirroring.py), the planning (planning.py), the building (building.py),
+# the stacking (stacking.py), the rings (rings.py) and the rows' taps
+# (taps.py), which the wrappers call through placement_extension, and the
+# Stick front end reads a row's pattern and checks a declaration with.
+# Built with overflow checks, so that a sum of fingers, a scaled fraction or
+# a length past what its ints hold, which Python's would hold and no layout
+# reaches, panics rather than wraps.
 rust_library(
     name = "rows_rust",
     srcs = [
+        "building.rs",
+        "building_tests.rs",
         "checking.rs",
         "checking_tests.rs",
         "declarations.rs",
         "declarations_tests.rs",
+        "fixtures_tests.rs",
         "mirroring.rs",
         "mirroring_tests.rs",
         "planning.rs",
         "planning_tests.rs",
+        "rings.rs",
         "rows.rs",
+        "stacking.rs",
+        "stacking_tests.rs",
+        "taps.rs",
+        "taps_tests.rs",
         "text.rs",
     ],
     crate_name = "rows",
@@ -276,14 +292,20 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:spacing_rust",
+        "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/taps:taps_rust",
     ],
 )
 
 # What the Python tests, which test the crate through the wrappers, don't
 # reach: the patterns' and the problems' words where no wrapper's caller
-# asks, the dicts' orders, and Python's text as the crate reads it.
+# asks, the dicts' orders, Python's text as the crate reads it, and the
+# stages' steps that the tests once called by their private names, on each
+# PDK's descriptor.
 rust_test(
     name = "rows_rust_test",
     size = "small",
@@ -291,6 +313,16 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":rows_rust",
+    data = ["//ic/ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath //ic/ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Every Rust source of the repository's own that the placement extension

@@ -31,6 +31,7 @@ rust_library(
     crate_name = "taps",
     deps = [
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout:tech_rust",
     ],
 )

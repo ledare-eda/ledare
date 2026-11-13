@@ -91,7 +91,9 @@ mod _core {
     /// The layout rules of a PDK (`tech::Tech`), from its descriptor's
     /// bytes, which raise `error` where a rule is missing. Where tech.py's
     /// method returns a message of the descriptor, this returns its index.
-    #[pyclass(frozen)]
+    /// Weakly referenced, so that the rows' placement keeps its own copy
+    /// of the rules as long as these (rows/building.py's `rules`).
+    #[pyclass(frozen, weakref)]
     struct Tech {
         tech: tech::Tech,
         error: Py<PyType>,
@@ -1844,6 +1846,13 @@ mod _core {
     /// words.
     fn emptied(empty: geometry::Empty) -> PyErr {
         PyValueError::new_err(empty.to_string())
+    }
+
+    /// A diffusion's space to an n-well, `space` nm, looked for within
+    /// `within` nm, as what chose its limit (`taps::describe_space`).
+    #[pyfunction]
+    fn tap_describe_space(space: f64, within: i64) -> String {
+        taps::describe_space(space, within)
     }
 
     /// The greatest sum of a point of `diffusion`'s distances in `a` and in

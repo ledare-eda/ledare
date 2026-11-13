@@ -372,6 +372,23 @@ pub fn limit(
     Ok(Limit { allowed, space })
 }
 
+/// A diffusion's space to an n-well, `space` nm, as what chose its limit,
+/// looked for within `within` nm (`Limit::space`): "n-well 0.76 um from
+/// n-diffusion", or where it found none, "no n-well near n-diffusion within
+/// 50 um" (taps.py's `Measured.describe_space`).
+pub fn describe_space(space: f64, within: i64) -> String {
+    if space.is_infinite() {
+        return format!(
+            "no n-well near n-diffusion within {} um",
+            python_format::format_g(python_format::true_divide(within, 1000))
+        );
+    }
+    format!(
+        "n-well {} um from n-diffusion",
+        python_format::format_fixed(space / 1000.0, 2)
+    )
+}
+
 /// Where a region's paths may go: its free space, the points at which a
 /// shortest path in it may bend (`corners`), and the segments that leave
 /// it.

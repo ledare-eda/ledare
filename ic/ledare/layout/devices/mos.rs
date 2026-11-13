@@ -204,6 +204,15 @@ pub struct Row {
     pub butts: Vec<Rect>,
 }
 
+impl Row {
+    /// Its diffusion and its butted taps, across which its implant and
+    /// well reach and its tap rows span: mos.py's `Row.extent`.
+    pub fn extent(&self) -> Rect {
+        Rect::bounding(std::iter::once(self.active).chain(self.butts.iter().copied()))
+            .unwrap_or(self.active)
+    }
+}
+
 /// The pitches of a PDK's transistor rows: mos.py's `Dimensions`, its
 /// dicts as (layer, figure) pairs in their order.
 ///

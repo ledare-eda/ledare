@@ -1,7 +1,7 @@
 //! Python's own formats and divisions, as Ledare's Rust writes the words
-//! and computes the floats that its Python did: a float as the format "g"
-//! writes it, a str as `repr` writes it, and an int divided by an int as
-//! Python's `/` divides them, correctly rounded.
+//! and computes the floats that its Python did: a float as the formats "g"
+//! and "f" write it, a str as `repr` writes it, and an int divided by an
+//! int as Python's `/` divides them, correctly rounded.
 
 /// `value` as Python's format of it with "g" writes it: six significant
 /// digits, without trailing zeros, in an exponent's form below 1e-4 or from
@@ -44,6 +44,20 @@ pub fn format_g(value: f64) -> String {
         "{sign}{first}{point}{rest}e{exponent_sign}{:02}",
         exponent.unsigned_abs()
     )
+}
+
+/// `value` as Python's format of it with ".{digits}f" writes it: the
+/// decimal of `digits` places nearest its exact value, ties to the even, as
+/// Rust's own fixed format rounds too; "inf", "-inf" and "nan" as Python
+/// writes them.
+pub fn format_fixed(value: f64, digits: usize) -> String {
+    if value.is_nan() {
+        return "nan".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "inf" } else { "-inf" }.to_string();
+    }
+    format!("{value:.digits$}")
 }
 
 /// `text` as Python's repr of a str writes it, for the names in errors: in
@@ -142,6 +156,30 @@ mod tests {
             (f64::NAN, "nan"),
         ] {
             assert_eq!(format_g(value), written, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn floats_are_written_as_pythons_f() {
+        // Python's f"{value:.{digits}f}", ties to the even of the exact
+        // binary value.
+        for (value, digits, written) in [
+            (0.125, 2, "0.12"),
+            (0.375, 2, "0.38"),
+            (2.5, 0, "2"),
+            (3.5, 0, "4"),
+            (1.0005, 3, "1.000"),
+            (2.675, 2, "2.67"),
+            (15.284999999999998, 3, "15.285"),
+            (-0.0004, 3, "-0.000"),
+            (12.3456789, 3, "12.346"),
+            (0.76, 2, "0.76"),
+            (1e22, 3, "10000000000000000000000.000"),
+            (f64::INFINITY, 3, "inf"),
+            (f64::NEG_INFINITY, 2, "-inf"),
+            (f64::NAN, 3, "nan"),
+        ] {
+            assert_eq!(format_fixed(value, digits), written, "{value:?}");
         }
     }
 

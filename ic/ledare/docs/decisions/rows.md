@@ -285,7 +285,7 @@ contacts' space but three at the array's (1.77 to 1.86 um long on gf180mcuD)
 draw three columns at the contacts' space, no array, as many contacts as the
 array's space would draw in a tap 0.09 um less tall. The rows beside a tap of
 more than one row keep their contacts at least a contact and the array's space,
-its pitch, 0.50 um on gf180mcuD, from the tap's (`stacking._tap_array_gap`): its
+its pitch, 0.50 um on gf180mcuD, from the tap's (`stacking::tap_array_gap`): its
 deck takes contacts within 0.32 um of each other for one array, and holds every
 space in one of 16 contacts or more, 1.5 um or more across, to 0.28 um, as the
 DRC package's own coding of CO.2b does. A gate's head 0.255 um above a tap of
@@ -395,7 +395,7 @@ whose outer ends is on its bulk is refused, naming the ends' nets, and planning
 turns a butted row to end on its bulk at as many outer ends as it can before
 sharing diffusion as often as it can. A butted row's implant is a band of its
 own, as no neighbour shares its implant (`checking._butted`):
-`stacking._implants` stops it at the butting edges, and runs the taps' implant
+`stacking::implants` stops it at the butting edges, and runs the taps' implant
 from each to the rows' edge across the band, where it meets the neighbours'
 band, theirs too, cut around gate contacts where the PDK keeps p+ off them
 (SKY130's licon.9). Two butted rows side by side, of the two implants, put each
@@ -448,7 +448,7 @@ to read (G7, the forward-biased diffusions that rings surround).
   height, beside the rows that the ring surrounds, as near as the rules between
   their shapes and the column's let it, and far enough that the two implants
   meet halfway between the rows' edge and the column's tap, each reaching past
-  its own diffusion, as stacking meets two rows' (`stacking._boundary`), with
+  its own diffusion, as stacking meets two rows' (`stacking::boundary`), with
   the column's p+ the PDK's clearance from the rows' gate contacts where it has
   one (SKY130's licon.9). The ring's net's tap rows from its top to its bottom
   stop at the columns, flush, so that the ring's outline has no step in its
@@ -480,7 +480,7 @@ to read (G7, the forward-biased diffusions that rings surround).
   past its tap rather than 0.16 um, and a longer span after a short one stood
   its contacts outside the tap and its metal. Within the ring the columns'
   implant stands from their taps to where it meets the rows', which stops there
-  (`stacking._columned`). The columns' conductors are in a piece beside each of
+  (`stacking::columned`). The columns' conductors are in a piece beside each of
   the ring's rows, which moves with it as a lowering spreads them
   (`NativeRows.owners`), and placed again further apart, a ring holds more
   contacts, so `place_again` takes a different number of shapes where rows have
@@ -574,7 +574,7 @@ placed after the rings that they surround; its taps' kind is the other of that
 ring's (`planning`), as its net may be no transistor's bulk; its n-well is an
 annulus over its columns and tap rows, each side at least the well's least
 width, grown outwards, or the inner ring's well stops its enclosure past that
-ring's taps (`stacking._seconds`). `checking` refuses other rows between the two
+ring's taps (`stacking::seconds`). `checking` refuses other rows between the two
 rings, a second ring on the bulk of the inner ring's transistors, and `ring` a
 ring around a second ring or on the inner ring's net. Where the descriptor gives
 the second ring's figures (`LayoutRules.second_ring`, gf180mcuD's),
@@ -938,12 +938,12 @@ when a block needs them.
 **Where the PDK keeps p+ implant off poly contacts, rows split that implant into
 full-width bands around every row's gate contacts and keep only bands with
 diffusion.** `MosRules.poly_contact_to_pplus_nm` gives the clearance (SKY130
-licon.9, 0.11 um). `stacking._implants` cuts the run's rectangle across its full
+licon.9, 0.11 um). `stacking::implants` cuts the run's rectangle across its full
 width at each contact's clearance, its own rows' and its neighbours'; scraps
 without diffusion are dropped. Each gap is at least a contact and two clearances
 tall, on SKY130 0.39 um against psdm.2's 0.38 um, and there are no notches. The
 heads' placement (`mos._head_contact_top`) and the rows' spacing
-(`stacking._active_gap`) keep contacts clear of enclosed p-diffusion and p-taps,
+(`stacking::active_gap`) keep contacts clear of enclosed p-diffusion and p-taps,
 so each remaining band still encloses its rows' diffusion. A PDK without the
 rule keeps the run's rectangle. *Rejected:* holes or local cutbacks around
 contacts (introduce notches and narrow implant necks); larger gaps between rows
