@@ -2049,6 +2049,23 @@ not the lowering, whose reflection about a free centre is the same on x);
 accepting an axis that the transform keeps, as the lowering does, which holds
 the pairs alike on it (a `free` that frees nothing).
 
+**A client labels its orders, spacings and widths by a field, `label`, which the
+lowering's reasons quote; without one, the lowering names them `order <name>`,
+`spacing <name>` and `width <name>`.** A picture labels its orders
+`order.<a>.<b>` and its spacings and widths as their statements are written. The
+lowering reads no prefix of a name for it, as it did (`order.`, `spacing(`,
+`width(`), nor a reason's first word for the routing object that a keep-off
+choice names, which it carries as a field. A label is how its client writes the
+item, not what it states, so it takes no part in the item's equality or hash:
+the lowering matches orders by equality, a graph's against the layout's
+statements, and a labelled order once went unmatched, which changed the orders
+that the lowering reported. A graph's program prints a label only where it is
+set (`Graph.python`). *Rejected:* a field of its own for each kind (an order's
+`said`, a spacing's and a width's `statement`: three names for one thing); a
+label in the authoring API (no authored block needs one, and its reasons name
+its objects by their names); the label in the equality, each site that matches
+items setting it aside (every site would have to, and a new one would forget).
+
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,
 not distances, and the rows engine's `Stack.spacing` counted pitches, which the

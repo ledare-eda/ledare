@@ -871,7 +871,9 @@ the loop did, and its goldens move with it.
     last dot and the record keys by the whole net; no layout moved. Every
     lowering completes its orders, authored routing's too, and none against a
     shape that no object holds; of the 59 block layouts, that moved the authored
-    double tail on SKY130 alone, 0.19 µm taller.
+    double tail on SKY130 alone, 0.19 µm taller. Labels are fields: an order's,
+    a spacing's and a width's `label`, which a picture fills and the lowering's
+    reasons quote, else `order <name>`, `spacing <name>` and `width <name>`.
 
 11. **The messages and the program.**
 

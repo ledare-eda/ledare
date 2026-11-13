@@ -88,11 +88,7 @@ def spaces_asked(
         if relaxed is not None:
             found.drawn[layer] = relaxed
     for spacing in spacings:
-        by = (
-            spacing.name
-            if spacing.name.startswith("spacing(")
-            else f"spacing {spacing.name}"
-        )
+        by = spacing.label or f"spacing {spacing.name}"
         for layer in tech.metals[1:]:
             least = _Least(least_spacing(tech, layer, spacing.times), by)
             for a in spacing.a:

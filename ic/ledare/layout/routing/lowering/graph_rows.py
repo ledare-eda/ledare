@@ -585,7 +585,7 @@ def graph_orders(
     object with shapes, on the order's layers where it names them."""
     extents, objects = spaces.extents, spaces.objects
     for i, order in enumerate(graph.orders):
-        label = order.label(i)
+        label = order.labelled(i)
         if order.direction not in ("left_to_right", "bottom_to_top", "top_to_bottom"):
             raise LayoutError(f"{label}: unsupported direction")
         if not order.items or len(set(order.items)) != len(order.items):

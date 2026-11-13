@@ -969,11 +969,13 @@ class RenamedTest(unittest.TestCase):
 
     def test_an_order_is_renamed_with_what_it_orders(self) -> None:
         # ALONE's columns have no names, so an edit before its vias renames
-        # them, and the order named after two of them.
+        # them, and the order named after two of them, labelled so, as a
+        # picture labels its orders.
         def ordered(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
             found = named(picture)
             a, b = (found.points[cell] for cell in sorted(picture.nodes)[:2])
-            order = SpatialOrder("left_to_right", (a, b), f"order.{a}.{b}")
+            name = f"order.{a}.{b}"
+            order = SpatialOrder("left_to_right", (a, b), name, label=name)
             return replace(found, graph=replace(found.graph, orders=(order,)))
 
         found = outcomes(ordered)

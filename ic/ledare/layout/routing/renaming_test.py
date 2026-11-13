@@ -17,6 +17,7 @@ from ic.ledare.layout.routing.graph import (
     Segment,
     Spacing,
     Via,
+    Width,
 )
 from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -85,6 +86,20 @@ class ReversingTest(unittest.TestCase):
         # A pin keeps its native source.
         pins = [n for n in renamed.nodes if isinstance(n, Pin)]
         self.assertEqual([n.source for n in pins], ["A", "B"])
+
+    def test_a_renamed_spacing_or_width_loses_its_label(self) -> None:
+        # Renamed, a spacing's and a width's reasons name them by their new
+        # names, as the label is its client's text of the old ones.
+        graph = Graph(
+            (),
+            (),
+            spacings=(Spacing("spacing(x)", ("x",), ("y",), 2, label="spacing(x)"),),
+            widths=(Width("width(x)", ("x",), 1000, label="width(x)"),),
+        )
+        renamed, _ = reversing(graph, {})
+        (spaced,), (wide,) = renamed.spacings, renamed.widths
+        self.assertEqual((spaced.label, wide.label), ("", ""))
+        self.assertNotEqual((spaced.name, wide.name), ("spacing(x)", "width(x)"))
 
 
 class RelabellingTest(unittest.TestCase):
