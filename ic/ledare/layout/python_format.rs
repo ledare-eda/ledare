@@ -1,0 +1,169 @@
+//! Python's own formats and divisions, as Ledare's Rust writes the words
+//! and computes the floats that its Python did: a float as the format "g"
+//! writes it, a str as `repr` writes it, and an int divided by an int as
+//! Python's `/` divides them, correctly rounded.
+
+/// `value` as Python's format of it with "g" writes it: six significant
+/// digits, without trailing zeros, in an exponent's form below 1e-4 or from
+/// 1e6.
+pub fn format_g(value: f64) -> String {
+    if value.is_nan() {
+        return "nan".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "inf" } else { "-inf" }.to_string();
+    }
+    // Six significant digits, correctly rounded, as Python's are.
+    let scientific = format!("{value:.5e}");
+    let (mantissa, exponent) = scientific.split_once('e').expect("an exponent");
+    let exponent: i32 = exponent.parse().expect("a whole exponent");
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(mantissa) => ("-", mantissa),
+        None => ("", mantissa),
+    };
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let digits = match digits.trim_end_matches('0') {
+        "" => "0",
+        digits => digits,
+    };
+    if (-4..6).contains(&exponent) {
+        if exponent < 0 {
+            let zeros = "0".repeat((-exponent - 1) as usize);
+            return format!("{sign}0.{zeros}{digits}");
+        }
+        let whole = exponent as usize + 1;
+        if digits.len() <= whole {
+            return format!("{sign}{digits}{}", "0".repeat(whole - digits.len()));
+        }
+        return format!("{sign}{}.{}", &digits[..whole], &digits[whole..]);
+    }
+    let (first, rest) = digits.split_at(1);
+    let point = if rest.is_empty() { "" } else { "." };
+    let exponent_sign = if exponent < 0 { '-' } else { '+' };
+    format!(
+        "{sign}{first}{point}{rest}e{exponent_sign}{:02}",
+        exponent.unsigned_abs()
+    )
+}
+
+/// `text` as Python's repr of a str writes it, for the names in errors: in
+/// single quotes, or double where it holds a single quote and no double
+/// one, with backslashes, its quote and ASCII's control characters escaped.
+pub fn repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut written = String::with_capacity(text.len() + 2);
+    written.push(quote);
+    for c in text.chars() {
+        match c {
+            '\\' => written.push_str("\\\\"),
+            '\n' => written.push_str("\\n"),
+            '\r' => written.push_str("\\r"),
+            '\t' => written.push_str("\\t"),
+            c if c == quote => {
+                written.push('\\');
+                written.push(c);
+            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                written.push_str(&format!("\\x{:02x}", c as u32));
+            }
+            c => written.push(c),
+        }
+    }
+    written.push(quote);
+    written
+}
+
+/// `n / d` as Python divides two ints: the float nearest the exact
+/// quotient, ties to the even, for any `n` and any `d` but 0, where `n as
+/// f64 / d as f64` rounds twice where `n` or `d` is past 2^53.
+pub fn true_divide(n: i64, d: i64) -> f64 {
+    assert!(d != 0, "division by zero");
+    let negative = (n < 0) != (d < 0);
+    let (a, b) = (u128::from(n.unsigned_abs()), u128::from(d.unsigned_abs()));
+    const EXACT: u128 = 1 << 53;
+    let magnitude = if a == 0 {
+        0.0
+    } else if a <= EXACT && b <= EXACT {
+        // Both are floats exactly, and one division rounds once.
+        a as f64 / b as f64
+    } else {
+        // `a` scaled up to 127 bits, so that the quotient keeps 63 or more
+        // of them, and whether any more past them are set: rounded to 53
+        // by hand, to the nearest, ties to the even.
+        let scale = 127 - (128 - a.leading_zeros());
+        let wide = a << scale;
+        let (q, sticky) = (wide / b, wide % b != 0);
+        let shift = (128 - q.leading_zeros()) - 53;
+        let kept = q >> shift;
+        let rest = q & ((1 << shift) - 1);
+        let half = 1 << (shift - 1);
+        let up = rest > half || (rest == half && (sticky || kept & 1 == 1));
+        // Exact: a whole number of 54 bits at most, times a power of 2.
+        (kept + u128::from(up)) as f64 * 2f64.powi(shift as i32 - scale as i32)
+    };
+    if negative { -magnitude } else { magnitude }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn floats_are_written_as_pythons_g() {
+        for (value, written) in [
+            (85.0, "85"),
+            (130.0, "130"),
+            (-40.0, "-40"),
+            (27.5, "27.5"),
+            (0.0, "0"),
+            (-0.0, "-0"),
+            (0.001, "0.001"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-05"),
+            (123456.0, "123456"),
+            (1234567.0, "1.23457e+06"),
+            (1e100, "1e+100"),
+            (2.5e-7, "2.5e-07"),
+            (0.1 + 0.2, "0.3"),
+            (999999.5, "1e+06"),
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
+            (f64::NAN, "nan"),
+        ] {
+            assert_eq!(format_g(value), written, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn names_are_written_as_pythons_repr() {
+        assert_eq!(repr("m9"), "'m9'");
+        assert_eq!(repr(""), "''");
+        assert_eq!(repr("it's"), "\"it's\"");
+        assert_eq!(repr("'\""), "'\\'\"'");
+        assert_eq!(repr("a\\b\n\t\u{1}"), "'a\\\\b\\n\\t\\x01'");
+        assert_eq!(repr("µm"), "'µm'");
+    }
+
+    #[test]
+    fn ints_are_divided_as_pythons() {
+        // Python's `n / 1000` and `n / d`, correctly rounded where a
+        // division of their floats rounds twice.
+        assert_eq!(true_divide(-1500, 1000), -1.5);
+        assert_eq!(true_divide(2345, 1000), 2.345);
+        assert_eq!(true_divide(0, 7), 0.0);
+        assert_eq!(true_divide(i64::MAX, 1000), 9223372036854776.0);
+        assert_eq!(true_divide(i64::MIN, 1000), -9223372036854776.0);
+        assert_eq!(true_divide((1 << 53) + 1, 1), 9007199254740992.0);
+        assert_eq!(true_divide((1 << 53) + 3, 1), 9007199254740996.0);
+        assert_eq!(true_divide(9007199254740993001, 1000), 9007199254740994.0);
+        assert_eq!(true_divide(i64::MAX, i64::MIN), -1.0);
+        assert_eq!(true_divide(1, i64::MIN), -1.0842021724855044e-19);
+        assert_eq!(true_divide(3, i64::MAX), 3.2526065174565133e-19);
+        assert_eq!(true_divide(1 << 53, i64::MAX), 0.0009765625);
+        assert_eq!(true_divide(3, -2), -1.5);
+    }
+}

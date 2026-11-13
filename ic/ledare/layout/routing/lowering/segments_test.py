@@ -10,8 +10,8 @@ from itertools import combinations, pairwise, product
 from typing import cast
 from unittest.mock import patch
 
-from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
 from ic.ledare.layout.routing import segment_cases as cases

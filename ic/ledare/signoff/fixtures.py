@@ -43,8 +43,8 @@ import numpy as np
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
-from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import mos, primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, layout, row, tap
 from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk

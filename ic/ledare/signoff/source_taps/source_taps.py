@@ -67,7 +67,6 @@ from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import (
     Cell,
     GuardRingStatement,
@@ -76,6 +75,7 @@ from ic.ledare.layout.cell import (
     TapRowRecord,
     TransistorRowRecord,
 )
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect, Transform, covered
 from ic.ledare.layout.rows import building, planning, rings, stacking
 from ic.ledare.layout.taps import taps as taps_lib

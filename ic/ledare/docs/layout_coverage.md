@@ -460,12 +460,12 @@ implemented.
 [mirror]: ../signoff/symmetry/mirror.py
 [mirror-bank]: ../../blocks/mirror_bank/mirror_bank_layout.py
 [model-gaps]: proposals/done/matching.md#not-yet-at-all
-[mos]: ../layout/mos.py
+[mos]: ../layout/devices/mos.py
 [native]: routing.md#native-transistor-rows
 [native-code]: ../layout/rows/native.py
 [native-frames]: routing.md#frames-side-by-side
 [ota]: ../../blocks/ota/ota_layout.py
-[passives]: ../layout/passives.py
+[passives]: ../layout/devices/passives.py
 [pdk-format]: ../pdk/pdk.proto
 [pdk-rules]: proposals/done/pdk_rules.md#the-inventory
 [picture-gaps]: proposals/routing_pictures.md#what-the-rows-engine-draws-that-a-picture-cant
@@ -479,7 +479,7 @@ implemented.
 [pin-positions]: layout.md#stated-pin-positions
 [planning]: ../layout/rows/planning.py
 [power-switch]: ../../blocks/power_switch/power_switch_layout.py
-[primitives]: ../layout/primitives.py
+[primitives]: ../layout/devices/primitives.py
 [rail-landings]: pictures.md#landings-on-a-rail
 [resistor-cases]: ../layout/routing/pictures/resistor_cases.py
 [resistor-preamp]: ../../blocks/resistor_preamp/resistor_preamp_layout.py

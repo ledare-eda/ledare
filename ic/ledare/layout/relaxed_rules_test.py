@@ -1879,5 +1879,27 @@ class SpaceTest(unittest.TestCase):
                 )
 
 
+class PiecesTest(unittest.TestCase):
+    """Which object stands for a piece of a net's metal, where equal
+    `Shape`s, which differ only in their source, are several objects."""
+
+    def test_the_joined_shape_that_the_pieces_chose_stands(self) -> None:
+        a = Shape("m1", Rect(10, 0, 20, 10), "n")
+        b = Shape("m1", Rect(0, 0, 10, 10), "n", source=1)
+        alias = Shape("m1", Rect(0, 0, 10, 10), "n", source=2)
+        d = Shape("m1", Rect(20, 0, 30, 10), "n")
+        self.assertEqual(alias, b)
+        joined = relaxed_rules._Joined(GF, [a, b])
+        # `b`, the newest of the two that touch, stands for them both.
+        self.assertIs(joined.piece(a), b)
+        self.assertIs(joined.piece(alias), alias)
+        piece = relaxed_rules._pieces(joined, [d], [a, alias])
+        # `d` touches `a`, whose piece `joined`'s `b` stands for, not the
+        # alias given beside it.
+        self.assertIs(piece(d), b)
+        self.assertIs(piece(a), b)
+        self.assertIs(piece(alias), alias)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
+pub use python_format::{format_g, repr};
+
 use pdk_rust_proto::ledare::{
     CurrentLimit, Cut, ElectromigrationRules, Layer, LayerResistance, LayoutRules, Pdk, Rule,
     electromigration, matched_cuts, tap_distance,
@@ -86,6 +88,8 @@ pub type TapLimit = (i64, Vec<(i64, i64)>);
 
 /// How far a layer must enclose another: on every side, and on two
 /// opposite sides (the ends).
+///
+/// Mirrored: `ic.ledare.layout.tech.Enclosure`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Enclosure {
     pub sides: i64,
@@ -1113,80 +1117,6 @@ fn entry<'a, T>(
         (Some((found, _)), None) => Some(found),
         _ => None,
     }
-}
-
-/// `value` as Python's format of it with "g" writes it: six significant
-/// digits, without trailing zeros, in an exponent's form below 1e-4 or from
-/// 1e6.
-pub fn format_g(value: f64) -> String {
-    if value.is_nan() {
-        return "nan".to_string();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "inf" } else { "-inf" }.to_string();
-    }
-    // Six significant digits, correctly rounded, as Python's are.
-    let scientific = format!("{value:.5e}");
-    let (mantissa, exponent) = scientific.split_once('e').expect("an exponent");
-    let exponent: i32 = exponent.parse().expect("a whole exponent");
-    let (sign, mantissa) = match mantissa.strip_prefix('-') {
-        Some(mantissa) => ("-", mantissa),
-        None => ("", mantissa),
-    };
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let digits = match digits.trim_end_matches('0') {
-        "" => "0",
-        digits => digits,
-    };
-    if (-4..6).contains(&exponent) {
-        if exponent < 0 {
-            let zeros = "0".repeat((-exponent - 1) as usize);
-            return format!("{sign}0.{zeros}{digits}");
-        }
-        let whole = exponent as usize + 1;
-        if digits.len() <= whole {
-            return format!("{sign}{digits}{}", "0".repeat(whole - digits.len()));
-        }
-        return format!("{sign}{}.{}", &digits[..whole], &digits[whole..]);
-    }
-    let (first, rest) = digits.split_at(1);
-    let point = if rest.is_empty() { "" } else { "." };
-    let exponent_sign = if exponent < 0 { '-' } else { '+' };
-    format!(
-        "{sign}{first}{point}{rest}e{exponent_sign}{:02}",
-        exponent.unsigned_abs()
-    )
-}
-
-/// `text` as Python's repr of a str writes it, for the names in errors: in
-/// single quotes, or double where it holds a single quote and no double
-/// one, with backslashes, its quote and ASCII's control characters escaped.
-pub fn repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut written = String::with_capacity(text.len() + 2);
-    written.push(quote);
-    for c in text.chars() {
-        match c {
-            '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\r' => written.push_str("\\r"),
-            '\t' => written.push_str("\\t"),
-            c if c == quote => {
-                written.push('\\');
-                written.push(c);
-            }
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                written.push_str(&format!("\\x{:02x}", c as u32));
-            }
-            c => written.push(c),
-        }
-    }
-    written.push(quote);
-    written
 }
 
 #[cfg(test)]

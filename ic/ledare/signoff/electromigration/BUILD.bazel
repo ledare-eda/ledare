@@ -294,6 +294,7 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "@pypi//numpy",
@@ -329,6 +330,7 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/schematic",
     ],
 )

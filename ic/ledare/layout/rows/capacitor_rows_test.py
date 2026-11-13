@@ -13,7 +13,7 @@ from typing import Any, cast
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import passives
+from ic.ledare.layout.devices import passives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
 from ic.ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap

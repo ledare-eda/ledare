@@ -1,19 +1,57 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ic/ledare:users"])
 
 # Shared tap geometry for drawing and the tap-distance sign-off check:
 # each point of a transistor's diffusion's distance to its taps' contacts
 # around n-wells, its space to an n-well, and what the PDK's rules allow
-# there. It depends only on the cells and numpy, with no catalogue, report
-# or verdict code.
+# there. It depends only on the cells, with no catalogue, report or verdict
+# code; it computes in the crate `taps`, through ic.ledare.layout._core,
+# and NumPy carries `Distances.at`'s points.
 py_library(
     name = "taps",
     srcs = ["taps.py"],
     deps = [
         "//ic/ledare/layout:cells",
         "@pypi//numpy",
+    ],
+)
+
+# The tap distance, of taps.py, in Rust (proposals/rows_in_rust.md, step
+# 8): the crate `taps`, on geometry's rectangles and the rules of the crate
+# `tech`, which taps.py calls through ic.ledare.layout._core.
+rust_library(
+    name = "taps_rust",
+    srcs = [
+        "taps.rs",
+        "taps_tests.rs",
+    ],
+    crate_name = "taps",
+    deps = [
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:tech_rust",
+    ],
+)
+
+# What taps_test.py and the tap distance's callers' tests can't reach: the
+# arithmetic held to Python's bit for bit, the orders of its ties, the
+# seams between wells and the limit's ties, on gf180mcuD's descriptor and
+# changes of it.
+rust_test(
+    name = "taps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":taps_rust",
+    data = ["//ic/ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -24,6 +62,7 @@ py_test(
     deps = [
         ":taps",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:pdk_py_pb2",

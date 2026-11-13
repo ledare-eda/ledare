@@ -7,8 +7,8 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
-from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph, Segment, Via, Width

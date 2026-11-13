@@ -13,7 +13,7 @@ import unittest
 from collections.abc import Collection
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.rows import building, mirroring, planning, testing
 from ic.ledare.layout.rows.declarations import RowsError, Taps, Transistors
 from ic.ledare.layout.tech import Tech

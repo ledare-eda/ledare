@@ -97,6 +97,7 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:check_estimates",
         "//ic/ledare/pdk:gf180mcuD",

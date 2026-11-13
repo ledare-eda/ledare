@@ -111,42 +111,6 @@ fn lengths_and_floats_compare_exactly() {
 }
 
 #[test]
-fn floats_are_written_as_pythons_g() {
-    for (value, written) in [
-        (85.0, "85"),
-        (130.0, "130"),
-        (-40.0, "-40"),
-        (27.5, "27.5"),
-        (0.0, "0"),
-        (-0.0, "-0"),
-        (0.001, "0.001"),
-        (0.0001, "0.0001"),
-        (0.00001, "1e-05"),
-        (123456.0, "123456"),
-        (1234567.0, "1.23457e+06"),
-        (1e100, "1e+100"),
-        (2.5e-7, "2.5e-07"),
-        (0.1 + 0.2, "0.3"),
-        (999999.5, "1e+06"),
-        (f64::INFINITY, "inf"),
-        (f64::NEG_INFINITY, "-inf"),
-        (f64::NAN, "nan"),
-    ] {
-        assert_eq!(format_g(value), written, "{value:?}");
-    }
-}
-
-#[test]
-fn names_are_written_as_pythons_repr() {
-    assert_eq!(repr("m9"), "'m9'");
-    assert_eq!(repr(""), "''");
-    assert_eq!(repr("it's"), "\"it's\"");
-    assert_eq!(repr("'\""), "'\\'\"'");
-    assert_eq!(repr("a\\b\n\t\u{1}"), "'a\\\\b\\n\\t\\x01'");
-    assert_eq!(repr("µm"), "'µm'");
-}
-
-#[test]
 fn an_entry_that_names_more_wins_and_a_tie_gives_none() {
     let limit = |below: &str, ma: f64| CurrentLimit {
         layer: "contact".to_string(),

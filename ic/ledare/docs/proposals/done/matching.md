@@ -806,13 +806,13 @@ The measurements point at two options of the plan (after !28's step 1c):
   finger's outer region, so it is on that region's net; its outer one is on the
   same net, and its gate on the row's bulk net, which keeps it off, tied in
   place. The rows share diffusion only between regions on one net
-  (`ic/ledare/layout/mos.py`), and a dummy on other nets would be an island of
-  its own, beside the end finger but not changing its neighbours or its SA and
-  SB. So a dummy's terminals are on two nets where a row ends on a net other
-  than its bulk (an input pair's row ends on the tail or a drain), and on one
-  only where it ends on the bulk, as the mirror bank's rows end on `vss`. A
-  picture can't say them today, and the mirror bank's schematic dummies cost it
-  a parameter that only the layout needs, a turning steered by their gates
+  (`ic/ledare/layout/devices/mos.py`), and a dummy on other nets would be an
+  island of its own, beside the end finger but not changing its neighbours or
+  its SA and SB. So a dummy's terminals are on two nets where a row ends on a
+  net other than its bulk (an input pair's row ends on the tail or a drain), and
+  on one only where it ends on the bulk, as the mirror bank's rows end on `vss`.
+  A picture can't say them today, and the mirror bank's schematic dummies cost
+  it a parameter that only the layout needs, a turning steered by their gates
   (!34/2) and a quarter of each row's diffusion (!34/11). Drawn this way they
   are devices that the schematic doesn't have, so every check that compares the
   layout's devices with the schematic's must know them: LVS; the extraction's
@@ -1049,10 +1049,10 @@ are the table's. It differs from the table in these ways:
   whose half rows' runs end at the axis, where `x`'s drains face `out`'s; the
   double tail's input pair, whose runs end beside its tail M0, of narrower
   fingers; and fingers beside another device's of another width, with which the
-  rows share no diffusion (`ic/ledare/layout/mos.py`): the StrongARM's PMOS
-  latch on GF180MCU, the double tail's switches and NMOS latch on SKY130. Step 6
-  is to say what a plan does about these, or leave them listed: it leaves them
-  listed (below).
+  rows share no diffusion (`ic/ledare/layout/devices/mos.py`): the StrongARM's
+  PMOS latch on GF180MCU, the double tail's switches and NMOS latch on SKY130.
+  Step 6 is to say what a plan does about these, or leave them listed: it leaves
+  them listed (below).
 
 ### Step 6 as built
 

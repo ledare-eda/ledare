@@ -27,15 +27,9 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare.circuit import devices, external_spice
-from ic.ledare.layout import (
-    eda,
-    extraction,
-    extraction_rules_pb2,
-    gds,
-    names,
-    primitives,
-)
+from ic.ledare.layout import eda, extraction, extraction_rules_pb2, gds, names
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.tech import Tech

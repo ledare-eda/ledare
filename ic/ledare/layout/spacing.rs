@@ -14,6 +14,8 @@ use tech::{Error, LeastRows, Tech};
 
 /// A rectangle on a layer, part of `net` (Python's `Shape`, of which the
 /// spacing reads these).
+///
+/// Mirrored: `ic.ledare.layout.cell.Shape`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape<'a> {
     pub layer: &'a str,
@@ -24,6 +26,8 @@ pub struct Shape<'a> {
 /// A shape, and the space other shapes on its layer must keep from it.
 /// Shapes of its net may join it instead, if it `joins` them. A projected
 /// top plate (`plate`) allows only disjoint or enclosing shapes.
+///
+/// Mirrored: `ic.ledare.layout.spacing.Obstacle`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Obstacle<'a> {
     /// The index of the shape that it was made of, among those given.
@@ -41,13 +45,16 @@ pub struct Obstacle<'a> {
 
 impl Obstacle<'_> {
     /// Whether `rect` respects this keep-out, at least `space` from it. A
-    /// projection needs no gap.
+    /// projection needs no gap. A copy of spacing.py's `Obstacle.clears`,
+    /// which mirrored_test.py holds to it.
     pub fn clears(&self, rect: &Rect, space: i64) -> bool {
         if self.plate {
             return !rect.overlaps(&self.rect) || rect.contains(&self.rect);
         }
         let least = u128::from(space.max(self.space).unsigned_abs());
-        rect.squared_distance(&self.rect) >= least * least
+        // Past 2^128 the square is past every length's square.
+        rect.squared_distance(&self.rect)
+            .is_none_or(|squared| squared >= least * least)
     }
 }
 
@@ -94,20 +101,6 @@ pub fn plate_obstacles<'a>(tech: &'a Tech, shapes: &[Shape<'a>]) -> Vec<Obstacle
     found
 }
 
-/// A rectangle as Python's `str` of a `Rect` writes it, in um: each nm
-/// divided by 1000, correctly rounded, as Python divides an int (the same
-/// float, for every length within 2^53 nm), in the format "g".
-fn written(rect: &Rect) -> String {
-    let um = |nm: i64| tech::format_g(nm as f64 / 1000.0);
-    format!(
-        "({}, {})-({}, {}) um",
-        um(rect.x0),
-        um(rect.y0),
-        um(rect.x1),
-        um(rect.y1)
-    )
-}
-
 /// Shapes whose edges lie under a top plate, including its own nets.
 pub fn plate_problems(tech: &Tech, shapes: &[Shape<'_>]) -> Vec<String> {
     let mut problems = Vec::new();
@@ -117,10 +110,7 @@ pub fn plate_problems(tech: &Tech, shapes: &[Shape<'_>]) -> Vec<String> {
                 problems.push(format!(
                     "{} {} ({}) has an edge under a MIM top plate at {}; \
                      keep it outside, or enclosing the whole plate",
-                    shape.layer,
-                    written(&shape.rect),
-                    shape.net,
-                    written(&obstacle.rect),
+                    shape.layer, shape.rect, shape.net, obstacle.rect,
                 ));
             }
         }
@@ -185,12 +175,10 @@ pub fn obstacles_of<'a>(
             space = tech.drawn_space(layer, None, least)?;
         }
         if !tech.is_cut(layer) {
-            // The width in 128 bits, as Python's ints hold it; one past 64
-            // bits is past every wide metal's width, as the most of 64 is.
-            let width = |low: i64, high: i64| i128::from(high) - i128::from(low);
-            let rect = shape.rect;
-            let narrow = width(rect.x0, rect.x1).min(width(rect.y0, rect.y1));
-            let narrow = i64::try_from(narrow).unwrap_or(i64::MAX);
+            // One past 64 bits is past every wide metal's width, as the
+            // most of 64 is.
+            let side = |found: Option<i64>| found.unwrap_or(i64::MAX);
+            let narrow = side(shape.rect.checked_width()).min(side(shape.rect.checked_height()));
             space = space.max(tech.wide_space(layer, narrow)?);
         }
         obstacles.push(Obstacle {

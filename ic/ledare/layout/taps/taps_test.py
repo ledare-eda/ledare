@@ -4,19 +4,20 @@ n-type diffusion under its implant, and n-wells, each from the PDK's rules.
 A brute force over a fine grid of each diffusion's points checks the search
 for the furthest, and for the greatest sum of a point's distances to two
 tap rows (`widest_sum`); and drawings whose gaps are widened, as a lowering
-widens the rows', what that does to a point's distance."""
+widens the rows', what that does to a point's distance. The arithmetic that
+another language is held to bit for bit, its lengths' form and the order
+of its ties, is taps_tests.rs's, beside the Rust that computes it."""
 
 from __future__ import annotations
 
 import math
 import unittest
 from collections.abc import Sequence
-from fractions import Fraction
 
 import numpy as np
 
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.taps import taps
 from ic.ledare.layout.tech import Tech
@@ -514,71 +515,6 @@ class WellSpaceTest(unittest.TestCase):
                 contacts=contacts, layers=sorted({s.layer for s in shapes})
             ):
                 self.assertEqual(len(taps.Drawing.of(shapes).contacts), contacts)
-
-
-class ArithmeticTest(unittest.TestCase):
-    """The tap distance's arithmetic, which another language is held to
-    bit for bit (decisions/rows.md, "The placement computes as another
-    language can, ..."): its lengths' form, and the order of its ties."""
-
-    def test_a_length_is_the_root_of_the_sum_of_the_squares(self) -> None:
-        """Each square, their sum and its root rounded once each, in that
-        order: a hypot rounds each of these otherwise. The first two's
-        squares and sums are exact; the third's are not."""
-        dx = np.array([12692.0, 1539.25, 11565.849044799805])
-        dy = np.array([11837.0, 3357.25, 3763.0882720947266])
-        x, y = float(dx[2]), float(dy[2])
-        self.assertNotEqual(
-            Fraction(x * x + y * y), Fraction(x) ** 2 + Fraction(y) ** 2
-        )
-        self.assertEqual(
-            taps._length(dx, dy).tolist(),
-            [17355.155804544076, 3693.2936689356293, 12162.63530122783],
-        )
-
-    def test_paired_takes_the_nearest_targets_ties_by_index(self) -> None:
-        """Three contacts as far from the cell's furthest corner and a
-        nearer fourth, listed last, of which `_paired` takes three: the
-        nearer and the first two of the tied, by index. Paired with a
-        contact left of the cell, the first of the tied bounds the cell's
-        sum least, so a selection that leaves it out (NumPy's
-        `argpartition`) bounds it otherwise."""
-        cell = Rect(-10, -10, 10, 10)
-        right, bottom = Rect(99, -1, 101, 1), Rect(-1, -101, 1, -99)
-        left, nearer = Rect(-101, -1, -99, 1), Rect(-91, -1, -89, 1)
-        other = Rect(-21, -1, -19, 1)
-        a, b = (
-            taps._Targets.every(taps._Field(taps._Substrate([]), c)).near(
-                cell, math.inf
-            )
-            for c in ([right, bottom, left, nearer], [other])
-        )
-        cells = np.array([[0.0, 0.0, 10.0, 10.0]])
-        self.assertEqual(taps._PAIRED, 3)
-        # The right contact's sum is greatest at the left corners.
-        self.assertEqual(
-            taps._paired(a, b, cells).tolist(),
-            [math.sqrt(109 * 109 + 9 * 9) + math.sqrt(9 * 9 + 9 * 9)],
-        )
-
-    def test_rects_tied_at_a_segment_s_start_cover_it_in_either_order(
-        self,
-    ) -> None:
-        """`_covered` sorts the stretches that the rects hold by their start,
-        ties in the order listed; the order of a tie changes no answer."""
-        px, py = np.array([0.0]), np.array([0.0])
-        qx, qy = np.array([10.0]), np.array([0.0])
-        short, whole, most = Rect(0, -1, 4, 1), Rect(0, -1, 10, 1), Rect(0, -1, 6, 1)
-        for rects, covered in (
-            ([short, whole], True),
-            ([whole, short], True),
-            ([short, most], False),
-            ([most, short], False),
-        ):
-            with self.subTest(rects=rects):
-                self.assertEqual(
-                    taps._covered(px, py, qx, qy, rects).tolist(), [covered]
-                )
 
 
 if __name__ == "__main__":

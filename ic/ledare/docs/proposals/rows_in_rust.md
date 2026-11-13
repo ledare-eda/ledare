@@ -62,10 +62,14 @@ What stays in Python, written once:
 - `Layout`, the lowering, connectivity and the checks: the later parts of
   layout_library.md's port.
 - The value types, `Rect`, `Transform`, `Shape` and `Pin`, which the extension
-  takes and returns as Python's values. Their own methods, the arithmetic of one
-  rectangle or two (`width`, `moved`, `union`, `overlaps`, `distance`, a
-  transform's `then`), are written in Rust as well; geometry's algorithms over
-  many rectangles are not, and move as the table says.
+  takes and returns as Python's values. Their data is in Rust as well, as the
+  Rust's own structs. A method of theirs that the Rust needs (`width`, `union`,
+  `overlaps`, `distance`, ...) is copied there only as a method of the Rust's
+  type, with a test that holds the copy to Python's; the build fails on a method
+  of such a type that isn't listed with the test's cases, and review on logic
+  written outside them (layout_library.md, "A value type's data may be in both
+  languages, ..."); geometry's algorithms over many rectangles move as the table
+  says.
 - The rows' pairs' check (`Layout._check_pairs`), which compares the rows'
   mirror images, from the Rust mirroring, with the schematic's symmetry. That
   symmetry is the circuit's (`circuit.symmetry`'s `partial` and `complete`),

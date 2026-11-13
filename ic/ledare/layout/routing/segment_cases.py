@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ic.ledare import units
-from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.graph import (

@@ -36,8 +36,8 @@ a placed block's groups in its parent:
   or on the poly of its gates (the shapes of the gate's net that touch the
   poly over its channels, its head), or on a resistor's heads; the cuts
   between the straps that the rows and the resistors draw over those up to
-  "m1" (ic/ledare/layout/mos.py, passives.py), none on gf180mcuD, whose
-  straps are Metal1 alone, and on sky130A the mcons over its li; and its
+  "m1" (ic/ledare/layout/devices/mos.py, passives.py), none on gf180mcuD,
+  whose straps are Metal1 alone, and on sky130A the mcons over its li; and its
   first vias, the cuts on every "m1" shape of its net that the "m1" over
   those joins, touching, transitively:
   its strap or head, the routing's "m1" that leaves it, and a tap's rail
@@ -85,9 +85,9 @@ from ic.ledare.signoff.tap_distance import tap_distance
 HAZARD = "matched_cuts"
 
 # The top of the straps that the rows and the resistors draw over a
-# device's contacts, as ic/ledare/layout/mos.py and passives.py draw them:
-# the cuts below it over a matched device's contacts are theirs, and those
-# above the routing's.
+# device's contacts, as ic/ledare/layout/devices/mos.py and passives.py draw
+# them: the cuts below it over a matched device's contacts are theirs, and
+# those above the routing's.
 STRAPS_TOP = "m1"
 
 # How far past a cut's side its enclosure is measured, in nm: beyond any

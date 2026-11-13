@@ -964,20 +964,21 @@ ic/ledare/layout/taps/taps.py) and `native` (the rows placed, their contacts and
 bounds, for `place_rows` and `place_frames`). Each module's docstring says what
 it relies on and guarantees, so that a change to one stage needs only that
 module and what it names, and each imports only those of earlier stages. It
-draws with the layout package's `cells` (cells, geometry, the PDK's rules,
-primitives and `mos`'s rows of transistors and taps), which don't depend on it.
-Each module's tests are beside it, with the fixtures they share (PDKs,
-schematics and pictures of rows, `rows_of` and `placed`) in the test-only
-`testing`. These were the rows engine's stages, whose routing was a library
-beside them, so deleting it left placement, and what it draws, as it was: every
-block's golden is unchanged. *Rejected:* one module (a change to one stage meant
-reading the rest to find what it relied on); the modules in the layout package's
-`cells` library (what placement needs would be hidden among what the cells need,
-and its tests would be the layout package's); flat `rows_*.py` modules beside
-`layout.py` and `mos.py` (nothing would set placement's internals apart from the
-layout package's modules); a class per stage (the stages are functions of plain
-data, and objects would add state to follow without hiding any); the tap checks
-in `planning` (it would need the PDK's rules and the drawn rows for them alone).
+draws with the layout package's `cells` (cells, geometry, the PDK's rules) and
+the devices' (`//ic/ledare/layout/devices`: primitives and `mos`'s rows of
+transistors and taps), which don't depend on it. Each module's tests are beside
+it, with the fixtures they share (PDKs, schematics and pictures of rows,
+`rows_of` and `placed`) in the test-only `testing`. These were the rows engine's
+stages, whose routing was a library beside them, so deleting it left placement,
+and what it draws, as it was: every block's golden is unchanged. *Rejected:* one
+module (a change to one stage meant reading the rest to find what it relied on);
+the modules in the layout package's `cells` library (what placement needs would
+be hidden among what the cells need, and its tests would be the layout
+package's); flat `rows_*.py` modules beside `layout.py` (nothing would set
+placement's internals apart from the layout package's modules); a class per
+stage (the stages are functions of plain data, and objects would add state to
+follow without hiding any); the tap checks in `planning` (it would need the
+PDK's rules and the drawn rows for them alone).
 
 **A row's declaration records the line of code that made it.** Each row (`Taps`,
 `Transistors`) has a `source`: the file and line of the call that made it
@@ -1024,12 +1025,13 @@ compares squares (`Rect.squared_distance`), exact at any length, where the
 float's square root rounds to a length that it is short of from 2^26 nm (67 mm,
 spacing_test.py); a ceiling square root is `math.isqrt` and a correction; a
 ratio that a search ranks is a whole number over a denominator that the search
-shares (planning's `_scale`), not a `Fraction`. The tap distance (taps/taps.py)
-sums lengths that are no whole nm: a length is the square root of the sum of the
-squares, as is `Rect.distance`; NumPy sums no array of floats, in an order of
-its own; a selection orders its ties by index; and the whole nm that the rows
-take of a distance is its floor. *Rejected:* `math.hypot` and `np.hypot` (libm's
-and Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
+shares (planning's `_scale`), not a `Fraction`. The tap distance (taps/taps.py,
+computed by taps.rs) sums lengths that are no whole nm: a length is the square
+root of the sum of the squares, as is `Rect.distance`; no array of floats is
+summed in an order that a library chooses, as NumPy's was; a selection orders
+its ties by index, as Dijkstra's queue does; and the whole nm that the rows take
+of a distance is its floor. *Rejected:* `math.hypot` and `np.hypot` (libm's and
+Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
 needn't round correctly); `Fraction` (no such type in Rust's standard library);
 `np.argpartition` (its ties fall as its algorithm leaves them).
 

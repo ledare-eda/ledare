@@ -1,9 +1,9 @@
 """The strips of a PDK's resistors and the plates of its MIM capacitors
 among a cell's shapes, as the descriptor's layout rules draw them
 (`ResistorLayout` and `CapacitorLayout` in ic/ledare/pdk/pdk.proto;
-ic/ledare/layout/passives.py): what the electromigration check, which
-lets their currents in at their heads and plates, and the matching test,
-which measures them as a matched group's units, both read, from the
+ic/ledare/layout/devices/passives.py): what the electromigration check,
+which lets their currents in at their heads and plates, and the matching
+test, which measures them as a matched group's units, both read, from the
 shapes alone, so that they recognise the same devices alike.
 
 * A strip is a shape of a resistor layout's body layer without a net, as

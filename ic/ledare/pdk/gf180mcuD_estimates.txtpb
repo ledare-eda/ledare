@@ -366,7 +366,7 @@ estimates {
 # its step G20). Of the sources and drains alone, as GF180MCU has no local
 # interconnect, whose squares SKY130's li.2 bounds. Measured first against
 # the rows, which draw such a column, centred, in every source and drain
-# (ic/ledare/layout/mos.py): of the 843 sources and drains of the 29
+# (ic/ledare/layout/devices/mos.py): of the 843 sources and drains of the 29
 # gf180mcuD layouts, 755 at CO.2a's 0.25 um, between two contacts, and 88
 # at their column's ends, 0.275 to 0.29 um, each too short to hold another
 # contact.

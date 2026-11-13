@@ -11,8 +11,9 @@ from collections.abc import Sequence
 import numpy as np
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import fingers, passives
+from ic.ledare.layout import fingers
 from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.devices import passives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib

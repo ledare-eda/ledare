@@ -12,7 +12,7 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from ic.ledare.layout import mos
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import (

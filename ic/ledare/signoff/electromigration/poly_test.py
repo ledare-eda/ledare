@@ -12,8 +12,8 @@ import unittest
 import numpy as np
 
 from ic.ledare import units
-from ic.ledare.layout import passives
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import passives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Resistances
 from ic.ledare.parameters_pb2 import NoParameters

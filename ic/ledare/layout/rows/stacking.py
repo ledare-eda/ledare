@@ -60,8 +60,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from ic.ledare.layout import mos, passives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos, passives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.planning import in_well
 from ic.ledare.layout.spacing import layer_space

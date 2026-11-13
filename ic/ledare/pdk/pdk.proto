@@ -72,8 +72,8 @@ message MosfetCell {
 }
 
 // The source and drain diffusion of MOSFETs as Ledare's layouts draw them
-// (ic/ledare/layout/mos.py), lengths along the channel. Netlists give devices
-// this geometry (ad, as, pd, ps), so that schematics have the junction
+// (ic/ledare/layout/devices/mos.py), lengths along the channel. Netlists give
+// devices this geometry (ad, as, pd, ps), so that schematics have the junction
 // capacitance their layouts will have; layout tests check it against the
 // rows' dimensions and against extracted layouts.
 //
@@ -927,14 +927,14 @@ message ResistorLayout {
   int64 tap_space_nm = 9;
 }
 
-// How a diode cell (a DiodeClass's) is drawn (ic/ledare/layout/passives.py,
-// `diode`): its diffusion a rectangle of the device's width along x and
-// length along y on "diff", in `implant`, with as many contacts as fit and
-// the conductors over them up to "m1", the diffusion's terminal; and
-// below it, or around it (`ring`), a tap of the other implant, its rail on
-// "m1", the terminal of the substrate or the well under the diffusion,
-// which `well` draws around both where the layout draws one. Markers
-// around the diffusion (`STRIP`) make it a diode.
+// How a diode cell (a DiodeClass's) is drawn
+// (ic/ledare/layout/devices/passives.py, `diode`): its diffusion a rectangle
+// of the device's width along x and length along y on "diff", in `implant`,
+// with as many contacts as fit and the conductors over them up to "m1", the
+// diffusion's terminal; and below it, or around it (`ring`), a tap of the
+// other implant, its rail on "m1", the terminal of the substrate or the well
+// under the diffusion, which `well` draws around both where the layout draws
+// one. Markers around the diffusion (`STRIP`) make it a diode.
 message DiodeLayout {
   // The DiodeClass's cell.
   string cell = 1;
@@ -1125,8 +1125,8 @@ message TapStep {
 // The metal around a matched device's cuts on every side (GF180MCU's
 // CO.6iii, Vn.3iii and Vn.4iii), which Ledare's check reads from the drawn
 // cell (ic/ledare/signoff/matched_cuts/matched_cuts.py) and the rows and the
-// resistors draw over those cuts (ic/ledare/layout/mos.py, passives.py): in
-// the descriptor, as a program that draws reads it.
+// resistors draw over those cuts (ic/ledare/layout/devices/mos.py,
+// passives.py): in the descriptor, as a program that draws reads it.
 message MatchedCuts {
   oneof answer {
     MatchedCutRules limits = 1;

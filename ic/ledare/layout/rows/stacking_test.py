@@ -7,8 +7,8 @@ import dataclasses
 import unittest
 from collections.abc import Sequence
 
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import stacking, taps, testing
 from ic.ledare.layout.tech import Tech, TechError

@@ -9,6 +9,7 @@ py_library(
     deps = [
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/signoff:report_py_pb2",
     ],

@@ -22,8 +22,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare.circuit import devices
-from ic.ledare.layout import eda, extraction, gds, mos, names
+from ic.ledare.layout import eda, extraction, gds, names
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.layout import Devices, Layout, row, tap
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib

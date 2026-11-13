@@ -9,9 +9,10 @@ from typing import Any
 from unittest import mock
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import geometry, primitives
+from ic.ledare.layout import geometry
 from ic.ledare.layout import layout as layout_library
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import primitives
 from ic.ledare.layout.inverter_case import draw_inverter, draw_stage
 from ic.ledare.layout.layout import (
     Cell,

@@ -19,8 +19,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos, primitives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.planning import in_well
 from ic.ledare.layout.rows.stacking import implant_of, poly_contacts, space_between
