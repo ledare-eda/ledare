@@ -592,6 +592,27 @@ py_library(
     ],
 )
 
+# Draws a block of two inverters on gf180mcuD and measures it twice.
+py_test(
+    name = "gaps_alike_test",
+    size = "small",
+    srcs = ["gaps_alike_test.py"],
+    deps = [
+        ":main",
+        ":table",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff:estimated",
+    ],
+)
+
 py_test(
     name = "report_test",
     size = "small",

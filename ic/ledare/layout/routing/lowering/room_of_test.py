@@ -179,9 +179,8 @@ class RoomOfTest(unittest.TestCase):
         layout, native = _placed()
         snapshot = layout.snapshot()
         pins, objects = dict(PINS), objects_of(native)
-        alike: list[list[int]] = [[0]]
         with self.assertRaises(ConstraintError) as raised:
-            lowered.lower(snapshot, GRAPH, pins, objects, widen=False, alike=alike)
+            lowered.lower(snapshot, GRAPH, pins, objects, widen=False)
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
         request = lowered.request_of(snapshot, GRAPH, PINS, objects_of(native))
@@ -191,7 +190,6 @@ class RoomOfTest(unittest.TestCase):
         self.assertIsNotNone(given)
         pins.clear()
         objects.clear()
-        alike[0].append(1)
         self.assertEqual(error.room, given)
 
     def test_a_fault_in_the_rebuild_is_said_after_the_conflict(self) -> None:

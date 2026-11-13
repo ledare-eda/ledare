@@ -14,7 +14,11 @@ from typing import Any, cast
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import cell_pb2, connectivity, inverter_case
-from ic.ledare.layout.cell import RelaxationStatement, SingleCutsStatement
+from ic.ledare.layout.cell import (
+    GapsAlikeStatement,
+    RelaxationStatement,
+    SingleCutsStatement,
+)
 from ic.ledare.layout.layout import (
     Cell,
     Gap,
@@ -27,6 +31,7 @@ from ic.ledare.layout.layout import (
     Shape,
     Transistors,
     _stated_field,
+    alike,
     at_least,
     auto,
     frame,
@@ -1160,6 +1165,69 @@ class CutsTest(unittest.TestCase):
                     layout.connect("a", cuts=cuts, along=along)
         # A refused call draws nothing.
         self.assertEqual(self.layout.cell.shapes, [])
+
+
+class AlikeTest(unittest.TestCase):
+    """Gaps between native rows held equal, a statement by the rows' names
+    (`alike`; decisions/authored_routing.md, "Gaps held equal are a
+    statement by the rows' names, ..."): refused where malformed, or before
+    `place_rows`, and recorded by `finish` with each gap as drawn."""
+
+    WHY = "the test's subject"
+
+    def test_a_malformed_gap_is_refused_as_given(self) -> None:
+        # Each gap is two names, the row above and the row below: a gap of
+        # another arity, or that names a row by something else than a name,
+        # is refused by the statement's own refusal, which says it as given.
+        for gap in (
+            ("a",),
+            ("a", "b", "c"),
+            ("a", 1),
+            ("", "b"),
+            ("a", " "),
+            "ab",
+        ):
+            with self.subTest(gap=gap):
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    re.escape(f"{gap!r}: name a gap by the row above it and "),
+                ):
+                    alike(cast(Any, gap), ("c", "d"), why=self.WHY)
+
+    def test_it_is_refused_before_place_rows(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        layout = Layout(inverter(units.um(1), pdk), pdk)
+        with self.assertRaisesRegex(LayoutError, "state techniques after place_rows"):
+            layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=self.WHY))
+
+    def test_finish_records_the_gaps_as_drawn(self) -> None:
+        # The inverter's taps' gaps to its transistor rows, held equal: the
+        # cell records each with its width between the rows' envelopes as
+        # the rows finally stand, placed again where the lowering put them.
+        pdk = pdk_lib.load("gf180mcuD")
+        layout = Layout(inverter(units.um(1), pdk), pdk)
+        native = inverter_case.place_inverter(layout)
+        layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=self.WHY))
+        layout.leave_open("m3", "m4", why="the test draws no parent over it")
+        draw(layout, expand(parse(inverter_case.ROUTING), native, name="inv"), native)
+        cell = layout.finish()
+        placed = layout.native_rows
+        assert placed is not None
+        rows = {r.declaration.name: r.envelope for r in placed.rows}
+        widths = [
+            rows[upper].y0 - rows[lower].y1
+            for upper, lower in (("vdd", "pmos"), ("nmos", "vss"))
+        ]
+        self.assertEqual(widths[0], widths[1])
+        self.assertEqual(
+            cell.gaps_alike,
+            [
+                GapsAlikeStatement(
+                    (("vdd", "pmos", widths[0]), ("nmos", "vss", widths[1])),
+                    self.WHY,
+                )
+            ],
+        )
 
 
 class StatedFieldTest(unittest.TestCase):

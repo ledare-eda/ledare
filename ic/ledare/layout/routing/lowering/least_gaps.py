@@ -22,6 +22,7 @@ from ic.ledare.layout.routing.lowering.metric import (
 )
 from ic.ledare.layout.routing.lowering.results import Bounds, Made
 from ic.ledare.layout.routing.lowering.rows import Rows
+from ic.ledare.layout.statements import Alike, Stated
 
 
 def reported(
@@ -181,6 +182,32 @@ def _undetermined(error: BoxDependent | Unanchored) -> str:
         "its least gaps depend on the metric solver's box: at them, some "
         "coordinates stand only beyond half of it, where nothing anchors them"
     )
+
+
+def stated_alike(
+    placed: Rows | None, stated: Sequence[Stated]
+) -> tuple[tuple[int, ...], ...]:
+    """The sets of gaps between ``placed``'s rows that ``stated`` holds
+    equal (`Alike`), each gap by its place in ``Rows.adjacent``, the sets
+    and the gaps in each in the order stated: what `held_alike` and the
+    rows' places hold equal; none where the rows aren't native. A
+    LayoutError where a gap isn't two adjacent rows of one frame."""
+    if placed is None:
+        return ()
+    names = [r.name for r in placed.rows]
+    index = {(names[u], names[v]): k for k, (u, v) in enumerate(placed.adjacent)}
+    found: list[tuple[int, ...]] = []
+    for statement in stated:
+        if not isinstance(statement, Alike):
+            continue
+        for gap in statement.gaps:
+            if gap not in index:
+                raise LayoutError(
+                    f"{statement}: {gap[0]} and {gap[1]} aren't two adjacent rows "
+                    "of one frame, the first above the second"
+                )
+        found.append(tuple(index[gap] for gap in statement.gaps))
+    return tuple(found)
 
 
 def held_alike(

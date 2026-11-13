@@ -126,6 +126,29 @@ message Geometry {
   // other nets' routing off their gates, and the matching test reports
   // each with its group, which the sign-off table names.
   repeated AllowUnrelatedConductors allow_unrelated_conductors = 19;
+  // Each statement that gaps between the native rows are held equal, with
+  // each gap as the rows finally stand and the reason (`Layout.state` of
+  // `alike(...)`, which a routing picture's draw states of the gaps that
+  // the picture's declarations keep each other's images), which the
+  // sign-off table names.
+  repeated GapsAlike gaps_alike = 20;
+}
+
+// A statement that gaps between native rows are held equal, as a cell
+// records it: each gap, by the row above it and the row below it, and its
+// width as the rows finally stand, and why.
+message GapsAlike {
+  repeated GapAlike gaps = 1;
+  string why = 2;
+}
+
+message GapAlike {
+  string upper = 1;
+  string lower = 2;
+  // The gap as drawn, in nm: the upper row's envelope's bottom less the
+  // lower row's top, as the rows finally stand in the cell, not the
+  // statement's or the solve's value.
+  int64 width = 3;
 }
 
 // A matched group over whose gates a block allows other nets' conductors,

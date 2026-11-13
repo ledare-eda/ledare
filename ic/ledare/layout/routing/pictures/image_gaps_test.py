@@ -18,9 +18,13 @@ from collections.abc import Sequence
 from ic.ledare import units
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.layout import (
+    Alike,
     Gap,
     Layout,
+    LayoutError,
     NativeRows,
+    _gaps_alike,
+    alike,
     at_least,
     auto,
     row,
@@ -133,17 +137,33 @@ class ImageGapsTest(unittest.TestCase):
                 expansion = expand(
                     picture, native, name="image_gaps", symmetry=SYMMETRY
                 )
-                alike = _gaps_together(picture, expansion, native)
-                self.assertEqual(sorted(alike), [[0, 3], [1, 2]])
+                together = _gaps_together(picture, expansion, native)
+                self.assertEqual(sorted(together), [[0, 3], [1, 2]])
+                # Held equal, as draw states them, each gap by its two rows.
+                names = [r.declaration.name for r in native.rows]
+                held = layout.snapshot().state(
+                    *(
+                        alike(
+                            *(
+                                (
+                                    names[native.adjacent[k][0]],
+                                    names[native.adjacent[k][1]],
+                                )
+                                for k in images
+                            ),
+                            why="the test's subject",
+                        )
+                        for images in together
+                    )
+                )
                 found = {
-                    held: room(
-                        layout.snapshot(),
+                    stated: room(
+                        snapshot,
                         expansion.graph,
                         native.pins,
                         objects_of(native),
-                        alike=alike if held else (),
                     )
-                    for held in (False, True)
+                    for stated, snapshot in ((False, layout.snapshot()), (True, held))
                 }
                 least = {}
                 for held, fit in found.items():
@@ -164,6 +184,63 @@ class ImageGapsTest(unittest.TestCase):
                 self.assertEqual(gaps, gaps[::-1])
                 placed = _gaps(_rows(_placed(pdks.load(name))))
                 self.assertGreater(gaps[0], placed[0])
+
+    def test_draw_states_the_gaps_that_it_holds_equal(self) -> None:
+        # Each set of gaps that the declaration keeps each other's images,
+        # each gap by its two rows, stated of the layout (`Alike`), which
+        # the lowering reads: a to b with c to d, b to vss with vss to c.
+        for name, layout in self.drawn.items():
+            with self.subTest(pdk=name):
+                stated = [s for s in layout._stated if isinstance(s, Alike)]
+                self.assertEqual(
+                    sorted(s.gaps for s in stated),
+                    [(("a", "b"), ("c", "d")), (("b", "vss"), ("vss", "c"))],
+                )
+                self.assertEqual(
+                    {s.why for s in stated},
+                    {"the picture's declarations keep the gaps each other's images"},
+                )
+
+    def test_the_cell_records_the_gaps_held_equal_as_they_stand(self) -> None:
+        # What finish records in the cell, which the sign-off reads: each
+        # gap's width as the rows stand, which draw placed equal.
+        for name, layout in self.drawn.items():
+            with self.subTest(pdk=name):
+                recorded = _gaps_alike(layout.native_rows, layout._stated)
+                found = sorted(recorded, key=lambda s: s.gaps)
+                self.assertEqual(
+                    [tuple((u, v) for u, v, _ in s.gaps) for s in found],
+                    [(("a", "b"), ("c", "d")), (("b", "vss"), ("vss", "c"))],
+                )
+                gaps = _gaps(_rows(layout))
+                self.assertEqual(
+                    [tuple(w for _, _, w in s.gaps) for s in found],
+                    [(gaps[0], gaps[3]), (gaps[1], gaps[2])],
+                )
+
+    def test_gaps_held_equal_are_two_adjacent_rows_each(self) -> None:
+        # A gap is named by the row above it and the row below it, two
+        # adjacent rows, and a statement holds two gaps or more, each once,
+        # for a reason.
+        layout = _placed(pdks.load("gf180mcuD"))
+        why = "the test's subject"
+        for gaps, refused in (
+            ((("a", "b"), ("b", "c")), "b and c aren't two adjacent rows"),
+            ((("a", "b"), ("vss", "b")), "vss and b aren't two adjacent rows"),
+            ((("a", "b"), ("c", "e")), "c and e aren't two adjacent rows"),
+        ):
+            with self.subTest(gaps=gaps):
+                with self.assertRaisesRegex(LayoutError, re.escape(refused)):
+                    layout.state(alike(*gaps, why=why))
+        for gaps, said, refused in (
+            ((("a", "b"),), why, "name two gaps or more"),
+            ((("a", "b"), ("a", "b")), why, "names a to b twice"),
+            ((("a", "b"), ("c", "d")), " ", "say why"),
+        ):
+            with self.subTest(gaps=gaps, why=said):
+                with self.assertRaisesRegex(LayoutError, re.escape(refused)):
+                    alike(*gaps, why=said)
+        layout.state(alike(("a", "b"), ("c", "d"), why=why))
 
     def test_a_matched_group_across_them_keeps_its_centroids(self) -> None:
         # The check of mirrored rows passes M1 and M2, in unequal shares

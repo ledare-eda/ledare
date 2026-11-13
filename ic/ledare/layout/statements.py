@@ -73,6 +73,26 @@ class Cleared:
 
 
 @dataclass(frozen=True)
+class Alike:
+    """Gaps between native rows held equal: each gap named by the row above
+    it and the row below it, two adjacent rows of one frame, as a routing
+    picture's `draw` states it of the gaps that the picture's declarations
+    keep each other's images, for `why`: the lowering holds them equal in
+    its solve and in its errors' rooms, a gap that the layout pins holding
+    the others as wide (decisions/authored_routing.md, "A gap between
+    native rows is pinned, or at least a value, ...")."""
+
+    gaps: tuple[tuple[str, str], ...]
+    why: str
+
+    def __str__(self) -> str:
+        # Each gap by its repr, unpacking none: a malformed gap is said as
+        # given, in the refusal that `stated_problem` makes of it.
+        gaps = ", ".join(repr(gap) for gap in self.gaps)
+        return f"alike({gaps}, why={self.why!r})"
+
+
+@dataclass(frozen=True)
 class Spaced:
     """Two disjoint sets of nets whose metal, on each metal from "m2" up,
     stays `times` that layer's least spacing apart, edge to edge, as a
@@ -605,6 +625,7 @@ def least_spacing(tech: Tech, layer: str, times: int) -> int:
 Stated = (
     Shielded
     | Cleared
+    | Alike
     | Spaced
     | Widened
     | SameMetal
@@ -739,6 +760,26 @@ def stated_problem(statement: Stated) -> str:
             for layer in statement.layers
         ):
             return f"{statement}: name valid metal layers"
+        return ""
+    if isinstance(statement, Alike):
+        if len(statement.gaps) < 2:
+            return f"{statement}: name two gaps or more, each by its two rows"
+        for gap in statement.gaps:
+            if (
+                not isinstance(gap, tuple)
+                or len(gap) != 2
+                or any(not isinstance(n, str) or not n.strip() for n in gap)
+            ):
+                return (
+                    f"{statement}: {gap!r}: name a gap by the row above it and "
+                    "the row below it"
+                )
+        twice = sorted({g for g in statement.gaps if statement.gaps.count(g) > 1})
+        if twice:
+            named = " and ".join(f"{upper} to {lower}" for upper, lower in twice)
+            return f"{statement}: names {named} twice"
+        if not isinstance(statement.why, str) or not statement.why.strip():
+            return f"{statement}: say why the gaps are held equal (why=...)"
         return ""
     if isinstance(statement, Shielded):
         for what, net in (

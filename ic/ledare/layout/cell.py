@@ -85,6 +85,17 @@ class AllowUnrelatedStatement:
 
 
 @dataclass(frozen=True)
+class GapsAlikeStatement:
+    """A statement that gaps between native rows are held equal, as a cell
+    records it (`Layout.state` of `alike(...)`, cell.proto's `GapsAlike`):
+    each gap, by the row above it and the row below it, with its width in
+    nm as the rows finally stand, and the reason."""
+
+    gaps: tuple[tuple[str, str, int], ...]
+    why: str
+
+
+@dataclass(frozen=True)
 class GuardRingStatement:
     """A guard ring that a block states around its rows, as a cell records
     it (cell.proto's `GuardRing`): its name, its taps' net, whether they
@@ -317,6 +328,9 @@ class Cell:
         # The matched groups over whose gates the block allows other nets'
         # conductors, each with its reason (see cell.proto).
         self.allow_unrelated_conductors: list[AllowUnrelatedStatement] = []
+        # The gaps between the rows held equal, each statement with its gaps
+        # as they stand and its reason (see cell.proto).
+        self.gaps_alike: list[GapsAlikeStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
         self.least_rows: list[RelaxationStatement] = []
         # The layers that the block leaves open (see cell.proto).
@@ -483,6 +497,10 @@ class Cell:
             geometry.allow_unrelated_conductors.add(
                 members=allowed.members, why=allowed.why
             )
+        for held in self.gaps_alike:
+            recorded = geometry.gaps_alike.add(why=held.why)
+            for upper, lower, width in held.gaps:
+                recorded.gaps.add(upper=upper, lower=lower, width=width)
         for stated in self.least_widths:
             geometry.least_widths.add(
                 nets=stated.nets, layers=stated.layers, why=stated.why
@@ -768,6 +786,12 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.allow_unrelated_conductors = [
                 AllowUnrelatedStatement(tuple(s.members), s.why)
                 for s in proto.geometry.allow_unrelated_conductors
+            ]
+            cell.gaps_alike = [
+                GapsAlikeStatement(
+                    tuple((g.upper, g.lower, g.width) for g in s.gaps), s.why
+                )
+                for s in proto.geometry.gaps_alike
             ]
             cell.least_widths = [
                 RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)

@@ -103,6 +103,7 @@ from ic.ledare.layout.cell import (
     CellError,
     EndPadOutcome,
     G13Outcome,
+    GapsAlikeStatement,
     GuardRingStatement,
     Instance,
     NamedCut,
@@ -170,6 +171,7 @@ from ic.ledare.layout.statements import single_vias as _single_vias
 from ic.ledare.layout.statements import spaced_from_shield as _spaced_from_shield
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
+    Alike,
     AllowUnrelatedConductors,
     Cleared,
     CutChoices,
@@ -229,6 +231,7 @@ __all__ = [
     "Sd",
     "Shielded",
     "Cleared",
+    "Alike",
     "LeastWidths",
     "NoEndPads",
     "NoNotchFill",
@@ -243,6 +246,7 @@ __all__ = [
     "Stated",
     "Widened",
     "clear",
+    "alike",
     "least_widths",
     "no_end_pads",
     "no_notch_fill",
@@ -360,6 +364,16 @@ def clear(*rows: str) -> Cleared:
     `techniques.uncleared_rows`). A LayoutError if it names no rows, or a
     row twice."""
     return _written(Cleared(tuple(rows)))
+
+
+def alike(*gaps: tuple[str, str], why: str) -> Alike:
+    """A statement for `Layout.state`: the gaps between native rows
+    `gaps` held equal, each named by the row above it and the row below
+    it, two adjacent rows of one frame, for `why`, as a routing picture's
+    `draw` states it of the gaps that its declarations keep each other's
+    images. A LayoutError if it names fewer than two gaps, or one twice, or
+    gives no reason."""
+    return _written(Alike(tuple(gaps), why))
 
 
 def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Spaced:
@@ -584,6 +598,7 @@ _S = TypeVar(
     Ordered,
     Shielded,
     Cleared,
+    Alike,
     Spaced,
     Widened,
     SameMetal,
@@ -674,6 +689,46 @@ def _relaxation_problem(
         whose = f"{' and '.join(nets)}'s" if nets else "every net's"
         where = " and ".join(layers) if layers else "every layer"
         return f"{statement}: {other} covers {whose} lines on {where} too"
+    return ""
+
+
+def _gaps_alike(
+    native: NativeRows | None, stated: Sequence[Stated]
+) -> list[GapsAlikeStatement]:
+    """Each statement of `stated` that gaps between the rows are held equal
+    (`Alike`), each gap with its width as drawn: measured between its two
+    rows' envelopes as `native`'s rows stand, the rows that the cell holds
+    (`finish` gives `layout.native_rows`, placed again where the lowering
+    put them), not the statement's or the solve's value, so that the
+    sign-off table's line checks what the placement drew."""
+    if native is None:
+        return []
+    rows = {r.declaration.name: r for r in native.rows}
+    return [
+        GapsAlikeStatement(
+            tuple(
+                (u, v, rows[u].envelope.y0 - rows[v].envelope.y1)
+                for u, v in statement.gaps
+            ),
+            statement.why,
+        )
+        for statement in stated
+        if isinstance(statement, Alike)
+    ]
+
+
+def _alike_problem(native: NativeRows, statement: Alike) -> str:
+    """Why `statement` can't hold gaps between `native`'s rows equal: a
+    gap that isn't two adjacent rows of one frame, the one above the
+    other; "" if each is."""
+    names = [r.declaration.name for r in native.rows]
+    gaps = {(names[u], names[v]) for u, v in native.adjacent}
+    for upper, lower in statement.gaps:
+        if (upper, lower) not in gaps:
+            return (
+                f"{statement}: {upper} and {lower} aren't two adjacent rows of "
+                "one frame, the first above the second"
+            )
     return ""
 
 
@@ -976,6 +1031,9 @@ def _state_problem(
                 ],
             )
             wrong = held if isinstance(held, str) else ""
+        elif not wrong and isinstance(statement, Alike):
+            assert native is not None
+            wrong = _alike_problem(native, statement)
         if not wrong and isinstance(statement, Widened):
             wrong = _width_problem(tech, statement, stated, nets, name)
         if not wrong and isinstance(statement, Spaced):
@@ -3946,6 +4004,9 @@ class Layout:
         self.cell.allow_unrelated_conductors = [
             AllowUnrelatedStatement(s.members, s.why) for s in self.allowed_unrelated()
         ]
+        # The gaps between the rows held equal, each measured as the rows
+        # finally stand, which the sign-off table names.
+        self.cell.gaps_alike = _gaps_alike(self.native_rows, self._stated)
         self.cell.no_end_pads = [
             RelaxationStatement(s.nets, s.layers, s.why)
             for s in self._stated

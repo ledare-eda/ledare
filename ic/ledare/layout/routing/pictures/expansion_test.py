@@ -395,10 +395,11 @@ class ColumnTest(unittest.TestCase):
 
         with patch.object(expansions, "lower", lower):
             drawn = draw(layout, expanded, native)
-        # Once, with no rule of its own: the lowering completes the orders
-        # that the picture leaves open by the IR's.
+        # Once, with no rule of its own, the lowering completing the orders
+        # that the picture leaves open by the IR's, and no gaps of its own,
+        # those held equal stated of the layout (`Alike`).
         self.assertEqual(len(calls), 1)
-        self.assertEqual(set(calls[0]), {"alike"})
+        self.assertEqual(calls[0], {})
         self.assertEqual(drawn.completed, (taken,))
 
     def test_draw_offers_an_order_between_two_that_a_track_joins_off_its_layer(

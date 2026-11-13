@@ -1154,6 +1154,56 @@ def symmetry_lines(
     )
 
 
+def gaps_alike_line(report: report_pb2.SignoffReport) -> Line:
+    """The gaps between native rows that the block's cells state held
+    equal (`stated_gaps_alike`), as their cells record them: OK where each
+    statement's gaps stand equal, Not OK where a statement's don't, and
+    Unlisted where no cell states one. Each gap's width is the cell's
+    measure of it, between the envelopes of its two rows as the rows
+    finally stand in the cell (`layout._gaps_alike`), not the statement's
+    or the solve's. Each statement is listed with its gaps, their width and
+    its reason, the cell's path before them, those of one cell and reason
+    together; a routing picture's `draw` states one for each set of gaps
+    that the picture's declarations keep each other's images, which what
+    checked it says."""
+    if not report.stated_gaps_alike:
+        return Line("Gaps held equal", "", "", UNLISTED)
+    held: dict[tuple[str, str], list[str]] = {}
+    apart: dict[tuple[str, str], list[str]] = {}
+    for stated in report.stated_gaps_alike:
+        widths = {g.width for g in stated.gaps}
+        if len(widths) == 1:
+            gaps = _and([f"{g.upper} to {g.lower}" for g in stated.gaps])
+            found = f"{gaps}, {next(iter(widths)) / 1000:g} um"
+            held.setdefault((stated.path, stated.why), []).append(found)
+        else:
+            found = _and(
+                [f"{g.upper} to {g.lower} {g.width / 1000:g} um" for g in stated.gaps]
+            )
+            apart.setdefault((stated.path, stated.why), []).append(found)
+
+    def listed(found: dict[tuple[str, str], list[str]], verb: str) -> list[str]:
+        return [
+            (f"{path}'s " if path else "") + "; ".join(sets) + f"{verb}: {why}"
+            for (path, why), sets in found.items()
+        ]
+
+    by = (
+        "The rows' gaps as drawn, between the rows' envelopes in the cell, "
+        "which the routing's lowering holds equal where the layout states so "
+        "(`alike`), as a routing picture's draw states for the gaps that the "
+        "picture's declarations keep each other's images"
+    )
+    if apart:
+        return Line(
+            "Gaps held equal",
+            by,
+            _join(listed(apart, " stand apart") + listed(held, "")),
+            NOT_OK,
+        )
+    return Line("Gaps held equal", by, _join(listed(held, "")), OK)
+
+
 def _symmetry_line(
     report: verification_pb2.SymmetryReport, listed: Listed, problems: list[str]
 ) -> Line:
@@ -3332,6 +3382,7 @@ def lines(
                 listed,
             ),
             *symmetry_lines(need(reports.symmetry, "symmetry"), listed),
+            *([gaps_alike_line(reports.signoff)] if reports.signoff else []),
         ]
     else:
         found.append(

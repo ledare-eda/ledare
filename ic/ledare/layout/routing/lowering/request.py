@@ -58,10 +58,10 @@ class Request:
     the PDK's descriptor, from which it builds its `Tech`; the circuit; the
     techniques stated of the layout; what is drawn before the routing; the
     graph, with the pins that it lands on and the objects that it keeps its
-    shapes from, as records (`Object`), and the gaps between the rows that a
-    picture's declarations hold equal (``alike``, by their place in
-    ``Rows.adjacent``); and whether the gaps that the layout pins may widen
-    in the room of a conflict (``widen``), which its caller reads."""
+    shapes from, as records (`Object`); and whether the gaps that the
+    layout pins may widen in the room of a conflict (``widen``), which its
+    caller reads. The gaps between the rows that it holds equal are its
+    statements' (`Alike`, `least_gaps.stated_alike`)."""
 
     rules: pdk_pb2.Pdk
     circuit: Circuit
@@ -70,7 +70,6 @@ class Request:
     graph: Graph
     pins: Mapping[str, Shape]
     objects: Mapping[str, Object] | None
-    alike: tuple[tuple[int, ...], ...]
     widen: bool
 
 

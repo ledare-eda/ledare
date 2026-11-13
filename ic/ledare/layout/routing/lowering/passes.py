@@ -24,7 +24,11 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.graph import Graph, Node
 from ic.ledare.layout.routing.lowering import assembly
 from ic.ledare.layout.routing.lowering.graph_order import UNHELD
-from ic.ledare.layout.routing.lowering.least_gaps import lowest_room, reported
+from ic.ledare.layout.routing.lowering.least_gaps import (
+    lowest_room,
+    reported,
+    stated_alike,
+)
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     Room,
@@ -94,7 +98,7 @@ def first(request: Request) -> Drawn | Decision:
         stated,
         request.pins,
         request.objects,
-        alike=request.alike,
+        alike=stated_alike(request.placed.native_rows, request.stated),
         tech=tech,
     )
     if isinstance(found, Decision):
@@ -148,7 +152,7 @@ def drawing(request: Drawing) -> Drawn:
         decision.clusters,
         decision.crossings,
         [every_way(c) for c in decision.choices],
-        given.alike,
+        stated_alike(given.placed.native_rows, given.stated),
         tech=tech,
     )
     drawn = _drew(
@@ -172,18 +176,20 @@ def room_of(room: RoomRequest) -> Room | None:
     constraints that the room reads (`_room_made`), of the request's graph
     with the orders that the layout states (`stated_orders`), as the failed
     lowering lowered it, and the least gaps at which they hold (`reported`),
-    each set of the request's ``alike`` held equal. None where the rows
-    aren't native, or the constraints couldn't be built. Its single-cut
-    pass is ``completing``, as the first request's is (`first`), but raises
-    Built before it would complete any of the orders that the graph leaves
-    open: its flag decides only which of the orders that the layout states
-    its constraints leave to be held after the completion (`held_orders`)."""
+    each set of gaps that the request's statements hold equal (`Alike`)
+    held so. None where the rows aren't native, or the constraints couldn't
+    be built. Its single-cut pass is ``completing``, as the first request's
+    is (`first`), but raises Built before it would complete any of the
+    orders that the graph leaves open: its flag decides only which of the
+    orders that the layout states its constraints leave to be held after
+    the completion (`held_orders`)."""
     request = room.request
     native = request.placed.native_rows
     if native is None:
         return None
     _unreserved(request.graph, request.objects or {})
     tech = _rules(request)
+    alike = stated_alike(native, request.stated)
     stated, _ = stated_orders(request, request.graph, request.objects or {})
     found = _room_made(
         request,
@@ -192,12 +198,12 @@ def room_of(room: RoomRequest) -> Room | None:
         request.objects,
         room.orders,
         room.crossings,
-        request.alike,
+        alike,
         tech=tech,
     )
     if found is None:
         return None
-    return reported(found, native, room.conflict, request.alike)
+    return reported(found, native, room.conflict, alike)
 
 
 def _room_made(
@@ -309,23 +315,24 @@ def needed_room(request: Request) -> Room | None:
     placed; None where the rows aren't native, or they couldn't be found.
     It builds them as the room of a failed lowering on frames side by side
     does (`_built`, `room_of`), the crossings as the decide pass finds them.
-    Each of the request's ``alike``, gaps by their place in
-    ``Rows.adjacent``, is held equal: the gaps that a picture's
-    declarations keep each other's images, so that the rows stand as their
-    images do. Its caller's side is ``lowered.room``."""
+    Each set of gaps that the request's statements hold equal (`Alike`) is
+    held so: the gaps that a picture's declarations keep each other's
+    images, so that the rows stand as their images do. Its caller's side is
+    ``lowered.room``."""
     native = request.placed.native_rows
     tech = _rules(request)
+    alike = stated_alike(native, request.stated)
     made = _built(
         request,
         request.graph,
         request.pins,
         request.objects,
-        request.alike,
+        alike,
         tech=tech,
     )
     if native is None or made is None:
         return None
-    return lowest_room(*made, native, hold=True, alike=request.alike)
+    return lowest_room(*made, native, hold=True, alike=alike)
 
 
 def _built(
