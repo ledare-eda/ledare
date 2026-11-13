@@ -146,9 +146,11 @@ use_repo(rust, "rust_toolchains")
 register_toolchains("@rust_toolchains//:all")
 
 # The prost runtime that rules_rust_prost's default toolchain generates code
-# for. Rust code that decodes or encodes protos depends on @rrprd//:prost, so it
-# always matches the generated code. (rrprd is rules_rust_prost's crate
-# repository, which has no other crate that Ledare uses.)
+# for. The solver kernel and the merge tool decode and encode protos with prost
+# (decisions/pdks_and_tools.md, "Ledare's Rust reads and writes protobuf with
+# buffa, ..."), as the schematic parser does until it moves, and depend on
+# @rrprd//:prost, so it always matches the generated code. (rrprd is rules_rust_prost's crate repository, which has no other crate
+# that Ledare uses.)
 rust_prost = use_extension("@rules_rust_prost//:extensions.bzl", "rust_ext")
 use_repo(rust_prost, "rrprd")
 
@@ -157,6 +159,23 @@ use_repo(rust_prost, "rrprd")
 # come from crates.io through crate_universe, ..."). After changing a spec,
 # repin: CARGO_BAZEL_REPIN=1 bazel query @crates//:all.
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+
+# The protobuf runtime of Ledare's Rust but the solver kernel's and the merge
+# tool's (decisions/pdks_and_tools.md), its reflection, and the code generator
+# that //tools/buffa runs.
+crate.spec(
+    package = "buffa",
+    version = "0.9.2",
+)
+crate.spec(
+    features = ["reflect"],
+    package = "buffa-descriptor",
+    version = "0.9.2",
+)
+crate.spec(
+    package = "buffa-codegen",
+    version = "0.9.2",
+)
 crate.spec(
     default_features = False,
     package = "sha2",

@@ -1719,18 +1719,50 @@ without it fetches what they pin. The first is `sha2`, for the merge tool's and
 the solver kernel's SHA-256 (netlists_and_simulation.md, "Merging is a Rust
 program, ..." and "A solver action runs the kernel alone, ..."), which uses the
 processor's SHA instructions where it has them, as Python's hashlib does: a
-stage's requests can be hundreds of megabytes. The protobuf runtime stays
-`@rrprd//:prost`, the version that rules_rust_prost generates code for, and the
-runfiles library rules_rust's own (`@rules_rust//rust/runfiles`). What the
-kernel links is in every solver action's key, so a crate added to it, or
-upgraded, reruns every simulation: it uses std where a crate would save a few
-lines, as for its session's directory. *Rejected:* a SHA-256 of Ledare's own (a
-few dozen lines, checkable against the standard's vectors, but cryptographic
-code to review and keep, and a portable one several times slower than the SHA
-instructions); the crates' sources vendored into the repository
-(`crates_vendor`: thousands of lines of others' code in review, for what a
-checksum pins as well); OpenSSL or BoringSSL built by Bazel (a large C library
-for one hash); rules_rust_prost's crate repository (it has no SHA-256).
+stage's requests can be hundreds of megabytes. The runfiles library is
+rules_rust's own (`@rules_rust//rust/runfiles`), and the protobuf runtime is
+buffa but in the kernel and the merge tool ("Ledare's Rust reads and writes
+protobuf with buffa, ..."). What the kernel links is in every solver action's
+key, so a crate added to it, or upgraded, reruns every simulation: it uses std
+where a crate would save a few lines, as for its session's directory.
+*Rejected:* a SHA-256 of Ledare's own (a few dozen lines, checkable against the
+standard's vectors, but cryptographic code to review and keep, and a portable
+one several times slower than the SHA instructions); the crates' sources
+vendored into the repository (`crates_vendor`: thousands of lines of others'
+code in review, for what a checksum pins as well); OpenSSL or BoringSSL built by
+Bazel (a large C library for one hash); rules_rust_prost's crate repository (it
+has no SHA-256).
+
+**Ledare's Rust reads and writes protobuf with buffa, but the solver kernel and
+the merge tool, which keep prost.** `buffa` from crates.io, with
+`buffa-descriptor` for reflection (`DescriptorPool`, `DynamicMessage`).
+//tools/buffa's `buffa_rust_library` makes a crate of buffa's code for a
+`proto_library`'s own files, which a binary of buffa's code generator
+(`buffa-codegen`) writes from the descriptor sets that the `proto_library`
+builds; it refuses one that imports another's files, until a proto needs it.
+buffa reads protobuf editions, which the blocks' parameters and requirements use
+(blocks.md, "Block parameters and requirements use protobuf editions, ..."), and
+the Stick front end reads them dynamically, typed by their own descriptors
+(proposals/stick.md, "The protobuf library"). Two of its answers aren't what the
+descriptor declares: a singular message field marked `LEGACY_REQUIRED` has
+`Explicit` presence, and an unset scalar reads zero, not its `[default = ...]`.
+A reader that needs what is declared reads the raw `FileDescriptorProto`, and
+tools/buffa/buffa_test.rs pins both answers, so that an upgrade that changes
+either fails there. The solver kernel and the merge tool keep `@rrprd//:prost`,
+the version that rules_rust_prost generates code for: what the kernel links and
+the bytes that the merge tool writes are in every solver action's key
+(netlists_and_simulation.md, "A solver action runs the kernel alone, ..." and
+"Merging is a Rust program, ..."), so that no upgrade of buffa reruns a
+simulation. The schematic parser is on prost too, until a change moves it.
+*Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
+rules_rust_prost and on its master, fails on edition 2023 with "unknown syntax:
+editions", and prost-reflect, 0.16.5, panics while it builds that error); the
+schemas moved to proto3, for prost (every block's parameters would change, with
+what editions say of presence); Google's Rust protobuf (it documents no
+reflection); buffa's protoc plugin run by the rule through protoc (its files are
+one per proto and per package, which the rule would declare before it knows the
+packages, where the generator writes one file); the kernel and the merge tool on
+buffa too (every simulation would rerun, and again at each upgrade of buffa).
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

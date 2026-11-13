@@ -1,7 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -68,4 +72,48 @@ proto_library(
 py_proto_library(
     name = "circuit_py_pb2",
     deps = [":circuit_proto"],
+)
+
+# The circuit's messages in Rust, for the code that reads a circuit with fixed
+# types: the Stick front end's checks (proposals/stick.md).
+buffa_rust_library(
+    name = "circuit_rust_proto",
+    proto = ":circuit_proto",
+)
+
+py_binary(
+    name = "circuit_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":circuit_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+binary_proto(
+    name = "inverter_binpb",
+    testonly = True,
+    src = "testdata/inverter.txtpb",
+    out = "inverter.binpb",
+    compiler = ":circuit_compiler",
+    message = "ic.ledare.circuit.circuit_pb2.Package",
+)
+
+# That circuit_rust_proto decodes a circuit that Python encoded, and encodes
+# it back to the same bytes.
+rust_test(
+    name = "circuit_rust_proto_test",
+    size = "small",
+    srcs = ["circuit_rust_proto_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":inverter_binpb"],
+    rustc_env = {"INVERTER": "$(execpath :inverter_binpb)"},
+    deps = [
+        ":circuit_rust_proto",
+        "@crates//:buffa",
+    ],
 )
