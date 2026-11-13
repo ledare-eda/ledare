@@ -342,6 +342,7 @@ def _orders_opened(
             big,
             dry,
             tech=read.tech,
+            joined=read.joined,
         )
     return _Orders(clustered, opened, order_ties)
 

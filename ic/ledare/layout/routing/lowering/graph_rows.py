@@ -718,6 +718,66 @@ def tracks(
     return found
 
 
+def joined(
+    nodes: Mapping[str, Node],
+    segments: Sequence[Segment],
+    tracks: Mapping[str, Track],
+) -> dict[frozenset[str], frozenset[str]]:
+    """The pairs of vias whose pads on a layer are one conductor, by their
+    names, each with those layers: the two vias that end one segment, on its
+    layer, not two farther apart along one straight run; and a landing
+    (``tracks``), whose pad on its track's layer is the track's metal
+    wherever along the track it stands, with every via that ends a segment
+    of the track's run, or the track's one via, and every other landing on
+    the track, on that layer (decisions/authored_routing.md, "A picture's
+    layout completes its orders in the lowering's solve, ...")."""
+    found: dict[frozenset[str], set[str]] = {}
+
+    def join(a: str, b: str, layer: str) -> None:
+        if a != b:
+            found.setdefault(frozenset((a, b)), set()).add(layer)
+
+    for s in segments:
+        if isinstance(nodes.get(s.start), Via) and isinstance(nodes.get(s.end), Via):
+            join(s.start, s.end, s.layer)
+    # The landings by their track, a run by its first segment.
+    landed: dict[tuple[str, str], list[str]] = {}
+    for name, track in tracks.items():
+        landing = nodes[name]
+        assert isinstance(landing, Via)
+        # The track's layer, its run's.
+        layer = landing.bottom
+        ends = (
+            [n for s in track.run for n in (s.start, s.end)]
+            if track.run is not None
+            else [track.ends[0]]
+        )
+        for end in dict.fromkeys(ends):
+            if isinstance(nodes.get(end), Via):
+                join(name, end, layer)
+        key = track.run[0].name if track.run is not None else track.ends[0]
+        landed.setdefault((key, layer), []).append(name)
+    for (_, layer), names in landed.items():
+        for i, a in enumerate(names):
+            for b in names[i + 1 :]:
+                join(a, b, layer)
+    return {pair: frozenset(layers) for pair, layers in found.items()}
+
+
+def joined_of(graph: Graph) -> dict[frozenset[str], frozenset[str]]:
+    """`joined` of ``graph``'s segments and its landings' tracks, read as a
+    lowering reads them: a via at a pin by the pin's name."""
+    nodes = {n.name: n for n in graph.nodes}
+    alias = {
+        name: n.at if isinstance(n, Via) and n.at else name for name, n in nodes.items()
+    }
+    landings = {
+        name: n for name, n in nodes.items() if isinstance(n, Via) and n.on is not None
+    }
+    found = tracks(landings, straight_runs(graph.segments, alias), alias)
+    return joined(nodes, graph.segments, found)
+
+
 def unstacked(
     tech: Tech,
     landings: Mapping[str, Via],

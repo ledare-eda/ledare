@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Protocol
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -23,7 +22,7 @@ from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
 from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
 from ic.ledare.layout.routing.lowering.request import Request
-from ic.ledare.layout.routing.lowering.results import Clusters, Lack, Relations
+from ic.ledare.layout.routing.lowering.results import Clusters, Joined, Lack, Relations
 from ic.ledare.layout.routing.lowering.spacings import Asked, SpacesAsked
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.spacing import layer_space
@@ -498,7 +497,7 @@ def _order_candidates(
     clustered: Clusters,
     one: Callable[[Footprint, Footprint], bool],
     given_orders: Sequence[SpatialOrder],
-    relations: Relations,
+    relations: Callable[[Lack], tuple[SpatialOrder, ...]],
     run_ends: Mapping[str, Segment],
     places: Places,
 ) -> tuple[list[SpatialOrder], list[tuple[SpatialOrder, ...]]]:
@@ -656,8 +655,10 @@ def opened_orders(
     dry: bool,
     *,
     tech: Tech,
+    joined: Joined,
 ) -> tuple[Opened, list[str]]:
-    """The orders that a picture leaves open (``relations``) and the solve
+    """The orders that a picture leaves open (``relations``, given the vias
+    that the graph's segments and tracks join, ``joined``) and the solve
     states or chooses, in the graph's order (`_order_candidates`, of the
     graph's straight ``runs``, `_open_orders`), with their choices' ties
     (`_order_terms`): the pass that decides nothing (``dry``) states those
@@ -679,7 +680,7 @@ def opened_orders(
         clustered,
         partial(one_conductor, continued=continued, sources=sources_of, held=held_by),
         [o for o in graph.orders if o not in held],
-        relations,
+        partial(relations, joined),
         {run[0].name: run[-1] for run in runs if len(run) > 1},
         places,
     )
@@ -707,24 +708,16 @@ def opened_orders(
     return opened, order_ties
 
 
-class _Relating(Protocol):
-    """What the order completion reads of a picture's expansion
-    (pictures/expansion.py's `Expansion`): the layers of the runs that join
-    two vias, by their names."""
-
-    @property
-    def joined(self) -> Mapping[frozenset[str], frozenset[str]]: ...
-
-
-def order_options(
-    tech: Tech, expansion: _Relating, lack: Lack
-) -> tuple[SpatialOrder, ...]:
+def order_options(tech: Tech, joined: Joined, lack: Lack) -> tuple[SpatialOrder, ...]:
     """The options of the order that the lowering's solve completes between
     two objects that its proof can't relate without one (``lack``, the
     earlier in the graph's order first), by the completion's rule
     (`COMPLETION`), the IR's: every relation that keeps them apart, by line
-    first. Each is on the layer of the two shapes, but a run's that joins
-    them (`_completing`)."""
+    first. Each is on the layer of the two shapes, but for the layers on
+    which the graph joins them, two vias (``joined``, `graph_rows.joined`):
+    the two that end a segment, on its layer, or a landing with a via of its
+    track's run or the track's other landing, on the track's layer, whose
+    pads there are one conductor (`_completing`)."""
     options = COMPLETION.offered(lack.first, lack.second)
     if not options:
         return ()
@@ -735,7 +728,7 @@ def order_options(
                 layers=_completing(
                     tech,
                     lack.first_layer,
-                    expansion.joined.get(frozenset(o.items), frozenset()),
+                    joined.get(frozenset(o.items), frozenset()),
                 ),
             )
             for o in options

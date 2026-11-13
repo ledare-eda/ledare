@@ -22,7 +22,7 @@ from ic.ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
 from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowered import DrawnGraph
-from ic.ledare.layout.routing.lowering import open_orders
+from ic.ledare.layout.routing.lowering import graph_rows, open_orders
 from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Row
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
@@ -260,6 +260,12 @@ class FacingTest(unittest.TestCase):
                 self.assertEqual(listed(text, native), [": none"])
 
 
+def _joined(expanded: Expansion) -> dict[frozenset[str], frozenset[str]]:
+    """The vias that the expansion's graph's segments join, as the lowering
+    reads them (`graph_rows.joined`)."""
+    return graph_rows.joined_of(expanded.graph)
+
+
 class ColumnTest(unittest.TestCase):
     def test_two_vias_that_one_column_joins_have_no_order(self) -> None:
         # The column's wire puts one below the other, and joins their m3
@@ -289,6 +295,9 @@ class ColumnTest(unittest.TestCase):
             dict.fromkeys(joined, frozenset({"m3"}))
             | dict.fromkeys(tracks, frozenset({"m2"})),
         )
+        # The lowering reads the same of the graph's segments, which the
+        # order completion reads (`graph_rows.joined`).
+        self.assertEqual(_joined(expanded), dict(expanded.joined))
         ordered = {frozenset(o.items) for o in expanded.graph.orders}
         self.assertFalse(ordered & joined)
         # The proof still covers every pair of shapes. Against the vdd tap
@@ -355,7 +364,7 @@ class ColumnTest(unittest.TestCase):
         self.assertEqual(
             [
                 (o.direction, o.items, o.layers)
-                for o in open_orders.order_options(layout.tech, expanded, lack)
+                for o in open_orders.order_options(layout.tech, _joined(expanded), lack)
             ],
             [
                 ("bottom_to_top", (via, landing), ("via2", "m2")),
@@ -401,7 +410,7 @@ class ColumnTest(unittest.TestCase):
         layout = Layout(case.block(pdk), pdk)
         expanded = expand(parse(TRACKS), case.place(layout), name="test")
         lack = Lack("via.A.L1", "via2", "via.B.L1", "via2")
-        orders = open_orders.order_options(layout.tech, expanded, lack)
+        orders = open_orders.order_options(layout.tech, _joined(expanded), lack)
         self.assertEqual(len(orders), 4)
         self.assertEqual({o.layers for o in orders}, {("via2", "m3")})
 
@@ -478,7 +487,7 @@ class OrderOptionsTest(unittest.TestCase):
         return [
             (o.direction, o.items)
             for o in open_orders.order_options(
-                self.layout.tech, self.expanded, Lack(a, "m2", b, "m2")
+                self.layout.tech, _joined(self.expanded), Lack(a, "m2", b, "m2")
             )
         ]
 

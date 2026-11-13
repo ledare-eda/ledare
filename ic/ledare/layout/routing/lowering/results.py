@@ -131,13 +131,21 @@ class Unproven(UnspecifiedGeometry):
         self.lacks = tuple(lacks)
 
 
+# The pairs of vias whose pads on a layer are one conductor, by their names,
+# each with those layers (graph_rows.py, ``joined``): the two vias that end a
+# segment, on its layer, and a landing with its track's run's vias and the
+# track's other landings, on the track's layer.
+Joined = Mapping[frozenset[str], frozenset[str]]
+
 # The relations that the order completion offers between two objects that
 # the separation proof can't relate (`Lack`, the earlier in the graph's
-# order first), the orders that the lowering's solve may take between them,
-# in the order in which a choice's tie takes them: by the IR's rule, every
-# relation that keeps them apart, by line first (open_orders.py,
+# order first), given the vias that the graph's segments and tracks join
+# (`Joined`), whose pads on a layer that joins them an order of the two
+# keeps not apart: the orders that the lowering's solve may take between
+# them, in the order in which a choice's tie takes them: by the IR's rule,
+# every relation that keeps them apart, by line first (open_orders.py,
 # ``order_options``), which a picture's `draw` gives `lower`.
-Relations = Callable[[Lack], tuple[SpatialOrder, ...]]
+Relations = Callable[[Joined, Lack], tuple[SpatialOrder, ...]]
 
 
 @dataclass(frozen=True)
