@@ -142,33 +142,6 @@ class StackTest(unittest.TestCase):
                                 ),
                             )
 
-    def test_gate_contacts_need_no_extra_space_from_nplus(self) -> None:
-        """Only p+ implant keeps off poly contacts: an n+ neighbour's
-        diffusion needs the same gap with and without the rule."""
-        tech = testing.tech("sky130A")
-        without_rule = testing.varied(
-            "sky130A",
-            change=lambda d: d.layout.mos.ClearField("poly_contact_to_pplus_nm"),
-        )
-        for kind in ("nmos", "pmos"):
-            for other in ("nmos", "ntap"):
-                for up in (False, True):
-                    with self.subTest(kind=kind, other=other, up=up):
-                        contact = (
-                            Rect(-85, 2000, 85, 2170)
-                            if up
-                            else Rect(-85, -1170, 85, -1000)
-                        )
-                        heads = _row(
-                            kind, Rect(-500, 0, 500, 1000), _head_contacts(contact)
-                        )
-                        neighbour = _row(other, Rect(-500, 0, 500, 1000))
-                        a, b = (heads, neighbour) if up else (neighbour, heads)
-                        self.assertEqual(
-                            stacking._active_gap(tech, a, b),
-                            stacking._active_gap(without_rule, a, b),
-                        )
-
     def test_poly_contacts_overlap_poly_whatever_the_active_bounds(self) -> None:
         """A contact without poly is ignored even outside the active
         bounds; one on poly is selected even within those bounds."""

@@ -67,7 +67,8 @@ It is computed in Rust, by the crate `taps` (taps.rs, beside this), which
 this module calls through ic.ledare.layout._core (proposals/rows_in_rust.md,
 step 8), giving it the `Rect`s as they are: the drawing's reading, the
 regions, the paths and the search, the spaces to n-wells and the limit.
-This module keeps the values, `Drawing`, `Furthest` and `Measured`, and
+This module keeps the values, `Drawing`, `Furthest` and `Measured`, whose
+words of a space the crate writes, as the rows' check writes them too, and
 `Distances` holds the Rust value, which keeps each region's paths and
 each piece's space to an n-well as it finds them. Its arithmetic is in
 floats, as its paths are sums of lengths that are no whole nm, of IEEE's
@@ -84,7 +85,6 @@ product, nor a division by zero.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -203,9 +203,7 @@ class Measured:
         "" where no rule steps by it."""
         if self.well_space is None or self.within is None:
             return ""
-        if math.isinf(self.well_space):
-            return f"no n-well near n-diffusion within {self.within / 1000:g} um"
-        return f"n-well {self.well_space / 1000:.2f} um from n-diffusion"
+        return _core.tap_describe_space(self.well_space, self.within)
 
 
 def limit(

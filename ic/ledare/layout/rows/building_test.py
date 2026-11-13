@@ -590,7 +590,8 @@ class MoveTest(unittest.TestCase):
                     )
                     self.assertEqual(turned.rail, flip(row.rail) if row.rail else None)
                     # Every other field as it was: a tap's rows of contacts,
-                    # which stacking reads (`_tap_array_gap`), among them.
+                    # which stacking reads (rows/stacking.rs's
+                    # `tap_array_gap`), among them.
                     self.assertEqual(
                         (
                             turned.kind,

@@ -105,7 +105,24 @@ words. The planning (rows/planning.py) reads the declarations so too, a row's
 groups as `_core` reads them, and gives back each planned group's device,
 fingers, turning and matching, of which the wrapper makes `mos.Group`s with the
 caller's own MOSFETs, and its rows as `MosRow`s and `TapRow`s, Python's
-dataclasses, whose data the crate's marked structs hold. *Rejected:*
+dataclasses, whose data the crate's marked structs hold. The stages from the
+building on (rows/building.py, stacking.py, rings.py and taps.py) read the rules
+from `_placement`'s own `Rules`, made from the descriptor's bytes with
+`TechError`, `MosError` and `RowsError` and kept, weakly, by the `Tech`'s
+`_core`, which its copies share (`building.rules`). They read a row, a passive
+row's drawing, a planned row and a ring's values by their attributes, and of a
+row's shapes no more than the stage reads: their rectangles, to move or turn it,
+the wrapper keeping each shape's layer and net, each terminal's other fields and
+the row's fingers and dummies, as `dataclasses.replace` kept them; the layers
+that the implants read (`stacking::IMPLANT_LAYERS`), or the tap rows' contacts
+(`taps::TAP_LAYERS`), where a call reads little of many rows. A built row comes
+back as `_core`'s does, and an implant's or a well's edge with its row by where
+it was given, of which the wrapper gives the very row, as native.py finds an
+edge's row by its identity. The words of a well space are the crate `taps`'s
+(`describe_space`), which taps.py's `Measured` and the rows' check both write.
+On the rows of the blocks' layouts a placement takes 0.81 of its time before,
+1.08 at worst (the voltage divider's 0.4 ms), though a call that reads little of
+many rows costs more than Python's did (`wells`, 27 µs against 20). *Rejected:*
 `least_rows` in the Rust value (a layout's option among the PDK's rules, which a
 snapshot's copy would have to make again, and its callers change the set in
 place, which the Rust wouldn't see); the descriptor's messages converted to
@@ -119,7 +136,11 @@ extension (it would import the modules that call it); `MosError` and
 `PassivesError` raised by the wrapper from an error of the extension's (a `try`
 in every wrapper, for what a class given with the call does); NumPy's arrays
 read in Rust by rust-numpy (a crate for `at`, which only tests call, and which a
-list of floats serves).
+list of floats serves); the rows' stages reading `_core`'s `Tech` (a Rust value
+would cross between the extensions); their rules made at each call (55 µs, as
+often as a row is moved); each row's Rust value kept by its Python row (a row is
+a mutable dataclass, and no stage reads all of it); an edge's row given back as
+a copy (native.py would find it nowhere).
 
 **A value type's data may be in both languages, but its logic only where a test
 holds the Rust's copy to Python's: a method of the Rust's type, listed and

@@ -51,6 +51,14 @@ pub struct MosRow {
     pub marks: Vec<String>,
 }
 
+impl MosRow {
+    /// The bulk net of the row's transistors, None where it has none, where
+    /// planning.py's `MosRow.bulk` raises its IndexError.
+    pub fn bulk(&self) -> Option<&str> {
+        self.groups.first().map(|g| g.b.as_str())
+    }
+}
+
 /// A row of taps as planned.
 ///
 /// Mirrored: `ic.ledare.layout.rows.planning.TapRow`.

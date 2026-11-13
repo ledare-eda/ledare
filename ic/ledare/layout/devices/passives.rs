@@ -95,6 +95,14 @@ pub struct Drawing {
     pub clearance: i64,
 }
 
+impl Drawing {
+    /// The bounding box of its shapes, Python's error for none: passives.py's
+    /// `Drawing.bbox`.
+    pub fn bbox(&self) -> Result<Rect> {
+        crate::bounding(self.shapes.iter().map(|s| s.rect))
+    }
+}
+
 fn passives_error(message: String) -> Error {
     Error::Passives(message)
 }

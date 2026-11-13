@@ -256,15 +256,12 @@ class DistanceTest(unittest.TestCase):
         """Where a row's two tap rows each hold it alone, as near, the lower
         holds it at every step, whatever the rows are called: here the
         lower, "z", which names would order after the upper, "a"
-        (decisions/rows.md, "As a lowering spreads the rows, ...")."""
+        (decisions/rows.md, "As a lowering spreads the rows, ..."). That it
+        holds it so at every step of its limit is rows/taps_tests.rs's."""
         near = distance.Furthest(3000.0, 0.0, 0.0)
         held = taps.Held(1, 6000, (0, 2), (near, near), None, None, near)
         (hold,) = taps.holds([held])
         self.assertEqual((hold.lower, hold.upper, hold.taps), (0, 1, (0,)))
-        steps = taps._steps(
-            1, [(6000, ()), (9000, ((50_000, 1000),))], (0, 2), (near, near), None, None
-        )
-        self.assertEqual([s.hold.taps for s in steps], [(0,), (0,)])
         (reach,) = native._reaches(
             testing.tech("sky130A"), [hold], [0, 2000, 4000], ["z", "row", "a"]
         )
@@ -315,7 +312,7 @@ class DistanceTest(unittest.TestCase):
                 (hold,) = taps.holds(held)
                 if limit == 6000:
                     self.assertTrue(all(f.distance > limit for f in h.alone))
-                    self.assertIs(h.actual, h.both)
+                    self.assertEqual(h.actual, h.both)
                     self.assertEqual(hold.taps, h.sides)
                 else:
                     self.assertTrue(all(f.distance <= limit for f in h.alone))
@@ -323,26 +320,16 @@ class DistanceTest(unittest.TestCase):
                     self.assertIsNone(h.summed)
                     self.assertLess(h.actual.distance, h.furthest.distance)
                     self.assertEqual(hold.taps, (h.sides[0],))
-                # Two single-tap solves and exactly one joint solve, even
-                # when feasibility already needed the joint measurement; and
-                # none with every gap at its least, which the reaches read
-                # (`taps.limits`), as the rows placed above were measured so
-                # already (`native._least_limits`).
-                with mock.patch.object(
-                    distance.Distances,
-                    "furthest",
-                    autospec=True,
-                    side_effect=distance.Distances.furthest,
-                ) as solve:
-                    placed = native.place(varied, rows, devices, gaps=gaps)
-                    self.assertEqual(solve.call_count, 3)
-                    description = placed.rows[1].tap_distance
-                    assert description is not None
-                    self.assertEqual(description.furthest, expected)
-                    self.assertEqual(description.limit, limit)
-                    self.assertEqual(description.taps, ("below", "above"))
-                    self.assertIn(description.describe(), placed.description)
-                    self.assertEqual(solve.call_count, 3)
+                # How often the rows solve for a furthest point, two
+                # single-tap solves and one joint solve, and none again at
+                # the least placement, is rows/taps_tests.rs's.
+                placed = native.place(varied, rows, devices, gaps=gaps)
+                description = placed.rows[1].tap_distance
+                assert description is not None
+                self.assertEqual(description.furthest, expected)
+                self.assertEqual(description.limit, limit)
+                self.assertEqual(description.taps, ("below", "above"))
+                self.assertIn(description.describe(), placed.description)
         self.assertEqual(measured[0], measured[1])
 
     def test_widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more(self) -> None:

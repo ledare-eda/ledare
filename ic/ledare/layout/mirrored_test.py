@@ -24,13 +24,14 @@ from typing import Any, NamedTuple
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import _core
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.devices import mos
+from ic.ledare.layout.devices import mos, passives
 from ic.ledare.layout.devices.mos import Dimensions, Group
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.relaxed_rules import _shape_key
 from ic.ledare.layout.rows import _placement
 from ic.ledare.layout.rows.declarations import Taps, Transistors
 from ic.ledare.layout.rows.native import Resistors
+from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.spacing import Obstacle
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -220,6 +221,46 @@ def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
         dimensions = mos.dimensions(tech, 500)
         for layer in (*tech.conductors, "poly", "nowhere"):
             yield dimensions, layer
+
+
+def _built() -> Iterator[tuple[mos.Row]]:
+    """Rows of every order of their diffusion's and their butted taps'
+    edges, of none, one or two taps, and at the ends of 64 bits."""
+    for active in SMALL:
+        for count in range(3):
+            for butts in itertools.islice(
+                itertools.combinations(SMALL[::4], count), 40
+            ):
+                yield (mos.Row([], [], 0, 1, active, "nmos", butts=list(butts)),)
+    for active, butt in itertools.product(LARGE[::5], LARGE[::7]):
+        yield (mos.Row([], [], 0, 1, active, "pmos", butts=[butt]),)
+
+
+def _drawings() -> Iterator[tuple[passives.Drawing]]:
+    """Drawings of the rectangles that `_boundings` bounds, none among
+    them."""
+    for (rects,) in _boundings():
+        yield (passives.Drawing([Shape("m1", r) for r in rects], [], False, 0),)
+
+
+def _planned() -> Iterator[tuple[MosRow]]:
+    """Planned rows of no group, one and two, of bulks of every name."""
+    for count in range(3):
+        for nets in itertools.product(("vss", "vdd", "µ", ""), repeat=count):
+            groups = [
+                Group(f"M{k}", circuit_pb2.Mosfet(d="d", g="g", s="s", b=b), 1)
+                for k, b in enumerate(nets)
+            ]
+            yield (MosRow(None, groups, False),)
+
+
+def _bulk(row: MosRow, found: Any) -> None:
+    """The bulk, None where Python raises its IndexError."""
+    try:
+        expected: str | None = row.bulk
+    except IndexError:
+        expected = None
+    _equal(found, expected)
 
 
 # Devices' names, of a row's string or not, as the rows name them.
@@ -506,6 +547,17 @@ CASES: dict[
         _turned,
         lambda g, f: _equal(f, _group_fields(g.flip())),
     ),
+    "devices::mos::Row::extent": (
+        "Row.extent",
+        _built,
+        lambda r, f: _equal(f, _corners(r.extent)),
+    ),
+    "devices::passives::Drawing::bbox": (
+        "Drawing.bbox",
+        _drawings,
+        lambda d, f: _equal(tuple(f), _answer(lambda: _corners(d.bbox))),
+    ),
+    "rows::planning::MosRow::bulk": ("MosRow.bulk", _planned, _bulk),
     "devices::mos::Dimensions::strap_width": (
         "Dimensions.strap_widths",
         _strap_widths,
