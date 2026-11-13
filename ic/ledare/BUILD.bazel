@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
 load(":users.bzl", "USERS")
@@ -79,6 +80,11 @@ py_proto_library(
     deps = [":units_proto"],
 )
 
+buffa_rust_library(
+    name = "units_rust_proto",
+    proto = ":units_proto",
+)
+
 proto_library(
     name = "parameters_proto",
     srcs = ["parameters.proto"],
@@ -91,6 +97,12 @@ proto_library(
 py_proto_library(
     name = "parameters_py_pb2",
     deps = [":parameters_proto"],
+)
+
+buffa_rust_library(
+    name = "parameters_rust_proto",
+    proto = ":parameters_proto",
+    deps = [":units_rust_proto"],
 )
 
 py_library(

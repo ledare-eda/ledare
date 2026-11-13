@@ -3,9 +3,11 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
 load(":estimates.bzl", "estimate_part", "estimates_listing_python")
 load(":model_bins.bzl", "pdk_model_bins")
@@ -352,6 +354,35 @@ proto_library(
 py_proto_library(
     name = "pdk_py_pb2",
     deps = [":pdk_proto"],
+)
+
+# The PDK's descriptor in Rust, for the rows' placement
+# (proposals/rows_in_rust.md).
+buffa_rust_library(
+    name = "pdk_rust_proto",
+    proto = ":pdk_proto",
+    deps = ["//ic/ledare:units_rust_proto"],
+)
+
+# That pdk_rust_proto decodes each PDK's descriptor, which Python encoded in
+# the build, and encodes it back to the same bytes.
+rust_test(
+    name = "pdk_rust_proto_test",
+    size = "small",
+    srcs = ["pdk_rust_proto_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+    rustc_env = {
+        pdk.upper(): "$(execpath :%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        ":pdk_rust_proto",
+        "//ic/ledare:units_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # The catalogue of hazards, `Signoff`, and the messages of the answers that

@@ -61,3 +61,47 @@ rust_test(
         "@crates//:buffa-descriptor",
     ],
 )
+
+# A proto that imports another of its own (user.proto, base.proto), each
+# file's proto_library with its crate, for import_test.
+proto_library(
+    name = "base_proto",
+    srcs = ["base.proto"],
+    visibility = ["//visibility:private"],
+)
+
+buffa_rust_library(
+    name = "base_rust_proto",
+    proto = ":base_proto",
+    visibility = ["//visibility:private"],
+)
+
+proto_library(
+    name = "user_proto",
+    srcs = ["user.proto"],
+    visibility = ["//visibility:private"],
+    deps = [":base_proto"],
+)
+
+buffa_rust_library(
+    name = "user_rust_proto",
+    proto = ":user_proto",
+    visibility = ["//visibility:private"],
+    deps = [":base_rust_proto"],
+)
+
+# That a crate of a proto that imports another names the imported types by
+# the other's crate, and reads and writes a message through both.
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    deps = [
+        ":base_rust_proto",
+        ":user_rust_proto",
+        "@crates//:buffa",
+    ],
+)

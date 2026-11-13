@@ -1,0 +1,26 @@
+// A proto of //tools/buffa's test that another imports (user.proto), with a
+// nested message and enum, which the importing crate names by this one's
+// modules.
+
+edition = "2023";
+
+package buffa_test;
+
+message Base {
+  message Nested {
+    int32 value = 1;
+  }
+
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ONE = 1;
+  }
+
+  Nested nested = 1;
+  Kind kind = 2;
+}
+
+enum Colour {
+  COLOUR_UNSPECIFIED = 0;
+  COLOUR_RED = 1;
+}

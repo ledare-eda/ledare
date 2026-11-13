@@ -1742,30 +1742,44 @@ the merge tool, which keep prost.** `buffa` from crates.io, with
 //tools/buffa's `buffa_rust_library` makes a crate of buffa's code for a
 `proto_library`'s own files, which a binary of buffa's code generator
 (`buffa-codegen`) writes from the descriptor sets that the `proto_library`
-builds; it refuses one that imports another's files, until a proto needs it.
-buffa reads protobuf editions, which the blocks' parameters and requirements use
-(blocks.md, "Block parameters and requirements use protobuf editions, ..."), and
-the Stick front end reads them dynamically, typed by their own descriptors
-(proposals/done/stick.md, "The protobuf library"). Two of its answers aren't
-what the descriptor declares: a singular message field marked `LEGACY_REQUIRED`
-has `Explicit` presence, and an unset scalar reads zero, not its
-`[default = ...]`. A reader that needs what is declared reads the raw
-`FileDescriptorProto`, and tools/buffa/buffa_test.rs pins both answers, so that
-an upgrade that changes either fails there. The solver kernel and the merge tool
-keep `@rrprd//:prost`, the version that rules_rust_prost generates code for:
-what the kernel links and the bytes that the merge tool writes are in every
-solver action's key (netlists_and_simulation.md, "A solver action runs the
-kernel alone, ..." and "Merging is a Rust program, ..."), so that no upgrade of
-buffa reruns a simulation. The schematic parser is on prost too, until a change
-moves it. *Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
+builds. The types of the files that it imports are the crates' of its `deps`,
+other `buffa_rust_library` targets, by buffa's extern paths: by type, not by
+package, as an importing file can share the imported one's package (pdk.proto
+and units.proto are both `ledare`'s). The generator refuses an import that no
+crate of `deps` holds, whose types buffa would name as if this crate held them.
+A file may import descriptor.proto, as for custom options, but the generator
+refuses code that names its types, which are buffa-descriptor's, so that no
+crate depends on buffa-descriptor without needing it. It also refuses a nested
+type that buffa would name otherwise in an importing crate: buffa renames a
+message's module where a sub-package takes its name, and an importer, which maps
+the message alone, can't follow the rename. buffa reads protobuf editions, which
+the blocks' parameters and requirements use (blocks.md, "Block parameters and
+requirements use protobuf editions, ..."), and the Stick front end reads them
+dynamically, typed by their own descriptors (proposals/done/stick.md, "The
+protobuf library"). Two of its answers aren't what the descriptor declares: a
+singular message field marked `LEGACY_REQUIRED` has `Explicit` presence, and an
+unset scalar reads zero, not its `[default = ...]`. A reader that needs what is
+declared reads the raw `FileDescriptorProto`, and tools/buffa/buffa_test.rs pins
+both answers, so that an upgrade that changes either fails there. The solver
+kernel and the merge tool keep `@rrprd//:prost`, the version that
+rules_rust_prost generates code for: what the kernel links and the bytes that
+the merge tool writes are in every solver action's key
+(netlists_and_simulation.md, "A solver action runs the kernel alone, ..." and
+"Merging is a Rust program, ..."), so that no upgrade of buffa reruns a
+simulation. The schematic parser is on prost too, until a change moves it.
+*Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
 rules_rust_prost and on its master, fails on edition 2023 with "unknown syntax:
 editions", and prost-reflect, 0.16.5, panics while it builds that error); the
 schemas moved to proto3, for prost (every block's parameters would change, with
 what editions say of presence); Google's Rust protobuf (it documents no
 reflection); buffa's protoc plugin run by the rule through protoc (its files are
 one per proto and per package, which the rule would declare before it knows the
-packages, where the generator writes one file); the kernel and the merge tool on
-buffa too (every simulation would rerun, and again at each upgrade of buffa).
+packages, where the generator writes one file); one crate for a `proto_library`
+and every file that it imports (each importer would hold its own copy of
+units.proto's types, which wouldn't be one another's); extern paths by package
+(the importing file's own types of the same package would be named as the other
+crate's); the kernel and the merge tool on buffa too (every simulation would
+rerun, and again at each upgrade of buffa).
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
