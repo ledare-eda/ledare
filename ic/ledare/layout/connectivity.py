@@ -27,8 +27,11 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from itertools import pairwise
 from typing import NamedTuple
+
+import klayout.db as kdb
 
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform, covered
@@ -406,8 +409,12 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
     routing's lowering fills such a gap where its proof takes the two as
     one conductor (decisions/authored_routing.md, "The lowering fills the
     gap between two shapes of one net ..."), so that one here is what no
-    fill closed. Only edges that face each other are read, not corners
-    nearer than the space, nor the wide metal's space: DRC checks those."""
+    fill closed. And where one net's merged metal on the layer meets
+    itself corner to corner nearer than the space outside it or the least
+    width inside it, a corner gap, a neck or a corner touched at a point,
+    as DRC's space and width rules, with a euclidean metric on the merged
+    layer, find it (`cornered`). Not the wide metal's space: DRC checks
+    that."""
     by_layer: dict[str, list[Shape]] = defaultdict(list)
     conductors = set(tech.conductors)
     for shape in shapes:
@@ -422,28 +429,45 @@ def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
         index = _Index()
         for i, shape in enumerate(on):
             index.add(i, shape.rect)
+        width = tech.layer(layer).min_width_nm
+        drawn = partial(_drawn, [shape.rect for shape in on], index)
+        nets: dict[str, list[Rect]] = defaultdict(list)
         for i, a in enumerate(on):
             if not a.net:
                 continue
+            nets[a.net].append(a.rect)
             for j in sorted(index.near(a.rect.grown(space))):
                 b = on[j]
                 if j <= i or b.net != a.net:
                     continue
                 found = facing_gap(a.rect, b.rect, space)
-                if found is None:
-                    continue
-                gap, strip, _ = found
-                near = [on[k].rect for k in sorted(index.near(strip))]
-                if covered(strip, [r for r in near if r.overlaps(strip)]):
+                if found is None or drawn(found.strip):
                     continue
                 problems.append(
                     Problem(
                         "notch",
                         f"{a.net} leaves a gap narrower than {layer}'s space, "
                         f"{space / 1000:g} um: {_where(a)} and {_where(b)} face "
-                        f"each other {gap / 1000:g} um apart, and the metal "
-                        f"between them, {strip}, isn't all drawn, which DRC "
+                        f"each other {found.gap / 1000:g} um apart, and the metal "
+                        f"between them, {found.strip}, isn't all drawn, which DRC "
                         "finds as a notch or a space",
+                    )
+                )
+        for net, rects in sorted(nets.items()):
+            for meeting in cornered(rects, width, space):
+                rule, least = (
+                    ("least width", width)
+                    if meeting.kind == "width"
+                    else ("space", space)
+                )
+                problems.append(
+                    Problem(
+                        "notch",
+                        f"{net}'s {layer} meets itself corner to corner "
+                        f"{meeting.distance / 1000:.3f} um apart, under {layer}'s "
+                        f"{rule}, {least / 1000:g} um, at "
+                        f"({_um(meeting.first)}) and ({_um(meeting.second)}) um, "
+                        f"which DRC finds as a {meeting.kind}",
                     )
                 )
     return problems
@@ -644,7 +668,76 @@ def facing_gap(a: Rect, b: Rect, space: int) -> Facing | None:
     return None
 
 
+def _drawn(rects: Sequence[Rect], index: _Index, region: Rect) -> bool:
+    """Whether ``rects``, which ``index`` holds by their places, cover
+    ``region``."""
+    near = [rects[k] for k in sorted(index.near(region))]
+    return covered(region, [r for r in near if r.overlaps(region)])
+
+
+class Cornered(NamedTuple):
+    """Where one net's merged metal on a layer meets itself corner to corner
+    under a rule (`cornered`): the rule's kind, "width" inside the metal or
+    "space" outside it, the distance, and the two corners, its nearest
+    points, the same point where the metal touches itself at a corner."""
+
+    kind: str
+    distance: float
+    first: tuple[int, int]
+    second: tuple[int, int]
+
+
+def cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
+    """Where the merged metal of ``rects``, one net's on a layer, meets
+    itself corner to corner nearer than ``width`` inside it or ``space``
+    outside it, as the PDKs' decks find it: their width and space checks,
+    with a euclidean metric, on the merged layer, KLayout's own, whose edge
+    pairs whose projections on each other don't overlap are these, at a
+    corner gap, a neck between two concave corners, or a corner that the
+    metal touches at a point (decisions/layout_library.md, "Every shape has
+    a net, ..."); a pair that faces across a strip is `notches`' facing gap
+    or a width that `narrow` reads. One thread: KLayout's checks of a flat
+    region run on the calling thread alone."""
+    region = kdb.Region()
+    for r in rects:
+        region.insert(kdb.Box(r.x0, r.y0, r.x1, r.y1))
+    found: set[Cornered] = set()
+    for kind, pairs in (
+        ("width", region.width_check(width, False, kdb.Metrics.Euclidian)),
+        ("space", region.space_check(space, False, kdb.Metrics.Euclidian)),
+    ):
+        for pair in pairs.each():
+            a, b = pair.first, pair.second
+            if _projected(a, b) > 0:
+                continue
+            p, q = min(
+                ((p, q) for p in (a.p1, a.p2) for q in (b.p1, b.p2)),
+                key=lambda pq: (pq[0].x - pq[1].x) ** 2 + (pq[0].y - pq[1].y) ** 2,
+            )
+            first, second = sorted(((p.x, p.y), (q.x, q.y)))
+            distance = ((p.x - q.x) ** 2 + (p.y - q.y) ** 2) ** 0.5
+            found.add(Cornered(kind, distance, first, second))
+    return sorted(found)
+
+
+def _projected(a: kdb.Edge, b: kdb.Edge) -> int:
+    """How far two parallel axis-aligned edges overlap, projected on each
+    other: 0 where they don't, or meet at a point."""
+    if a.p1.y == a.p2.y and b.p1.y == b.p2.y:
+        low, high = sorted((a.p1.x, a.p2.x)), sorted((b.p1.x, b.p2.x))
+    elif a.p1.x == a.p2.x and b.p1.x == b.p2.x:
+        low, high = sorted((a.p1.y, a.p2.y)), sorted((b.p1.y, b.p2.y))
+    else:
+        return 0
+    return max(0, min(low[1], high[1]) - max(low[0], high[0]))
+
+
 def _pairs(items: list[str]) -> Iterator[tuple[str, str]]:
     for i, a in enumerate(items):
         for b in items[i + 1 :]:
             yield a, b
+
+
+def _um(point: tuple[int, int]) -> str:
+    """``point`` in um."""
+    return f"{point[0] / 1000:g}, {point[1] / 1000:g}"

@@ -93,6 +93,38 @@ py_test(
     ],
 )
 
+# Shapes of one net that meet at a corner, which DRC's space and width
+# rules find or don't (corner_cases.py), and DRC of them on each PDK, a
+# KLayout run a case: small, as the seven runs took 8 to 13 s at a load of 40.
+py_library(
+    name = "corner_cases",
+    testonly = True,
+    srcs = ["corner_cases.py"],
+    deps = [":cells"],
+)
+
+[
+    py_test(
+        name = "corner_check_test_" + pdk,
+        size = "small",
+        srcs = ["corner_check_test.py"],
+        args = [pdk],
+        main = "corner_check_test.py",
+        deps = [
+            ":cells",
+            ":corner_cases",
+            ":gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/signoff/drc:drc_check",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # An inverter on native rows, routed from a picture: a finished cell of
 # transistors for Ledare's tests (see inverter_case.py).
 py_library(
@@ -199,6 +231,9 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:figures",
         "//ic/ledare/pdk:pdk_py_pb2",
+        # The decks' engine, for one net's metal meeting itself corner to
+        # corner (connectivity.cornered).
+        "@pypi//klayout",
     ],
 )
 
@@ -260,6 +295,7 @@ py_test(
     srcs = ["connectivity_test.py"],
     deps = [
         ":cells",
+        ":corner_cases",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

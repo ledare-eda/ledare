@@ -164,14 +164,14 @@ point to pick the side on which it proves two other shapes apart too, but the
 bound that it proves there holds at every point, where this check holds at the
 chosen one alone: what it lets through finishes wherever the solve stands, but
 its refusal may still end a lowering under another objective, which is what this
-test finds. Nor does it read one conductor's corners nearer than the space, or
-its necks, two of its shapes overlapping across less than the least width. The
-proof once held no routed shape apart from its net's metal drawn before the
-routing, a hole that no block's layout showed until a probe that offered the
-completion every relation of every pair drew a Miller OTA size variant that
-`finish` refused ("The lowering fills the gap between two shapes of one net
-..."). So ic/framework_tests's `<layout>_proof_soundness_test`, a target for
-each picture layout, a block's or a variant's, sharded as its size variants'
+test finds. It checks there, as alike, where a net's merged metal meets itself
+corner to corner nearer than the space or the least width, as the decks' own
+engine finds it. The proof once held no routed shape apart from its net's metal
+drawn before the routing, a hole that no block's layout showed until a probe
+that offered the completion every relation of every pair drew a Miller OTA size
+variant that `finish` refused ("The lowering fills the gap between two shapes of
+one net ..."). So ic/framework_tests's `<layout>_proof_soundness_test`, a target
+for each picture layout, a block's or a variant's, sharded as its size variants'
 golden test is, draws the layout on each of its PDKs, and each size variant that
 the golden tests draw, with the completion's rule replaced:
 `open_orders.COMPLETION`, a module attribute that the lowering reads where it
@@ -205,15 +205,16 @@ cuts that each lowering draws, with those drawn before it, where the PDK's decks
 would read them in an array under its space that those drawn before alone don't
 make so, read as the decks read them, not as the lowering's stricter rule does
 (`array_rule.unspaced_arrays`, "Where the lowering's cuts make a cluster ..."),
-alike. Not the rest of DRC: a hole that DRC alone would see, as two shapes of
-one conductor whose corners stand nearer than the space, or that overlap across
-less than the least width, it misses. *Rejected:* the golden tests alone (they
-pin what today's preferences draw, not what the proof allows); DRC on every size
-variant (minutes a variant, and it finds what the drawing breaks, not that the
-proof let it); a parameter of `lower` or `draw` that sets the rule (a public
-option that only a test passes); an environment variable (block code reads
-none); perturbing the objective's terms (they are lexicographic, and a
-reordering would test other objectives, not the proof).
+alike. `finish` names where one net's merged metal meets itself corner to corner
+as the decks find it (`connectivity.notches`), which the test reads with the
+rest of `finish`. Not the rest of DRC: a hole that DRC alone would see, as the
+wide metal's space between one net's shapes, it misses. *Rejected:* the golden
+tests alone (they pin what today's preferences draw, not what the proof allows);
+DRC on every size variant (minutes a variant, and it finds what the drawing
+breaks, not that the proof let it); a parameter of `lower` or `draw` that sets
+the rule (a public option that only a test passes); an environment variable
+(block code reads none); perturbing the objective's terms (they are
+lexicographic, and a reordering would test other objectives, not the proof).
 
 **The IR fixes what is discrete; the lowering chooses what is continuous, and
 the discrete choices that the IR marks open.** Topology, layers, connectivity
@@ -1644,8 +1645,26 @@ as on every metal of both PDKs but gf180mcuD's `m5`, it is too narrow to fill.
 No layout that the blocks, their size variants or Ledare's fixtures draw had a
 fill too narrow or such a gap, under the completion's rule or the soundness
 test's perturbation (measured in !491); `native_access_test`'s strap beside a
-landing is one. What the lowering doesn't see, native metal and direct drawing,
-`finish` names (layout_library.md, "Every shape has a net, ...").
+landing is one. So does it lack where a net's merged metal on a conductor, its
+routed shapes, the fills among them and its metal drawn before the routing,
+meets itself corner to corner, at a corner of a routed shape, nearer than the
+space outside it or the least width inside it: a corner gap, a neck between two
+concave corners, or a corner that it touches at a point, which both PDKs' decks
+find by a space and a width check with a euclidean metric on the merged layer,
+on every routing conductor (`corner_check_test`, on corner_cases.py's shapes).
+It reads them with KLayout's own checks, the decks' engine at their version
+(`connectivity.cornered`), of which these are the edge pairs whose projections
+on each other don't overlap, the facing ones being the gaps above; the lack
+names the two shapes whose corners meet there, a fill's its objects. It judges
+the merged metal, not two shapes: a third shape can move a concave corner of two
+without widening their junction, which each pair's own geometry holds. No fill
+closes such a meeting: it would stand beyond the shapes, where nothing of the
+solve's keeps room. No layout of the blocks, their size variants or Ledare's
+fixtures draws one (!499); the two pairs of one conductor corner to corner that
+!491 found, the buck stage's on sky130A and the `widths wide` fixture's on
+gf180mcuD, have the net's metal between their corners. What the lowering doesn't
+see, native metal and direct drawing, `finish` names (layout_library.md, "Every
+shape has a net, ...").
 
 Holding a routed shape apart from its net's metal drawn before the routing only
 where their nets differed let the solve reach a gap that `finish` refuses, a
@@ -1697,7 +1716,16 @@ both of its shapes, where nothing of the solve's keeps room, so that a lack of
 its proof names objects that no order between them may give it room); filling a
 fill's own gap in turn (where the width is at least the space, such a fill is
 narrower than the width itself, and only its union with the fills beside it is
-as wide, which the fills don't read).
+as wide, which the fills don't read); a fill of a corner gap or a neck (it would
+stand beyond the shapes, as a widened fill would); corner gaps and necks judged
+by pairs of shapes, each pair's corners or its junction, with what stands at
+them (a third shape over a concave corner of two left the merged metal's
+junction 80.6 nm wide on sky130A's `m1`, which both decks refuse and no pair
+showed, and two corners touching at a point were none: corner_cases' NECK_MOVED
+and CORNER_TOUCH); the merged metal's boundary and edge pairs in Ledare's own
+geometry (the decks' engine decides where its edges face, at a point and at an
+angle, which an implementation of its own would follow only as far as its cases
+did).
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the
