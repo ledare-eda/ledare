@@ -387,7 +387,8 @@ class Decision:
     (`choose_cuts`): its ``levels`` before the wires' length, the fewest
     single cuts; its ``preference`` after the extent, the fewest rooms other
     than two cuts along their wires' axis; the binaries' ``ties``, in the
-    graph's order, the cuts' and then the pads' sides'; each
+    graph's order, the cuts' alone, as the pads' sides break no tie in the
+    decide pass, which decides none (`assembly._decide`); each
     choice's options that may hold, by index, each with its binary and the
     differences that it states, which the caller states as decided; the
     solve's rows of its own and their binaries, which the caller drops
@@ -408,8 +409,8 @@ class Decision:
 @dataclass
 class _Choosing:
     """What `choose_cuts` states of its choices, as it goes: its rows and
-    their binaries, the variables that others determine, the binaries'
-    ties and the pads' sides', the objective's terms (the cuts that each
+    their binaries, the variables that others determine, the cuts'
+    binaries' ties, the objective's terms (the cuts that each
     option keeps single, its line ends and the preference), each choice's
     kept options with their binaries and differences (``out``), and each
     near pair's sides' binaries."""
@@ -418,7 +419,6 @@ class _Choosing:
     binaries: list[str] = field(default_factory=list)
     determined: list[Determined] = field(default_factory=list)
     ties: list[str] = field(default_factory=list)
-    side_ties: list[str] = field(default_factory=list)
     side_binaries: list[tuple[int, tuple[tuple[int, str], ...]]] = field(
         default_factory=list
     )
@@ -456,8 +456,12 @@ def choose_cuts(
     binary times the cuts that it keeps single; then, after the extent,
     the fewest rooms other than two cuts along the axis that a group's
     wires all run along (``CutChoice.axis``); then, in the graph's order,
-    each choice's first option that the terms before allow, and each pad's
-    first side, left, right, below, above."""
+    each choice's first option that the terms before allow. A pad's side
+    breaks no tie here: the decide pass decides no side, and its ties would
+    otherwise hold the orders and the gaps that it decides to a side that a
+    pin of the via's room or of a gap leaves open where it states or proves
+    the side, so that the pin would change them; the draw pass takes each
+    pad's first side, left, right, below, above (`side_choice`)."""
     grid = constraints.grid
     order = {n.name: i for i, n in enumerate(graph.nodes)}
     units_big = -(-big // grid)
@@ -480,7 +484,7 @@ def choose_cuts(
             if terms
         ),
         st.preference,
-        (*st.ties, *st.side_ties),
+        tuple(st.ties),
         st.out,
         tuple(st.rows),
         tuple(st.binaries),
@@ -634,11 +638,8 @@ def _near_stated(
         )
     )
     if sides:
-        mine = [side for _, side in sides]
-        st.binaries += mine
-        # Left, right, below, above: the first that the terms before
-        # allow, in the pairs' order (``near``'s).
-        st.side_ties += mine[:0:-1]
+        # No tie: the draw pass takes the side (`choose_cuts`).
+        st.binaries += [side for _, side in sides]
         st.side_binaries.append((i, tuple(sides)))
 
 

@@ -678,18 +678,27 @@ defined here, not by the code that computes it:
   that its client prefers where it states one, then by line before left to
   right, by line the earlier of the two items in the graph's order above the
   later first, left to right the earlier left of the later first (today's code,
-  of the relations that the picture draws, by line, then left to right). Then
-  the gaps: with frames side by side, those between the frames from left to
-  right, then each frame's rows' gaps, frame by frame from the left, each
-  frame's from the bottom up; without frames, the rows' gaps from the bottom up.
-  Then the cell's bounded edges, bottom, left, right, top; then the reaching
-  ends' pulls, by their correspondence's place in the graph and their pair's
-  place in it; then each node's x and then its y, by place ("The metric solve
-  breaks its ties in the graph's order"). A variable that the others fix, as a
-  pad's edge that its via's point and room fix, isn't broken; the binaries that
-  place a coordinate among the regions that a statement allows, as the same
-  metal's, and those of the choices of sides between frames' shapes, break no
-  tie, the coordinates deciding them.
+  of the relations that the picture draws, by line, then left to right). A pad's
+  side breaks a tie only in the draw pass, before the coordinates, with the
+  rooms, the orders and the gaps as decided (`side_choice`); the decide pass
+  decides no side and breaks no side's tie: a stated room or a pinned gap can
+  state or prove a side that the derived layout's solve left open, and that
+  side's tie, broken before the orders' and the gaps', would leave the solve
+  another set of points to break them over, so that the rooms, the orders and
+  the gaps that a layout derived, stated, could draw another layout ("A gap
+  between native rows is pinned, ..."). The sides' ties after the orders' and
+  the gaps' in the decide pass would be as sound, but solves of ties whose
+  outcome it doesn't keep. Then the gaps: with frames side by side, those
+  between the frames from left to right, then each frame's rows' gaps, frame by
+  frame from the left, each frame's from the bottom up; without frames, the
+  rows' gaps from the bottom up. Then the cell's bounded edges, bottom, left,
+  right, top; then the reaching ends' pulls, by their correspondence's place in
+  the graph and their pair's place in it; then each node's x and then its y, by
+  place ("The metric solve breaks its ties in the graph's order"). A variable
+  that the others fix, as a pad's edge that its via's point and room fix, isn't
+  broken; the binaries that place a coordinate among the regions that a
+  statement allows, as the same metal's, and those of the choices of sides
+  between frames' shapes, break no tie, the coordinates deciding them.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -3753,7 +3762,12 @@ relations, each of which keeps the whole run apart from the other object; an
 order along the run names its last segment where the run is before the other
 object, as runs run right or up (`straight_runs`), and its first otherwise,
 which faces the other already (`_facing_end`); across the run, any segment spans
-the run's width. A completed order keeps its items' own shapes apart
+the run's width. A choice is held alike with its images under the graph's
+correspondences by the run, whichever end its relations name, as a reflection
+along a run's axis reverses its segments, the image of its first the image run's
+last; and only where a whole run's image is a whole run, each of its segments
+the image of one of the other's and each of the other's the image of one of its
+(`_order_terms`). A completed order keeps its items' own shapes apart
 (`SpatialOrder.own`); the proof checks a wire's ends' pads on their own,
 refusing a drawing where a pair lacks a separation (`Unproven`). An `order` that
 pins a completed one is held by it in the draw pass too (`held_orders`), so that
@@ -3774,8 +3788,15 @@ layout's completed orders would name it); an order of the run that names its
 first segment whichever end faces the other object (it holds that segment alone,
 where the proof reads the run); every order keeping its items' own shapes alone,
 the expansion's and authored ones too (an order that they state keeps every
-shape of its items apart, routing.md, "Orders and counterpart construction"); a
-larger area for the four tracks (the limit is the use's).
+shape of its items apart, routing.md, "Orders and counterpart construction");
+matching a choice to its image by its first relation's names (a mirror takes a
+run's end to the image run's other end, which the image's choice may not name,
+so that the two weren't held alike); holding a run's choice alike with the
+choice of a run that holds the image of any of its segments (where a
+correspondence maps a run only in part, its ends unmatched, the two may keep
+apart from their objects by different relations, and holding them alike could
+leave the solve none); a larger area for the four tracks (the limit is the
+use's).
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed
