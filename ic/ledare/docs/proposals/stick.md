@@ -1,6 +1,9 @@
 # Proposal: Stick, a stored form of a block's rows and routing
 
-Status: proposed; nothing is built. The format is defined in
+Status: being built. !509 writes each variant's merged parameters in binary and
+its circuit from its schematic; !510 is step 1, buffa in the build; !511 is step
+2, the crate `stick` with its `Schema`, `read`, `print` and `stick_fmt`, and the
+seven example diagrams in `ic/framework_tests/stick/`. The format is defined in
 [../stick_format.md](../stick_format.md). !481 explored it on paper: readers'
 translations of four blocks, seven example documents, sketches of a view, and a
 comparison with today's layout files. That MR stays unmerged as the record, and
@@ -202,17 +205,31 @@ pub fn resolve(document: &Document, switches: &Switches, evaluated: &Evaluated, 
   source being a literal, a parameter or a computation. Formulas name no things,
   so neither needs a reference resolved. `switches` can't fail: a switch that
   fails to evaluate is unknown, and its failure is `evaluate`'s diagnostic.
-- **`Facts`:** what the checks read of the block in the variant: its nets, and
-  its devices with their kinds, from the variant's circuit, and the PDK's
-  layers. The build writes the circuit for them from the schematic alone, in an
-  action before the layout. Today only the layout's action writes it
-  (`name_<pdk>_circuit.binpb`), so the checks would draw each variant's layout,
-  and a layout drawn from its diagram would read what it writes.
+- **`Facts`:** what the checks read of the block in the variant: the PDK's
+  layers, and of the variant's circuit its nets; its devices, their kinds and a
+  MOSFET's terminals, whose nets `clear` allows over its rows; its ports, their
+  roles (a `shield`'s `by` is a supply or ground) and their edges (`pins_at`);
+  and its matched groups, their members and the properties that they ask for
+  (`MatchGroup.geometry`: `same_metal` serves `EQUAL_METAL_COVERAGE`, and
+  `allow_unrelated_conductors` names a group of `NO_UNRELATED_CONDUCTORS`). The
+  build writes the circuit from the schematic alone, before the layout
+  (`name_<pdk>_schematic_circuit.binpb`, a binary `Package`, !509), and
+  `circuit_rust_proto` reads it. The circuit lacks one thing that the checks
+  need: the images of its nets under the schematic's pairs, which `single_cuts`
+  and `least_spaces` read. It holds the pairs (`SymmetryPair`, `MirroredPair`),
+  and Python computes the images from them over the package's modules
+  (`symmetry.partial`, ic/ledare/circuit/symmetry.py), as `Layout.state` reads
+  them today. The action that writes the circuit writes them too, in a message
+  of their own, so that one function defines them for the layout and the front
+  end.
 - **`resolve`** runs every check of
-  [stick_format.md, Each variant checks](../stick_format.md#each-variant-checks)
-  and returns a `Variant`: the entries that exist, with ids, each reference to
-  the one definition that exists, each formula's value. A `Variant` is only of a
-  variant that passes every check, and it is what the lowering reads.
+  [stick_format.md, Each variant checks](../stick_format.md#each-variant-checks),
+  each statement's included, and returns a `Variant`: the entries that exist,
+  with ids, each reference to the one definition that exists, each formula's
+  value, and the points that no symmetry statement gives an image
+  ([stick_format.md, The symmetry statements and their listed points](../stick_format.md#the-symmetry-statements-and-their-listed-points)).
+  A `Variant` is only of a variant that passes every check, and it is what the
+  lowering reads.
 - **`Diagnostic`:** a text range, a message, and the variants that it holds in,
   or none for one of reading.
 
@@ -296,6 +313,16 @@ In discussion of !481 and of this proposal:
   once, where the sign-off reads it: the block's BUILD lists each net and cut
   layer that keeps single cuts, with its count and a reason (`redundant_cuts`),
   and repeats the parameters' reasons today.
+- **The schematic's intents stay the schematic's, and each statement is today's
+  technique, checked where today's is.** A diagram neither states nor weakens an
+  intent: its symmetry statements pair the construction's points, and the
+  matching test, the symmetry test and the extracted checks hold the intents on
+  the drawn cell. `resolve` checks what the diagram, the schematic and the
+  variant's values establish, as `expand` and `Layout.state` do today; the
+  lowering states each statement on the layout, as `Layout.state` does, and
+  draws it; `finish` and sign-off check the drawn cell. The front end does no
+  physical check
+  ([stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)).
 - **The front end takes decoded messages**, typed by the real descriptors.
 - **buffa, and prost for the kernel and the merge tool,** as above.
 - **Ruff's parser,** not one of the project's own.
@@ -334,19 +361,25 @@ Ledare's, in the crate.
    for byte, and Ledare's fixtures refuse each rule of reading with its
    diagnostic at its place, in golden files.
 
-3. **Each variant's values.** The build writes each variant's merged parameters
-   in binary too. `switches` and `evaluate`. Done when every formula of the
-   seven evaluates in every declared variant of their blocks, and Ledare's
-   fixtures fail each way that a formula can.
+3. **Each variant's values.** `switches` and `evaluate`, on each variant's
+   merged parameters in binary, which the build writes (!509). Done when every
+   formula of the seven evaluates in every declared variant of their blocks, and
+   Ledare's fixtures fail each way that a formula can.
 
-4. **The checks in each variant.** The build writes each variant's circuit from
-   its schematic, before the layout. `Facts` from it; `resolve` with every check
-   of stick_format.md. A `stick_check` binary, which checks a diagram in every
-   declared variant of its block and prints each diagnostic with its place and
-   its variants. Done when the seven pass in every variant of their blocks, and
-   Ledare's fixtures fail each check. No reader checked the seven against their
-   blocks, so this step corrects them where they are wrong, and its MR lists
-   what it corrected.
+4. **The checks in each variant.** `Facts` from each variant's circuit, which
+   the build writes from its schematic (!509), and the images of its nets under
+   the schematic's pairs, which the action that writes the circuit writes too.
+   `resolve` with every check of stick_format.md's "Each variant checks", each
+   statement's included, as
+   [stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)
+   assigns them to it, and none of the lowering's or `finish`'s; and `read`
+   refuses a blank `why`, which `Layout.state` refuses today. A `stick_check`
+   binary, which checks a diagram in every declared variant of its block and
+   prints each diagnostic with its place and its variants, and the points that
+   each symmetry statement leaves without an image. Done when the seven pass in
+   every variant of their blocks, and Ledare's fixtures fail each check. No
+   reader checked the seven against their blocks, so this step corrects them
+   where they are wrong, and its MR lists what it corrected.
 
 5. **The decisions and the reference.**
 
@@ -396,6 +429,14 @@ step 2's `Schema`.
   block the second today. stick_blocks.md's step 1, which compares the Miller
   OTA's rows with its Python's, needs the first settled: a keyword, or the rows'
   placement choosing the side.
+- **Today's statements that the format lacks.** `least_widths`, `no_end_pads`,
+  `no_notch_fill`, `least_enclosures` and `least_end_caps`, which keep G13's
+  minima for a reason ([pictures.md](../pictures.md#techniques)), and which no
+  block states today; and `no_matched_enclosures`, which the double tail's
+  sky130A parameters and the StrongARM's variant state, before anything is
+  drawn, as the rows draw by it. Whether a diagram states them, or the
+  parameters keep them, waits for the port of a block that states one: the
+  double tail and the StrongARM state the second.
 - **Fields with no reading:** `double`, `ledare.Ratio` and repeated fields other
   than the pins, until a diagram needs one.
 - **Frames per variant:** `when` on a frame, which can't be written.

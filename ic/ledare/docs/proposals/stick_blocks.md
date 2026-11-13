@@ -28,6 +28,14 @@ in two parts, as a picture's expansion is drawn today:
   rows, as a picture expands a collector: a set of contacts or gate straps, a
   half, `over`. It states the written order where it binds, and prefers none
   where it doesn't.
+- **The statements on the layout:** the lowering states each statement on the
+  layout, as `Layout.state` states a picture's today, refused as it refuses
+  them, so that `finish` checks the drawn cell against each, whoever drew it;
+  and it puts each that the IR holds into the graph, as a picture's expansion
+  does: a spacing, a width, the same metal, the vias' cuts and the orders.
+  [stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)
+  says which checks are the front end's, the lowering's and `finish`'s, and what
+  sign-off holds of the schematic's intents whatever a diagram says.
 - **The provenance** of each name in the graph: the diagram's entry and its text
   range. Labelled things keep their labels as names. Things without a label,
   such as wires, joins and straps, are named from the labels of what they stand
@@ -72,12 +80,13 @@ their blocks.
      routing.
 4. **The first block, the mirror bank,** through DRC, LVS and post-layout
    simulation, with its sign-off tables before and after in the MR description,
-   and the framework tests' counterparts for a block on Stick.
-5. **The other 13,** one MR each: the voltage divider first, then the five other
-   blocks that !481 wrote diagrams for (the Miller OTA, the StrongARM, the buck
-   stage, the current DAC, the folded cascode), then the seven without one
-   (current_mirror, double_tail, inverter, ota, power_switch, preamp,
-   resistor_preamp).
+   and the framework tests' counterparts for a block on Stick, done as
+   [Acceptance](#acceptance) says.
+5. **The other 13,** one MR each, each done as [Acceptance](#acceptance) says:
+   the voltage divider first, then the five other blocks that !481 wrote
+   diagrams for (the Miller OTA, the StrongARM, the buck stage, the current DAC,
+   the folded cascode), then the seven without one (current_mirror, double_tail,
+   inverter, ota, power_switch, preamp, resistor_preamp).
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 7. **The pictures removed:** the `pictures/` package and renaming.py but
@@ -87,7 +96,61 @@ their blocks.
    decisions/authored_routing.md (what still holds moves to "Stick diagrams"),
    and CLAUDE.md's "Editing a routing picture" and its row. routing_pictures.md
    moves to `done/` with its final status. concepts.md and decisions.md name
-   stick diagrams where they name pictures.
+   stick diagrams where they name pictures. Not before each test of what a
+   statement or a symmetry does on a picture has its counterpart on Stick
+   ([Acceptance](#acceptance)).
+
+## Acceptance
+
+A port, of step 4 or 5, is done when:
+
+- its diagram states each technique that its pictures state, with its meaning,
+  and `resolve` passes in every variant of the block;
+- its matching, symmetry and extracted electrical checks, its DRC and LVS, its
+  post-layout specs and its sign-off pass as before, with the same shortfalls
+  listed; or its MR says what moved and why, with the sign-off tables before and
+  after, as "What a port may move" ([Open questions](#open-questions)) allows;
+- the points that its diagram's symmetry statements leave without an image are
+  pinned by its test in `ic/framework_tests`, as its picture test pins
+  `Expansion.asymmetric`, and its MR compares the two lists.
+
+The pictures are removed, step 7, only once each test that pins what a statement
+or a symmetry does on a picture has a counterpart on Stick: in
+`ic/framework_tests` for a block's, and in the crate's fixtures or the
+lowering's tests for Ledare's own (ic/ledare/layout/routing/pictures/'s
+`statements_test.py`, `widths_test.py`, `frame_symmetry_test.py`). In
+`ic/framework_tests`, these kinds:
+
+- a statement that the construction breaks, refused at its place:
+  strongarm_picture_test's
+  `test_its_clock_over_the_pair_keeps_it_from_stating_it_clear`, the clock over
+  the pair under `clear`, and mirror_bank_picture_test's
+  `test_states_its_shield_which_a_swap_of_its_columns_breaks`;
+- the statements that a block states, and that they hold:
+  `test_states_its_techniques` (current_dac, miller_ota, resistor_preamp);
+- `finish` on the drawn cell: `test_finish_checks_the_rows_kept_clear`
+  (current_dac, miller_ota), resistor_preamp's
+  `test_finish_checks_the_quad_kept_clear`, and mirror_bank's
+  `test_finish_checks_the_shield_in_the_drawn_cell`;
+- what the lowering draws of a statement: strongarm_picture_test's
+  `test_keeps_the_clock_from_the_outputs_as_stated`,
+  `test_the_rows_widen_for_the_clocks_spacing` and
+  `test_draws_the_crossing_a_spacing_apart`, and power_switch_picture_test's
+  `test_widths_size_the_same_graph` and `test_arrays_where_the_wide_wires_meet`;
+- the symmetry statements' listed points: `test_asymmetric_report` (current_dac,
+  miller_ota), `test_only_the_crossing_is_asymmetric` (strongarm, double_tail),
+  folded_cascode's `test_only_x_and_out_are_asymmetric`, mirror_bank's
+  `test_only_the_output_crossover_is_asymmetric` and
+  `test_a_declaration_over_part_of_the_array`, ota's
+  `test_only_the_diode_and_the_output_port_are_asymmetric` and
+  `test_a_stub_on_either_side_alone_is_asymmetric`, ota_low_offset's
+  `test_symmetric_but_for_x_and_outs_ends_and_the_output`, and `test_symmetric`
+  (preamp, resistor_preamp, strongarm);
+- the gaps that a symmetry holds: mirror_bank's
+  `test_derived_gaps_keep_the_array_symmetric`.
+
+A test of what only a picture has, an edit tool's or a picture's text, goes with
+the pictures.
 
 ## Porting a picture
 
