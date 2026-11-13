@@ -14,7 +14,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, order
 from ic.ledare.layout.routing import segment_cases
 from ic.ledare.layout.routing.graph import Graph
-from ic.ledare.layout.routing.lowered import request_of
+from ic.ledare.layout.routing.lowered import lower, request_of
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.open_orders import held_orders
 from ic.ledare.layout.routing.lowering.placing import at
@@ -93,6 +93,29 @@ class HeldInTheDrawTest(unittest.TestCase):
                 graph = Graph((), (), orders)
                 self.assertEqual(held_orders(request, graph, completing=False), held)
                 self.assertEqual(held_orders(request, graph), (stated,))
+
+
+class LabelTest(unittest.TestCase):
+    def test_a_label_changes_nothing_that_the_lowering_reports(self) -> None:
+        # The dogleg's order of its spine and R1, stated by the layout too
+        # (`order`), which the open orders hold at its stated side: matched
+        # with the layout's statement whatever its label, so that the
+        # lowering reports the same orders, and draws the same, labelled or
+        # not.
+        pdk = pdks.load("gf180mcuD")
+        found = []
+        for label in ("", "caption"):
+            fixture = segment_cases.prepare(pdk, "dogleg")
+            fixture.layout.state(order("link.spine", "R1", "left of"))
+            spine = SpatialOrder("left_to_right", ("link.spine", "R1"), label=label)
+            graph = replace(segment_cases.program("dogleg"), orders=(spine,))
+            drawn = lower(
+                fixture.layout.snapshot(), graph, fixture.pins, fixture.objects
+            )
+            found.append(
+                ([(o.direction, o.items, o.name) for o in drawn.orders], drawn.shapes)
+            )
+        self.assertEqual(found[0], found[1])
 
 
 if __name__ == "__main__":

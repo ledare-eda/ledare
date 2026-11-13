@@ -1442,6 +1442,9 @@ class _Expander:
     # The pins of passive terminals that runs start at, by the run's index
     # and its end: 0 its first cell's, 1 its last's (_terminals).
     terminal_ends: dict[tuple[int, int], Terminal] = field(default_factory=dict)
+    # The orders that the picture's items and rows state (_orders), by name,
+    # which the lowering's reasons name by it (SpatialOrder.label).
+    item_orders: set[str] = field(default_factory=set)
     naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
@@ -1564,6 +1567,17 @@ class _Expander:
         self._same_metals(techniques)
         routing = self.design.finish()
         graph = routing.graph()
+        # The lowering's reasons name the picture's orders by their names,
+        # and its spacings and widths as the statements are written.
+        graph = replace(
+            graph,
+            orders=tuple(
+                replace(o, label=o.name) if o.name in self.item_orders else o
+                for o in graph.orders
+            ),
+            spacings=tuple(replace(s, label=s.name) for s in graph.spacings),
+            widths=tuple(replace(w, label=w.name) for w in graph.widths),
+        )
         self._mark_narrower(graph.orders)
         correspondences = list(graph.correspondences)
         # An element is asymmetric if no declared symmetry matches it: the
@@ -3936,8 +3950,10 @@ class _Expander:
                         break
         for key, (a, b) in sorted(pairs.items(), key=lambda kv: kv[0]):
             layers = facing.get(key)
+            name = self.unique(f"order.{a.name}.{b.name}")
+            self.item_orders.add(name)
             self.design.order(
-                self.unique(f"order.{a.name}.{b.name}"),
+                name,
                 key[0],
                 [a, b],
                 layers=[_layer(layer) for layer in sorted(layers)] if layers else (),

@@ -512,7 +512,7 @@ def selected(
         if order not in held and any(
             f.owner in vias for item in order.items for f in spaces.extents[item]
         ):
-            for difference in order_differences(spaces, order, order.label(i)):
+            for difference in order_differences(spaces, order, order.labelled(i)):
                 constraints.add(*difference)
     return spaces
 

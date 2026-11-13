@@ -462,7 +462,7 @@ def _conflict(*orders: SpatialOrder, stopped: str = "") -> ConstraintError:
             ((f"{o.items[1]}.y", 1), (f"{o.items[0]}.y", -1)),
             1,
             None,
-            f"{o.label(0)}: {o.items[0]} below {o.items[1]}",
+            f"{o.labelled(0)}: {o.items[0]} below {o.items[1]}",
             o.items,
         )
         for o in orders

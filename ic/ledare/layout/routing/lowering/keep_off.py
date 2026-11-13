@@ -191,6 +191,7 @@ class _Keeping:
         covers: Mapping[str, int],
         *,
         into: bool,
+        owner: str,
     ) -> Difference:
         """``high >= low``, where ``high`` is a gate's edge, or a band's,
         that ``low`` stays short of, or ``low`` one that ``high`` stays
@@ -202,7 +203,7 @@ class _Keeping:
         that depth, which the member's row holds within its share
         (``crossed_by``); else it stays beyond the edge."""
         if not covers:
-            return _difference(low, high, reason)
+            return _difference(low, high, reason, owner)
         edge = high if into else low
         deepest = self.depth(covers)
         name = f"$crossing.{len(self.crossed)}"
@@ -215,7 +216,9 @@ class _Keeping:
                 (name, edge, 1 if into else -1, length)
             )
         at = Expr(name, 0)
-        return _difference(low, at, reason) if into else _difference(at, high, reason)
+        if into:
+            return _difference(low, at, reason, owner)
+        return _difference(at, high, reason, owner)
 
     def depth(self, covers: Mapping[str, int]) -> int:
         """How deep a crossing may go into gates that it covers so: the
@@ -494,6 +497,7 @@ def _beside_gates(
                 f"{what} left of {_gate_named(band[0])}",
                 keeping.cover(band[:1], "y", intent),
                 into=True,
+                owner=f.owner,
             ),
         )
     ]
@@ -518,6 +522,7 @@ def _beside_gates(
                     f"{what} right of {_gate_named(g)}",
                     keeping.cover((g,), "y", intent),
                     into=False,
+                    owner=f.owner,
                 ),
                 keeping.kept_beyond(
                     f.x1,
@@ -525,6 +530,7 @@ def _beside_gates(
                     f"{what} left of {_gate_named(h)}",
                     keeping.cover((h,), "y", intent),
                     into=True,
+                    owner=f.owner,
                 ),
             )
         )
@@ -536,6 +542,7 @@ def _beside_gates(
                 f"{what} right of {_gate_named(band[-1])}",
                 keeping.cover(band[-1:], "y", intent),
                 into=False,
+                owner=f.owner,
             ),
         )
     )
@@ -569,6 +576,7 @@ def _along_gates(
                     f"{what} below {_listed_members(band)}'s gates",
                     keeping.cover(band, "x", intent),
                     into=True,
+                    owner=f.owner,
                 ),
             ),
             (
@@ -578,6 +586,7 @@ def _along_gates(
                     f"{what} above {_listed_members(band)}'s gates",
                     keeping.cover(band, "x", intent),
                     into=False,
+                    owner=f.owner,
                 ),
             ),
         ],
@@ -620,6 +629,7 @@ def _off_each_gate(
                             f"{what} {word} {_gate_named(g)}",
                             keeping.cover((g,), along, intent),
                             into=into,
+                            owner=f.owner,
                         ),
                     )
                     for low, high, word, along, into in sides
@@ -1364,11 +1374,11 @@ def _before(low: Expr, high: Expr) -> tuple[str, str, int]:
     return low.variable, high.variable, low.offset - high.offset
 
 
-def _difference(low: Expr, high: Expr, reason: str) -> Difference:
+def _difference(low: Expr, high: Expr, reason: str, owner: str) -> Difference:
     """``high >= low``, with ``reason``, a difference of a choice's option,
-    which names the routing object that its reason begins with."""
+    which names ``owner``, the routing object that it keeps off."""
     a, b, distance = _before(low, high)
-    return a, b, distance, reason, (reason.split(" ", 1)[0],)
+    return a, b, distance, reason, (owner,)
 
 
 def _gate_named(gate: Gate) -> str:

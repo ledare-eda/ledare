@@ -7,13 +7,13 @@ The graph contains no placed coordinates; lower() binds it to native geometry.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pprint import pformat
 from typing import Literal
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.routing.orders import SpatialOrder, without_empty_label
 
 Direction = Literal["right", "left", "up", "down"]
 # An edge of the cell, which a Boundary node reaches.
@@ -152,6 +152,13 @@ class Spacing:
     a: tuple[str, ...]
     b: tuple[str, ...]
     times: int
+    # How the lowering names the spacing in its reasons, as its client gives
+    # it, a picture's statement as written; empty, ``spacing <name>``. No
+    # part of its equality, as an order's label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
 
 
 @dataclass(frozen=True)
@@ -167,6 +174,13 @@ class Width:
     nets: tuple[str, ...]
     nm: int
     layers: tuple[str, ...] = ()
+    # How the lowering names the width in its reasons, as its client gives
+    # it, a picture's statement as written; empty, ``width <name>``. No
+    # part of its equality, as an order's label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
 
 
 @dataclass(frozen=True)

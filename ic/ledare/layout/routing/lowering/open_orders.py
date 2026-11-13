@@ -67,13 +67,21 @@ def _every_relation(first: str, second: str) -> tuple[SpatialOrder, ...]:
     left of ``second`` first (decisions/authored_routing.md, "A picture's
     layout completes its orders in the lowering's solve, ...")."""
     return tuple(
-        SpatialOrder(direction, items, f"completed: {items[0]} {word} {items[1]}")
-        for direction, word, senses in (
-            ("bottom_to_top", "below", ((second, first), (first, second))),
-            ("left_to_right", "left of", ((first, second), (second, first))),
+        SpatialOrder(direction, items, _completed(direction, items))
+        for direction, senses in (
+            ("bottom_to_top", ((second, first), (first, second))),
+            ("left_to_right", ((first, second), (second, first))),
         )
         for items in senses
     )
+
+
+def _completed(direction: str, items: tuple[str, ...]) -> str:
+    """The name of a completed order of ``items`` along ``direction``, as
+    the layout reports it: ``completed: a below b``, ``completed: a left of
+    b``."""
+    word = "left of" if direction == "left_to_right" else "below"
+    return f"completed: {items[0]} {word} {items[1]}"
 
 
 @dataclass(frozen=True)
@@ -184,7 +192,7 @@ def _held_open(
     (`_holding_orders`)."""
     rows, late = _holding_orders(opened, held, forced, pairs)
     for order in late:
-        for difference in order_differences(spaces, order, order.label(0)):
+        for difference in order_differences(spaces, order, order.labelled(0)):
             constraints.add(*difference)
     return replace(opened, stated=(*opened.stated, *late), rows=(*opened.rows, *rows))
 
@@ -226,7 +234,7 @@ def _holding_orders(
         options = choices.get(pair, ())
         barred = [z for z, o in options if _side(o) != _side(own)]
         if len(barred) < len(options):
-            why = f"{own.label(0)}: stated {ordered(own).relation}"
+            why = f"{own.labelled(0)}: stated {ordered(own).relation}"
             rows += [Row(((z, 1),), 0, 0, why, tuple(own.items)) for z in barred]
         elif (
             options
@@ -629,15 +637,8 @@ def _facing_end(order: SpatialOrder, run_ends: Mapping[str, Segment]) -> Spatial
     last = run_ends.get(low)
     if last is None or last.horizontal != (order.axis == "x"):
         return order
-
-    def named(word: str) -> str:
-        return last.name if word == low else word
-
-    return replace(
-        order,
-        items=tuple(map(named, order.items)),
-        name=" ".join(map(named, order.name.split(" "))),
-    )
+    items = tuple(last.name if item == low else item for item in order.items)
+    return replace(order, items=items, name=_completed(order.direction, items))
 
 
 def opened_orders(
@@ -699,7 +700,7 @@ def opened_orders(
             constraints,
             forced,
             pairs,
-            lambda order: order_differences(order_spaces, order, order.label(0)),
+            lambda order: order_differences(order_spaces, order, order.labelled(0)),
             big,
             choose=not dry,
         )

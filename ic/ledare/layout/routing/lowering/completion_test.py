@@ -149,7 +149,9 @@ def _taken(costly: tuple[int, ...]) -> SpatialOrder:
     ) -> list[tuple[str, str, int, str, tuple[str, ...]]]:
         axis = "y" if order.direction == "bottom_to_top" else "x"
         low, high = order.items
-        return [(f"{low}.{axis}", f"{high}.{axis}", 100, order.label(0), order.items)]
+        return [
+            (f"{low}.{axis}", f"{high}.{axis}", 100, order.labelled(0), order.items)
+        ]
 
     offered = open_orders.COMPLETION.offered("A", "B")
     opened = _open_orders(constraints, [], [offered], differences, 10_000, choose=True)

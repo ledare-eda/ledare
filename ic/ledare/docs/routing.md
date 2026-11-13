@@ -730,7 +730,8 @@ coordinates, in um, where `p.x` and `p.y` are point `p`'s and the origin is 0.
 The reasons are a terminal's window (`pin window lower x`), a wire's alignment
 or positive length, a run's minimum area, a via at its point, an order between
 two adjacent items (`order <name>: a left of b`, `below`, `above`, on its
-layers; a picture's orders are named `order.<a>.<b>`; where a spacing makes its
+layers; a picture's orders are labelled `order.<a>.<b>`, its spacings and widths
+as their statements are written, `SpatialOrder.label`; where a spacing makes its
 distance, `…, 0.56 um apart on m2 by spacing clock_apart`), a correspondence's
 reflection or alignment, an access bound by native metal, a reaching end, or the
 cell's edge. An equality, such as an alignment, is one constraint. They name

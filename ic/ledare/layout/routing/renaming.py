@@ -82,8 +82,9 @@ def reversing(
             )
             for a in graph.accesses
         ),
-        spacings=tuple(replace(s, name=new[s.name]) for s in graph.spacings),
-        widths=tuple(replace(w, name=new[w.name]) for w in graph.widths),
+        # A renamed spacing's and width's reasons name them by their names.
+        spacings=tuple(replace(s, name=new[s.name], label="") for s in graph.spacings),
+        widths=tuple(replace(w, name=new[w.name], label="") for w in graph.widths),
         same_metals=tuple(replace(m, name=new[m.name]) for m in graph.same_metals),
     )
     return renamed, {new[k]: v for k, v in objects.items()}

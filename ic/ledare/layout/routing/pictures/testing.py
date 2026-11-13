@@ -1025,13 +1025,13 @@ class _Lift:
             if isinstance(a, Via) and isinstance(b, Via) and a.at and b.at:
                 put(a.at, b.at)
         for order in before.graph.orders:
-            if len(order.items) != 2:
+            if len(order.items) != 2 or not order.label:
                 continue
+            # The picture's own orders, named for their items and labelled
+            # so (`SpatialOrder.label`): renamed with them.
             a, b = order.items
-            stem = f"order.{a}.{b}"
-            if order.name == stem or order.name.startswith(stem + "."):
-                suffix = order.name[len(stem) :]
-                put(order.name, f"order.{names.get(a, a)}.{names.get(b, b)}{suffix}")
+            suffix = order.name[len(f"order.{a}.{b}") :]
+            put(order.name, f"order.{names.get(a, a)}.{names.get(b, b)}{suffix}")
 
         def rename(text: str) -> str:
             return _NAME.sub(lambda match: names.get(match[0], match[0]), text)
@@ -1087,7 +1087,12 @@ class _Exempt:
         self.tracks = (_tracks(drawn[0]), _tracks(drawn[1]))
         self.columns = _first_columns(before, drawn[0])
         self.orders = [
-            SpatialOrder(o.direction, tuple(map(rename, o.items)), rename(o.name))
+            SpatialOrder(
+                o.direction,
+                tuple(map(rename, o.items)),
+                rename(o.name),
+                label=rename(o.label),
+            )
             for o in before.graph.orders
         ] + list(after.graph.orders)
 
@@ -1349,7 +1354,11 @@ def _differences(
             # compare with the lost ones as written.
             orders = [
                 SpatialOrder(
-                    o.direction, tuple(map(rename, o.items)), rename(o.name), o.layers
+                    o.direction,
+                    tuple(map(rename, o.items)),
+                    rename(o.name),
+                    o.layers,
+                    label=rename(o.label),
                 )
                 for o in before.orders
             ]

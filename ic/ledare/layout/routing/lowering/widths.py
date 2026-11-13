@@ -59,7 +59,7 @@ def widths(
             # segment's own.
             segments.append(s)
             continue
-        what = w.name if w.name.startswith("width(") else f"width {w.name}"
+        what = w.label or f"width {w.name}"
         if w.nm < tech.width(s.layer):
             raise LayoutError(
                 f"{what}: {s.name} on {s.layer} would be {um(w.nm)} um wide, under "
@@ -75,7 +75,7 @@ def widths(
         sized[s.name] = f"{um(w.nm)} um wide by {what}"
         used.add(w.name)
     for w in graph.widths:
-        what = w.name if w.name.startswith("width(") else f"width {w.name}"
+        what = w.label or f"width {w.name}"
         if w.name not in used:
             raise LayoutError(
                 f"{what}: {', '.join(w.nets)} {'has' if len(w.nets) == 1 else 'have'} "
@@ -109,7 +109,7 @@ def _widths_by_net(
     names = [w.name for w in graph.widths]
     by_net: dict[str, Width] = {}
     for w in graph.widths:
-        what = w.name if w.name.startswith("width(") else f"width {w.name}"
+        what = w.label or f"width {w.name}"
         if not w.name or w.name.startswith("$") or names.count(w.name) > 1:
             raise LayoutError(
                 f"width {w.name!r}: widths need unique, nonempty names without a $ "
@@ -157,7 +157,7 @@ def _widths_by_net(
 def named(widths: Sequence[Width], net: str) -> str:
     """The width that sizes ``net``, as a message names it."""
     w = next(w for w in widths if net in w.nets)
-    return w.name if w.name.startswith("width(") else f"width {w.name}"
+    return w.label or f"width {w.name}"
 
 
 def arrays(
