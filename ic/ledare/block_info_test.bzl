@@ -33,6 +33,8 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
     asserts.equals(env, bool(ctx.attr.layout), info.layout_generator != None, "a block has a layout generator if it has a layout")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
+    asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
+    asserts.true(env, info.circuit_writer != None, "every block has its circuit writer")
     asserts.true(env, info.requirements_checker != None, "every block has its requirements checker")
 
     # A variant's binaries are its block's.
@@ -65,8 +67,9 @@ block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
         # Dict from a field of the binaries (`layout_generator`,
-        # `parameters_merger`, `requirements_checker`) to the short path of
-        # its executable, which a variant's are its block's; others aren't
+        # `parameters_merger`, `requirements_checker`,
+        # `parameters_encoder`, `circuit_writer`) to the short path of its
+        # executable, which a variant's are its block's; others aren't
         # checked.
         "binaries": attr.string_dict(),
         "block": attr.string(mandatory = True),

@@ -12,9 +12,11 @@ visibility(["//ic/ledare/..."])
 
 # Its binaries are those that run the block's code to build files: the
 # layout generator and the tools that build its parameters and
-# requirements, which import `name_code`, as `name` depends on them. The
-# binaries that plan the spec's and the symmetry test's simulations aren't
-# among them: each depends on the block's `name_schematic`, its code
+# requirements, which import `name_code`, as `name` depends on them, and
+# those that write its parameters in binary and its circuit from its
+# schematic, which import `name_schematic_code`, its code without its
+# layout's. The binaries that plan the spec's and the symmetry test's
+# simulations aren't among them: each depends on the block's `name_schematic`, its code
 # without its layout's, a target rather than its sources, and is testonly,
 # and the check's pool takes it as its runner
 # (`spec_simulations` and `symmetry_simulations` in
@@ -55,6 +57,11 @@ parameters are built; its use, `spec`, `requirements_files`, `layout` and
 report action, the children alone, which say whose cells hold its wires);
 as the child's own LedareBlockInfo has them. Empty for a block that names
 no children; a variant's are its block's.""",
+        "circuit_writer": """The FilesToRunProvider of the binary that
+writes the block's circuit from its schematic alone, from a parameter file
+on a process (`name_circuit_writer`; ic/ledare/schematic_circuit.py), in
+the exec configuration, which `name_<pdk>_schematic_circuit` runs. It
+imports the block's code without its layout's. Every block has it.""",
         "declined_estimates": """Dict from an estimate of Ledare's of what
 a PDK doesn't publish that the block declines (`ESTIMATES` in
 ic/ledare/listing.bzl) to why, as `ledare_block`'s and `ledare_variant`'s
@@ -104,6 +111,11 @@ variant's block's `owner`, also for a variant of a variant. Whether a
 variant is in its owner's package decides which fields it may set, and a
 target of the same owner's code is no other block's to the children
 test.""",
+        "parameters_encoder": """The FilesToRunProvider of the binary that
+writes a parameter file of the block's in binary (`name_parameters_encoder`;
+ic/ledare/binary_parameters.py), in the exec configuration, which
+`name_<pdk>_parameters_binary` runs. It imports the block's code without
+its layout's. Every block has it.""",
         "parameters_files": """Dict from process to the File of the
 block's parameters there, as every target of the block uses them
 (`name_<pdk>_parameters`): its parameter file, or the file built from it

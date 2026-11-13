@@ -1490,7 +1490,11 @@ merged parameters (`<name>_<pdk>_parameters.txtpb`), and
 message, so that a misspelled or ill-typed field fails the build, naming the
 block, the process and the field's path; every target of the block uses them. A
 dict reaches that step as `json.encode` on its command line, an action's
-argument, not a file format, so the rule against JSON files stands.
+argument, not a file format, so the rule against JSON files stands. For programs
+outside Python, `:<name>_<pdk>_parameters_binary` writes the merged message in
+binary (`<name>_<pdk>_parameters.binpb`), and `:<name>_<pdk>_schematic_circuit`
+the circuit that the schematic builds from it, without drawing the layout
+(`<name>_<pdk>_schematic_circuit.binpb`); no check reads either.
 
 The same block at other sizes, or for a use with other requirements, is a
 variant of it, declared with `ledare_variant` (see [Variants](#variants)); a

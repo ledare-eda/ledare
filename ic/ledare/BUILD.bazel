@@ -236,6 +236,65 @@ py_test(
     ],
 )
 
+# Writes a block's built parameters on a process in binary
+# (`:<name>_<pdk>_parameters_binary`), for programs that decode them by
+# the block's descriptors and parse no text format.
+py_library(
+    name = "binary_parameters",
+    srcs = ["binary_parameters.py"],
+    deps = [
+        ":child",
+        ":parameters",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "binary_parameters_test",
+    size = "small",
+    srcs = ["binary_parameters_test.py"],
+    deps = [
+        ":binary_parameters",
+        ":parameters_test_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Writes a block's circuit on a process from its schematic alone
+# (`:<name>_<pdk>_schematic_circuit`), the Package that its layout's action
+# writes too.
+py_library(
+    name = "schematic_circuit",
+    srcs = ["schematic_circuit.py"],
+    deps = [
+        ":child",
+        ":parameters",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "schematic_circuit_test",
+    size = "small",
+    srcs = ["schematic_circuit_test.py"],
+    deps = [
+        ":schematic_circuit",
+        ":units",
+        ":units_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:generate",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # The children test of a parent, which names the targets of the blocks
 # that it places (`:<name>_<pdk>_children`; `children` in ledare.bzl).
 py_library(
