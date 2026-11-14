@@ -1231,10 +1231,13 @@ with its meaning, and is checked at three places:
    establish, as `expand` refuses a picture's statement and `Layout.state` a
    layout's today. [Each variant checks](#each-variant-checks) lists these
    checks.
-2. **The lowering**, which states the statement on the layout, as `Layout.state`
-   states it today, puts it into the routing IR, as a picture's expansion does,
-   and draws it ([proposals/stick_blocks.md](proposals/stick_blocks.md)). It
-   refuses what needs the placed rows or the PDK's figures.
+2. **The lowering**: the expansion, which puts the statement into the routing
+   IR, as a picture's expansion does, and gives it to its caller, which states
+   it on the layout as `Layout.state` states it today; and the routing's
+   lowering, which draws it
+   ([proposals/stick_blocks.md](proposals/stick_blocks.md), step 2). The
+   expansion refuses what needs the placed rows, and the routing's lowering what
+   needs the PDK's figures.
 3. **`finish` and sign-off**, on the drawn cell, whoever drew it. `finish`
    checks each statement that the layout states against the cell's shapes: the
    rows' own metal and what is drawn after the routing, and for `shield`,
@@ -1512,7 +1515,8 @@ These need the variant's parameters, its PDK and its schematic:
   schematic's pairs is covered on the same layers.
 
 A diagram that passes these can still be refused where a statement needs the
-placed rows or the PDK's figures, by the lowering or `finish` (see
+placed rows or the PDK's figures, by the expansion, the lowering or `finish`
+(see
 [Intents, and where each statement is checked](#intents-and-where-each-statement-is-checked)).
 The lowering refuses a `cuts` on a via that isn't its to choose, too. Whatever
 else fails in the rows' placement or the lowering is a bug of theirs: the orders

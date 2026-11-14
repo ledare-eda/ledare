@@ -4470,6 +4470,57 @@ picture's layout completes its orders in the lowering's solve, ..."); a layout's
 sameness across edits as an objective (the lowering would weigh a past layout
 that no diagram states).
 
+**The expansion names what it makes of the graph and the statements from the
+diagram's labels, never from a count, lists the graph in the diagram's order,
+and keeps each name's provenance beside the graph, in a message of its own; the
+IR carries none.** It is the rule by which it names the rows' declarations'
+rings and frames ("Stick's expansion writes a variant's rows' declarations as
+Python's API writes them, ..."), whose names it uses: a frame's name is its
+declaration's. A labelled thing is named by its label; a wire without one by its
+track and its net, and where the track holds two of the net's wires by its first
+join too; a via by its column and what the column joins; a strap by its net and
+its ends; what a set of contacts makes of one contact by its wire and the rows'
+name of the contact; a correspondence by its statement's text as `print` writes
+it, after its frame's name where the layout has several, as two statements of
+one word over the same lines may differ only in their columns and `about` (the
+mirror bank's two `half_turn`s within `[r3, r2]`); and a statement that the
+graph holds, a `left_of` or an `above` among them, by its text as `print` writes
+it, which is also the label that the lowering's reasons quote. A name that two
+things would share is refused, as a fault of the rule. The rows' contacts, rails
+and objects keep the rows' names, the request's pins and objects, which the
+expansion selects by row, kind, net and order, never by their spelling, as the
+lowering reads none (proposals/lowering.md, "Names are the clients' keys"). The
+graph lists its nodes and segments in the order of the text, as the solve breaks
+its ties in the graph's order ("The metric solve breaks its ties in the graph's
+order"). The provenance gives each name its entry's text range and what it is in
+the diagram's words, which the diagnostics at the diagram's places and the
+reports in its names read (proposals/stick_blocks.md, steps 3 and 6).
+*Rejected:* a picture's fall-back to a count (`N+3`, `.2`, a collector's
+`bus0`), which an edit elsewhere moves, so that a statement or a report can't
+name its thing for good; the provenance in graph.proto (the IR keeps no client's
+syntax, proposals/lowering.md, "A program on a general IR").
+
+**The expansion takes the front end's judgements of the text from the `Variant`,
+the images of the symmetry statements' points and the pairs that the written
+order binds, and judges again only what needs the placed rows.** `resolve`
+already pairs the points of a diagram and judges which orders its text binds,
+without distances ("`resolve` judges a diagram's symmetry, its orders and its
+shields on the text alone, ..."); the `Variant` carries what it finds
+(proposals/stick_blocks.md, step 2), and the expansion refines it on the placed
+rows: two sets of contacts that are images into their contacts' pairs, the
+leftmost of one with the rightmost of the other under `mirror_x` and
+`half_turn`, and an order between two things into the graph's orders between
+their nodes and segments. What it judges itself needs the rows: a set whose
+image has another number of contacts as placed, a column between two bands' ends
+that the rows' widths order against its text, and a matched group whose
+centroids the derived gaps could move apart, as `draw` refuses a picture's.
+Where the `Variant` lacks a judgement that the expansion needs, the front end
+gains it, which the expansion then reads, as the dependency runs that way alone
+("Stick's expansion depends on its front end, never the reverse, ...").
+*Rejected:* the expansion judging the text again (two implementations of one
+rule, which could disagree on a diagram); the expansion reading the `Document`
+(it reads a `Variant` alone, "The front end's results are typed by stage, ...").
+
 **The front end's results are typed by stage: `read` gives a `Document`,
 `switches` and `evaluate` a variant's `Switches` and `Values`, and `resolve` a
 `Variant`, only of a variant that passes every check, which the lowering

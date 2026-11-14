@@ -98,7 +98,7 @@ so that the Rust gets the same answers and the same work. No layout moves.
   than one library. After lowering.md's steps 9 to 11 the lowering is such a
   step: a pure function of a complete request (decisions/authored_routing.md,
   "The lowering is a pure function from data to data, ...").
-- **Rust's own clients.** Stick's front end builds the graph in Rust
+- **Rust's own clients.** Stick's expansion builds the graph in Rust
   (graph.proto's crate, MR 11.3), and can then lower in the same process.
 
 Speed isn't the reason. The port's comparison measures it, as a by-product.
