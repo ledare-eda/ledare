@@ -49,9 +49,11 @@ class WidthsCheckTest(unittest.TestCase):
         pdk = fixture_pdk(PDK)
         tech = Tech(pdk)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
+        # Every case, square_small's switch of 6 fingers among them.
+        self.assertIn("square_small", CASES)
         for name, case in CASES.items():
             with self.subTest(case=name):
-                block = switch(pdk)
+                block = switch(pdk, case.fingers)
                 layout = Layout(block, pdk)
                 native = case.place(layout)
                 expansion = expand(
