@@ -209,8 +209,8 @@ origin/main):
 | `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | Copies |
 | `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new; `finish` calls it at the swap (open question 4) |
 | `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect` |
-| `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap |
-| `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect` |
+| `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap. Ported: the crate `cut_connections`, beside the Python, with its `Index` |
+| `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect`. Ported: the crate `margins`, beside the Python, with the rows' figures at the least passed as `LeastRows`, which Python's `Tech` carries |
 | `transformed_side` | routing/transforms.py | 33 | A copy |
 | `LayoutError` | errors.py | 8 | The failure's kind |
 | `circuit_pb2`, `pdk_pb2`, `Pdk` |  |  | Messages, with buffa crates already |
@@ -610,18 +610,24 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   algebra (`_certificate`, `_null_space`, `_in_the_box`, `_proves`), whose rows
   are terms and bounds; and the helpers `cornered`, with its recorded answers,
   `cut_connections` and `margins`. Status: the differences (the crate
-  `differences`, !540), cut_room (`cut_room`, !542) and the array rule's raster
-  (`raster`: the closing, SciPy's filters and labels, `_narrow` and the cores'
-  opening, but not `_cut_distance` or its callers, which step 2 changes) are
-  ported, with two crates that each later one reads: `exact`, Python's `//`,
-  `%`, `math.gcd` and dicts' order, and `py_random`, testonly, CPython's
-  generator for a Python test's seeded cases. Probes, not kept, found cut_room's
-  Rust giving the Python's results on each of 128,651 cases, seeded random ones
-  and 42 calls recorded from native_access_test.py's lowerings, and the raster's
-  giving NumPy's and SciPy's on 20,300 seeded masks and 5,060 seeded closings,
-  of grids of 1 to 110 nm. What cut_room found that this plan didn't foresee is
-  in Exactness (the bounds' headroom, rectangles, its refusal and seeded cases)
-  and Comparing (an optimised build).
+  `differences`, !540), cut_room (`cut_room`, !542), the array rule's raster
+  (`raster`, !545: the closing, SciPy's filters and labels, `_narrow` and the
+  cores' opening, but not `_cut_distance` or its callers, which step 2 changes)
+  and the helpers `cut_connections` and `margins` (crates of those names, beside
+  their Python in ic/ledare/layout) are ported, with two crates of the
+  lowering's package, private to it, which its later crates read: `exact`,
+  Python's `//`, `%`, `math.gcd` and dicts' order, and `py_random`, testonly,
+  CPython's generator for a Python test's seeded cases. The helpers read
+  neither: they divide only by positive constants, by `div_euclid`. Probes, not
+  kept, found cut_room's Rust giving the Python's results on each of 128,651
+  cases, seeded random ones and 42 calls recorded from native_access_test.py's
+  lowerings, and the raster's giving NumPy's and SciPy's on 20,300 seeded masks
+  and 5,060 seeded closings, of grids of 1 to 110 nm, and the helpers' the
+  Python's on 20,400 seeded cases and 4,734 calls recorded from the runs of
+  redundant_cuts_test.py, native_access_test.py and supplies_test.py. What
+  cut_room found that this plan didn't foresee is in Exactness (the bounds'
+  headroom, rectangles, its refusal and seeded cases) and Comparing (an
+  optimised build).
 
 Not earlier: the request's and results' types are 11.5's and 11.6c's messages,
 the metric `Row`'s fields 11.2's, the statements' checks read 11.4's statements,

@@ -470,6 +470,83 @@ rust_test(
     ],
 )
 
+# The connections that cuts make and the pieces of a layer's shapes, of
+# cut_connections.py, in Rust (proposals/lowering_in_rust.md, "Helpers
+# outside the package"): the crate `cut_connections`, canonical, which the
+# redundant and matched cuts' checks and the lowering call at the port's
+# swap; nothing reads it before.
+rust_library(
+    name = "cut_connections_rust",
+    srcs = [
+        "cut_connections.rs",
+        "cut_connections_tests.rs",
+    ],
+    crate_name = "cut_connections",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [":geometry_rust"],
+)
+
+# redundant_cuts_test.py's connections, by sky130A's via1, and what the
+# callers' tests don't reach: the index's squares at negative coordinates,
+# the pieces' joins and the conductors below in their order.
+rust_test(
+    name = "cut_connections_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cut_connections_rust",
+)
+
+# How far a cell's shapes keep from an abutting edge, abutment.py's
+# `margins`, in Rust (proposals/lowering_in_rust.md, "Helpers outside the
+# package"): the crate `margins`, canonical, on the rules of the crate
+# `tech` and the crate `spacing`, which `Layout.finish` and the lowering
+# call at the port's swap; nothing reads it before.
+rust_library(
+    name = "margins_rust",
+    srcs = [
+        "margins.rs",
+        "margins_tests.rs",
+    ],
+    crate_name = "margins",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":spacing_rust",
+        ":tech_rust",
+    ],
+)
+
+# supplies_test.py's m3, a narrow and a wide shape of every layer and cut
+# of each PDK, a capacitor's bottom plate and a grid of 0, each as
+# abutment.py gives it.
+rust_test(
+    name = "margins_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":margins_rust",
+    data = [
+        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":geometry_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # ic.ledare.layout._core: the layout's geometric core in Rust, as the rows'
 # port moves it (proposals/done/rows_in_rust.md, "The extension"): the rules,
 # the spacing, the devices' drawing, the tap distance and rows:placed, each
