@@ -1,0 +1,145 @@
+//! placing.py's footprints and figures, each value the Python's: a
+//! footprint's shape at coordinates, a shape at a point, fixed or moving
+//! with its row and frame where they aren't pinned, a segment's width on
+//! both PDKs, the solve's extent, and a footprint's narrowest fixed size.
+
+use pdk_rust_proto::ledare::Pdk;
+
+use super::*;
+
+use buffa::Message;
+
+fn shape(layer: &str, rect: (i64, i64, i64, i64), net: &str) -> Shape {
+    Shape {
+        layer: layer.into(),
+        rect: Rect::new(rect.0, rect.1, rect.2, rect.3),
+        net: net.into(),
+        relaxed_strip: false,
+    }
+}
+
+fn coordinates(values: &[(&str, i64)]) -> HashMap<String, i64> {
+    values.iter().map(|&(n, v)| (n.to_string(), v)).collect()
+}
+
+fn tech(name: &str) -> tech::Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(name.to_uppercase()).expect("an rlocation path");
+    let file = runfiles.rlocation(&path).expect("the descriptor");
+    let bytes = std::fs::read(file).expect("read");
+    tech::Tech::new(Pdk::decode_from_slice(&bytes).expect("decodes")).expect("rules")
+}
+
+#[test]
+fn a_footprint_at_a_point_is_its_shape_moved_there() {
+    let pad = shape("m1", (-50, -70, 50, 70), "a");
+    let found = at("via", "via.p", &pad, BTreeSet::from(["w".to_string()]));
+    assert_eq!(found.x0, Expr::new("via.p.x", -50));
+    assert_eq!(found.y1, Expr::new("via.p.y", 70));
+    assert_eq!(found.joins, BTreeSet::from(["w".to_string()]));
+    let placed = found.shape(&coordinates(&[("via.p.x", 1000), ("via.p.y", 200)]));
+    assert_eq!(placed, shape("m1", (950, 130, 1050, 270), "a"));
+    assert_eq!(static_width(&found), 100);
+}
+
+#[test]
+#[should_panic(expected = "empty rectangle")]
+fn a_footprint_that_turns_inside_out_is_refused() {
+    let wire = Footprint {
+        x1: Expr::new("b", 0),
+        ..at("w", "a", &shape("m1", (0, 0, 10, 10), ""), BTreeSet::new())
+    };
+    wire.shape(&coordinates(&[("a.x", 100), ("a.y", 0), ("b", 50)]));
+}
+
+#[test]
+fn a_shape_moves_with_its_row_and_frame_where_they_arent_pinned() {
+    let s = shape("m2", (100, 200, 300, 400), "n");
+    let rows = HashMap::from([(s.clone(), "$row.upper".to_string())]);
+    let frames = HashMap::from([(s.clone(), "$frame.left".to_string())]);
+    let at = coordinates(&[("$row.upper", 150), ("$frame.left", 40)]);
+    let found = moving(&BTreeMap::new(), "o", &s, &rows, &at, &frames);
+    assert_eq!(
+        (found.x0, found.y0, found.x1, found.y1),
+        (
+            Expr::new("$frame.left", 60),
+            Expr::new("$row.upper", 50),
+            Expr::new("$frame.left", 260),
+            Expr::new("$row.upper", 250),
+        )
+    );
+    // The row pinned: across the frames alone.
+    let pinned = BTreeMap::from([("$row.upper".to_string(), 150)]);
+    let found = moving(&pinned, "o", &s, &rows, &at, &frames);
+    assert_eq!(
+        (found.x0.variable.as_str(), found.y0.clone()),
+        ("$frame.left", Expr::new("$zero", 200))
+    );
+    // Both pinned, or neither known: where it is.
+    let both = BTreeMap::from([
+        ("$row.upper".to_string(), 150),
+        ("$frame.left".to_string(), 40),
+    ]);
+    assert_eq!(moving(&both, "o", &s, &rows, &at, &frames), fixed("o", &s));
+    assert_eq!(
+        moving(
+            &BTreeMap::new(),
+            "o",
+            &s,
+            &HashMap::new(),
+            &at,
+            &HashMap::new()
+        ),
+        fixed("o", &s)
+    );
+}
+
+#[test]
+fn a_segments_width_is_even_in_grid_steps() {
+    for (pdk, m1, m2) in [("sky130A", 140, 140), ("gf180mcuD", 230, 280)] {
+        let tech = tech(pdk);
+        for (layer, width, expected) in [
+            ("m1", 0, m1),
+            ("m2", 0, m2),
+            ("m1", 145, 150),
+            ("m1", 151, 160),
+            ("m2", 1, 10),
+        ] {
+            assert_eq!(
+                wide(&tech, width, layer),
+                Ok(expected),
+                "{pdk} {layer} {width}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_solves_extent_is_twice_round_what_it_draws_on() {
+    assert_eq!(big(&[]), 100_000);
+    let shapes = [
+        shape("m1", (0, 0, 100, 50), ""),
+        shape("m2", (-200, 300, -100, 400), ""),
+    ];
+    // The box from (-200, 0) to (100, 400): 2 x (300 + 400) + 100,000.
+    assert_eq!(big(&shapes), 101_400);
+}
+
+#[test]
+fn a_footprints_narrowest_fixed_size_is_its_own() {
+    let wire = Footprint {
+        x1: Expr::new("b.x", 0),
+        ..at(
+            "w",
+            "a",
+            &shape("m1", (-70, -70, 70, 70), ""),
+            BTreeSet::new(),
+        )
+    };
+    assert_eq!(static_width(&wire), 140);
+    let free = Footprint {
+        y1: Expr::new("b.y", 0),
+        ..wire
+    };
+    assert_eq!(static_width(&free), 0);
+}

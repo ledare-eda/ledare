@@ -974,6 +974,83 @@ binary_proto(
     message = "ic.ledare.layout.routing.lowering.metric_cases_pb2.MetricCases",
 )
 
+# What the lowering's solve places, in Rust (proposals/lowering_in_rust.md,
+# step 5): placing.py's footprints, a wire's width and the solve's extent,
+# the crate `placing`.
+rust_library(
+    name = "placing_rust",
+    srcs = [
+        "placing.rs",
+        "placing_tests.rs",
+    ],
+    crate_name = "placing",
+    # Overflow checks, as Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:joined_rust",
+        "//ic/ledare/layout:tech_rust",
+    ],
+)
+
+# Footprints at points, fixed and moving with their rows and frames, a
+# segment's width on both PDKs, the solve's extent and a footprint's
+# narrowest fixed size.
+rust_test(
+    name = "placing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":placing_rust",
+    data = [
+        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The native rows as the lowering reads them, in Rust: rows.py's records
+# and what they say of their pins, gaps and frames, the crate
+# `lowered_rows`.
+rust_library(
+    name = "lowered_rows_rust",
+    srcs = [
+        "lowered_rows.rs",
+        "lowered_rows_tests.rs",
+    ],
+    crate_name = "lowered_rows",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:joined_rust",
+        "//ic/ledare/layout/rows:placed_rust",
+    ],
+)
+
+# The matched pins, the free gaps, the frames' aligned rows and each gap's
+# rows.
+rust_test(
+    name = "lowered_rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":lowered_rows_rust",
+)
+
 # The array rule's raster, array_rule.py's NumPy and SciPy in Rust
 # (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
 # the grid that they share, SciPy's filters and labels, the narrow parts
