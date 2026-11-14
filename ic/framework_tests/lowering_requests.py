@@ -1,6 +1,6 @@
 """The lowering's first request of every block's and variant's layout that
-lowers, for the tests of its messages (graph_messages_test.py): each
-layout drawn from its parameters
+lowers, for the tests of its messages (graph_messages_test.py,
+statements_messages_test.py): each layout drawn from its parameters
 library's parameters on each PDK that it has, as the layout action draws it,
 and stopped where it first asks the lowering's first request
 (`passes.first`), before any solve (`first_request`)."""

@@ -380,6 +380,30 @@ an unset kind not refused); an unset enum read as its default (a hand-written
 message that leaves a direction out would draw something); `native_area` as an
 optional bool and a flag for "auto" (two fields for one value).
 
+**A layout's statements' message (statements.proto, beside statements.py) is a
+oneof of `Stated`'s eighteen kinds, in its order, each field for field, and
+reuses the messages that a block's parameters and a cell already hold with the
+same fields; its conversion (statements_messages.py) refuses on the way back
+what `Layout.state` refuses, in its words.** The kinds that parameters.proto's
+`SingleCuts` and `NoMatchedEnclosures` and cell.proto's `RelaxationStatement`
+and `AllowUnrelatedConductors` hold are those messages, the six relaxations told
+apart by their field of the oneof, as the cell records them; each tuple is a
+repeated field in its order; each word of a fixed set is an enum whose zero is
+UNSPECIFIED: a same metal's coverage, an order's relation, two cuts' axis and
+the cut choices' mode; and `Statements` holds a layout's in the order stated.
+The way back refuses an unset kind, and an enum UNSPECIFIED or of a value that
+the file doesn't know, naming the field, and a statement that `stated_problem`
+refuses, with its words, so that a message holds no statement that the API
+wouldn't take. So a client in another language, Rust through buffa, states what
+the Python reads; the conversions' tests take every kind, a hand-written
+textproto to the same bytes in both languages, every picture fixture's
+statements and every block's (ic/framework_tests/statements_messages_test.py).
+*Rejected:* messages of their own for the kinds that the parameters and the cell
+hold (two messages for one statement); the statements in lowering.proto (every
+client states them, not the lowering alone); a package of their own (one message
+for one statement, in the package of the code that owns it); the relaxations as
+one message with a kind (the oneof's field says it, as the cell's records do).
+
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
 decision.** Of the layouts that the IR and a block's statements allow, the

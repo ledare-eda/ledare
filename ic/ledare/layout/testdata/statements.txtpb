@@ -1,0 +1,51 @@
+# proto-file: ic/ledare/layout/statements.proto
+# proto-message: ledare.Statements
+#
+# A statement of every kind, written by hand, each field set and left at its
+# default somewhere: statements_messages_test takes them to the statements
+# and back to the same message, and statements_rust_proto_test decodes them
+# and encodes them back to the same bytes.
+
+statements { shielded { net: "clk" by: "vss" } }
+statements { cleared { rows: "pair" rows: "load" } }
+statements {
+  alike {
+    gaps { upper: "a" lower: "b" }
+    gaps { upper: "c" lower: "d" }
+    why: "the picture's declarations keep the gaps each other's images"
+  }
+}
+statements { spaced { a: "clk" b: "outn" b: "outp" times: 2 } }
+statements { widened { nets: "vdd" nm: 600 } }
+statements {
+  widened { nets: "vss" nets: "vdd" nm: 800 layers: "m2" layers: "m3" }
+}
+statements { same_metal { members: "M1" members: "M2" coverage: NONE } }
+statements { same_metal { members: "M3" members: "M4" coverage: EQUAL } }
+statements {
+  single_cuts { nets: "vdd" why: "the landing's pad stands too near" }
+}
+statements { single_cuts { nets: "x" why: "a named via" at: "via.E.sink1+3" } }
+statements { least_widths { nets: "clk" layers: "m2" why: "measured load" } }
+statements { no_end_pads { nets: "clk" layers: "m2" why: "measured load" } }
+statements { no_notch_fill { why: "the whole cell" } }
+statements { least_end_caps { nets: "clk" why: "every layer" } }
+statements { least_enclosures { layers: "m1" why: "every net" } }
+statements {
+  least_spaces { nets: "x" layers: "poly" layers: "diff" why: "the rows" }
+}
+statements { no_matched_enclosures { why: "every matched device" } }
+statements {
+  no_matched_enclosures { devices: "M1" devices: "M2" why: "the pair" }
+}
+statements {
+  allow_unrelated_conductors { members: "M1" members: "M2" why: "the bus" }
+}
+statements { ordered { first: "w" second: "v" relation: BELOW layers: "m2" } }
+statements { ordered { first: "a" second: "b" relation: LEFT_OF } }
+statements { ordered { first: "a" second: "b" relation: RIGHT_OF } }
+statements { ordered { first: "a" second: "b" relation: ABOVE } }
+statements { two_cuts { at: "v" at: "u" along: X } }
+statements { two_cuts { at: "w" along: Y } }
+statements { cut_choices { mode: AUTO } }
+statements { cut_choices { mode: HEURISTIC } }
