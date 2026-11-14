@@ -186,9 +186,9 @@ pub enum Error {
     BoxDependent(Vec<String>),
     /// A WorkLimit: a solve reached its work limit.
     WorkLimit(String),
-    /// An _OutOfBudget, a WorkLimit: the budget ran out.
+    /// An OutOfBudget, a WorkLimit: the budget ran out.
     OutOfBudget,
-    /// A LayoutError: a fault of the solver.
+    /// A Fault: a fault of the solver.
     Fault(String),
 }
 

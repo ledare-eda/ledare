@@ -21,6 +21,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     CHOICE,
     Conflict,
     ConstraintError,
+    Fault,
     IntegerMetric,
     Room,
     RoomUnfound,
@@ -272,7 +273,7 @@ class MetricTest(unittest.TestCase):
             with (
                 self.subTest(what=what),
                 patch(_SOLVE, return_value=("", wrong)),
-                self.assertRaisesRegex(LayoutError, what) as caught,
+                self.assertRaisesRegex(Fault, what) as caught,
             ):
                 metric.solve({"b": 1}, extent)
             self.assertNotIsInstance(caught.exception, ConstraintError)
@@ -286,7 +287,7 @@ class MetricTest(unittest.TestCase):
         with (
             self.subTest(what="clearance query"),
             patch(_MINIMIZE, return_value=("", infeasible)),
-            self.assertRaisesRegex(LayoutError, "clearance query b - a") as caught,
+            self.assertRaisesRegex(Fault, "clearance query b - a") as caught,
         ):
             constraints.bound("a", "b")
         self.assertNotIsInstance(caught.exception, ConstraintError)
@@ -308,7 +309,7 @@ class MetricTest(unittest.TestCase):
             with (
                 self.subTest(x=x),
                 patch(_MINIMIZE, return_value=("", broken)),
-                self.assertRaisesRegex(LayoutError, f"invalid geometry: {reason}"),
+                self.assertRaisesRegex(Fault, f"invalid geometry: {reason}"),
             ):
                 IntegerMetric(("a", "b"), rows).minimum({"a": 1})
 
@@ -316,7 +317,7 @@ class MetricTest(unittest.TestCase):
         metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
         with (
             patch(_MINIMIZE, return_value=("CP-SAT's optimum breaks a row", None)),
-            self.assertRaisesRegex(LayoutError, "optimum breaks a row: a fault"),
+            self.assertRaisesRegex(Fault, "optimum breaks a row: a fault"),
         ):
             metric.minimum({"a": 1})
 

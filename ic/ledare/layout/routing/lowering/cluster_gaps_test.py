@@ -14,7 +14,6 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.lowering.array_rule import (
     _cluster_gaps,
@@ -23,6 +22,7 @@ from ic.ledare.layout.routing.lowering.array_rule import (
     unspaced_arrays,
 )
 from ic.ledare.layout.routing.lowering.cluster_cases import CASES, MISSES
+from ic.ledare.layout.routing.lowering.metric import Fault
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -283,16 +283,16 @@ class UnspacedArraysTest(unittest.TestCase):
 
 class CheckClustersTest(unittest.TestCase):
     """The drawn cuts' final check, which reads every cut as the decks do:
-    it refuses, as the lowering's fault and naming the vias, a cluster that
-    the decks would read as an array under its space in which two vias'
-    cuts stand nearer than the arrays' rule asks, which the rule's
-    selection didn't hold; it raises, and nothing solves again."""
+    it refuses, as the lowering's fault (`Fault`) and naming the vias, a
+    cluster that the decks would read as an array under its space in which
+    two vias' cuts stand nearer than the arrays' rule asks, which the
+    rule's selection didn't hold; it raises, and nothing solves again."""
 
     def test_a_stagger_of_single_cuts_is_refused(self) -> None:
         # Single-cut vias, each its own, which the rule's selection leaves
         # out: an array that only they make together.
         with self.assertRaisesRegex(
-            LayoutError,
+            Fault,
             r"gf180mcuD's decks would read the lowering's cuts as an array "
             r"under its space, .*\('via2', \['v0', 'v1'\], 360\)",
         ):
@@ -308,7 +308,7 @@ class CheckClustersTest(unittest.TestCase):
         mine = [(owner, shape) for owner, shape in cuts if owner not in ("v2", "v3")]
         group = r"'the cuts drawn before at \(0, 1\.18\) um'"
         with self.assertRaisesRegex(
-            LayoutError,
+            Fault,
             rf"\[\('via1', \[{group}, 'v0'\], 405\), "
             rf"\('via1', \[{group}, 'v1'\], 405\), "
             r"\('via1', \['v0', 'v1'\], 405\)\]",
@@ -328,7 +328,7 @@ class CheckClustersTest(unittest.TestCase):
                 mine = _grid("v", "via1", edge + apart, 0, 1, 1, 260)
                 if refused:
                     with self.assertRaisesRegex(
-                        LayoutError,
+                        Fault,
                         r"\[\('via1', \['the cuts drawn before at \(0, 0\) um', "
                         r"'v'\], 360\)\]",
                     ):

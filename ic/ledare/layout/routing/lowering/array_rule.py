@@ -17,11 +17,11 @@ import numpy as np
 from scipy import ndimage
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
+from ic.ledare.layout.routing.lowering.metric import Fault
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, um
 from ic.ledare.layout.routing.lowering.proofs import separated
 from ic.ledare.layout.routing.lowering.results import Before, Clusters, CutChoice
@@ -600,14 +600,14 @@ def _arrays_near(
 def check_clusters(
     tech: Tech, cuts: Sequence[tuple[str, Shape]], before: Sequence[Shape]
 ) -> None:
-    """Refuse, as the lowering's fault, the drawn ``cuts``, each with its
-    via's name, where the PDK's decks would read some of them, with those
-    drawn ``before`` the lowering, as an array under its space
+    """Raise a Fault, the lowering's own, of the drawn ``cuts``, each with
+    its via's name, where the PDK's decks would read some of them, with
+    those drawn ``before`` the lowering, as an array under its space
     (`_cluster_gaps`) and two of its vias, or one of its vias and a group of
-    those drawn before (`_named_before`), stand nearer than the gap that
-    the arrays' rule asks (decisions/authored_routing.md, "Where the
-    lowering's cuts make a cluster ..."): the rule's selection before the
-    solve didn't hold them, and the lowering never solves again for it."""
+    those drawn before (`_named_before`), stand nearer than the gap that the
+    arrays' rule asks (decisions/authored_routing.md, "Where the lowering's
+    cuts make a cluster ..."): the rule's selection before the solve didn't
+    hold them, and the lowering never solves again for it."""
     named = _named_before(tech, before)
     asked = _cluster_gaps(tech, [*cuts, *named], {name for name, _ in named})
     by: dict[tuple[str, str], list[Rect]] = defaultdict(list)
@@ -625,7 +625,7 @@ def check_clusters(
         )
     )
     if unheld:
-        raise LayoutError(
+        raise Fault(
             f"{tech.name}'s decks would read the lowering's cuts as an array under "
             "its space, where the arrays' rule held no gap between the vias, a "
             f"fault of the lowering: {unheld}"

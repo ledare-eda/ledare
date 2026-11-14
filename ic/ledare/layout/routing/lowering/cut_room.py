@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 
 # A closed range of places, (x0, y0, x1, y1), in nm.
@@ -153,7 +154,8 @@ def places(
     corners within `bounds` where given, `space` apart and from each of
     `others`; `array_space` apart instead where they are an array of at
     least `array_cuts` both ways (GF180MCU's V*.2b), and on the `grid`, on
-    which every shape, cut, bound and size must stand, as a layout's do.
+    which every shape, cut, bound and size must stand, as a layout's do,
+    else a LayoutError, a refusal of the request's geometry.
     `origin` is the single cut that they replace. Two places or more
     exactly where `fits` finds room for two, and none elsewhere, the single
     cut staying, so that the lowering leaves no single cut that the
@@ -195,9 +197,9 @@ def places(
     another fill, up to a pitch from it."""
     for r in [*lows, *highs, *others, origin]:
         if any(v % grid for v in (r.x0, r.y0, r.x1, r.y1)):
-            raise ValueError(f"{r} is off the {grid} nm grid")
+            raise LayoutError(f"{r} is off the {grid} nm grid")
     if size % grid or (bounds is not None and any(v % grid for v in bounds)):
-        raise ValueError(f"the cut or its bounds are off the {grid} nm grid")
+        raise LayoutError(f"the cut or its bounds are off the {grid} nm grid")
     flip, keeping = _frame(lows, highs, others, size, origin, bounds)
     frame_lows = [flip.rect(r) for r in lows]
     frame_highs = [flip.rect(r) for r in highs]

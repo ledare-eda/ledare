@@ -97,7 +97,7 @@ fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
         Error::BoxDependent(_) => failure::Kind::BOX_DEPENDENT,
         Error::OutOfBudget => failure::Kind::OUT_OF_BUDGET,
         Error::WorkLimit(_) => failure::Kind::WORK_LIMIT,
-        Error::Fault(_) => failure::Kind::LAYOUT,
+        Error::Fault(_) => failure::Kind::FAULT,
     };
     let mut message = trace::Failure {
         kind: buffa::EnumValue::Known(kind),

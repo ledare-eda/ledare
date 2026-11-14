@@ -933,7 +933,14 @@ the loop did, and its goldens move with it.
     objects, waits for the port ([lowering_in_rust.md](lowering_in_rust.md),
     "Deferred until after the swap"). The room's request, a conflict with its
     rows, a room and what a drawing drew are messages too, the rows' axes and
-    edges among them, which their terms give and the way back checks.
+    edges among them, which their terms give and the way back checks. So is a
+    failure that a request raised (`Failure`): those that the lowering holds as
+    records by their fields, and the others by their text and kind, a refusal of
+    the request, geometry left undetermined, a fault of the solver's or the
+    lowering's (`Fault`), or a cell's or the PDK descriptor's error of the
+    request's values; raised again, each is of the class that the lowering
+    raised, with the same text. Any other exception is a bug's, which no failure
+    holds.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.

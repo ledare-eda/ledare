@@ -4,7 +4,8 @@ both ways: `message_of` a first request (`Request`), a drawing request
 conflict (`Conflict`), a room (`Room`) or what a drawing drew (`Drawn`),
 and `request_of_message`, `drawing_of_message`, `decision_of_message`,
 `room_request_of_message`, `conflict_of_message`, `room_of_message` and
-`drawn_of_message`, each `message_of`'s inverse
+`drawn_of_message`, each `message_of`'s inverse; and `failure_of` a failure
+that a request raised (`Failure`), whose inverse is `error_of_message`
 (ic/ledare/docs/proposals/lowering.md, "The messages and the program"). A
 message holds every value of its record: the PDK's descriptor and the
 schematic's module as copies of their messages; the statements, the graph,
@@ -31,9 +32,21 @@ and frames aren't its first request's, in their order; a conflict's factors
 that aren't one for each row, or a factor that isn't an integer in decimal,
 as `str` writes it; a row whose axes or edges aren't what its terms give
 (`metric.Row.axes`, `Row.edges`, cached properties that the message holds
-for its readers); and a drawing's kept statement that is no spacing, width
-or statement of the same metal, or an order chosen or found that is no
-order."""
+for its readers); a drawing's kept statement that is no spacing, width or
+statement of the same metal, or an order chosen or found that is no order;
+a failure whose kind, or an unproven's lacking, is unset; a conflict's
+failure that holds neither its kind nor a conflict, which its text would
+read; and an unanchored's points that aren't what its names give
+(`metric.point_of`).
+
+A failure holds the fields of those that the lowering holds as records
+(decisions/authored_routing.md, "A lowering's failure holds as records
+..."), and of the others their text and kind: a refusal of the request
+(LayoutError), geometry left undetermined (UnspecifiedGeometry) or a fault
+(`metric.Fault`), and a cell's or the PDK descriptor's error of the
+request's values (CellError, TechError). A failure raised again is of the
+class that the lowering raised, its text rendered from its fields as the
+lowering renders it."""
 
 from __future__ import annotations
 
@@ -43,11 +56,21 @@ from typing import overload
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2, statements_messages
-from ic.ledare.layout.cell import Edge, NamedCut, Shape
+from ic.ledare.layout.cell import CellError, Edge, NamedCut, Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_messages, graph_pb2
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
-from ic.ledare.layout.routing.lowering.failures import Undetermined
+from ic.ledare.layout.routing.lowering.failures import (
+    By,
+    Corner,
+    Held,
+    Lacking,
+    Lead,
+    Undetermined,
+    Unfilled,
+    Unseparated,
+)
 from ic.ledare.layout.routing.lowering.message_parts import (
     members,
     nested,
@@ -61,11 +84,19 @@ from ic.ledare.layout.routing.lowering.message_parts import (
 )
 from ic.ledare.layout.routing.lowering.metric import (
     Axis,
+    BoxDependent,
     Conflict,
+    ConstraintError,
+    Fault,
     FrameGap,
+    OutOfBudget,
     Room,
     Row,
     RowGap,
+    Unanchored,
+    UnspecifiedGeometry,
+    WorkLimit,
+    point_of,
 )
 from ic.ledare.layout.routing.lowering.metric import Edge as RowEdge
 from ic.ledare.layout.routing.lowering.request import (
@@ -87,12 +118,15 @@ from ic.ledare.layout.routing.lowering.results import (
     Discovery,
     Drawn,
     Found,
+    Lack,
+    Unproven,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.lowering.via_choices import every_way, way
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows import placed_pb2
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Stated, Widened
+from ic.ledare.layout.tech import TechError
 from ic.ledare.pdk import pdk_pb2
 
 _COMPLETIONS: dict[Rule, lowering_pb2.Request.Completion] = {
@@ -134,6 +168,54 @@ _ROW_EDGES: dict[RowEdge, lowering_pb2.ConflictRow.Edge] = {
     "left": lowering_pb2.ConflictRow.LEFT,
     "right": lowering_pb2.ConflictRow.RIGHT,
 }
+_HELD: dict[Held, lowering_pb2.ConstraintFailure.Held] = {
+    "unheld": lowering_pb2.ConstraintFailure.UNHELD,
+    "reflection_grid": lowering_pb2.ConstraintFailure.REFLECTION_GRID,
+    "own_image": lowering_pb2.ConstraintFailure.OWN_IMAGE,
+    "off_grid": lowering_pb2.ConstraintFailure.OFF_GRID,
+    "not_where": lowering_pb2.ConstraintFailure.NOT_WHERE,
+    "run_cycle": lowering_pb2.ConstraintFailure.RUN_CYCLE,
+}
+_LEADS: dict[Lead, lowering_pb2.ConstraintFailure.Lead] = {
+    "conflict": lowering_pb2.ConstraintFailure.CONFLICT,
+    "rows": lowering_pb2.ConstraintFailure.ROWS,
+    "frames": lowering_pb2.ConstraintFailure.FRAMES,
+}
+_CORNERS: dict[str, lowering_pb2.Corner.Kind] = {
+    "width": lowering_pb2.Corner.WIDTH,
+    "space": lowering_pb2.Corner.SPACE,
+}
+_BY: dict[By, lowering_pb2.Unseparated.By] = {
+    "": lowering_pb2.Unseparated.BY_NONE,
+    "top_plate": lowering_pb2.Unseparated.TOP_PLATE,
+    "bottom_plate": lowering_pb2.Unseparated.BOTTOM_PLATE,
+    "spacing": lowering_pb2.Unseparated.SPACING,
+    "array": lowering_pb2.Unseparated.ARRAY,
+}
+# The failures that stay text, by their class, each exactly that class.
+_REFUSED: dict[type[LayoutError], lowering_pb2.Refused.Kind] = {
+    LayoutError: lowering_pb2.Refused.REQUEST,
+    UnspecifiedGeometry: lowering_pb2.Refused.GEOMETRY,
+    Fault: lowering_pb2.Refused.FAULT,
+}
+# The other errors of the request's values. Any other ValueError is a bug's.
+_INVALID: dict[type[ValueError], lowering_pb2.Invalid.Kind] = {
+    CellError: lowering_pb2.Invalid.CELL_ERROR,
+    TechError: lowering_pb2.Invalid.TECH_ERROR,
+}
+# Every class of the lowering's failures, which a request's result holds.
+_FAILURES: frozenset[type[Exception]] = frozenset(
+    {
+        ConstraintError,
+        Unanchored,
+        BoxDependent,
+        Unproven,
+        WorkLimit,
+        OutOfBudget,
+        *_REFUSED,
+        *_INVALID,
+    }
+)
 
 
 @overload
@@ -231,6 +313,57 @@ def drawn_of_message(message: lowering_pb2.Drawn) -> Drawn:
     """What a drawing drew that ``message`` holds, refused as the module
     says."""
     return _drawn_of(message, "drawn")
+
+
+def failure_of(error: Exception) -> lowering_pb2.Failure:
+    """The failure that ``error``, which a request of the lowering raised,
+    is, as its message: by its fields where the lowering holds it as
+    records, else by its kind and its text. A TypeError for an exception of
+    another class than the lowering's failures (an AssertionError, a bug's,
+    among them), and for a ConstraintError that holds what its caller adds
+    alone (`ConstraintError.plain`)."""
+    if type(error) not in _FAILURES:
+        raise TypeError(f"not a failure of the lowering's: {type(error).__name__}")
+    message = lowering_pb2.Failure()
+    if isinstance(error, ConstraintError):
+        if not error.plain:
+            raise TypeError(
+                "a ConstraintError with a room or what names its routing "
+                "objects, which its caller adds, not the lowering"
+            )
+        present(message.conflict, _constraint_failure_message(error))
+    elif isinstance(error, Unanchored):
+        points = [
+            lowering_pb2.Point(point=p, axis=number_of(_AXES, a, "axis"))
+            for p, a in error.points
+        ]
+        present(
+            message.unanchored,
+            lowering_pb2.Unanchored(names=error.names, points=points),
+        )
+    elif isinstance(error, BoxDependent):
+        present(message.box_dependent, lowering_pb2.Names(names=error.names))
+    elif isinstance(error, Unproven):
+        present(message.unproven, _unproven_message(error))
+    elif isinstance(error, WorkLimit):
+        limit = lowering_pb2.WorkLimit(
+            text=str(error), out_of_budget=isinstance(error, OutOfBudget)
+        )
+        present(message.work_limit, limit)
+    elif isinstance(error, LayoutError):
+        refused = lowering_pb2.Refused(kind=_REFUSED[type(error)], text=str(error))
+        present(message.refused, refused)
+    elif isinstance(error, ValueError):
+        invalid = lowering_pb2.Invalid(kind=_INVALID[type(error)], text=str(error))
+        present(message.invalid, invalid)
+    return message
+
+
+def error_of_message(message: lowering_pb2.Failure) -> ValueError:
+    """The failure that ``message`` holds, as the exception of the class
+    that the lowering raised, with the same fields, its text rendered from
+    them as the lowering renders it; refused as the module says."""
+    return _error_of(message, "failure")
 
 
 def _request_message(request: Request) -> lowering_pb2.Request:
@@ -1186,3 +1319,208 @@ def _named_cut_shape(message: cell_pb2.NamedCut, field: str) -> Shape:
     """A named cut's shape, required."""
     required(message, "cut", field)
     return shape_of(message.cut, f"{field}.cut")
+
+
+def _error_of(message: lowering_pb2.Failure, field: str) -> ValueError:
+    which = message.WhichOneof("failure")
+    if which == "conflict":
+        return _constraint_error_of(message.conflict, f"{field}.conflict")
+    if which == "unanchored":
+        return _unanchored_of(message.unanchored, f"{field}.unanchored")
+    if which == "box_dependent":
+        return BoxDependent(tuple(message.box_dependent.names))
+    if which == "unproven":
+        return _unproven_of(message.unproven, f"{field}.unproven")
+    if which == "work_limit":
+        limit = message.work_limit
+        return (OutOfBudget if limit.out_of_budget else WorkLimit)(limit.text)
+    if which == "refused":
+        refused = message.refused
+        kind = value_of(_REFUSED, refused.kind, f"{field}.refused.kind")
+        return kind(refused.text)
+    if which == "invalid":
+        invalid = message.invalid
+        kind = value_of(_INVALID, invalid.kind, f"{field}.invalid.kind")
+        return kind(invalid.text)
+    raise ValueError(f"{field}: its failure is unset")
+
+
+def _constraint_failure_message(
+    error: ConstraintError,
+) -> lowering_pb2.ConstraintFailure:
+    message = lowering_pb2.ConstraintFailure(
+        reason=error.reason,
+        lead=number_of(_LEADS, error.lead, "lead"),
+        notes=error.notes,
+        orders=[graph_messages.order_message(o) for o in error.orders],
+    )
+    if error.kind is not None:
+        message.held = number_of(_HELD, error.kind, "kind")
+    if error.conflict is not None:
+        present(message.conflict, _conflict_message(error.conflict))
+    if error.crossings is not None:
+        crossings = lowering_pb2.Crossings(
+            crossings=_crossings_message(error.crossings)
+        )
+        present(message.crossings, crossings)
+    return message
+
+
+def _constraint_error_of(
+    message: lowering_pb2.ConstraintFailure, field: str
+) -> ConstraintError:
+    kind = None
+    if message.HasField("held"):
+        kind = value_of(_HELD, message.held, f"{field}.held")
+    conflict = None
+    if message.HasField("conflict"):
+        conflict = _conflict_of(message.conflict, f"{field}.conflict")
+    if kind is None and conflict is None:
+        # Its text is its conflict's, or with none its kind's.
+        raise ValueError(f"{field}: neither held nor conflict is set")
+    error = ConstraintError(
+        kind,
+        conflict,
+        reason=message.reason,
+        lead=value_of(_LEADS, message.lead, f"{field}.lead"),
+        notes=tuple(message.notes),
+    )
+    error.orders = _orders_of(message.orders, f"{field}.orders")
+    if message.HasField("crossings"):
+        error.crossings = _crossings_of(
+            message.crossings.crossings, f"{field}.crossings.crossings"
+        )
+    return error
+
+
+def _unanchored_of(message: lowering_pb2.Unanchored, field: str) -> Unanchored:
+    points = tuple(
+        (p.point, value_of(_AXES, p.axis, f"{field}.points[{i}].axis"))
+        for i, p in enumerate(message.points)
+    )
+    # Their own, which the names give (`point_of`).
+    given = tuple(point_of(n) for n in message.names)
+    if points != given:
+        raise ValueError(
+            f"{field}.points: {list(points)}, but its names give {list(given)}"
+        )
+    return Unanchored(tuple(message.names))
+
+
+def _unproven_message(error: Unproven) -> lowering_pb2.Unproven:
+    message = lowering_pb2.Unproven(
+        lacks=[
+            lowering_pb2.Lack(
+                first=k.first,
+                first_layer=k.first_layer,
+                second=k.second,
+                second_layer=k.second_layer,
+                first_fill=k.first_fill,
+                second_fill=k.second_fill,
+            )
+            for k in error.lacks
+        ],
+        others=error.others,
+    )
+    lacking = error.lacking
+    if isinstance(lacking, Corner):
+        corner = lowering_pb2.Corner(
+            first=lacking.first,
+            second=lacking.second,
+            layer=lacking.layer,
+            net=lacking.net,
+            distance=lacking.distance,
+            kind=number_of(_CORNERS, lacking.kind, "corner's kind"),
+            figure=lacking.figure,
+        )
+        present(message.corner, corner)
+    elif isinstance(lacking, Unfilled):
+        unfilled = lowering_pb2.Unfilled(
+            first=lacking.first,
+            first_net=lacking.first_net,
+            second=lacking.second,
+            second_net=lacking.second_net,
+            layer=lacking.layer,
+            gap=lacking.gap,
+            space=lacking.space,
+            fill=lacking.fill,
+            least=lacking.least,
+        )
+        if lacking.across is not None:
+            unfilled.across = lacking.across
+        present(message.unfilled, unfilled)
+    else:
+        unseparated = lowering_pb2.Unseparated(
+            first=lacking.first,
+            first_layer=lacking.first_layer,
+            first_net=lacking.first_net,
+            second=lacking.second,
+            second_layer=lacking.second_layer,
+            second_net=lacking.second_net,
+            by=number_of(_BY, lacking.by, "separation's by"),
+            gap=lacking.gap,
+            statement=lacking.statement,
+            one_net=lacking.one_net,
+        )
+        present(message.unseparated, unseparated)
+    return message
+
+
+def _unproven_of(message: lowering_pb2.Unproven, field: str) -> Unproven:
+    which = message.WhichOneof("lacking")
+    lacking: Lacking
+    if which == "corner":
+        c = message.corner
+        lacking = Corner(
+            c.first,
+            c.second,
+            c.layer,
+            c.net,
+            c.distance,
+            value_of(_CORNERS, c.kind, f"{field}.corner.kind"),
+            c.figure,
+        )
+    elif which == "unfilled":
+        u = message.unfilled
+        lacking = Unfilled(
+            u.first,
+            u.first_net,
+            u.second,
+            u.second_net,
+            u.layer,
+            u.gap,
+            u.space,
+            u.fill,
+            u.across if u.HasField("across") else None,
+            u.least,
+        )
+    elif which == "unseparated":
+        s = message.unseparated
+        lacking = Unseparated(
+            s.first,
+            s.first_layer,
+            s.first_net,
+            s.second,
+            s.second_layer,
+            s.second_net,
+            value_of(_BY, s.by, f"{field}.unseparated.by"),
+            s.gap,
+            s.statement,
+            s.one_net,
+        )
+    else:
+        raise ValueError(
+            f"{field}: its lacking (corner, unfilled or unseparated) is unset"
+        )
+    lacks = tuple(
+        Lack(
+            k.first,
+            k.first_layer,
+            k.second,
+            k.second_layer,
+            k.first_fill,
+            k.second_fill,
+        )
+        for k in message.lacks
+    )
+    return Unproven(lacking, lacks, message.others)
