@@ -84,7 +84,8 @@ def first(request: Request) -> Drawn | Decision:
     lowering placed them again (`_current`). Its rules are its own, built from
     the request's PDK descriptor (`_rules`), as each request's are. Its
     single-cut and decide passes complete the orders that the graph leaves
-    open, whatever its client, by the IR's rule (`open_orders.COMPLETION`),
+    open, whatever its client, by the rule that the request names, the IR's
+    unless a test perturbs it (`Request.completion`, `open_orders.RULES`),
     and its draw pass draws the orders that they took (decisions/
     authored_routing.md, "A picture's layout completes its orders in the
     lowering's solve, ...")."""

@@ -469,8 +469,8 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
     them, are the lowering's to take in its one solve with the vias' cuts
     and the rows' gaps, by the IR's rule, of which the picture states
     nothing: every relation that keeps the two apart, none preferred
-    (`open_orders.COMPLETION`, decisions/authored_routing.md, "A picture's layout
-    completes its orders in the lowering's solve, ..."). A pair whose
+    (`open_orders.COMPLETION`, decisions/authored_routing.md, "A picture's
+    layout completes its orders in the lowering's solve, ..."). A pair whose
     relations the constraints all rule out is left to the proof, which
     raises Unproven for it: no order is added and no lowering repeated.
 

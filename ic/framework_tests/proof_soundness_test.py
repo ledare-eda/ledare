@@ -42,7 +42,8 @@ relation of every pair that the proof lacks an order between and prefers
 none, with each pair's relations reversed (`PERTURBED`), so that every
 choice's tie takes them the other way round: left to right before by line,
 and of each, the later of the two in the graph's order left of or above the
-earlier first.
+earlier first. The test names it in every request that the caller's side
+builds (`lowered.RULE`, `Request.completion`).
 """
 
 from __future__ import annotations
@@ -63,24 +64,15 @@ from ic.ledare import arguments, parameters
 from ic.ledare.layout import block_golden, connectivity, golden
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, LayoutError, LayoutGenerator, Routed
-from ic.ledare.layout.routing.lowering import array_rule, open_orders
-from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.routing import lowered
+from ic.ledare.layout.routing.lowering import array_rule
+from ic.ledare.layout.routing.lowering.request import Rule
 from ic.ledare.layout.statements import LeastSpaces
 from ic.ledare.pdk import pdk as pdk_lib
 
-# The completion's rule, which the test perturbs.
-_RULE = open_orders.COMPLETION
-
-
-def _reversed(first: str, second: str) -> tuple[SpatialOrder, ...]:
-    """The relations that the completion's rule offers between ``first``
-    and ``second``, in reverse."""
-    return _RULE.offered(first, second)[::-1]
-
-
 # The solve's preferences perturbed: each choice's tie takes the relations
-# that the rule offers the other way round.
-PERTURBED = open_orders.Completion(_reversed)
+# that the completion's rule offers the other way round.
+PERTURBED: Rule = "reversed"
 
 
 def layouts(
@@ -211,7 +203,7 @@ def unsound(
     generator: LayoutGenerator[Message],
     make: Callable[[], Message],
     pdk: pdk_lib.Pdk,
-    perturbed: open_orders.Completion = PERTURBED,
+    perturbed: Rule = PERTURBED,
 ) -> str:
     """Why the layout fails the test, or nothing: what keeps it from
     drawing and finishing under ``perturbed``, where it draws under the
@@ -219,7 +211,7 @@ def unsound(
     nearer another net's than the layout draws them, or cuts in an array
     under its space, that a lowering draws under ``perturbed``, whatever the
     rule draws."""
-    with mock.patch.object(open_orders, "COMPLETION", perturbed):
+    with mock.patch.object(lowered, "RULE", perturbed):
         error = _error(generator, make, pdk)
     if not error or (not error.startswith(_DRC) and _error(generator, make, pdk)):
         return ""

@@ -2,14 +2,16 @@
 (decisions/authored_routing.md, "A picture's layout completes its orders
 in the lowering's solve, ..."): the orders that the layout states, the
 candidates in the discovery problem, the options that the order
-completion takes by the IR's rule (`order_options`), and their rows and
-terms in the solve."""
+completion takes by the rule that the request names, the IR's unless a
+test perturbs it (`order_options`, `RULES`), and their rows and terms in
+the solve."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from types import MappingProxyType
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -21,7 +23,7 @@ from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_diff
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Footprint, at, static_width
 from ic.ledare.layout.routing.lowering.proofs import facing, one_conductor, proven
-from ic.ledare.layout.routing.lowering.request import Request
+from ic.ledare.layout.routing.lowering.request import Request, Rule
 from ic.ledare.layout.routing.lowering.results import (
     Candidates,
     Clusters,
@@ -103,13 +105,24 @@ class Completion:
 
 
 # The completion's rule, the IR's: every relation, none preferred, by line
-# first. The lowering reads it where it completes a picture's orders, so
-# that a test can lower under another rule (`unittest.mock.patch.object`):
-# ic/framework_tests's soundness test lowers the blocks' layouts with each
-# choice's options reversed, and requires each to draw and finish as it does
-# under this one (decisions/authored_routing.md, "The separation proof holds
-# whatever the solve prefers, ...").
+# first.
 COMPLETION = Completion(_every_relation)
+
+
+def _reversed(first: str, second: str) -> tuple[SpatialOrder, ...]:
+    """The IR's rule with the relations of ``first`` and ``second``
+    reversed, so that a choice's tie takes them the other way round."""
+    return _every_relation(first, second)[::-1]
+
+
+# The rules that a request may name (`Request.completion`): the IR's, and
+# the IR's reversed, under which ic/framework_tests's soundness test lowers
+# the blocks' layouts and requires each to draw and finish as it does under
+# the IR's (decisions/authored_routing.md, "The separation proof holds
+# whatever the solve prefers, ...").
+RULES: Mapping[Rule, Completion] = MappingProxyType(
+    {"rule": COMPLETION, "reversed": Completion(_reversed)}
+)
 
 
 def ordered(order: SpatialOrder) -> Ordered:
@@ -669,15 +682,15 @@ def opened_orders(
     tech: Tech,
     joined: Joined,
 ) -> tuple[Opened, list[str], Candidates]:
-    """The orders that the graph leaves open, by the IR's rule
-    (`order_options`, given the vias that the graph's segments and tracks
-    join, ``joined``), and the solve states or chooses, in the graph's
-    order (`_order_candidates`, of the graph's straight ``runs``,
-    `_open_orders`), with their choices' ties (`_order_terms`): the pass
-    that decides nothing (``dry``) states those that it needn't choose.
-    Each of ``base_shapes`` joins its ``joints`` (`proofs.native_joints`).
-    And the candidates as found, which the discovery reports
-    (`results.Found`)."""
+    """The orders that the graph leaves open, by the rule that the
+    request names (`order_options`, given the vias that the graph's
+    segments and tracks join, ``joined``), and the solve states or
+    chooses, in the graph's order (`_order_candidates`, of the graph's
+    straight ``runs``, `_open_orders`), with their choices' ties
+    (`_order_terms`): the pass that decides nothing (``dry``) states those
+    that it needn't choose. Each of ``base_shapes`` joins its ``joints``
+    (`proofs.native_joints`). And the candidates as found, which the
+    discovery reports (`results.Found`)."""
     held = held_orders(request, graph)
     sources_of = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held_by = proofs.held(request, graph, terminals, sources_of, footprints, continued)
@@ -694,7 +707,7 @@ def opened_orders(
         clustered,
         partial(one_conductor, continued=continued, sources=sources_of, held=held_by),
         [o for o in graph.orders if o not in held],
-        partial(order_options, tech, joined),
+        partial(order_options, tech, joined, completion=RULES[request.completion]),
         {run[0].name: run[-1] for run in runs if len(run) > 1},
         places,
     )
@@ -723,17 +736,20 @@ def opened_orders(
     return opened, order_ties, found
 
 
-def order_options(tech: Tech, joined: Joined, lack: Lack) -> tuple[SpatialOrder, ...]:
+def order_options(
+    tech: Tech, joined: Joined, lack: Lack, *, completion: Completion = COMPLETION
+) -> tuple[SpatialOrder, ...]:
     """The options of the order that the lowering's solve completes between
     two objects that its proof can't relate without one (``lack``, the
-    earlier in the graph's order first), by the completion's rule
-    (`COMPLETION`), the IR's: every relation that keeps them apart, by line
-    first. Each is on the layer of the two shapes, but for the layers on
-    which the graph joins them, two vias (``joined``, `graph_rows.joined`):
-    the two that end a segment, on its layer, or a landing with a via of its
-    track's run or the track's other landing, on the track's layer, whose
-    pads there are one conductor (`_completing`)."""
-    options = COMPLETION.offered(lack.first, lack.second)
+    earlier in the graph's order first), by the completion's rule that the
+    request names (``completion``, `RULES`): the IR's, every relation that
+    keeps them apart, by line first, unless a test reverses it. Each is on
+    the layer of the two shapes, but for the layers on which the graph joins
+    them, two vias (``joined``, `graph_rows.joined`): the two that end a
+    segment, on its layer, or a landing with a via of its track's run or the
+    track's other landing, on the track's layer, whose pads there are one
+    conductor (`_completing`)."""
+    options = completion.offered(lack.first, lack.second)
     if not options:
         return ()
     if lack.first_layer == lack.second_layer and lack.first_layer:

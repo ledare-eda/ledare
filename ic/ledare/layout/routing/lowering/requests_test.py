@@ -22,7 +22,8 @@ leaves open: the first request's single-cut and decide passes complete
 them, and the room's single-cut pass holds the stated orders as they do,
 but builds its constraints before it would complete any; the draw pass,
 the crossings' discovery and the constraints built again for the room
-complete none."""
+complete none. They complete by the rule that the request names, which the
+caller's side fills (`lowered.RULE`)."""
 
 from __future__ import annotations
 
@@ -67,6 +68,7 @@ from ic.ledare.layout.routing.lowering import (
     passes,
 )
 from ic.ledare.layout.routing.lowering.metric import Conflict
+from ic.ledare.layout.routing.lowering.open_orders import Completion
 from ic.ledare.layout.routing.lowering.request import Drawing, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -349,10 +351,10 @@ class RequestsTest(unittest.TestCase):
         seen: list[Joined] = []
 
         def relations(
-            tech: Tech, joined: Joined, lack: Lack
+            tech: Tech, joined: Joined, lack: Lack, *, completion: Completion
         ) -> tuple[SpatialOrder, ...]:
             seen.append(joined)
-            return offered(tech, joined, lack)
+            return offered(tech, joined, lack, completion=completion)
 
         request = lowered.request_of(
             given.snapshot, given.graph, given.pins, given.objects
@@ -367,6 +369,41 @@ class RequestsTest(unittest.TestCase):
         self.assertTrue(seen)
         for joined in seen:
             self.assertEqual(dict(joined), expected)
+
+    def test_the_completion_takes_the_rule_that_the_request_names(self) -> None:
+        # The landings fixture TRACK on gf180mcuD, whose completion offers
+        # relations: the caller's side names the IR's rule in its request
+        # (`lowered.RULE`), or the rule reversed where a test patches it, as
+        # the soundness test does, and every option that the completion
+        # offers is by the rule that the request names: the relations that
+        # the IR's rule offers the pair, in its order or reversed.
+        given = _picture("landings", "track", "gf180mcuD")
+        offered = open_orders.order_options
+        # Each call's rule, the options that it offered, and the IR's.
+        Offered = tuple[SpatialOrder, ...]
+        seen: list[tuple[Completion, Offered, Offered]] = []
+
+        def relations(
+            tech: Tech, joined: Joined, lack: Lack, *, completion: Completion
+        ) -> tuple[SpatialOrder, ...]:
+            options = offered(tech, joined, lack, completion=completion)
+            seen.append((completion, options, offered(tech, joined, lack)))
+            return options
+
+        arguments = (given.snapshot, given.graph, given.pins, given.objects)
+        for rule in ("rule", "reversed"):
+            with self.subTest(rule=rule):
+                with mock.patch.object(lowered, "RULE", rule):
+                    request = lowered.request_of(*arguments)
+                self.assertEqual(request.completion, rule)
+                seen.clear()
+                with mock.patch.object(open_orders, "order_options", relations):
+                    passes.first(request)
+                self.assertTrue(seen)
+                for completion, options, ir in seen:
+                    self.assertIs(completion, open_orders.RULES[rule])
+                    self.assertGreater(len(ir), 1)
+                    self.assertEqual(options, ir if rule == "rule" else ir[::-1])
 
     def test_a_decision_built_again_draws_the_rows_cell(self) -> None:
         layout, native = _rows()

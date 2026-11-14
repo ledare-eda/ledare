@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Edge, Shape
@@ -52,16 +53,28 @@ class Placed:
     native_rows: Rows | None
 
 
+# The rule by which a request completes the orders that the graph leaves
+# open (decisions/authored_routing.md, "A picture's layout completes its
+# orders in the lowering's solve, ..."): the IR's, every relation that keeps
+# two objects apart, none preferred, by line first; or the IR's with each
+# pair's relations reversed, under which ic/framework_tests's soundness test
+# lowers the blocks' layouts ("The separation proof holds whatever the solve
+# prefers, ...").
+Rule = Literal["rule", "reversed"]
+
+
 @dataclass(frozen=True)
 class Request:
     """What the lowering's first request reads (`passes.first`): the rules,
     the PDK's descriptor, from which it builds its `Tech`; the circuit; the
     techniques stated of the layout; what is drawn before the routing; the
     graph, with the pins that it lands on and the objects that it keeps its
-    shapes from, as records (`Object`); and whether the gaps that the
-    layout pins may widen in the room of a conflict (``widen``), which its
-    caller reads. The gaps between the rows that it holds equal are its
-    statements' (`Alike`, `least_gaps.stated_alike`)."""
+    shapes from, as records (`Object`); whether the gaps that the layout
+    pins may widen in the room of a conflict (``widen``), which its caller
+    reads; and the rule by which it completes the orders that the graph
+    leaves open (``completion``, `Rule`), the IR's unless a test perturbs
+    it. The gaps between the rows that it holds equal are its statements'
+    (`Alike`, `least_gaps.stated_alike`)."""
 
     rules: pdk_pb2.Pdk
     circuit: Circuit
@@ -71,6 +84,7 @@ class Request:
     pins: Mapping[str, Shape]
     objects: Mapping[str, Object] | None
     widen: bool
+    completion: Rule = "rule"
 
 
 @dataclass(frozen=True)

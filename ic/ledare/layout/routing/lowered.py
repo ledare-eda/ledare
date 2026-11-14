@@ -28,6 +28,7 @@ from ic.ledare.layout.routing.lowering.request import (
     Placed,
     Request,
     RoomRequest,
+    Rule,
 )
 from ic.ledare.layout.routing.lowering.results import Decision, Discovery, Drawn
 from ic.ledare.layout.routing.lowering.rows import (
@@ -41,6 +42,13 @@ from ic.ledare.layout.routing.lowering.rows import (
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows.native import NativeContact, NativeRows
 from ic.ledare.pdk import pdk_pb2
+
+# The rule by which the requests that this side builds complete the orders
+# that the graph leaves open (`Request.completion`): the IR's.
+# ic/framework_tests's soundness test lowers the blocks' layouts under the
+# rule reversed by patching it here (`unittest.mock.patch.object`), on the
+# caller's side, so that the lowering reads its request alone.
+RULE: Rule = "rule"
 
 
 @dataclass(frozen=True)
@@ -193,7 +201,7 @@ def request_of(
     lowering's own values (`rows_of`), so that nothing that the caller
     holds, or changes later, reaches the lowering
     (decisions/authored_routing.md, "The lowering is a pure function from
-    data to data, ...")."""
+    data to data, ..."); and the completion's rule, this module's (`RULE`)."""
     rules = pdk_pb2.Pdk()
     rules.CopyFrom(snapshot.pdk.descriptor)
     module = circuit_pb2.Module()
@@ -221,6 +229,7 @@ def request_of(
         pins=MappingProxyType(dict(pins)),
         objects=None if objects is None else MappingProxyType(dict(objects)),
         widen=widen,
+        completion=RULE,
     )
 
 
