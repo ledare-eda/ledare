@@ -6,9 +6,10 @@ wrong).
 
 Each declaration records the line that made it (its `source`), for
 messages to name; it is excluded from equality.
-`DeclarationError.invalid_native` renders the problems that `checking`
-finds in the rows (`Problem`), each after its row's source and
-declaration, then the rows as `place_rows` or a frame took them.
+`DeclarationError.invalid_native` renders the problems that
+`checking::native_problems` (rows/checking.rs) finds in the rows (`Problem`),
+each after its row's source and declaration, then the rows as `place_rows`
+or a frame took them.
 
 What a declaration's constructor refuses, a row's pattern and the code
 that `repr` gives are the rows' crate's (`crate`, rows/declarations.rs),
@@ -234,7 +235,7 @@ CellRow = Taps | Transistors
 
 # The rows' crate (`ic.ledare.layout.rows._placement`), which reads these
 # declarations and raises these errors: the declarations' checks and
-# patterns, the rows' checks (`checking`) and the mirroring (`mirroring`).
+# patterns and the mirroring (`mirroring`).
 crate = _placement.Declarations(Taps, Transistors, DeclarationError, RowsError)
 
 
@@ -316,7 +317,7 @@ def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
     name="outer"), its taps n-wells' taps around a ring of the
     substrate's, or the substrate's around a well's (`Taps.around`). Rows
     that aren't so are a DeclarationError, after this call's line; what the
-    rows place checks (`checking`)."""
+    rows place checks (`checking::native_problems` in rows/checking.rs)."""
     source = _caller()
     around = crate.ring(rows, name, source)
     top, bottom = rows[0], rows[-1]

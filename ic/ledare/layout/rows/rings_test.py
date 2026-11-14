@@ -1,7 +1,7 @@
 """Tests a guard ring's declaration (`declarations.ring`) and what the
-rows' checks refuse of it (`checking._rings`): its rows from its top tap
-to its bottom tap, on one net, the rows between them the ring's net's, in
-no other ring, or one ring of the other region's taps alone, which it
+rows' checks refuse of it (`checking::rings` in rows/checking.rs): its rows
+from its top tap to its bottom tap, on one net, the rows between them the
+ring's net's, in no other ring, or one ring of the other region's taps alone, which it
 surrounds (`Taps.around`); and where it places its columns
 (`rings.Columns`), beside the rows that it surrounds, or beside that
 ring's, its tap rows stopping at them, flush in diffusion and in metal,

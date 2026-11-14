@@ -14,9 +14,9 @@ measures the distance around wells).
 
 Before the rows are placed, their bulk nets are checked: that they share
 them as the substrate and the wells join them, and that a tap row reaches
-every transistor row (`checking.native_problems`). Once the rows are
-placed, native placement checks each transistor row by the sign-off
-check's measure (`drawing`, `check_distances`): the furthest point of its
+every transistor row (`checking::native_problems` in rows/checking.rs).
+Once the rows are placed, native placement checks each transistor row by the
+sign-off check's measure (`drawing`, `check_distances`): the furthest point of its
 diffusion from the contacts of the nearest tap row that reaches it on
 either side, alone or both together, around the wells that `stacking`
 draws, within what the PDK's rules allow its devices at its space to an
@@ -139,7 +139,7 @@ def check_distances(
     is the check's measure with every tap row of the rows that reaches it,
     or more. Returns how each transistor row is held, bottom up. The rows
     must have passed the checks of their taps and bulks
-    (`checking.native_problems`)."""
+    (`checking::native_problems` in rows/checking.rs)."""
     return [
         Held(
             row,
