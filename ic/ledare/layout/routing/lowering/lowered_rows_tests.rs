@@ -1,0 +1,242 @@
+//! rows.py's records and what they say: the matched pins, the free gaps
+//! between rows and between frames, the frames' aligned rows, each gap's
+//! rows, and the objects' names, each the answer that rows.py gives on the
+//! same records, from a scratch run of it.
+
+use super::*;
+
+fn shape(layer: &str) -> Shape {
+    Shape {
+        layer: layer.into(),
+        rect: Rect::new(0, 0, 10, 10),
+        net: String::new(),
+        relaxed_strip: false,
+    }
+}
+
+fn contact(name: &str, matched: bool) -> Contact {
+    Contact {
+        name: name.into(),
+        shape: shape("m1"),
+        region: Rect::new(0, 0, 10, 10),
+        kind: Kind::Sd,
+        up: Some(true),
+        matched,
+    }
+}
+
+fn row(name: &str, frame: &str, contacts: Vec<Contact>) -> Row {
+    Row {
+        name: name.into(),
+        offset: 0,
+        envelope: Rect::new(0, 0, 100, 100),
+        frame: frame.into(),
+        rail: None,
+        contacts,
+        clearance: 0,
+    }
+}
+
+fn frame(name: &str, rows: &[&str]) -> Frame {
+    Frame {
+        name: name.into(),
+        rows: rows.iter().map(|r| r.to_string()).collect(),
+        offset: 0,
+        envelope: Rect::new(0, 0, 100, 100),
+        extent: Rect::new(0, 0, 100, 100),
+        shapes: Vec::new(),
+    }
+}
+
+fn rows(
+    rows: Vec<Row>,
+    frames: Vec<Frame>,
+    stated: Vec<Gap>,
+    frame_gaps: Vec<Gap>,
+    align: Option<Align>,
+) -> Rows {
+    Rows {
+        rows,
+        frames,
+        pins: Ordered::new(),
+        objects: Ordered::new(),
+        anchors: Ordered::new(),
+        owners: Ordered::new(),
+        edges: Ordered::new(),
+        reaches: Vec::new(),
+        stepped: Vec::new(),
+        least: Vec::new(),
+        stated,
+        frame_gaps,
+        align,
+        shapes: Vec::new(),
+    }
+}
+
+#[test]
+fn the_matched_pins_are_the_matched_contacts() {
+    let given = rows(
+        vec![
+            row("upper", "", vec![contact("a", true), contact("b", false)]),
+            row("lower", "", vec![contact("c", true), contact("a", true)]),
+        ],
+        Vec::new(),
+        vec![Gap::Pinned(0)],
+        Vec::new(),
+        None,
+    );
+    assert_eq!(
+        given.matched(),
+        BTreeSet::from(["a".to_string(), "c".to_string()])
+    );
+    assert_eq!(given.rows[0].obstacle(), "row.upper");
+    assert_eq!(given.rows[0].contacts[1].obstacle(), "native.b");
+}
+
+#[test]
+fn gaps_at_least_a_value_are_free() {
+    let given = rows(
+        vec![
+            row("a", "", Vec::new()),
+            row("b", "", Vec::new()),
+            row("c", "", Vec::new()),
+        ],
+        Vec::new(),
+        vec![Gap::Pinned(400), Gap::AtLeast(300)],
+        Vec::new(),
+        None,
+    );
+    assert_eq!(given.free(), [false, true]);
+    assert_eq!(given.frames_free(), Vec::<bool>::new());
+    assert!(given.any_free());
+    let pinned = rows(
+        Vec::new(),
+        Vec::new(),
+        vec![Gap::Pinned(400)],
+        vec![Gap::Pinned(0)],
+        None,
+    );
+    assert!(!pinned.any_free());
+    let frames = rows(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![Gap::AtLeast(0)],
+        None,
+    );
+    assert_eq!(
+        (frames.frames_free(), frames.any_free()),
+        (vec![true], true)
+    );
+}
+
+#[test]
+fn frames_hold_their_aligned_rows_and_gaps_their_neighbours() {
+    let given = |align: Option<Align>| {
+        rows(
+            vec![
+                row("a", "left", Vec::new()),
+                row("b", "left", Vec::new()),
+                row("c", "right", Vec::new()),
+                row("d", "right", Vec::new()),
+                row("e", "right", Vec::new()),
+            ],
+            vec![frame("left", &["a", "b"]), frame("right", &["c", "d", "e"])],
+            vec![Gap::Pinned(0); 3],
+            vec![Gap::Pinned(0)],
+            align,
+        )
+    };
+    assert_eq!(given(Some(Align::Top)).aligned(), Ok(vec![0, 2]));
+    assert_eq!(given(Some(Align::Bottom)).aligned(), Ok(vec![1, 4]));
+    let named = Align::Named(vec!["b".into(), "d".into()]);
+    assert_eq!(given(Some(named)).aligned(), Ok(vec![1, 3]));
+    // Where the names run short, the Python's IndexError, in its words.
+    let short = given(Some(Align::Named(vec!["a".into()]))).aligned();
+    assert_eq!(short, Err(Unaligned::Index));
+    assert_eq!(
+        short.expect_err("refused").to_string(),
+        "tuple index out of range"
+    );
+    assert_eq!(given(None).adjacent(), [(0, 1), (2, 3), (3, 4)]);
+    let one = rows(
+        vec![row("a", "", Vec::new())],
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        None,
+    );
+    assert_eq!(one.aligned(), Ok(Vec::new()));
+}
+
+#[test]
+fn frames_and_rows_out_of_alphabetical_order_keep_their_order() {
+    // The Python's answers on frames z then a, their rows declared r2, r1
+    // and r9, r4, r3: by the order given, never by name.
+    let given = |align: Option<Align>| {
+        rows(
+            vec![
+                row("r2", "z", Vec::new()),
+                row("r1", "z", Vec::new()),
+                row("r9", "a", Vec::new()),
+                row("r4", "a", Vec::new()),
+                row("r3", "a", Vec::new()),
+            ],
+            vec![frame("z", &["r2", "r1"]), frame("a", &["r9", "r4", "r3"])],
+            vec![Gap::Pinned(0), Gap::AtLeast(5), Gap::Pinned(0)],
+            vec![Gap::AtLeast(0)],
+            align,
+        )
+    };
+    assert_eq!(given(Some(Align::Top)).aligned(), Ok(vec![0, 2]));
+    assert_eq!(given(Some(Align::Bottom)).aligned(), Ok(vec![1, 4]));
+    let named = Align::Named(vec!["r1".into(), "r4".into()]);
+    assert_eq!(given(Some(named)).aligned(), Ok(vec![1, 3]));
+    let free = given(None);
+    assert_eq!(free.adjacent(), [(0, 1), (2, 3), (3, 4)]);
+    assert_eq!(
+        (free.free(), free.frames_free()),
+        (vec![false, true, false], vec![true])
+    );
+}
+
+#[test]
+fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
+    // As the Python's dicts: a key given again keeps its place, and its
+    // first key, with the later value; the Python gives b, a; z, y; and m1,
+    // li, the m1 shape of another source replacing the first's row.
+    let mut given = rows(Vec::new(), Vec::new(), Vec::new(), Vec::new(), None);
+    let square = |layer: &str, side: i64| Shape {
+        layer: layer.into(),
+        rect: Rect::new(0, 0, side, side),
+        net: String::new(),
+        relaxed_strip: false,
+    };
+    given.pins.insert("b".into(), square("m1", 1));
+    given.pins.insert("a".into(), square("m2", 2));
+    given.pins.insert("b".into(), square("m3", 3));
+    given.anchors.insert("z".into(), "r2".into());
+    given.anchors.insert("y".into(), "r1".into());
+    given.anchors.insert("z".into(), "r9".into());
+    given.owners.insert(square("m1", 5), "r2".into());
+    given.owners.insert(square("li", 5), "r1".into());
+    given.owners.insert(square("m1", 5), "r4".into());
+    let pins: Vec<(&str, &str)> = given
+        .pins
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.layer.as_str()))
+        .collect();
+    assert_eq!(pins, [("b", "m3"), ("a", "m2")]);
+    let anchors: Vec<(&str, &str)> = given
+        .anchors
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    assert_eq!(anchors, [("z", "r9"), ("y", "r1")]);
+    let owners: Vec<(&str, &str)> = given
+        .owners
+        .iter()
+        .map(|(k, v)| (k.layer.as_str(), v.as_str()))
+        .collect();
+    assert_eq!(owners, [("m1", "r4"), ("li", "r1")]);
+}

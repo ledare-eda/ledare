@@ -1,0 +1,191 @@
+//! The native rows as the lowering reads them, in Rust (proposals/
+//! lowering_in_rust.md, step 5): rows.py's records, `Rows`, `Row`, `Frame`
+//! and `Contact`, and the objects that the routing keeps its shapes from
+//! (`Object`), with what the rows say of their pins, gaps and frames, from
+//! the placement's own crate `placed` (`free`, `adjacent`, `aligned`), as
+//! the Python reads rows/placed.py. Its mappings keep their order of
+//! insertion, as the Python's do (`exact::Ordered`). A shape is
+//! `joined::Shape`, which compares as Python's `Shape` does, its source
+//! aside. The crate is named for the lowering's reading, as the rows' own
+//! crate is `rows`.
+
+use std::collections::BTreeSet;
+
+use exact::Ordered;
+use geometry::Rect;
+use joined::Shape;
+use placed::{Align, Gap, Reach, Stepped, Unaligned};
+
+/// What a native row's object is of its row (`Role`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Bound,
+    Rail,
+    Metal,
+    Support,
+}
+
+/// An object that a lowering keeps the routing's shapes from (`Object`):
+/// its rectangle, the layers that it stands for (every layer where none),
+/// its spaces by layer, and of a native row's its row, role and net.
+#[derive(Clone, Debug)]
+pub struct Object {
+    pub rect: Rect,
+    pub layers: Vec<String>,
+    pub spaces: Ordered<String, i64>,
+    pub row: String,
+    pub role: Option<Role>,
+    pub net: String,
+}
+
+impl Object {
+    /// An object that no row holds, standing for every layer.
+    pub fn of(rect: Rect) -> Object {
+        Object {
+            rect,
+            layers: Vec::new(),
+            spaces: Ordered::new(),
+            row: String::new(),
+            role: None,
+            net: String::new(),
+        }
+    }
+}
+
+/// A contact's kind (`Contact.kind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Gate,
+    Sd,
+    Rail,
+    Terminal,
+}
+
+/// A row's named landing on its metal (`Contact`): its name, its metal's
+/// shape, its region, its kind, its native escape's direction (None for a
+/// rail or a terminal) and whether its metal is a matched device's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Contact {
+    pub name: String,
+    pub shape: Shape,
+    pub region: Rect,
+    pub kind: Kind,
+    pub up: Option<bool>,
+    pub matched: bool,
+}
+
+impl Contact {
+    /// The name of its supporting rectangle among the rows' objects.
+    pub fn obstacle(&self) -> String {
+        format!("native.{}", self.name)
+    }
+}
+
+/// A row as placed (`Row`): its name, its offset, its envelope, its frame
+/// ("" where one frame is placed), its tap's rail, its contacts left to
+/// right, and a passive row's clearance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub name: String,
+    pub offset: i64,
+    pub envelope: Rect,
+    pub frame: String,
+    pub rail: Option<Contact>,
+    pub contacts: Vec<Contact>,
+    pub clearance: i64,
+}
+
+impl Row {
+    /// The name of its bound among the rows' objects.
+    pub fn obstacle(&self) -> String {
+        format!("row.{}", self.name)
+    }
+}
+
+/// A frame of rows as placed beside the others (`Frame`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub name: String,
+    pub rows: Vec<String>,
+    pub offset: i64,
+    pub envelope: Rect,
+    pub extent: Rect,
+    pub shapes: Vec<Shape>,
+}
+
+/// The edges of an implant, a well or a ring's tap that no row owns: below
+/// and above, each a row and how far above its offset (rows/facing.py's
+/// `Edges`).
+pub type Edges = ((String, i64), (String, i64));
+
+/// The native rows as the lowering reads them (`Rows`).
+#[derive(Clone, Debug)]
+pub struct Rows {
+    pub rows: Vec<Row>,
+    pub frames: Vec<Frame>,
+    pub pins: Ordered<String, Shape>,
+    pub objects: Ordered<String, Object>,
+    pub anchors: Ordered<String, String>,
+    pub owners: Ordered<Shape, String>,
+    pub edges: Ordered<Shape, Edges>,
+    pub reaches: Vec<Reach>,
+    pub stepped: Vec<Stepped>,
+    pub least: Vec<i64>,
+    pub stated: Vec<Gap>,
+    pub frame_gaps: Vec<Gap>,
+    pub align: Option<Align>,
+    pub shapes: Vec<Shape>,
+}
+
+fn free(gaps: &[Gap]) -> Vec<bool> {
+    gaps.iter().map(|g| matches!(g, Gap::AtLeast(_))).collect()
+}
+
+impl Rows {
+    /// The pins whose metal is a matched device's (`matched`).
+    pub fn matched(&self) -> BTreeSet<String> {
+        self.rows
+            .iter()
+            .flat_map(|r| &r.contacts)
+            .filter(|c| c.matched)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    /// Which gaps between the rows, top to bottom, a lowering may widen
+    /// (`free`).
+    pub fn free(&self) -> Vec<bool> {
+        free(&self.stated)
+    }
+
+    /// Which gaps between the frames, left to right, a lowering may widen
+    /// (`frames_free`).
+    pub fn frames_free(&self) -> Vec<bool> {
+        free(&self.frame_gaps)
+    }
+
+    /// Whether a lowering may widen any gap (`any_free`).
+    pub fn any_free(&self) -> bool {
+        self.free().into_iter().chain(self.frames_free()).any(|f| f)
+    }
+
+    /// Each frame's row that the alignment holds where it stands, by its
+    /// index in `rows`, left to right (`aligned`).
+    pub fn aligned(&self) -> Result<Vec<usize>, Unaligned> {
+        let frames: Vec<&str> = self.frames.iter().map(|f| f.name.as_str()).collect();
+        let row_frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
+        let row_names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
+        placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
+    }
+
+    /// The rows of each gap of `stated`, above and below, by their index
+    /// in `rows` (`adjacent`).
+    pub fn adjacent(&self) -> Vec<(usize, usize)> {
+        let frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
+        placed::adjacent(&frames)
+    }
+}
+
+#[cfg(test)]
+#[path = "lowered_rows_tests.rs"]
+mod tests;

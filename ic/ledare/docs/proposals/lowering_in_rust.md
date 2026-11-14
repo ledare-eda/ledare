@@ -551,7 +551,11 @@ else of `//...` reruns.
     failures as data, the solver a parameter (`Native`, `Traced`, or a test's),
     its tests metric_test's and conflict_test's cases of a metric's own rows,
     and metric_cases.txtpb's. A conflict's text, which its fields render, waits
-    for the failures' formatter.
+    for the failures' formatter. Placing and the rows' records are in too, the
+    crates `placing` (footprints, a wire's width, the solve's extent) and
+    `lowered_rows` (rows.py's records and what they say of their pins, gaps and
+    frames, through the placement's crate `placed`); the rows' decoding from
+    their messages comes with the request's (11.5).
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of
