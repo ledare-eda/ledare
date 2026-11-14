@@ -1,21 +1,29 @@
-//! The lowering's decision as values, in Rust (proposals/
+//! The lowering's results as values, in Rust (proposals/
 //! lowering_in_rust.md, step 5): results.py's `Decision` and what it
 //! carries, the arrays' rule's selection (`Clusters`, `Before`), a choice of
 //! vias' cuts (`CutChoice`), the shapes that cross a matched band
 //! (`Crossing`, `Band`) and what the discovery problem found (`Discovery`,
-//! `Found`, `Candidates`); with via_choices.py's `way` and `every_way`,
-//! which the drawing reads of a choice. An order is graph.proto's
+//! `Found`, `Candidates`), with via_choices.py's `way` and `every_way`,
+//! which the drawing reads of a choice; the room between native rows that a
+//! failed request's constraints need (metric.py's `Room`, `RowGap`,
+//! `FrameGap`, failures.py's `Undetermined`); and what a request drew
+//! (`Drawn`), with an access's bound (graph.py's `AccessBound`) and the
+//! statements that it kept (`Kept`). An order is graph.proto's
 //! `SpatialOrder`, as the Rust lowering reads the graph's messages. Its
 //! mappings keep their order of insertion, as the Python's do
 //! (`exact::Ordered`), and its sets are sorted, which the Python's
 //! frozensets are not: nothing reads their order. The crate `messages`
-//! decodes a decision from its message (lowering.proto's `Decision`).
+//! decodes each from its message (lowering.proto's `Decision`, `Room` and
+//! `Drawn`).
 
 use std::collections::BTreeSet;
 
+use conflicts::Conflict;
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use placing::Footprint;
+use shapes::{Edge, NamedCut, Shape};
+use statements::{Ordered as Order, SameMetal, Spaced, Widened};
 
 /// The way of a via's cuts that a choice's option takes: two along x or
 /// along y, or one cut (the Python's None).
@@ -282,6 +290,137 @@ pub struct Decision {
     pub choices: Vec<CutChoice>,
     pub targets: Ordered<String, BTreeSet<String>>,
     pub stated: BTreeSet<String>,
+    pub discovery: Discovery,
+}
+
+/// The gap between two neighbouring native rows, from the lower one's top
+/// to the upper one's bottom, in nm (metric.py's `RowGap`): as placed, the
+/// least at which a lowering's constraints can hold, whether the layout lets
+/// a lowering widen it, and the frame of the two rows, where frames stand
+/// side by side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowGap {
+    pub upper: String,
+    pub lower: String,
+    pub placed: i64,
+    pub least: i64,
+    pub free: bool,
+    pub frame: String,
+}
+
+/// The gap between two neighbouring frames side by side, from the left
+/// one's envelope to the right one's, in nm (metric.py's `FrameGap`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameGap {
+    pub left: String,
+    pub right: String,
+    pub placed: i64,
+    pub least: i64,
+    pub free: bool,
+}
+
+/// Why a room's solve couldn't determine its gaps (failures.py's
+/// `Undetermined`): it is unanchored, nothing anchoring `names`; or, with
+/// None, its least gaps depend on the metric solver's box.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undetermined {
+    pub names: Option<Vec<String>>,
+}
+
+/// The room between native rows that a lowering's constraints need, where
+/// they can't hold as the rows are placed (metric.py's `Room`): the least
+/// gaps at which they can, top to bottom, None where no gaps can make them
+/// hold or the solve couldn't determine them; what the room is for, where
+/// it isn't the constraints that the error lists; where no gaps make them
+/// hold, some that can't whatever the gaps; the gaps between frames side by
+/// side, left to right; whether frames stand side by side; and why the
+/// solve couldn't determine the gaps, where it couldn't.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Room {
+    pub gaps: Option<Vec<RowGap>>,
+    pub of: String,
+    pub conflict: Option<Conflict>,
+    pub frames: Vec<FrameGap>,
+    pub framed: bool,
+    pub undetermined: Option<Undetermined>,
+}
+
+impl Room {
+    /// Whether the room widens only gaps that the layout lets a lowering
+    /// widen, and some (`widens`).
+    pub fn widens(&self) -> bool {
+        let every = self
+            .gaps
+            .iter()
+            .flatten()
+            .map(|g| (g.least > g.placed, g.free))
+            .chain(self.frames.iter().map(|g| (g.least > g.placed, g.free)));
+        let wider: Vec<bool> = every
+            .filter(|(wider, _)| *wider)
+            .map(|(_, free)| free)
+            .collect();
+        !wider.is_empty() && wider.into_iter().all(|free| free)
+    }
+}
+
+/// The side of its obstacle that an access's landing keeps to (graph.py's
+/// `AccessBound.side`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoundSide {
+    Above,
+    Below,
+}
+
+/// The bound of a native access's landing by the obstacle that it keeps
+/// clear of (graph.py's `AccessBound`): the access, the obstacle, its side
+/// and the limit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessBound {
+    pub access: String,
+    pub obstacle: Shape,
+    pub side: BoundSide,
+    pub limit: i64,
+}
+
+/// A statement that a drawing kept, which its caller applies to the layout
+/// (`Drawn.kept`): a spacing, a width or a statement of the same metal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    Spaced(Spaced),
+    Widened(Widened),
+    SameMetal(SameMetal),
+}
+
+/// What a request of the lowering drew, as plain values (results.py's
+/// `Drawn`): each point, by node; each shape, with its owner; how many
+/// constraints the solve held; the straight runs; the accesses' bounds;
+/// the orders that a picture leaves open, as the solve stated or chose
+/// them; the exports' pins, by net; the wires that it ended at the cell's
+/// edge, and those that may meet a neighbour's; the spacings, widths and
+/// statements of the same metal that it kept; why it kept vias at one cut;
+/// the way that it chose for each via whose cuts it chose (`Way::One` for
+/// one cut, which two_cuts states "one"); the orders that it chose; the
+/// vias that statements of single or of two cuts name that its graph held,
+/// with the cuts that the single ones drew; the statements of orders whose
+/// two objects it held; and what its discovery problem found.
+#[derive(Clone, Debug)]
+pub struct Drawn {
+    pub points: Vec<(String, i64, i64)>,
+    pub shapes: Vec<(String, Shape)>,
+    pub constraints: i64,
+    pub runs: Vec<(String, Vec<String>)>,
+    pub access_bounds: Vec<AccessBound>,
+    pub orders: Vec<SpatialOrder>,
+    pub pins: Vec<(String, Shape)>,
+    pub to_edges: Vec<(String, Edge, Shape)>,
+    pub meeting: Vec<(Edge, Shape)>,
+    pub kept: Vec<Kept>,
+    pub cuts_kept: Vec<(String, String)>,
+    pub cuts_chosen: Vec<(String, Way)>,
+    pub orders_chosen: Vec<Order>,
+    pub vias_found: BTreeSet<String>,
+    pub named_cuts: Vec<NamedCut>,
+    pub orders_found: Vec<Order>,
     pub discovery: Discovery,
 }
 

@@ -622,9 +622,12 @@ else of `//...` reruns.
     message_edits.py, the table of messages_test and rows_messages_test, leaves
     them. A probe, not kept, found the first request's decoding giving what the
     Python gives on every picture fixture's first request on both PDKs. The
-    room's request, the conflict, the room, what a drawing drew and the failures
-    come next, with `Conflict` and its rows in a crate of their own that
-    `metric` re-exports, so that the decoding links no OR-Tools.
+    room's request, the conflict, the room and what a drawing drew are in too:
+    `request::RoomRequest`, the room's and the drawing's records in `results`,
+    and their decoding in `messages`, held alike to the Python's, the
+    hand-written room's request, room and drawing's result edited; `Conflict`,
+    its rows and `Held` are the crate `conflicts`, which `metric` re-exports, so
+    that the decoding links no OR-Tools. The failures come next.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of

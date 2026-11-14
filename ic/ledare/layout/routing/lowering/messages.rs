@@ -1,7 +1,8 @@
-//! The lowering's first request, its drawing request and its decision from
-//! their messages, in Rust (proposals/lowering_in_rust.md, step 5):
-//! messages.py's `request_of_message`, `drawing_of_message` and
-//! `decision_of_message`, with the parts that its conversions share
+//! The lowering's requests and its results from their messages, in Rust
+//! (proposals/lowering_in_rust.md, step 5): messages.py's
+//! `request_of_message`, `drawing_of_message`, `decision_of_message`,
+//! `room_request_of_message`, `conflict_of_message`, `room_of_message` and
+//! `drawn_of_message`, with the parts that its conversions share
 //! (message_parts.py), the native rows', a shape's and an object's decoding
 //! (rows_messages.py, the module `rows_messages`) and the graph's refusals
 //! (graph_messages.py, the module `graph_messages`). Each refusal is the words of the ValueError that the
@@ -18,9 +19,13 @@
 //! every way, or a way that its options leave out, or a choice with none
 //! chosen; a layer that the arrays' rule reads without its gaps; and a
 //! drawing request whose first request places no native rows, or whose rows
-//! and frames aren't its first request's, in their order. The PDK's
-//! descriptor, the module, the graph and the orders are copies of their
-//! messages.
+//! and frames aren't its first request's, in their order; a conflict's
+//! factors that aren't one for each row, or a factor that isn't an integer
+//! in decimal, as `str` writes it; a row whose axes or edges aren't what its
+//! terms give; and a drawing's kept statement that is no spacing, width or
+//! statement of the same metal, or an order chosen or found that is no
+//! order. The PDK's descriptor, the module, the graph and the orders are
+//! copies of their messages.
 
 pub mod graph_messages;
 pub mod rows_messages;
@@ -31,19 +36,23 @@ use std::hash::Hash;
 use buffa::{EnumValue, Enumeration};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::port;
+use conflicts::{Conflict, Row};
 use exact::Ordered;
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use lowered_rows::{Object, Rows};
 use lowering_rust_proto::ledare::lowering;
+use num_bigint::BigInt;
 use placed::Align;
 use placed_rust_proto::ledare::rows as view;
 use python_format::repr;
-use request::{Circuit, Drawing, Edge, Placed, Request, Rule};
+use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
-    Band, Before, Candidates, Clusters, Crossing, CutChoice, Decision, Discovery, Found, Way, way,
+    Band, Before, Candidates, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found,
+    FrameGap, Kept, Room, RowGap, Undetermined, Way, way,
 };
-use shapes::Shape;
+use shapes::{NamedCut, Shape};
+use statements::Stated;
 
 /// The first request that `message` holds, or the words of the ValueError
 /// that messages.py's `request_of_message` refuses it with.
@@ -61,6 +70,30 @@ pub fn drawing_of_message(message: &lowering::Drawing) -> Result<Drawing, String
 /// messages.py's `decision_of_message` refuses it with.
 pub fn decision_of_message(message: &lowering::Decision) -> Result<Decision, String> {
     decision_of(message, "decision")
+}
+
+/// The room's request that `message` holds, or the words of the ValueError
+/// that messages.py's `room_request_of_message` refuses it with.
+pub fn room_request_of_message(message: &lowering::RoomRequest) -> Result<RoomRequest, String> {
+    room_request_of(message, "room")
+}
+
+/// The conflict that `message` holds, or the words of the ValueError that
+/// messages.py's `conflict_of_message` refuses it with.
+pub fn conflict_of_message(message: &lowering::Conflict) -> Result<Conflict, String> {
+    conflict_of(message, "conflict")
+}
+
+/// The room that `message` holds, or the words of the ValueError that
+/// messages.py's `room_of_message` refuses it with.
+pub fn room_of_message(message: &lowering::Room) -> Result<Room, String> {
+    room_of(message, "room")
+}
+
+/// What a drawing drew that `message` holds, or the words of the
+/// ValueError that messages.py's `drawn_of_message` refuses it with.
+pub fn drawn_of_message(message: &lowering::Drawn) -> Result<Drawn, String> {
+    drawn_of(message, "drawn")
 }
 
 fn request_of(message: &lowering::Request, field: &str) -> Result<Request, String> {
@@ -253,15 +286,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     )?;
     let orders = orders_of(&message.orders, &format!("{field}.orders"))?;
     let clusters = clusters_of(clusters, &format!("{field}.clusters"))?;
-    let crossings = members(
-        &format!("{field}.crossings"),
-        message
-            .crossings
-            .iter()
-            .enumerate()
-            .map(|(i, c)| crossing_of(c, &format!("{field}.crossings[{i}]"))),
-        crossing_repr,
-    )?;
+    let crossings = crossings_of(&message.crossings, &format!("{field}.crossings"))?;
     let targets = unique(
         &format!("{field}.targets"),
         message.targets.iter().enumerate().map(|(i, t)| {
@@ -287,7 +312,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         orders,
         apart: message.apart.clone(),
         clusters,
-        crossings: crossings.into_iter().collect(),
+        crossings,
         choices,
         targets,
         stated: stated.into_iter().collect(),
@@ -601,6 +626,398 @@ fn orders_of(orders: &[SpatialOrder], field: &str) -> Result<Vec<SpatialOrder>, 
         graph_messages::check_order(o, &format!("{field}[{i}]"))?;
     }
     Ok(orders.to_vec())
+}
+
+fn room_request_of(message: &lowering::RoomRequest, field: &str) -> Result<RoomRequest, String> {
+    let request = required(message.request.as_option(), "request", field)?;
+    let conflict = required(message.conflict.as_option(), "conflict", field)?;
+    Ok(RoomRequest {
+        request: request_of(request, &format!("{field}.request"))?,
+        conflict: conflict_of(conflict, &format!("{field}.conflict"))?,
+        orders: orders_of(&message.orders, &format!("{field}.orders"))?,
+        crossings: crossings_of(&message.crossings, &format!("{field}.crossings"))?,
+    })
+}
+
+/// A conflict (`_conflict_of`): refused where a row is, or where its factors
+/// are set but aren't one for each row, or a factor isn't an integer in
+/// decimal.
+fn conflict_of(message: &lowering::Conflict, field: &str) -> Result<Conflict, String> {
+    let rows = message
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| row_of(r, &format!("{field}.rows[{i}]")))
+        .collect::<Result<Vec<Row>, String>>()?;
+    let factors = match message.factors.as_option() {
+        None => None,
+        Some(given) => {
+            let factors = given
+                .factors
+                .iter()
+                .enumerate()
+                .map(|(i, f)| integer(f, &format!("{field}.factors.factors[{i}]")))
+                .collect::<Result<Vec<BigInt>, String>>()?;
+            if factors.len() != rows.len() {
+                return Err(format!(
+                    "{field}.factors: {} for {} rows, one each",
+                    factors.len(),
+                    rows.len()
+                ));
+            }
+            Some(factors)
+        }
+    };
+    Ok(Conflict {
+        rows,
+        grid: message.grid,
+        factors,
+        of: message.of,
+        stopped: message.stopped.clone(),
+        off_grid: message.off_grid,
+        chooses: message.chooses,
+    })
+}
+
+/// The most digits that a factor's decimal may have (messages.py's
+/// `_DIGITS`): CPython's default limit of an int's decimal, fixed so that what
+/// the decoding takes doesn't depend on the interpreter's environment.
+const DIGITS: usize = 4300;
+
+/// The integer that `text` writes in decimal, as Python's `str` writes it,
+/// a sign only before a nonzero number and no leading zero (`_integer`):
+/// refused where it writes none, or another way, or more digits than
+/// `DIGITS`.
+fn integer(text: &str, field: &str) -> Result<BigInt, String> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let decimal = text == "0"
+        || (digits.starts_with(|c: char| ('1'..='9').contains(&c))
+            && digits.chars().all(|c| c.is_ascii_digit()));
+    if !decimal {
+        return Err(format!(
+            "{field}: {}, not an integer in decimal",
+            repr(text)
+        ));
+    }
+    if digits.len() > DIGITS {
+        return Err(format!(
+            "{field}: an integer of {} digits, past the {DIGITS} that a factor may have",
+            digits.len()
+        ));
+    }
+    Ok(text.parse::<BigInt>().expect("decimal digits"))
+}
+
+/// A conflict's row (`_row_of`): refused where an axis or an edge is
+/// UNSPECIFIED or unknown, or they aren't what its terms give (`Row.axes`,
+/// `Row.edges`), which the message holds for its readers.
+fn row_of(message: &lowering::ConflictRow, field: &str) -> Result<Row, String> {
+    use lowering::conflict_row::{Axis as A, Edge as E};
+    let row = Row {
+        terms: message
+            .terms
+            .iter()
+            .map(|t| (t.variable.clone(), t.coefficient))
+            .collect(),
+        lower: message.lower,
+        upper: message.upper,
+        reason: message.reason.clone(),
+        names: message.names.clone(),
+        unit: message.unit.clone(),
+        source: message.source.clone(),
+    };
+    let axes = message
+        .axes
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            Ok(match word(a, &format!("{field}.axes[{i}]"))? {
+                A::X => "x",
+                A::Y => "y",
+                _ => "",
+            })
+        })
+        .collect::<Result<Vec<&str>, String>>()?;
+    let edges = message
+        .edges
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            Ok(match word(e, &format!("{field}.edges[{i}]"))? {
+                E::TOP => "top",
+                E::BOTTOM => "bottom",
+                E::LEFT => "left",
+                E::RIGHT => "right",
+                _ => "",
+            })
+        })
+        .collect::<Result<Vec<&str>, String>>()?;
+    let strs = |items: &[&str]| -> String {
+        let reprs: Vec<String> = items.iter().map(|s| repr(s)).collect();
+        format!("[{}]", reprs.join(", "))
+    };
+    if axes != row.axes() {
+        return Err(format!(
+            "{field}.axes: {}, but its terms give {}",
+            strs(&axes),
+            strs(&row.axes())
+        ));
+    }
+    if edges != row.edges() {
+        return Err(format!(
+            "{field}.edges: {}, but its terms give {}",
+            strs(&edges),
+            strs(&row.edges())
+        ));
+    }
+    Ok(row)
+}
+
+/// A room (`_room_of`): refused where its conflict is.
+fn room_of(message: &lowering::Room, field: &str) -> Result<Room, String> {
+    let gaps = message.gaps.as_option().map(|g| {
+        g.gaps
+            .iter()
+            .map(|g| RowGap {
+                upper: g.upper.clone(),
+                lower: g.lower.clone(),
+                placed: g.placed,
+                least: g.least,
+                free: g.free,
+                frame: g.frame.clone(),
+            })
+            .collect()
+    });
+    let undetermined = message.undetermined.as_option().map(|u| Undetermined {
+        names: u.unanchored.as_option().map(|n| n.names.clone()),
+    });
+    let conflict = match message.conflict.as_option() {
+        Some(conflict) => Some(conflict_of(conflict, &format!("{field}.conflict"))?),
+        None => None,
+    };
+    Ok(Room {
+        gaps,
+        of: message.of.clone(),
+        conflict,
+        frames: message
+            .frames
+            .iter()
+            .map(|g| FrameGap {
+                left: g.left.clone(),
+                right: g.right.clone(),
+                placed: g.placed,
+                least: g.least,
+                free: g.free,
+            })
+            .collect(),
+        framed: message.framed,
+        undetermined,
+    })
+}
+
+/// The Python class of a statement, which a refusal names
+/// (`type(s).__name__`).
+fn class_of(s: &Stated) -> &'static str {
+    use statements::Relaxed;
+    match s {
+        Stated::Shielded(_) => "Shielded",
+        Stated::Cleared(_) => "Cleared",
+        Stated::Alike(_) => "Alike",
+        Stated::Spaced(_) => "Spaced",
+        Stated::Widened(_) => "Widened",
+        Stated::SameMetal(_) => "SameMetal",
+        Stated::SingleCuts(_) => "SingleCuts",
+        Stated::Relaxation(r) => match r.kind {
+            Relaxed::LeastWidths => "LeastWidths",
+            Relaxed::NoEndPads => "NoEndPads",
+            Relaxed::NoNotchFill => "NoNotchFill",
+            Relaxed::LeastEndCaps => "LeastEndCaps",
+            Relaxed::LeastEnclosures => "LeastEnclosures",
+            Relaxed::LeastSpaces => "LeastSpaces",
+        },
+        Stated::NoMatchedEnclosures(_) => "NoMatchedEnclosures",
+        Stated::AllowUnrelatedConductors(_) => "AllowUnrelatedConductors",
+        Stated::Ordered(_) => "Ordered",
+        Stated::TwoCuts(_) => "TwoCuts",
+        Stated::CutChoices(_) => "CutChoices",
+    }
+}
+
+/// What a drawing drew (`_drawn_of`): refused where its discovery is unset,
+/// a statement or an access's bound is refused after the field that holds
+/// it, a kept statement is no spacing, width or statement of the same
+/// metal, an order chosen or found is no order, a shape is unset or
+/// refused, or a side or a way is UNSPECIFIED or unknown; in the Python's
+/// order, the kept statements first.
+fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
+    let discovery = required(message.discovery.as_option(), "discovery", field)?;
+    let statements = |name: &str, given: &[statements_rust_proto::ledare::Statement]| {
+        given
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                statements::from_message(s).map_err(|e| format!("{field}.{name}[{i}]: {e}"))
+            })
+            .collect::<Result<Vec<Stated>, String>>()
+    };
+    let ordered = |name: &str, given| -> Result<Vec<statements::Ordered>, String> {
+        statements(name, given)?
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| match s {
+                Stated::Ordered(o) => Ok(o),
+                other => Err(format!(
+                    "{field}.{name}[{i}]: {}, not an order",
+                    class_of(&other)
+                )),
+            })
+            .collect()
+    };
+    let kept = statements("kept", &message.kept)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| match s {
+            Stated::Spaced(s) => Ok(Kept::Spaced(s)),
+            Stated::Widened(w) => Ok(Kept::Widened(w)),
+            Stated::SameMetal(m) => Ok(Kept::SameMetal(m)),
+            other => Err(format!(
+                "{field}.kept[{i}]: {}, not a spacing, a width or a statement of the same metal",
+                class_of(&other)
+            )),
+        })
+        .collect::<Result<Vec<Kept>, String>>()?;
+    let held = |shape: Option<&ShapeMessage>, at: &str| -> Result<Shape, String> {
+        shape_of(required(shape, "shape", at)?, &format!("{at}.shape"))
+    };
+    let shapes = message
+        .shapes
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            Ok((
+                o.owner.clone(),
+                held(o.shape.as_option(), &format!("{field}.shapes[{i}]"))?,
+            ))
+        })
+        .collect::<Result<Vec<(String, Shape)>, String>>()?;
+    let access_bounds = message
+        .access_bounds
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            graph_messages::access_bound_of_message(b)
+                .map_err(|e| format!("{field}.access_bounds[{i}]: {e}"))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let orders = orders_of(&message.orders, &format!("{field}.orders"))?;
+    let pins = message
+        .pins
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            Ok((
+                p.net.clone(),
+                held(p.shape.as_option(), &format!("{field}.pins[{i}]"))?,
+            ))
+        })
+        .collect::<Result<Vec<(String, Shape)>, String>>()?;
+    let to_edges = message
+        .to_edges
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let at = format!("{field}.to_edges[{i}]");
+            let side = edge_of(&e.side, &format!("{at}.side"))?;
+            Ok((e.segment.clone(), side, held(e.shape.as_option(), &at)?))
+        })
+        .collect::<Result<Vec<(String, Edge, Shape)>, String>>()?;
+    let meeting = message
+        .meeting
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let at = format!("{field}.meeting[{i}]");
+            let side = edge_of(&m.side, &format!("{at}.side"))?;
+            Ok((side, held(m.shape.as_option(), &at)?))
+        })
+        .collect::<Result<Vec<(Edge, Shape)>, String>>()?;
+    let cuts_chosen = message
+        .cuts_chosen
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            Ok((
+                c.via.clone(),
+                way_of(&c.way, &format!("{field}.cuts_chosen[{i}].way"))?,
+            ))
+        })
+        .collect::<Result<Vec<(String, Way)>, String>>()?;
+    let orders_chosen = ordered("orders_chosen", &message.orders_chosen)?;
+    let vias_found = members(
+        &format!("{field}.vias_found"),
+        message.vias_found.iter().cloned().map(Ok),
+        |k| repr(k),
+    )?;
+    let named_cuts = message
+        .named_cuts
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let at = format!("{field}.named_cuts[{i}]");
+            let cut = required(c.cut.as_option(), "cut", &at)?;
+            Ok(NamedCut {
+                via: c.via.clone(),
+                cut: shape_of(cut, &format!("{at}.cut"))?,
+            })
+        })
+        .collect::<Result<Vec<NamedCut>, String>>()?;
+    let orders_found = ordered("orders_found", &message.orders_found)?;
+    let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
+    Ok(Drawn {
+        points: message
+            .points
+            .iter()
+            .map(|p| (p.name.clone(), p.x, p.y))
+            .collect(),
+        shapes,
+        constraints: message.constraints,
+        runs: message
+            .runs
+            .iter()
+            .map(|r| (r.name.clone(), r.segments.clone()))
+            .collect(),
+        access_bounds,
+        orders,
+        pins,
+        to_edges,
+        meeting,
+        kept,
+        cuts_kept: message
+            .cuts_kept
+            .iter()
+            .map(|c| (c.choice.clone(), c.why.clone()))
+            .collect(),
+        cuts_chosen,
+        orders_chosen,
+        vias_found: vias_found.into_iter().collect(),
+        named_cuts,
+        orders_found,
+        discovery,
+    })
+}
+
+/// Crossings (`_crossings_of`): each refused where its band is unset, and
+/// refused where one comes twice.
+fn crossings_of(given: &[lowering::Crossing], field: &str) -> Result<BTreeSet<Crossing>, String> {
+    let crossings = members(
+        field,
+        given
+            .iter()
+            .enumerate()
+            .map(|(i, c)| crossing_of(c, &format!("{field}[{i}]"))),
+        crossing_repr,
+    )?;
+    Ok(crossings.into_iter().collect())
 }
 
 /// An object of the request's own (`_object_of`): refused where its

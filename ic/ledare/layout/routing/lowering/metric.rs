@@ -11,11 +11,13 @@
 //! event holds it, and a test may answer as the Python's tests patch
 //! `_cpsat`. A failure is data ([`Error`]); its text is the Python's, but a
 //! conflict's, which its fields render where the failures' formatter is
-//! ported.
+//! ported. Its rows and its conflict, plain data, are the crate
+//! `conflicts`', which it re-exports.
 
 use std::collections::{BTreeSet, HashMap};
 
 use certificates::{Boxed, Taken};
+pub use conflicts::{CENTRE, Conflict, Held, Row, edge_of, point_of};
 use num_bigint::BigInt;
 use sha2::{Digest, Sha256};
 
@@ -29,9 +31,6 @@ pub const CHOICE: &str = "$choice.";
 /// The prefix of other binaries (`BINARY`).
 pub const BINARY: &str = "$binary.";
 
-/// The prefix of a free centre's coordinates (`CENTRE`).
-pub const CENTRE: &str = "$centre.";
-
 /// The reason of a bound of the box that the solver's coordinates stand in,
 /// where a conflict needs it (`_BOX`).
 pub const BOX_REASON: &str = "the box that the metric solver's coordinates stand in";
@@ -41,133 +40,8 @@ pub fn binary(name: &str) -> bool {
     name.starts_with(CHOICE) || name.starts_with(BINARY)
 }
 
-/// `variable` split into its point and its axis, "x", "y" or "" for none
-/// (`point_of`).
-pub fn point_of(variable: &str) -> (&str, &'static str) {
-    if variable.starts_with('$') && !variable.starts_with(CENTRE) {
-        return (variable, "");
-    }
-    match variable.rsplit_once('.') {
-        Some((name, "x")) if !name.is_empty() => (name, "x"),
-        Some((name, "y")) if !name.is_empty() => (name, "y"),
-        _ => (variable, ""),
-    }
-}
-
-/// The cell's edge that `variable` is, "" for none (`EDGES`).
-pub fn edge_of(variable: &str) -> &'static str {
-    match variable {
-        "$top" => "top",
-        "$bottom" => "bottom",
-        "$left" => "left",
-        "$right" => "right",
-        _ => "",
-    }
-}
-
-/// A row of the solve (metric.py's `Row`): `lower <= terms <= upper`, no
-/// upper where None, its reason, the routing objects that it names, its unit
-/// and its source.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Row {
-    pub terms: Vec<(String, i64)>,
-    pub lower: i64,
-    pub upper: Option<i64>,
-    pub reason: String,
-    pub names: Vec<String>,
-    pub unit: String,
-    pub source: String,
-}
-
-impl Row {
-    /// A row with no names, unit or source.
-    pub fn new(terms: &[(&str, i64)], lower: i64, upper: Option<i64>, reason: &str) -> Row {
-        Row {
-            terms: terms.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
-            lower,
-            upper,
-            reason: reason.to_string(),
-            names: Vec::new(),
-            unit: String::new(),
-            source: String::new(),
-        }
-    }
-
-    /// Of each term, by its place, the axis of the point's coordinate that
-    /// its variable is, "" where none (`Row.axes`).
-    pub fn axes(&self) -> Vec<&'static str> {
-        self.terms.iter().map(|(n, _)| point_of(n).1).collect()
-    }
-
-    /// Of each term, by its place, the cell's edge that its variable is
-    /// (`Row.edges`).
-    pub fn edges(&self) -> Vec<&'static str> {
-        self.terms.iter().map(|(n, _)| edge_of(n)).collect()
-    }
-}
-
 /// Variables that others determine (`Determined`): the others, and these.
 pub type Determined = (Vec<String>, Vec<String>);
-
-/// Rows of a solve that can't all hold (metric.py's `Conflict`): its rows,
-/// the grid, the factors that prove it where adding them up does, the count
-/// of the solve's rows, why the narrowing stopped, and whether they
-/// contradict only on the grid or choose.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Conflict {
-    pub rows: Vec<Row>,
-    pub grid: i64,
-    pub factors: Option<Vec<BigInt>>,
-    pub of: usize,
-    pub stopped: String,
-    pub off_grid: bool,
-    pub chooses: bool,
-}
-
-/// What a ConstraintError without a conflict holds (failures.py's `Held`):
-/// the metric's own `Unheld`, and the constraints' of a relation that the
-/// grid or the pinned points rule out, and the graph's straight runs in a
-/// cycle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Held {
-    Unheld,
-    ReflectionGrid,
-    OwnImage,
-    OffGrid,
-    NotWhere,
-    RunCycle,
-}
-
-impl Held {
-    /// Its name, as the Python's `Held` spells it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Held::Unheld => "unheld",
-            Held::ReflectionGrid => "reflection_grid",
-            Held::OwnImage => "own_image",
-            Held::OffGrid => "off_grid",
-            Held::NotWhere => "not_where",
-            Held::RunCycle => "run_cycle",
-        }
-    }
-
-    /// What it says of the constraint's `reason` (`HELD`, `held`).
-    pub fn text(self, reason: &str) -> String {
-        match self {
-            Held::Unheld => "the metric solve's rows can't all hold".into(),
-            Held::ReflectionGrid => {
-                format!("{reason}: reflection is incompatible with the grid")
-            }
-            Held::OwnImage => format!(
-                "{reason}: a point that is its own image stands on the centre, which is \
-                 half a grid step off the grid"
-            ),
-            Held::OffGrid => format!("{reason}: the relation is off the grid"),
-            Held::NotWhere => format!("{reason}: it doesn't hold where they stand"),
-            Held::RunCycle => "contradictory geometry: directed straight-run cycle".into(),
-        }
-    }
-}
 
 /// What a call of the metric raised, as the Python's exception holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -985,7 +859,7 @@ impl<S: Solver> IntegerMetric<S> {
     /// unit, then their sum where one proves them (`certificates`), else
     /// the elimination within the box, listed along their chain.
     pub fn conflict(&mut self) -> Result<Conflict, Error> {
-        let of = self.rows.len();
+        let of = i64::try_from(self.rows.len()).expect("a count of 64 bits");
         let mut rows: Vec<Row> = Vec::new();
         for row in constraints(&self.rows.iter().map(at_origin).collect::<Vec<_>>()) {
             // In 128 bits, as the coefficients may pass 64 before they cancel.

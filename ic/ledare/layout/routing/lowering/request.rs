@@ -1,49 +1,30 @@
-//! The lowering's first request and its drawing request as values, in Rust
-//! (proposals/lowering_in_rust.md, step 5): request.py's `Circuit`,
-//! `Placed`, `Request` and `Drawing`, with the rule by which a request
-//! completes the orders that the graph leaves open (`Rule`) and the edge of
-//! a cell that a port declares or that the cell abuts at (`Edge`, cell.py's). The PDK's descriptor, the
+//! The lowering's requests as values, in Rust (proposals/
+//! lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed`,
+//! `Request`, `Drawing` and `RoomRequest`, with the rule by which a request
+//! completes the orders that the graph leaves open (`Rule`); the edge of a
+//! cell that a port declares or that the cell abuts at is the crate
+//! `shapes`' (`Edge`, cell.py's). The PDK's descriptor, the
 //! schematic's module and the graph are their messages, which the lowering
 //! reads as they are; the statements are the crate `statements`' `Stated`,
 //! and the native rows and the objects `lowered_rows`' records. Its mappings
 //! keep their order of insertion, as the Python's do (`exact::Ordered`).
 //! The crate `messages` decodes each from its message (lowering.proto's
-//! `Request` and `Drawing`), refusing what the records can't hold or the
+//! `Request`, `Drawing` and `RoomRequest`), refusing what the records can't hold or the
 //! lowering would read wrongly, as messages.py does.
 
 use std::collections::{BTreeSet, HashSet};
 
 use circuit_rust_proto::ledare::Module;
+use conflicts::Conflict;
 use exact::Ordered;
 use geometry::Rect;
-use graph_rust_proto::ledare::routing::Graph;
+use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
 use lowered_rows::{Object, Rows};
 use pdk_rust_proto::ledare::Pdk;
-use results::Decision;
+use results::{Crossing, Decision};
+pub use shapes::Edge;
 use shapes::Shape;
 use statements::Stated;
-
-/// An edge of a cell (cell.py's `Edge`): one that a port declares, or one at
-/// which the cell abuts its neighbours.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Edge {
-    Top,
-    Bottom,
-    Left,
-    Right,
-}
-
-impl Edge {
-    /// The edge as the Python names it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Edge::Top => "top",
-            Edge::Bottom => "bottom",
-            Edge::Left => "left",
-            Edge::Right => "right",
-        }
-    }
-}
 
 /// The rule by which a request completes the orders that the graph leaves
 /// open (`Rule`, decisions/authored_routing.md, "A picture's layout
@@ -127,4 +108,16 @@ pub struct Drawing {
     pub native_rows: Rows,
     pub shapes: Vec<Shape>,
     pub extent: Option<Rect>,
+}
+
+/// The room's request (`RoomRequest`, `passes.room_of`): the failed first
+/// request, its conflict, the orders that it stated of those that a picture
+/// leaves open, and the shapes that its discovery found to cross a matched
+/// band.
+#[derive(Clone, Debug)]
+pub struct RoomRequest {
+    pub request: Request,
+    pub conflict: Conflict,
+    pub orders: Vec<SpatialOrder>,
+    pub crossings: BTreeSet<Crossing>,
 }

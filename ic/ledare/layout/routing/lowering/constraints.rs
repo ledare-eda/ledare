@@ -1141,7 +1141,7 @@ impl<S: Solver + Clone> Constraints<S> {
             rows,
             grid: self.grid,
             factors,
-            of: self.edges.len(),
+            of: i64::try_from(self.edges.len()).expect("a count of 64 bits"),
             stopped: String::new(),
             off_grid: false,
             chooses: false,

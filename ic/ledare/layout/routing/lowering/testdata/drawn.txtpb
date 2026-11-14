@@ -1,0 +1,105 @@
+# proto-file: ic/ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.Drawn
+#
+# What a drawing drew, written by hand with every field of each message
+# set: wires at the cell's edge, cuts kept and chosen of each way, the vias
+# that statements name and the cuts that they drew, a kept statement of each
+# kind, and a discovery. message_edits.py edits it into what the way back
+# refuses, which message_cases records for the Rust's decoding.
+
+points { name: "p" y: 5 }
+points { name: "q" x: -10 y: 20 }
+shapes {
+  owner: "w"
+  shape {
+    layer: "m2"
+    net: "x"
+    rect { x1: 100 y1: 100 }
+    source: GENERATED
+  }
+}
+constraints: 12
+runs { name: "w" segments: "w" segments: "w2" }
+access_bounds {
+  access: "a"
+  obstacle {
+    layer: "m2"
+    net: "x"
+    rect { x1: 100 y1: 100 }
+    source: GENERATED
+  }
+  side: BELOW
+  limit: 300
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "p"
+  items: "q"
+  name: "completed: p left of q"
+}
+pins {
+  net: "x"
+  shape {
+    layer: "m2"
+    net: "x"
+    rect { x1: 100 y1: 100 }
+    source: GENERATED
+  }
+}
+to_edges {
+  segment: "w"
+  side: TOP
+  shape {
+    layer: "m2"
+    net: "x"
+    rect { x1: 100 y1: 100 }
+    source: GENERATED
+  }
+}
+to_edges {
+  segment: "w2"
+  side: LEFT
+  shape {
+    layer: "m2"
+    net: "x"
+    rect { x1: 100 y1: 100 }
+    source: GENERATED
+  }
+}
+meeting {
+  side: BOTTOM
+  shape {
+    layer: "m2"
+    net: "x"
+    rect { x1: 100 y1: 100 }
+    source: GENERATED
+  }
+}
+kept { spaced { a: "x" b: "y" times: 2 } }
+kept { widened { nets: "x" nm: 400 layers: "m2" } }
+kept { same_metal { members: "x" members: "y" coverage: EQUAL } }
+cuts_kept { choice: "v" why: "the solve finds no room for a second cut" }
+cuts_chosen { via: "u" way: X }
+cuts_chosen { via: "v" way: ONE_CUT }
+cuts_chosen { via: "w" way: Y }
+orders_chosen {
+  ordered { first: "p" second: "q" relation: LEFT_OF layers: "m2" }
+}
+vias_found: "u"
+vias_found: "v"
+named_cuts {
+  via: "v"
+  cut {
+    layer: "via1"
+    net: "x"
+    rect { x0: 10 y0: 10 x1: 60 y1: 60 }
+  }
+}
+orders_found { ordered { first: "q" second: "p" relation: ABOVE } }
+discovery {
+  groups { vias: "u" vias: "v" }
+  passes {
+    clusters { gaps { layer: "via1" space: 360 past: 405 } }
+    candidates {}
+  }
+}

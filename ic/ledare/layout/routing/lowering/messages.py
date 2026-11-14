@@ -148,6 +148,12 @@ _WAYS: dict[str | None, lowering_pb2.CutChoice.Way] = {
 # An integer as `str` writes it in decimal, which a conflict's factors are
 # (lowering.proto's `Factors`).
 _DECIMAL = re.compile(r"0|-?[1-9][0-9]*")
+# The most digits that a factor's decimal may have: CPython's default limit
+# of the conversion between an int and its decimal, past which `int()` and
+# `str()` raise, as of 3.12. Fixed here rather than read from the
+# interpreter, whose limit PYTHONINTMAXSTRDIGITS or `sys.set_int_max_str_digits`
+# changes, so that what the decoding takes doesn't depend on its environment.
+_DIGITS = 4300
 # The way that a drawing chose for a via, as `two_cuts` would state it.
 _CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
     "x": lowering_pb2.CutChoice.X,
@@ -1084,9 +1090,16 @@ def _conflict_of(message: lowering_pb2.Conflict, field: str) -> Conflict:
 
 def _integer(text: str, field: str) -> int:
     """The integer that ``text`` writes in decimal, as `str` writes it:
-    refused where it writes none, or another way."""
+    refused where it writes none, or another way, or more digits than
+    `_DIGITS`."""
     if not _DECIMAL.fullmatch(text):
         raise ValueError(f"{field}: {text!r}, not an integer in decimal")
+    digits = len(text.removeprefix("-"))
+    if digits > _DIGITS:
+        raise ValueError(
+            f"{field}: an integer of {digits} digits, past the {_DIGITS} that a "
+            "factor may have"
+        )
     return int(text)
 
 

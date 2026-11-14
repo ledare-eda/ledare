@@ -14,6 +14,7 @@ use buffa::Message;
 use lowered_rows::{Contact, Kind, Role};
 use message_cases_rust_proto::ledare::lowering::MessageCases;
 use placed::{Apart, Reach};
+use results::BoundSide;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -104,6 +105,36 @@ fn each_rows_message_is_decoded_as_the_python_decodes_it() {
         })
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn each_room_request_room_and_drawn_is_decoded_as_the_python_decodes_it() {
+    let cases = cases();
+    let mut found: Vec<String> = Vec::new();
+    for (i, c) in cases.room_requests.iter().enumerate() {
+        let got = outcome(
+            room_request_of_message(&c.room_request),
+            describe_room_request,
+        );
+        found.extend(wrong(got, (&c.refused, &c.described), i, &c.name));
+    }
+    for (i, c) in cases.rooms.iter().enumerate() {
+        let got = outcome(room_of_message(&c.room), describe_room);
+        found.extend(wrong(got, (&c.refused, &c.described), i, &c.name));
+    }
+    for (i, c) in cases.drawns.iter().enumerate() {
+        let got = outcome(drawn_of_message(&c.drawn), describe_drawn);
+        found.extend(wrong(got, (&c.refused, &c.described), i, &c.name));
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    // That the tables reached the cases, refused and taken.
+    let refused = |r: &[&String]| r.iter().filter(|r| !r.is_empty()).count();
+    let requests: Vec<&String> = cases.room_requests.iter().map(|c| &c.refused).collect();
+    let rooms: Vec<&String> = cases.rooms.iter().map(|c| &c.refused).collect();
+    let drawns: Vec<&String> = cases.drawns.iter().map(|c| &c.refused).collect();
+    assert!(refused(&requests) >= 20 && requests.len() - refused(&requests) >= 5);
+    assert!(refused(&rooms) >= 2 && rooms.len() - refused(&rooms) >= 5);
+    assert!(refused(&drawns) >= 25 && drawns.len() - refused(&drawns) >= 3);
 }
 
 #[test]
@@ -324,36 +355,225 @@ fn describe_decision(d: &Decision) -> Vec<String> {
         lines.push(format!("target {} {}", repr(via), sorted(cuts)));
     }
     lines.push(format!("stated {}", sorted(&d.stated)));
-    for group in &d.discovery.groups {
-        lines.push(format!("discovery.group {}", strs(group)));
+    lines.extend(
+        describe_discovery(&d.discovery)
+            .into_iter()
+            .map(|l| format!("discovery.{l}")),
+    );
+    lines
+}
+
+fn describe_discovery(d: &Discovery) -> Vec<String> {
+    let mut lines = Vec::new();
+    for group in &d.groups {
+        lines.push(format!("group {}", strs(group)));
     }
-    for found in &d.discovery.passes {
-        lines.push("discovery.pass".to_string());
+    for found in &d.passes {
+        lines.push("pass".to_string());
         match &found.clusters {
-            None => lines.push("discovery.pass.clusters None".to_string()),
+            None => lines.push("pass.clusters None".to_string()),
             Some(clusters) => lines.extend(
                 describe_clusters(clusters)
                     .into_iter()
-                    .map(|l| format!("discovery.pass.clusters.{l}")),
+                    .map(|l| format!("pass.clusters.{l}")),
             ),
         }
         let Some((forced, pairs)) = &found.candidates else {
-            lines.push("discovery.pass.candidates None".to_string());
+            lines.push("pass.candidates None".to_string());
             continue;
         };
         for o in forced {
-            lines.push(format!("discovery.pass.candidates.forced {}", digest(o)));
+            lines.push(format!("pass.candidates.forced {}", digest(o)));
         }
         for relations in pairs {
-            lines.push("discovery.pass.candidates.pair".to_string());
+            lines.push("pass.candidates.pair".to_string());
             for o in relations {
+                lines.push(format!("pass.candidates.pair.relation {}", digest(o)));
+            }
+        }
+    }
+    lines
+}
+
+fn describe_room_request(r: &RoomRequest) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    lines.extend(
+        describe_request(&r.request)
+            .into_iter()
+            .map(|l| format!("request.{l}")),
+    );
+    lines.extend(
+        describe_conflict(&r.conflict)
+            .into_iter()
+            .map(|l| format!("conflict.{l}")),
+    );
+    for o in &r.orders {
+        lines.push(format!("order {}", digest(o)));
+    }
+    let mut crossings: Vec<String> = r
+        .crossings
+        .iter()
+        .map(|c| format!("crossing {}", crossing_repr(c)))
+        .collect();
+    crossings.sort();
+    lines.extend(crossings);
+    lines
+}
+
+/// An option as Python's repr writes it: None, or its value's.
+fn optional<T>(value: &Option<T>, shown: impl Fn(&T) -> String) -> String {
+    value.as_ref().map_or("None".to_string(), shown)
+}
+
+fn describe_conflict(c: &Conflict) -> Vec<String> {
+    let mut lines: Vec<String> = c
+        .rows
+        .iter()
+        .map(|r| {
+            let terms = tuple(&r.terms, |(n, k)| format!("({}, {k})", repr(n)));
+            format!(
+                "row {terms} {} {} {} {} {} {}",
+                r.lower,
+                optional(&r.upper, |u| u.to_string()),
+                repr(&r.reason),
+                strs(&r.names),
+                repr(&r.unit),
+                repr(&r.source)
+            )
+        })
+        .collect();
+    lines.push(format!("grid {}", c.grid));
+    lines.push(format!("factors {}", optional(&c.factors, |f| shown(f))));
+    lines.push(format!("of {}", c.of));
+    lines.push(format!("stopped {}", repr(&c.stopped)));
+    lines.push(format!("off_grid {}", truth(c.off_grid)));
+    lines.push(format!("chooses {}", truth(c.chooses)));
+    lines
+}
+
+fn describe_room(r: &Room) -> Vec<String> {
+    let mut lines = Vec::new();
+    match &r.gaps {
+        None => lines.push("gaps None".to_string()),
+        Some(gaps) => {
+            for g in gaps {
                 lines.push(format!(
-                    "discovery.pass.candidates.pair.relation {}",
-                    digest(o)
+                    "gap {} {} {} {} {} {}",
+                    repr(&g.upper),
+                    repr(&g.lower),
+                    g.placed,
+                    g.least,
+                    truth(g.free),
+                    repr(&g.frame)
                 ));
             }
         }
     }
+    lines.push(format!("of {}", repr(&r.of)));
+    match &r.conflict {
+        None => lines.push("conflict None".to_string()),
+        Some(c) => lines.extend(
+            describe_conflict(c)
+                .into_iter()
+                .map(|l| format!("conflict.{l}")),
+        ),
+    }
+    for g in &r.frames {
+        lines.push(format!(
+            "frame {} {} {} {} {}",
+            repr(&g.left),
+            repr(&g.right),
+            g.placed,
+            g.least,
+            truth(g.free)
+        ));
+    }
+    lines.push(format!("framed {}", truth(r.framed)));
+    lines.push(format!(
+        "undetermined {}",
+        optional(&r.undetermined, |u| optional(&u.names, |n| strs(n)))
+    ));
+    lines.push(format!("widens {}", truth(r.widens())));
+    lines
+}
+
+fn describe_drawn(d: &Drawn) -> Vec<String> {
+    let edge = |e: &Edge| repr(e.name());
+    let mut lines = Vec::new();
+    for (name, x, y) in &d.points {
+        lines.push(format!("point {} {x} {y}", repr(name)));
+    }
+    for (owner, s) in &d.shapes {
+        lines.push(format!("shape {} {}", repr(owner), shape_repr(s)));
+    }
+    lines.push(format!("constraints {}", d.constraints));
+    for (name, segments) in &d.runs {
+        lines.push(format!("run {} {}", repr(name), strs(segments)));
+    }
+    for b in &d.access_bounds {
+        let side = match b.side {
+            BoundSide::Above => "above",
+            BoundSide::Below => "below",
+        };
+        lines.push(format!(
+            "access_bound {} {} {} {}",
+            repr(&b.access),
+            shape_repr(&b.obstacle),
+            repr(side),
+            b.limit
+        ));
+    }
+    for o in &d.orders {
+        lines.push(format!("order {}", digest(o)));
+    }
+    for (net, s) in &d.pins {
+        lines.push(format!("pin {} {}", repr(net), shape_repr(s)));
+    }
+    for (segment, side, s) in &d.to_edges {
+        lines.push(format!(
+            "to_edge {} {} {}",
+            repr(segment),
+            edge(side),
+            shape_repr(s)
+        ));
+    }
+    for (side, s) in &d.meeting {
+        lines.push(format!("meeting {} {}", edge(side), shape_repr(s)));
+    }
+    for k in &d.kept {
+        let text = match k {
+            Kept::Spaced(s) => s.to_string(),
+            Kept::Widened(w) => w.to_string(),
+            Kept::SameMetal(m) => m.to_string(),
+        };
+        lines.push(format!("kept {text}"));
+    }
+    for (choice, why) in &d.cuts_kept {
+        lines.push(format!("cut_kept {} {}", repr(choice), repr(why)));
+    }
+    for (via, way) in &d.cuts_chosen {
+        let word = match way {
+            Way::X => "x",
+            Way::Y => "y",
+            Way::One => "one",
+        };
+        lines.push(format!("cut_chosen {} {}", repr(via), repr(word)));
+    }
+    for o in &d.orders_chosen {
+        lines.push(format!("order_chosen {o}"));
+    }
+    lines.push(format!("vias_found {}", sorted(&d.vias_found)));
+    for c in &d.named_cuts {
+        lines.push(format!("named_cut {} {}", repr(&c.via), shape_repr(&c.cut)));
+    }
+    for o in &d.orders_found {
+        lines.push(format!("order_found {o}"));
+    }
+    lines.extend(
+        describe_discovery(&d.discovery)
+            .into_iter()
+            .map(|l| format!("discovery.{l}")),
+    );
     lines
 }
 

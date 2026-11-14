@@ -991,6 +991,7 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":certificates_rust",
+        ":conflicts_rust",
         ":cpsat_rust",
         "//ic/ledare/layout:python_format_rust",
         "@crates//:num-bigint",
@@ -1465,14 +1466,22 @@ py_test(
 # (lowering.proto, messages.py) and back: some picture fixtures' drawings on
 # both PDKs, a failed lowering's room's request and its room, rooms and
 # conflicts of every kind, a certificate's factors past 64 bits among them,
-# every kind of failure raised again, and what the way back refuses.
+# every kind of failure raised again, and what the way back refuses and
+# takes of message_edits.py's edits of the hand-written room's request, room
+# and drawing's result.
 py_test(
     name = "results_messages_test",
     size = "small",
     srcs = ["results_messages_test.py"],
+    data = [
+        "testdata/drawn.txtpb",
+        "testdata/room.txtpb",
+        "testdata/room_request.txtpb",
+    ],
     deps = [
         ":lowering",
         ":lowering_py_pb2",
+        ":message_edits",
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
@@ -1485,6 +1494,7 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -1502,8 +1512,11 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//visibility:private"],
     deps = [
+        ":conflicts_rust",
         ":exact_rust",
         ":placing_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
 )
@@ -1528,6 +1541,7 @@ rust_library(
     crate_name = "request",
     visibility = ["//visibility:private"],
     deps = [
+        ":conflicts_rust",
         ":exact_rust",
         ":lowered_rows_rust",
         ":results_rust",
@@ -1559,6 +1573,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//visibility:private"],
     deps = [
+        ":conflicts_rust",
         ":exact_rust",
         ":lowered_rows_rust",
         ":lowering_rust_proto",
@@ -1570,10 +1585,12 @@ rust_library(
         "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout:statements_rust",
+        "//ic/ledare/layout:statements_rust_proto",
         "//ic/ledare/layout/routing:graph_rust_proto",
         "//ic/ledare/layout/rows:placed_rust",
         "//ic/ledare/layout/rows:placed_rust_proto",
         "@crates//:buffa",
+        "@crates//:num-bigint",
     ],
 )
 
@@ -1630,15 +1647,21 @@ genrule(
     testonly = True,
     srcs = [
         "testdata/drawing.txtpb",
+        "testdata/drawn.txtpb",
+        "testdata/room.txtpb",
+        "testdata/room_request.txtpb",
         "testdata/rows.txtpb",
     ],
     outs = ["message_cases.binpb"],
     cmd = "$(execpath :message_cases) $(execpath testdata/drawing.txtpb) " +
-          "$(execpath testdata/rows.txtpb) $@",
+          "$(execpath testdata/rows.txtpb) " +
+          "$(execpath testdata/room_request.txtpb) " +
+          "$(execpath testdata/room.txtpb) $(execpath testdata/drawn.txtpb) $@",
     tools = [":message_cases"],
 )
 
-# testdata/rows.txtpb for the crate `messages`' tests.
+# testdata/rows.txtpb, room_request.txtpb, room.txtpb and drawn.txtpb for
+# the crate `messages`' tests.
 binary_proto(
     name = "rows_binpb",
     testonly = True,
@@ -1646,6 +1669,33 @@ binary_proto(
     out = "rows.binpb",
     compiler = ":lowering_compiler",
     message = "ic.ledare.layout.rows.placed_pb2.Rows",
+)
+
+binary_proto(
+    name = "room_request_binpb",
+    testonly = True,
+    src = "testdata/room_request.txtpb",
+    out = "room_request.binpb",
+    compiler = ":lowering_compiler",
+    message = "ic.ledare.layout.routing.lowering.lowering_pb2.RoomRequest",
+)
+
+binary_proto(
+    name = "room_binpb",
+    testonly = True,
+    src = "testdata/room.txtpb",
+    out = "room.binpb",
+    compiler = ":lowering_compiler",
+    message = "ic.ledare.layout.routing.lowering.lowering_pb2.Room",
+)
+
+binary_proto(
+    name = "drawn_binpb",
+    testonly = True,
+    src = "testdata/drawn.txtpb",
+    out = "drawn.binpb",
+    compiler = ":lowering_compiler",
+    message = "ic.ledare.layout.routing.lowering.lowering_pb2.Drawn",
 )
 
 # The decoders' own cases, each refusal's words written in the test, of the
@@ -1662,12 +1712,18 @@ rust_test(
     crate = ":messages_rust",
     data = [
         ":drawing_binpb",
+        ":drawn_binpb",
         ":message_cases_binpb",
+        ":room_binpb",
+        ":room_request_binpb",
         ":rows_binpb",
     ],
     env = {
         "DRAWING": "$(rlocationpath :drawing_binpb)",
+        "DRAWN": "$(rlocationpath :drawn_binpb)",
         "MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)",
+        "ROOM": "$(rlocationpath :room_binpb)",
+        "ROOM_REQUEST": "$(rlocationpath :room_request_binpb)",
         "ROWS": "$(rlocationpath :rows_binpb)",
     },
     deps = [
@@ -1730,4 +1786,29 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# The metric's conflict as plain data, in Rust (proposals/lowering_in_rust.md,
+# step 5): metric.py's `Row` and `Conflict` and failures.py's `Held`, the
+# crate `conflicts`, which `metric` re-exports and which links no OR-Tools.
+rust_library(
+    name = "conflicts_rust",
+    srcs = [
+        "conflicts.rs",
+        "conflicts_tests.rs",
+    ],
+    crate_name = "conflicts",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = ["@crates//:num-bigint"],
+)
+
+# A row's variables read as points and as the cell's edges.
+rust_test(
+    name = "conflicts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":conflicts_rust",
 )

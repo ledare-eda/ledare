@@ -6,7 +6,8 @@
 //! what the statements', the graph's and the rows' own conversions refuse,
 //! and what the lowering would misread), the first of two that the decoding
 //! meets, and the edits that it takes; and the values that the written
-//! messages give. message_cases_tests.rs holds the decoding to the
+//! messages give. Of testdata/room_request.txtpb's room's request and its
+//! conflict, room.txtpb's room and drawn.txtpb's drawing's result alike. message_cases_tests.rs holds the decoding to the
 //! Python's on every edit of message_edits.py while the Python decoders
 //! stand; these stay after them.
 
@@ -15,6 +16,7 @@ use graph_rust_proto::ledare::routing::{Correspondence, Pair, Width};
 use lowered_rows::{Edges, Kind, Role};
 use lowering::cut_choice::Way as W;
 use placed::{Gap, Reach};
+use results::{AccessBound, BoundSide};
 
 use super::*;
 
@@ -32,6 +34,20 @@ fn written() -> lowering::Drawing {
 /// testdata/rows.txtpb, which the build writes as its binary.
 fn written_rows() -> view::Rows {
     view::Rows::decode_from_slice(&runfile("ROWS")).expect("the rows decode")
+}
+
+/// testdata/room_request.txtpb, room.txtpb and drawn.txtpb, which the build
+/// writes as their binaries.
+fn written_room_request() -> lowering::RoomRequest {
+    lowering::RoomRequest::decode_from_slice(&runfile("ROOM_REQUEST")).expect("it decodes")
+}
+
+fn written_room() -> lowering::Room {
+    lowering::Room::decode_from_slice(&runfile("ROOM")).expect("the room decodes")
+}
+
+fn written_drawn() -> lowering::Drawn {
+    lowering::Drawn::decode_from_slice(&runfile("DRAWN")).expect("the result decodes")
 }
 
 type Edit<M> = Box<dyn Fn(&mut M)>;
@@ -1280,4 +1296,576 @@ fn the_written_rows_give_their_every_value() {
     );
     let sources: Vec<i32> = r.shapes.iter().map(|s| s.source).collect();
     assert_eq!(sources, [1, 0, 2]);
+}
+
+fn conflict(m: &mut lowering::RoomRequest) -> &mut lowering::Conflict {
+    m.conflict.get_or_insert_default()
+}
+
+fn factors(m: &mut lowering::RoomRequest) -> &mut Vec<String> {
+    &mut conflict(m).factors.get_or_insert_default().factors
+}
+
+#[test]
+fn the_rooms_request_refuses_what_its_records_cant_hold() {
+    let mut cases: Vec<(Edit<lowering::RoomRequest>, String)> = vec![
+        (
+            Box::new(|m| drop(m.request.take())),
+            "room.request: unset".into(),
+        ),
+        (
+            Box::new(|m| drop(m.conflict.take())),
+            "room.conflict: unset".into(),
+        ),
+        (
+            Box::new(|m| drop(m.request.get_or_insert_default().rules.take())),
+            "room.request.rules: unset".into(),
+        ),
+        (
+            Box::new(|m| m.orders[0].direction = EnumValue::from(0)),
+            "room.orders[0].direction: unspecified".into(),
+        ),
+        (
+            Box::new(|m| drop(m.crossings[0].band.take())),
+            "room.crossings[0].band: unset".into(),
+        ),
+        (
+            Box::new(|m| {
+                let crossing = m.crossings[0].clone();
+                m.crossings.push(crossing);
+            }),
+            "room.crossings: Crossing(owner='a', layer='m3', band=Band(statement='matched M1 \
+             M2', row='$row.upper', y0=0, y1=280, frame='$zero')) comes twice"
+                .into(),
+        ),
+        (
+            Box::new(|m| drop(factors(m).remove(1))),
+            "room.conflict.factors: 1 for 2 rows, one each".into(),
+        ),
+        (
+            Box::new(|m| factors(m).push("1".into())),
+            "room.conflict.factors: 3 for 2 rows, one each".into(),
+        ),
+        (
+            Box::new(|m| conflict(m).rows[0].axes[0] = EnumValue::from(2)),
+            "room.conflict.rows[0].axes: ['x', ''], but its terms give ['y', '']".into(),
+        ),
+        (
+            Box::new(|m| {
+                conflict(m).rows[0].axes.remove(1);
+            }),
+            "room.conflict.rows[0].axes: ['y'], but its terms give ['y', '']".into(),
+        ),
+        (
+            Box::new(|m| conflict(m).rows[1].edges[2] = EnumValue::from(3)),
+            "room.conflict.rows[1].edges: ['', '', 'bottom'], but its terms give ['', '', \
+             'top']"
+                .into(),
+        ),
+        (
+            Box::new(|m| conflict(m).rows[0].axes[1] = EnumValue::from(0)),
+            "room.conflict.rows[0].axes[1]: unspecified".into(),
+        ),
+        (
+            Box::new(|m| conflict(m).rows[1].edges[0] = EnumValue::from(9)),
+            "room.conflict.rows[1].edges[0]: unknown value 9".into(),
+        ),
+        (
+            // The request comes before the conflict.
+            Box::new(|m| {
+                factors(m)[0] = "x".into();
+                drop(m.request.get_or_insert_default().graph.take());
+            }),
+            "room.request.graph: unset".into(),
+        ),
+        (
+            // The rows come before the factors, and a row's axes before its
+            // edges.
+            Box::new(|m| {
+                factors(m)[0] = "x".into();
+                conflict(m).rows[1].edges[0] = EnumValue::from(9);
+                conflict(m).rows[1].axes[0] = EnumValue::from(9);
+            }),
+            "room.conflict.rows[1].axes[0]: unknown value 9".into(),
+        ),
+        (
+            // The conflict comes before the orders.
+            Box::new(|m| {
+                m.orders[0].direction = EnumValue::from(0);
+                factors(m)[0] = "x".into();
+            }),
+            "room.conflict.factors.factors[0]: 'x', not an integer in decimal".into(),
+        ),
+    ];
+    // Past the digits that Python's `int()` and `str()` take by default.
+    cases.push((
+        Box::new(|m| factors(m)[1] = "1".repeat(4301)),
+        "room.conflict.factors.factors[1]: an integer of 4301 digits, past the 4300 that a \
+         factor may have"
+            .into(),
+    ));
+    cases.push((
+        Box::new(|m| factors(m)[1] = format!("-{}", "9".repeat(4301))),
+        "room.conflict.factors.factors[1]: an integer of 4301 digits, past the 4300 that a \
+         factor may have"
+            .into(),
+    ));
+    // A factor as `str` writes an integer, and no other way.
+    for text in ["1.5", "+3", "", "01", " 4", "-0", "1_000", "\u{663}"] {
+        cases.push((
+            Box::new(move |m| factors(m)[1] = text.into()),
+            format!(
+                "room.conflict.factors.factors[1]: {}, not an integer in decimal",
+                repr(text)
+            ),
+        ));
+    }
+    let message = written_room_request();
+    for (i, (edit, words)) in cases.into_iter().enumerate() {
+        let mut edited = message.clone();
+        edit(&mut edited);
+        match room_request_of_message(&edited) {
+            Ok(_) => panic!("case {i} taken, where the Python refuses it: {words}"),
+            Err(refused) => assert_eq!(refused, words, "case {i}"),
+        }
+    }
+    // A conflict alone names its fields after "conflict".
+    let mut alone = message.conflict.as_option().expect("a conflict").clone();
+    alone.factors.get_or_insert_default().factors[0] = "1e3".into();
+    assert_eq!(
+        conflict_of_message(&alone).expect_err("refused"),
+        "conflict.factors.factors[0]: '1e3', not an integer in decimal"
+    );
+}
+
+#[test]
+fn the_rooms_request_takes_and_gives_its_every_value() {
+    let r = room_request_of_message(&written_room_request()).expect("the written request");
+    assert_eq!(r.request.circuit.name, "rows");
+    let rows = r.request.placed.native_rows.as_ref().expect("rows");
+    assert_eq!(rows.rows.len(), 2);
+    let c = &r.conflict;
+    assert_eq!(c.rows.len(), 2);
+    assert_eq!(
+        c.rows[0].terms,
+        [("w.y".to_string(), 1), ("$row.upper".to_string(), -1)]
+    );
+    assert_eq!((c.rows[0].lower, c.rows[0].upper), (0, None));
+    assert_eq!((c.rows[1].lower, c.rows[1].upper), (5, Some(9)));
+    assert_eq!(
+        (c.rows[1].names.clone(), c.rows[1].source.as_str()),
+        (vec!["w".to_string()], "c")
+    );
+    assert_eq!(c.factors, Some(vec![BigInt::from(1), BigInt::from(1)]));
+    assert_eq!((c.grid, c.of, c.off_grid, c.chooses), (5, 10, false, false));
+    assert_eq!(r.orders.len(), 1);
+    assert_eq!(r.orders[0].name, "completed");
+    assert_eq!(r.crossings.len(), 1);
+    // What the way back takes: no factors, factors past 64 bits, a count
+    // below 0, which the lowering only writes, and a conflict of no rows.
+    let taken = |edit: &dyn Fn(&mut lowering::RoomRequest)| {
+        let mut message = written_room_request();
+        edit(&mut message);
+        room_request_of_message(&message).expect("taken").conflict
+    };
+    assert_eq!(taken(&|m| drop(conflict(m).factors.take())).factors, None);
+    let big = taken(&|m| {
+        *factors(m) = vec![
+            "18446744073709551616".into(),
+            format!("-{}", "9".repeat(30)),
+        ]
+    });
+    let nines: BigInt = "9".repeat(30).parse().expect("digits");
+    assert_eq!(big.factors, Some(vec![BigInt::from(1u128 << 64), -nines]));
+    assert_eq!(
+        taken(&|m| *factors(m) = vec!["0".into(), "-1".into()]).factors,
+        Some(vec![BigInt::from(0), BigInt::from(-1)])
+    );
+    assert_eq!(taken(&|m| conflict(m).of = -3).of, -3);
+    let most = taken(&|m| *factors(m) = vec!["1".repeat(4300), format!("-{}", "9".repeat(4300))]);
+    let ones: BigInt = "1".repeat(4300).parse().expect("digits");
+    let nines: BigInt = "9".repeat(4300).parse().expect("digits");
+    assert_eq!(most.factors, Some(vec![ones, -nines]));
+    let none = taken(&|m| {
+        conflict(m).rows.clear();
+        factors(m).clear();
+    });
+    assert_eq!((none.rows.len(), none.factors), (0, Some(Vec::new())));
+}
+
+#[test]
+fn the_room_refuses_after_its_conflict_what_the_conflict_refuses() {
+    let cases: Vec<(Edit<lowering::Room>, &str)> = vec![
+        (
+            Box::new(|m| {
+                m.conflict
+                    .get_or_insert_default()
+                    .factors
+                    .get_or_insert_default()
+                    .factors[0] = "x".into()
+            }),
+            "room.conflict.factors.factors[0]: 'x', not an integer in decimal",
+        ),
+        (
+            Box::new(|m| m.conflict.get_or_insert_default().rows[1].edges[1] = EnumValue::from(1)),
+            "room.conflict.rows[1].edges: ['', ''], but its terms give ['', 'top']",
+        ),
+    ];
+    assert_refused(&written_room(), room_of_message, cases);
+}
+
+#[test]
+fn the_room_gives_its_every_value_and_whether_it_widens() {
+    let r = room_of_message(&written_room()).expect("the written room");
+    let gaps = r.gaps.as_ref().expect("gaps");
+    assert_eq!(
+        gaps,
+        &[
+            RowGap {
+                upper: "upper".into(),
+                lower: "lower".into(),
+                placed: 160,
+                least: 475,
+                free: false,
+                frame: String::new(),
+            },
+            RowGap {
+                upper: "a".into(),
+                lower: "b".into(),
+                placed: 0,
+                least: 5,
+                free: true,
+                frame: "f".into(),
+            },
+        ]
+    );
+    assert_eq!(r.of, "The room of the frames");
+    let c = r.conflict.as_ref().expect("a conflict");
+    assert_eq!(c.factors, Some(vec![BigInt::from(7), BigInt::from(-2)]));
+    assert_eq!(c.stopped, "the metric solve's budget ran out");
+    assert_eq!((c.of, c.off_grid, c.chooses), (12, true, true));
+    assert_eq!(c.rows[1].unit, "cuts");
+    assert_eq!(
+        r.frames,
+        [FrameGap {
+            left: "left".into(),
+            right: "right".into(),
+            placed: 100,
+            least: 300,
+            free: true,
+        }]
+    );
+    assert!(r.framed);
+    let names = ["p.y", "q.y"].map(String::from).to_vec();
+    assert_eq!(r.undetermined, Some(Undetermined { names: Some(names) }));
+    // A gap wider than placed that the layout pins: it widens no gap alone.
+    assert!(!r.widens());
+    let taken = |edit: &dyn Fn(&mut lowering::Room)| {
+        let mut message = written_room();
+        edit(&mut message);
+        room_of_message(&message).expect("taken")
+    };
+    let free = taken(&|m| m.gaps.get_or_insert_default().gaps[0].free = true);
+    assert!(free.widens());
+    assert_eq!(taken(&|m| drop(m.gaps.take())).gaps, None);
+    assert_eq!(
+        taken(&|m| m.gaps.get_or_insert_default().gaps.clear()).gaps,
+        Some(Vec::new())
+    );
+    assert_eq!(taken(&|m| drop(m.conflict.take())).conflict, None);
+    let boxed = taken(&|m| drop(m.undetermined.get_or_insert_default().unanchored.take()));
+    assert_eq!(boxed.undetermined, Some(Undetermined { names: None }));
+    assert_eq!(taken(&|m| drop(m.undetermined.take())).undetermined, None);
+}
+
+#[test]
+fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
+    use statements_rust_proto::ledare::{Cleared, Statement, statement};
+    let ordered = || written_drawn().orders_chosen[0].clone();
+    let cleared = Statement {
+        kind: Some(statement::Kind::Cleared(Box::new(Cleared {
+            rows: vec!["r".into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let cases: Vec<(Edit<lowering::Drawn>, &str)> = vec![
+        (
+            Box::new(|m| drop(m.discovery.take())),
+            "drawn.discovery: unset",
+        ),
+        (
+            Box::new(move |m| m.kept.push(ordered())),
+            "drawn.kept[3]: Ordered, not a spacing, a width or a statement of the same metal",
+        ),
+        (
+            Box::new(|m| m.kept[1] = Default::default()),
+            "drawn.kept[1]: statement: its kind is unset",
+        ),
+        (
+            // Every kept statement decoded before any is read for its kind.
+            Box::new(move |m| {
+                m.kept[0] = ordered();
+                m.kept[2] = Default::default();
+            }),
+            "drawn.kept[2]: statement: its kind is unset",
+        ),
+        (
+            // The kept statements come before every field but the
+            // discovery's presence.
+            Box::new(move |m| {
+                drop(m.shapes[0].shape.take());
+                m.kept[0] = ordered();
+            }),
+            "drawn.kept[0]: Ordered, not a spacing, a width or a statement of the same metal",
+        ),
+        (
+            Box::new(|m| drop(m.shapes[0].shape.take())),
+            "drawn.shapes[0].shape: unset",
+        ),
+        (
+            Box::new(|m| m.shapes[0].shape.get_or_insert_default().source = EnumValue::from(9)),
+            "drawn.shapes[0].shape.source: unknown value 9",
+        ),
+        (
+            Box::new(|m| drop(m.access_bounds[0].obstacle.take())),
+            "drawn.access_bounds[0]: access bound obstacle: unset",
+        ),
+        (
+            Box::new(|m| {
+                drop(
+                    m.access_bounds[0]
+                        .obstacle
+                        .get_or_insert_default()
+                        .rect
+                        .take(),
+                )
+            }),
+            "drawn.access_bounds[0]: access bound obstacle.rect: unset",
+        ),
+        (
+            // Its rectangle comes before its source, unlike a shape's.
+            Box::new(|m| {
+                let obstacle = m.access_bounds[0].obstacle.get_or_insert_default();
+                obstacle.source = EnumValue::from(7);
+                obstacle.rect.get_or_insert_default().x1 = 0;
+            }),
+            "drawn.access_bounds[0]: access bound obstacle.rect: empty rectangle (0, 0)-(0, \
+             0.1) um",
+        ),
+        (
+            Box::new(|m| {
+                m.access_bounds[0].obstacle.get_or_insert_default().source = EnumValue::from(7)
+            }),
+            "drawn.access_bounds[0]: access bound obstacle.source: unknown value 7",
+        ),
+        (
+            Box::new(|m| m.access_bounds[0].side = EnumValue::from(0)),
+            "drawn.access_bounds[0]: access bound side: unspecified",
+        ),
+        (
+            Box::new(|m| m.orders[0].direction = EnumValue::from(0)),
+            "drawn.orders[0].direction: unspecified",
+        ),
+        (
+            Box::new(|m| drop(m.pins[0].shape.take())),
+            "drawn.pins[0].shape: unset",
+        ),
+        (
+            // Its side comes before its shape.
+            Box::new(|m| {
+                drop(m.to_edges[1].shape.take());
+                m.to_edges[1].side = EnumValue::from(9);
+            }),
+            "drawn.to_edges[1].side: unknown value 9",
+        ),
+        (
+            Box::new(|m| drop(m.to_edges[0].shape.take())),
+            "drawn.to_edges[0].shape: unset",
+        ),
+        (
+            Box::new(|m| m.meeting[0].side = EnumValue::from(0)),
+            "drawn.meeting[0].side: unspecified",
+        ),
+        (
+            Box::new(|m| m.cuts_chosen[1].way = EnumValue::from(0)),
+            "drawn.cuts_chosen[1].way: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                let spaced = m.kept[0].clone();
+                m.orders_chosen.push(spaced);
+            }),
+            "drawn.orders_chosen[1]: Spaced, not an order",
+        ),
+        (
+            Box::new(move |m| m.orders_found.push(cleared.clone())),
+            "drawn.orders_found[1]: Cleared, not an order",
+        ),
+        (
+            Box::new(|m| m.orders_chosen[0] = Default::default()),
+            "drawn.orders_chosen[0]: statement: its kind is unset",
+        ),
+        (
+            Box::new(|m| m.vias_found.push("u".into())),
+            "drawn.vias_found: 'u' comes twice",
+        ),
+        (
+            Box::new(|m| drop(m.named_cuts[0].cut.take())),
+            "drawn.named_cuts[0].cut: unset",
+        ),
+        (
+            Box::new(|m| {
+                m.named_cuts[0]
+                    .cut
+                    .get_or_insert_default()
+                    .rect
+                    .get_or_insert_default()
+                    .y1 = 10
+            }),
+            "drawn.named_cuts[0].cut.rect: empty rectangle (0.01, 0.01)-(0.06, 0.01) um",
+        ),
+        (
+            Box::new(|m| {
+                let found = &mut m.discovery.get_or_insert_default().passes[0];
+                found
+                    .clusters
+                    .get_or_insert_default()
+                    .pairs
+                    .push(lowering::ClusterPair {
+                        layer: "via9".into(),
+                        vias: vec!["u".into(), "v".into()],
+                        ..Default::default()
+                    });
+            }),
+            "drawn.discovery.passes[0].clusters.pairs[0].layer: 'via9', of which gaps holds none",
+        ),
+    ];
+    assert_refused(&written_drawn(), drawn_of_message, cases);
+}
+
+#[test]
+fn a_statement_found_that_is_no_order_is_named_by_its_class() {
+    // Each relaxation by its own Python class, as `type(s).__name__` names it.
+    use cell_rust_proto::ledare::RelaxationStatement;
+    use statements_rust_proto::ledare::{Statement, statement::Kind as S};
+    let relaxation = || {
+        Box::new(RelaxationStatement {
+            why: "as drawn".into(),
+            ..Default::default()
+        })
+    };
+    for (kind, class) in [
+        (S::LeastSpaces(relaxation()), "LeastSpaces"),
+        (S::LeastWidths(relaxation()), "LeastWidths"),
+        (S::NoEndPads(relaxation()), "NoEndPads"),
+    ] {
+        let mut message = written_drawn();
+        message.orders_found.push(Statement {
+            kind: Some(kind),
+            ..Default::default()
+        });
+        assert_eq!(
+            drawn_of_message(&message).expect_err("refused"),
+            format!("drawn.orders_found[1]: {class}, not an order")
+        );
+    }
+}
+
+#[test]
+fn what_a_drawing_drew_gives_its_every_value() {
+    let d = drawn_of_message(&written_drawn()).expect("the written result");
+    assert_eq!(
+        d.points,
+        [("p".to_string(), 0, 5), ("q".to_string(), -10, 20)]
+    );
+    let m2 = Shape {
+        source: 1,
+        ..Shape::new("m2", Rect::new(0, 0, 100, 100), "x")
+    };
+    assert_eq!(d.shapes, [("w".to_string(), m2.clone())]);
+    assert_eq!(d.shapes[0].1.source, 1);
+    assert_eq!(d.constraints, 12);
+    assert_eq!(
+        d.runs,
+        [("w".to_string(), vec!["w".to_string(), "w2".to_string()])]
+    );
+    assert_eq!(
+        d.access_bounds,
+        [AccessBound {
+            access: "a".into(),
+            obstacle: m2.clone(),
+            side: BoundSide::Below,
+            limit: 300,
+        }]
+    );
+    // A bound above, as the message may hold either side.
+    let mut above = written_drawn();
+    above.access_bounds[0].side =
+        EnumValue::from(graph_rust_proto::ledare::routing::access_bound::Side::ABOVE);
+    let taken = drawn_of_message(&above).expect("a bound above");
+    assert_eq!(taken.access_bounds[0].side, BoundSide::Above);
+    assert_eq!(d.orders[0].name, "completed: p left of q");
+    assert_eq!(d.pins, [("x".to_string(), m2.clone())]);
+    let edges: Vec<(&str, Edge)> = d
+        .to_edges
+        .iter()
+        .map(|(g, e, _)| (g.as_str(), *e))
+        .collect();
+    assert_eq!(edges, [("w", Edge::Top), ("w2", Edge::Left)]);
+    assert_eq!(d.meeting, [(Edge::Bottom, m2)]);
+    let kept: Vec<String> = d
+        .kept
+        .iter()
+        .map(|k| match k {
+            Kept::Spaced(s) => s.to_string(),
+            Kept::Widened(w) => w.to_string(),
+            Kept::SameMetal(m) => m.to_string(),
+        })
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "spacing(\"x\", \"y\", times=2)",
+            "width(\"x\", 400, layers=\"m2\")",
+            "same_metal(\"x\", \"y\", coverage=\"equal\")",
+        ]
+    );
+    assert_eq!(d.cuts_kept[0].0, "v");
+    let chosen: Vec<(&str, Way)> = d
+        .cuts_chosen
+        .iter()
+        .map(|(v, w)| (v.as_str(), *w))
+        .collect();
+    assert_eq!(chosen, [("u", Way::X), ("v", Way::One), ("w", Way::Y)]);
+    assert_eq!(
+        d.orders_chosen[0].to_string(),
+        "order('p', 'q', 'left of', layers=('m2',))"
+    );
+    assert_eq!(d.orders_found[0].to_string(), "order('q', 'p', 'above')");
+    assert_eq!(
+        d.vias_found,
+        BTreeSet::from(["u".to_string(), "v".to_string()])
+    );
+    assert_eq!(d.named_cuts[0].via, "v");
+    assert_eq!(d.named_cuts[0].cut.rect, Rect::new(10, 10, 60, 60));
+    assert_eq!(d.discovery.groups, [vec!["u".to_string(), "v".to_string()]]);
+    let found = d.discovery.passes[0].clusters.as_ref().expect("clusters");
+    assert_eq!(found.gaps.get(&"via1".to_string()), Some(&(360, 405)));
+    // What the way back takes: nothing drawn, an empty discovery.
+    let mut empty = written_drawn();
+    for field in [
+        &mut empty.kept,
+        &mut empty.orders_chosen,
+        &mut empty.orders_found,
+    ] {
+        field.clear();
+    }
+    empty.points.clear();
+    empty.shapes.clear();
+    empty.named_cuts.clear();
+    empty.vias_found.clear();
+    *empty.discovery.get_or_insert_default() = Default::default();
+    let taken = drawn_of_message(&empty).expect("taken");
+    assert!(taken.kept.is_empty() && taken.discovery.passes.is_empty());
 }

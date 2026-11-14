@@ -16,7 +16,9 @@ its request, which `passes.first` raises, and each kind of failure, each
 held kind, lead and lacking among them, go to their message and are raised
 again of the same class with the same text, and the same message, through
 their bytes; `failure_of` refuses what isn't the lowering's failure, and
-the way back what a failure can't hold."""
+the way back what a failure can't hold. And message_edits.py's edits of the
+written room's request, room and drawing's result: the way back refuses
+each in its words, or takes it."""
 
 from __future__ import annotations
 
@@ -24,8 +26,11 @@ import re
 import unittest
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 from unittest import mock
+
+from google.protobuf import text_format
 
 from ic.ledare import units
 from ic.ledare.layout import cell_pb2, statements_messages
@@ -37,7 +42,12 @@ from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowered import objects_of
-from ic.ledare.layout.routing.lowering import lowering_pb2, messages, passes
+from ic.ledare.layout.routing.lowering import (
+    lowering_pb2,
+    message_edits,
+    messages,
+    passes,
+)
 from ic.ledare.layout.routing.lowering.failures import (
     Corner,
     Undetermined,
@@ -75,6 +85,8 @@ from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 from ic.ledare.layout.tech import TechError
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, ground, inout
+
+TESTDATA = Path(__file__).parent / "testdata"
 
 # x's m2 track w, 4 um wide, between two pins beyond the rows, which an
 # order holds between the upper row and the lower, whose gap the rows pin
@@ -368,6 +380,49 @@ class ResultsMessagesTest(unittest.TestCase):
             with self.subTest(refused=refused):
                 with self.assertRaisesRegex(ValueError, refused):
                     messages.drawn_of_message(wrong)
+
+
+class MessageEditsTest(unittest.TestCase):
+    """The way back refuses message_edits.py's edits of the written room's
+    request, room and drawing's result, testdata/room_request.txtpb,
+    room.txtpb and drawn.txtpb, in its words, and takes the others."""
+
+    def test_the_way_back_refuses_and_takes_the_tables_edits(self) -> None:
+        for name, kind, decode, refused, taken in (
+            (
+                "room_request.txtpb",
+                lowering_pb2.RoomRequest,
+                messages.room_request_of_message,
+                message_edits.room_request_refused(),
+                message_edits.room_request_taken(),
+            ),
+            (
+                "room.txtpb",
+                lowering_pb2.Room,
+                messages.room_of_message,
+                message_edits.room_refused(),
+                message_edits.room_taken(),
+            ),
+            (
+                "drawn.txtpb",
+                lowering_pb2.Drawn,
+                messages.drawn_of_message,
+                message_edits.drawn_refused(),
+                message_edits.drawn_taken(),
+            ),
+        ):
+            text = (TESTDATA / name).read_text()
+            for edit, words in refused:
+                with self.subTest(name, refused=words):
+                    message = text_format.Parse(text, kind())
+                    edit(message)
+                    with self.assertRaisesRegex(ValueError, re.escape(words)):
+                        decode(message)
+            for what, edit in taken:
+                with self.subTest(name, taken=what):
+                    message = text_format.Parse(text, kind())
+                    edit(message)
+                    decode(message)
 
 
 class _Other(LayoutError):

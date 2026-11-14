@@ -895,3 +895,357 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "rows[1].envelope: empty rectangle",
         ),
     ]
+
+
+RoomEdit = Callable[[lowering_pb2.RoomRequest], object]
+ConflictEdit = Callable[[lowering_pb2.Room], object]
+DrawnEdit = Callable[[lowering_pb2.Drawn], object]
+
+
+def room_request_refused() -> list[tuple[RoomEdit, str]]:
+    """Edits of the written room's request that the way back refuses, each
+    with words of its refusal: its request and its conflict unset, what the
+    request's and the conflict's own decoding refuse after the field that
+    holds them, an order's direction, a crossing's band and a crossing that
+    comes twice; and of two refusals, the first."""
+
+    def conflict(m: lowering_pb2.RoomRequest) -> lowering_pb2.Conflict:
+        return m.conflict
+
+    def factor(text: str) -> RoomEdit:
+        return lambda m: conflict(m).factors.factors.__setitem__(1, text)
+
+    return [
+        (lambda m: m.ClearField("request"), "room.request: unset"),
+        (lambda m: m.ClearField("conflict"), "room.conflict: unset"),
+        (
+            lambda m: (m.ClearField("conflict"), m.ClearField("request")),
+            "room.request: unset",
+        ),
+        (lambda m: m.request.ClearField("rules"), "room.request.rules: unset"),
+        (
+            lambda m: setattr(m.orders[0], "direction", 0),
+            "room.orders[0].direction: unspecified",
+        ),
+        (
+            lambda m: m.crossings[0].ClearField("band"),
+            "room.crossings[0].band: unset",
+        ),
+        (
+            lambda m: m.crossings.add().CopyFrom(m.crossings[0]),
+            "room.crossings: Crossing(owner='a', layer='m3', band=Band("
+            "statement='matched M1 M2', row='$row.upper', y0=0, y1=280, "
+            "frame='$zero')) comes twice",
+        ),
+        # A factor as `str` writes an integer, and no other way.
+        *(
+            (
+                factor(text),
+                f"room.conflict.factors.factors[1]: {text!r}, not an integer in "
+                "decimal",
+            )
+            for text in ("1.5", "+3", "", "01", " 4", "-0", "1_000", "٣")
+        ),
+        (
+            # Past the digits that `int()` and `str()` take by default.
+            factor("1" * 4301),
+            "room.conflict.factors.factors[1]: an integer of 4301 digits, past "
+            "the 4300 that a factor may have",
+        ),
+        (
+            factor("-" + "9" * 4301),
+            "room.conflict.factors.factors[1]: an integer of 4301 digits",
+        ),
+        (
+            lambda m: conflict(m).factors.factors.__delitem__(1),
+            "room.conflict.factors: 1 for 2 rows, one each",
+        ),
+        (
+            lambda m: conflict(m).factors.factors.append("1"),
+            "room.conflict.factors: 3 for 2 rows, one each",
+        ),
+        (
+            lambda m: conflict(m).rows[0].axes.__setitem__(0, _number(2)),
+            "room.conflict.rows[0].axes: ['x', ''], but its terms give ['y', '']",
+        ),
+        (
+            lambda m: conflict(m).rows[0].axes.__delitem__(1),
+            "room.conflict.rows[0].axes: ['y'], but its terms give ['y', '']",
+        ),
+        (
+            lambda m: conflict(m).rows[1].edges.__setitem__(2, _number(3)),
+            "room.conflict.rows[1].edges: ['', '', 'bottom'], but its terms give "
+            "['', '', 'top']",
+        ),
+        (
+            lambda m: conflict(m).rows[0].axes.__setitem__(1, _number(0)),
+            "room.conflict.rows[0].axes[1]: unspecified",
+        ),
+        (
+            lambda m: conflict(m).rows[1].edges.__setitem__(0, _number(9)),
+            "room.conflict.rows[1].edges[0]: unknown value 9",
+        ),
+        (
+            # The request comes before the conflict.
+            lambda m: (
+                conflict(m).factors.factors.__setitem__(0, "x"),
+                m.request.ClearField("graph"),
+            ),
+            "room.request.graph: unset",
+        ),
+        (
+            # The rows come before the factors, and the axes before the
+            # edges.
+            lambda m: (
+                conflict(m).factors.factors.__setitem__(0, "x"),
+                conflict(m).rows[1].edges.__setitem__(0, _number(9)),
+                conflict(m).rows[1].axes.__setitem__(0, _number(9)),
+            ),
+            "room.conflict.rows[1].axes[0]: unknown value 9",
+        ),
+        (
+            # The conflict comes before the orders.
+            lambda m: (
+                setattr(m.orders[0], "direction", 0),
+                conflict(m).factors.factors.__setitem__(0, "x"),
+            ),
+            "room.conflict.factors.factors[0]: 'x', not an integer in decimal",
+        ),
+    ]
+
+
+def room_request_taken() -> list[tuple[str, RoomEdit]]:
+    """Edits of the written room's request that the way back takes, by what
+    they show: a conflict without factors, factors past 64 bits, a count
+    below 0, which the lowering only writes, and none of the orders or
+    crossings."""
+
+    def factors(*texts: str) -> RoomEdit:
+        return lambda m: m.conflict.factors.factors.__setitem__(slice(None), texts)
+
+    return [
+        ("as written", lambda m: None),
+        ("no factors", lambda m: m.conflict.ClearField("factors")),
+        ("factors past 64 bits", factors("18446744073709551616", "-" + "9" * 30)),
+        ("a factor of 0", factors("0", "-1")),
+        ("factors of 4300 digits", factors("1" * 4300, "-" + "9" * 4300)),
+        ("a count below 0", lambda m: setattr(m.conflict, "of", -3)),
+        (
+            "no orders or crossings",
+            lambda m: (m.ClearField("orders"), m.ClearField("crossings")),
+        ),
+        (
+            "a conflict of no rows",
+            lambda m: (
+                m.conflict.ClearField("rows"),
+                m.conflict.factors.ClearField("factors"),
+            ),
+        ),
+    ]
+
+
+def room_refused() -> list[tuple[ConflictEdit, str]]:
+    """Edits of the written room that the way back refuses: what its
+    conflict's decoding refuses, after its field."""
+    return [
+        (
+            lambda m: m.conflict.factors.factors.__setitem__(0, "x"),
+            "room.conflict.factors.factors[0]: 'x', not an integer in decimal",
+        ),
+        (
+            lambda m: m.conflict.rows[1].edges.__setitem__(1, _number(1)),
+            "room.conflict.rows[1].edges: ['', ''], but its terms give ['', 'top']",
+        ),
+    ]
+
+
+def room_taken() -> list[tuple[str, ConflictEdit]]:
+    """Edits of the written room that the way back takes: gaps unset or
+    none, no conflict, every gap that it widens free, and undetermined by
+    its box or not at all."""
+    return [
+        ("as written", lambda m: None),
+        ("no gaps", lambda m: m.ClearField("gaps")),
+        ("no gaps between rows", lambda m: m.gaps.ClearField("gaps")),
+        ("no conflict", lambda m: m.ClearField("conflict")),
+        (
+            "wider only where the layout lets it widen",
+            lambda m: setattr(m.gaps.gaps[0], "free", True),
+        ),
+        ("box-dependent", lambda m: m.undetermined.ClearField("unanchored")),
+        ("determined", lambda m: m.ClearField("undetermined")),
+    ]
+
+
+def drawn_refused() -> list[tuple[DrawnEdit, str]]:
+    """Edits of the written drawing's result that the way back refuses, each
+    with words of its refusal: its discovery unset; a kept statement of
+    another kind, an order chosen or found that is no order, and what a
+    statement's own decoding refuses; a shape unset or refused; what an
+    access's bound's decoding refuses; a side or a way UNSPECIFIED or
+    unknown; a via found twice; what the discovery's decoding refuses; and
+    of two refusals, the first, the kept statements before every field but
+    the discovery's presence."""
+    ordered = statements_pb2.Statement(
+        ordered=statements_pb2.Ordered(
+            first="p", second="q", relation=statements_pb2.Ordered.LEFT_OF
+        )
+    )
+    cleared = statements_pb2.Statement(cleared=statements_pb2.Cleared(rows=["r"]))
+    return [
+        (lambda m: m.ClearField("discovery"), "drawn.discovery: unset"),
+        (
+            lambda m: m.kept.add().CopyFrom(ordered),
+            "drawn.kept[3]: Ordered, not a spacing, a width or a statement of the "
+            "same metal",
+        ),
+        (lambda m: m.kept[1].Clear(), "drawn.kept[1]: statement: its kind is unset"),
+        (
+            # Every kept statement decoded before any is read for its kind.
+            lambda m: (m.kept[0].CopyFrom(ordered), m.kept[2].Clear()),
+            "drawn.kept[2]: statement: its kind is unset",
+        ),
+        (
+            lambda m: (m.ClearField("discovery"), m.kept[0].CopyFrom(ordered)),
+            "drawn.discovery: unset",
+        ),
+        (
+            lambda m: (m.shapes[0].ClearField("shape"), m.kept[0].CopyFrom(ordered)),
+            "drawn.kept[0]: Ordered, not a spacing, a width or a statement of the "
+            "same metal",
+        ),
+        (lambda m: m.shapes[0].ClearField("shape"), "drawn.shapes[0].shape: unset"),
+        (
+            lambda m: m.shapes[0].shape.ClearField("rect"),
+            "drawn.shapes[0].shape.rect: unset",
+        ),
+        (
+            lambda m: setattr(m.shapes[0].shape, "source", 9),
+            "drawn.shapes[0].shape.source: unknown value 9",
+        ),
+        (
+            lambda m: m.access_bounds[0].ClearField("obstacle"),
+            "drawn.access_bounds[0]: access bound obstacle: unset",
+        ),
+        (
+            lambda m: m.access_bounds[0].obstacle.ClearField("rect"),
+            "drawn.access_bounds[0]: access bound obstacle.rect: unset",
+        ),
+        (
+            # Its rectangle comes before its source, unlike a shape's.
+            lambda m: (
+                setattr(m.access_bounds[0].obstacle, "source", 7),
+                setattr(m.access_bounds[0].obstacle.rect, "x1", 0),
+            ),
+            "drawn.access_bounds[0]: access bound obstacle.rect: empty rectangle "
+            "(0, 0)-(0, 0.1) um",
+        ),
+        (
+            lambda m: setattr(m.access_bounds[0].obstacle, "source", 7),
+            "drawn.access_bounds[0]: access bound obstacle.source: unknown value 7",
+        ),
+        (
+            lambda m: setattr(m.access_bounds[0], "side", 0),
+            "drawn.access_bounds[0]: access bound side: unspecified",
+        ),
+        (
+            lambda m: setattr(m.orders[0], "direction", 0),
+            "drawn.orders[0].direction: unspecified",
+        ),
+        (lambda m: m.pins[0].ClearField("shape"), "drawn.pins[0].shape: unset"),
+        (
+            lambda m: setattr(m.to_edges[0], "side", 0),
+            "drawn.to_edges[0].side: unspecified",
+        ),
+        (
+            # Its side comes before its shape.
+            lambda m: (
+                m.to_edges[1].ClearField("shape"),
+                setattr(m.to_edges[1], "side", 9),
+            ),
+            "drawn.to_edges[1].side: unknown value 9",
+        ),
+        (
+            lambda m: setattr(m.meeting[0], "side", 9),
+            "drawn.meeting[0].side: unknown value 9",
+        ),
+        (lambda m: m.meeting[0].ClearField("shape"), "drawn.meeting[0].shape: unset"),
+        (
+            lambda m: setattr(m.cuts_chosen[1], "way", 0),
+            "drawn.cuts_chosen[1].way: unspecified",
+        ),
+        (
+            lambda m: m.orders_chosen.add().CopyFrom(m.kept[0]),
+            "drawn.orders_chosen[1]: Spaced, not an order",
+        ),
+        (
+            lambda m: m.orders_found.add().CopyFrom(cleared),
+            "drawn.orders_found[1]: Cleared, not an order",
+        ),
+        (
+            lambda m: m.orders_found.add(
+                least_spaces=cell_pb2.RelaxationStatement(why="as drawn")
+            ),
+            "drawn.orders_found[1]: LeastSpaces, not an order",
+        ),
+        (
+            lambda m: m.orders_chosen[0].Clear(),
+            "drawn.orders_chosen[0]: statement: its kind is unset",
+        ),
+        (lambda m: m.vias_found.append("u"), "drawn.vias_found: 'u' comes twice"),
+        (
+            lambda m: m.named_cuts[0].ClearField("cut"),
+            "drawn.named_cuts[0].cut: unset",
+        ),
+        (
+            lambda m: setattr(m.named_cuts[0].cut.rect, "y1", 10),
+            "drawn.named_cuts[0].cut.rect: empty rectangle (0.01, 0.01)-(0.06, 0.01) "
+            "um",
+        ),
+        (
+            lambda m: m.discovery.passes[0].clusters.pairs.add(
+                layer="via9", vias=["u", "v"]
+            ),
+            "drawn.discovery.passes[0].clusters.pairs[0].layer: 'via9', of which "
+            "gaps holds none",
+        ),
+        (
+            # The orders found come after the named cuts.
+            lambda m: (
+                m.orders_found.add().CopyFrom(cleared),
+                m.named_cuts[0].ClearField("cut"),
+            ),
+            "drawn.named_cuts[0].cut: unset",
+        ),
+    ]
+
+
+def drawn_taken() -> list[tuple[str, DrawnEdit]]:
+    """Edits of the written drawing's result that the way back takes."""
+    return [
+        ("as written", lambda m: None),
+        (
+            "an access bound above",
+            lambda m: setattr(m.access_bounds[0], "side", graph_pb2.AccessBound.ABOVE),
+        ),
+        (
+            "nothing drawn",
+            lambda m: [
+                m.ClearField(f)
+                for f in (
+                    "points",
+                    "shapes",
+                    "kept",
+                    "orders_chosen",
+                    "orders_found",
+                    "named_cuts",
+                    "vias_found",
+                )
+            ],
+        ),
+        ("an empty discovery", lambda m: m.discovery.Clear()),
+        (
+            "a kept statement of each kind again",
+            lambda m: m.kept.extend(list(m.kept)),
+        ),
+    ]
