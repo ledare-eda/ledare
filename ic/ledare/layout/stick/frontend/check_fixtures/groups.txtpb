@@ -1,0 +1,24 @@
+# proto-file: ic/ledare/layout/stick/frontend/stick_test.proto
+# proto-message: ledare.stick_test.StickTestParameters
+gap { nm: 100 }
+unit {
+  w { nm: 1000 }
+  l { nm: 500 }
+}
+set_share { numerator: 1 denominator: 2 }
+pins {
+  port: "inp"
+  at { nm: 100 }
+}
+pins {
+  port: "inp"
+  at { nm: 200 }
+}
+pins {
+  port: "bias"
+  at { nm: 300 }
+}
+pins {
+  port: "nope"
+  at { nm: 400 }
+}

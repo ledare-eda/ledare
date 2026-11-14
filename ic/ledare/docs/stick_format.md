@@ -3,24 +3,24 @@
 A stick diagram describes one block's rows and routing: its rows of transistors,
 taps and passive devices, the tracks between them, the columns across them, what
 each wire touches, and statements of symmetry, of techniques and of the solve's
-choices. It is stored as `<block>.stk`. The front end reads it, checks it in
-each variant, and lowers it to the routing IR, and the lowering finds the
-positions. It is to replace both the routing picture and the `place_rows` call
-of today.
+choices. It is stored as `<block>.stk`. The front end reads it and checks it in
+each variant, the expansion compiles it to the rows' declarations and the
+routing IR, and the lowering finds the positions. It is to replace both the
+routing picture and the `place_rows` call of today.
 
 Everything is written out in full. There is no short way to write a mirrored
 half, a crossing or a diode connection: each wire that exists is written once,
 where it stands. What is symmetric is declared in a statement and checked.
 
-This page defines the language. Its front end, the Rust crate `stick` in
-`ic/ledare/layout/stick/`, reads it, evaluates it and checks it in each variant
-(see [Reading and checking](#reading-and-checking)); no block draws from one
-yet. The decisions behind it are in
+This page defines the language. Its front end, the Rust crate `stick_frontend`
+in `ic/ledare/layout/stick/frontend/`, reads it, evaluates it and checks it in
+each variant (see [Reading and checking](#reading-and-checking)); no block draws
+from one yet. The decisions behind it are in
 [decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
 and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
 [proposals/routing_view.md](proposals/routing_view.md) plans the view that draws
-it, and [proposals/stick_blocks.md](proposals/stick_blocks.md) its lowering and
+it, and [proposals/stick_blocks.md](proposals/stick_blocks.md) its expansion and
 the blocks' port to it.
 
 ## What a stick diagram does not say
@@ -1514,14 +1514,14 @@ The lowering refuses a `cuts` on a via that isn't its to choose, too. Whatever
 else fails in the rows' placement or the lowering is a bug of theirs: the orders
 that a diagram writes only narrow the solve's choices.
 
-`stick_check` (`//ic/ledare/layout/stick:stick_check`) checks a diagram in every
-declared variant of its block, from the files that the block's targets write for
-each (its parameters, its circuit and its nets' images in binary, and the PDK's
-descriptor), and prints each diagnostic at its place with the variants that it
-holds in, then the points that the symmetry statements give no image. Until a
-block draws from its diagram, `//ic/framework_tests:stick_diagrams_test` checks
-the seven example diagrams in `ic/framework_tests/stick/` so, and pins their
-unpaired points in `<block>_unpaired.txt` beside each.
+`stick_check` (`//ic/ledare/layout/stick/frontend:stick_check`) checks a diagram
+in every declared variant of its block, from the files that the block's targets
+write for each (its parameters, its circuit and its nets' images in binary, and
+the PDK's descriptor), and prints each diagnostic at its place with the variants
+that it holds in, then the points that the symmetry statements give no image.
+Until a block draws from its diagram, `//ic/framework_tests:stick_diagrams_test`
+checks the seven example diagrams in `ic/framework_tests/stick/` so, and pins
+their unpaired points in `<block>_unpaired.txt` beside each.
 
 ## Formatting
 

@@ -6,7 +6,7 @@ load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
-load("//ic/ledare/layout/stick:stick.bzl", "descriptor_set")
+load("//ic/ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ic/ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
@@ -1562,7 +1562,7 @@ rust_test(
         )
         for block, (message, pdks) in _STICK_DIAGRAMS.items()
     ] + [
-        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick:pdk_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
     ] + [
         "--variant=%s:%s:%s:%s" % (
             block,
@@ -1586,11 +1586,11 @@ rust_test(
         ":%s_parameters_descriptors" % block
         for block in _STICK_DIAGRAMS
     ] + [
-        "//ic/ledare/layout/stick:pdk_descriptors",
+        "//ic/ledare/layout/stick/frontend:pdk_descriptors",
     ] + depset([f for files in _STICK_VARIANT_FILES.values() for f in files]).to_list(),
     use_libtest_harness = False,
     deps = [
-        "//ic/ledare/layout/stick",
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
         "@rules_rust//rust/runfiles",
     ],
 )

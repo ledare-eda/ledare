@@ -96,13 +96,13 @@ that the eye follows a column from where the diagram puts it to where it landed.
 
 ## How it is built
 
-- **One binary,** in Rust, in `ic/ledare/layout/routing/view/`, with the `stick`
-  crate. For one layout it reads the stick diagram and its inputs where the
-  block has one, the rows' plan, and the lowerings' requests and results. It
-  writes one self-contained HTML page: an SVG of each view, the correspondence,
-  and a short script that toggles, animates, pans, zooms, shows and hides
-  layers, and shows names. No server, nothing to install: the page opens from
-  `bazel-bin`.
+- **One binary,** in Rust, in `ic/ledare/layout/routing/view/`, with the
+  `stick_frontend` crate. For one layout it reads the stick diagram and its
+  inputs where the block has one, the rows' plan, and the lowerings' requests
+  and results. It writes one self-contained HTML page: an SVG of each view, the
+  correspondence, and a short script that toggles, animates, pans, zooms, shows
+  and hides layers, and shows names. No server, nothing to install: the page
+  opens from `bazel-bin`.
 - **`name_<pdk>_view`,** beside `name_<pdk>_render` and tagged manual like it:
   `bazel build //ic/blocks/<block>:<block>_<pdk>_view`.
 - **Images for agents.** The binary also writes each view as a PNG, which agents

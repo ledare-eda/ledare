@@ -1,11 +1,11 @@
 # Proposal: Stick, a stored form of a block's rows and routing
 
-Status: built, steps 1 to 5 ([Steps](#steps)). The front end, the crate `stick`
-in `ic/ledare/layout/stick/`, reads a stick diagram, prints it, evaluates its
-formulas and checks it in each variant of its block, and the seven example
-diagrams pass in every declared variant of their blocks, but the Miller OTA's on
-sky130A. No block draws from one yet. The format is defined in
-[stick_format.md](../../stick_format.md), and the decisions are in
+Status: built, steps 1 to 5 ([Steps](#steps)). The front end, the crate
+`stick_frontend` in `ic/ledare/layout/stick/frontend/`, reads a stick diagram,
+prints it, evaluates its formulas and checks it in each variant of its block,
+and the seven example diagrams pass in every declared variant of their blocks,
+but the Miller OTA's on sky130A. No block draws from one yet. The format is
+defined in [stick_format.md](../../stick_format.md), and the decisions are in
 [decisions/authored_routing.md, Stick diagrams](../../decisions/authored_routing.md#stick-diagrams),
 with buffa's in decisions/pdks_and_tools.md and the build's inputs in
 decisions/blocks.md. !481 explored the format on paper: readers' translations of
@@ -70,9 +70,11 @@ Where the steps departed from this page:
 **Stick** is the format. A block's file in it is its **stick diagram**,
 `<block>.stk` in the block's package. "Stick diagram" is the practitioners' word
 for a layout drawn by its topology and not to scale, which is what the file
-says. The front end is the Rust crate `stick`. The routing view shows a stick
-diagram in the **stick view**, and the lowered layout, to scale, in the **layout
-view** ([routing_view.md](../routing_view.md)).
+says. The front end is the Rust crate `stick_frontend`, and Stick's
+**expansion**, which compiles a checked variant into the rows' declarations and
+the routing IR, is beside it in `ic/ledare/layout/stick/expansion/`. The routing
+view shows a stick diagram in the **stick view**, and the lowered layout, to
+scale, in the **layout view** ([routing_view.md](../routing_view.md)).
 
 ## Why
 
@@ -204,11 +206,15 @@ strap's landing on a rail's end, which a diagram can't name ("Open questions",
 
 ## The front end
 
-A Rust crate, `stick`, in `ic/ledare/layout/stick/`: a stick diagram declares a
-layout's rows as well as its routing. It reads a stick diagram, checks it, and,
-in [stick_blocks.md](../stick_blocks.md), lowers it. It is Rust so that the
-view, and later an editor in a browser, use the same code, and as Ledare ports
-Python to Rust where Python strains its Bazel build.
+A Rust crate, `stick_frontend`, in `ic/ledare/layout/stick/frontend/`: a stick
+diagram declares a layout's rows as well as its routing. It reads a stick
+diagram and checks it; Stick's expansion, in
+`ic/ledare/layout/stick/expansion/`, lowers it
+([stick_blocks.md](../stick_blocks.md)), and depends on the front end, never the
+reverse ([decisions/authored_routing.md](../../decisions/authored_routing.md),
+"Stick's expansion depends on its front end, never the reverse, ..."). The front
+end is Rust so that the view, and later an editor in a browser, use the same
+code, and as Ledare ports Python to Rust where Python strains its Bazel build.
 
 ### Parsing
 

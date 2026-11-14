@@ -1,0 +1,21 @@
+# Stick's expansion: compiles a checked `Variant` of the front end
+# (../frontend) into the rows' declarations and the routing IR on the placed
+# rows. It depends on the front end, never the reverse
+# (decisions/authored_routing.md, "Stick's expansion depends on its front end,
+# never the reverse, ..."), so its targets are visible only to the packages
+# downstream of it, each named below: the step that adds a user of the
+# expansion adds its package here. Visibility checks direct dependencies only,
+# but no package that the front end depends on, as the rows', is in the list,
+# so no path from the front end reaches a target here. The negation is
+# redundant today; it states the rule, and holds if the list is widened.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ic/ledare/layout/stick/frontend/...",
+        "//ic/framework_tests/...",
+        "//ic/ledare/layout/stick/expansion/...",
+        "//scratch/...",
+    ],
+)

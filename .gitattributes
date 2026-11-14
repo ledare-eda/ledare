@@ -13,8 +13,8 @@ ic/ledare/docs/proposals/done/pdk_rules.md rules-lint-ignored
 *.stk gitlab-language=python
 
 # Stick's fixtures are texts that don't read or aren't canonical, as
-# ic/ledare/layout/stick:fixtures_test reads them.
-ic/ledare/layout/stick/fixtures/*.stk rules-lint-ignored
+# ic/ledare/layout/stick/frontend:fixtures_test reads them.
+ic/ledare/layout/stick/frontend/fixtures/*.stk rules-lint-ignored
 
 # Binary protos are binary, whatever their bytes: one without a NUL byte
 # would otherwise be diffed and merged as text.

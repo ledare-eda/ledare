@@ -66,9 +66,9 @@ py_binary(
 
 genrule(
     name = "stick_fmt_runfile",
-    srcs = ["//ic/ledare/layout/stick:stick_fmt"],
+    srcs = ["//ic/ledare/layout/stick/frontend:stick_fmt"],
     outs = ["stick_fmt_runfile.py"],
-    cmd = "echo 'STICK_FMT_RUNFILE = \"$(rlocationpath //ic/ledare/layout/stick:stick_fmt)\"' > $@",
+    cmd = "echo 'STICK_FMT_RUNFILE = \"$(rlocationpath //ic/ledare/layout/stick/frontend:stick_fmt)\"' > $@",
 )
 
 # Stick diagrams, .stk files, by Stick's own formatter.
@@ -78,7 +78,7 @@ py_binary(
         "stick_format.py",
         ":stick_fmt_runfile",
     ],
-    data = ["//ic/ledare/layout/stick:stick_fmt"],
+    data = ["//ic/ledare/layout/stick/frontend:stick_fmt"],
     deps = [
         ":sources",
         "@rules_python//python/runfiles",
