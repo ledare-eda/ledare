@@ -205,8 +205,8 @@ origin/main):
 | `Shape`, `Pin`, `Edge`, `NamedCut`, `CellError` | cell.py |  | Messages already (cell.proto); a marked struct of `Shape` with its `source` |
 | `Graph` and its records, `SpatialOrder` | routing/graph.py, orders.py | 265, 74 | Messages in step 11 (MR 11.3) |
 | `Stated` and its 18 kinds | statements.py | about 350 | Messages in step 11 (MR 11.4) |
-| The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py and the pictures' statements.py and expansion.py call it through `_core` at the swap |
-| `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | Copies |
+| The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py and the pictures' statements.py and expansion.py call it through `_core` at the swap. Ported, beside the Python, on records that mirror `Stated`, decoded from statements.proto's messages (`from_message`) with statements_messages.py's refusals and then `stated_problem`'s; `unequal_shares` waits for step 2's `.3g` |
+| `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | In the crate `statements`, ported; `gates` reads fingers.py's `channels` (next row) |
 | `channels`, `_finger`, `_beside`, which `gates` reads | fingers.py | about 130 | Canonical Rust, the crate `fingers`, beside the Python, ported; latchup.py and techniques.py call it at the swap. intervening_rows.py's own `channels` is another function |
 | `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new; `finish` calls it at the swap (open question 4) |
 | `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect` |
@@ -404,6 +404,10 @@ rooms and the failures.
     lowering makes one that the Python's could refuse, the Rust makes it by
     `Rect::checked` and panics in the Python's words, as cut_room's cuts of a
     size of 0, which no PDK's cut has.
+  - The statements' `unshielded_columns` on a net named with a space, which a
+    circuit's validation refuses: the Python splits its own description of a
+    stretch by spaces and raises a `ValueError`, where the crate `statements`
+    words the problem as for any other net, a known difference that a test pins.
   - `cut_room.places` refuses a shape, a cut or bounds off the grid with a
     `ValueError`, not a `LayoutError`, which no call of cuts.py's reaches; the
     Rust returns it in the same words (`cut_room::OffGrid`). Its kind in the
@@ -614,19 +618,22 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   `differences`, !540), cut_room (`cut_room`, !542), the array rule's raster
   (`raster`, !545: the closing, SciPy's filters and labels, `_narrow` and the
   cores' opening, but not `_cut_distance` or its callers, which step 2 changes)
-  and the helpers `cut_connections` and `margins` (crates of those names, beside
-  their Python in ic/ledare/layout) are ported, with two crates of the
-  lowering's package, private to it, which its later crates read: `exact`,
-  Python's `//`, `%`, `math.gcd` and dicts' order, and `py_random`, testonly,
-  CPython's generator for a Python test's seeded cases. The helpers read
-  neither: they divide only by positive constants, by `div_euclid`. Probes, not
-  kept, found cut_room's Rust giving the Python's results on each of 128,651
-  cases, seeded random ones and 42 calls recorded from native_access_test.py's
-  lowerings, and the raster's giving NumPy's and SciPy's on 20,300 seeded masks
-  and 5,060 seeded closings, of grids of 1 to 110 nm, and the helpers' the
-  Python's on 20,400 seeded cases and 4,734 calls recorded from the runs of
-  redundant_cuts_test.py, native_access_test.py and supplies_test.py. What
-  cut_room found that this plan didn't foresee is in Exactness (the bounds'
+  and the helpers `cut_connections` and `margins`, `fingers` and the statements'
+  checks (crates of those names, beside their Python in ic/ledare/layout) are
+  ported, with two crates of the lowering's package, private to it, which its
+  later crates read: `exact`, Python's `//`, `%`, `math.gcd` and dicts' order,
+  and `py_random`, testonly, CPython's generator for a Python test's seeded
+  cases. The helpers read neither: they divide only by positive constants, by
+  `div_euclid`. Probes, not kept, found cut_room's Rust giving the Python's
+  results on each of 128,651 cases, seeded random ones and 42 calls recorded
+  from native_access_test.py's lowerings, and the raster's giving NumPy's and
+  SciPy's on 20,300 seeded masks and 5,060 seeded closings, of grids of 1 to 110
+  nm, and the helpers' the Python's on 20,400 seeded cases and 4,734 calls
+  recorded from the runs of redundant_cuts_test.py, native_access_test.py and
+  supplies_test.py, and the statements' checks and `fingers` the Python's on
+  40,200 seeded cases and 113 calls recorded from the runs of
+  statements_messages_test.py and the pictures' shield and same metal tests.
+  What cut_room found that this plan didn't foresee is in Exactness (the bounds'
   headroom, rectangles, its refusal and seeded cases) and Comparing (an
   optimised build).
 

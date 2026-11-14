@@ -1,0 +1,1305 @@
+//! The statements' checks as statements.py gives them: a statement of
+//! every kind, each refusal of `stated_problem` and its words, and the
+//! text of each kind; statements_messages_test.py's refusals of a message
+//! that no statement holds; the normalizers; a block's width, spacing,
+//! same metal and generated shapes against a module, on sky130A; what a
+//! block's statements state; the gates and their shares under metal; and
+//! techniques_test.py's columns, and shields that hold or break, on
+//! sky130A. Each expected value is the Python's.
+
+use buffa::{EnumValue, Message};
+use circuit_rust_proto::ledare::{Device, Intent, MatchGroup, Netlist};
+use pdk_rust_proto::ledare::Pdk;
+use statements_rust_proto::ledare::Statements;
+
+use super::*;
+
+fn v(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+fn shape<'a>(layer: &'a str, r: Rect, net: &'a str) -> Shape<'a> {
+    Shape {
+        layer,
+        rect: r,
+        net,
+    }
+}
+
+/// What the Python's `statement_of_message` gives of a statement's
+/// message: its text, or the refusal.
+fn decoded(statement: Stated) -> String {
+    match stated_problem(&statement) {
+        Some(wrong) => format!("err {wrong}"),
+        None => format!("ok {statement}"),
+    }
+}
+
+fn shielded(net: &str, by: &str) -> Stated {
+    Stated::Shielded(Shielded {
+        net: net.into(),
+        by: by.into(),
+    })
+}
+
+fn cleared(rows: &[&str]) -> Stated {
+    Stated::Cleared(Cleared { rows: v(rows) })
+}
+
+fn alike(gaps: &[(&str, &str)], why: &str) -> Stated {
+    Stated::Alike(Alike {
+        gaps: gaps.iter().map(|&(a, b)| (a.into(), b.into())).collect(),
+        why: why.into(),
+    })
+}
+
+fn spacing(a: &[&str], b: &[&str], times: i64) -> Stated {
+    Stated::Spaced(Spaced {
+        a: v(a),
+        b: v(b),
+        times,
+    })
+}
+
+fn width(nets: &[&str], nm: i64, layers: &[&str]) -> Widened {
+    Widened {
+        nets: v(nets),
+        nm,
+        layers: v(layers),
+    }
+}
+
+fn same(members: &[&str], coverage: Coverage) -> SameMetal {
+    SameMetal {
+        members: v(members),
+        coverage,
+    }
+}
+
+fn single(nets: &[&str], why: &str, at: &[&str]) -> Stated {
+    Stated::SingleCuts(SingleCuts {
+        nets: v(nets),
+        why: why.into(),
+        at: v(at),
+    })
+}
+
+fn relaxed(kind: Relaxed, nets: &[&str], layers: &[&str], why: &str) -> Stated {
+    Stated::Relaxation(Relaxation {
+        kind,
+        nets: v(nets),
+        layers: v(layers),
+        why: why.into(),
+    })
+}
+
+fn allowed(members: &[&str], why: &str) -> Stated {
+    Stated::AllowUnrelatedConductors(AllowUnrelatedConductors {
+        members: v(members),
+        why: why.into(),
+    })
+}
+
+fn order(first: &str, second: &str, relation: Relation, layers: &[&str]) -> Stated {
+    Stated::Ordered(Ordered {
+        first: first.into(),
+        second: second.into(),
+        relation,
+        layers: v(layers),
+    })
+}
+
+fn two(at: &[&str], along: Axis) -> Stated {
+    Stated::TwoCuts(TwoCuts { at: v(at), along })
+}
+
+#[test]
+fn each_statement_is_written_and_refused_as_the_python_does() {
+    let cases = [
+        (
+            shielded("vss", "vss"),
+            "err shield(\"vss\", by=\"vss\"): a net can't shield itself; choose a supply or ground",
+        ),
+        (
+            shielded("", "g"),
+            "err shield(\"\", by=\"g\"): name the net to shield",
+        ),
+        (
+            shielded("a", " "),
+            "err shield(\"a\", by=\" \"): name the net that shields it",
+        ),
+        (shielded("a", "vss"), "ok shield(\"a\", by=\"vss\")"),
+        (cleared(&[]), "err clear(): name the rows to keep clear"),
+        (
+            cleared(&["r1", " "]),
+            "err clear(\"r1\", \" \"): ' ' names no row",
+        ),
+        (
+            cleared(&["r1", "r1"]),
+            "err clear(\"r1\", \"r1\"): names r1 twice",
+        ),
+        (cleared(&["r1", "r2"]), "ok clear(\"r1\", \"r2\")"),
+        (
+            alike(&[("a", "b")], "w"),
+            "err alike(('a', 'b'), why='w'): name two gaps or more, each by its two rows",
+        ),
+        (
+            alike(&[("a", "b"), ("c", "")], "w"),
+            "err alike(('a', 'b'), ('c', ''), why='w'): ('c', ''): name a gap by the row above it and the row below it",
+        ),
+        (
+            alike(&[("a", "b"), ("a", "b")], "w"),
+            "err alike(('a', 'b'), ('a', 'b'), why='w'): names a to b twice",
+        ),
+        (
+            alike(&[("a", "b"), ("c", "d")], " "),
+            "err alike(('a', 'b'), ('c', 'd'), why=' '): say why the gaps are held equal (why=...)",
+        ),
+        (
+            alike(&[("a", "b"), ("c", "d")], "held"),
+            "ok alike(('a', 'b'), ('c', 'd'), why='held')",
+        ),
+        (
+            spacing(&["clk"], &["clk"], 2),
+            "err spacing(\"clk\", \"clk\", times=2): clk is on both sides",
+        ),
+        (
+            spacing(&[], &["b"], 2),
+            "err spacing((), \"b\", times=2): name a net, or nets, on each side",
+        ),
+        (
+            spacing(&["a"], &["b"], 1),
+            "err spacing(\"a\", \"b\", times=1): times=1: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+        ),
+        (
+            spacing(&["a", "b"], &["c"], 3),
+            "ok spacing((\"a\", \"b\"), \"c\", times=3)",
+        ),
+        (
+            Stated::Widened(width(&["a"], 0, &[])),
+            "err width(\"a\", 0): 0: a width is a whole number of nm, more than 0",
+        ),
+        (
+            Stated::Widened(width(&[], 100, &[])),
+            "err width((), 100): name a net, or nets",
+        ),
+        (
+            Stated::Widened(width(&["a"], 100, &[" "])),
+            "err width(\"a\", 100, layers=\" \"): layers=\" \": name a metal, or metals, from m2 up",
+        ),
+        (
+            Stated::Widened(width(&["a", "b"], 400, &["m2", "m3"])),
+            "ok width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))",
+        ),
+        (
+            Stated::SameMetal(same(&["M1"], Coverage::Nothing)),
+            "err same_metal(\"M1\", coverage=\"none\"): name the members of a matched group, at least two devices",
+        ),
+        (
+            Stated::SameMetal(same(&["M1", "M1", "M2"], Coverage::Nothing)),
+            "err same_metal(\"M1\", \"M1\", \"M2\", coverage=\"none\"): names M1 twice",
+        ),
+        (
+            Stated::SameMetal(same(&[" ", "M2"], Coverage::Nothing)),
+            "err same_metal(\" \", \"M2\", coverage=\"none\"): name each member, a device of the schematic's",
+        ),
+        (
+            Stated::SameMetal(same(&["M1", "M2"], Coverage::Equal)),
+            "ok same_metal(\"M1\", \"M2\", coverage=\"equal\")",
+        ),
+        (
+            single(&[], "w", &[]),
+            "err single_cuts((), why='w'): name a net, or nets, that keep single cuts",
+        ),
+        (
+            single(&["vdd"], "", &[]),
+            "err single_cuts(\"vdd\", why=''): say why the nets keep single cuts (why=...), which the sign-off table names",
+        ),
+        (
+            single(&["vdd"], "w", &[" "]),
+            "err single_cuts(\"vdd\", at=\" \", why='w'): name each via that keeps one cut (at=...) by its routing object's name",
+        ),
+        (
+            single(&["vdd"], "w", &["v", "v"]),
+            "err single_cuts(\"vdd\", at=(\"v\", \"v\"), why='w'): names v twice",
+        ),
+        // Python's spaces take in the information separators, but not a
+        // zero-width space.
+        (
+            single(&["vdd"], "\u{1c}", &[]),
+            "err single_cuts(\"vdd\", why='\\x1c'): say why the nets keep single cuts (why=...), which the sign-off table names",
+        ),
+        (
+            single(&["vdd"], "\u{200b}", &[]),
+            "ok single_cuts(\"vdd\", why='\\u200b')",
+        ),
+        (
+            single(&["vdd", "vss"], "it's", &["v1"]),
+            "ok single_cuts((\"vdd\", \"vss\"), at=\"v1\", why=\"it's\")",
+        ),
+        (
+            relaxed(Relaxed::LeastWidths, &["a"], &["m1", "m2"], "w"),
+            "ok least_widths(nets=\"a\", layers=(\"m1\", \"m2\"), why='w')",
+        ),
+        (
+            relaxed(Relaxed::LeastEndCaps, &["g"], &["poly"], "caps"),
+            "ok least_end_caps(nets=\"g\", why='caps')",
+        ),
+        (
+            relaxed(Relaxed::LeastSpaces, &[], &[], " "),
+            "err least_spaces(why=' '): say why the block keeps this minimum rule",
+        ),
+        (
+            relaxed(Relaxed::LeastWidths, &[" "], &[], "w"),
+            "err least_widths(nets=\" \", why='w'): name valid nets",
+        ),
+        (
+            relaxed(Relaxed::LeastWidths, &[], &[""], "w"),
+            "err least_widths(layers=\"\", why='w'): name valid metal layers",
+        ),
+        (
+            Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+                devices: v(&[]),
+                why: "w".into(),
+            }),
+            "ok no_matched_enclosures(why='w')",
+        ),
+        (
+            Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+                devices: v(&[" "]),
+                why: "w".into(),
+            }),
+            "err no_matched_enclosures(\" \", why='w'): name valid devices",
+        ),
+        (
+            Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+                devices: v(&["M1"]),
+                why: "".into(),
+            }),
+            "err no_matched_enclosures(\"M1\", why=''): say why the devices keep their cuts' least enclosures (why=...), which the sign-off table names",
+        ),
+        (
+            allowed(&["M1"], "w"),
+            "err allow_unrelated_conductors('M1', why='w'): name the matched group by all its members",
+        ),
+        (
+            allowed(&["M1", "M1"], "w"),
+            "err allow_unrelated_conductors('M1', 'M1', why='w'): names M1 twice",
+        ),
+        (
+            allowed(&[" ", "M2"], "w"),
+            "err allow_unrelated_conductors(' ', 'M2', why='w'): name valid devices",
+        ),
+        (
+            allowed(&["M1", "M2"], " "),
+            "err allow_unrelated_conductors('M1', 'M2', why=' '): say why the layout allows other nets' conductors over the group's gates (why=...), which the sign-off table names",
+        ),
+        (
+            allowed(&["M1", "M2"], "w"),
+            "ok allow_unrelated_conductors('M1', 'M2', why='w')",
+        ),
+        (
+            order("a", "a", Relation::Below, &[]),
+            "err order('a', 'a', 'below'): names a twice",
+        ),
+        (
+            order(" ", "b", Relation::Above, &[]),
+            "err order(' ', 'b', 'above'): name two objects of the routing",
+        ),
+        (
+            order("a", "b", Relation::LeftOf, &["m2"]),
+            "ok order('a', 'b', 'left of', layers=('m2',))",
+        ),
+        (
+            order("a", "b", Relation::RightOf, &["m2", "m3"]),
+            "ok order('a', 'b', 'right of', layers=('m2', 'm3'))",
+        ),
+        (
+            two(&[], Axis::X),
+            "err two_cuts(at=(), along='x'): name each via whose cuts stand two (at=...) by its routing object's name",
+        ),
+        (
+            two(&["v", "v"], Axis::Y),
+            "err two_cuts(at=(\"v\", \"v\"), along='y'): names v twice",
+        ),
+        (
+            two(&["v", "w"], Axis::X),
+            "ok two_cuts(at=(\"v\", \"w\"), along='x')",
+        ),
+        (
+            Stated::CutChoices(CutChoices {
+                mode: Mode::Heuristic,
+            }),
+            "ok cut_choices('heuristic')",
+        ),
+        (
+            Stated::CutChoices(CutChoices { mode: Mode::Auto }),
+            "ok cut_choices('auto')",
+        ),
+        (
+            relaxed(Relaxed::NoEndPads, &[], &[], "w"),
+            "ok no_end_pads(why='w')",
+        ),
+        (
+            relaxed(Relaxed::NoNotchFill, &["a"], &[], "w"),
+            "ok no_notch_fill(nets=\"a\", why='w')",
+        ),
+        (
+            relaxed(Relaxed::LeastEnclosures, &[], &["m2"], "w"),
+            "ok least_enclosures(layers=\"m2\", why='w')",
+        ),
+    ];
+    for (statement, expected) in cases {
+        assert_eq!(decoded(statement), expected);
+    }
+}
+
+#[test]
+fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
+    // statements_messages_test.py's refusals: a kind unset, and each
+    // enum unspecified or of a value that the file doesn't know.
+    use statements_rust_proto::ledare::{
+        CutChoices as C, Ordered as O, SameMetal as S, TwoCuts as T,
+    };
+    let refused = |kind: Option<statement::Kind>| {
+        from_message(&messages::Statement {
+            kind,
+            ..Default::default()
+        })
+        .expect_err("refused")
+    };
+    let coverage = |n| {
+        Some(statement::Kind::SameMetal(Box::new(S {
+            members: v(&["M1", "M2"]),
+            coverage: EnumValue::from(n),
+            ..Default::default()
+        })))
+    };
+    let relation = |n| {
+        Some(statement::Kind::Ordered(Box::new(O {
+            first: "a".into(),
+            second: "b".into(),
+            relation: EnumValue::from(n),
+            ..Default::default()
+        })))
+    };
+    let along = |n| {
+        Some(statement::Kind::TwoCuts(Box::new(T {
+            at: v(&["v"]),
+            along: EnumValue::from(n),
+            ..Default::default()
+        })))
+    };
+    let mode = |n| {
+        Some(statement::Kind::CutChoices(Box::new(C {
+            mode: EnumValue::from(n),
+            ..Default::default()
+        })))
+    };
+    for (kind, words) in [
+        (None, "statement: its kind is unset"),
+        (coverage(0), "statement.same_metal.coverage: unspecified"),
+        (
+            coverage(5),
+            "statement.same_metal.coverage: unknown value 5",
+        ),
+        (relation(0), "statement.ordered.relation: unspecified"),
+        (relation(9), "statement.ordered.relation: unknown value 9"),
+        (along(0), "statement.two_cuts.along: unspecified"),
+        (along(3), "statement.two_cuts.along: unknown value 3"),
+        (mode(0), "statement.cut_choices.mode: unspecified"),
+        (mode(4), "statement.cut_choices.mode: unknown value 4"),
+    ] {
+        assert_eq!(refused(kind), words);
+    }
+    // And one that Layout.state refuses, in stated_problem's words.
+    let shield = Some(statement::Kind::Shielded(Box::new(
+        statements_rust_proto::ledare::Shielded {
+            net: "vss".into(),
+            by: "vss".into(),
+            ..Default::default()
+        },
+    )));
+    assert!(refused(shield).ends_with("a net can't shield itself; choose a supply or ground"));
+}
+
+#[test]
+fn every_kind_of_the_textproto_decodes_to_its_record() {
+    // testdata/statements.txtpb, a statement of every kind, which Python
+    // encoded: each its whole record, in order.
+    let stated = Statements::decode_from_slice(&runfile("STATEMENTS")).expect("decodes");
+    let found: Vec<Stated> = stated
+        .statements
+        .iter()
+        .map(|m| from_message(m).expect("a statement"))
+        .collect();
+    let widened = |nets: &[&str], nm, layers: &[&str]| Stated::Widened(width(nets, nm, layers));
+    let same = |members: &[&str], coverage| Stated::SameMetal(same(members, coverage));
+    let declined = |devices: &[&str], why: &str| {
+        Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+            devices: v(devices),
+            why: why.into(),
+        })
+    };
+    let expected = vec![
+        shielded("clk", "vss"),
+        cleared(&["pair", "load"]),
+        alike(
+            &[("a", "b"), ("c", "d")],
+            "the picture's declarations keep the gaps each other's images",
+        ),
+        spacing(&["clk"], &["outn", "outp"], 2),
+        widened(&["vdd"], 600, &[]),
+        widened(&["vss", "vdd"], 800, &["m2", "m3"]),
+        same(&["M1", "M2"], Coverage::Nothing),
+        same(&["M3", "M4"], Coverage::Equal),
+        single(&["vdd"], "the landing's pad stands too near", &[]),
+        single(&["x"], "a named via", &["via.E.sink1+3"]),
+        relaxed(Relaxed::LeastWidths, &["clk"], &["m2"], "measured load"),
+        relaxed(Relaxed::NoEndPads, &["clk"], &["m2"], "measured load"),
+        relaxed(Relaxed::NoNotchFill, &[], &[], "the whole cell"),
+        relaxed(Relaxed::LeastEndCaps, &["clk"], &[], "every layer"),
+        relaxed(Relaxed::LeastEnclosures, &[], &["m1"], "every net"),
+        relaxed(Relaxed::LeastSpaces, &["x"], &["poly", "diff"], "the rows"),
+        declined(&[], "every matched device"),
+        declined(&["M1", "M2"], "the pair"),
+        allowed(&["M1", "M2"], "the bus"),
+        order("w", "v", Relation::Below, &["m2"]),
+        order("a", "b", Relation::LeftOf, &[]),
+        order("a", "b", Relation::RightOf, &[]),
+        order("a", "b", Relation::Above, &[]),
+        two(&["v", "u"], Axis::X),
+        two(&["w"], Axis::Y),
+        Stated::CutChoices(CutChoices { mode: Mode::Auto }),
+        Stated::CutChoices(CutChoices {
+            mode: Mode::Heuristic,
+        }),
+    ];
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn every_field_of_every_kind_reaches_its_record() {
+    // A message of each kind with each of its fields set, none at its
+    // default, and the whole record that it holds.
+    use cell_rust_proto::ledare::{
+        AllowUnrelatedConductors as AllowedMessage, RelaxationStatement,
+    };
+    use parameters_rust_proto::ledare::{
+        NoMatchedEnclosures as DeclinedMessage, SingleCuts as SingleMessage,
+    };
+    use statements_rust_proto::ledare::{
+        Alike as AlikeMessage, AlikeGap, Cleared as ClearedMessage, CutChoices as ChoicesMessage,
+        Ordered as OrderedMessage, SameMetal as SameMessage, Shielded as ShieldedMessage,
+        Spaced as SpacedMessage, TwoCuts as TwoMessage, Widened as WidenedMessage,
+    };
+    let relaxation = || {
+        Box::new(RelaxationStatement {
+            nets: v(&["n1", "n2"]),
+            layers: v(&["m2", "m3"]),
+            why: "kept".into(),
+            ..Default::default()
+        })
+    };
+    let relaxed_record = |kind| relaxed(kind, &["n1", "n2"], &["m2", "m3"], "kept");
+    let cases: Vec<(statement::Kind, Stated)> = vec![
+        (
+            statement::Kind::Shielded(Box::new(ShieldedMessage {
+                net: "clk".into(),
+                by: "vss".into(),
+                ..Default::default()
+            })),
+            shielded("clk", "vss"),
+        ),
+        (
+            statement::Kind::Cleared(Box::new(ClearedMessage {
+                rows: v(&["r2", "r1"]),
+                ..Default::default()
+            })),
+            cleared(&["r2", "r1"]),
+        ),
+        (
+            statement::Kind::Alike(Box::new(AlikeMessage {
+                gaps: vec![
+                    AlikeGap {
+                        upper: "a".into(),
+                        lower: "b".into(),
+                        ..Default::default()
+                    },
+                    AlikeGap {
+                        upper: "c".into(),
+                        lower: "d".into(),
+                        ..Default::default()
+                    },
+                ],
+                why: "images".into(),
+                ..Default::default()
+            })),
+            alike(&[("a", "b"), ("c", "d")], "images"),
+        ),
+        (
+            statement::Kind::Spaced(Box::new(SpacedMessage {
+                a: v(&["b", "a"]),
+                b: v(&["c"]),
+                times: 3,
+                ..Default::default()
+            })),
+            spacing(&["b", "a"], &["c"], 3),
+        ),
+        (
+            statement::Kind::Widened(Box::new(WidenedMessage {
+                nets: v(&["b", "a"]),
+                nm: 700,
+                layers: v(&["m3", "m2"]),
+                ..Default::default()
+            })),
+            Stated::Widened(width(&["b", "a"], 700, &["m3", "m2"])),
+        ),
+        (
+            statement::Kind::SameMetal(Box::new(SameMessage {
+                members: v(&["M2", "M1"]),
+                coverage: EnumValue::from(same_metal::Coverage::EQUAL),
+                ..Default::default()
+            })),
+            Stated::SameMetal(same(&["M2", "M1"], Coverage::Equal)),
+        ),
+        (
+            statement::Kind::SingleCuts(Box::new(SingleMessage {
+                nets: v(&["vss", "vdd"]),
+                why: Some("tight".into()),
+                at: v(&["v2", "v1"]),
+                ..Default::default()
+            })),
+            single(&["vss", "vdd"], "tight", &["v2", "v1"]),
+        ),
+        (
+            statement::Kind::LeastWidths(relaxation()),
+            relaxed_record(Relaxed::LeastWidths),
+        ),
+        (
+            statement::Kind::NoEndPads(relaxation()),
+            relaxed_record(Relaxed::NoEndPads),
+        ),
+        (
+            statement::Kind::NoNotchFill(relaxation()),
+            relaxed_record(Relaxed::NoNotchFill),
+        ),
+        (
+            statement::Kind::LeastEndCaps(relaxation()),
+            relaxed_record(Relaxed::LeastEndCaps),
+        ),
+        (
+            statement::Kind::LeastEnclosures(relaxation()),
+            relaxed_record(Relaxed::LeastEnclosures),
+        ),
+        (
+            statement::Kind::LeastSpaces(relaxation()),
+            relaxed_record(Relaxed::LeastSpaces),
+        ),
+        (
+            statement::Kind::NoMatchedEnclosures(Box::new(DeclinedMessage {
+                devices: v(&["M2", "M1"]),
+                why: Some("costly".into()),
+                ..Default::default()
+            })),
+            Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+                devices: v(&["M2", "M1"]),
+                why: "costly".into(),
+            }),
+        ),
+        (
+            statement::Kind::AllowUnrelatedConductors(Box::new(AllowedMessage {
+                members: v(&["M2", "M1"]),
+                why: "bus".into(),
+                ..Default::default()
+            })),
+            allowed(&["M2", "M1"], "bus"),
+        ),
+        (
+            statement::Kind::Ordered(Box::new(OrderedMessage {
+                first: "w".into(),
+                second: "v".into(),
+                relation: EnumValue::from(ordered::Relation::RIGHT_OF),
+                layers: v(&["m3", "m2"]),
+                ..Default::default()
+            })),
+            order("w", "v", Relation::RightOf, &["m3", "m2"]),
+        ),
+        (
+            statement::Kind::TwoCuts(Box::new(TwoMessage {
+                at: v(&["v2", "v1"]),
+                along: EnumValue::from(two_cuts::Axis::Y),
+                ..Default::default()
+            })),
+            two(&["v2", "v1"], Axis::Y),
+        ),
+        (
+            statement::Kind::CutChoices(Box::new(ChoicesMessage {
+                mode: EnumValue::from(cut_choices::Mode::HEURISTIC),
+                ..Default::default()
+            })),
+            Stated::CutChoices(CutChoices {
+                mode: Mode::Heuristic,
+            }),
+        ),
+    ];
+    assert_eq!(cases.len(), 18);
+    for (kind, record) in cases {
+        let message = messages::Statement {
+            kind: Some(kind),
+            ..Default::default()
+        };
+        assert_eq!(from_message(&message), Ok(record));
+    }
+}
+
+#[test]
+fn the_normalizers_sort_each_side_once() {
+    assert_eq!(
+        spaced(&v(&["b", "a", "a"]), &v(&["c"]), 3).to_string(),
+        "spacing((\"a\", \"b\"), \"c\", times=3)"
+    );
+    assert_eq!(
+        spaced(&v(&["z"]), &v(&["b", "a"]), 2).to_string(),
+        "spacing((\"a\", \"b\"), \"z\", times=2)"
+    );
+    assert_eq!(
+        widened(&v(&["b", "a"]), 400, &v(&["m3", "m2", "m3"])).to_string(),
+        "width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))"
+    );
+    assert_eq!(
+        widened(&v(&["a"]), 400, &[]).to_string(),
+        "width(\"a\", 400)"
+    );
+}
+
+/// The bytes of a file of the test's runfiles, by the variable that holds
+/// its rlocation path.
+fn runfile(variable: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).expect("an rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    std::fs::read(file).expect("the file's bytes")
+}
+
+/// A PDK's descriptor, which the build compiled, by its name.
+fn tech(name: &str) -> Tech {
+    let bytes = runfile(&name.to_uppercase());
+    Tech::new(Pdk::decode_from_slice(&bytes).expect("decodes")).expect("rules")
+}
+
+fn device(name: &str, g: &str, s: &str, d: &str) -> Device {
+    Device {
+        name: name.into(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            g: g.into(),
+            s: s.into(),
+            d: d.into(),
+            finger_width_nm: 1000,
+            length_nm: 150,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The tests' block: nets, MOSFETs M1, M2 and M4 and a resistor, M1 and M2
+/// a matched group that asks for the same metal, and M2 and M4 one that
+/// doesn't.
+fn block() -> Module {
+    let group = |members: &[&str], equal: bool| Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: v(members),
+            geometry: if equal {
+                vec![EnumValue::from(match_group::Geometry::EQUAL_METAL_COVERAGE)]
+            } else {
+                vec![]
+            },
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let resistor = Device {
+        name: "R1".into(),
+        kind: Some(device::Kind::PdkResistor(Box::default())),
+        ..Default::default()
+    };
+    Module {
+        name: "blk".into(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: v(&["a", "b", "g", "s", "d", "vdd", "vss"]),
+            devices: vec![
+                device("M1", "g", "s", "d"),
+                device("M2", "g", "s", "d"),
+                device("M4", "g", "s", "s"),
+                resistor,
+            ],
+            intents: vec![
+                group(&["M1", "M2"], true),
+                group(&["M2", "M4"], false),
+                Intent {
+                    kind: Some(intent::Kind::Symmetry(Box::default())),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_blocks_widths_are_checked_against_its_nets_and_metals() {
+    let tech = tech("sky130A");
+    let module = block();
+    let w = width(&["a"], 400, &[]);
+    let check = |frozen, stated: &[Stated], statement: &Widened| {
+        routed_width_problem(&tech, &module, "blk", frozen, stated, statement).unwrap_or_default()
+    };
+    for (frozen, stated, statement, expected) in [
+        (
+            true,
+            vec![],
+            w.clone(),
+            "width(\"a\", 400): blk is finished",
+        ),
+        (
+            false,
+            vec![],
+            width(&["a"], 400, &["m1"]),
+            "width(\"a\", 400, layers=\"m1\"): m1 is no layer that a width sizes: its wires are the contacts' stubs and straps, which keep their least, and a rail's height is place_rows's rail_widths",
+        ),
+        (
+            false,
+            vec![],
+            width(&["a"], 400, &["via1"]),
+            "width(\"a\", 400, layers=\"via1\"): via1 is a cut, not a metal; a width sizes m2, m3, m4, m5",
+        ),
+        (
+            false,
+            vec![],
+            width(&["a"], 400, &["nope"]),
+            "width(\"a\", 400, layers=\"nope\"): nope is no metal of sky130A; a width sizes m2, m3, m4, m5",
+        ),
+        (
+            false,
+            vec![],
+            width(&["zz"], 400, &[]),
+            "width(\"zz\", 400): zz is not a net of blk",
+        ),
+        (
+            false,
+            vec![],
+            width(&["zz", "yy", "a"], 400, &[]),
+            "width((\"zz\", \"yy\", \"a\"), 400): yy and zz are not nets of blk",
+        ),
+        (
+            false,
+            vec![Stated::Widened(width(&["a", "b"], 600, &[]))],
+            w.clone(),
+            "width(\"a\", 400): a is already 0.6 um wide (width((\"a\", \"b\"), 600)): a net's wires are one width",
+        ),
+        (
+            false,
+            vec![Stated::Widened(width(&["a"], 400, &["m3"]))],
+            w.clone(),
+            "width(\"a\", 400): a is already sized on m3 (width(\"a\", 400, layers=\"m3\")): one statement sizes a net's wires",
+        ),
+        (
+            false,
+            vec![Stated::Widened(width(&["b"], 600, &[]))],
+            w.clone(),
+            "",
+        ),
+        (
+            false,
+            vec![shielded("a", "vss"), Stated::Widened(w.clone())],
+            width(&["a"], 400, &["m3"]),
+            "width(\"a\", 400, layers=\"m3\"): a is already sized on every metal from m2 up (width(\"a\", 400)): one statement sizes a net's wires",
+        ),
+    ] {
+        assert_eq!(check(frozen, &stated, &statement), expected);
+    }
+    assert_eq!(sized_layers(&tech, &w), ["m2", "m3", "m4", "m5"]);
+    assert_eq!(sized_layers(&tech, &width(&["a"], 400, &["m3"])), ["m3"]);
+    let metals = &tech.pdk().layout.metals;
+    let least: Vec<i64> = metals
+        .iter()
+        .map(|m| least_spacing(&tech, m, 3).expect("a space"))
+        .collect();
+    assert_eq!(least, [420, 420, 900, 900, 4800]);
+}
+
+#[test]
+fn a_spacing_from_its_own_shield_is_refused() {
+    let shield = shielded("a", "vss");
+    let apart = Spaced {
+        a: v(&["a"]),
+        b: v(&["vss"]),
+        times: 3,
+    };
+    let words = "spacing(\"a\", \"vss\", times=3): vss shields a (shield(\"a\", by=\"vss\")) within \
+                 room for another wire of it, which a spacing of the two contradicts once it asks \
+                 for that room (from 3 times the least spacing, where a layer's wires are as wide \
+                 as its spacing) and short of it narrows: state one or the other";
+    assert_eq!(
+        routed_spacing_problem("blk", false, std::slice::from_ref(&shield), &apart).as_deref(),
+        Some(words)
+    );
+    assert_eq!(
+        routed_spacing_problem("blk", true, &[], &apart).as_deref(),
+        Some("spacing(\"a\", \"vss\", times=3): blk is finished")
+    );
+    assert_eq!(
+        routed_spacing_problem("blk", false, &[shielded("b", "vss")], &apart),
+        None
+    );
+    let stated = [shield.clone(), Stated::Spaced(apart)];
+    assert_eq!(spaced_from_shield(&shield, &stated).as_deref(), Some(words));
+}
+
+#[test]
+fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
+    let module = block();
+    let check = |frozen, statement: SameMetal| {
+        block_same_metal_problem(&module, "blk", frozen, &statement).unwrap_or_default()
+    };
+    for (frozen, statement, expected) in [
+        (
+            true,
+            same(&["M1", "M2"], Coverage::Nothing),
+            "same_metal(\"M1\", \"M2\", coverage=\"none\"): blk is finished",
+        ),
+        (
+            false,
+            same(&["M1", "R1", "MX"], Coverage::Nothing),
+            "same_metal(\"M1\", \"R1\", \"MX\", coverage=\"none\"): R1 and MX are not MOSFETs of blk",
+        ),
+        (
+            false,
+            same(&["M1", "MX"], Coverage::Nothing),
+            "same_metal(\"M1\", \"MX\", coverage=\"none\"): MX is not a MOSFET of blk",
+        ),
+        (
+            false,
+            same(&["M1", "M4"], Coverage::Nothing),
+            "same_metal(\"M1\", \"M4\", coverage=\"none\"): M1 and M4 aren't a matched group of blk's, whose intent it serves",
+        ),
+        (
+            false,
+            same(&["M2", "M4"], Coverage::Equal),
+            "same_metal(\"M2\", \"M4\", coverage=\"equal\"): the group M2/M4 doesn't ask for the same metal (EqualMetalCoverage, which the moderate and precise presets include), the intent that it serves",
+        ),
+        (false, same(&["M2", "M1"], Coverage::Equal), ""),
+    ] {
+        assert_eq!(check(frozen, statement), expected);
+    }
+    let names: Vec<String> = mosfets(&module).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["M1", "M2", "M4"]);
+    // A module of SPICE text has no netlist: no MOSFETs.
+    let spice = Module {
+        name: "x".into(),
+        ..Default::default()
+    };
+    assert!(mosfets(&spice).is_empty());
+}
+
+#[test]
+fn generated_shapes_are_on_the_pdks_layers_and_the_blocks_nets() {
+    let tech = tech("sky130A");
+    let module = block();
+    let r = rect(0, 0, 1, 1);
+    for (s, expected) in [
+        (shape("nope", r, "a"), "sky130A has no layer 'nope'"),
+        (shape("m1", r, "zz"), "blk has no net 'zz'"),
+        (shape("m1", r, ""), ""),
+        (shape("m1", r, "a"), ""),
+    ] {
+        assert_eq!(
+            generated_problem(&tech, &module, "blk", &s).unwrap_or_default(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn a_blocks_statements_state_its_single_and_two_cut_vias() {
+    let stated = [
+        single(&["vdd"], "w", &[]),
+        single(&["vss"], "w", &["v1", "v2"]),
+        single(&["a"], "x", &["v1"]),
+        two(&["v3", "v4"], Axis::Y),
+        two(&["v3"], Axis::X),
+        Stated::CutChoices(CutChoices {
+            mode: Mode::Heuristic,
+        }),
+        Stated::CutChoices(CutChoices { mode: Mode::Auto }),
+    ];
+    assert_eq!(
+        single_nets(&stated).into_iter().collect::<Vec<_>>(),
+        ["vdd"]
+    );
+    let vias: Vec<(String, String)> = single_vias(&stated)
+        .into_iter()
+        .map(|(v, s)| (v, s.to_string()))
+        .collect();
+    assert_eq!(
+        vias,
+        [
+            (
+                "v1".to_string(),
+                "single_cuts(\"a\", at=\"v1\", why='x')".to_string()
+            ),
+            (
+                "v2".to_string(),
+                "single_cuts(\"vss\", at=(\"v1\", \"v2\"), why='w')".to_string()
+            ),
+        ]
+    );
+    let twos: Vec<(String, &str, String)> = stated_two_cut_vias(&stated)
+        .into_iter()
+        .map(|(v, (a, s))| (v, a.word(), s.to_string()))
+        .collect();
+    assert_eq!(
+        twos,
+        [
+            (
+                "v3".to_string(),
+                "x",
+                "two_cuts(at=\"v3\", along='x')".to_string()
+            ),
+            (
+                "v4".to_string(),
+                "y",
+                "two_cuts(at=(\"v3\", \"v4\"), along='y')".to_string()
+            ),
+        ]
+    );
+    assert_eq!(cut_mode(&stated), Mode::Heuristic);
+    assert_eq!(cut_mode(&[]), Mode::Auto);
+    let covers = |nets: &[&str], layers: &[&str], a, b, layer| {
+        let Stated::Relaxation(r) = relaxed(Relaxed::LeastSpaces, nets, layers, "w") else {
+            unreachable!()
+        };
+        r.covers(a, b, layer)
+    };
+    assert_eq!(
+        [
+            covers(&["a"], &["m2"], "b", "a", "m2"),
+            covers(&["a"], &["m2"], "b", "c", "m2"),
+            covers(&[], &["m2"], "b", "c", "m3"),
+            covers(&[], &[], "b", "c", "m3"),
+        ],
+        [true, false, false, true]
+    );
+}
+
+#[test]
+fn a_groups_gates_and_their_shares_under_metal() {
+    let module = block();
+    let mosfets = mosfets(&module);
+    let c = |x: i64| rect(x, 0, x + 150, 1000);
+    let shapes = [
+        shape("diff", c(0), ""),
+        shape("poly", rect(0, -200, 150, 1200), "g"),
+        shape("diff", rect(-300, 0, 0, 1000), "s"),
+        shape("diff", rect(150, 0, 450, 1000), "d"),
+        shape("diff", c(4000), ""),
+        shape("poly", rect(4000, -200, 4150, 1200), "g"),
+        shape("diff", rect(3700, 0, 4000, 1000), "s"),
+        shape("diff", rect(4150, 0, 4450, 1000), "s"),
+    ];
+    // M1's channel is M1's or M2's, which can't be told apart; M4's is
+    // M4's; a member named twice is one.
+    let found = gates(
+        &shapes,
+        &same(&["M4", "M1", "MX", "M4"], Coverage::Nothing),
+        &mosfets,
+    );
+    assert_eq!(
+        found,
+        [
+            ("M4".to_string(), vec![c(4000)]),
+            ("M1".to_string(), vec![]),
+            ("MX".to_string(), vec![]),
+        ]
+    );
+    let covering = [
+        shape("m1", rect(0, 0, 100, 500), "x"),
+        shape("m1", rect(50, 250, 150, 1000), "y"),
+        shape("li", rect(4000, 0, 4150, 1000), "z"),
+    ];
+    let channels = [
+        ("M1".to_string(), vec![c(0)]),
+        ("M4".to_string(), vec![c(4000)]),
+    ];
+    let share = |layer| {
+        shares(&channels, &covering, layer)
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(share("m1"), [0.75, 0.0]);
+    assert_eq!(share("li"), [0.0, 1.0]);
+    assert_eq!(share("m2"), [0.0, 0.0]);
+    assert_eq!(covered_area(&[c(0), c(4000)], &covering), 262_500);
+    assert_eq!(clipped(&rect(0, 0, 10, 10), &rect(10, 0, 20, 10)), None);
+    assert_eq!(
+        clipped(&rect(0, 0, 10, 10), &rect(5, 5, 20, 20)),
+        Some(rect(5, 5, 10, 10))
+    );
+}
+
+#[test]
+fn a_wire_between_two_vias_is_a_column_however_short() {
+    // techniques_test.py: on sky130A an m3 wire between two vias' pads, as
+    // short as m3's minimum area lets it be with them, is shorter than one
+    // via3 pad sized to that area alone.
+    let tech = tech("sky130A");
+    let tallest = pad_height(&tech, "m3").expect("a pad");
+    assert_eq!(tallest, 750);
+    let (cut, width, margin) = (200, 300, 65);
+    let top = tallest - tech.grid();
+    let cuts = [
+        shape("via2", rect(0, margin, cut, margin + cut), "a"),
+        shape("via2", rect(0, top - margin - cut, cut, top - margin), "a"),
+    ];
+    let strip = shape("m3", rect(0, 0, width, top), "a");
+    let columns = |shapes: &[Shape<'_>]| columns_of(&tech, shapes, "m3").expect("columns");
+    assert_eq!(
+        columns(&[strip, cuts[0], cuts[1]]),
+        [("a".to_string(), vec![strip.rect])]
+    );
+    // One via's: a pad, not a column.
+    assert_eq!(columns(&[strip, cuts[0]]), []);
+    // Two cuts at one height, as of a stack, aren't one above the other.
+    let low = cuts[0].rect;
+    let stacked = shape("via3", rect(low.x0, low.y0, low.x1 + 20, low.y1 + 20), "a");
+    assert_eq!(columns(&[strip, cuts[0], stacked]), []);
+    // Another net's cuts don't make it one.
+    let other = [
+        shape("via2", cuts[0].rect, "b"),
+        shape("via2", cuts[1].rect, "b"),
+    ];
+    assert_eq!(columns(&[strip, other[0], other[1]]), []);
+    // A strip as wide as it is tall is no column.
+    assert_eq!(columns(&[shape("m3", rect(0, 0, 2000, 2000), "a")]), []);
+}
+
+/// a's m3 column on sky130A, 0.3 um wide and 3 um tall, with vss's m3
+/// `left` and `right` from it, and `extra`.
+fn flanked<'a>(left: i64, right: i64, extra: &[Shape<'a>]) -> Vec<Shape<'a>> {
+    let w = 300;
+    let mut found = vec![
+        shape("m3", rect(0, 0, w, 3000), "a"),
+        shape("m3", rect(-left - w, -100, -left, 3100), "vss"),
+        shape("m3", rect(w + right, -100, 2 * w + right, 3100), "vss"),
+    ];
+    found.extend_from_slice(extra);
+    found
+}
+
+/// `flanked`'s shields landed on vss's tap rail, each through m2 and
+/// via1 and via2.
+fn on_rail<'a>(extra: &[Shape<'a>]) -> Vec<Shape<'a>> {
+    let w = 300;
+    let mut found = vec![
+        shape("m3", rect(0, 0, w, 3000), "a"),
+        shape("tap", rect(-3000, -2000, 3000, -1800), "vss"),
+        shape("m1", rect(-3000, -2000, 3000, -1800), "vss"),
+    ];
+    for x in [-300 - w, w + 300] {
+        found.extend([
+            shape("m3", rect(x, -100, x + w, 3100), "vss"),
+            shape("m2", rect(x, -2000, x + w, 3000), "vss"),
+            shape("via1", rect(x + 10, -1990, x + 160, -1840), "vss"),
+            shape("via2", rect(x + 10, 2800, x + 210, 3000), "vss"),
+        ]);
+    }
+    found.extend_from_slice(extra);
+    found
+}
+
+#[test]
+fn shields_hold_or_break_as_the_python_finds_them() {
+    let tech = tech("sky130A");
+    let statement = [Shielded {
+        net: "a".into(),
+        by: "vss".into(),
+    }];
+    let pin = |x1| Pin {
+        net: "vss",
+        layer: "m3",
+        rect: rect(-1000, 3000, x1, 3100),
+    };
+    let column = "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um";
+    let b_m3 = [shape("m3", rect(320, 500, 340, 900), "b")];
+    let b_m4 = [shape("m4", rect(-50, 1000, 350, 2500), "b")];
+    let between = [shape("m4", rect(350, 1000, 550, 2500), "b")];
+    let under = [shape("m2", rect(-50, 1000, 350, 2500), "b")];
+    let cases: Vec<(Vec<Shape<'_>>, Vec<Pin<'_>>, Vec<String>)> = vec![
+        (
+            flanked(300, 300, &[]),
+            vec![],
+            ["left, at x = -0.45 um", "right, at x = 0.75 um"]
+                .map(|at| format!("{column} has vss's m3 on its {at}, from y = 0 to 3 um, which joins neither vss's tap rail nor its pin through metal"))
+                .to_vec(),
+        ),
+        (flanked(300, 300, &[]), vec![pin(1000)], vec![]),
+        (on_rail(&[]), vec![], vec![]),
+        (
+            flanked(300, 1500, &[]),
+            vec![pin(2000)],
+            vec![format!("{column} has vss's m3 on its right, at x = 1.95 um, from y = 0 to 3 um, 1.5 um from it, where another m3 wire fits between (from 0.9 um)")],
+        ),
+        (
+            flanked(300, 300, &b_m3),
+            vec![pin(2000)],
+            vec![format!("{column} has b's m3 nearest on its right, at x = 0.33 um, from y = 0.5 to 0.9 um, not vss's")],
+        ),
+        (
+            vec![shape("m3", rect(0, 0, 300, 3000), "a")],
+            vec![],
+            ["left", "right"]
+                .map(|side| format!("{column} has no m3 on its {side} from y = 0 to 3 um, where vss's should be"))
+                .to_vec(),
+        ),
+        (
+            flanked(300, 300, &b_m4),
+            vec![pin(2000)],
+            vec![format!("{column} has b's m4 column over it from y = 1 to 2.5 um")],
+        ),
+        (
+            on_rail(&between),
+            vec![],
+            vec![format!("{column} has b's m4 column between it and vss's m3 on its right, from y = 1 to 2.5 um")],
+        ),
+        (
+            on_rail(&under),
+            vec![],
+            vec![format!("{column} has b's m2 column under it from y = 1 to 2.5 um")],
+        ),
+        (
+            vec![shape("m2", rect(0, 0, 3000, 200), "a")],
+            vec![],
+            vec!["shield(\"a\", by=\"vss\"): a has no column, a vertical strip of its metal on m3 or m4 or m5, to shield".to_string()],
+        ),
+    ];
+    for (shapes, pins, expected) in cases {
+        assert_eq!(
+            unshielded_columns(&tech, &shapes, &pins, &statement).expect("checked"),
+            expected
+        );
+    }
+    assert_eq!(
+        unshielded_columns(&tech, &[], &[], &[]).expect("none"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_shields_stretches_strips_and_neighbours_read_as_the_pythons() {
+    let tech = tech("sky130A");
+    let statement = [Shielded {
+        net: "a".into(),
+        by: "vss".into(),
+    }];
+    let check =
+        |shapes: &[Shape<'_>]| unshielded_columns(&tech, shapes, &[], &statement).expect("checked");
+    let column = "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um";
+    // Two of b's shapes nearest in turn, one stretch above the other: one
+    // problem, at the first.
+    let merged = on_rail(&[
+        shape("m3", rect(320, 500, 340, 900), "b"),
+        shape("m3", rect(330, 900, 350, 1300), "b"),
+    ]);
+    assert_eq!(
+        check(&merged),
+        [format!(
+            "{column} has b's m3 nearest on its right, at x = 0.33 um, from y = 0.5 to 1.3 um, not vss's"
+        )]
+    );
+    // A column of two rectangles that touch, and a shield farther left
+    // listed first: the nearer one counts.
+    let mut joined = vec![
+        shape("m3", rect(0, 0, 300, 1500), "a"),
+        shape("m3", rect(0, 1500, 300, 3000), "a"),
+    ];
+    joined.extend(on_rail(&[]).into_iter().skip(1));
+    assert_eq!(check(&joined), Vec::<String>::new());
+    let mut farther = vec![shape("m3", rect(-2000, -100, -1700, 3100), "vss")];
+    farther.extend(on_rail(&[]));
+    assert_eq!(check(&farther), Vec::<String>::new());
+    // A column on the top metal, which has no metal above, and the
+    // shielded net's own column beside it on the one below.
+    let top = [
+        shape("m5", rect(0, 0, 1600, 20000), "a"),
+        shape("m4", rect(-3000, 0, -2500, 20000), "vss"),
+        shape("m4", rect(5000, 0, 5500, 20000), "a"),
+    ];
+    assert_eq!(
+        check(&top),
+        [
+            "shield(\"a\", by=\"vss\"): a's m4 column at x = 5.25 um has vss's m4 on its left, at x = -2.75 um, from y = 0 to 20 um, which joins neither vss's tap rail nor its pin through metal",
+            "shield(\"a\", by=\"vss\"): a's m4 column at x = 5.25 um has no m4 on its right from y = 0 to 20 um, where vss's should be",
+            "shield(\"a\", by=\"vss\"): a's m5 column at x = 0.8 um has no m5 on its left from y = 0 to 20 um, where vss's should be",
+            "shield(\"a\", by=\"vss\"): a's m5 column at x = 0.8 um has no m5 on its right from y = 0 to 20 um, where vss's should be",
+        ]
+    );
+}
+
+#[test]
+fn two_nets_shielded_by_one_read_its_landing_once() {
+    // a's shields land on vss's rail; t's column, far right, has vss's
+    // nearest on its left, far, and none on its right.
+    let tech = tech("sky130A");
+    let statements = [
+        Shielded {
+            net: "a".into(),
+            by: "vss".into(),
+        },
+        Shielded {
+            net: "t".into(),
+            by: "vss".into(),
+        },
+    ];
+    let shapes = on_rail(&[shape("m3", rect(5000, 0, 5300, 3000), "t")]);
+    let column = "shield(\"t\", by=\"vss\"): t's m3 column at x = 5.15 um";
+    assert_eq!(
+        unshielded_columns(&tech, &shapes, &[], &statements).expect("checked"),
+        [
+            format!(
+                "{column} has vss's m3 on its left, at x = 0.75 um, from y = 0 to 3 um, 4.1 um \
+                 from it, where another m3 wire fits between (from 0.9 um)"
+            ),
+            format!("{column} has no m3 on its right from y = 0 to 3 um, where vss's should be"),
+        ]
+    );
+}
+
+#[test]
+fn a_net_named_with_a_space_is_worded_where_the_python_raises() {
+    // An m4 column of "b c" between a's column and its landed shield: the
+    // Python raises on splitting its own description of the stretch, on a
+    // net that a circuit's validation refuses; the Rust words the problem
+    // as for any other net, the crate's one known difference.
+    let tech = tech("sky130A");
+    let statement = [Shielded {
+        net: "a".into(),
+        by: "vss".into(),
+    }];
+    let shapes = on_rail(&[shape("m4", rect(350, 1000, 550, 2500), "b c")]);
+    assert_eq!(
+        unshielded_columns(&tech, &shapes, &[], &statement).expect("checked"),
+        [
+            "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um has b c's m4 column between \
+          it and vss's m3 on its right, from y = 1 to 2.5 um"
+        ]
+    );
+}
