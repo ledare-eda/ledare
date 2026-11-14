@@ -90,14 +90,22 @@ there, a drawing request (`passes.drawing`); and the room, of a failed lowering
 (`passes.room_of`) or of a request (`passes.needed_room`). MR 11.7's binary,
 `lower`, public, run with `bazel run` and described in routing.md's "Lowering a
 request", takes any of them (`LoweringRequest`, a oneof) and writes a `Result`
-(a oneof of a drawing, a decision, a failure, a room or none), exit 0 for any
-result, 1 for a malformed request and 2 for a fault. The Rust program, `lower`,
-keeps that contract; a panic is its fault, exit 2, as an AssertionError is
-11.7's. It reads and writes its files, `-` naming stdin or stdout, so that a
-caller can pipe. It decodes with buffa, which is Ledare's Rust's protobuf
-runtime (decisions/pdks_and_tools.md, "Ledare's Rust reads and writes protobuf
-with buffa, ..."); step 11's messages and the rows' placed.proto have buffa
-crates.
+(a oneof of a drawing, a decision, a failure, a room or none). Its exit status
+is numbered as the solver kernel's (sim/solver/main.rs): 0 where it wrote a
+result, a failure among them; 1 where the request is malformed, its bytes don't
+decode, its kind is unset or its conversion refuses it, one that breaks the
+messages' own rules among them though the library would refuse it in its own
+words, as a graph that repeats a spacing's name; 2 where its command line is
+wrong; 3 where an entry raised what is none of the lowering's failures, a bug's
+exception, and it wrote no result; and 4 where its own I/O failed. The Rust
+program, `lower`, keeps these statuses: a fault that the lowering recognises,
+the solver's or its own (`Fault`), is a result with the fault's kind, exit 0,
+and a panic is a bug, exit 3, as an unexpected exception is the Python's. It
+reads and writes its files, a result whole or not at all, `-` naming stdin or
+stdout, so that a caller can pipe. It decodes with buffa, which is Ledare's
+Rust's protobuf runtime (decisions/pdks_and_tools.md, "Ledare's Rust reads and
+writes protobuf with buffa, ..."); step 11's messages and the rows' placed.proto
+have buffa crates.
 
 **How Ledare's own flow calls it at the swap.** Two ways run the same code:
 

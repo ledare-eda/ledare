@@ -340,13 +340,16 @@ py_test(
 )
 
 # The lowering's library imports none of its caller's modules: every module
-# of it imports in a process that depends on it alone, which carries none
-# of them.
+# of it, and its program's (lower.py), imports in a process that depends on
+# them alone, which carries none of them.
 py_test(
     name = "imports_test",
     size = "small",
     srcs = ["imports_test.py"],
-    deps = [":lowering"],
+    deps = [
+        ":lower",
+        ":lowering",
+    ],
 )
 
 # The metric solve's solver, CP-SAT behind a native boundary
@@ -1415,6 +1418,46 @@ py_test(
     size = "small",
     srcs = ["failures_test.py"],
     deps = [":lowering"],
+)
+
+# The lowering as a program, its interface for every caller but `Layout`'s
+# own process (lower.py; routing.md, "Lowering a request"): `bazel run` with
+# a LoweringRequest's file and the Result's to write.
+py_binary(
+    name = "lower",
+    srcs = ["lower.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lowering",
+        ":lowering_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The program on the lowering's own requests, in its process: each kind of
+# request and of result, each equal to the library's; its exit statuses;
+# and runs of it as a program, through its runfiles, writes that fail among
+# them.
+py_test(
+    name = "lower_test",
+    size = "small",
+    srcs = ["lower_test.py"],
+    data = [":lower"],
+    deps = [
+        ":lower",
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The room's request and the lowering's results through their messages
