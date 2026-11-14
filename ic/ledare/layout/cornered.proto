@@ -1,0 +1,49 @@
+// KLayout's answers that the crate `cornered` (cornered.rs) is held to:
+// cases of one net's rectangles on a layer, each with the meetings that
+// connectivity.py's `cornered` finds through KLayout's width and space checks
+// (testdata/cornered.txtpb). cornered_answers.py chooses the cases and
+// cornered_update writes them; cornered_answers_test recomputes them through
+// KLayout, and cornered_tests.rs holds the crate to them.
+
+syntax = "proto3";
+
+package ledare;
+
+message CorneredCases {
+  repeated CorneredCase cases = 1;
+}
+
+message CorneredCase {
+  // What the case tells apart.
+  string name = 1;
+  int64 width = 2;
+  int64 space = 3;
+  repeated Rect rects = 4;
+  // The meetings, in Python's order: by kind, distance, first point and
+  // second.
+  repeated Meeting meetings = 5;
+
+  // A rectangle, x0 < x1 and y0 < y1, as geometry.py's `Rect`.
+  message Rect {
+    int64 x0 = 1;
+    int64 y0 = 2;
+    int64 x1 = 3;
+    int64 y1 = 4;
+  }
+
+  // connectivity.py's `Cornered`: its kind, "space" or "width", the square
+  // of its distance, its two points, ordered, and its distance, the float
+  // that Python computes.
+  message Meeting {
+    string kind = 1;
+    uint64 squared = 2;
+    Point first = 3;
+    Point second = 4;
+    double distance = 5;
+  }
+
+  message Point {
+    int64 x = 1;
+    int64 y = 2;
+  }
+}

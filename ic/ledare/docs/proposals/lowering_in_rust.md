@@ -66,6 +66,19 @@ so that the Rust gets the same answers and the same work. No layout moves.
 10. The lowering's refusals, about 90 raise sites of `LayoutError`, stay text,
     which the Rust writes word for word, with a coarse kind where the result
     needs one (a malformed request or a fault: 11.6c's `refused`).
+11. `cornered` has one implementation, the crate `cornered`, for `finish` and
+    the lowering alike: KLayout's width and space checks of a flat region,
+    copied with KLayout's own doubles where it computes in doubles, so that it
+    flags what the decks flag, held to KLayout's recorded answers by two tests.
+    cornered_rust_test holds the crate to testdata/cornered.txtpb, a few dozen
+    cases chosen by what they tell apart, which cornered_update writes through
+    connectivity.py's `cornered`; cornered_answers_test recomputes them through
+    KLayout, so that an upgrade that changes an answer fails until the file is
+    written again. `finish` calls the crate at the swap, where decisions.md's
+    "by the decks' own engine" becomes "as the decks' engine finds it, which a
+    test holds it to". As decided for helpers (03), and as a lowering in
+    WebAssembly can't carry KLayout; two implementations of one rule, `finish`
+    keeping KLayout, weren't chosen.
 
 ## Why
 
@@ -219,7 +232,7 @@ origin/main):
 | The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unequal_shares`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py and the pictures' statements.py and expansion.py call it through `_core` at the swap. Ported, beside the Python, on records that mirror `Stated`, decoded from statements.proto's messages (`from_message`) with statements_messages.py's refusals and then `stated_problem`'s; `unequal_shares` writes its shares with step 2's `.3g` (`format_general`) |
 | `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | In the crate `statements`, ported; `gates` reads fingers.py's `channels` (next row) |
 | `channels`, `_finger`, `_beside`, which `gates` reads | fingers.py | about 130 | Canonical Rust, the crate `fingers`, beside the Python, ported; latchup.py and techniques.py call it at the swap. intervening_rows.py's own `channels` is another function |
-| `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new; `finish` calls it at the swap (open question 4) |
+| `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new, `finish`'s and the lowering's (Decided 11); `finish` calls it at the swap. Written: the crate `cornered`, held to KLayout's recorded answers |
 | `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect` |
 | `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap. Ported: the crate `cut_connections`, beside the Python, with its `Index` |
 | `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect`. Ported: the crate `margins`, beside the Python, with the rows' figures at the least passed as `LeastRows`, which Python's `Tech` carries |
@@ -232,9 +245,8 @@ origin/main):
 So the port adds about 1,000 lines of Python's helpers as Rust, besides the
 lowering, and `cornered`, which has no Python of its own to port: it reads
 KLayout's width and space checks with a euclidean metric on the merged metal,
-which the Rust writes and a test holds to KLayout's answers, recorded from
-KLayout by a script for every arrangement of a few rectangles on a small grid
-and for the 59 layouts' metal.
+which the Rust writes and two tests hold to KLayout's answers on cases chosen by
+what they tell apart, recorded from KLayout by a script (Decided 11).
 
 The other way round, Python outside the package reads the lowering's own
 helpers: the pictures' expansion reads `straight_runs` (82 lines), which becomes
@@ -664,9 +676,8 @@ else of `//...` reruns.
 07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
     keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its
     recorded answers from KLayout. It compares each `discovered` event and every
-    model and solve of the single-cut and decide passes. It needs open question
-    4's answer, which says whether `finish` calls the Rust `cornered` at the
-    swap. Three or four MRs.
+    model and solve of the single-cut and decide passes; `finish` calls the Rust
+    `cornered` at the swap (Decided 11). Three or four MRs.
 
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
     realization, assembly and passes. It compares whole traces and every result,
@@ -721,9 +732,9 @@ else of `//...` reruns.
     function from data to data, ...", a program; layout_library.md's entries on
     the core's port, where the Rust `Rect` as Python's one type was deferred
     until the lowering moved; pdks_and_tools.md's on PyO3's extensions and
-    OR-Tools' configuration; decisions.md's on `finish`'s corners, after open
-    question 4; routing.md and layout.md where they name the lowering's modules
-    or its corpus, and its "Lowering a request", which then describes the Rust
+    OR-Tools' configuration; decisions.md's on `finish`'s corners, as Decided 11
+    has them; routing.md and layout.md where they name the lowering's modules or
+    its corpus, and its "Lowering a request", which then describes the Rust
     `lower`. The proposal moves to `done/`.
 
 Steps 2 and 3 don't depend on each other; step 4 needs MR 11.8; steps 5 to 8
@@ -753,18 +764,24 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   metric's exact algebra (`certificates`: `_certificate` with `_null_space`,
   `_whole` and `_proves`, and `_in_the_box` with `_eliminated`, taking the box's
   half-width from its caller, as the crate `cpsat` builds only in OR-Tools'
-  configuration) and the helpers `cut_connections` and `margins`, `fingers` and
-  the statements' checks (crates of those names, beside their Python in
-  ic/ledare/layout) are ported, with two crates of the lowering's package,
-  private to it, which its later crates read: `exact`, Python's `//`, `%`,
-  `math.gcd` and dicts' order, and `py_random`, testonly, CPython's generator
-  for a Python test's seeded cases. The helpers read neither: they divide only
-  by positive constants, by `div_euclid`. Probes, not kept, found cut_room's
+  configuration), the helpers `cut_connections` and `margins`, `fingers` and the
+  statements' checks (crates of those names, beside their Python in
+  ic/ledare/layout) are ported, and `cornered` written (Decided 11), with two
+  crates of the lowering's package, private to it, which its later crates read:
+  `exact`, Python's `//`, `%`, `math.gcd` and dicts' order, and `py_random`,
+  testonly, CPython's generator for a Python test's seeded cases. The helpers
+  read neither: they divide only by positive constants, by `div_euclid`, and
+  `cornered` as KLayout's `div_exact` rounds. Probes, not kept, found cut_room's
   Rust giving the Python's results on each of 128,651 cases, seeded random ones
   and 42 calls recorded from native_access_test.py's lowerings, and the raster's
   giving NumPy's and SciPy's on 20,300 seeded masks and 5,060 seeded closings,
-  of grids of 1 to 110 nm, and the helpers' the Python's on 20,400 seeded cases
-  and 4,734 calls recorded from the runs of redundant_cuts_test.py,
+  of grids of 1 to 110 nm, and `cornered` giving KLayout's and Python's on
+  3,246,176 cases and their 8,669,139 meetings, distances to the bit: every two
+  rectangles on a 0..6 grid at each width and space of 1, 2, 3 and 5, every
+  three on a 0..4 grid, seeded ones of up to 70 rectangles, some reflected to
+  negative coordinates, and seeded edges millimetres long within a unit of the
+  rule, where KLayout's doubles cancel; and the helpers' the Python's on 20,400
+  seeded cases and 4,734 calls recorded from the runs of redundant_cuts_test.py,
   native_access_test.py and supplies_test.py, and the statements' checks and
   `fingers` the Python's on 40,200 seeded cases and 113 calls recorded from the
   runs of statements_messages_test.py and the pictures' shield and same metal
@@ -782,8 +799,7 @@ to Rust.
 
 ## Open questions
 
-Each with a recommendation; 1 and 4 are to be answered before the steps that
-they bear on, 1 before the port starts and 4 before step 7.
+Each with a recommendation; 1 is to be answered before the port starts.
 
 1. **Lowering.md's step 6, reporting and pinning,** before the port or after the
    swap. Recommended: after the swap, written once in Rust, unless a block needs
@@ -800,13 +816,7 @@ they bear on, 1 before the port starts and 4 before step 7.
    well-defined, and a change to it is a diff that review reads; (b) would let a
    change to what the lowering draws pass wherever the blocks' goldens don't
    reach, as in a decision or a room.
-4. **`cornered`.** (a) One Rust implementation, `finish`'s and the lowering's,
-   held to KLayout's by the test of recorded answers; decisions.md's "by the
-   decks' own engine" becomes "as the decks' engine finds it, which a test holds
-   it to". (b) `finish` keeps KLayout, and the lowering's Rust is held to it by
-   the same test: two implementations of one rule. Recommended: (a), as decided
-   for helpers, and as a lowering in WebAssembly can't carry KLayout.
-5. **WebAssembly, later.** (a) OR-Tools compiled to wasm, with abseil and
+4. **WebAssembly, later.** (a) OR-Tools compiled to wasm, with abseil and
    protobuf's C++, on one worker and so without threads; its deterministic work
    must count as natively, or a solve near a limit ends otherwise. A first test
    would solve metric_corpus.binpb's recorded models through the wrapper in
