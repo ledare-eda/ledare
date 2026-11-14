@@ -1927,6 +1927,41 @@ lowering's constraints on its error, as before (`made`: a mutable object, of a
 pass that went on to solve them, where its build stopped before the solve makes
 the same, as a comparison over the tests that raise the error showed).
 
+The room holds the orders that the layout states (`order`) as the passes hold
+them: out of its discovery, as the single-cut pass holds them, which reads none
+of them, and after it each as the draw pass holds it after the completion
+(`held_as_drawn`): by the completion's relation of its pair where that relation
+is the same order, its pair, side and layers alike, as `held_orders` finds it,
+which keeps a wire's own shapes apart and not its ends' pads; else the stated
+order on its own. The room finds the completion's relations by building the
+single-cut pass's constraints on through its completion (`Opened.held`), and
+builds them again, stopped before the completion, with those orders, so that it
+holds none of the completion's choices. The constraints that the room of frames
+side by side builds again on the rows as placed, and `lowered.room`'s, state
+them among the graph's orders, as the draw pass does (`_built`). A stated order
+that holds the routing between two rows is as much the room's as the graph's own
+order there, and the draw pass's proof is the one that counts. *Rejected:* a
+room without them, as every room's single-cut pass built it once every lowering
+completed, raising `Built` before the completion that would state them (where
+the graph's order gave the least gaps, the same order stated said that no gaps
+would do: room_of_test.py's
+`test_the_room_holds_the_orders_that_the_layout_states`); each stated order on
+its own (one that the completion holds by its own relation would keep a wire's
+ends' pads apart too, which the drawing doesn't: the room said that no gaps
+would do where gaps that draw exist, room_of_test.py's
+`test_the_room_holds_a_stated_order_as_the_draw_pass_holds_it`); none for an
+order that the completion holds by nothing, as `_held_open` states none whose
+pair the pass leaves open, the single-cut pass every pair of several relations
+and the decide pass one whose relations the differences all rule out, which the
+draw pass states on its own (on sky130A, room_test.py's two tap rows' room then
+offered gaps at which the drawing failed on such an order, and that drawing's
+room could name no constraint); the room's single-cut pass not completing, which
+states them before its discovery (the discovery reads the differences, the
+footprints that they hold across a band and the options that they rule out,
+`kept_off`, so the room's could differ from the failed pass's, which holds out
+the orders that statements give, "The lowering's input, the IR and the
+statements, ...").
+
 A room's solve breaks the ties of the rows' offsets alone, leaving the other
 variables anywhere in the box that the solver's coordinates stand in ("The
 metric solve runs CP-SAT, ..."), so its least gaps can be the box's: with a
@@ -3662,10 +3697,11 @@ the passes that decide, the first request's single-cut and decide passes, and
 its draw pass draws the orders that they took, while the discovery of a matched
 band's crossings and the constraints built again without a solve (`_built`),
 which the room of frames side by side and `lowered.room` read, complete none.
-The room's single-cut pass is completing, as the first request's is, but raises
-`Built` with its constraints before it would complete any, so that its flag
-decides only which of the orders that the layout states its constraints leave to
-be held after the completion (`held_orders`; `requests_test.py`'s
+The room's single-cut pass is completing, as the first request's is: it builds
+its constraints on through its completion, to find the orders by which its solve
+would hold the orders that the layout states, and builds them again, raising
+`Built` before the completion, with each stated as the draw pass holds it ("A
+lowering that can't hold on native rows says ..."; `requests_test.py`'s
 `CompletingTest` holds each pass's flag). Two drawn objects that no order
 relates, whose shapes are on layers that the rules keep apart and that the
 differences prove apart on none of their four sides, are an order's candidates

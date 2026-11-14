@@ -674,6 +674,13 @@ class RoomTest(unittest.TestCase):
                                 _limited(pdk, lower),
                                 orders=wide_layout._orders_chosen,
                             )
+                        # No gaps would do. On sky130A the passes hold one
+                        # of the stated orders by nothing, as they leave
+                        # its pair open, and the draw pass, which fails on
+                        # it, on its own: so does the room
+                        # (`held_as_drawn`), which without it offered gaps
+                        # at which the drawing failed on it.
+                        self.assertIsNone(caught.exception.room)
                         slack = max(
                             math.floor(lower - t - far),
                             math.floor(2 * (lower - t) - summed.distance),

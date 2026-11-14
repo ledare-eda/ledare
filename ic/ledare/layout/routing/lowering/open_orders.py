@@ -50,6 +50,11 @@ class Opened:
     stated: tuple[SpatialOrder, ...] = ()
     choices: tuple[tuple[tuple[str, SpatialOrder], ...], ...] = ()
     rows: tuple[Row, ...] = ()
+    # Each order that the layout states, with the order by which the solve
+    # holds it (`_held_open`): its pair's relation of its side and layers
+    # where the completion holds it so, a choice's or a stated one, else the
+    # stated order itself; None where the pass leaves its pair open.
+    held: tuple[tuple[SpatialOrder, SpatialOrder | None], ...] = ()
 
     @property
     def binaries(self) -> list[str]:
@@ -207,12 +212,45 @@ def _held_open(
     them, so that none proves a pair apart that the open orders take an
     order for; a choice's other relations barred from the solve, as
     `every_way` bars a room's, and the others stated after them all
-    (`_holding_orders`)."""
-    rows, late = _holding_orders(opened, held, forced, pairs)
-    for order in late:
+    (`_holding_orders`); with, of each, the order by which the solve holds
+    it (`Opened.held`)."""
+    rows, late, holding = _holding_orders(opened, held, forced, pairs)
+    state_held(late, constraints, spaces)
+    return replace(
+        opened,
+        stated=(*opened.stated, *late),
+        rows=(*opened.rows, *rows),
+        held=tuple(zip(held, holding, strict=True)),
+    )
+
+
+def held_as_drawn(
+    held: Sequence[tuple[SpatialOrder, SpatialOrder | None]],
+) -> tuple[SpatialOrder, ...]:
+    """Of each order that the layout states, with the order by which a
+    completing pass's solve holds it (`Opened.held`), the order by which the
+    draw pass holds it: the completion's relation where it is the same
+    order, its pair, side and layers alike (`_side`), as `held_orders`
+    finds it in the draw pass, which keeps a wire's own shapes apart and not
+    its ends' pads; else the stated order on its own, as the draw pass
+    states one that no completed order holds. The room's single-cut pass
+    states these (`state_held`)."""
+    return tuple(
+        found if found is not None and _side(found) == _side(order) else order
+        for order, found in held
+    )
+
+
+def state_held(
+    orders: Sequence[SpatialOrder], constraints: Constraints, spaces: OrderSpaces
+) -> None:
+    """``orders`` stated in ``constraints``, each named by its label or its
+    name (`labelled`), as the completion states the orders that the layout
+    states on their own (`_held_open`), and as the room's single-cut pass
+    states the orders by which its pass held them (`Opened.held`)."""
+    for order in orders:
         for difference in order_differences(spaces, order, order.labelled(0)):
             constraints.add(*difference)
-    return replace(opened, stated=(*opened.stated, *late), rows=(*opened.rows, *rows))
 
 
 def _holding_orders(
@@ -220,7 +258,7 @@ def _holding_orders(
     held: Sequence[SpatialOrder],
     forced: Sequence[SpatialOrder],
     pairs: Sequence[tuple[SpatialOrder, ...]],
-) -> tuple[list[Row], list[SpatialOrder]]:
+) -> tuple[list[Row], list[SpatialOrder], list[SpatialOrder | None]]:
     """How the orders that the layout states (``held``) are held among the
     open orders (``opened``, of the candidates ``forced`` and ``pairs``):
     the rows that bar the other relations of a pair's choice where one of
@@ -232,7 +270,10 @@ def _holding_orders(
     left as it is open. A choice, and the relation that a pair resolves to,
     are found by any of the pair's relations' pairs, which along a straight
     run name the run's end that faces the other object, and across it the
-    run's first segment (`_facing_end`)."""
+    run's first segment (`_facing_end`). And the order by which the solve
+    holds each (`Opened.held`): the relation of the choice that the rows
+    leave it, the pair's stated relation that holds it, or the stated
+    order on its own; None where the pair is left open."""
     found = {frozenset(o.items) for o in forced} | {
         frozenset(o.items) for options in pairs for o in options
     }
@@ -247,6 +288,7 @@ def _holding_orders(
     choices = {frozenset(o.items): c for c in opened.choices for _, o in c}
     rows: list[Row] = []
     late: list[SpatialOrder] = []
+    holding: list[SpatialOrder | None] = []
     for own in held:
         pair = frozenset(own.items)
         options = choices.get(pair, ())
@@ -254,13 +296,17 @@ def _holding_orders(
         if len(barred) < len(options):
             why = f"{own.labelled(0)}: stated {ordered(own).relation}"
             rows += [Row(((z, 1),), 0, 0, why, tuple(own.items)) for z in barred]
+            holding.append(next(o for _, o in options if _side(o) == _side(own)))
         elif (
             options
             or pair not in found
             or (pair in stated and _side(stated[pair]) != _side(own))
         ):
             late.append(own)
-    return rows, late
+            holding.append(own)
+        else:
+            holding.append(stated.get(pair))
+    return rows, late, holding
 
 
 def _run_images(

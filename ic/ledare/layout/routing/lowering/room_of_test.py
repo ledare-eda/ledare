@@ -18,12 +18,13 @@ from unittest import mock
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, NativeRows, row, tap
+from ic.ledare.layout.layout import Layout, NativeRows, order, row, single_cuts, tap
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowered import objects_of
-from ic.ledare.layout.routing.lowering import _cpsat, passes
+from ic.ledare.layout.routing.lowering import _cpsat, least_gaps, passes
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, IntegerMetric
+from ic.ledare.layout.routing.lowering.open_orders import stated_orders
 from ic.ledare.layout.routing.lowering.request import RoomRequest
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.pdk import pdk as pdks
@@ -43,11 +44,58 @@ PINS = {
     "w1": Shape("m2", Rect(8000, -8000, 12000, 12000), "x"),
 }
 
+# GRAPH without its order, which the layout states in its place (`order`):
+# w below the upper row and above the lower.
+UNORDERED = core.Graph(GRAPH.nodes, GRAPH.segments, widths=GRAPH.widths)
+STATED = (
+    order("w", "row.upper", "below"),
+    order("w", "row.lower", "above"),
+)
 
-def _placed(gaps: Sequence[int] = (0, 0)) -> tuple[Layout, NativeRows]:
+
+# x's m2 wire w from a's pin to the via n on n0's larger pad, 4 um to its
+# right, and y's via v at v0, above w's run but left of n's pad, which the
+# layout states w below on m2: the completion holds the pair so, by its own
+# relation, which keeps w's own shapes below v and not its end's pads; and
+# x's m3 track wide, 3 um wide, which an order holds between the upper row
+# and the lower, too narrow for it at their least. Neither keeps a second
+# cut.
+HELD = core.Graph(
+    (
+        core.Pin("a", "a"),
+        core.Pin("n0", "n0"),
+        core.Via("n", "m1", "m2", "n0"),
+        core.Pin("v0", "v0"),
+        core.Via("v", "m1", "m2", "v0"),
+        core.Pin("wide0", "wide0"),
+        core.Pin("wide1", "wide1"),
+    ),
+    (
+        core.Segment("w", "m2", "a", "n", "right"),
+        core.Segment("wide", "m3", "wide0", "wide1", "right"),
+    ),
+    orders=(SpatialOrder("top_to_bottom", ("row.upper", "wide", "row.lower")),),
+    widths=(core.Width("wide", ("x",), 3000, ("m3",)),),
+)
+HELD_PINS = {
+    "a": Shape("m2", Rect(-2500, -10080, -1500, -9920), "x"),
+    "n0": Shape("m2", Rect(3500, -10500, 4500, -9500), "x"),
+    "v0": Shape("m2", Rect(-160, -9860, 160, -9540), "y"),
+    "wide0": Shape("m3", Rect(-12000, -8000, -8000, 12000), "x"),
+    "wide1": Shape("m3", Rect(8000, -8000, 12000, 12000), "x"),
+}
+HELD_STATED = (
+    single_cuts(("x", "y"), why="the test's subject is the room, not the cuts"),
+    order("w", "v", "below", layers="m2"),
+)
+
+
+def _placed(
+    gaps: Sequence[int] = (0, 0), pdk_name: str = "gf180mcuD"
+) -> tuple[Layout, NativeRows]:
     """M1 above M2, each a diode of two fingers, and vss's tap, on
-    gf180mcuD, every gap pinned at ``gaps``, at its least by default."""
-    pdk = pdks.load("gf180mcuD")
+    ``pdk_name``, every gap pinned at ``gaps``, at its least by default."""
+    pdk = pdks.load(pdk_name)
     core_class = pdk.device_class("core")
     device = core_class.nmos(w=units.um(2), l=units.um(1), fingers=2)
     netlist = Netlist()
@@ -217,6 +265,80 @@ class RoomOfTest(unittest.TestCase):
             "couldn't be found: RuntimeError: a fault",
         )
         self.assertIsNone(raised.exception.room)
+
+    def test_the_room_holds_the_orders_that_the_layout_states(self) -> None:
+        # The track held between the rows by the layout's statements, in
+        # place of the graph's order, fails as the graph's order does, and
+        # its room is the same: the room holds the orders that the layout
+        # states as the draw pass holds them (`held_as_drawn`), here on
+        # their own, as no completed order holds them, though the room's
+        # build stops before the completion (decisions/
+        # authored_routing.md, "A lowering that can't hold on native rows
+        # says what room between them it needs"). Without them, the room
+        # said that no gaps would do.
+        _, _, by_graph = _failed()
+        layout, native = _placed()
+        layout.state(*STATED)
+        with self.assertRaises(ConstraintError) as raised:
+            lowered.lower(
+                layout.snapshot(), UNORDERED, PINS, objects_of(native), widen=False
+            )
+        room, expected = raised.exception.room, by_graph.room
+        assert room is not None and expected is not None
+        self.assertEqual(room.gaps, expected.gaps)
+        assert room.gaps is not None
+        between = room.gaps[0]
+        self.assertGreater(between.least, between.placed)
+
+    def test_the_room_holds_a_stated_order_as_the_draw_pass_holds_it(self) -> None:
+        # The order that the layout states between w and v, which the
+        # completion holds by its own relation of the same pair, side and
+        # layers, as the draw pass does too (`held_as_drawn`), keeping w's
+        # own shapes below v and not n's larger pad, which stands right of
+        # v: the room holds it so, and is the gaps at which the rows hold the
+        # track, which draws there (2750 and 135 nm on sky130A). Held as the
+        # stated order alone, its end's pads below v too, the room said that
+        # no gaps would do. The room of the rows built again as the draw pass
+        # builds them, with the completed order, is the same (`_built`).
+        layout, native = _placed(pdk_name="sky130A")
+        layout.state(*HELD_STATED)
+        with self.assertRaises(ConstraintError) as raised:
+            lowered.lower(
+                layout.snapshot(), HELD, HELD_PINS, objects_of(native), widen=False
+            )
+        room = raised.exception.room
+        assert room is not None and room.gaps is not None
+        gaps = tuple(g.least for g in room.gaps)
+        self.assertGreater(gaps[0], room.gaps[0].placed)
+        at, placed = _placed(gaps, "sky130A")
+        at.state(*HELD_STATED)
+        drawn = lowered.lower(
+            at.snapshot(), HELD, HELD_PINS, objects_of(placed), widen=False
+        )
+        completed = tuple(o for o in drawn.orders if set(o.items) == {"w", "v"})
+        self.assertEqual([o.own for o in completed], [True])
+        request = lowered.request_of(
+            layout.snapshot(), HELD, HELD_PINS, objects_of(native), widen=False
+        )
+        stated, _ = stated_orders(request, HELD, request.objects or {})
+        made = passes._built(
+            request,
+            core.Graph(
+                stated.nodes,
+                stated.segments,
+                (*stated.orders, *completed),
+                widths=stated.widths,
+            ),
+            HELD_PINS,
+            request.objects,
+            (),
+            frozenset(),
+            tech=layout.tech,
+        )
+        assert made is not None and request.placed.native_rows is not None
+        built = least_gaps.lowest_room(*made, request.placed.native_rows)
+        assert built is not None and built.gaps is not None
+        self.assertEqual(tuple(g.least for g in built.gaps), gaps)
 
 
 if __name__ == "__main__":
