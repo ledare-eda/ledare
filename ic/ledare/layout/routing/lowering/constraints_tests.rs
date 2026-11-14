@@ -613,7 +613,7 @@ fn transient_rows_hold_in_the_solve_until_settled() {
     assert_eq!(left, ["x's wire", "x's wire"]);
     // The next metric carries the work of the last on.
     let carried = c.metric.as_ref().expect("a metric");
-    assert_eq!(carried.work.to_bits(), 0x3f1a_7be5_e7d5_17ec);
+    assert_eq!(carried.work.to_bits(), 0x3f17_fbc7_e52a_ac98);
 }
 
 #[test]

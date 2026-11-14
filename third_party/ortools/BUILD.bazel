@@ -23,9 +23,11 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-# The three issues' reproducers (README.md), in OR-Tools' configuration: a
-# test binary, compatible with that configuration alone, which the test runs
-# there (native.bzl).
+# The reproducers (README.md): of the three issues of 9.15's wrong answers,
+# and of the level-zero creep that ran 1506bf8c8 out of memory, which c243e84
+# and its companions fixed upstream, each in a child process whose memory is
+# capped. In OR-Tools' configuration: a test binary, compatible with that
+# configuration alone, which the test runs there (native.bzl).
 cc_binary(
     name = "reproducers",
     testonly = True,

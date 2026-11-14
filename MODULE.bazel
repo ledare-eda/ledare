@@ -248,15 +248,15 @@ use_repo(crate, "crates")
 bazel_dep(name = "or-tools", version = "10.0")
 archive_override(
     module_name = "or-tools",
-    integrity = "sha256-opbfNxYzBhuqqmEsKj45V35UxaCp4TXbD9QgDlLZp5M=",
+    integrity = "sha256-cjvNDpayUYvAypHxRLnDhQmkEw4yewroEU/Whk+dvLQ=",
     patch_strip = 1,
     patches = [
         "//third_party/ortools:module.patch",
         "//third_party/ortools:protobuf_33.patch",
         "//third_party/ortools:lp_solution_assumptions.patch",
     ],
-    strip_prefix = "or-tools-1506bf8c80f5da6f916ade86904225baaac29528",
-    urls = ["https://github.com/google/or-tools/archive/1506bf8c80f5da6f916ade86904225baaac29528.tar.gz"],
+    strip_prefix = "or-tools-0ea2bb6cf25b3dcef6ba723e8fc0d9db0d664e8b",
+    urls = ["https://github.com/google/or-tools/archive/0ea2bb6cf25b3dcef6ba723e8fc0d9db0d664e8b.tar.gz"],
 )
 
 # The models of two of the issues whose fixes the pin holds, which

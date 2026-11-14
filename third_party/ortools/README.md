@@ -10,19 +10,22 @@ decisions/pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel,
 
 ## The pin
 
-1506bf8c8 of 2 November 2026: the first commit of main after 9.15 that holds the
-fixes of 9.15's wrong answers, google/or-tools#5552 (c38c95ed5), #5293
-(e6253f4a6) and #5564 (cdd729192 and a change before it), and of 2 November's in
-CP-SAT's cuts (1506bf8c8, cuts that called feasible models infeasible) and its
-LP (784b6c791, 2aef4917d). `reproducers_test` solves each issue's reproducer as
-its report did, each of which 9.15 answers wrongly: #5552's model, written from
-its Python, and #5293's and #5564's, which MODULE.bazel fetches, at a commit and
-by checksum, rather than copying them in, as neither carries a license.
+0ea2bb6cf, a commit of main after 9.15. It holds the fixes of 9.15's wrong
+answers, google/or-tools#5552 (c38c95ed5), #5293 (e6253f4a6) and #5564
+(cdd729192 and a change before it), and of those in CP-SAT's cuts (1506bf8c8,
+cuts that called feasible models infeasible) and its LP (784b6c791, 2aef4917d),
+and c243e84's of level-zero propagation, which crept across the box until it ran
+out of memory (below). `reproducers_test` solves each issue's reproducer as its
+report did, each of which 9.15 answers wrongly: #5552's model, written from its
+Python, and #5293's and #5564's, which MODULE.bazel fetches, at a commit and by
+checksum, rather than copying them in, as neither carries a license; and the
+creep's three rows, on which 1506bf8c8, the pin before, ran out of memory.
 
 Move to v10.0's tag once it exists, with this package's patches, dropping each
 that the tag makes moot, and check that `reproducers_test`,
-`//ic/ledare/layout/routing/lowering:cpsat_test` and `metric_corpus_test` pass
-and the layouts' goldens hold.
+`//ic/ledare/layout/routing/lowering:cpsat_test`, `metric_corpus_test` and
+`cpsat_rust_test` pass, regenerating `metric_expectations.txtpb` where only the
+work moves (`metric_expectations_update`), and that the layouts' goldens hold.
 
 ## Patches
 
@@ -54,10 +57,57 @@ conflicts in 10 s, 0.042 units, so that a deterministic limit doesn't stop it in
 any time that matters. With presolve, whose affine relations make it trivial, it
 solves at once, which is one reason the metric solve runs with presolve
 (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."); it bounds
-each solve's conflicts too (`kConflictLimit` in cpsat.h, 100,000, where the
-corpus's solves took 216 at most), a deterministic backstop for a clock that can
-misaccount, and `cpsat_test` holds that the model solves at once, by itself and
-in a narrowing. The upstream issue is to be filed.
+each solve's conflicts too (`kConflictLimit` in cpsat.h, 100,000, where a
+layout's solves take 1,881 at most and a test's 6,240), a deterministic backstop
+for a clock that can misaccount, and `cpsat_test` holds that the model solves at
+once, by itself and in a narrowing. The upstream issue is to be filed.
+
+## A level-zero propagation that crept across the box
+
+Three rows over free columns, `x >= y`, `y >= z + 2` and `x + y = 2z`, add up to
+0 >= 4, and raise each other's lower bounds by 2 a round. 1506bf8c8's level-zero
+propagation, in presolve's probing (in the search's own load where probing was
+off), crept across the box a round at a time, about 2^30 rounds, keeping a lazy
+reason for each bound that it pushed, which nothing freed at level zero, and
+counting its work only when it returned, so that neither limit stopped it: 2.6
+GB in 10 s, its time and memory in proportion to the box's width, until it ran
+out of memory, with CP-SAT's defaults too. A seeded probe of `Constraints`'s
+calls found 11 contradictions on which CP-SAT ran out of memory, none of them a
+layout's: nine such creeps, in the metric solve's first solves, and two in the
+narrowing's searches, which descended a level per value, of which, at the pin,
+case 1894's runs to the work limit in 9 s at 69 MB and case 660's still descends
+(below). c243e84 keeps no reason at level zero, counts the propagator's work as
+its loop goes and stops a propagation loop at level zero too, as before only at
+the search's levels: the three rows are infeasible in 0.03 s and 20,008
+propagations, and every creep of the probe's in under 0.06 s. `reproducers_test`
+holds the three rows, with one worker and otherwise CP-SAT's defaults but its
+random orders (in a test, where TEST_TMPDIR is set, CP-SAT turns them on, and
+under them the pin's search took its 10 units on these rows in one run of ten),
+and case 2643's first solve, seven rows that hold them among others, with the
+metric solve's parameters, each in a child process whose address space may grow
+by a gibibyte at most: 1506bf8c8 runs out of it in 3 s on each, and the pin
+solves each in tens of milliseconds, the fork's included. `cpsat_test` holds the
+metric solve's first solve of the three rows.
+
+## A narrowing's search that descends a level per value
+
+The same probe's case 660, five rows that can't hold (x2 = x3 = x4 by two of
+them, so that a third says x0 - x1 = -64 against x0 - x1 >= -2), in the
+narrowing's form, each under an assumed literal, at linearization level 2 over
+the box: the pin's search, past its first 12,925 conflicts, descends a decision
+level per value of a free column without another conflict, 7.06 million
+decisions in all, until the work limit of 10 units stops it, as UNKNOWN, after
+32.6 s and at 3.8 GB, about 0.9 GB per unit of its work past the descent's
+start. So it is bounded but costly: a narrowing can take that more than once,
+each trial up to the work limit, and several solves run at once under Bazel's
+`--local_test_jobs`, each taking its own. The same rows without the literals are
+infeasible at once, and with `lp_primal_tolerance` at 1e-10 rather than 1e-7 the
+narrowing's form is too, in 4 conflicts, which suggests that the LP's relaxation
+of the rows over the box hides the contradiction, unconfirmed. No layout's solve
+or test's reaches it (`kConflictLimit` stays 100,000: a limit under the
+descent's start would leave too little room over the solves' conflicts,
+decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+deterministic time and its conflicts, ..."). The upstream issue is to be filed.
 
 ## Presolve's dual reductions
 

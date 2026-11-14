@@ -1,7 +1,7 @@
 diff -ru a/ortools/sat/linear_programming_constraint.cc b/ortools/sat/linear_programming_constraint.cc
 --- a/ortools/sat/linear_programming_constraint.cc
 +++ b/ortools/sat/linear_programming_constraint.cc
-@@ -1356,7 +1356,17 @@
+@@ -1346,7 +1346,17 @@
          CHECK_NE(var, kNoIntegerVariable);
          solution[i] = std::round(expanded_lp_solution_[var]);
        }
