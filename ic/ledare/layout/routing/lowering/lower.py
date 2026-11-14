@@ -154,17 +154,18 @@ def main(argv: Sequence[str]) -> int:
         if args.result == "-":
             _written_out(result.SerializeToString())
         else:
-            _written(here / args.result, result.SerializeToString())
+            written(here / args.result, result.SerializeToString())
     except OSError as error:
         print(f"lower: can't write {args.result}: {error}", file=sys.stderr)
         return IO
     return 0
 
 
-def _written(path: Path, data: bytes) -> None:
+def written(path: Path, data: bytes) -> None:
     """``data`` written to ``path`` whole or not at all: to a file beside it
     first, which replaces it once closed, so that a write that fails
-    leaves what was there. An OSError where it can't."""
+    leaves what was there. An OSError where it can't. The comparison's
+    cache writes so too (compare.py), and the Rust program (lower.rs)."""
     descriptor, temporary = tempfile.mkstemp(
         dir=path.parent, prefix=f".{path.name}.", suffix=".partial"
     )
