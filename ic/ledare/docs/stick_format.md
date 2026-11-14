@@ -596,11 +596,14 @@ terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.
 
 A row of resistors brings its own tap, below it, whose metal 1 rail is the
-units' body: `body`, a rail on the body's net that takes joins, `to` and `pin`
-as any rail does. It is the row's own tap, not a tap row placed beside it, and a
-band of its own, which the frame's `left_end` and `right_end` name. A row of
-capacitors has none. `contacts(chain, net)` names the units' end terminals on
-`net`, never the body.
+units' body: `body`, a rail on the body's net that takes joins, `cuts`, `to` and
+`pin` as any rail does, and none of a tap row's own options, `contact_rows`,
+`width` and `ring`, which each variant refuses on it: the row draws its tap, of
+which today's `resistors(...)` states nothing, and a ring's rails are rows of
+taps, so a body is no ring's top or bottom. It is the row's own tap, not a tap
+row placed beside it, and a band of its own, which the frame's `left_end` and
+`right_end` name. A row of capacitors has none. `contacts(chain, net)` names the
+units' end terminals on `net`, never the body.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -1417,7 +1420,8 @@ These need the variant's parameters, its PDK and its schematic:
   `resistors`' pattern (an axis apart from the names, one at most, halves of one
   length, no unit twice) and its `turned` units, the row's own; a `capacitors`'
   one capacitor, without an axis; and a rail's `contact_rows` and `width`,
-  `rail_width` of today. A ring's rails are the rows' placement's to check.
+  `rail_width` of today, which a row of resistors' body states neither of. A
+  ring's rails are the rows' placement's to check, but that a body is none.
 - **Existence:** an existing entry's references are to things that exist; at
   most one of a label's definitions exists; each set of contacts or gate straps
   that a join or `contact_set` names exists: the row, half or passive row has a

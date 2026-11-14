@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, one, body1, two, body2, bottom),
+                right_end(top, one, body1, two, body2, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                one := resistors("R1", body1 := rail("vss", width = p().width, ring = top)),
+                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
+                bottom := rail("vss", ring = body2),
+            ],
+        ),
+    ],
+)

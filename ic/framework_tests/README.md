@@ -48,7 +48,11 @@ What belongs here, for any block:
   check in each declared variant of their blocks, against each variant's circuit
   from its schematic, and the points that their symmetry statements leave
   without an image, which `stick/<block>_unpaired.txt` pins
-  (`stick_diagrams_test`; ic/ledare/docs/proposals/done/stick.md, "Steps");
+  (`stick_diagrams_test`; ic/ledare/docs/proposals/done/stick.md, "Steps"); and
+  the rows' declarations that Stick's expansion writes of each in those
+  variants, which are what each block's Python declares but for the differences
+  that the test pins with their reasons (`stick_declarations_test`;
+  ic/ledare/docs/proposals/stick_blocks.md, step 1);
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.

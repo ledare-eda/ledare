@@ -12,7 +12,7 @@
 //! [`crate::checks`] and [`crate::symmetry`] read the `Variant` that it
 //! builds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rows::declarations;
 use rows::text::Value;
@@ -49,6 +49,7 @@ pub fn resolve(
         labels: BTreeMap::new(),
         things: Vec::new(),
         rings: Vec::new(),
+        bodies: BTreeSet::new(),
         diagnostics: Vec::new(),
     };
     builder.collect(document);
@@ -97,6 +98,8 @@ struct Builder<'a> {
     /// The rings of the frame being built: each bottom rail, the top that it
     /// names, and where.
     rings: Vec<(Id, Id, Span)>,
+    /// The rows of resistors' bodies of the frame being built.
+    bodies: BTreeSet<Id>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -628,6 +631,7 @@ impl<'a> Builder<'a> {
                             format!("a row of resistors' pattern {:?}: {wrong}", pattern.text),
                         );
                     }
+                    self.body_options(&r.body.thing);
                     let body = self.rail(&r.body, Some(index));
                     rows.push(id);
                     if let Some(body) = body {
@@ -639,6 +643,7 @@ impl<'a> Builder<'a> {
                                 turned,
                             }),
                         );
+                        self.bodies.insert(body);
                         rows.push(body);
                     } else {
                         let range = r.body.range;
@@ -827,9 +832,19 @@ impl<'a> Builder<'a> {
         // Rings: a rail tops at most one ring, of its own net, above the
         // rail that names it, in one frame.
         let rings = std::mem::take(&mut self.rings);
+        let bodies = std::mem::take(&mut self.bodies);
         let mut tops: BTreeMap<Id, Span> = BTreeMap::new();
         for (bottom, top, range) in rings {
             let name = self.things[top.index()].0.clone().unwrap_or_default();
+            if bodies.contains(&top) {
+                self.fail(
+                    range,
+                    format!(
+                        "`{name}` is a row of resistors' body, its own tap, which tops no ring: \
+                         a ring's rails are rows of taps"
+                    ),
+                );
+            }
             if tops.insert(top, range).is_some() {
                 self.fail(
                     range,
@@ -857,6 +872,34 @@ impl<'a> Builder<'a> {
                 self.fail(
                     range,
                     format!("`{name}` is on {a:?}, where the ring's bottom is on {b:?}: a ring is of one net"),
+                );
+            }
+        }
+    }
+
+    /// That a row of resistors' body states none of a tap row's own
+    /// options (stick_format.md, "Passive rows"): it is the row's own tap,
+    /// which the row draws, and takes joins, `cuts`, `to` and `pin` as any
+    /// rail does, but no `contact_rows` or `width`, which a row of
+    /// resistors' tap has none of, nor `ring`, as a ring's rails are rows of
+    /// taps.
+    fn body_options(&mut self, body: &doc::Rail) {
+        let written = |builder: &mut Self, formula: &Option<doc::Formula<Option<types::Int>>>| {
+            let range = formula.as_ref().map(|f| f.node.range)?;
+            builder.keyword(formula).map(|_| range)
+        };
+        for (word, range) in [
+            ("contact_rows", written(self, &body.contact_rows)),
+            ("width", written(self, &body.width)),
+            ("ring", body.ring.as_ref().map(|ring| ring.range)),
+        ] {
+            if let Some(range) = range {
+                self.fail(
+                    range,
+                    format!(
+                        "a row of resistors' body is the row's own tap, which takes no `{word}`: \
+                         it takes joins, `cuts`, `to` and `pin` as any rail does"
+                    ),
                 );
             }
         }

@@ -1,5 +1,20 @@
 # What each fixture of check_fixtures/ checks to, as check_fixtures_test writes it.
 
+== body_options.stk
+passes on: 
+body_options.stk:10:87: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                one := resistors("R1", body1 := rail("vss", width = p().width, ring = top)),
+                                                                                      ^^^
+body_options.stk:11:76: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
+                                                                           ^
+body_options.stk:11:87: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
+                                                                                      ^^^^
+body_options.stk:12:46: `body2` is a row of resistors' body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
+                bottom := rail("vss", ring = body2),
+                                             ^^^^^
+
 == clear_inside.stk
 passes on: 
 clear_inside.stk:15:41: this wire on "bias" runs within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
@@ -126,17 +141,17 @@ declarations.stk:13:29: a row's pattern "M0|M0": "M0|M0" isn't a device's name; 
                 tail := row("M0|M0", sd = "up"),
                             ^^^^^^^
 declarations.stk:14:36: a row of resistors' pattern "R1 R1": names R1 more than once; a resistor row draws each resistor once, each multiplier a strip of its own (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss", width = 0), turned = ["R2"]),
+                chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
                                    ^^^^^^^
-declarations.stk:14:73: rail_width is 0; a rail's width is a positive whole number of nanometres, or None for the PDK's least (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss", width = 0), turned = ["R2"]),
-                                                                        ^
-declarations.stk:14:86: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss", width = 0), turned = ["R2"]),
-                                                                                     ^^^^^^
+declarations.stk:14:75: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
+                                                                          ^^^^^^
 declarations.stk:15:35: a row of capacitors' pattern "": it names no capacitor; a row names one (in gf180mcuD, sky130A)
                 cap := capacitors(""),
                                   ^^
+declarations.stk:16:47: rail_width is 0; a rail's width is a positive whole number of nanometres, or None for the PDK's least (in gf180mcuD, sky130A)
+                bottom := rail("vss", width = 0),
+                                              ^
 
 == defaults.stk
 passes on: gf180mcuD, sky130A

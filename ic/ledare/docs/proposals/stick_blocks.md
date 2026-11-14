@@ -1,9 +1,9 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: a skeleton, proposed; nothing is built. It comes after Stick's front
-end, which is built ([done/stick.md](done/stick.md)), and the general IR and its
-messages ([lowering.md](lowering.md), steps 10 and 11). Its steps are to be
-detailed as those land.
+Status: a skeleton, proposed; step 1 is built, the rest isn't. It comes after
+Stick's front end, which is built ([done/stick.md](done/stick.md)), and the
+general IR and its messages ([lowering.md](lowering.md), steps 10 and 11). Its
+steps are to be detailed as those land.
 
 ## Why
 
@@ -57,12 +57,25 @@ against their blocks.
 
 ## Steps
 
-1. **The rows' declarations** as a message, which the front end writes from a
-   `Variant` and the rows' placement reads. Done when, for each of the seven
+1. **The rows' declarations** as a message, which Stick's expansion writes from
+   a `Variant` and the rows' placement reads. Done when, for each of the seven
    example diagrams, they equal what the block's Python declares today, or the
    MR explains each difference. The Miller OTA's needs the side of its
    capacitor's contacts settled first ([done/stick.md](done/stick.md), "Open
    questions", "What today's rows declare that the format doesn't").
+   - Built: `stick_expansion::declarations`
+     (`ic/ledare/layout/stick/expansion/`, decisions/authored_routing.md,
+     "Stick's expansion writes a variant's rows' declarations as Python's API
+     writes them, ..."), and `//ic/framework_tests:stick_declarations_test`,
+     which holds each of the seven's declarations, in every declared variant of
+     its block on each PDK, to its Python's. Two differences stay, which it
+     pins: the buck stage's rings are named by their top rails, as a diagram
+     names no ring; and the Miller OTA's capacitor states no side of its
+     contacts, which its Python states as `"left"`, so its declarations don't
+     place until that is settled. The Miller OTA on sky130A isn't compared, as
+     its diagram is of the gf180mcuD picture alone, nor the voltage divider's
+     authored variants, whose Python draws its units with `layout.resistors` and
+     declares no rows.
 2. **The graph,** after lowering.md's steps 10 and 11: graph.proto from a
    `Variant` and the placed rows, with the statements and the provenance. Done
    when each of the seven lowers, and its graph equals its pictures' expansion

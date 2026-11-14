@@ -1,0 +1,15 @@
+// The parameters that the expansion's own tests are typed by: a length
+// that a gap statement reads, which may be unset, and a count.
+
+edition = "2023";
+
+package ledare.stick_expansion_test;
+
+import "ic/ledare/units.proto";
+
+message ExpansionTestParameters {
+  // An Int, 2 where unset.
+  int32 count = 1 [default = 2];
+  // An Int?, unset in the tests: a gap statement of it doesn't exist.
+  ledare.Length gap = 2;
+}

@@ -1,3 +1,7 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ic/ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
 # Stick's expansion: compiles a checked `Variant` of the front end
 # (../frontend) into the rows' declarations and the routing IR on the placed
 # rows. It depends on the front end, never the reverse
@@ -17,5 +21,64 @@ package_group(
         "//ic/framework_tests/...",
         "//ic/ledare/layout/stick/expansion/...",
         "//scratch/...",
+    ],
+)
+
+# The expansion: a variant's rows' declarations, the message that the rows'
+# placement reads (proposals/stick_blocks.md, step 1).
+rust_library(
+    name = "stick_expansion",
+    srcs = [
+        "declarations.rs",
+        "declarations_tests.rs",
+        "lib.rs",
+    ],
+    crate_root = "lib.rs",
+    deps = [
+        "//ic/ledare/layout/rows:placement_rust_proto",
+        "//ic/ledare/layout/rows:rows_rust",
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
+    ],
+)
+
+# The parameters that the tests' diagrams' formulas read.
+proto_library(
+    name = "expansion_test_proto",
+    testonly = True,
+    srcs = ["expansion_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = ["//ic/ledare:units_proto"],
+)
+
+descriptor_set(
+    name = "expansion_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":expansion_test_proto"],
+)
+
+rust_test(
+    name = "stick_expansion_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stick_expansion",
+    data = [":expansion_test_descriptors"],
+    env = {"EXPANSION_TEST_DESCRIPTORS": "$(rlocationpath :expansion_test_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# Writes a diagram's rows' declarations in one variant of its block, a
+# binary ledare.rows.Declarations, given what stick_check reads of the
+# variant (stick_declarations.rs).
+rust_binary(
+    name = "stick_declarations",
+    srcs = ["stick_declarations.rs"],
+    deps = [
+        ":stick_expansion",
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
     ],
 )

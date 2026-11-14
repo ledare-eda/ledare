@@ -1,0 +1,542 @@
+//! The rows' declarations of a stick diagram in a variant, as the message
+//! that the rows' placement reads (rows/declarations.proto's
+//! `Declarations`), written as Python's `place_rows` and `place_frames`
+//! write theirs (proposals/stick_blocks.md, step 1).
+//!
+//! - The frames stand left to right, in the order of the layout's
+//!   `frames`. A layout of one frame is `place_rows`'s: one frame of no
+//!   name, with no gaps between frames and no alignment. A layout of more
+//!   is `place_frames`'s, each frame named by its label, or, as a diagram
+//!   labels a frame only where a statement names it, by its top labelled
+//!   band's label where it has none: never by a count. Two frames of one
+//!   name, or a frame without a label or a labelled band, are refused.
+//! - A frame's rows are its bands from the top down: a `row` is a row of
+//!   transistors (`row(...)`), a `rail` a row of taps (`tap(...)`), whose
+//!   `width` is the tap's `rail_width`, a `resistors` a row of resistors
+//!   (`resistors(...)`), whose `turned` is its `flipped` and whose `body`
+//!   is its own tap, which is no row of its own and states none of a tap
+//!   row's options, as the front end refuses them, and a `capacitors` a row
+//!   of one capacitor (`capacitors(...)`). Tracks are no rows. A row and a
+//!   rail are named by their labels, "" where they have none, as Python's
+//!   are where no `name` is given.
+//! - A rail whose `ring` names another is the bottom of a guard ring whose
+//!   top is that rail, as `ring(...)` makes it: both taps state the ring,
+//!   named by the top rail's label, which every ring has, as `ring` names
+//!   it, and the ring that it surrounds, as the rows' crate finds it.
+//! - `least_gap(a, b, n)` is a gap at least `n` nm (`at_least(n)`), and
+//!   `exact_gap(a, b, n)` one of `n` nm, between two neighbouring bands of
+//!   a frame or two neighbouring frames. Where a frame states a gap, every
+//!   gap of it that none states is `auto`, at least 0 nm; where it states
+//!   none, it has no gaps, which the placement reads as every one `auto`.
+//!   The gaps between the frames are so too.
+//! - Frames side by side are aligned as `align` says, "top" or "bottom";
+//!   where it is left out, at the rails that the layout's straps join
+//!   across the frames, directly or through each other, which are one
+//!   group of one rail of each frame, named left to right as the rows'
+//!   placement names them (`align=("ground", "rz")`): a row of resistors'
+//!   body by the row's name. Straps that join separate groups, or a group
+//!   of more or fewer rails than one of each frame, are refused, as
+//!   `place_frames` aligns at one tuple.
+//! - Each row of transistors and of taps has its `source`, the diagram's
+//!   file and the line where its definition starts, "mirror_bank.stk:12".
+//!
+//! Each declaration is made by the rows' crate's own parsers and checked
+//! by its own checks (rows/declarations.rs), as Python's constructors make
+//! and check theirs, so that a diagram's declaration and Python's agree by
+//! construction: a row's pattern by `row`, a ring by `ring`, a row of
+//! resistors' sides by `resistors`, a row of a capacitor's by
+//! `capacitor_words`. What it refuses, the front end has refused already
+//! in a variant that resolves, but for what no check of the front end's
+//! reads: a frame's name and rows, and the frames' alignment.
+//!
+//! A row of a capacitor states no side of its contacts (`contacts`), which
+//! a diagram can't say yet (proposals/done/stick.md, "Open questions",
+//! "What today's rows declare that the format doesn't"), so the rows'
+//! placement refuses it as Python's `Capacitors` refuses one without; nor
+//! does a row of taps state its own width (`width`), for the same reason.
+
+use std::collections::BTreeSet;
+
+use buffa::MessageField;
+use placement_rust_proto::ledare::rows as message;
+use rows::declarations::{
+    self as rows_declarations, Capacitors, CellRow, Item, Resistors, Taps, Transistors, Wrong,
+};
+use rows::messages::{gap_message, row_message, value_message};
+use rows::native::{Native, StatedGap};
+use rows::text::Value;
+use stick_frontend::variant::{Def, Id, Side, StatementKind, StrapJoin, Variant};
+use stick_frontend::{Diagnostic, Span};
+
+/// The rows' declarations of `variant`, a diagram of `text` read from the
+/// file named `file` ("mirror_bank.stk"), whose places their sources name;
+/// or the diagnostics, at the diagram's places, of what the rows' crate
+/// refuses of them.
+pub fn declarations(
+    variant: &Variant,
+    file: &str,
+    text: &str,
+) -> Result<message::Declarations, Vec<Diagnostic>> {
+    let mut expansion = Expansion {
+        variant,
+        file,
+        text,
+        diagnostics: Vec::new(),
+    };
+    let found = expansion.layout();
+    if expansion.diagnostics.is_empty() {
+        Ok(found)
+    } else {
+        Err(expansion.diagnostics)
+    }
+}
+
+/// A frame's rows as declared: each band and its declaration.
+struct Rows {
+    bands: Vec<Id>,
+    rows: Vec<Native>,
+}
+
+struct Expansion<'a> {
+    variant: &'a Variant,
+    file: &'a str,
+    text: &'a str,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Expansion<'_> {
+    fn fail(&mut self, range: Span, text: impl Into<String>) {
+        self.diagnostics.push(Diagnostic::new(range, text));
+    }
+
+    /// What the rows' crate refuses of the declaration of `id`, at its
+    /// place, after the code of the call that the diagram's stands for.
+    fn refused(&mut self, id: Id, code: &str, wrong: Wrong) {
+        let range = self.variant.thing(id).range;
+        self.fail(range, format!("{code}: {wrong}"));
+    }
+
+    /// The label of `id`, "" where it has none.
+    fn label(&self, id: Id) -> String {
+        self.variant.thing(id).label.clone().unwrap_or_default()
+    }
+
+    /// Where `id` is defined: the file and the line where its definition
+    /// starts, from 1.
+    fn source(&self, id: Id) -> Option<String> {
+        let start = (self.variant.thing(id).range.start as usize).min(self.text.len());
+        let line = self.text[..start].matches('\n').count() + 1;
+        Some(format!("{}:{line}", self.file))
+    }
+
+    fn layout(&mut self) -> message::Declarations {
+        let variant = self.variant;
+        let mut frames: Vec<Rows> = variant
+            .frames
+            .iter()
+            .map(|&frame| self.rows(frame))
+            .collect();
+        for rows in &mut frames {
+            self.rings(rows);
+        }
+        let (own, between) = self.gaps(&frames);
+        let several = variant.frames.len() > 1;
+        let mut declared = message::Declarations::default();
+        let mut named: BTreeSet<String> = BTreeSet::new();
+        for ((&frame, rows), gaps) in variant.frames.iter().zip(&frames).zip(own) {
+            let name = if several {
+                self.frame_name(frame, rows, &mut named)
+            } else {
+                String::new()
+            };
+            declared.frames.push(message::DeclaredFrame {
+                name,
+                rows: rows.rows.iter().map(row_message).collect(),
+                gaps: gaps.iter().map(gap_message).collect(),
+                ..Default::default()
+            });
+        }
+        if several {
+            declared.gaps = between.iter().map(gap_message).collect();
+            declared.align = MessageField::some(value_message(&self.align(&frames)));
+        }
+        declared
+    }
+
+    /// The name of frame `frame` of `rows` among several: its label, or,
+    /// as a diagram labels a frame only where a statement names it, its top
+    /// labelled band's label, which no other frame's name is, as a label
+    /// labels one thing in a variant and a band stands in one frame. The
+    /// placement and the lowering name frames apart from rows
+    /// (`$frame.<name>`, `$row.<name>`), so a frame named as its band is no
+    /// row's. Refused where it has neither, where `named`, the frames'
+    /// names before it, holds it already, or where the rows' crate refuses
+    /// it.
+    fn frame_name(&mut self, frame: Id, rows: &Rows, named: &mut BTreeSet<String>) -> String {
+        let variant = self.variant;
+        let found = variant.thing(frame).label.clone().or_else(|| {
+            rows.bands
+                .iter()
+                .find_map(|&band| variant.thing(band).label.clone())
+        });
+        let range = variant.thing(frame).range;
+        let Some(name) = found else {
+            self.fail(
+                range,
+                "this frame has no label, nor a band with one, which frames side by side are \
+                 named by",
+            );
+            return String::new();
+        };
+        if !named.insert(name.clone()) {
+            self.fail(
+                range,
+                format!("this frame is named {name:?}, as a frame before it is"),
+            );
+        }
+        let value = Value::Str(name.clone());
+        if let Err(wrong) = rows_declarations::check_frame(&value, rows.rows.len()) {
+            self.refused(frame, &rows_declarations::frame_call(&value), wrong);
+        }
+        name
+    }
+
+    /// The declarations of frame `frame`'s bands, top to bottom.
+    fn rows(&mut self, frame: Id) -> Rows {
+        let variant = self.variant;
+        let mut found = Rows {
+            bands: Vec::new(),
+            rows: Vec::new(),
+        };
+        let rows = &variant.frame(frame).rows;
+        let bodies: BTreeSet<Id> = rows
+            .iter()
+            .filter_map(|&id| match &variant.thing(id).def {
+                Def::Resistors(row) => Some(row.body),
+                _ => None,
+            })
+            .collect();
+        for &id in rows.iter().filter(|id| !bodies.contains(id)) {
+            let row = match &variant.thing(id).def {
+                Def::Row(row) => self.transistors(id, row),
+                Def::Rail(rail) => self.taps(id, rail),
+                Def::Resistors(row) => self.resistors(id, row),
+                Def::Capacitors(row) => self.capacitors(id, row),
+                _ => continue,
+            };
+            found.bands.push(id);
+            found.rows.push(row);
+        }
+        found
+    }
+
+    /// `row(...)`: its pattern as `row` reads it, and its options.
+    fn transistors(&mut self, id: Id, row: &stick_frontend::variant::Row) -> Native {
+        let sd = Value::from(match row.sd {
+            Side::Up => "up",
+            Side::Down => "down",
+        });
+        let dummies = Value::Int(row.dummies);
+        let butted = Value::Bool(row.butted);
+        let text = &row.pattern.text;
+        let pattern =
+            rows_declarations::row(text, &sd, &dummies, &butted).unwrap_or_else(|wrong| {
+                let code = rows_declarations::row_call(text, &sd, &dummies, &butted);
+                self.refused(id, &code, wrong);
+                rows_declarations::Pattern {
+                    left: row.pattern.left.clone(),
+                    right: row.pattern.right.clone(),
+                    marks: Vec::new(),
+                }
+            });
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: self.label(id),
+            left: pattern.left,
+            right: pattern.right,
+            marks: pattern.marks,
+            sd,
+            dummies,
+            butted,
+            source: self.source(id),
+        }))
+    }
+
+    /// `rail(...)`: a row of taps, its `width` the tap's `rail_width`.
+    fn taps(&mut self, id: Id, rail: &stick_frontend::variant::Rail) -> Native {
+        let taps = Taps {
+            name: self.label(id),
+            net: rail.net.clone(),
+            rail_width: Value::from(rail.width),
+            contact_rows: Value::Int(rail.contact_rows),
+            source: self.source(id),
+            ..Taps::on(&rail.net)
+        };
+        if let Err(wrong) = rows_declarations::check_taps(&taps) {
+            self.refused(id, &rows_declarations::taps_repr(&taps), wrong);
+        }
+        Native::Cell(CellRow::Taps(taps))
+    }
+
+    /// `resistors(...)`: its sides as `resistors` reads them, `turned` its
+    /// `flipped`, a tuple, as `Resistors` holds it.
+    fn resistors(&mut self, id: Id, row: &stick_frontend::variant::Resistors) -> Native {
+        // Its body is its own tap, which the row draws: a tap row's own
+        // options on it, which the front end refuses, have nowhere to go.
+        if let Def::Rail(body) = &self.variant.thing(row.body).def
+            && (body.contact_rows != 1 || body.width.is_some() || body.ring.is_some())
+        {
+            self.fail(
+                self.variant.thing(row.body).range,
+                "a row of resistors' body states none of a tap row's options, `contact_rows`, \
+                 `width` and `ring`, as the row draws its own tap",
+            );
+        }
+        let name = Value::Str(self.label(id));
+        let text = &row.pattern.text;
+        let (left, right) = rows_declarations::resistors(text, None).unwrap_or_else(|wrong| {
+            self.refused(id, &rows_declarations::resistors_call(text, &name), wrong);
+            (row.pattern.left.clone(), row.pattern.right.clone())
+        });
+        let found = Resistors {
+            left,
+            right,
+            name,
+            flipped: Value::Tuple(row.turned.iter().map(|n| Value::from(n.as_str())).collect()),
+            flipped_names: row.turned.clone(),
+        };
+        if let Err(wrong) = rows_declarations::check_resistors(&found) {
+            self.refused(id, &rows_declarations::resistors_repr(&found), wrong);
+        }
+        Native::Resistors(found)
+    }
+
+    /// `capacitors(...)`: its capacitor as `capacitors` reads it, with no
+    /// side of its contacts, which a diagram can't state.
+    fn capacitors(&mut self, id: Id, row: &stick_frontend::variant::Capacitors) -> Native {
+        let name = Value::Str(self.label(id));
+        let text = &row.pattern.text;
+        let names = rows_declarations::capacitor_words(text)
+            .and_then(|names| rows_declarations::one_capacitor(&names).map(|()| names))
+            .unwrap_or_else(|wrong| {
+                let code = rows_declarations::capacitors_call(text, &name, &Value::None);
+                self.refused(id, &code, wrong);
+                row.pattern.left.clone()
+            });
+        Native::Capacitors(Capacitors {
+            names,
+            name,
+            contacts: Value::None,
+        })
+    }
+
+    /// The guard rings of `rows`, as `ring(...)` states them on their
+    /// taps, the inner of two first, as Python's calls are made: a rail
+    /// whose `ring` names another is the bottom of a ring, named by its top
+    /// rail's label, from that rail to itself.
+    fn rings(&mut self, rows: &mut Rows) {
+        let variant = self.variant;
+        for bottom in 0..rows.bands.len() {
+            let Def::Rail(rail) = &variant.thing(rows.bands[bottom]).def else {
+                continue;
+            };
+            let Some(top_id) = rail.ring else {
+                continue;
+            };
+            let Some(top) = rows.bands[..bottom].iter().position(|&id| id == top_id) else {
+                self.fail(
+                    variant.thing(rows.bands[bottom]).range,
+                    format!(
+                        "its ring's top, {}, isn't a rail above it in its frame",
+                        variant.name(top_id)
+                    ),
+                );
+                continue;
+            };
+            let items: Vec<Item> = rows.rows[top..=bottom]
+                .iter()
+                .map(|row| match row {
+                    Native::Cell(cell) => Item::Row(cell.clone()),
+                    other => Item::Other(other.name_value()),
+                })
+                .collect();
+            let name = Value::Str(self.label(top_id));
+            match rows_declarations::ring(&items, &name) {
+                Ok(around) => {
+                    for k in [top, bottom] {
+                        if let Native::Cell(CellRow::Taps(taps)) = &mut rows.rows[k] {
+                            taps.ring = self.label(top_id);
+                            taps.around = around.clone();
+                        }
+                    }
+                }
+                Err(wrong) => {
+                    let code = rows_declarations::ring_call(&items, &name);
+                    self.refused(rows.bands[bottom], &code, wrong);
+                }
+            }
+        }
+    }
+
+    /// Each frame's gaps between its rows, and the gaps between the
+    /// frames, as the gap statements state them.
+    fn gaps(&mut self, frames: &[Rows]) -> (Vec<Vec<StatedGap>>, Vec<StatedGap>) {
+        let variant = self.variant;
+        let mut own: Vec<Vec<StatedGap>> = vec![Vec::new(); frames.len()];
+        let mut between: Vec<StatedGap> = Vec::new();
+        // The gaps stated: a frame's, or None for those between the frames,
+        // and the gap's index.
+        let mut stated: BTreeSet<(Option<usize>, usize)> = BTreeSet::new();
+        let body_of = |id: Id| band_of(variant, frames, id);
+        for statement in &variant.statements {
+            let (a, b, gap) = match statement.kind {
+                StatementKind::LeastGap { a, b, length } => (a, b, StatedGap::AtLeast(length)),
+                StatementKind::ExactGap { a, b, length } => (a, b, StatedGap::Nm(length)),
+                _ => continue,
+            };
+            let frame = |id: Id| variant.frames.iter().position(|&f| f == id);
+            let band = |id: Id| {
+                let id = body_of(id);
+                frames
+                    .iter()
+                    .enumerate()
+                    .find_map(|(f, rows)| rows.bands.iter().position(|&b| b == id).map(|k| (f, k)))
+            };
+            let (of, gaps, count, at) = match ((frame(a), frame(b)), (band(a), band(b))) {
+                ((Some(x), Some(y)), _) if x.abs_diff(y) == 1 => {
+                    (None, &mut between, frames.len(), x.min(y))
+                }
+                (_, (Some((f, x)), Some((g, y)))) if f == g && x.abs_diff(y) == 1 => {
+                    (Some(f), &mut own[f], frames[f].rows.len(), x.min(y))
+                }
+                _ => {
+                    self.fail(
+                        statement.range,
+                        format!(
+                            "{} and {} aren't neighbouring bands of a frame, nor neighbouring \
+                             frames",
+                            variant.name(a),
+                            variant.name(b)
+                        ),
+                    );
+                    continue;
+                }
+            };
+            if gaps.is_empty() {
+                *gaps = vec![StatedGap::AtLeast(0); count - 1];
+            }
+            if !stated.insert((of, at)) {
+                self.fail(
+                    statement.range,
+                    format!(
+                        "the gap between {} and {} is stated twice",
+                        variant.name(a),
+                        variant.name(b)
+                    ),
+                );
+            }
+            gaps[at] = gap;
+        }
+        (own, between)
+    }
+
+    /// The frames' alignment: `align` where it is written, else the rows
+    /// whose rails the layout's straps join across the frames, one of each
+    /// frame, left to right, a row of resistors' body by the row. The rails
+    /// that the straps join, directly or through each other, stand level,
+    /// so they are one group, which holds one rail of every frame; several
+    /// groups, or one that holds two rails of a frame or none of one, is
+    /// more or less than one alignment, which `place_frames` takes.
+    fn align(&mut self, frames: &[Rows]) -> Value {
+        let variant = self.variant;
+        if let Some(edge) = variant.align {
+            return Value::from(edge.as_str());
+        }
+        // The groups of the rails' bands that the straps join, each with
+        // the first strap that joins it.
+        let mut groups: Vec<(BTreeSet<Id>, Span)> = Vec::new();
+        for strap in &variant.straps {
+            let rails: BTreeSet<Id> = strap
+                .joins
+                .iter()
+                .flat_map(|item| item.joins())
+                .filter_map(|join| match join {
+                    StrapJoin::Rail(rail) => Some(band_of(variant, frames, *rail)),
+                    _ => None,
+                })
+                .collect();
+            if rails.len() < 2 {
+                continue;
+            }
+            let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|(group, _)| !group.is_disjoint(&rails));
+            let first = meeting.first().map_or(strap.range, |(_, range)| *range);
+            let mut merged = rails;
+            for (group, _) in meeting {
+                merged.extend(group);
+            }
+            groups = apart;
+            groups.push((merged, first));
+        }
+        groups.sort_by_key(|(_, range)| (range.start, range.end));
+        let frame_of = |id: Id| frames.iter().position(|rows| rows.bands.contains(&id));
+        match &groups[..] {
+            [] => self.fail(
+                variant.thing(variant.frames[0]).range,
+                "frames side by side stand level as `align` says, or at the rails that the \
+                 layout's straps join across them, one rail of each frame, and these have neither",
+            ),
+            [(group, range)] => {
+                let mut level: Vec<Option<Id>> = vec![None; frames.len()];
+                let mut one = true;
+                for &id in group {
+                    match frame_of(id).map(|f| &mut level[f]) {
+                        Some(slot @ None) => *slot = Some(id),
+                        _ => one = false,
+                    }
+                }
+                if one && level.iter().all(Option::is_some) {
+                    return Value::Tuple(
+                        level
+                            .iter()
+                            .flatten()
+                            .map(|&id| Value::Str(self.label(id)))
+                            .collect(),
+                    );
+                }
+                let names: Vec<String> = group.iter().map(|&id| variant.name(id)).collect();
+                self.fail(
+                    *range,
+                    format!(
+                        "the layout's straps join the rails of {} across the frames, which \
+                         isn't one rail of each frame, as frames side by side stand level at one \
+                         rail of each",
+                        names.join(", ")
+                    ),
+                );
+            }
+            [_, (_, range), ..] => self.fail(
+                *range,
+                "this strap joins rails apart from those that a strap before it joins across the \
+                 frames: frames side by side stand level at one rail of each, which the layout's \
+                 straps between rails join as one group",
+            ),
+        }
+        Value::None
+    }
+}
+
+/// The band that `id` stands for among `frames`' bands: a row of resistors
+/// for its body, which is no row of its own, else itself.
+fn band_of(variant: &Variant, frames: &[Rows], id: Id) -> Id {
+    frames
+        .iter()
+        .flat_map(|rows| &rows.bands)
+        .copied()
+        .find(|&band| matches!(&variant.thing(band).def, Def::Resistors(row) if row.body == id))
+        .unwrap_or(id)
+}
+
+#[cfg(test)]
+#[path = "declarations_tests.rs"]
+mod tests;

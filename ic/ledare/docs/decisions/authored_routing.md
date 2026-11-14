@@ -4256,12 +4256,13 @@ A stick diagram, `<block>.stk`, states a block's rows and routing in the Stick
 format ([stick_format.md](../stick_format.md)), which Stick's front end, the
 Rust crate `stick_frontend` (`ic/ledare/layout/stick/frontend/`), reads,
 evaluates and checks in each variant of its block, and Stick's expansion
-(`ic/ledare/layout/stick/expansion/`) is to compile into the rows' declarations
-and the routing IR. No block draws from one yet: their lowering and the blocks'
-port are [proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the
-front end was built is [proposals/done/stick.md](../proposals/done/stick.md). A
-change to the format, its front end or its expansion reads this section; a
-change to stick_format.md that departs from an entry here edits the entry too.
+(`ic/ledare/layout/stick/expansion/`) compiles into the rows' declarations, and
+is to compile into the routing IR. No block draws from one yet: their lowering
+and the blocks' port are
+[proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
+was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
+the format, its front end or its expansion reads this section; a change to
+stick_format.md that departs from an entry here edits the entry too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of
 the routing IR distinct from it, which lowers to the IR as a picture does.** A
@@ -4524,3 +4525,46 @@ bare `via(c)` reads as the column, as which it prints. *Rejected:* an enum key's
 values in its descriptor's order (the formatter knows no descriptor);
 `//:format` reading each block's schema (it would need each block's descriptor
 set, which the build writes).
+
+**Stick's expansion writes a variant's rows' declarations as Python's API writes
+them, each made and checked by the rows' crate's own parsers and checks, and
+names what a diagram doesn't from its labels, never from a count: a ring by its
+top rail's label, a frame without a label by its top labelled band's.**
+`stick_expansion::declarations` (`ic/ledare/layout/stick/expansion/`) writes the
+message `ledare.rows.Declarations` from a `Variant`, the rows from the top down,
+tracks left out, each row of transistors and of taps with its source, the
+diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
+`place_rows`'s: one frame of no name, with no alignment.
+
+- A ring has no name in a diagram, where the bottom rail's `ring` names the top
+  rail, which therefore always has a label.
+- A frame has a label only where a statement names it. One without takes its top
+  labelled band's label, which no other frame's name can be: a label labels one
+  thing in a variant, a band stands in one frame, and the placement and the
+  lowering name frames apart from rows (`$frame.<name>`, `$row.<name>`), so a
+  frame named as its band is no row's. A frame with neither, or named as one
+  before it, is refused at its place.
+- A frame's gaps are stated only where a gap statement states one of them, the
+  others `auto`, as `place_rows` reads omitted gaps.
+- The frames stand level as `align` says, or else at the rails that the layout's
+  straps join across them, directly or through each other, a row of resistors'
+  body by its row's name: one group of one rail of each frame, as
+  `place_frames`'s `align` is one tuple. Straps that join separate groups, or a
+  group of more or fewer rails than one of each frame, are refused, as a
+  constraint that the diagram didn't write or one that the placement can't hold.
+- A row of resistors' body takes none of a tap row's options, which its row of
+  Python's states none of either: `resolve` refuses `contact_rows`, `width` and
+  `ring` on it, and the expansion refuses them rather than drop them.
+
+For the seven example diagrams, the declarations are their blocks' Python's but
+for what ic/framework_tests' `stick_declarations_test` pins with its reasons,
+comparing the whole messages. They are the expansion's, not the front end's
+("Stick's expansion depends on its front end, never the reverse, ...").
+*Rejected:* a check of its own in the expansion of what the rows' crate checks
+(a diagram's declaration and Python's would agree only by care, not by
+construction); a ring named by its bottom rail (which may have no label); a
+frame without a label refused (a diagram may not label it where no statement
+names it); one named by its place among the frames (`frame1`, a count, which a
+label may equal, and which moves when a frame is added before it); a body's tap
+options carried to the placement (the rows' placement draws a row of resistors'
+tap itself, and Python's `resistors(...)` states none).

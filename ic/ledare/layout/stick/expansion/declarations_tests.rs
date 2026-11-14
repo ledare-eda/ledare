@@ -1,0 +1,610 @@
+//! Tests of the rows' declarations, on small diagrams of a block of the
+//! tests' own: a differential pair M1 and M2 on a tail M0, their loads M3
+//! and M4, two resistors R1 and R2 and a capacitor C1, each read, evaluated
+//! and resolved on gf180mcuD against expansion_test.proto's parameters,
+//! unset.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use placement_rust_proto::ledare::rows as message;
+use stick_frontend::{
+    DescriptorPool, Device, DeviceKind, DynamicMessage, Facts, Pdk, PdkLayers, Port, Role, Schema,
+    evaluate, read, resolve, switches,
+};
+
+use stick_frontend::variant::{Def, Variant};
+
+use super::declarations;
+
+const MESSAGE: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
+
+fn pool() -> Arc<DescriptorPool> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("EXPANSION_TEST_DESCRIPTORS").expect("EXPANSION_TEST_DESCRIPTORS");
+    let path = runfiles.rlocation(&path).expect("the descriptor set");
+    Arc::new(DescriptorPool::decode(&std::fs::read(path).unwrap()).unwrap())
+}
+
+fn device(kind: DeviceKind, terminals: &[(&str, &str)]) -> Device {
+    Device {
+        kind,
+        terminals: terminals
+            .iter()
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .collect(),
+    }
+}
+
+/// The tests' block, on gf180mcuD's metals.
+fn facts() -> Facts {
+    let nmos = |d, g, s| {
+        device(
+            DeviceKind::Mosfet,
+            &[("d", d), ("g", g), ("s", s), ("b", "vss")],
+        )
+    };
+    let pmos = |d, g| {
+        device(
+            DeviceKind::Mosfet,
+            &[("d", d), ("g", g), ("s", "vdd"), ("b", "vdd")],
+        )
+    };
+    let devices: BTreeMap<String, Device> = [
+        ("M0", nmos("tail", "bias", "vss")),
+        ("M1", nmos("outn", "inp", "tail")),
+        ("M2", nmos("outp", "inn", "tail")),
+        ("M3", pmos("outn", "outn")),
+        ("M4", pmos("outp", "outn")),
+        (
+            "R1",
+            device(
+                DeviceKind::Resistor,
+                &[("a", "outp"), ("b", "mid"), ("body", "vss")],
+            ),
+        ),
+        (
+            "R2",
+            device(
+                DeviceKind::Resistor,
+                &[("a", "mid"), ("b", "vss"), ("body", "vss")],
+            ),
+        ),
+        (
+            "C1",
+            device(DeviceKind::Capacitor, &[("a", "outp"), ("b", "vss")]),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, device)| (name.to_string(), device))
+    .collect();
+    let nets: BTreeSet<String> = devices
+        .values()
+        .flat_map(|d| d.terminals.values().cloned())
+        .collect();
+    let port = |role| Port { role, edge: None };
+    let ports = [("vdd", port(Role::Supply)), ("vss", port(Role::Ground))]
+        .into_iter()
+        .map(|(name, port)| (name.to_string(), port))
+        .collect();
+    let images = [
+        ("inn", "inp"),
+        ("inp", "inn"),
+        ("outn", "outp"),
+        ("outp", "outn"),
+    ]
+    .into_iter()
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .collect();
+    let metals: Vec<String> = ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec();
+    let mut layers: BTreeSet<String> = metals.iter().cloned().collect();
+    layers.extend(["diff", "poly"].map(String::from));
+    Facts {
+        nets,
+        devices,
+        ports,
+        groups: Vec::new(),
+        images,
+        pdk: PdkLayers { layers, metals },
+    }
+}
+
+fn messages(diagnostics: Vec<stick_frontend::Diagnostic>) -> Vec<String> {
+    diagnostics.into_iter().map(|d| d.message).collect()
+}
+
+/// The diagram `text` resolved, or the messages of its diagnostics, of
+/// reading or checking.
+fn resolved(text: &str) -> Result<Variant, Vec<String>> {
+    let pool = pool();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
+    let document = read(text, &schema).map_err(messages)?;
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+    let switches = switches(&document, &parameters, pdk);
+    resolve(&document, &switches, &values, &facts()).map_err(messages)
+}
+
+/// The declarations of the diagram `text`, named `test.stk`, or the
+/// messages of its diagnostics, of reading, checking or the expansion.
+fn expanded(text: &str) -> Result<message::Declarations, Vec<String>> {
+    declarations(&resolved(text)?, "test.stk", text).map_err(messages)
+}
+
+/// The thing of `variant` labelled `label`.
+fn labelled(variant: &Variant, label: &str) -> usize {
+    variant
+        .things
+        .iter()
+        .position(|thing| thing.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("nothing is labelled {label}"))
+}
+
+/// A frame of `rows`, the lines of its `rows` list, whose bands are
+/// `bands`, and its `extra` keywords after them.
+fn frame(label: &str, bands: &str, rows: &str, extra: &str) -> String {
+    format!(
+        "        {label}frame(
+            columns = [
+                left_end({bands}),
+                right_end({bands}),
+            ],
+            rows = [
+{rows}            ],
+{extra}        ),
+"
+    )
+}
+
+/// A layout of `frames`, with `rest` after them.
+fn layout(frames: &[String], rest: &str) -> String {
+    format!(
+        "layout(\n    frames = [\n{}    ],\n{rest})\n",
+        frames.concat()
+    )
+}
+
+fn value(found: &message::Value) -> rows::text::Value {
+    rows::messages::value_of(Some(found))
+}
+
+fn transistors(row: &message::DeclaredRow) -> &message::Transistors {
+    match &row.row {
+        Some(message::declared_row::Row::Transistors(t)) => t,
+        other => panic!("{other:?} is no row of transistors"),
+    }
+}
+
+fn taps(row: &message::DeclaredRow) -> &message::Taps {
+    match &row.row {
+        Some(message::declared_row::Row::Taps(t)) => t,
+        other => panic!("{other:?} is no row of taps"),
+    }
+}
+
+fn gaps(found: &[message::StatedGap]) -> Vec<String> {
+    use message::stated_gap::Gap as G;
+    found
+        .iter()
+        .map(|gap| match &gap.gap {
+            Some(G::Nm(nm)) => format!("{nm}"),
+            Some(G::AtLeast(nm)) => format!("at_least({nm})"),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+/// The rows of a frame, of every kind, as Python's `place_rows` declares
+/// them: one frame of no name, tracks left out.
+fn rows() -> String {
+    layout(
+        &[frame(
+            "",
+            "top, load, pair, chain, body, cap, bottom",
+            "                top := rail(\"vdd\", contact_rows = 2, width = 480),
+                load := row(\"M3 ~ M4\", sd = \"down\", dummies = 1, butted = True),
+                t := track(wire(\"outn\", contacts(load, \"outn\"), contacts(pair, \"outn\"))),
+                pair := row(\"M1 M0 | M0 M2\", sd = \"up\"),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), turned = [\"R2\"]),
+                cap := capacitors(\"C1\"),
+                bottom := rail(\"vss\"),
+",
+            "",
+        )],
+        "",
+    )
+}
+
+#[test]
+fn a_frame_is_place_rows_rows_from_the_top_down() {
+    let found = expanded(&rows()).unwrap();
+    assert_eq!(found.frames.len(), 1);
+    let frame = &found.frames[0];
+    assert_eq!(frame.name, "");
+    assert!(frame.gaps.is_empty());
+    assert!(found.gaps.is_empty());
+    assert!(found.align.as_option().is_none());
+    assert_eq!(frame.rows.len(), 6, "the track is no row");
+
+    let top = taps(&frame.rows[0]);
+    assert_eq!((top.name.as_str(), top.net.as_str()), ("top", "vdd"));
+    assert_eq!(value(&top.rail_width), 480.into());
+    assert_eq!(value(&top.contact_rows), 2.into());
+    assert_eq!(value(&top.width), rows::text::Value::None);
+    assert_eq!(top.source.as_deref(), Some("test.stk:9"));
+
+    let load = transistors(&frame.rows[1]);
+    assert_eq!(load.name, "load");
+    assert_eq!(load.left, ["M3", "M4"]);
+    assert!(load.right.as_option().is_none());
+    assert_eq!(load.marks, ["~"]);
+    assert_eq!(value(&load.sd), "down".into());
+    assert_eq!(value(&load.dummies), 1.into());
+    assert_eq!(value(&load.butted), true.into());
+    assert_eq!(load.source.as_deref(), Some("test.stk:10"));
+
+    let pair = transistors(&frame.rows[2]);
+    assert_eq!(pair.left, ["M1", "M0"]);
+    assert_eq!(pair.right.as_option().unwrap().names, ["M0", "M2"]);
+    assert!(pair.marks.is_empty());
+    assert_eq!(value(&pair.dummies), 0.into());
+    assert_eq!(value(&pair.butted), false.into());
+    assert_eq!(pair.source.as_deref(), Some("test.stk:12"));
+
+    let Some(message::declared_row::Row::Resistors(chain)) = &frame.rows[3].row else {
+        panic!("{:?} is no row of resistors", frame.rows[3]);
+    };
+    assert_eq!(chain.left, ["R1", "R2"]);
+    assert_eq!(value(&chain.name), "chain".into());
+    assert_eq!(
+        value(&chain.flipped),
+        rows::text::Value::Tuple(vec!["R2".into()])
+    );
+    assert_eq!(chain.flipped_names, ["R2"]);
+
+    let Some(message::declared_row::Row::Capacitors(cap)) = &frame.rows[4].row else {
+        panic!("{:?} is no row of a capacitor", frame.rows[4]);
+    };
+    assert_eq!(cap.names, ["C1"]);
+    assert_eq!(value(&cap.name), "cap".into());
+    assert_eq!(
+        value(&cap.contacts),
+        rows::text::Value::None,
+        "a diagram states no side of a capacitor's contacts"
+    );
+
+    let bottom = taps(&frame.rows[5]);
+    assert_eq!(value(&bottom.rail_width), rows::text::Value::None);
+    assert_eq!(value(&bottom.contact_rows), 1.into());
+}
+
+#[test]
+fn a_ring_is_named_by_its_top_rail_and_states_what_it_surrounds() {
+    let text = layout(
+        &[frame(
+            "",
+            "outer_top, top, pair, bottom, outer_bottom",
+            "                outer_top := rail(\"vdd\"),
+                top := rail(\"vss\"),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                bottom := rail(\"vss\", ring = top),
+                outer_bottom := rail(\"vdd\", ring = outer_top),
+",
+            "",
+        )],
+        "",
+    );
+    let found = expanded(&text).unwrap();
+    let rings: Vec<(String, String, String)> = found.frames[0]
+        .rows
+        .iter()
+        .filter(|row| matches!(row.row, Some(message::declared_row::Row::Taps(_))))
+        .map(|row| {
+            let t = taps(row);
+            (t.name.clone(), t.ring.clone(), t.around.clone())
+        })
+        .collect();
+    let ring = |name: &str, ring: &str, around: &str| {
+        (name.to_string(), ring.to_string(), around.to_string())
+    };
+    assert_eq!(
+        rings,
+        [
+            ring("outer_top", "outer_top", "top"),
+            ring("top", "top", ""),
+            ring("bottom", "top", ""),
+            ring("outer_bottom", "outer_top", "top"),
+        ]
+    );
+}
+
+#[test]
+fn a_frames_gaps_are_auto_but_those_stated() {
+    let text = layout(
+        &[frame(
+            "",
+            "top, pair, load, bottom",
+            "                top := rail(\"vss\"),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                t := track(wire(\"outn\", contacts(pair, \"outn\"), contacts(load, \"outn\"))),
+                load := row(\"M3 M4\", sd = \"down\"),
+                bottom := rail(\"vdd\"),
+",
+            "",
+        )],
+        "    statements = [
+        least_gap(pair, load, 240),
+        exact_gap(bottom, load, 120),
+        least_gap(top, pair, p().gap),
+    ],
+",
+    );
+    let found = expanded(&text).unwrap();
+    assert_eq!(
+        gaps(&found.frames[0].gaps),
+        ["at_least(0)", "at_least(240)", "120"],
+        "the track is no row, and a gap of no length doesn't exist"
+    );
+}
+
+/// Two frames, `core` and `side`, side by side, with `rest` after them.
+fn two_frames(core: &str, rest: &str) -> String {
+    layout(
+        &[
+            frame(
+                core,
+                "top, pair, ground",
+                "                top := rail(\"vdd\"),
+                pair := row(\"M1 M0 | M0 M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+",
+                "",
+            ),
+            frame(
+                if core.is_empty() { "" } else { "side := " },
+                "load, chain, body",
+                "                load := row(\"M3 M4\", sd = \"down\"),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+",
+                "",
+            ),
+        ],
+        rest,
+    )
+}
+
+#[test]
+fn frames_are_place_frames_named_by_their_labels() {
+    let text = two_frames(
+        "core := ",
+        "    align = \"bottom\",
+    statements = [least_gap(core, side, 500)],
+",
+    );
+    let found = expanded(&text).unwrap();
+    let names: Vec<&str> = found.frames.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["core", "side"]);
+    assert_eq!(gaps(&found.gaps), ["at_least(500)"]);
+    assert_eq!(value(found.align.as_option().unwrap()), "bottom".into());
+}
+
+#[test]
+fn frames_strapped_at_their_rails_stand_level_at_them() {
+    let text = two_frames(
+        "",
+        "    straps = [strap(\"vss\", ground, body, layer = \"m2\")],\n",
+    );
+    let found = expanded(&text).unwrap();
+    assert!(found.gaps.is_empty());
+    let names: Vec<&str> = found.frames.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["top", "load"],
+        "a frame that no statement names has no label, and is named by its top band's"
+    );
+    assert_eq!(
+        value(found.align.as_option().unwrap()),
+        rows::text::Value::Tuple(vec!["ground".into(), "chain".into()]),
+        "a row of resistors' body stands for its row"
+    );
+}
+
+#[test]
+fn frames_side_by_side_need_an_alignment() {
+    let errors = expanded(&two_frames("", "")).unwrap_err();
+    assert_eq!(
+        errors,
+        [
+            "frames side by side stand level as `align` says, or at the rails that the layout's \
+             straps join across them, one rail of each frame, and these have neither",
+        ]
+    );
+}
+
+#[test]
+fn a_gap_at_a_row_of_resistors_body_is_the_rows() {
+    let text = layout(
+        &[frame(
+            "",
+            "pair, chain, body, bottom",
+            "                pair := row(\"M1 | M2\", sd = \"up\"),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                bottom := rail(\"vdd\"),
+",
+            "",
+        )],
+        "    statements = [
+        exact_gap(body, bottom, 300),
+        exact_gap(pair, chain, 200),
+    ],
+",
+    );
+    let found = expanded(&text).unwrap();
+    assert_eq!(
+        found.frames[0].rows.len(),
+        3,
+        "the body is no row of its own"
+    );
+    assert_eq!(gaps(&found.frames[0].gaps), ["200", "300"]);
+}
+
+#[test]
+fn a_gap_is_stated_once() {
+    let text = layout(
+        &[frame(
+            "",
+            "top, pair",
+            "                top := rail(\"vss\"),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+",
+            "",
+        )],
+        "    statements = [
+        least_gap(top, pair, 0),
+        exact_gap(pair, top, 100),
+    ],
+",
+    );
+    assert_eq!(
+        expanded(&text).unwrap_err(),
+        ["the gap between `pair` and `top` is stated twice"]
+    );
+}
+
+#[test]
+fn a_frame_without_a_label_is_named_by_its_top_labelled_band() {
+    // A frame labelled as another frame's would be named: the label can't
+    // be a band's, as a label labels one thing.
+    let frames = [
+        frame(
+            "frame2 := ",
+            "a",
+            "                a := rail(\"vss\"),\n",
+            "",
+        ),
+        frame(
+            "middle := ",
+            "b",
+            "                b := rail(\"vss\"),\n",
+            "",
+        ),
+        frame("", "c", "                c := rail(\"vss\"),\n", ""),
+    ];
+    let text = layout(
+        &frames,
+        "    straps = [strap(\"vss\", a, b, c, layer = \"m2\")],
+    statements = [least_gap(frame2, middle, 100)],
+",
+    );
+    let found = expanded(&text).unwrap();
+    let names: Vec<&str> = found.frames.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["frame2", "middle", "c"]);
+}
+
+#[test]
+fn a_frame_without_a_name_or_of_anothers_is_refused() {
+    let text = two_frames(
+        "",
+        "    straps = [strap(\"vss\", ground, body, layer = \"m2\")],\n",
+    );
+    let mut variant = resolved(&text).unwrap();
+    // As no resolved variant has them: the second frame's bands without
+    // labels, then the first frame labelled as the second's top band.
+    for label in ["load", "chain"] {
+        let k = labelled(&variant, label);
+        variant.things[k].label = None;
+    }
+    assert_eq!(
+        declarations(&variant, "test.stk", &text).map_err(messages),
+        Err(vec![
+            "this frame has no label, nor a band with one, which frames side by side are named by"
+                .to_string()
+        ])
+    );
+    let mut variant = resolved(&text).unwrap();
+    let first = variant.frames[0].index();
+    variant.things[first].label = Some("load".to_string());
+    assert_eq!(
+        declarations(&variant, "test.stk", &text).map_err(messages),
+        Err(vec![
+            "this frame is named \"load\", as a frame before it is".to_string()
+        ])
+    );
+}
+
+/// Four frames of a rail each, `a` to `d`, with `rest` after them.
+fn four_frames(rest: &str) -> String {
+    let frames: Vec<String> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|rail| {
+            frame(
+                "",
+                rail,
+                &format!("                {rail} := rail(\"vss\"),\n"),
+                "",
+            )
+        })
+        .collect();
+    layout(&frames, rest)
+}
+
+#[test]
+fn frames_stand_level_at_one_group_of_strapped_rails() {
+    let chained = four_frames(
+        "    straps = [
+        strap(\"vss\", a, b, layer = \"m2\"),
+        strap(\"vss\", c, d, layer = \"m2\"),
+        strap(\"vss\", b, c, layer = \"m2\"),
+    ],
+",
+    );
+    let found = expanded(&chained).unwrap();
+    assert_eq!(
+        value(found.align.as_option().unwrap()),
+        rows::text::Value::Tuple(vec!["a".into(), "b".into(), "c".into(), "d".into()]),
+        "rails joined through each other are one group"
+    );
+    let apart = four_frames(
+        "    straps = [
+        strap(\"vss\", a, b, layer = \"m2\"),
+        strap(\"vss\", c, d, layer = \"m2\"),
+    ],
+",
+    );
+    assert_eq!(
+        expanded(&apart).unwrap_err(),
+        [
+            "this strap joins rails apart from those that a strap before it joins across the \
+             frames: frames side by side stand level at one rail of each, which the layout's \
+             straps between rails join as one group"
+        ]
+    );
+    let some = four_frames("    straps = [strap(\"vss\", a, b, c, layer = \"m2\")],\n");
+    assert_eq!(
+        expanded(&some).unwrap_err(),
+        [
+            "the layout's straps join the rails of `a`, `b`, `c` across the frames, which isn't \
+             one rail of each frame, as frames side by side stand level at one rail of each"
+        ]
+    );
+}
+
+#[test]
+fn a_bodys_tap_options_are_refused_rather_than_dropped() {
+    let mut variant = resolved(&rows()).unwrap();
+    // As the front end refuses them, no resolved variant has them.
+    let body = labelled(&variant, "body");
+    let Def::Rail(rail) = &mut variant.things[body].def else {
+        panic!("`body` is no rail");
+    };
+    rail.contact_rows = 2;
+    assert_eq!(
+        declarations(&variant, "test.stk", &rows()).map_err(messages),
+        Err(vec![
+            "a row of resistors' body states none of a tap row's options, `contact_rows`, \
+             `width` and `ring`, as the row draws its own tap"
+                .to_string()
+        ])
+    );
+}
