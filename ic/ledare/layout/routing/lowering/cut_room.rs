@@ -21,25 +21,71 @@
 //! itself, so that no two tie, and where candidates tie otherwise, in
 //! `_frame` and `_placed`, the first wins, as here; and its `//` and `%`
 //! are Python's (`exact`), as `_paired`'s axes divide coordinates that may
-//! be negative. Lengths are i64, which the crate's overflow checks make
-//! panic rather than wrap where Python's int would go on, and the squares
-//! of distances that rank places, and a range's area, i128.
+//! be negative. Coordinates are exact as Python's ints are: the shapes'
+//! edges, 64 bits, are taken as i128, in which every sum, difference,
+//! doubling and mirror image of them runs (a frame's mirror image of a shape
+//! about the single cut's centre may pass 64 bits); a range's area is a
+//! u128, and the square of a distance, which may pass 128 bits, a 256-bit
+//! pair of halves (`Squared`). Places and ranges are i128 too, which narrow
+//! where the Python's do, at the cuts' message.
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::fmt;
 
-use exact::{floor_div, floor_mod};
+use exact::{floor_div_wide, floor_mod_wide};
 use geometry::Rect;
+use python_format::{format_g, true_divide};
 
-/// A closed range of places, (x0, y0, x1, y1), in nm.
-pub type Range = (i64, i64, i64, i64);
+/// A closed range of places, (x0, y0, x1, y1), in nm, exact as the
+/// Python's ints: past 64 bits in a mirror image's frame, and where an
+/// enclosure below 0 or a size below 1 nm reaches past a shape's edges.
+pub type Range = (i128, i128, i128, i128);
 
-/// A place: a cut's bottom left corner, (x, y), in nm.
-pub type Place = (i64, i64);
+/// A place: a cut's bottom left corner, (x, y), in nm, exact alike.
+pub type Place = (i128, i128);
+
+type Span = Range;
+type Point = Place;
 
 /// One of a place's coordinates, x or y.
-type Coordinate = fn(&Place) -> i64;
+type Coordinate = fn(&Point) -> i128;
+
+/// A rectangle as the crate computes with it: a shape's or a cut's edges as
+/// i128, which its mirror images may pass 64 bits in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Box4 {
+    x0: i128,
+    y0: i128,
+    x1: i128,
+    y1: i128,
+}
+
+impl Box4 {
+    fn of(r: &Rect) -> Box4 {
+        Box4 {
+            x0: r.x0.into(),
+            y0: r.y0.into(),
+            x1: r.x1.into(),
+            y1: r.y1.into(),
+        }
+    }
+
+    /// Whether the two share area (`Rect.overlaps`).
+    fn overlaps(&self, other: &Box4) -> bool {
+        self.x0 < other.x1 && other.x0 < self.x1 && self.y0 < other.y1 && other.y0 < self.y1
+    }
+}
+
+fn boxes(rects: &[Rect]) -> Vec<Box4> {
+    rects.iter().map(Box4::of).collect()
+}
+
+/// A length given as i64, a size, a space or an enclosure, as the crate
+/// computes with it.
+fn wide(nm: i64) -> i128 {
+    nm.into()
+}
 
 /// How far a cut's conductor below and its conductor above must enclose
 /// it: each on two opposite sides, and by its ends on the other two, as
@@ -77,6 +123,14 @@ impl std::error::Error for OffGrid {}
 /// `enclosure`, its sides and its ends, either way round: a range for each
 /// way, in order, one where both are the same.
 pub fn corners(r: &Rect, enclosure: (i64, i64), size: i64) -> Vec<Range> {
+    corners_of(
+        &Box4::of(r),
+        (wide(enclosure.0), wide(enclosure.1)),
+        wide(size),
+    )
+}
+
+fn corners_of(r: &Box4, enclosure: (i128, i128), size: i128) -> Vec<Span> {
     let (sides, ends) = enclosure;
     BTreeSet::from([(sides, ends), (ends, sides)])
         .into_iter()
@@ -93,14 +147,23 @@ pub fn corners(r: &Rect, enclosure: (i64, i64), size: i64) -> Vec<Range> {
 /// `enclosures`: a range for each pair of shapes that overlap, each way
 /// round, each once, in order, whatever order the shapes are in.
 pub fn ranges(lows: &[Rect], highs: &[Rect], size: i64, enclosures: &Enclosures) -> Vec<Range> {
+    ranges_of(&boxes(lows), &boxes(highs), wide(size), enclosures)
+}
+
+fn ranges_of(lows: &[Box4], highs: &[Box4], size: i128, enclosures: &Enclosures) -> Vec<Span> {
+    let (below, above) = (enclosures.below, enclosures.above);
+    let (below, above) = (
+        (wide(below.0), wide(below.1)),
+        (wide(above.0), wide(above.1)),
+    );
     let mut found = BTreeSet::new();
     for low in lows {
         for high in highs {
             if !low.overlaps(high) {
                 continue;
             }
-            for a in corners(low, enclosures.below, size) {
-                for b in corners(high, enclosures.above, size) {
+            for a in corners_of(low, below, size) {
+                for b in corners_of(high, above, size) {
                     let both = (a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3));
                     if both.0 <= both.2 && both.1 <= both.3 {
                         found.insert(both);
@@ -118,8 +181,12 @@ pub fn ranges(lows: &[Rect], highs: &[Rect], size: i64, enclosures: &Enclosures)
 /// apart, along x or along y, lie at an end of `places` or of a range that
 /// a cut rules out, both ways. By x, then y.
 pub fn free(places: Range, cuts: &[Rect], size: i64, space: i64) -> Vec<Place> {
+    free_of(places, &boxes(cuts), wide(size), wide(space))
+}
+
+fn free_of(places: Span, cuts: &[Box4], size: i128, space: i128) -> Vec<Point> {
     let (x0, y0, x1, y1) = places;
-    let near: Vec<Rect> = cuts
+    let near: Vec<Box4> = cuts
         .iter()
         .filter(|c| {
             c.x1 + space > x0
@@ -129,7 +196,7 @@ pub fn free(places: Range, cuts: &[Rect], size: i64, space: i64) -> Vec<Place> {
         })
         .copied()
         .collect();
-    let ends = |low: i64, high: i64, edges: &dyn Fn(&Rect) -> (i64, i64)| -> Vec<i64> {
+    let ends = |low: i128, high: i128, edges: &dyn Fn(&Box4) -> (i128, i128)| -> Vec<i128> {
         let mut found = BTreeSet::from([low, high]);
         for c in &near {
             let (after, before) = edges(c);
@@ -146,7 +213,7 @@ pub fn free(places: Range, cuts: &[Rect], size: i64, space: i64) -> Vec<Place> {
     let mut found = Vec::new();
     for &x in &xs {
         for &y in &ys {
-            if clear((x, y), &near, size, space) {
+            if clear_of((x, y), &near, size, space) {
                 found.push((x, y));
             }
         }
@@ -156,7 +223,11 @@ pub fn free(places: Range, cuts: &[Rect], size: i64, space: i64) -> Vec<Place> {
 
 /// Whether a cut `size` wide at `place` is `space` from each of `cuts`,
 /// along x or along y.
-pub fn clear(place: Place, cuts: &[Rect], size: i64, space: i64) -> bool {
+pub fn clear(at: Place, cuts: &[Rect], size: i64, space: i64) -> bool {
+    clear_of(at, &boxes(cuts), wide(size), wide(space))
+}
+
+fn clear_of(place: Point, cuts: &[Box4], size: i128, space: i128) -> bool {
     let (x, y) = place;
     !cuts.iter().any(|c| {
         c.x0 - space - size < x && x < c.x1 + space && c.y0 - space - size < y && y < c.y1 + space
@@ -177,9 +248,10 @@ pub fn fits(
     space: i64,
     enclosures: &Enclosures,
 ) -> bool {
-    let found: Vec<Place> = ranges(lows, highs, size, enclosures)
+    let (others, size, space) = (boxes(others), wide(size), wide(space));
+    let found: Vec<Point> = ranges_of(&boxes(lows), &boxes(highs), size, enclosures)
         .into_iter()
-        .flat_map(|r| free(r, others, size, space))
+        .flat_map(|r| free_of(r, &others, size, space))
         .collect();
     if found.is_empty() {
         return false;
@@ -256,18 +328,23 @@ pub fn places(
     array_space: i64,
     array_cuts: i64,
 ) -> Result<Vec<Place>, OffGrid> {
-    let off = |v: i64| floor_mod(v, grid) != 0;
+    let off = |v: i128| floor_mod_wide(v, wide(grid)) != 0;
     for r in lows.iter().chain(highs).chain(others).chain([origin]) {
-        if [r.x0, r.y0, r.x1, r.y1].into_iter().any(off) {
+        if [r.x0, r.y0, r.x1, r.y1].into_iter().any(|v| off(wide(v))) {
             return Err(OffGrid::Shape { rect: *r, grid });
         }
     }
-    if off(size) || bounds.is_some_and(|b| [b.0, b.1, b.2, b.3].into_iter().any(off)) {
+    if off(wide(size)) || bounds.is_some_and(|b| [b.0, b.1, b.2, b.3].into_iter().any(off)) {
         return Err(OffGrid::Cut { grid });
     }
-    let (flip, keeping) = frame(lows, highs, others, size, origin, bounds);
-    let flipped = |rects: &[Rect]| -> Vec<Rect> { rects.iter().map(|r| flip.rect(r)).collect() };
-    let (frame_lows, frame_highs, frame_others) = (flipped(lows), flipped(highs), flipped(others));
+    let (lows, highs, others, origin) =
+        (boxes(lows), boxes(highs), boxes(others), Box4::of(origin));
+    let (size, space, grid) = (wide(size), wide(space), wide(grid));
+    let (array_space, array_cuts) = (wide(array_space), wide(array_cuts));
+    let (flip, keeping) = frame(&lows, &highs, &others, size, &origin, bounds);
+    let flipped = |rects: &[Box4]| -> Vec<Box4> { rects.iter().map(|r| flip.rect(r)).collect() };
+    let (frame_lows, frame_highs, frame_others) =
+        (flipped(&lows), flipped(&highs), flipped(&others));
     let frame_bounds = bounds.map(|b| flip.range(b));
     let mut found = placed(
         &frame_lows,
@@ -277,7 +354,7 @@ pub fn places(
         space,
         enclosures,
         grid,
-        origin,
+        &origin,
         frame_bounds,
         array_space,
         array_cuts,
@@ -285,7 +362,7 @@ pub fn places(
     if !keeping.is_empty() {
         let ranges = within(&frame_lows, &frame_highs, size, enclosures, frame_bounds);
         let shapes = [frame_lows.as_slice(), frame_highs.as_slice()].concat();
-        let rank = Ranking::new(origin, &ranges, size, &shapes, &frame_others);
+        let rank = Ranking::new(&origin, &ranges, size, &shapes, &frame_others);
         found = symmetric(
             found,
             &ranges,
@@ -299,6 +376,7 @@ pub fn places(
             array_cuts,
         );
     }
+    // Back in the shapes' frame.
     let mut mapped: Vec<Place> = found.into_iter().map(|p| flip.place(p)).collect();
     mapped.sort();
     Ok(mapped)
@@ -309,6 +387,10 @@ pub fn places(
 /// GF180MCU's V*.2b counts too, doesn't: DRC holds that, and no layout
 /// reaches it, as a contact's via fills one row along its head.
 pub fn is_array(places: &[Place], cuts: i64) -> bool {
+    is_array_of(places, cuts.into())
+}
+
+fn is_array_of(places: &[Point], cuts: i128) -> bool {
     let count = |v: Coordinate| places.iter().map(v).collect::<BTreeSet<_>>().len();
     usize::try_from(cuts)
         .is_ok_and(|cuts| cuts > 0 && count(|p| p.0) >= cuts && count(|p| p.1) >= cuts)
@@ -317,13 +399,13 @@ pub fn is_array(places: &[Place], cuts: i64) -> bool {
 /// The ranges of places within `lows` and `highs`, cut to `bounds`
 /// (`_within`).
 fn within(
-    lows: &[Rect],
-    highs: &[Rect],
-    size: i64,
+    lows: &[Box4],
+    highs: &[Box4],
+    size: i128,
     enclosures: &Enclosures,
-    bounds: Option<Range>,
-) -> Vec<Range> {
-    let found = ranges(lows, highs, size, enclosures);
+    bounds: Option<Span>,
+) -> Vec<Span> {
+    let found = ranges_of(lows, highs, size, enclosures);
     let Some(b) = bounds else {
         return found;
     };
@@ -346,30 +428,30 @@ fn within(
 /// (`_symmetric`).
 #[allow(clippy::too_many_arguments)]
 fn symmetric(
-    found: Vec<Place>,
-    within: &[Range],
+    found: Vec<Point>,
+    within: &[Span],
     rank: &Ranking,
-    others: &[Rect],
-    size: i64,
-    space: i64,
-    grid: i64,
+    others: &[Box4],
+    size: i128,
+    space: i128,
+    grid: i128,
     keeping: &[Flip],
-    array_space: i64,
-    array_cuts: i64,
-) -> Vec<Place> {
-    let have: BTreeSet<Place> = found.iter().copied().collect();
+    array_space: i128,
+    array_cuts: i128,
+) -> Vec<Point> {
+    let have: BTreeSet<Point> = found.iter().copied().collect();
     let mut groups = vec![keeping.to_vec()];
     if keeping.len() > 1 {
         groups.extend(keeping.iter().map(|&k| vec![k]));
     }
     for group in &groups {
-        let own = |p: &Place| group.iter().all(|k| have.contains(&k.place(*p)));
+        let own = |p: &Point| group.iter().all(|k| have.contains(&k.place(*p)));
         if found.iter().all(own) {
             return found;
         }
-        let kept: Vec<Place> = found.iter().copied().filter(own).collect();
+        let kept: Vec<Point> = found.iter().copied().filter(own).collect();
         let mut pairs = paired(within, others, size, space, grid, rank, group);
-        if array_space != 0 && is_array(&pairs, array_cuts) {
+        if array_space != 0 && is_array_of(&pairs, array_cuts) {
             pairs = paired(within, others, size, array_space, grid, rank, group);
         }
         let best = if pairs.len() > kept.len() {
@@ -393,27 +475,28 @@ fn symmetric(
 /// place a pitch from its image across it, as a pair about an axis at half
 /// a grid step must stand (`_paired`).
 fn paired(
-    within: &[Range],
-    others: &[Rect],
-    size: i64,
-    space: i64,
-    grid: i64,
+    within: &[Span],
+    others: &[Box4],
+    size: i128,
+    space: i128,
+    grid: i128,
     rank: &Ranking,
     keeping: &[Flip],
-) -> Vec<Place> {
+) -> Vec<Point> {
     let pitch = size + space;
     // The other cuts, then those taken, as the Python's `[*others, *taken]`.
-    let mut taken: Vec<Rect> = others.to_vec();
+    let mut taken: Vec<Box4> = others.to_vec();
     let mut chosen = BTreeSet::new();
-    let snapped = |v: i64| floor_div(v, grid) * grid;
+    let snapped = |v: i128| floor_div_wide(v, grid) * grid;
     // Where a cut's corner stands on an axis, twice its coordinate, where
     // it can, and where a pair's stand nearest it.
-    let axis = |doubled: i64| -> [Option<i64>; 3] {
-        let at = (floor_mod(doubled - size, 2 * grid) == 0).then(|| floor_div(doubled - size, 2));
-        let pair = snapped(floor_div(doubled - size - pitch, 2));
+    let axis = |doubled: i128| -> [Option<i128>; 3] {
+        let at = (floor_mod_wide(doubled - size, 2 * grid) == 0)
+            .then(|| floor_div_wide(doubled - size, 2));
+        let pair = snapped(floor_div_wide(doubled - size - pitch, 2));
         [at, Some(pair), Some(doubled - size - pair)]
     };
-    let lines = |of: fn(&Flip) -> Option<i64>| -> BTreeSet<i64> {
+    let lines = |of: fn(&Flip) -> Option<i128>| -> BTreeSet<i128> {
         keeping
             .iter()
             .filter_map(of)
@@ -422,19 +505,19 @@ fn paired(
             .collect()
     };
     let (xs, ys) = (lines(|k| k.x), lines(|k| k.y));
-    let images = |p: Place| -> Vec<Place> {
+    let images = |p: Point| -> Vec<Point> {
         let mut group = BTreeSet::from([p]);
         group.extend(keeping.iter().map(|k| k.place(p)));
         group.into_iter().collect()
     };
-    let placeable = |p: Place, taken: &[Rect]| -> bool {
+    let placeable = |p: Point, taken: &[Box4]| -> bool {
         let group = images(p);
         group.iter().all(|&q| {
             within
                 .iter()
                 .any(|r| r.0 <= q.0 && q.0 <= r.2 && r.1 <= q.1 && q.1 <= r.3)
-                && clear(q, taken, size, space)
-                && clear(
+                && clear_of(q, taken, size, space)
+                && clear_of(
                     q,
                     &group
                         .iter()
@@ -449,8 +532,8 @@ fn paired(
     loop {
         let mut tried = BTreeSet::new();
         for p in candidates(within, &taken, size, space) {
-            let across: BTreeSet<i64> = xs.iter().copied().chain([p.0]).collect();
-            let along: BTreeSet<i64> = ys.iter().copied().chain([p.1]).collect();
+            let across: BTreeSet<i128> = xs.iter().copied().chain([p.0]).collect();
+            let along: BTreeSet<i128> = ys.iter().copied().chain([p.1]).collect();
             for &x in &across {
                 for &y in &along {
                     tried.insert((x, y));
@@ -478,26 +561,26 @@ fn paired(
 /// (`_Flip`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Flip {
-    x: Option<i64>,
-    y: Option<i64>,
-    size: i64,
+    x: Option<i128>,
+    y: Option<i128>,
+    size: i128,
 }
 
 impl Flip {
-    fn rect(&self, r: &Rect) -> Rect {
+    fn rect(&self, r: &Box4) -> Box4 {
         let (x0, x1) = self.x.map_or((r.x0, r.x1), |x| (x - r.x1, x - r.x0));
         let (y0, y1) = self.y.map_or((r.y0, r.y1), |y| (y - r.y1, y - r.y0));
-        Rect::new(x0, y0, x1, y1)
+        Box4 { x0, y0, x1, y1 }
     }
 
-    fn place(&self, p: Place) -> Place {
+    fn place(&self, p: Point) -> Point {
         (
             self.x.map_or(p.0, |x| x - p.0 - self.size),
             self.y.map_or(p.1, |y| y - p.1 - self.size),
         )
     }
 
-    fn range(&self, r: Range) -> Range {
+    fn range(&self, r: Span) -> Span {
         let (x0, y0) = self.place((r.0, r.1));
         let (x1, y1) = self.place((r.2, r.3));
         (x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
@@ -507,7 +590,7 @@ impl Flip {
 /// How a frame sees the shapes below, the shapes above and the other cuts,
 /// each relative to the single cut's centre, doubled, and the bounds, none
 /// where none are given: compared as the Python compares its tuples.
-type Seen = (Vec<[i64; 4]>, Vec<[i64; 4]>, Vec<[i64; 4]>, Vec<i64>);
+type Seen = (Vec<[i128; 4]>, Vec<[i128; 4]>, Vec<[i128; 4]>, Vec<i128>);
 
 /// Of `origin`'s frame and its mirror images about its centre's vertical,
 /// horizontal and both, the one that sees the least serialisation of the
@@ -517,17 +600,17 @@ type Seen = (Vec<[i64; 4]>, Vec<[i64; 4]>, Vec<[i64; 4]>, Vec<i64>);
 /// mirror images that the configuration is its own image under, which see
 /// what its own frame does (`_frame`).
 fn frame(
-    lows: &[Rect],
-    highs: &[Rect],
-    others: &[Rect],
-    size: i64,
-    origin: &Rect,
-    bounds: Option<Range>,
+    lows: &[Box4],
+    highs: &[Box4],
+    others: &[Box4],
+    size: i128,
+    origin: &Box4,
+    bounds: Option<Span>,
 ) -> (Flip, Vec<Flip>) {
     let (cx, cy) = (origin.x0 + origin.x1, origin.y0 + origin.y1);
     let seen = |flip: &Flip| -> Seen {
-        let relative = |rects: &[Rect]| -> Vec<[i64; 4]> {
-            let mut found: Vec<[i64; 4]> = rects
+        let relative = |rects: &[Box4]| -> Vec<[i128; 4]> {
+            let mut found: Vec<[i128; 4]> = rects
                 .iter()
                 .map(|r| {
                     let m = flip.rect(r);
@@ -575,27 +658,27 @@ fn frame(
 /// is its own mirror image (`_placed`).
 #[allow(clippy::too_many_arguments)]
 fn placed(
-    lows: &[Rect],
-    highs: &[Rect],
-    others: &[Rect],
-    size: i64,
-    space: i64,
+    lows: &[Box4],
+    highs: &[Box4],
+    others: &[Box4],
+    size: i128,
+    space: i128,
     enclosures: &Enclosures,
-    grid: i64,
-    origin: &Rect,
-    bounds: Option<Range>,
-    array_space: i64,
-    array_cuts: i64,
-) -> Vec<Place> {
+    grid: i128,
+    origin: &Box4,
+    bounds: Option<Span>,
+    array_space: i128,
+    array_cuts: i128,
+) -> Vec<Point> {
     let found = within(lows, highs, size, enclosures, bounds);
     let shapes = [lows, highs].concat();
     let rank = Ranking::new(origin, &found, size, &shapes, others);
-    let mut best: Vec<Place> = Vec::new();
+    let mut best: Vec<Point> = Vec::new();
     let mut best_key = None;
     for &r in &found {
-        let filled: Vec<Place> = centred(r, size, space, grid, origin, array_space, array_cuts)
+        let filled: Vec<Point> = centred(r, size, space, grid, origin, array_space, array_cuts)
             .into_iter()
-            .filter(|&p| clear(p, others, size, space))
+            .filter(|&p| clear_of(p, others, size, space))
             .collect();
         if filled.is_empty() {
             continue;
@@ -607,7 +690,10 @@ fn placed(
         // largest range, then the most centred in it, all of which a mirror
         // image keeps, so that it picks the image of the same range; and
         // only where all of those tie, the bottom left.
-        let area = i128::from(r.2 - r.0 + 1) * i128::from(r.3 - r.1 + 1);
+        // Exact: each span of places below 2^64, within a shape of 64-bit
+        // edges, and their product as u128.
+        let span = |low: i128, high: i128| (high - low + 1).unsigned_abs();
+        let area = span(r.0, r.2) * span(r.1, r.3);
         let key = (
             Reverse(filled.len()),
             rank.rank(centre),
@@ -621,7 +707,7 @@ fn placed(
         }
     }
     let mut out = outward(&found, others, size, space, &rank);
-    if array_space != 0 && is_array(&out, array_cuts) {
+    if array_space != 0 && is_array_of(&out, array_cuts) {
         out = outward(&found, others, size, array_space, &rank);
     }
     if out.len() > best.len() {
@@ -637,7 +723,7 @@ fn placed(
 /// to `origin`'s centre, to the middle of the cuts that the ranges hold,
 /// to the centres of the other cuts, sorted, and to the shapes' corners,
 /// sorted.
-type Rank = (i128, i128, Vec<i128>, Vec<i128>);
+type Rank = (Squared, Squared, Vec<Squared>, Vec<Squared>);
 
 /// How a doubled point ranks, by squares of distances, smaller first: its
 /// distance to `origin`'s centre, then to the middle of the cuts that the
@@ -651,16 +737,16 @@ type Rank = (i128, i128, Vec<i128>, Vec<i128>);
 /// diagonal or turned a quarter; only those go by the bottom left of the
 /// frame that [`places`] chose, which a mirror image chooses too.
 struct Ranking {
-    centre: (i64, i64),
-    middle: (i64, i64),
-    near: Vec<(i64, i64)>,
+    centre: Point,
+    middle: Point,
+    near: Vec<Point>,
     // Each corner once, as the Python's set of them.
-    corners: Vec<(i64, i64)>,
+    corners: Vec<Point>,
 }
 
 impl Ranking {
-    fn new(origin: &Rect, found: &[Range], size: i64, shapes: &[Rect], others: &[Rect]) -> Ranking {
-        let corners: BTreeSet<(i64, i64)> = shapes
+    fn new(origin: &Box4, found: &[Span], size: i128, shapes: &[Box4], others: &[Box4]) -> Ranking {
+        let corners: BTreeSet<Point> = shapes
             .iter()
             .flat_map(|r| {
                 [r.x0, r.x1]
@@ -676,9 +762,9 @@ impl Ranking {
         }
     }
 
-    fn rank(&self, point: (i64, i64)) -> Rank {
-        let sorted = |points: &[(i64, i64)]| -> Vec<i128> {
-            let mut found: Vec<i128> = points.iter().map(|&o| squared(point, o)).collect();
+    fn rank(&self, point: Point) -> Rank {
+        let sorted = |points: &[Point]| -> Vec<Squared> {
+            let mut found: Vec<Squared> = points.iter().map(|&o| squared(point, o)).collect();
             found.sort();
             found
         };
@@ -693,27 +779,47 @@ impl Ranking {
 
 /// Twice the centre of the cuts `size` wide at `places`, in nm, so that it
 /// is a whole number (`_centre`).
-fn centre(places: &[Place], size: i64) -> (i64, i64) {
+fn centre(places: &[Point], size: i128) -> Point {
     let (x0, x1) = bounds_of(places.iter().map(|p| p.0));
     let (y0, y1) = bounds_of(places.iter().map(|p| p.1));
     (x0 + x1 + size, y0 + y1 + size)
 }
 
+/// The square of a distance, exact as the Python's int is: its high and its
+/// low 128 bits, which order as it does. The points' coordinates, doubled
+/// and in a mirror image's frame, pass 64 bits, and their squares 128.
+type Squared = (u128, u128);
+
+/// `a` times `b`, its high and its low 128 bits.
+fn product(a: u128, b: u128) -> Squared {
+    const LOW: u128 = u64::MAX as u128;
+    let (a1, a0, b1, b0) = (a >> 64, a & LOW, b >> 64, b & LOW);
+    let (low, middle, high) = (a0 * b0, (a0 * b1, a1 * b0), a1 * b1);
+    let (across, first) = middle.0.overflowing_add(middle.1);
+    let (across, second) = across.overflowing_add(low >> 64);
+    let carried = (u128::from(first) + u128::from(second)) << 64;
+    (
+        high + (across >> 64) + carried,
+        (across << 64) | (low & LOW),
+    )
+}
+
 /// The square of the distance between two points (`_squared`).
-fn squared(a: (i64, i64), b: (i64, i64)) -> i128 {
-    let dx = i128::from(a.0) - i128::from(b.0);
-    let dy = i128::from(a.1) - i128::from(b.1);
-    dx * dx + dy * dy
+fn squared(a: Point, b: Point) -> Squared {
+    let (dx, dy) = ((a.0 - b.0).unsigned_abs(), (a.1 - b.1).unsigned_abs());
+    let ((x1, x0), (y1, y0)) = (product(dx, dx), product(dy, dy));
+    let (low, carry) = x0.overflowing_add(y0);
+    (x1 + y1 + u128::from(carry), low)
 }
 
 /// Twice the middle of the cuts `size` wide that the ranges `found` hold,
 /// in nm, (0, 0) for none (`_middle`).
-fn middle(found: &[Range], size: i64) -> (i64, i64) {
+fn middle(found: &[Span], size: i128) -> Point {
     if found.is_empty() {
         return (0, 0);
     }
-    let low = |v: fn(&Range) -> i64| found.iter().map(v).min().expect("a range");
-    let high = |v: fn(&Range) -> i64| found.iter().map(v).max().expect("a range");
+    let low = |v: fn(&Span) -> i128| found.iter().map(v).min().expect("a range");
+    let high = |v: fn(&Span) -> i128| found.iter().map(v).max().expect("a range");
     (
         low(|r| r.0) + high(|r| r.2) + size,
         low(|r| r.1) + high(|r| r.3) + size,
@@ -726,27 +832,32 @@ fn middle(found: &[Range], size: i64) -> (i64, i64) {
 /// bottom left where `origin` is at the range's centre (`_centred`). By
 /// rows, from the bottom, each from the left.
 fn centred(
-    r: Range,
-    size: i64,
-    space: i64,
-    grid: i64,
-    origin: &Rect,
-    array_space: i64,
-    array_cuts: i64,
-) -> Vec<Place> {
+    r: Span,
+    size: i128,
+    space: i128,
+    grid: i128,
+    origin: &Box4,
+    array_space: i128,
+    array_cuts: i128,
+) -> Vec<Point> {
     let (x0, y0, x1, y1) = r;
     let mut pitch = size + space;
-    let counts = |pitch: i64| (floor_div(x1 - x0, pitch) + 1, floor_div(y1 - y0, pitch) + 1);
+    let counts = |pitch: i128| {
+        (
+            floor_div_wide(x1 - x0, pitch) + 1,
+            floor_div_wide(y1 - y0, pitch) + 1,
+        )
+    };
     let (mut columns, mut rows) = counts(pitch);
     if array_space != 0 && columns.min(rows) >= array_cuts {
         pitch = size + array_space;
         (columns, rows) = counts(pitch);
     }
-    let start = |low: i64, high: i64, count: i64, towards: i64| -> i64 {
-        let steps = floor_div(high - low - (count - 1) * pitch, grid);
-        let mut half = floor_div(steps, 2);
+    let start = |low: i128, high: i128, count: i128, towards: i128| -> i128 {
+        let steps = floor_div_wide(high - low - (count - 1) * pitch, grid);
+        let mut half = floor_div_wide(steps, 2);
         // Up where `towards`, doubled, is past the range's centre, doubled.
-        if floor_mod(steps, 2) != 0 && towards > low + high + size {
+        if floor_mod_wide(steps, 2) != 0 && towards > low + high + size {
             half += 1;
         }
         low + half * grid
@@ -760,10 +871,10 @@ fn centred(
 
 /// The free places at the extremes of the ranges `found`, each once, in
 /// order (`_candidates`).
-fn candidates(found: &[Range], cuts: &[Rect], size: i64, space: i64) -> Vec<Place> {
-    let places: BTreeSet<Place> = found
+fn candidates(found: &[Span], cuts: &[Box4], size: i128, space: i128) -> Vec<Point> {
+    let places: BTreeSet<Point> = found
         .iter()
-        .flat_map(|&r| free(r, cuts, size, space))
+        .flat_map(|&r| free_of(r, cuts, size, space))
         .collect();
     places.into_iter().collect()
 }
@@ -771,9 +882,9 @@ fn candidates(found: &[Range], cuts: &[Rect], size: i64, space: i64) -> Vec<Plac
 /// Cuts placed one at a time in the ranges `found`, from the single cut
 /// outward: each at the free place that ranks first ([`Ranking`]), the
 /// nearest the single cut, then the bottom left (`_outward`).
-fn outward(found: &[Range], others: &[Rect], size: i64, space: i64, rank: &Ranking) -> Vec<Place> {
+fn outward(found: &[Span], others: &[Box4], size: i128, space: i128, rank: &Ranking) -> Vec<Point> {
     // The other cuts, then those taken, as the Python's `[*others, *taken]`.
-    let mut taken: Vec<Rect> = others.to_vec();
+    let mut taken: Vec<Box4> = others.to_vec();
     let mut chosen = Vec::new();
     let mut left = candidates(found, others, size, space);
     while let Some(&p) = left
@@ -792,13 +903,13 @@ fn outward(found: &[Range], others: &[Rect], size: i64, space: i64, rank: &Ranki
 /// `origin` across, then the one that ranks first ([`Ranking`]), then the
 /// bottom left. None where no two are a pitch apart (`_furthest`).
 fn furthest(
-    found: &[Range],
-    others: &[Rect],
-    size: i64,
-    space: i64,
-    origin: &Rect,
+    found: &[Span],
+    others: &[Box4],
+    size: i128,
+    space: i128,
+    origin: &Box4,
     rank: &Ranking,
-) -> Vec<Place> {
+) -> Vec<Point> {
     let candidates = candidates(found, others, size, space);
     if candidates.is_empty() {
         return Vec::new();
@@ -806,14 +917,14 @@ fn furthest(
     let pitch = size + space;
     // Each axis, a place's coordinate along it and across it, and
     // `origin`'s across it.
-    let axes: [(Coordinate, Coordinate, i64); 2] =
+    let axes: [(Coordinate, Coordinate, i128); 2] =
         [(|p| p.0, |p| p.1, origin.y0), (|p| p.1, |p| p.0, origin.x0)];
     for (along, across, at) in axes {
         let (low, high) = bounds_of(candidates.iter().map(along));
         if high - low < pitch {
             continue;
         }
-        let nearest = |value: i64| -> Place {
+        let nearest = |value: i128| -> Point {
             *candidates
                 .iter()
                 .filter(|p| along(p) == value)
@@ -832,19 +943,39 @@ fn furthest(
 }
 
 /// The least and the greatest of `values`, which aren't none.
-fn bounds_of(values: impl Iterator<Item = i64>) -> (i64, i64) {
+fn bounds_of(values: impl Iterator<Item = i128>) -> (i128, i128) {
     values
-        .fold(None, |found: Option<(i64, i64)>, v| {
+        .fold(None, |found: Option<(i128, i128)>, v| {
             Some(found.map_or((v, v), |(low, high)| (low.min(v), high.max(v))))
         })
         .expect("a value")
 }
 
 /// The cut `size` wide at `place`, which panics where `size` isn't
-/// positive, in the words that the Python's `Rect` raises.
-fn cut(place: Place, size: i64) -> Rect {
+/// positive, in the words that the Python's `Rect` raises: its edges in um,
+/// each as Python's ":g" writes its true quotient, which past 64 bits, where
+/// no layout reaches, is the float's of the float's.
+fn cut(place: Point, size: i128) -> Box4 {
     let (x, y) = place;
-    Rect::checked(x, y, x + size, y + size).unwrap_or_else(|empty| panic!("{empty}"))
+    if size <= 0 {
+        let um = |nm: i128| match i64::try_from(nm) {
+            Ok(nm) => format_g(true_divide(nm, 1000)),
+            Err(_) => format_g(nm as f64 / 1000.0),
+        };
+        panic!(
+            "empty rectangle ({}, {})-({}, {}) um",
+            um(x),
+            um(y),
+            um(x + size),
+            um(y + size)
+        );
+    }
+    Box4 {
+        x0: x,
+        y0: y,
+        x1: x + size,
+        y1: y + size,
+    }
 }
 
 #[cfg(test)]

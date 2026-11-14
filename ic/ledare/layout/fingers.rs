@@ -231,7 +231,9 @@ pub fn beside<'a>(channel: &Rect, side: Side, regions: &[Shape<'a>]) -> BTreeSet
             let r = &shape.rect;
             let (along, touches) = match side {
                 Side::Left | Side::Right => (
-                    r.y1.min(c.y1) - r.y0.max(c.y0) > 0,
+                    // Compared, not subtracted, as Python's ints: exact
+                    // at either end of 64 bits.
+                    r.y1.min(c.y1) > r.y0.max(c.y0),
                     if side == Side::Left {
                         r.x0 < c.x0 && c.x0 <= r.x1
                     } else {
@@ -239,7 +241,7 @@ pub fn beside<'a>(channel: &Rect, side: Side, regions: &[Shape<'a>]) -> BTreeSet
                     },
                 ),
                 Side::Bottom | Side::Top => (
-                    r.x1.min(c.x1) - r.x0.max(c.x0) > 0,
+                    r.x1.min(c.x1) > r.x0.max(c.x0),
                     if side == Side::Bottom {
                         r.y0 < c.y0 && c.y0 <= r.y1
                     } else {

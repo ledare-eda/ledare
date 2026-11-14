@@ -1,13 +1,14 @@
 """Write the lowering's messages with what the Python's decoding says of each
 (message_cases.proto), for the crate `messages`' tests: testdata/
-drawing.txtpb's first request and testdata/rows.txtpb's rows, as written and
-as each edit of message_edits.py leaves them, each with the refusal of
-messages.py's `request_of_message` or rows_messages.py's `rows_of_message`,
-and where it takes the message, the value that it gives, described: a line
-of each field, each item of a sequence and each entry of a mapping in its
-order, a set's members sorted, each value as Python's repr writes it but a
-descriptor's, a module's and a graph's message, which are copies, by a
-SHA-256 of their bytes.
+drawing.txtpb's drawing request and testdata/rows.txtpb's rows, as written
+and as each edit of message_edits.py leaves them, each with the refusal of
+messages.py's `request_of_message` of its first request and
+`drawing_of_message` of it whole, or of rows_messages.py's
+`rows_of_message`, and where it takes the message, the value that it gives,
+described: a line of each field, each item of a sequence and each entry of
+a mapping in its order, a set's members sorted, each value as Python's repr
+writes it but a descriptor's, a module's, a graph's and an order's message,
+which are copies, by a SHA-256 of their bytes.
 
 Usage: message_cases <drawing.txtpb> <rows.txtpb> <out.binpb>"""
 
@@ -28,8 +29,10 @@ from ic.ledare.layout.routing.lowering import (
     messages,
     rows_messages,
 )
-from ic.ledare.layout.routing.lowering.request import Request
+from ic.ledare.layout.routing.lowering.request import Drawing, Request
+from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice, Decision
 from ic.ledare.layout.routing.lowering.rows import Contact, Object, Rows
+from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows import placed_pb2
 
 
@@ -47,11 +50,13 @@ def main(argv: list[str]) -> None:
     for name, edit in [*message_edits.taken(), *edits]:
         message = text_format.Parse(drawing, lowering_pb2.Drawing())
         edit(message)
-        case = cases.requests.add(name=name)
-        case.request.CopyFrom(message.first)
-        case.request.SetInParent()
-        case.refused, case.described = _outcome(
+        case = cases.drawings.add(name=name)
+        case.drawing.CopyFrom(message)
+        case.request_refused, case.request_described = _outcome(
             lambda: messages.request_of_message(message.first), _request
+        )
+        case.refused, case.described = _outcome(
+            lambda: messages.drawing_of_message(message), _drawing
         )
     rows_edits: list[tuple[str, message_edits.RowsEdit]] = [
         ("as written", lambda m: None),
@@ -82,6 +87,75 @@ def _outcome[T](
 
 def _digest(message: Message) -> str:
     return hashlib.sha256(message.SerializeToString(deterministic=True)).hexdigest()
+
+
+def _drawing(d: Drawing) -> Iterable[str]:
+    yield from (f"first.{line}" for line in _request(d.first))
+    yield from (f"decision.{line}" for line in _decision(d.decision))
+    yield from (f"native_rows.{line}" for line in _rows(d.native_rows))
+    for s in d.shapes:
+        yield f"shape {s!r}"
+    yield f"extent {d.extent!r}"
+
+
+def _decision(d: Decision) -> Iterable[str]:
+    for choice, option in d.chosen.items():
+        yield f"chosen {choice!r} {option}"
+    for variable, value in d.offsets.items():
+        yield f"offset {variable!r} {value}"
+    yield f"gaps {d.gaps!r}"
+    for o in d.orders:
+        yield f"order {_order(o)}"
+    yield f"apart {d.apart!r}"
+    yield from (f"clusters.{line}" for line in _clusters(d.clusters))
+    yield from sorted(f"crossing {c!r}" for c in d.crossings)
+    for c in d.choices:
+        yield f"choice {_choice(c)}"
+    for via, cuts in d.targets.items():
+        yield f"target {via!r} {sorted(cuts)!r}"
+    yield f"stated {sorted(d.stated)!r}"
+    for group in d.discovery.groups:
+        yield f"discovery.group {group!r}"
+    for found in d.discovery.passes:
+        yield "discovery.pass"
+        if found.clusters is None:
+            yield "discovery.pass.clusters None"
+        else:
+            clusters = _clusters(found.clusters)
+            yield from (f"discovery.pass.clusters.{line}" for line in clusters)
+        if found.candidates is None:
+            yield "discovery.pass.candidates None"
+            continue
+        forced, pairs = found.candidates
+        for o in forced:
+            yield f"discovery.pass.candidates.forced {_order(o)}"
+        for relations in pairs:
+            yield "discovery.pass.candidates.pair"
+            for o in relations:
+                yield f"discovery.pass.candidates.pair.relation {_order(o)}"
+
+
+def _clusters(c: Clusters) -> Iterable[str]:
+    yield from sorted(f"pair {layer!r} {sorted(vias)!r}" for layer, vias in c.pairs)
+    for layer, (space, past) in c.gaps.items():
+        yield f"gap {layer!r} {space} {past}"
+    yield from sorted(f"tight {via!r} {layer!r}" for via, layer in c.tight)
+    for (via, layer), b in c.before.items():
+        yield f"before {via!r} {layer!r} {sorted(b.holders)!r} {b.crowded}"
+
+
+def _choice(c: CutChoice) -> str:
+    members = [(via, sorted(cuts)) for via, cuts in c.members]
+    options = [list(o) for o in c.options]
+    left_out = [w for w in ("x", "y", None) if w in c.left_out]
+    return (
+        f"{c.name!r} {members!r} {options!r} {c.axis!r} {c.line!r} {left_out!r} "
+        f"{c.free!r}"
+    )
+
+
+def _order(o: SpatialOrder) -> str:
+    return _digest(graph_messages.order_message(o))
 
 
 def _request(r: Request) -> Iterable[str]:

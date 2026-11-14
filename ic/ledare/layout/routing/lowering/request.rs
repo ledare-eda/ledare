@@ -1,15 +1,15 @@
-//! The lowering's first request as values, in Rust (proposals/
-//! lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed` and
-//! `Request`, with the rule by which a request completes the orders that the
-//! graph leaves open (`Rule`) and the edge of a cell that a port declares or
-//! that the cell abuts at (`Edge`, cell.py's). The PDK's descriptor, the
+//! The lowering's first request and its drawing request as values, in Rust
+//! (proposals/lowering_in_rust.md, step 5): request.py's `Circuit`,
+//! `Placed`, `Request` and `Drawing`, with the rule by which a request
+//! completes the orders that the graph leaves open (`Rule`) and the edge of
+//! a cell that a port declares or that the cell abuts at (`Edge`, cell.py's). The PDK's descriptor, the
 //! schematic's module and the graph are their messages, which the lowering
 //! reads as they are; the statements are the crate `statements`' `Stated`,
 //! and the native rows and the objects `lowered_rows`' records. Its mappings
 //! keep their order of insertion, as the Python's do (`exact::Ordered`).
-//! The crate `messages` decodes a request from its message (lowering.proto's
-//! `Request`), refusing what the records can't hold or the lowering would
-//! read wrongly, as messages.py does.
+//! The crate `messages` decodes each from its message (lowering.proto's
+//! `Request` and `Drawing`), refusing what the records can't hold or the
+//! lowering would read wrongly, as messages.py does.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -19,6 +19,7 @@ use geometry::Rect;
 use graph_rust_proto::ledare::routing::Graph;
 use lowered_rows::{Object, Rows};
 use pdk_rust_proto::ledare::Pdk;
+use results::Decision;
 use shapes::Shape;
 use statements::Stated;
 
@@ -113,4 +114,17 @@ pub struct Request {
     pub objects: Option<Ordered<String, Object>>,
     pub widen: bool,
     pub completion: Rule,
+}
+
+/// The lowering's drawing request (`Drawing`, `passes.drawing`): the first
+/// request whole, its decision, and the native rows that the caller placed
+/// at the decision's gaps, with the shapes drawn so far as the rows stand
+/// there and their extent, which placing the rows again changes.
+#[derive(Clone, Debug)]
+pub struct Drawing {
+    pub first: Request,
+    pub decision: Decision,
+    pub native_rows: Rows,
+    pub shapes: Vec<Shape>,
+    pub extent: Option<Rect>,
 }

@@ -252,13 +252,87 @@ fn a_vias_cuts_fill_arrays_where_stated_widths_meet_it() {
             figure,
         )
         .expect("regions");
-        let found: Vec<(String, (i64, i64, i64, i64))> = found
+        let found: Vec<(String, (i128, i128, i128, i128))> = found
             .iter()
             .map(|(k, r)| (k.clone(), (r.x0, r.y0, r.x1, r.y1)))
             .collect();
-        let expected: Vec<(String, (i64, i64, i64, i64))> =
+        let expected: Vec<(String, (i128, i128, i128, i128))> =
             expected.iter().map(|&(k, r)| (k.to_string(), r)).collect();
         assert_eq!(found, expected, "{stated:?} {left:?} {rails:?}");
+    }
+}
+
+/// A region's edges, x0, y0, x1 and y1.
+type Edges = (i128, i128, i128, i128);
+
+#[test]
+fn the_arrays_of_the_widest_wires_are_the_pythons() {
+    // Wires 2^63 - 2 nm wide, whose regions' margins pass 64 bits before
+    // they are halved: widths.py's regions, from a scratch run of it.
+    let tech = tech("sky130A");
+    let v = via("v", "m1", "m3", Some("pa"), None);
+    let wide = i64::MAX - 1;
+    let meeting = [
+        segment("s0", "m2", "v", "j", wide),
+        segment("s2", "m3", "v", "k", wide),
+    ];
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "pa".to_string(),
+        Shape::new("m1", Rect::new(-200, -60, 200, 60), "a"),
+    );
+    let names =
+        |items: &[&str]| -> BTreeSet<String> { items.iter().map(|n| n.to_string()).collect() };
+    let around = HashMap::from([(
+        "via1".to_string(),
+        vec![("m1".to_string(), 100), ("m2".to_string(), 100)],
+    )]);
+    // Margins of 9 * 10^18 nm, which take the region's half past 64 bits.
+    let vast = HashMap::from([(
+        "via1".to_string(),
+        vec![
+            ("m1".to_string(), 9_000_000_000_000_000_000),
+            ("m2".to_string(), 9_000_000_000_000_000_000),
+        ],
+    )]);
+    let (half, past) = (4_611_686_018_427_387_903, 13_611_686_018_427_387_818);
+    for (rails, figure, expected) in [
+        (
+            vec!["pa"],
+            Some(&vast),
+            vec![
+                ("via1", (-past, -60, past, 60)),
+                ("via2", (-half, -half, half, half)),
+            ],
+        ),
+        (vec![], None, vec![("via2", (-half, -half, half, half))]),
+        (
+            vec!["pa"],
+            Some(&around),
+            vec![
+                ("via1", (-half - 15, -60, half + 15, 60)),
+                ("via2", (-half, -half, half, half)),
+            ],
+        ),
+    ] {
+        let found = arrays(
+            &tech,
+            &v,
+            &meeting,
+            &names(&["s0", "s2"]),
+            &BTreeSet::new(),
+            &terminals,
+            &names(&rails),
+            &HashMap::new(),
+            &[],
+            figure,
+        )
+        .expect("regions");
+        let found: Vec<(&str, Edges)> = found
+            .iter()
+            .map(|(k, r)| (k.as_str(), (r.x0, r.y0, r.x1, r.y1)))
+            .collect();
+        assert_eq!(found, expected, "{rails:?}");
     }
 }
 
@@ -296,7 +370,7 @@ fn a_landings_track_bounds_its_array_across() {
             None,
         )
         .expect("regions");
-        let found: Vec<(String, (i64, i64, i64, i64))> = found
+        let found: Vec<(String, (i128, i128, i128, i128))> = found
             .iter()
             .map(|(k, r)| (k.clone(), (r.x0, r.y0, r.x1, r.y1)))
             .collect();

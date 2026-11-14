@@ -307,3 +307,18 @@ fn diffusion_beside_a_channel_reaches_its_edge_from_outside() {
     assert_eq!(nets(Side::Bottom), ["bottom"]);
     assert_eq!(nets(Side::Top), ["top"]);
 }
+
+#[test]
+fn a_region_beside_a_channel_across_all_of_64_bits() {
+    // A channel and a region whose overlap along it passes 64 bits, which
+    // fingers.py's `_beside` measures with Python's ints: the region's net.
+    let channel = Rect::new(0, -10, 10, i64::MAX);
+    let region = shape("diff", Rect::new(-5, i64::MIN, 0, i64::MAX), "s");
+    assert_eq!(
+        beside(&channel, Side::Left, &[region]),
+        BTreeSet::from(["s"])
+    );
+    let wide = Rect::new(-10, 0, i64::MAX, 10);
+    let below = shape("diff", Rect::new(i64::MIN, -5, i64::MAX, 0), "d");
+    assert_eq!(beside(&wide, Side::Bottom, &[below]), BTreeSet::from(["d"]));
+}

@@ -25,7 +25,10 @@ requests are ic/framework_tests/lowering_messages_test.py's."""
 from __future__ import annotations
 
 import dataclasses
+import os
 import re
+import subprocess
+import sys
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -73,6 +76,25 @@ def _first(drawn: Callable[[], object]) -> Request:
             pass
     (request,) = found
     return request
+
+
+# The written drawing request with its pair of the arrays' rule twice,
+# decoded in a process of its own: the repr of the pair's vias' set, which
+# str's hashes order, and the refusal.
+_SEEDED = """
+import sys
+from google.protobuf import text_format
+from ic.ledare.layout.routing.lowering import lowering_pb2, messages
+with open(sys.argv[1]) as f:
+    message = text_format.Parse(f.read(), lowering_pb2.Drawing())
+pairs = message.decision.clusters.pairs
+pairs.add().CopyFrom(pairs[0])
+print(repr(frozenset(pairs[0].vias)))
+try:
+    messages.drawing_of_message(message)
+except ValueError as error:
+    print(error)
+"""
 
 
 def _written() -> lowering_pb2.Drawing:
@@ -187,6 +209,33 @@ class MessagesTest(unittest.TestCase):
                 message = _written()
                 edit(message)
                 messages.drawing_of_message(message)
+
+    def test_a_pair_that_comes_twice_is_named_alike_under_any_hash_seed(
+        self,
+    ) -> None:
+        # The written request with its pair of the arrays' rule twice,
+        # decoded in processes of their own under two seeds of str's
+        # hashes that order the pair's vias' set apart.
+        def decoded(seed: str) -> list[str]:
+            return subprocess.run(
+                [sys.executable, "-c", _SEEDED, str(TEXTPROTO)],
+                env=dict(
+                    os.environ,
+                    PYTHONPATH=os.pathsep.join(sys.path),
+                    PYTHONHASHSEED=seed,
+                ),
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.splitlines()
+
+        (order, refused), (other, again) = decoded("0"), decoded("2")
+        self.assertNotEqual(order, other)
+        self.assertEqual(
+            refused,
+            "drawing.decision.clusters.pairs: ('via1', ['u', 'v']) comes twice",
+        )
+        self.assertEqual(again, refused)
 
     def test_a_word_that_its_enum_doesnt_hold_is_refused_on_the_way_out(
         self,

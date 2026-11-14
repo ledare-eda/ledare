@@ -362,6 +362,128 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{decision}.stated: 'v' comes twice",
         ),
         (
+            # Its vias sorted, which a set's repr orders by their hashes,
+            # which differ from one process to another.
+            lambda m: m.decision.clusters.pairs.add().CopyFrom(
+                m.decision.clusters.pairs[0]
+            ),
+            f"{decision}.clusters.pairs: ('via1', ['u', 'v']) comes twice",
+        ),
+        (
+            lambda m: m.decision.clusters.pairs[0].vias.append("u"),
+            f"{decision}.clusters.pairs[0].vias: 'u' comes twice",
+        ),
+        (
+            lambda m: m.decision.clusters.gaps.add(layer="via1"),
+            f"{decision}.clusters.gaps: 'via1' comes twice",
+        ),
+        (
+            lambda m: m.decision.clusters.tight.add(via="u", layer="via1"),
+            f"{decision}.clusters.tight: ('u', 'via1') comes twice",
+        ),
+        (
+            lambda m: m.decision.clusters.before[0].holders.append("row.upper"),
+            f"{decision}.clusters.before[0].holders: 'row.upper' comes twice",
+        ),
+        (
+            lambda m: m.decision.ClearField("discovery"),
+            f"{decision}.discovery: unset",
+        ),
+        (
+            lambda m: m.decision.chosen.add(choice="v", option=0),
+            f"{decision}.chosen: 'v' comes twice",
+        ),
+        (
+            lambda m: setattr(m.decision.chosen[1], "option", 2),
+            f"{decision}.chosen: 'u''s option 2, one cut, a way that its options "
+            "leave out",
+        ),
+        (
+            lambda m: m.decision.choices[1].members[0].cuts.append("via1"),
+            f"{decision}.choices[1].members[0].cuts: 'via1' comes twice",
+        ),
+        (
+            lambda m: m.decision.choices[1].left_out.append(
+                lowering_pb2.CutChoice.ONE_CUT
+            ),
+            f"{decision}.choices[1].left_out: None comes twice",
+        ),
+        (
+            lambda m: m.decision.crossings.add().CopyFrom(m.decision.crossings[0]),
+            f"{decision}.crossings: Crossing(owner='a', layer='m3', "
+            "band=Band(statement='matched M1 M2', row='$row.upper', y0=0, y1=280, "
+            "frame='$zero')) comes twice",
+        ),
+        (
+            lambda m: m.decision.targets.add(via="v"),
+            f"{decision}.targets: 'v' comes twice",
+        ),
+        (
+            lambda m: m.decision.targets[0].cuts.append("via1"),
+            f"{decision}.targets[0].cuts: 'via1' comes twice",
+        ),
+        (
+            lambda m: setattr(
+                m.decision.discovery.passes[0].candidates.forced[0], "direction", 0
+            ),
+            f"{decision}.discovery.passes[0].candidates.forced[0].direction: "
+            "unspecified",
+        ),
+        (
+            lambda m: setattr(
+                m.decision.discovery.passes[0].candidates.pairs[0].relations[1],
+                "direction",
+                9,
+            ),
+            f"{decision}.discovery.passes[0].candidates.pairs[0].relations[1]"
+            ".direction: unknown value 9",
+        ),
+        (
+            lambda m: m.shapes[0].ClearField("rect"),
+            "drawing.shapes[0].rect: unset",
+        ),
+        (
+            lambda m: setattr(m.shapes[0], "source", 5),
+            "drawing.shapes[0].source: unknown value 5",
+        ),
+        (
+            lambda m: m.native_rows.rows[0].ClearField("envelope"),
+            "drawing.native_rows: rows[0].envelope: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
+            lambda m: m.first.placed.native_rows.frames.add(
+                name="f", rows=["upper"], envelope=_RECT, extent=_RECT
+            ),
+            f"{first}.placed.native_rows.rows[0].frame: '' names no frame",
+        ),
+        (
+            # The first request comes first, and the rows before the
+            # decision.
+            lambda m: (m.decision.ClearField("clusters"), m.first.ClearField("rules")),
+            f"{first}.rules: unset",
+        ),
+        (
+            lambda m: (
+                m.decision.ClearField("clusters"),
+                setattr(m.native_rows.rows[0], "name", "lower"),
+            ),
+            "drawing.native_rows.rows: ['lower'], where the first request's are "
+            "['upper'], in their order",
+        ),
+        (
+            # The choices are read before what is chosen of them.
+            lambda m: (
+                m.decision.chosen.add(choice="v"),
+                m.decision.choices[0].ClearField("options"),
+            ),
+            f"{decision}.choices[0].options: none, where a choice has one or more",
+        ),
+        (
+            # The shapes before the extent.
+            lambda m: (setattr(m.extent, "y1", 1450), m.shapes[0].ClearField("rect")),
+            "drawing.shapes[0].rect: unset",
+        ),
+        (
             lambda m: m.first.placed.abutting.append(_number(1)),
             f"{placed}.abutting: 'top' comes twice",
         ),
@@ -566,6 +688,39 @@ def taken() -> list[tuple[str, Edit]]:
         (
             "a frame's middle row that names none",
             both(framed(["upper", "gone", "upper"])),
+        ),
+        (
+            "a chosen option of no choice",
+            lambda m: m.decision.chosen.add(choice="w", option=9),
+        ),
+        (
+            "an option's cuts in another order",
+            lambda m: m.decision.choices[1].options.add(
+                ways=[
+                    lowering_pb2.CutWay(cut="via2", way=lowering_pb2.CutChoice.X),
+                    lowering_pb2.CutWay(cut="via1", way=lowering_pb2.CutChoice.X),
+                ]
+            ),
+        ),
+        (
+            "ways that differ at an option's cuts",
+            lambda m: setattr(
+                m.decision.choices[1].options[0].ways[1],
+                "way",
+                lowering_pb2.CutChoice.X,
+            ),
+        ),
+        (
+            "a pair of one via, of a layer of no gaps",
+            lambda m: m.decision.clusters.pairs.add(layer="via9", vias=["u"]),
+        ),
+        (
+            "a via held apart from no holders' cuts, of a layer of no gaps",
+            lambda m: m.decision.clusters.before.add(via="u", layer="via9"),
+        ),
+        (
+            "a discovery of no passes",
+            lambda m: m.decision.discovery.ClearField("passes"),
         ),
         (
             "a second row, its gap pinned",

@@ -32,6 +32,40 @@ pub fn floor_mod(a: i64, b: i64) -> i64 {
     }
 }
 
+/// Python's floor division `a // b` of wider ints, as of coordinates that
+/// sums, doublings and mirror images take past 64 bits (`floor_div`'s).
+/// Panics at `i128::MIN // -1`, where Python gives 2^127: its operands are
+/// a few 64-bit values added or doubled, within 2^70, never `i128::MIN`.
+pub fn floor_div_wide(a: i128, b: i128) -> i128 {
+    let quotient = a / b;
+    if (a % b != 0) && ((a < 0) != (b < 0)) {
+        quotient - 1
+    } else {
+        quotient
+    }
+}
+
+/// Python's remainder `a % b` of wider ints (`floor_mod`'s).
+pub fn floor_mod_wide(a: i128, b: i128) -> i128 {
+    let remainder = a.wrapping_rem(b);
+    if remainder != 0 && ((remainder < 0) != (b < 0)) {
+        remainder + b
+    } else {
+        remainder
+    }
+}
+
+/// Python's `math.gcd(a, b)` of wider ints, as of coordinates' differences
+/// that pass 64 bits (`gcd`'s). Panics at `gcd(i128::MIN, 0)`, 2^127 in
+/// Python: its operands are differences of 64-bit values, within 2^66.
+pub fn gcd_wide(a: i128, b: i128) -> i128 {
+    let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    i128::try_from(a).expect("a divisor of 127 bits")
+}
+
 /// Python's `math.gcd(a, b)`: the greatest common divisor of their
 /// magnitudes, 0 for two zeros. Panics where it is 2^63, as of `i64::MIN`
 /// and 0, which Python's int holds.

@@ -9,6 +9,7 @@
 //! places at negative coordinates, where Python's floor division matters.
 
 use super::*;
+use exact::{floor_div, floor_mod, floor_mod_wide};
 use py_random::Random;
 
 // GF180MCU's via1 (gf180mcuD.txtpb), which cut_room_test.py reads from the
@@ -112,7 +113,10 @@ fn a_cut_near_takes_its_places() {
     let found = placed_in(&[head], &[TRACK], &[other], None);
     assert_eq!(found.len(), 2);
     for (x, _) in found {
-        assert!(other.x0 - (x + SIZE) >= SPACE, "{x}");
+        assert!(
+            i128::from(other.x0) - (x + i128::from(SIZE)) >= i128::from(SPACE),
+            "{x}"
+        );
     }
 }
 
@@ -122,7 +126,10 @@ fn mirrored_heads(head: Rect, single: Rect, count: usize) {
     let mirror = |r: Rect| rect(-r.x1, r.y0, -r.x0, r.y1);
     let found = placed_in(&[head], &[TRACK], &[], Some(single));
     assert_eq!(found.len(), count);
-    let mut images: Vec<Place> = found.iter().map(|&(x, y)| (-x - SIZE, y)).collect();
+    let mut images: Vec<Place> = found
+        .iter()
+        .map(|&(x, y)| (-x - i128::from(SIZE), y))
+        .collect();
     images.sort();
     assert_eq!(
         images,
@@ -156,13 +163,13 @@ fn an_array_keeps_the_array_space() {
     let wide = rect(0, 0, side, side);
     let found = placed_in(&[wide], &[wide], &[], None);
     assert_eq!(found.len(), 9);
-    let xs: Vec<i64> = found
+    let xs: Vec<i128> = found
         .iter()
         .map(|p| p.0)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    assert_eq!(xs[1] - xs[0], SIZE + ARRAY_SPACE);
+    assert_eq!(xs[1] - xs[0], i128::from(SIZE + ARRAY_SPACE));
 }
 
 #[test]
@@ -176,7 +183,7 @@ fn a_place_beyond_the_range_of_the_head_and_the_track() {
     let head = rect(-SPACE - SIZE - 40, 0, SIZE + 60, HEAD_HEIGHT);
     let found = placed_in(&[head], &[track, pad], &[], Some(cut));
     assert_eq!(found.len(), 2);
-    assert!(found.contains(&(cut.x0, cut.y0)));
+    assert!(found.contains(&(cut.x0.into(), cut.y0.into())));
     assert_eq!(placed_in(&[head], &[track], &[], Some(cut)), []);
 }
 
@@ -220,7 +227,13 @@ fn two_wherever_fits_finds_room_for_two() {
         arrays += usize::from(array);
         let apart = if array { ARRAY_SPACE } else { SPACE };
         for (i, &(x, y)) in found.iter().enumerate() {
-            assert_eq!((floor_mod(x, GRID), floor_mod(y, GRID)), (0, 0));
+            assert_eq!(
+                (
+                    floor_mod_wide(x, GRID.into()),
+                    floor_mod_wide(y, GRID.into())
+                ),
+                (0, 0)
+            );
             assert!(
                 within
                     .iter()
@@ -229,7 +242,10 @@ fn two_wherever_fits_finds_room_for_two() {
                 (x, y)
             );
             assert!(clear((x, y), &others, SIZE, SPACE));
-            let rest: Vec<Rect> = found[i + 1..].iter().map(|&(u, v)| square(u, v)).collect();
+            let rest: Vec<Rect> = found[i + 1..]
+                .iter()
+                .map(|&(u, v)| square(narrow(u), narrow(v)))
+                .collect();
             assert!(clear((x, y), &rest, SIZE, apart));
         }
     }
@@ -469,8 +485,8 @@ fn mirror_images_of_random_heads_hold_mirror_images() {
         if !found.iter().all(|&(x, y)| {
             own.iter().all(|&(fx, fy)| {
                 have.contains(&(
-                    fx.map_or(x, |f| f - x - SIZE),
-                    fy.map_or(y, |f| f - y - SIZE),
+                    fx.map_or(x, |f| i128::from(f) - x - i128::from(SIZE)),
+                    fy.map_or(y, |f| i128::from(f) - y - i128::from(SIZE)),
                 ))
             })
         }) {
@@ -492,9 +508,9 @@ fn mirror_images_of_random_heads_hold_mirror_images() {
                 .iter()
                 .map(|&(x, y)| {
                     if axis == 0 {
-                        (-x - SIZE, y)
+                        (-x - i128::from(SIZE), y)
                     } else {
-                        (x, -y - SIZE)
+                        (x, -y - i128::from(SIZE))
                     }
                 })
                 .collect();
@@ -550,9 +566,10 @@ fn a_heads_cuts_lie_in_its_ranges_under_its_track() {
     for cut in &cuts {
         assert_eq!(cut.width(), size);
         assert!(
-            within
-                .iter()
-                .any(|r| r.0 <= cut.x0 && cut.x0 <= r.2 && r.1 <= cut.y0 && cut.y0 <= r.3),
+            within.iter().any(|r| {
+                let (x, y) = (i128::from(cut.x0), i128::from(cut.y0));
+                r.0 <= x && x <= r.2 && r.1 <= y && y <= r.3
+            }),
             "{cut:?}"
         );
     }
@@ -575,11 +592,11 @@ fn two_gates_cuts_keep_the_space_from_a_via_drawn_before() {
         (sky130.as_slice(), 140, rect(1525, 140, 1675, 290), 150, 170),
     ] {
         for &x in xs {
-            assert!(clear((x, y), &[other], size, space), "{x}");
+            assert!(clear((x.into(), y.into()), &[other], size, space), "{x}");
         }
         // And a cut a nm nearer than the space isn't.
         assert!(!clear(
-            (other.x0 - space - size + 1, y),
+            (i128::from(other.x0 - space - size + 1), y.into()),
             &[other],
             size,
             space
@@ -672,7 +689,8 @@ fn a_cut_is_clear_at_the_space_along_x_or_along_y() {
         ((1000 + SIZE + 1, 1000 + SIZE + SPACE), true),
         ((1000, 1000), false),
     ] {
-        assert_eq!(clear(place, &[other], SIZE, SPACE), expected, "{place:?}");
+        let at = (i128::from(place.0), i128::from(place.1));
+        assert_eq!(clear(at, &[other], SIZE, SPACE), expected, "{place:?}");
     }
 }
 
@@ -688,8 +706,8 @@ fn the_free_places_are_the_extremes_that_cuts_leave() {
         free(line, &[middle], SIZE, SPACE),
         [
             (0, 0),
-            (900 - SPACE - SIZE, 0),
-            (900 + SIZE + SPACE, 0),
+            (i128::from(900 - SPACE - SIZE), 0),
+            (i128::from(900 + SIZE + SPACE), 0),
             (2000, 0)
         ]
     );
@@ -814,11 +832,11 @@ fn bounds_keep_the_places_within_them() {
     // compares, hold what no bounds do: each as cut_room.py places them.
     let head = rect(-700, 0, 700, HEAD_HEIGHT);
     let origin = square(-130, 100);
-    let big = floor_div(1 << 60, GRID) * GRID;
+    let big = i128::from(floor_div(1 << 60, GRID) * GRID);
     for (bounds, expected) in [
         (None, vec![(-650, 100), (-130, 100), (390, 100)]),
         (Some((-1000, 0, 0, 1000)), vec![(-580, 100), (-60, 100)]),
-        (Some((-1000, 0, -SIZE, 1000)), vec![]),
+        (Some((-1000, 0, -i128::from(SIZE), 1000)), vec![]),
         (Some((0, 100, 0, 100)), vec![]),
         (
             Some((-big, -big, big, big)),
@@ -1021,7 +1039,10 @@ fn places_far_below_and_left_of_the_origin_move_with_the_shapes() {
             let found = held(&case);
             filled += usize::from(found.len() >= 2);
             let (dx, dy) = (-7_000_005, -3_000_010);
-            let expected: Vec<Place> = found.iter().map(|&(x, y)| (x + dx, y + dy)).collect();
+            let expected: Vec<Place> = found
+                .iter()
+                .map(|&(x, y)| (x + i128::from(dx), y + i128::from(dy)))
+                .collect();
             assert_eq!(held(&moved(&case, dx, dy)), expected, "{case:?}");
         }
         assert!(filled > 60, "{filled}");
@@ -1047,4 +1068,110 @@ fn a_cut_of_no_size_panics_as_the_pythons_rect_raises() {
         0,
         0,
     );
+}
+
+#[test]
+fn a_squared_distance_past_128_bits_is_the_pythons() {
+    // cut_room.py's `_squared` of the farthest points of 64 bits, past 128
+    // bits, of two as far apart along x alone, and of doubled coordinates
+    // past 64 bits, as a mirror image's frame holds them, from a scratch run
+    // of it, as high and low 128 bits.
+    let (min, max) = (i128::from(i64::MIN), i128::from(i64::MAX));
+    let far = squared((min, min), (max, max));
+    let along = squared((min, 0), (max, 0));
+    assert_eq!(
+        far,
+        (1, 340_282_366_920_938_463_389_587_631_136_930_004_994)
+    );
+    assert_eq!(
+        along,
+        (0, 340_282_366_920_938_463_426_481_119_284_349_108_225)
+    );
+    assert!(along < far);
+    // 21778071482940061661655974875633165533184, 2^134.
+    assert_eq!(squared((1 << 66, 0), (-(1 << 66), 0)), (64, 0));
+    assert_eq!(squared((3, 4), (0, 0)), (0, 25));
+}
+
+#[test]
+fn places_in_shapes_past_half_of_64_bits_are_the_pythons() {
+    // Shapes whose sums and mirror images pass 64 bits, which the Python's
+    // ints hold: its places, from a scratch run of cut_room.py.
+    let big = 1i64 << 62;
+    let wide = rect(-big, -10, big, 10);
+    let none = Enclosures {
+        below: (0, 0),
+        above: (0, 0),
+    };
+    let at = |shape: Rect, origin: Rect, bounds: Range| {
+        places(
+            &[shape],
+            &[shape],
+            &[],
+            1,
+            1,
+            &none,
+            1,
+            &origin,
+            Some(bounds),
+            0,
+            0,
+        )
+        .expect("on the grid")
+    };
+    assert_eq!(at(wide, rect(0, 0, 1, 1), (0, 0, 2, 0)), [(0, 0), (2, 0)]);
+    let near: Vec<Place> = (-4..=6)
+        .step_by(2)
+        .flat_map(|x| [-2, 0, 2].map(|y| (x, y)))
+        .collect();
+    assert_eq!(at(wide, rect(0, 0, 1, 1), (-4, -2, 6, 2)), near);
+    // Every edge of 64 bits, the single cut at the top right.
+    let m = i64::MAX;
+    let huge = rect(i64::MIN, i64::MIN, m, m);
+    let corner = rect(m - 2, m - 2, m - 1, m - 1);
+    let w = i128::from(m);
+    let found = at(huge, corner, (w - 8, w - 8, w - 2, w - 2));
+    let ends = [w - 8, w - 6, w - 4, w - 2];
+    let expected: Vec<Place> = ends.iter().flat_map(|&x| ends.map(|y| (x, y))).collect();
+    assert_eq!(found, expected);
+    assert!(fits(&[wide], &[wide], &[], 1, 1, &none));
+}
+
+#[test]
+fn places_past_the_end_of_64_bits_by_a_negative_enclosure_are_the_pythons() {
+    // A shape at the top of 64 bits, its enclosures 300 nm below 0, which
+    // take the places past it: cut_room.py's, from a scratch run of it.
+    let top = i64::MAX;
+    let shape = rect(top - 200, 0, top, 200);
+    let under = Enclosures {
+        below: (-300, -300),
+        above: (-300, -300),
+    };
+    let origin = rect(top - 150, 50, top - 50, 150);
+    let found = places(
+        &[shape],
+        &[shape],
+        &[],
+        100,
+        100,
+        &under,
+        1,
+        &origin,
+        None,
+        0,
+        0,
+    )
+    .expect("on the grid");
+    let w = i128::from(top);
+    let expected: Vec<Place> = [-450, -250, -50, 150]
+        .into_iter()
+        .flat_map(|x| [-250, -50, 150, 350].map(|y| (w + x, y)))
+        .collect();
+    assert_eq!(found, expected);
+    assert!(found.iter().any(|p| p.0 > w));
+}
+
+/// A place of these tests' own, within 64 bits, as a cut's rectangle's edge.
+fn narrow(v: i128) -> i64 {
+    i64::try_from(v).expect("a place of 64 bits")
 }

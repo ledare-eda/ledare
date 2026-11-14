@@ -398,25 +398,30 @@ rooms and the failures.
   - Python's dicts keep their order of insertion; Rust's `HashMap` and `HashSet`
     iterate in an order random per process. Where an iteration reaches output,
     an insertion-ordered map (`exact::Ordered`) or a `BTreeMap`.
-  - Python's ints are unbounded. The Rust computes in i64 with overflow checks,
-    as `geometry` and `devices` are built (`-Coverflow-checks=on`); in i128
-    where a product can pass 2^63, as keep_off.py's equal coverage multiplies a
-    gate's area by a factor of another's; and in arbitrary precision where the
-    Python uses `Fraction`: metric.py's certificate of a conflict's sum and its
-    elimination within the box, up to 4,096 inequalities. Where the Python's int
-    reaches NumPy's int64 at the solver's boundary, an overflow raises
-    `OverflowError`, a fault; the Rust's checked conversion faults alike.
-    cpsat.h's own checks (a row that the box could overflow; an optimum compared
-    in 128 bits) are shared. cuts.py's `_halfway` leaves a contact's cuts
-    unbounded along an axis at ±2^60 nm, rounded to the grid, which cut_room's
-    frames double, to 2^61: within i64 by a factor of 4, so a larger bound would
-    fault in the Rust where the Python's int goes on. The elimination's
-    `Fraction`s are whole throughout, as it only multiplies and adds whole
-    coefficients and bounds, so the crate `certificates` computes it in
-    `BigInt`, and the null space, which divides, in `BigRational`. No fixed
-    width would do: a certificate's factors grow with the rows' count however
-    small their coefficients, as a chain of 83 rows, each x at least 3 times the
-    last, needs 3^81, past 2^127.
+  - Python's ints are unbounded, and a request's coordinates are any int64,
+    which decoding takes. Arithmetic on them (sums, differences, doublings,
+    midpoints, mirror images) runs in i128, which holds every such value of
+    64-bit coordinates; products that can pass that, as of two spans (an area)
+    or a squared distance, run in u128 or wider (cut_room's 256-bit pair of
+    halves), and arbitrary precision where the Python uses `Fraction`:
+    metric.py's certificate of a conflict's sum and its elimination within the
+    box, up to 4,096 inequalities. A value narrows to i64 only where the
+    Python's does: at the solver's arrays, where NumPy's int64 raises
+    `OverflowError`, a fault, as the Rust's checked conversion faults alike, and
+    at a message's field. One narrows sooner, a known difference that faults
+    where the Python's int goes on to fail at its message: a footprint's shape
+    at the solve's coordinates, which geometry's 64-bit `Rect` holds
+    (`Footprint::shape`). The crates build with overflow checks
+    (`-Coverflow-checks=on`), so that an overflow past those types faults rather
+    than wraps. cpsat.h's own checks (a row that the box could overflow; an
+    optimum compared in 128 bits) are shared. Rejected: i64 with overflow
+    checks, which faults on decodable geometry where the Python's int goes on,
+    as near either end of 64 bits. The elimination's `Fraction`s are whole
+    throughout, as it only multiplies and adds whole coefficients and bounds, so
+    the crate `certificates` computes it in `BigInt`, and the null space, which
+    divides, in `BigRational`. No fixed width would do: a certificate's factors
+    grow with the rows' count however small their coefficients, as a chain of 83
+    rows, each x at least 3 times the last, needs 3^81, past 2^127.
   - Rectangles: Python's `Rect` refuses an empty one when it is made, a
     `ValueError`, and `geometry::Rect::new` checks nothing, as its callers'
     rectangles are Python's, already checked. So the program's decoding of a
@@ -603,17 +608,23 @@ else of `//...` reruns.
     they say of their pins, gaps and frames, through the placement's crate
     `placed`). Their shapes are the crate `shapes`, cell.py's `Shape` with its
     source, which compares and hashes without it, as the Python's does. The
-    first request is in too, the crate `request` (request.py's `Circuit`,
-    `Placed` and `Request`, the descriptor, the module and the graph their
-    messages), decoded from lowering.proto's `Request` by the crate `messages`
-    (messages.py's request, rows_messages.py's rows and graph_messages.py's
-    refusals), each refusal the Python's words and the first that it meets. Its
-    test holds it to the Python's decoding of the same messages, which the build
-    writes: the hand-written request and rows, as written and as each edit of
+    requests are in too: the crate `request` (request.py's `Circuit`, `Placed`,
+    `Request` and `Drawing`, the descriptor, the module and the graph their
+    messages) and the crate `results`, the decision (results.py's `Decision`,
+    `Clusters`, `CutChoice`, `Crossing` and `Discovery`, with via_choices.py's
+    `way` and `every_way`), decoded from lowering.proto's `Request`, `Drawing`
+    and `Decision` by the crate `messages` (messages.py's, rows_messages.py's
+    rows and graph_messages.py's refusals), each refusal the Python's words and
+    the first that it meets; and graph_order, the crate `graph_order`. The
+    decoders' own tests write each kind of refusal's words; another holds the
+    decoding to the Python's on the same messages, which the build writes: the
+    hand-written drawing request and rows, as written and as each edit of
     message_edits.py, the table of messages_test and rows_messages_test, leaves
-    them. A probe, not kept, found it giving what the Python gives on every
-    picture fixture's first request on both PDKs. The decision, the drawing
-    request and graph_order come next.
+    them. A probe, not kept, found the first request's decoding giving what the
+    Python gives on every picture fixture's first request on both PDKs. The
+    room's request, the conflict, the room, what a drawing drew and the failures
+    come next, with `Conflict` and its rows in a crate of their own that
+    `metric` re-exports, so that the decoding links no OR-Tools.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of
@@ -665,13 +676,16 @@ else of `//...` reruns.
       the lowering's NumPy and SciPy; the tests elsewhere that reach internals
       read results or go;
     - message_cases.py, which writes in the build what the Python's decoding
-      says of each edited message for `messages_rust_test`, goes with the Python
-      decoders that it calls. Before they go, its output, each edited message
-      with what the Python said of it, is frozen into a checked-in file of
-      expectations, a textproto with its header, which `messages_rust_test`
-      reads in its place. The alternative, each case a standalone Rust test,
-      would write out again by hand the refusals and descriptions that the file
-      holds as the Python gave them;
+      says of each edited message, its genrule, and the comparison that holds
+      the Rust's decoding to it (message_cases_tests.rs) go with the Python
+      decoders that they call, and nothing of them is frozen. The decoders' own
+      tests (messages_tests.rs), each kind of refusal and each edit that the
+      decoding takes with the Python's words written in the test, stay. Freezing
+      the comparison's output into a checked-in file was rejected: a large
+      golden with no use once the Python is gone;
+    - before it, each known difference that the Exactness bullet records is
+      fixed, or shown to give the same program result as the Python's, its exit
+      status and its failure: `Footprint::shape` first;
     - the conventions' records say that the lowering runs as a program.
 
     No golden moves; the full suite runs once. It deletes about 16,000 lines of
