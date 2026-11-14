@@ -34,6 +34,7 @@ from ic.ledare.layout.routing.lowering import metric as metric_module
 from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
     ConstraintError,
+    Fault,
     IntegerMetric,
     Row,
     Unanchored,
@@ -401,7 +402,8 @@ class DirectTest(unittest.TestCase):
                 ("box", BoxDependent(["a.x"])),
                 ("budget", metric_module._out_of_budget()),
                 ("limit", metric_module._work_limit("a")),
-                ("layout", LayoutError("a fault")),
+                ("fault", Fault("a fault")),
+                ("layout", LayoutError("a refusal")),
                 ("other", ValueError("not the lowering's")),
             )
         }
@@ -414,6 +416,7 @@ class DirectTest(unittest.TestCase):
                 "box": failure.BOX_DEPENDENT,
                 "budget": failure.OUT_OF_BUDGET,
                 "limit": failure.WORK_LIMIT,
+                "fault": failure.FAULT,
                 "layout": failure.LAYOUT,
                 "other": failure.OTHER,
             },

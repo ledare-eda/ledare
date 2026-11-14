@@ -9,19 +9,28 @@ certificate's factors pass 64 bits, which the solve gives; and the way back
 refuses, naming the field, a conflict's factors that aren't one for each
 row or a factor that isn't an integer in decimal, a row's axes or edges
 that aren't what its terms give, a room's request without its conflict, and
-a drawing's kept statement or order of another kind."""
+a drawing's kept statement or order of another kind.
+
+And the failures (`Failure`): a failed lowering's conflict and a refusal of
+its request, which `passes.first` raises, and each kind of failure, each
+held kind, lead and lacking among them, go to their message and are raised
+again of the same class with the same text, and the same message, through
+their bytes; `failure_of` refuses what isn't the lowering's failure, and
+the way back what a failure can't hold."""
 
 from __future__ import annotations
 
 import re
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 from unittest import mock
 
 from ic.ledare import units
 from ic.ledare.layout import cell_pb2, statements_messages
-from ic.ledare.layout.cell import NamedCut, Shape
+from ic.ledare.layout.cell import CellError, NamedCut, Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import graph as core
@@ -29,21 +38,41 @@ from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowered import objects_of
 from ic.ledare.layout.routing.lowering import lowering_pb2, messages, passes
-from ic.ledare.layout.routing.lowering.failures import Undetermined
+from ic.ledare.layout.routing.lowering.failures import (
+    Corner,
+    Undetermined,
+    Unfilled,
+    Unseparated,
+)
 from ic.ledare.layout.routing.lowering.metric import (
+    BoxDependent,
     Conflict,
     ConstraintError,
+    Fault,
     FrameGap,
     IntegerMetric,
+    OutOfBudget,
     Room,
     Row,
     RowGap,
+    Unanchored,
+    UnspecifiedGeometry,
+    WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.request import RoomRequest
-from ic.ledare.layout.routing.lowering.results import Discovery, Drawn, Found
+from ic.ledare.layout.routing.lowering.results import (
+    Band,
+    Crossing,
+    Discovery,
+    Drawn,
+    Found,
+    Lack,
+    Unproven,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
+from ic.ledare.layout.tech import TechError
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, ground, inout
 
@@ -339,6 +368,329 @@ class ResultsMessagesTest(unittest.TestCase):
             with self.subTest(refused=refused):
                 with self.assertRaisesRegex(ValueError, refused):
                     messages.drawn_of_message(wrong)
+
+
+class _Other(LayoutError):
+    """A LayoutError of a class that the lowering doesn't raise."""
+
+
+def _fields(error: Exception) -> tuple[object, ...]:
+    """What ``error`` holds of its own, by its class, beside its text."""
+    if isinstance(error, ConstraintError):
+        return (
+            error.kind,
+            error.conflict,
+            error.reason,
+            error.lead,
+            error.notes,
+            error.orders,
+            error.crossings,
+        )
+    if isinstance(error, Unanchored):
+        return (error.names, error.points)
+    if isinstance(error, BoxDependent):
+        return (error.names,)
+    if isinstance(error, Unproven):
+        return (error.lacking, error.lacks, error.others)
+    return ()
+
+
+class FailureMessagesTest(unittest.TestCase):
+    def assert_raised_again(self, error: Exception) -> lowering_pb2.Failure:
+        """``error``'s message, which raises again an exception of its class
+        with its fields and its text, whose message is the same, through its
+        bytes too."""
+        message = messages.failure_of(error)
+        wire = lowering_pb2.Failure.FromString(message.SerializeToString())
+        again = messages.error_of_message(wire)
+        self.assertIs(type(again), type(error))
+        self.assertEqual(_fields(again), _fields(error))
+        self.assertEqual(str(again), str(error))
+        self.assertEqual(messages.failure_of(again), message)
+        return message
+
+    def test_a_failed_lowerings_conflict_is_raised_again(self) -> None:
+        layout, native = _placed()
+        request = lowered.request_of(
+            layout.snapshot(), GRAPH, PINS, objects_of(native), widen=False
+        )
+        with self.assertRaises(ConstraintError) as raised:
+            passes.first(request)
+        error = raised.exception
+        assert error.conflict is not None and error.crossings is not None
+        message = self.assert_raised_again(error)
+        again = messages.error_of_message(message)
+        assert isinstance(again, ConstraintError)
+        self.assertEqual(again.conflict, error.conflict)
+        self.assertEqual(again.orders, error.orders)
+        self.assertEqual(again.crossings, error.crossings)
+        self.assertEqual(
+            (again.kind, again.reason, again.lead, again.notes),
+            (None, "", "conflict", ()),
+        )
+        self.assertFalse(message.conflict.HasField("held"))
+        self.assertTrue(message.conflict.HasField("crossings"))
+
+    def test_a_refusal_of_the_lowerings_is_raised_again(self) -> None:
+        layout, native = _placed()
+        pins = {"w0": PINS["w0"]}
+        request = lowered.request_of(
+            layout.snapshot(), GRAPH, pins, objects_of(native), widen=False
+        )
+        with self.assertRaises(LayoutError) as raised:
+            passes.first(request)
+        self.assertIs(type(raised.exception), LayoutError)
+        message = self.assert_raised_again(raised.exception)
+        self.assertEqual(
+            message.refused,
+            lowering_pb2.Refused(
+                kind=lowering_pb2.Refused.REQUEST, text="w1: unknown terminal w1"
+            ),
+        )
+
+    def test_a_conflicts_every_kind_and_lead_is_raised_again(self) -> None:
+        conflict = _conflict()
+        order = SpatialOrder("left_to_right", ("p", "q"), "completed: p left of q")
+        crossing = Crossing("w", "m2", Band("matched", "upper", 0, 500, "f"))
+        for kind, held in (
+            ("unheld", lowering_pb2.ConstraintFailure.UNHELD),
+            ("reflection_grid", lowering_pb2.ConstraintFailure.REFLECTION_GRID),
+            ("own_image", lowering_pb2.ConstraintFailure.OWN_IMAGE),
+            ("off_grid", lowering_pb2.ConstraintFailure.OFF_GRID),
+            ("not_where", lowering_pb2.ConstraintFailure.NOT_WHERE),
+            ("run_cycle", lowering_pb2.ConstraintFailure.RUN_CYCLE),
+        ):
+            with self.subTest(kind=kind):
+                error = ConstraintError(kind, reason="a and b about two")
+                message = self.assert_raised_again(error)
+                self.assertEqual(message.conflict.held, held)
+                self.assertFalse(message.conflict.HasField("conflict"))
+                self.assertFalse(message.conflict.HasField("crossings"))
+        for lead, number in (
+            ("rows", lowering_pb2.ConstraintFailure.ROWS),
+            ("frames", lowering_pb2.ConstraintFailure.FRAMES),
+        ):
+            with self.subTest(lead=lead):
+                error = ConstraintError(None, conflict, lead=lead, notes=("a note",))
+                error.orders = (order,)
+                error.crossings = frozenset({crossing})
+                message = self.assert_raised_again(error)
+                self.assertEqual(message.conflict.lead, number)
+                self.assertEqual(list(message.conflict.notes), ["a note"])
+                self.assertEqual(len(message.conflict.crossings.crossings), 1)
+        # No crossings, which a set and empty message says, apart from none
+        # found (None), unset.
+        error = ConstraintError.of(conflict)
+        error.crossings = frozenset()
+        message = self.assert_raised_again(error)
+        self.assertTrue(message.conflict.HasField("crossings"))
+        again = messages.error_of_message(message)
+        assert isinstance(again, ConstraintError)
+        self.assertEqual(again.crossings, frozenset())
+
+    def test_the_failures_that_hold_records_are_raised_again(self) -> None:
+        corner = Corner("u", "v", "m1", "n", 200, "space", 230)
+        unfilled = Unfilled("a", "n", "b", "n", "m2", 200, 280, True, 150, 280)
+        message = self.assert_raised_again(
+            Unanchored(["end.C27.load+2.x", "$row.y", "$centre.c.y", "y"])
+        )
+        self.assertEqual(
+            message.unanchored,
+            lowering_pb2.Unanchored(
+                names=["$centre.c.y", "$row.y", "end.C27.load+2.x", "y"],
+                points=[
+                    lowering_pb2.Point(
+                        point="$centre.c", axis=lowering_pb2.ConflictRow.Y
+                    ),
+                    lowering_pb2.Point(
+                        point="$row.y", axis=lowering_pb2.ConflictRow.AXIS_NONE
+                    ),
+                    lowering_pb2.Point(
+                        point="end.C27.load+2", axis=lowering_pb2.ConflictRow.X
+                    ),
+                    lowering_pb2.Point(
+                        point="y", axis=lowering_pb2.ConflictRow.AXIS_NONE
+                    ),
+                ],
+            ),
+        )
+        message = self.assert_raised_again(BoxDependent(["b", "a"]))
+        self.assertEqual(list(message.box_dependent.names), ["b", "a"])
+        lacks = (
+            Lack("h", "m1", "g", "m1", second_fill="$native_fill:g:0"),
+            Lack("h", "m1", "existing geometry", "m1"),
+        )
+        for lacking in (
+            corner,
+            replace(corner, kind="width"),
+            unfilled,
+            replace(unfilled, fill=False, across=None),
+            *(
+                Unseparated("h", "m1", "n", "g", "m1", "n", by, 400, statement)
+                for by, statement in (
+                    ("", ""),
+                    ("top_plate", ""),
+                    ("bottom_plate", ""),
+                    ("spacing", "spaced(['h'], ['g'])"),
+                    ("array", ""),
+                )
+            ),
+            Unseparated("h", "m1", "n", "g", "m2", "n", one_net=True),
+        ):
+            for others in (0, 1, 3):
+                with self.subTest(lacking=lacking, others=others):
+                    message = self.assert_raised_again(Unproven(lacking, lacks, others))
+                    self.assertEqual(message.unproven.others, others)
+        message = messages.failure_of(Unproven(unfilled, lacks))
+        self.assertEqual(message.unproven.unfilled.across, 150)
+        self.assertEqual(
+            message.unproven.lacks[0],
+            lowering_pb2.Lack(
+                first="h",
+                first_layer="m1",
+                second="g",
+                second_layer="m1",
+                second_fill="$native_fill:g:0",
+            ),
+        )
+        message = messages.failure_of(Unproven(replace(unfilled, across=None), lacks))
+        self.assertFalse(message.unproven.unfilled.HasField("across"))
+
+    def test_the_failures_that_stay_text_are_raised_again(self) -> None:
+        for error, failure in (
+            (
+                WorkLimit("the metric solve of x reached its work limit"),
+                lowering_pb2.Failure(
+                    work_limit=lowering_pb2.WorkLimit(
+                        text="the metric solve of x reached its work limit"
+                    )
+                ),
+            ),
+            (
+                OutOfBudget("the metric solve exceeded its budget"),
+                lowering_pb2.Failure(
+                    work_limit=lowering_pb2.WorkLimit(
+                        text="the metric solve exceeded its budget",
+                        out_of_budget=True,
+                    )
+                ),
+            ),
+            (
+                UnspecifiedGeometry("v0: no separation"),
+                lowering_pb2.Failure(
+                    refused=lowering_pb2.Refused(
+                        kind=lowering_pb2.Refused.GEOMETRY, text="v0: no separation"
+                    )
+                ),
+            ),
+            (
+                Fault("the metric solver failed: x: a fault of the solver"),
+                lowering_pb2.Failure(
+                    refused=lowering_pb2.Refused(
+                        kind=lowering_pb2.Refused.FAULT,
+                        text="the metric solver failed: x: a fault of the solver",
+                    )
+                ),
+            ),
+            (
+                CellError("rows is finished and can't change"),
+                lowering_pb2.Failure(
+                    invalid=lowering_pb2.Invalid(
+                        kind=lowering_pb2.Invalid.CELL_ERROR,
+                        text="rows is finished and can't change",
+                    )
+                ),
+            ),
+            (
+                TechError("no layer m9"),
+                lowering_pb2.Failure(
+                    invalid=lowering_pb2.Invalid(
+                        kind=lowering_pb2.Invalid.TECH_ERROR, text="no layer m9"
+                    )
+                ),
+            ),
+        ):
+            with self.subTest(error=error):
+                self.assertEqual(self.assert_raised_again(error), failure)
+
+    def test_what_isnt_the_lowerings_failure_is_refused(self) -> None:
+        conflict = _conflict()
+        room = Room((RowGap("upper", "lower", 160, 475, False),))
+        for error, refused in (
+            (
+                AssertionError("a bug"),
+                r"^not a failure of the lowering's: AssertionError$",
+            ),
+            (KeyError("x"), r"^not a failure of the lowering's: KeyError$"),
+            (
+                ValueError("too many values to unpack"),
+                r"^not a failure of the lowering's: ValueError$",
+            ),
+            (_Other("x"), r"^not a failure of the lowering's: _Other$"),
+            (ConstraintError.of(conflict, room), r"^a ConstraintError with a room"),
+            (
+                ConstraintError.of(conflict).located(lambda name: name),
+                r"^a ConstraintError with a room or what names its routing objects",
+            ),
+        ):
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(TypeError, refused):
+                    messages.failure_of(error)
+
+    def test_the_way_back_refuses_what_the_failures_cant_hold(self) -> None:
+        conflict = messages.failure_of(ConstraintError("unheld"))
+        unspecified = lowering_pb2.Failure()
+        unspecified.CopyFrom(conflict)
+        unspecified.conflict.held = lowering_pb2.ConstraintFailure.HELD_UNSPECIFIED
+        neither = lowering_pb2.Failure()
+        neither.CopyFrom(conflict)
+        neither.conflict.ClearField("held")
+        lead = lowering_pb2.Failure()
+        lead.CopyFrom(conflict)
+        lead.conflict.lead = lowering_pb2.ConstraintFailure.LEAD_UNSPECIFIED
+        points = messages.failure_of(Unanchored(["a.x", "b.y"]))
+        points.unanchored.points[1].axis = lowering_pb2.ConflictRow.X
+        fewer = messages.failure_of(Unanchored(["a.x", "b.y"]))
+        del fewer.unanchored.points[0]
+        corner = messages.failure_of(
+            Unproven(Corner("u", "v", "m1", "n", 200, "space", 230), ())
+        )
+        corner.unproven.corner.kind = lowering_pb2.Corner.KIND_UNSPECIFIED
+        by = messages.failure_of(
+            Unproven(Unseparated("h", "m1", "n", "g", "m1", "n"), ())
+        )
+        by.unproven.unseparated.by = lowering_pb2.Unseparated.BY_UNSPECIFIED
+        lacking = lowering_pb2.Failure()
+        lacking.CopyFrom(by)
+        lacking.unproven.ClearField("unseparated")
+        refused = messages.failure_of(LayoutError("x"))
+        refused.refused.kind = lowering_pb2.Refused.KIND_UNSPECIFIED
+        invalid = messages.failure_of(CellError("x"))
+        invalid.invalid.kind = lowering_pb2.Invalid.KIND_UNSPECIFIED
+        for message, said in (
+            (lowering_pb2.Failure(), r"^failure: its failure is unset$"),
+            (unspecified, r"^failure\.conflict\.held: unspecified$"),
+            (neither, r"^failure\.conflict: neither held nor conflict is set$"),
+            (lead, r"^failure\.conflict\.lead: unspecified$"),
+            (
+                points,
+                r"^failure\.unanchored\.points: \[\('a', 'x'\), \('b', 'x'\)\], "
+                r"but its names give \[\('a', 'x'\), \('b', 'y'\)\]$",
+            ),
+            (fewer, r"^failure\.unanchored\.points: \[\('b', 'y'\)\], but its names"),
+            (corner, r"^failure\.unproven\.corner\.kind: unspecified$"),
+            (by, r"^failure\.unproven\.unseparated\.by: unspecified$"),
+            (
+                lacking,
+                r"^failure\.unproven: its lacking \(corner, unfilled or unseparated\) "
+                r"is unset$",
+            ),
+            (refused, r"^failure\.refused\.kind: unspecified$"),
+            (invalid, r"^failure\.invalid\.kind: unspecified$"),
+        ):
+            with self.subTest(said=said):
+                with self.assertRaisesRegex(ValueError, said):
+                    messages.error_of_message(message)
 
 
 if __name__ == "__main__":

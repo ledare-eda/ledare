@@ -1,11 +1,11 @@
 // The lowering's requests and its results as data (request.py's `Request`,
 // `Drawing` and `RoomRequest`, results.py's `Decision` and `Drawn`, metric.py's
-// `Conflict` and `Room`): what its first request reads, the decision that it
-// returns where its solve moves the native rows, the drawing request that
-// draws by that decision, what a request drew, a failed lowering's conflict,
-// the room's request of it and the room that it finds (ic/ledare/docs/
-// proposals/lowering.md, "The messages and the program"). Its failures are not
-// messages yet.
+// `Conflict` and `Room`, and the failures): what its first request reads, the
+// decision that it returns where its solve moves the native rows, the drawing
+// request that draws by that decision, what a request drew, what a failed
+// request raised (`Failure`), the room's request of a failed lowering and the
+// room that it finds (ic/ledare/docs/proposals/lowering.md, "The messages and
+// the program").
 //
 // Lengths are integer nm. Every mapping of Python's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
@@ -503,4 +503,215 @@ message CutKept {
 message CutChosen {
   string via = 1;
   CutChoice.Way way = 2;
+}
+
+// What a failed request of the lowering raised, by its fields, from which
+// messages.py raises it again with the same words (failures.py renders them,
+// and a conflict's and a room's own `describe`): the failures that the
+// lowering holds as records, and those that stay text by their kind
+// (decisions/authored_routing.md, "A lowering's failure holds as records
+// ...").
+message Failure {
+  oneof failure {
+    // Constraints that can't all hold (metric.py's `ConstraintError`).
+    ConstraintFailure conflict = 1;
+    // Coordinates that nothing anchors (metric.py's `Unanchored`).
+    Unanchored unanchored = 2;
+    // Values of the solve that its box decides (metric.py's `BoxDependent`),
+    // in its order.
+    Names box_dependent = 3;
+    // Separations that the proof lacks (results.py's `Unproven`).
+    Unproven unproven = 4;
+    // The metric solve's work limit or its budget (metric.py's `WorkLimit`).
+    WorkLimit work_limit = 5;
+    // A failure that stays text, of its kind.
+    Refused refused = 6;
+    // A cell's or the PDK descriptor's error of the request's values.
+    Invalid invalid = 7;
+  }
+}
+
+// A ConstraintError as the lowering raises it: its conflict, or with none its
+// kind and the constraint's reason; its lead, its notes, and what the room's
+// request reads of the failed lowering. The room, why it couldn't be found and
+// what names the routing objects are its caller's, which no message holds.
+message ConstraintFailure {
+  // What it says where it holds no conflict (failures.py's `Held`).
+  enum Held {
+    HELD_UNSPECIFIED = 0;
+    UNHELD = 1;
+    REFLECTION_GRID = 2;
+    OWN_IMAGE = 3;
+    OFF_GRID = 4;
+    NOT_WHERE = 5;
+    RUN_CYCLE = 6;
+  }
+
+  // What its conflict leads with (failures.py's `Lead`).
+  enum Lead {
+    LEAD_UNSPECIFIED = 0;
+    CONFLICT = 1;
+    ROWS = 2;
+    FRAMES = 3;
+  }
+
+  // Unset where it holds a conflict (None).
+  optional Held held = 1;
+  // Unset where it holds none (None).
+  Conflict conflict = 2;
+  string reason = 3;
+  Lead lead = 4;
+  repeated string notes = 5;
+  // The orders that the lowering stated of those that the graph leaves open.
+  repeated ledare.routing.SpatialOrder orders = 6;
+  // The shapes that its discovery found to cross a matched band, sorted as a
+  // decision's are; unset where it failed before it made its constraints
+  // (None).
+  Crossings crossings = 7;
+}
+
+message Crossings {
+  repeated Crossing crossings = 1;
+}
+
+// Coordinates that nothing anchors (metric.py's `Unanchored`): the solve's
+// variables, sorted, and of each, by its place, its point and its axis
+// (`point_of`), which the names give, a reader's to read rather than the
+// names. The way back refuses others.
+message Unanchored {
+  repeated string names = 1;
+  repeated Point points = 2;
+}
+
+message Point {
+  string point = 1;
+  ConflictRow.Axis axis = 2;
+}
+
+// Every separation that a lowering's proof lacks (results.py's `Unproven`):
+// what it lacks of the first pair of shapes, which its text says; each pair's
+// lack, in the graph's order; and how many more pairs than the first lack one.
+message Unproven {
+  oneof lacking {
+    Corner corner = 1;
+    Unfilled unfilled = 2;
+    Unseparated unseparated = 3;
+  }
+  repeated Lack lacks = 4;
+  int64 others = 5;
+}
+
+// Two shapes of a net's metal that meet corner to corner (failures.py's
+// `Corner`), in nm.
+message Corner {
+  // The rule's kind, as DRC names it.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    WIDTH = 1;
+    SPACE = 2;
+  }
+
+  string first = 1;
+  string second = 2;
+  string layer = 3;
+  string net = 4;
+  int64 distance = 5;
+  Kind kind = 6;
+  int64 figure = 7;
+}
+
+// Two shapes taken as one conductor that nothing fills between (failures.py's
+// `Unfilled`), in nm.
+message Unfilled {
+  string first = 1;
+  string first_net = 2;
+  string second = 3;
+  string second_net = 4;
+  string layer = 5;
+  int64 gap = 6;
+  int64 space = 7;
+  bool fill = 8;
+  // Unset where their common extent is no narrower than the least width
+  // (None).
+  optional int64 across = 9;
+  int64 least = 10;
+}
+
+// Two shapes that the proof lacks a separation between (failures.py's
+// `Unseparated`), in nm.
+message Unseparated {
+  // What the gap that it lacks is of.
+  enum By {
+    BY_UNSPECIFIED = 0;
+    // Nothing more than their layers' space ("").
+    BY_NONE = 1;
+    TOP_PLATE = 2;
+    BOTTOM_PLATE = 3;
+    SPACING = 4;
+    ARRAY = 5;
+  }
+
+  string first = 1;
+  string first_layer = 2;
+  string first_net = 3;
+  string second = 4;
+  string second_layer = 5;
+  string second_net = 6;
+  By by = 7;
+  int64 gap = 8;
+  string statement = 9;
+  bool one_net = 10;
+}
+
+// Two shapes that the proof lacks apart (results.py's `Lack`).
+message Lack {
+  string first = 1;
+  string first_layer = 2;
+  string second = 3;
+  string second_layer = 4;
+  string first_fill = 5;
+  string second_fill = 6;
+}
+
+// The metric solve's work limit (metric.py's `WorkLimit`), or its budget, run
+// out (`out_of_budget`), its text as its raise composed it.
+message WorkLimit {
+  string text = 1;
+  bool out_of_budget = 2;
+}
+
+// A failure of the lowering's that stays text, as its raise composed it, and
+// its kind.
+message Refused {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A refusal of what the request states (a LayoutError).
+    REQUEST = 1;
+    // Geometry that the request leaves undetermined (metric.py's
+    // `UnspecifiedGeometry`).
+    GEOMETRY = 2;
+    // A fault of the solver's or of the lowering's own, not of the request
+    // (metric.py's `Fault`).
+    FAULT = 3;
+  }
+
+  Kind kind = 1;
+  string text = 2;
+}
+
+// An error of the request's values that the lowering didn't refuse as a
+// LayoutError, a cell's or the PDK descriptor's, and its text. Any other
+// ValueError is a bug's, which no failure holds.
+message Invalid {
+  // Its class.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A cell's (cell.py's `CellError`).
+    CELL_ERROR = 1;
+    // The PDK descriptor's (tech.py's `TechError`).
+    TECH_ERROR = 2;
+  }
+
+  Kind kind = 1;
+  string text = 2;
 }

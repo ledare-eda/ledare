@@ -37,6 +37,7 @@ from ic.ledare.layout.routing.lowering.failures import (
     Unseparated,
 )
 from ic.ledare.layout.routing.lowering.graph_order import Places, holder
+from ic.ledare.layout.routing.lowering.metric import Fault
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, wide
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
@@ -1058,10 +1059,10 @@ def check_single_cuts(
     *,
     tech: Tech,
 ) -> None:
-    """A LayoutError, the lowering's own fault, where the connections by
-    one cut that ``drawn`` makes aren't those that its solve counted, but
-    at the vias that a statement of single cuts names (``stated``) or on
-    its nets (decisions/authored_routing.md, "The lowering's objective is
+    """A Fault, the lowering's own, where the connections by one cut that
+    ``drawn`` makes aren't those that its solve counted, but at the vias
+    that a statement of single cuts names (``stated``) or on its nets
+    (decisions/authored_routing.md, "The lowering's objective is
     lexicographic: ..."): one of a via's that is none of ``targets``, whose
     cuts the solve chose, and so went unchosen; one at a via whose room the
     solve chose two cuts for; or none at a cut of a via's of ``targets``
@@ -1089,7 +1090,7 @@ def check_single_cuts(
                 f"cut, the drawing makes {', '.join(sorted(drew)) or 'none'}"
             )
     if wrong:
-        raise LayoutError(
+        raise Fault(
             f"{request.circuit.name}: the connections by one cut that the "
             f"lowering drew aren't those that its solve counted, a fault of the "
             f"lowering: {'; '.join(wrong)}"

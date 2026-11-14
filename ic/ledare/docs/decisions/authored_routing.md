@@ -295,9 +295,11 @@ with what `Layout.finish` checks and the open choices' values; or the conflict,
 its rows naming the graph's objects and their statements as fields; or the work
 limit. The room that a conflict needs is a request of its own, the failed one
 with the orders and the crossings that its failure found, which builds again,
-without a solve, the constraints that the room reads. Until the messages (the
-proposal's step 11), the conflict and the work limit stay exceptions that hold
-plain values: the `ConstraintError` that the lowering raises holds its conflict
+without a solve, the constraints that the room reads. The conflict and the work
+limit stay exceptions in the code, which hold plain values, and at the boundary
+a failure's message holds them as data, by their fields, from which they are
+raised again of the same class (`Failure`, "A lowering's failure holds as
+records ..."): the `ConstraintError` that the lowering raises holds its conflict
 and what the room's request reads, and the caller raises one of the same class
 that holds the room as a function of that request, called when the room is asked
 for (`passes.room_of`): the solve's own errors hold no room either, so an error
@@ -349,10 +351,10 @@ list); the rows' placement in the lowering, their declarations in the request
 declarations); the rows moved as data between the passes (not exact: a ring's
 columns gain contacts as the rows part, and the latch-up check and the
 placement's refusals wouldn't run); the messages as the code's types (above);
-the conflict and the work limit as result values before the messages (each raise
-and catch changed twice); the caller's error a subclass (a type that `located`,
-`noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
-solve's own errors leave empty too).
+the conflict and the work limit as result values in the code (each raise and
+catch changed, for what the boundary's message holds); the caller's error a
+subclass (a type that `located`, `noted`, `whatever_the_gaps` and each catch
+would keep, for a slot that the solve's own errors leave empty too).
 
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their
@@ -404,22 +406,26 @@ client states them, not the lowering alone); a package of their own (one message
 for one statement, in the package of the code that owns it); the relaxations as
 one message with a kind (the oneof's field says it, as the cell's records do).
 
-**The lowering's requests and what it returns, a decision, a drawing or a room,
-are messages (lowering.proto, in the lowering's package), each record field for
-field, a mapping its entries in its order and a set its members sorted; they
-carry the statements', the graph's and the rows' own messages and copies of the
-PDK's descriptor and the schematic's module, and their conversion (messages.py)
-refuses on the way back what the records can't hold.** `Request`, `Drawing` and
-`Decision`, with what a decision holds (`Clusters`, `CutChoice`, `Crossing`,
-`Discovery`), are each a message of the same fields; so are the room's request
-(`RoomRequest`), a conflict with its rows (`Conflict`, `ConflictRow`), a room
-(`Room`) and what a request drew (`Drawn`). A mapping is a repeated field of
-keyed entries, as the rows' are: the solve reads no mapping's order, but the
-lowering's errors name the first stale pin or bad object by it. A set is sorted
-by a key that lowering.proto states, so that a message is the same bytes from
-run to run. None is a message or an optional field left unset, told apart from
-an empty one: a request's objects, None or none, a pass's selection or
-candidates, None or empty, and a room's gaps, None or none. A port's edge is
+**The lowering's requests and its results, a decision, a drawing, a room or a
+failure, are messages (lowering.proto, in the lowering's package), each record
+field for field, a mapping its entries in its order and a set its members
+sorted; they carry the statements', the graph's and the rows' own messages and
+copies of the PDK's descriptor and the schematic's module, and their conversion
+(messages.py) refuses on the way back what the records can't hold.** `Request`,
+`Drawing` and `Decision`, with what a decision holds (`Clusters`, `CutChoice`,
+`Crossing`, `Discovery`), are each a message of the same fields; so are the
+room's request (`RoomRequest`), a conflict with its rows (`Conflict`,
+`ConflictRow`), a room (`Room`), what a request drew (`Drawn`) and a failure
+that a request raised (`Failure`), each failure by the fields that the lowering
+holds of it ("A lowering's failure holds as records ..."), raised again of the
+class that the lowering raised; a `ConstraintError`'s room and what names its
+routing objects are its caller's, which no message holds. A mapping is a
+repeated field of keyed entries, as the rows' are: the solve reads no mapping's
+order, but the lowering's errors name the first stale pin or bad object by it. A
+set is sorted by a key that lowering.proto states, so that a message is the same
+bytes from run to run. None is a message or an optional field left unset, told
+apart from an empty one: a request's objects, None or none, a pass's selection
+or candidates, None or empty, and a room's gaps, None or none. A port's edge is
 circuit.proto's `Port.Edge`; a way of a via's cuts is an enum whose `ONE_CUT` is
 None; each shape carries its source, which its equality leaves out. A conflict's
 row holds the axis and the edge of each term's variable (`Row.axes`,
@@ -439,22 +445,24 @@ or none chosen, a pair of the arrays' rule without its layer's gaps, native rows
 whose names or gaps' lists don't hold together, a drawing request's rows that
 aren't its first request's, a conflict's factors that aren't one for each row or
 a factor that isn't an integer in decimal, a row's axes or edges that its terms
-don't give, and a drawing's kept statement or order of another kind. So a
-program in another language, Rust through buffa, reads and writes the requests
-and what the lowering returns with no value that only one side holds; the
-conversions' tests take a hand-written drawing request to the same bytes in both
-languages, every picture fixture's first request and every block's
-(ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
-requests of requests_test, which draw the same through their messages; and the
-drawings of some picture fixtures, a failed lowering's room's request and its
-room, and rooms and conflicts of every kind (results_messages_test). *Rejected:*
-proto maps (their order isn't defined, and the errors read it); a set in the
-order that Python iterates it (a hash's order, so bytes that differ from run to
-run); an empty message read as None (none of the objects, or an empty selection,
-would come back as None); an edge enum of the lowering's own (the port's edge is
-the schematic's, which circuit.proto holds); the offsets by row and by frame now
-(a change to the decision's code, which the port writes once,
-lowering_in_rust.md's "Deferred until after the swap").
+don't give, a drawing's kept statement or order of another kind, a failure of no
+kind, a conflict's failure of neither its kind nor a conflict, and an unanchored
+point that its name doesn't give. So a program in another language, Rust through
+buffa, reads and writes the requests and the results with no value that only one
+side holds; the conversions' tests take a hand-written drawing request to the
+same bytes in both languages, every picture fixture's first request and every
+block's (ic/framework_tests/lowering_messages_test.py), and the decisions and
+drawing requests of requests_test, which draw the same through their messages;
+and the drawings of some picture fixtures, a failed lowering's room's request
+and its room, and rooms, conflicts and failures of every kind
+(results_messages_test). *Rejected:* proto maps (their order isn't defined, and
+the errors read it); a set in the order that Python iterates it (a hash's order,
+so bytes that differ from run to run); an empty message read as None (none of
+the objects, or an empty selection, would come back as None); an edge enum of
+the lowering's own (the port's edge is the schematic's, which circuit.proto
+holds); the offsets by row and by frame now (a change to the decision's code,
+which the port writes once, lowering_in_rust.md's "Deferred until after the
+swap").
 
 **A lowering's failure holds as records what its passes composed as words, and
 `failures.py` renders them; the texts that the failure carries from where they
@@ -469,7 +477,10 @@ were made stay text.** As records:
 A conflict's description and a room's are their own `describe`, of their fields.
 So another implementation of the lowering, compared with this one on the same
 requests ([proposals/lowering_in_rust.md](../proposals/lowering_in_rust.md)),
-renders these words from the same fields, and they are one module's.
+renders these words from the same fields, and they are one module's. A failure's
+message (lowering.proto's `Failure`) holds these records, by their fields, and
+what stays text with its kind, so that the failure raised again from it, of the
+class that the lowering raised, renders the same words.
 
 What stays text, and why:
 
@@ -482,9 +493,12 @@ What stays text, and why:
   port's own.
 - **A conflict's `stopped`.** It is one of two constant phrases, set where the
   narrowing stops.
-- **The work limit's texts and the solver's faults'.** They are composed at
-  their raises, of values that the failure doesn't keep, and a reader needs no
-  more of them than whether they are a fault, not the request's.
+- **The work limit's texts and the faults'.** They are composed at their raises,
+  of values that the failure doesn't keep, and a reader needs no more of them
+  than whether they are a fault, not the request's, which their class says: a
+  fault of the solver's or of the lowering's own is a `Fault`, a refusal of the
+  request a `LayoutError`, and a failure's message gives which (`Refused`'s
+  kind).
 
 *Rejected:* each refusal a template of a table (some 700 lines to give structure
 to text that no caller parses); the words composed where the failures are

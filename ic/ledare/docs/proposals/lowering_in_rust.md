@@ -421,10 +421,10 @@ rooms and the failures.
     stretch by spaces and raises a `ValueError`, where the crate `statements`
     words the problem as for any other net, a known difference that a test pins.
   - `cut_room.places` refuses a shape, a cut or bounds off the grid with a
-    `ValueError`, not a `LayoutError`, which no call of cuts.py's reaches; the
-    Rust returns it in the same words (`cut_room::OffGrid`). Its kind in the
-    result, a fault or 11.6c's `refused`, is what MR 11.7's binary makes of the
-    Python's, which `lower` follows.
+    `LayoutError`, which no call of cuts.py's reaches; the Rust returns it in
+    the same words (`cut_room::OffGrid`). A result holds it as a refusal of the
+    request (lowering.proto's `Refused`, of kind REQUEST), as the Python's, and
+    any other `ValueError` is a bug's, no result: MR 11.7's binary exits 3.
   - NumPy and SciPy: metric.py's arrays are the boundary's alone.
     array_rule.py's closing is a raster: `ndimage.minimum_filter1d` with zeros
     beyond the edge along each axis, and `ndimage.label`'s clusters,
@@ -450,10 +450,15 @@ rooms and the failures.
   and the refusals' words too, which stay text (Decided, 10), and a failure's
   `detail`, which the statements' checks, canonical Rust after the port,
   compose. The Rust writes them as Python does, through `python_format`, and a
-  statement's text as its class's `__str__` writes it. The formats that the
-  lowering's library and the canonical helpers write (statements.py's checks,
-  cut_connections.py, abutment.py's `margins`, `cornered` and `straight_runs`,
-  which write none but statements.py's):
+  statement's text as its class's `__str__` writes it. Where a text names a
+  failure's class, as a room that couldn't be found names the failure that
+  finding it raised (metric.py's `Unfound`) and a golden's error entry does
+  (golden.py), the Rust writes the name that the Python's `type(error).__name__`
+  gives: `LayoutError`, `UnspecifiedGeometry` or `Fault`, by the kind of the
+  failure's message (lowering.proto's `Refused`), and the record's class for the
+  others. The formats that the lowering's library and the canonical helpers
+  write (statements.py's checks, cut_connections.py, abutment.py's `margins`,
+  `cornered` and `straight_runs`, which write none but statements.py's):
 
   - `:g`, six significant digits, which `format_g` writes: a length in um,
     `nm / 1000` (placing.py's and statements.py's `um`, statements.py:838,

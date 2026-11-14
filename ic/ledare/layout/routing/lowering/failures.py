@@ -144,6 +144,10 @@ class Unfilled:
         )
 
 
+# What the gap that a proof lacks between two shapes is of (`Unseparated`).
+By = Literal["", "top_plate", "bottom_plate", "spacing", "array"]
+
+
 @dataclass(frozen=True)
 class Unseparated:
     """Two shapes that the proof lacks a separation between
@@ -161,7 +165,7 @@ class Unseparated:
     second: str
     second_layer: str
     second_net: str
-    by: Literal["", "top_plate", "bottom_plate", "spacing", "array"] = ""
+    by: By = ""
     gap: int = 0
     statement: str = ""
     one_net: bool = False

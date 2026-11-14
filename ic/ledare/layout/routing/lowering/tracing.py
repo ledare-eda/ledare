@@ -54,11 +54,12 @@ from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
     Conflict,
     ConstraintError,
+    Fault,
     IntegerMetric,
+    OutOfBudget,
     Row,
     Unanchored,
     WorkLimit,
-    _OutOfBudget,
 )
 
 # The lowering's requests, each a trace's entry.
@@ -195,8 +196,9 @@ FAILURES: tuple[tuple[type[BaseException], Any], ...] = (
     (ConstraintError, trace_pb2.Failure.CONSTRAINT),
     (Unanchored, trace_pb2.Failure.UNANCHORED),
     (BoxDependent, trace_pb2.Failure.BOX_DEPENDENT),
-    (_OutOfBudget, trace_pb2.Failure.OUT_OF_BUDGET),
+    (OutOfBudget, trace_pb2.Failure.OUT_OF_BUDGET),
     (WorkLimit, trace_pb2.Failure.WORK_LIMIT),
+    (Fault, trace_pb2.Failure.FAULT),
     (LayoutError, trace_pb2.Failure.LAYOUT),
 )
 

@@ -298,10 +298,13 @@ message Failure {
     OUT_OF_BUDGET = 4;
     // A WorkLimit: a solve reached its work limit.
     WORK_LIMIT = 5;
-    // Any other LayoutError, as a fault of the solver.
+    // Any other LayoutError: a refusal of the request, or geometry left
+    // undetermined.
     LAYOUT = 6;
     // An exception that is no LayoutError.
     OTHER = 7;
+    // metric.Fault: a fault of the solver's or of the lowering's own.
+    FAULT = 8;
   }
   Kind kind = 1;
   string message = 2;

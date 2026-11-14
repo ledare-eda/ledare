@@ -439,6 +439,14 @@ class ConstraintError(LayoutError):
         return "\n".join((said, *self.notes))
 
     @property
+    def plain(self) -> bool:
+        """Whether it holds the plain values alone that the lowering raises
+        it with, as a request's result holds it (messages.py): no room,
+        found or to be found, and nothing that names its routing objects,
+        which its caller adds."""
+        return self._room is None and self._unfound is None and self._locate is None
+
+    @property
     def room(self) -> Room | None:
         found = self._room
         if found is None or isinstance(found, Room):
@@ -816,8 +824,21 @@ def _csr(
     return starts, values
 
 
-def _solver_fault(message: str) -> LayoutError:
-    return LayoutError(
+class Fault(LayoutError):
+    """A fault of the metric solver's or of the lowering's own, not of the
+    request, which the lowering finds by checking what they return: an
+    error that the solver reports; a point of its that breaks a row, stands
+    in none of a choice's options, misses an optimum that it reported or
+    lies beyond its bounds; an infeasible verdict that a point found before
+    refutes; or cuts that the lowering drew other than its solve chose them
+    or the arrays' rule held them. Its text, composed where it is raised,
+    says which, and a request's result tells it apart from a refusal of the
+    request (decisions/authored_routing.md, "A lowering's failure holds as
+    records ...")."""
+
+
+def _solver_fault(message: str) -> Fault:
+    return Fault(
         f"the metric solver failed: {message}: a fault of the solver, not "
         "contradictory geometry"
     )
@@ -831,12 +852,14 @@ class WorkLimit(LayoutError):
     CP-SAT's deterministic time and its conflicts, ...")."""
 
 
-class _OutOfBudget(WorkLimit):
-    """The metric solve's budget of deterministic time ran out."""
+class OutOfBudget(WorkLimit):
+    """The metric solve's budget of deterministic time ran out, which a
+    request's result tells apart from a solve's work limit, as the solve's
+    narrowing does."""
 
 
-def _out_of_budget() -> _OutOfBudget:
-    return _OutOfBudget(
+def _out_of_budget() -> OutOfBudget:
+    return OutOfBudget(
         f"the metric solve exceeded its budget of {BUDGET:g} of CP-SAT's "
         "deterministic units"
     )
@@ -1116,7 +1139,7 @@ class IntegerMetric:
         integers, apart from the solver's own check."""
         broken = self._arrays.broken(point)
         if broken is not None:
-            raise LayoutError(
+            raise Fault(
                 f"metric solver returned invalid geometry: {self.rows[broken].reason}"
             )
         return {n: int(v) for n, v in zip(self.names, point.tolist(), strict=True)}
@@ -1272,14 +1295,14 @@ class IntegerMetric:
             values = self._point(solved.point)
             for lead, optimum, name in zip(leads, solved.optima, what, strict=False):
                 if sum(c * values[n] for n, c in lead.items()) != optimum:
-                    raise LayoutError(
+                    raise Fault(
                         f"the metric solver's point doesn't hold {name} at its "
                         "optimum: a fault of the solver"
                     )
             return values
         if outcome == _cpsat.Outcome.INFEASIBLE:
             if level:
-                raise LayoutError(
+                raise Fault(
                     f"the metric solver called {what[level]} infeasible, though "
                     "the point before it met every row: a fault of the solver, "
                     "not contradictory geometry"
@@ -1339,7 +1362,7 @@ class IntegerMetric:
             error, narrowed = _cpsat.narrow(
                 *_Arrays.of(rows, names).rows(), self._left()
             )
-        except _OutOfBudget:
+        except OutOfBudget:
             return Conflict(
                 tuple(rows),
                 self.grid,
@@ -1353,7 +1376,7 @@ class IntegerMetric:
         self.solves += narrowed.solves
         outcome = narrowed.outcome
         if outcome == _cpsat.Outcome.OPTIMAL:
-            raise LayoutError(
+            raise Fault(
                 "the metric solver called the rows infeasible, but each group "
                 "of them that shares variables holds when asked again: a fault "
                 "of the solver, not contradictory geometry"

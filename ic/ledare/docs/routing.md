@@ -676,12 +676,12 @@ first pair's owners and layers and whose `lacks` lists every pair, each a
 few of them that contradict (see
 [When constraints contradict](#when-constraints-contradict)). The caller can add
 an order or edit the chosen path; lowering does not choose a detour. A fault of
-the metric solver raises a plain `LayoutError` instead, which asks for no edit:
-a solve after the first, or a clearance query, called infeasible, whose rows a
-point already found meets. A separation is sought only on the sides on which the
-chosen coordinates keep the two shapes apart, so that a wrong bound can't prove
-a clearance that the drawn shapes lack. Failed modeled structure/separation
-checks emit no routing shapes.
+the metric solver's or of the lowering's own raises a `Fault`, a `LayoutError`,
+instead, which asks for no edit: a solve after the first, or a clearance query,
+called infeasible, whose rows a point already found meets. A separation is
+sought only on the sides on which the chosen coordinates keep the two shapes
+apart, so that a wrong bound can't prove a clearance that the drawn shapes lack.
+Failed modeled structure/separation checks emit no routing shapes.
 
 `group` retains a local construction. `transform` derives a counterpart using
 `mirror_x`, `mirror_y` or `half_turn`, an explicit native attachment map and an

@@ -50,9 +50,10 @@ pub struct Enclosures {
     pub above: (i64, i64),
 }
 
-/// What [`places`] refuses, in the words of the Python's `ValueError`: a
-/// shape, another cut or the single cut off the grid, or the cut's size or
-/// its bounds.
+/// What [`places`] refuses, in the words of the Python's `LayoutError`, a
+/// refusal of the request's geometry, which a result holds as `Refused` of
+/// kind REQUEST (lowering.proto): a shape, another cut or the single cut off
+/// the grid, or the cut's size or its bounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OffGrid {
     Shape { rect: Rect, grid: i64 },

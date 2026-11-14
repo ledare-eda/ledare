@@ -4,7 +4,6 @@ from collections import deque
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
 from ic.ledare.layout.routing.lowering.metric import (
     CHOICE,
@@ -12,6 +11,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     Conflict,
     ConstraintError,
     Determined,
+    Fault,
     IntegerMetric,
     Row,
     Unanchored,
@@ -420,7 +420,7 @@ class Constraints:
                     held.extend(option)
                     break
             else:
-                raise LayoutError(
+                raise Fault(
                     f"the metric solve's point stands in none of the options of "
                     f"{choice.rows[-1].reason}, though it meets every row: a fault "
                     "of the solver, not contradictory geometry"
@@ -515,7 +515,7 @@ class Constraints:
         except ConstraintError as error:
             # The metric exists once solve() has found a point that meets
             # every row, so a clearance query's rows are feasible.
-            raise LayoutError(
+            raise Fault(
                 f"the metric solver called the clearance query {after} - {before} "
                 "infeasible, though the chosen coordinates meet every row: a "
                 "fault of the solver, not contradictory geometry"

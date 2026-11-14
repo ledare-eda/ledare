@@ -10,6 +10,7 @@ import random
 import unittest
 from collections.abc import Callable
 
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.lowering import cut_room
 from ic.ledare.layout.routing.lowering.cut_room import Enclosures
@@ -72,6 +73,27 @@ class PlacesTest(unittest.TestCase):
         head = Rect(-700, 0, 700, HEAD_HEIGHT)
         found = _places([head], [TRACK])
         self.assertEqual(found, [(-650, 100), (-130, 100), (390, 100)])
+
+    def test_what_stands_off_the_grid_is_refused(self) -> None:
+        """A shape or the single cut off the grid, or the cut's size, is a
+        LayoutError, a refusal of the request's geometry, in the words that
+        the Rust's `OffGrid` gives too."""
+        head = Rect(-700, 0, 700, HEAD_HEIGHT)
+        origin = Rect(-130, 100, -130 + SIZE, 100 + SIZE)
+        for lows, size, words in (
+            (
+                [Rect(1, 0, 1000, 460)],
+                SIZE,
+                "(0.001, 0)-(1, 0.46) um is off the 5 nm grid",
+            ),
+            ([head], SIZE + 2, "the cut or its bounds are off the 5 nm grid"),
+        ):
+            with self.subTest(words=words):
+                with self.assertRaises(LayoutError) as raised:
+                    cut_room.places(
+                        lows, [TRACK], [], size, SPACE, ENCLOSURES, TECH.grid, origin
+                    )
+                self.assertEqual(str(raised.exception), words)
 
     def test_room_for_one_is_none(self) -> None:
         """A head a grid step short of two cuts and their space holds one,
