@@ -583,9 +583,9 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
             raise ValueError(f"{field}.rows[{i}].frame: {r.frame!r} names no frame")
     named = [
         # graph_rows._frames_edge: "$row." + f.rows[0] and f.rows[-1], a
-        # frame's top and bottom rows; it reads no other. An empty list,
-        # which it would fail on where it runs, is taken: most requests
-        # never read it.
+        # frame's top and bottom rows; it reads no other. An empty list is
+        # taken, which it refuses where it runs: most requests never read
+        # it.
         *(
             (f"frames[{i}].rows", n)
             for i, f in enumerate(message.frames)

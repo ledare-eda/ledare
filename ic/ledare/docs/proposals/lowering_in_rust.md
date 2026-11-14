@@ -429,16 +429,28 @@ rooms and the failures.
     or a squared distance, run in u128 or wider (cut_room's 256-bit pair of
     halves), and arbitrary precision where the Python uses `Fraction`:
     metric.py's certificate of a conflict's sum and its elimination within the
-    box, up to 4,096 inequalities. A value narrows to i64 only where the
-    Python's does: at the solver's arrays, where NumPy's int64 raises
-    `OverflowError`, a fault, as the Rust's checked conversion faults alike, and
-    at a message's field. One narrows sooner, a known difference that faults
-    where the Python's int goes on to fail at its message: a footprint's shape
-    at the solve's coordinates, which geometry's 64-bit `Rect` holds
-    (`Footprint::shape`). The crates build with overflow checks
-    (`-Coverflow-checks=on`), so that an overflow past those types faults rather
-    than wraps. cpsat.h's own checks (a row that the box could overflow; an
-    optimum compared in 128 bits) are shared. Rejected: i64 with overflow
+    box, up to 4,096 inequalities; what the Constraints give back, a path's
+    length, a bound, a coordinate, is i128 too. A value narrows to i64 only
+    where a 64-bit type takes it, and one derived from the request that passes
+    it there is refused, in both programs, as the request's failure, a
+    restriction of the input (decisions/authored_routing.md, "The lowering's
+    requests and its results ... are messages ..."): a difference where the
+    Constraints hold it, past the pinned variables' values and rounded to the
+    grid (`add`), before they hold or drop it; a bound or a coefficient where a
+    row of the solve is made (constraints.py's `kept_row`, the crate
+    `constraints`' `row`), and again where the Constraints take rows
+    (`transient`, its reflections, sums and choices); an access's bound where
+    its record holds it, as its message does; and a width, a length or a
+    rectangle before the rules' `_core` takes it (the wide metal's space, a row
+    of cuts' count, a run's area's rectangles). Each in words of the Python's
+    that name the relation and the value. The solver's arrays and a message's
+    fields take nothing past 64 bits then. One narrows sooner, a known
+    difference that faults where the Python's int goes on to fail at its
+    message: a footprint's shape at the solve's coordinates, which geometry's
+    64-bit `Rect` holds (`Footprint::shape`). The crates build with overflow
+    checks (`-Coverflow-checks=on`), so that an overflow past those types faults
+    rather than wraps. cpsat.h's own checks (a row that the box could overflow;
+    an optimum compared in 128 bits) are shared. Rejected: i64 with overflow
     checks, which faults on decodable geometry where the Python's int goes on,
     as near either end of 64 bits. The elimination's `Fraction`s are whole
     throughout, as it only multiplies and adds whole coefficients and bounds, so
@@ -762,15 +774,63 @@ else of `//...` reruns.
     first requests that the Python refuses before any event, the 44 that the
     reading or the preamble refuses are the same, and the 2 that the assembly
     refuses, graph_orders' (`_orders`) and `unstacked`'s (`_joins`), are not
-    yet, 6c's.
+    yet, 6c's. 6b is in too, before 6c, whose assembly calls it: the crates
+    `via_choices` and `via_rows`, the rest of `graph_rows` (the accesses' bounds
+    in their lanes, the correspondences, the orders' differences, the anchors,
+    the unstacked landings, the cell's edges, the runs' least lengths and the
+    reaching ends' pulls), proofs' `proven` and `separated`, sides' `NearPair`
+    (the crate `sides`, which step 7 completes), and the routing IR's own small
+    methods that the crates read (the crate `routing_ir`: graph.py's
+    `horizontal`, orders.py's `axis`, `edges` and `labelled`, transforms.py's
+    `transformed_side`), copied as Decided 03 allows. The crates that state
+    relations, through the crate `constraints`, build in OR-Tools'
+    configuration, and so the reading and the passes, which read them. Nothing
+    but their tests calls them yet, so the full recording's counts are 6a's.
+    Their tests' answers are the Python's, from a probe, not kept, which held
+    them to the Python's on 971,964 calls recorded from the curated corpus' and
+    the full recording's lowerings, every one alike, and on 19,397 seeded cases,
+    alike but for 273 of `reach` whose Python raised a bare KeyError of a
+    reaching end that ends no segment, which the reading refuses first, where
+    the Rust panics. A difference's distance and a row's terms stay exact until
+    a Constraints or a row of the solve takes them, whose 64 bits refuse, in
+    both programs, a value derived from the request that passes them there
+    (Exactness): the Constraints take each distance, total and bound exact and
+    check it where they would hold it (`add`, `reflected`, `summed`, `one_of`,
+    `transient`), the rows are made by a check of theirs (constraints.py's
+    `kept_row`, the crate `constraints`' `row`), and the differences' paths and
+    the Constraints' bounds and coordinates are i128. The access's bound is
+    checked where its record holds it, and 6b's widths, lengths and rectangles
+    that the rules' `_core` takes (the wide metal's space in an access's lane
+    and in an order, a row of cuts' count, a run's area's rectangles) before it
+    takes them, each a refusal in the Python's words where the Python raised a
+    bare OverflowError; past_64_bits_test and the crates' tests hold each on
+    both sides of its boundary, and the cases where the Rust had narrowed sooner
+    than the Python: two orders of fixed objects at either end of 64 bits, one
+    held whatever the coordinates, which the Python dropped, and a near pair's
+    side relaxed past 64 bits, whose row the Python dropped. The trace writes a
+    value that the Constraints give back past 64 bits, as an anchored path's
+    length, and a footprint's edge past them, in decimal (trace.proto's
+    `Term.wide`, `Expression.wide`), so that a recording under the hook raises
+    what the lowering raises without it; and every crate of the package, its
+    libraries', binaries' and tests', builds with overflow checks, through the
+    package's own Rust rules (rust.bzl), which its BUILD.bazel loads in place of
+    rules_rust's. Three requests that raised a bare exception in 6b's code are
+    refused, in the Python explicitly and in the Rust alike, in the same words,
+    where the cell's edges read them (graph_rows.py's `edges` and
+    `_frames_edge`): a frame of no row where frames stand side by side (an
+    IndexError), a frame none of whose shapes is drawn before the routing where
+    the cell abuts, and a request's extent of the shapes drawn before the
+    routing with no shape where it abuts (each a `max()` of nothing, a
+    ValueError).
 
 07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
     keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its
     recorded answers from KLayout; of row_places, proofs, open_orders and
     least_gaps, what step 6 didn't bring (`anchored`, `shape_frames`,
-    `free_rows`, `checked`, `stated_orders` and `stated_alike` came with 6a, in
-    their modules' crates). It compares each `discovered` event and every model
-    and solve of the single-cut and decide passes; `finish` calls the Rust
+    `free_rows`, `checked`, `stated_orders` and `stated_alike` came with 6a, and
+    proofs' `proven` and `separated` and sides' `NearPair` with 6b, in their
+    modules' crates). It compares each `discovered` event and every model and
+    solve of the single-cut and decide passes; `finish` calls the Rust
     `cornered` at the swap (Decided 11). Three or four MRs.
 
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,

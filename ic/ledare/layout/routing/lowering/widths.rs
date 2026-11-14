@@ -267,16 +267,7 @@ pub fn named(widths: &[Width], net: &str) -> String {
     )
 }
 
-/// A region about a via's point, its edges exact as the Python's `Rect` of
-/// ints: a width halved plus twice a figure's margin, both of 64 bits, may
-/// pass 64 bits, so it stays wide until what draws the cuts in it narrows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Region {
-    pub x0: i128,
-    pub y0: i128,
-    pub x1: i128,
-    pub y1: i128,
-}
+pub use placing::Region;
 
 /// The regions about `via`'s point that its cuts fill with arrays, by cut:
 /// where segments of a stated width meet it (`arrays`). `around` gives, by

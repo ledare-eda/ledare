@@ -7,9 +7,120 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use exact::floor_div_wide;
+use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use shapes::Shape;
+
+/// `after - before >= distance`, in nm, with its reason and the routing
+/// objects that it names, as the lowering's modules compute it before a
+/// Constraints takes it (constraints.py's `Difference`, results.py's
+/// `Edge`): its distance exact as the Python's int is, as one 64-bit edge
+/// less another passes 64 bits. The Constraints refuse it where they would
+/// hold it past their 64 bits (`Constraints::add`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wide {
+    pub before: String,
+    pub after: String,
+    pub distance: i128,
+    pub reason: String,
+    pub names: Vec<String>,
+}
+
+impl Wide {
+    pub fn new(before: &str, after: &str, distance: i128, reason: &str, names: &[&str]) -> Wide {
+        Wide {
+            before: before.into(),
+            after: after.into(),
+            distance,
+            reason: reason.into(),
+            names: names.iter().map(|n| n.to_string()).collect(),
+        }
+    }
+}
+
+/// A rectangle about a via's point, its edges exact as the Python's `Rect`
+/// of ints: a region that the via's cuts fill (widths' `arrays`, via_rows'
+/// `two_cuts`), or a square that a cut stands within (cuts' `matched_vias`,
+/// via_rows' `within_two`), whose margins, of 64 bits each, may take it past
+/// 64 bits, so it stays wide until the rules' `_core` takes it, which
+/// refuses it past them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub x0: i128,
+    pub y0: i128,
+    pub x1: i128,
+    pub y1: i128,
+}
+
+impl Region {
+    /// A rectangle `w` by `h` about the origin, as the Python makes it,
+    /// `Rect(-w // 2, -h // 2, w - w // 2, h - h // 2)`.
+    pub fn about(w: i128, h: i128) -> Region {
+        Region {
+            x0: floor_div_wide(-w, 2),
+            y0: floor_div_wide(-h, 2),
+            x1: w - floor_div_wide(w, 2),
+            y1: h - floor_div_wide(h, 2),
+        }
+    }
+
+    /// `rect`, exact.
+    pub fn of(rect: &Rect) -> Region {
+        Region {
+            x0: rect.x0.into(),
+            y0: rect.y0.into(),
+            x1: rect.x1.into(),
+            y1: rect.y1.into(),
+        }
+    }
+
+    pub fn width(&self) -> i128 {
+        self.x1 - self.x0
+    }
+
+    pub fn height(&self) -> i128 {
+        self.y1 - self.y0
+    }
+
+    /// The region grown by `by` on every side (`Rect.grown`); panics where
+    /// it is then empty, where the Python's `Rect` raises ValueError, in
+    /// its words.
+    pub fn grown(&self, by: i128) -> Region {
+        let grown = Region {
+            x0: self.x0 - by,
+            y0: self.y0 - by,
+            x1: self.x1 + by,
+            y1: self.y1 + by,
+        };
+        if grown.x0 >= grown.x1 || grown.y0 >= grown.y1 {
+            panic!("empty rectangle {}", grown.text());
+        }
+        grown
+    }
+
+    /// Its edges in um, as the Python's `Rect.__str__` writes them.
+    pub fn text(&self) -> String {
+        let um = |nm: i128| python_format::format_g(exact::true_divide_wide(nm, 1000));
+        format!(
+            "({}, {})-({}, {}) um",
+            um(self.x0),
+            um(self.y0),
+            um(self.x1),
+            um(self.y1)
+        )
+    }
+
+    /// The rectangle as the rules' `_core` takes it, None where an edge
+    /// passes 64 bits.
+    pub fn rect(&self) -> Option<Rect> {
+        Some(Rect::new(
+            self.x0.try_into().ok()?,
+            self.y0.try_into().ok()?,
+            self.x1.try_into().ok()?,
+            self.y1.try_into().ok()?,
+        ))
+    }
+}
 
 /// A variable of the solve plus an offset (`Expr`). The offset is exact as
 /// the Python's int is: a shape's edge less its row's or frame's offset may
@@ -115,9 +226,9 @@ pub fn moving(
     pinned: &BTreeMap<String, i64>,
     owner: &str,
     shape: &Shape,
-    shape_rows: &HashMap<Shape, String>,
-    rows_at: &HashMap<String, i64>,
-    shape_frames: &HashMap<Shape, String>,
+    shape_rows: &Ordered<Shape, String>,
+    rows_at: &Ordered<String, i64>,
+    shape_frames: &Ordered<Shape, String>,
 ) -> Footprint {
     let row = shape_rows.get(shape).filter(|r| !pinned.contains_key(*r));
     let frame = shape_frames.get(shape).filter(|f| !pinned.contains_key(*f));
@@ -125,8 +236,11 @@ pub fn moving(
         return fixed(owner, shape);
     }
     let r = shape.rect;
-    let up = i128::from(row.map_or(0, |row| rows_at[row]));
-    let across = i128::from(frame.map_or(0, |frame| rows_at[frame]));
+    // Python's KeyError where `rows_at` doesn't hold the row: every row's
+    // and frame's offset is there (`row_places.anchored`).
+    let offset = |variable: &str| i128::from(*rows_at.get(variable).expect("an offset"));
+    let up = row.map_or(0, |row| offset(row));
+    let across = frame.map_or(0, |frame| offset(frame));
     let [x0, y0, x1, y1] = [r.x0, r.y0, r.x1, r.y1].map(i128::from);
     let x = frame.map_or("$zero", String::as_str);
     let y = row.map_or("$zero", String::as_str);

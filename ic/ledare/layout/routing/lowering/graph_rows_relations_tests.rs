@@ -1,0 +1,2733 @@
+//! graph_rows.py's relations, each answer the Python's: the correspondences
+//! and their refusals, the reaching ends' pulls, the anchors of rails and
+//! exports, the landings that the rules keep from their tracks' cuts, the
+//! runs' least lengths, the cell's edges by the pads, the options, the rows
+//! and the frames and the three refusals of a request that the edges can't
+//! read, the orders' differences with their refusals, and the accesses'
+//! bounds in their lanes with theirs, on the hand-written request's edits on
+//! both PDKs. Each case's answer is written as text, as
+//! scratch/vias/probe.py writes the Python's on the same inputs; a case's
+//! header is `--`.
+
+use std::collections::BTreeSet;
+
+use buffa::Message;
+use geometry::Rect;
+use graph_rust_proto::ledare::routing::boundary::Side as BoundarySide;
+use graph_rust_proto::ledare::routing::correspondence::{Axis as FreeAxis, Transform};
+use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
+use graph_rust_proto::ledare::routing::segment::Direction::{DOWN, LEFT, RIGHT, UP};
+use graph_rust_proto::ledare::routing::spatial_order::Direction as Towards;
+use graph_rust_proto::ledare::routing::{Correspondence, Export, NativeAccess, Pair, Spacing};
+use pdk_rust_proto::ledare::{Pdk, Rule};
+use placing::Expr;
+use python_format::repr;
+use statements_rust_proto::ledare::statement;
+
+use super::super::*;
+
+#[path = "request_testing.rs"]
+mod request_testing;
+
+use request_testing::{first, graph, junction, request};
+
+type Message_ = lowering_rust_proto::ledare::lowering::Request;
+type Cs = Constraints<metric::Native>;
+
+fn descriptor(pdk: &str) -> Pdk {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(pdk.to_uppercase()).expect("an rlocation path");
+    let bytes = std::fs::read(runfiles.rlocation(&path).expect("the file")).expect("its bytes");
+    Pdk::decode_from_slice(&bytes).expect("a descriptor")
+}
+
+fn tech(pdk: &str) -> Tech {
+    Tech::new(descriptor(pdk)).expect("its rules")
+}
+
+fn constraints(pinned: &[(&str, i64)]) -> Cs {
+    Constraints::new(5, pinned, metric::Native)
+}
+
+fn shape(layer: &str, r: (i64, i64, i64, i64), net: &str) -> Shape {
+    Shape::new(layer, Rect::new(r.0, r.1, r.2, r.3), net)
+}
+
+fn s(layer: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> Shape {
+    shape(layer, (x0, y0, x1, y1), "n")
+}
+
+fn ordered<K: Clone + Eq + std::hash::Hash, V>(entries: Vec<(K, V)>) -> Ordered<K, V> {
+    let mut found = Ordered::new();
+    for (k, v) in entries {
+        found.insert(k, v);
+    }
+    found
+}
+
+fn pin(name: &str, source: &str) -> graph::Node {
+    request_testing::pin(name, source, graph::pin::NativeArea::OFF)
+}
+
+fn boundary(name: &str, layer: &str, side: BoundarySide) -> graph::Node {
+    request_testing::boundary(name, layer, side)
+}
+
+fn via_node(name: &str, bottom: &str, top: &str) -> graph::Node {
+    request_testing::via(name, bottom, top, None, None)
+}
+
+fn seg(
+    name: &str,
+    layer: &str,
+    start: &str,
+    end: &str,
+    direction: Direction,
+    width: i64,
+) -> Segment {
+    request_testing::segment(name, layer, start, end, direction, width, false)
+}
+
+/// `m` without the hand-written request's statement of two cuts.
+fn without_two_cuts(m: &mut Message_) {
+    m.stated
+        .retain(|s| !matches!(s.kind, Some(statement::Kind::TwoCuts(_))));
+}
+
+/// `m`'s graph emptied of nodes, segments and orders.
+fn cleared(m: &mut Message_) -> &mut Graph {
+    without_two_cuts(m);
+    let g = m.graph.get_or_insert_default();
+    g.nodes.clear();
+    g.segments.clear();
+    g.orders.clear();
+    g
+}
+
+fn nodes_of(r: &Request) -> Ordered<String, Node> {
+    ordered(
+        r.graph
+            .nodes
+            .iter()
+            .map(|n| (proofs::name(n).to_string(), n.clone()))
+            .collect(),
+    )
+}
+
+fn terminals_of(r: &Request) -> Ordered<String, Shape> {
+    ordered(
+        r.graph
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(Kind::Pin(p)) => r
+                    .pins
+                    .get(p.source.as_str())
+                    .map(|s| (p.name.clone(), s.clone())),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The text of the answers, as the probe writes the Python's.
+
+fn w(d: &Wide) -> String {
+    format!(
+        "{} -> {} {} {} [{}]",
+        d.before,
+        d.after,
+        d.distance,
+        repr(&d.reason),
+        d.names.join(", ")
+    )
+}
+
+fn row_text(r: &metric::Row) -> String {
+    let terms: Vec<String> = r.terms.iter().map(|(n, k)| format!("{n}*{k}")).collect();
+    let upper = r.upper.map_or("None".to_string(), |u| u.to_string());
+    format!(
+        "{} [{}, {upper}] {} [{}]",
+        terms.join(" "),
+        r.lower,
+        repr(&r.reason),
+        r.names.join(", ")
+    )
+}
+
+fn terms_text(terms: &Ordered<String, i64>) -> String {
+    let entries: Vec<String> = terms.iter().map(|(n, k)| format!("{n}={k}")).collect();
+    entries.join(", ")
+}
+
+fn state(cs: &Cs) -> Vec<String> {
+    let mut out = vec!["edges:".to_string()];
+    out.extend(cs.edges.iter().map(|e| {
+        format!(
+            "  {} -> {} {} {} [{}] {}",
+            e.before,
+            e.after,
+            e.distance,
+            repr(&e.reason),
+            e.names.join(", "),
+            repr(&e.source)
+        )
+    }));
+    out.push("sums:".into());
+    out.extend(cs.sums().iter().map(|r| format!("  {}", row_text(r))));
+    out.push(format!("objective: {}", terms_text(&cs.objective)));
+    out.push(format!("extent: {}", terms_text(&cs.extent)));
+    out
+}
+
+fn failure(e: &Error) -> String {
+    match e {
+        Error::Layout(text) => format!("LayoutError: {text}"),
+        Error::Geometry(text) => format!("UnspecifiedGeometry: {text}"),
+        Error::Constraint(metric::Error::Constraint {
+            held: Some(held),
+            reason,
+            ..
+        }) => format!("ConstraintError {} {}", held.name(), repr(reason)),
+        Error::Constraint(e) => format!("ConstraintError {e:?}"),
+        Error::Rules(e) => format!("TechError: {e:?}"),
+    }
+}
+
+/// `lines` against the Python's `expected`, line by line.
+fn check(lines: &[String], expected: &str) {
+    let found = lines.join("\n");
+    if found != expected {
+        for (i, (a, b)) in found.lines().zip(expected.lines()).enumerate() {
+            assert_eq!(a, b, "line {i}");
+        }
+        assert_eq!(found.lines().count(), expected.lines().count(), "{found}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The correspondences and the reaching ends.
+
+fn corr(
+    name: &str,
+    transform: Transform,
+    pairs: &[(&str, &str)],
+    about: (&str, &str),
+    free: &[FreeAxis],
+) -> Correspondence {
+    Correspondence {
+        name: name.into(),
+        pairs: pairs
+            .iter()
+            .map(|&(a, b)| Pair {
+                first: a.into(),
+                second: b.into(),
+                ..Default::default()
+            })
+            .collect(),
+        about: buffa::MessageField::some(Pair {
+            first: about.0.into(),
+            second: about.1.into(),
+            ..Default::default()
+        }),
+        transform: EnumValue::from(transform),
+        free: free.iter().map(|&a| EnumValue::from(a)).collect(),
+        ..Default::default()
+    }
+}
+
+/// The probe's `correspondence_graph`: pins pa, pb and pc (an odd edge),
+/// junctions a, b and s, boundaries on each side, and `which`'s
+/// correspondences.
+fn correspondence_graph(m: &mut Message_, which: &str) {
+    for (name, x0) in [("pc", -1199), ("pd", -1202)] {
+        m.pins.push(request_testing::request_pin(
+            name,
+            request_testing::shape("m1", "x", request_testing::rect(x0, -800, -800, 1200)),
+        ));
+    }
+    let g = cleared(m);
+    g.nodes = vec![
+        pin("pa", "pa"),
+        pin("pb", "pb"),
+        pin("pc", "pc"),
+        pin("pd", "pd"),
+        junction("a", "m2", false),
+        junction("b", "m2", false),
+        junction("s", "m2", false),
+        boundary("bl", "m2", BoundarySide::LEFT),
+        boundary("br", "m2", BoundarySide::RIGHT),
+        boundary("bt", "m2", BoundarySide::TOP),
+        boundary("bb", "m2", BoundarySide::BOTTOM),
+    ];
+    use Transform::{HALF_TURN, MIRROR_X, MIRROR_Y};
+    let pa = ("pa", "pb");
+    g.correspondences = match which {
+        "each" => vec![
+            corr(
+                "cm",
+                MIRROR_X,
+                &[("a", "b"), ("bl", "br"), ("s", "s"), ("bt", "bt")],
+                pa,
+                &[],
+            ),
+            corr(
+                "cy",
+                MIRROR_Y,
+                &[("a", "b"), ("bt", "bb")],
+                pa,
+                &[FreeAxis::Y],
+            ),
+            corr("ch", HALF_TURN, &[("a", "b"), ("s", "s")], pa, &[]),
+            corr(
+                "cf",
+                HALF_TURN,
+                &[("a", "s")],
+                pa,
+                &[FreeAxis::X, FreeAxis::Y],
+            ),
+        ],
+        "no pairs" => vec![corr("cm", MIRROR_X, &[], pa, &[])],
+        "unnamed" => vec![corr("", MIRROR_X, &[("a", "b")], pa, &[])],
+        "about" => vec![corr("cm", MIRROR_X, &[("a", "b")], ("pa", "pz"), &[])],
+        "unknown" => vec![corr("cm", MIRROR_X, &[("a", "q")], pa, &[])],
+        "boundary" => vec![corr("cm", MIRROR_X, &[("bl", "bt")], pa, &[])],
+        "boundary and node" => vec![corr("cm", HALF_TURN, &[("bl", "a")], pa, &[])],
+        "odd" => vec![corr("cm", MIRROR_X, &[("a", "b")], ("pa", "pc"), &[])],
+        "self odd" => vec![corr("cm", MIRROR_X, &[("s", "s")], ("pb", "pc"), &[])],
+        "grid" => vec![corr("cm", MIRROR_X, &[("a", "b")], ("pa", "pd"), &[])],
+        _ => vec![],
+    };
+}
+
+#[test]
+fn the_correspondences_reflect_their_pairs_and_refuse_what_cant() {
+    let mut lines = Vec::new();
+    for pdk in ["sky130A", "gf180mcuD"] {
+        for which in [
+            "each",
+            "no pairs",
+            "unnamed",
+            "about",
+            "unknown",
+            "boundary",
+            "boundary and node",
+            "odd",
+            "self odd",
+            "grid",
+        ] {
+            let mut m = first(pdk);
+            correspondence_graph(&mut m, which);
+            let r = request(&m);
+            let mut cs = constraints(&[("$row.upper", 120)]);
+            lines.push("--".to_string());
+            if let Err(e) = correspondences(
+                &mut cs,
+                &r.graph,
+                &nodes_of(&r),
+                &terminals_of(&r),
+                &ordered(vec![("pa".to_string(), "$row.upper".to_string())]),
+                &ordered(vec![("pb".to_string(), "$frame.left".to_string())]),
+                &ordered(vec![
+                    ("$row.upper".to_string(), 120),
+                    ("$frame.left".to_string(), -4000),
+                ]),
+            ) {
+                lines.push(failure(&e));
+            }
+            lines.extend(state(&cs));
+        }
+    }
+    check(&lines, CORRESPONDENCES);
+}
+
+#[test]
+fn each_reaching_end_is_pulled_toward_its_counterpart() {
+    let mut m = first("sky130A");
+    let g = cleared(&mut m);
+    g.nodes = vec![
+        junction("ra", "m2", true),
+        junction("rb", "m2", true),
+        junction("o", "m2", false),
+        junction("p", "m3", false),
+        junction("rc", "m3", true),
+        pin("pa", "pa"),
+        pin("pb", "pb"),
+    ];
+    g.segments = vec![
+        seg("s1", "m2", "o", "ra", RIGHT, 0),
+        seg("s2", "m2", "rb", "o", RIGHT, 0),
+        seg("s3", "m3", "p", "rc", UP, 0),
+    ];
+    g.correspondences = vec![
+        corr(
+            "c1",
+            Transform::MIRROR_X,
+            &[("ra", "rb"), ("o", "o")],
+            ("pa", "pb"),
+            &[],
+        ),
+        corr(
+            "c2",
+            Transform::MIRROR_Y,
+            &[("rc", "p"), ("rc", "rc"), ("p", "rc")],
+            ("pa", "pb"),
+            &[],
+        ),
+    ];
+    let r = request(&m);
+    let reaching: Ordered<String, Junction> = ordered(
+        r.graph
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(Kind::Junction(j)) if j.reaching => Some((j.name.clone(), (**j).clone())),
+                _ => None,
+            })
+            .collect(),
+    );
+    let mut cs = constraints(&[]);
+    cs.objective.insert("$reach.c1.ra.rb".into(), 3);
+    let mut lines = vec![format!(
+        "pulls {}",
+        reach(&mut cs, &r.graph, &reaching).join(", ")
+    )];
+    lines.extend(state(&cs));
+    check(&lines, REACH);
+}
+
+// ---------------------------------------------------------------------------
+// The anchors, the unstacked landings and the runs' least lengths.
+
+#[test]
+fn rails_and_exports_anchor_their_ends() {
+    let mut lines = Vec::new();
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let mut m = first(pdk);
+        m.pins.push(request_testing::request_pin(
+            "rail",
+            request_testing::shape("m1", "vss", request_testing::rect(-1001, -571, 1003, -230)),
+        ));
+        let g = cleared(&mut m);
+        g.nodes = vec![
+            pin("r", "rail"),
+            boundary("e", "m1", BoundarySide::RIGHT),
+            boundary("w", "m1", BoundarySide::LEFT),
+            junction("j", "m2", false),
+            boundary("left", "m2", BoundarySide::LEFT),
+            boundary("right", "m2", BoundarySide::RIGHT),
+            junction("k", "m2", false),
+            boundary("top", "m2", BoundarySide::TOP),
+        ];
+        g.segments = vec![
+            seg("c", "m1", "r", "e", RIGHT, 341),
+            seg("d", "m1", "r", "w", LEFT, 340),
+            seg("x1", "m2", "left", "j", RIGHT, 0),
+            seg("x2", "m2", "j", "k", RIGHT, 0),
+            seg("x3", "m2", "k", "right", RIGHT, 0),
+            seg("up", "m2", "k", "top", UP, 0),
+        ];
+        let export = |net: &str, segment: &str, run: bool| Export {
+            net: net.into(),
+            segment: segment.into(),
+            run,
+            ..Default::default()
+        };
+        g.exports = vec![
+            export("a", "x2", true),
+            export("b", "x3", false),
+            export("b", "up", false),
+            export("vss", "x1", false),
+            export("a", "nothing", false),
+        ];
+        let r = request(&m);
+        let nodes = nodes_of(&r);
+        let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
+        let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
+        let continued = ordered(vec![
+            ("c".to_string(), "tap.rail".to_string()),
+            ("d".to_string(), "tap.rail".to_string()),
+            ("x1".to_string(), "nothing".to_string()),
+        ]);
+        lines.push("--".to_string());
+        for (node, axis, value, reason) in
+            anchors(&r, &r.graph, &nodes, &terminals_of(&r), &runs, &continued)
+        {
+            lines.push(format!("{node} {axis} {value} {reason}"));
+        }
+    }
+    check(&lines, ANCHORS);
+}
+
+#[test]
+fn a_landing_is_refused_where_the_rules_keep_its_cut_from_its_tracks() {
+    let mut lines = Vec::new();
+    for pdk in ["sky130A", "gf180mcuD", "gf180mcuD apart"] {
+        let tech = if pdk.ends_with("apart") {
+            let mut d = descriptor("gf180mcuD");
+            d.layout.get_or_insert_default().rules.push(Rule {
+                layer: "via2".into(),
+                other: "via1".into(),
+                space_nm: Some(260),
+                ..Default::default()
+            });
+            Tech::new(d).expect("its rules")
+        } else {
+            tech(pdk)
+        };
+        let cut = |bottom: &str, top: &str| {
+            tech.pdk().layout.cuts[tech.stack(bottom, top).expect("a stack")[0]]
+                .name
+                .clone()
+        };
+        let (v1, v2) = (cut("m1", "m2"), cut("m2", "m3"));
+        let landing = |name: &str, on: (&str, &str)| -> Via {
+            match request_testing::via(name, "m2", "m3", None, Some(on)).kind {
+                Some(Kind::Via(v)) => *v,
+                _ => unreachable!(),
+            }
+        };
+        let landings = ordered(vec![
+            ("L".to_string(), landing("L", ("v", "u"))),
+            ("M".to_string(), landing("M", ("u", "u"))),
+        ]);
+        let tracks = ordered(vec![
+            (
+                "L".to_string(),
+                Track {
+                    run: Some(vec![seg("w", "m2", "v", "u", RIGHT, 0)]),
+                    ends: ("v".into(), "u".into()),
+                },
+            ),
+            (
+                "M".to_string(),
+                Track {
+                    run: None,
+                    ends: ("u".into(), "u".into()),
+                },
+            ),
+        ]);
+        let alias = ordered(
+            [
+                ("L", "L"),
+                ("M", "M"),
+                ("v", "pa"),
+                ("u", "pb"),
+                ("pa", "pa"),
+                ("pb", "pb"),
+                ("far", "far"),
+            ]
+            .iter()
+            .map(|&(a, b)| (a.to_string(), b.to_string()))
+            .collect(),
+        );
+        let f = |owner: &str, layer: &str| at(owner, owner, &s(layer, 0, 0, 1, 1), BTreeSet::new());
+        for fps in [
+            vec![f("v", &v1), f("L", &v2)],
+            vec![f("u", &v1), f("M", &v2), f("M", "m2")],
+            vec![f("v", &v2), f("L", &v2)],
+            vec![f("pa", &v1), f("L", &v2)],
+            vec![f("far", &v1), f("L", &v2)],
+        ] {
+            lines.push("--".to_string());
+            match unstacked(&tech, &landings, &tracks, &fps, &alias) {
+                Ok(()) => lines.push("stacked".into()),
+                Err(e) => lines.push(failure(&e)),
+            }
+        }
+    }
+    check(&lines, UNSTACKED);
+}
+
+#[test]
+fn a_runs_least_length_meets_its_area_with_its_ends_pads() {
+    let mut lines = Vec::new();
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = tech(pdk);
+        // The run's layer, whether it is horizontal, its ends' pads, its width.
+        type Case<'a> = (&'a str, bool, Vec<Shape>, Vec<Shape>, i128);
+        let cases: [Case; 5] = [
+            ("m2", true, vec![], vec![], 140),
+            (
+                "m2",
+                false,
+                vec![s("m2", -150, -150, 150, 150)],
+                vec![s("m2", -150, -150, 150, 150)],
+                140,
+            ),
+            (
+                "m1",
+                true,
+                vec![s("m1", -200, -100, 200, 100), s("m2", -900, -900, 900, 900)],
+                vec![],
+                140,
+            ),
+            ("m3", true, vec![], vec![s("m3", -50, -400, 50, 400)], 300),
+            (
+                "m2",
+                true,
+                vec![s("m2", -2000, -2000, 2000, 2000)],
+                vec![],
+                280,
+            ),
+        ];
+        for (layer, along, before, after, wide) in cases {
+            let run = seg("s", layer, "a", "b", if along { RIGHT } else { UP }, 0);
+            let found = least_length(&tech, &run, &before, &after, wide).expect("a length");
+            let along = if along { "True" } else { "False" };
+            lines.push(format!("{pdk} {layer} {along} {wide}: {found}"));
+        }
+    }
+    check(&lines, LEAST_LENGTH);
+}
+
+// ---------------------------------------------------------------------------
+// The cell's edges.
+
+/// The probe's `edges_request`: the hand-written request with boundaries on
+/// each side and two junctions, its native rows the hand-written ones where
+/// `frames`, with a frame of no row where `empty_frame`, their shapes
+/// drawn but where `undrawn`, its shapes none where not `shapes`, and the
+/// edges where it abuts.
+fn edges_request(
+    pdk: &str,
+    frames: bool,
+    shapes: bool,
+    abutting: &[circuit_rust_proto::ledare::port::Edge],
+    empty_frame: bool,
+    undrawn: bool,
+) -> Message_ {
+    let mut m = first(pdk);
+    without_two_cuts(&mut m);
+    let placed = m.placed.get_or_insert_default();
+    if frames {
+        let mut rows = request_testing::rows();
+        // Two frames of a row each: no gap between rows.
+        rows.least.clear();
+        rows.stated.clear();
+        if empty_frame {
+            let envelope = request_testing::rect(8000, 0, 9000, 100);
+            rows.frames.push(placed_rust_proto::ledare::rows::Frame {
+                name: "empty".into(),
+                offset: 9000,
+                envelope: buffa::MessageField::some(envelope.clone()),
+                extent: buffa::MessageField::some(envelope),
+                ..Default::default()
+            });
+            rows.frame_gaps.push(placed_rust_proto::ledare::rows::Gap {
+                gap: Some(placed_rust_proto::ledare::rows::gap::Gap::Nm(0)),
+                ..Default::default()
+            });
+        }
+        if !undrawn {
+            placed.shapes.extend(rows.shapes.iter().cloned());
+        }
+        placed.native_rows = buffa::MessageField::some(rows);
+    }
+    if !shapes {
+        placed.shapes.clear();
+    }
+    placed.abutting = abutting.iter().map(|&a| EnumValue::from(a)).collect();
+    let g = cleared(&mut m);
+    g.nodes = vec![
+        boundary("bt", "m2", BoundarySide::TOP),
+        boundary("br", "m2", BoundarySide::RIGHT),
+        boundary("bl", "m2", BoundarySide::LEFT),
+        boundary("bb", "m2", BoundarySide::BOTTOM),
+        junction("x", "m2", false),
+        junction("y", "m2", false),
+    ];
+    m
+}
+
+#[test]
+fn the_cells_edges_hold_the_pads_and_what_is_drawn_and_refuse_what_they_cant_read() {
+    use circuit_rust_proto::ledare::port::Edge::{LEFT as AT_LEFT, TOP as AT_TOP};
+    let pad = |name: &str| (name.to_string(), vec![s("m2", -70, -70, 70, 70)]);
+    let caps = ordered(vec![
+        pad("bt"),
+        pad("br"),
+        (
+            "x".to_string(),
+            vec![s("m1", -100, -100, 100, 100), s("m2", -50, -200, 50, 200)],
+        ),
+        ("y".to_string(), vec![]),
+        pad("bl"),
+        pad("bb"),
+    ]);
+    let options = ordered(vec![(
+        "x".to_string(),
+        vec![
+            vec![s("m1", -150, -100, 150, 100)],
+            vec![s("m2", -50, -300, 50, 300)],
+            vec![],
+        ],
+    )]);
+    let both = [AT_TOP, AT_LEFT];
+    let mut lines = Vec::new();
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = tech(pdk);
+        // Name, frames, shapes, abutting, a frame of no row, its shapes
+        // undrawn; the boundaries; with rows; with options; the extent kept.
+        type Case<'a> = (
+            bool,
+            bool,
+            &'a [circuit_rust_proto::ledare::port::Edge],
+            bool,
+            bool,
+            &'a [&'a str],
+            bool,
+            bool,
+            bool,
+        );
+        let cases: [Case; 11] = [
+            (
+                false,
+                true,
+                &both,
+                false,
+                false,
+                &["bt", "br"],
+                false,
+                false,
+                true,
+            ),
+            (
+                false,
+                true,
+                &both,
+                false,
+                false,
+                &["bt", "br", "bl"],
+                false,
+                true,
+                true,
+            ),
+            (
+                false,
+                true,
+                &both,
+                false,
+                false,
+                &["bt", "bb"],
+                true,
+                false,
+                true,
+            ),
+            (
+                false,
+                true,
+                &[],
+                false,
+                false,
+                &["bt", "br", "bb", "bl"],
+                true,
+                true,
+                true,
+            ),
+            (
+                true,
+                true,
+                &both,
+                false,
+                false,
+                &["bt", "bb", "bl", "br"],
+                true,
+                false,
+                true,
+            ),
+            (
+                true,
+                true,
+                &[],
+                false,
+                false,
+                &["bt", "bb", "bl", "br"],
+                true,
+                true,
+                true,
+            ),
+            (
+                false,
+                false,
+                &both,
+                false,
+                false,
+                &["bt"],
+                false,
+                false,
+                false,
+            ),
+            (
+                false,
+                false,
+                &both,
+                false,
+                false,
+                &["bt"],
+                false,
+                false,
+                true,
+            ),
+            (true, true, &both, true, false, &["bb"], true, false, true),
+            (true, true, &both, false, true, &["bt"], true, false, true),
+            (false, true, &both, false, false, &[], false, false, true),
+        ];
+        for (frames, shapes, abutting, empty, undrawn, sides, with_rows, with_options, extent) in
+            cases
+        {
+            let mut m = edges_request(pdk, frames, shapes, abutting, empty, undrawn);
+            if !extent {
+                m.placed.get_or_insert_default().extent = buffa::MessageField::none();
+            }
+            let r = request(&m);
+            let nodes = nodes_of(&r);
+            let bounds: Vec<&Boundary> = sides
+                .iter()
+                .map(|b| match &nodes.get(*b).expect("a boundary").kind {
+                    Some(Kind::Boundary(b)) => &**b,
+                    _ => unreachable!(),
+                })
+                .collect();
+            let rows = if with_rows {
+                r.placed.native_rows.as_ref()
+            } else {
+                None
+            };
+            let rows_at = rows.map(|rows| {
+                let mut at = Ordered::new();
+                for x in &rows.rows {
+                    at.insert(format!("$row.{}", x.name), x.offset);
+                }
+                for f in &rows.frames {
+                    at.insert(format!("$frame.{}", f.name), f.offset);
+                }
+                at
+            });
+            let mut calls: Vec<(String, usize, Wide)> = Vec::new();
+            let mut record = |n: &str, k: usize, d: Wide| calls.push((n.to_string(), k, d));
+            let mut cs = constraints(&[]);
+            lines.push("--".to_string());
+            if let Err(e) = edges(
+                &r,
+                &mut cs,
+                &caps,
+                &bounds,
+                rows,
+                rows_at.as_ref(),
+                with_options.then_some(&options),
+                if with_options {
+                    Some(&mut record)
+                } else {
+                    None
+                },
+                &tech,
+            ) {
+                lines.push(failure(&e));
+            }
+            lines.extend(state(&cs));
+            lines.extend(
+                calls
+                    .iter()
+                    .map(|(n, k, d)| format!("option {n} {k}: {}", w(d))),
+            );
+        }
+    }
+    check(&lines, EDGES);
+}
+
+// ---------------------------------------------------------------------------
+// The orders' differences.
+
+#[test]
+fn an_orders_differences_keep_the_largest_space_and_its_refusals_are_the_pythons() {
+    let mut lines = Vec::new();
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = tech(pdk);
+        let via1 = tech.pdk().layout.cuts[tech.stack("m1", "m2").expect("a stack")[0]]
+            .name
+            .clone();
+        let f = |owner: &str, point: &str, shape: Shape| at(owner, point, &shape, BTreeSet::new());
+        let fw = f("w", "w", shape("m2", (-500, -70, 500, 70), "a"));
+        let fpad = f("w", "n", shape("m2", (-150, -150, 150, 150), "a"));
+        let fv1 = f("v", "v", shape(&via1, (-75, -75, 75, 75), "a"));
+        let fv2 = f("v", "v", shape("m1", (-1000, -1000, 1000, 1000), "a"));
+        let fu = f("u", "u", shape("m2", (-100, -100, 100, 100), "b"));
+        let fu1 = f("u", "u", shape(&via1, (-75, -75, 75, 75), "b"));
+        let object = |owner: &str,
+                      x0: (&str, i128),
+                      y0: (&str, i128),
+                      x1: (&str, i128),
+                      y1: (&str, i128)| Footprint {
+            owner: owner.into(),
+            layer: String::new(),
+            net: String::new(),
+            x0: Expr::new(x0.0, x0.1),
+            y0: Expr::new(y0.0, y0.1),
+            x1: Expr::new(x1.0, x1.1),
+            y1: Expr::new(y1.0, y1.1),
+            joins: BTreeSet::new(),
+            of: Vec::new(),
+        };
+        let fo = object(
+            "o",
+            ("$zero", 0),
+            ("$row.r", -50),
+            ("$zero", 400),
+            ("$row.r", 450),
+        );
+        let fo2 = object(
+            "o2",
+            ("$zero", 1000),
+            ("$zero", 0),
+            ("$zero", 1500),
+            ("$zero", 500),
+        );
+        let fo3 = object(
+            "o3",
+            ("$zero", 2000),
+            ("$zero", 0),
+            ("$zero", 2500),
+            ("$zero", 500),
+        );
+        let fo4 = object(
+            "o4",
+            ("$zero", 3000),
+            ("$zero", 0),
+            ("$zero", 3500),
+            ("$zero", 500),
+        );
+        let extents = ordered(vec![
+            ("w".to_string(), vec![fw.clone(), fpad]),
+            ("v".to_string(), vec![fv1, fv2]),
+            ("u".to_string(), vec![fu, fu1]),
+            ("o".to_string(), vec![fo]),
+            ("o2".to_string(), vec![fo2]),
+            ("empty".to_string(), vec![]),
+            ("o3".to_string(), vec![fo3]),
+            ("o4".to_string(), vec![fo4]),
+        ]);
+        let own = ordered(vec![("w".to_string(), vec![fw])]);
+        let objects = ordered(vec![
+            ("o".to_string(), Object::of(Rect::new(0, 0, 400, 500))),
+            (
+                "o2".to_string(),
+                Object {
+                    layers: vec!["m1".into()],
+                    spaces: ordered(vec![("m1".to_string(), 230)]),
+                    ..Object::of(Rect::new(1000, 0, 1500, 500))
+                },
+            ),
+            (
+                "o3".to_string(),
+                Object {
+                    layers: vec!["m2".into()],
+                    spaces: ordered(vec![("m2".to_string(), 500)]),
+                    ..Object::of(Rect::new(2000, 0, 2500, 500))
+                },
+            ),
+            (
+                "o4".to_string(),
+                Object {
+                    layers: vec!["m2".into()],
+                    spaces: ordered(vec![("m2".to_string(), 0)]),
+                    ..Object::of(Rect::new(3000, 0, 3500, 500))
+                },
+            ),
+        ]);
+        let spaced = spacings::spaces_asked(
+            &tech,
+            &[Spacing {
+                name: "apart".into(),
+                a: vec!["a".into()],
+                b: vec!["b".into()],
+                times: 3,
+                ..Default::default()
+            }],
+            &[],
+        )
+        .expect("the spaces asked");
+        let clustered = Clusters {
+            pairs: BTreeSet::from([(
+                via1.clone(),
+                BTreeSet::from(["v".to_string(), "u".to_string()]),
+            )]),
+            gaps: ordered(vec![(via1.clone(), (360, 405))]),
+            ..Clusters::default()
+        };
+        let widened_by = ordered(vec![(
+            "w".to_string(),
+            "at the end of a wire 0.5 um wide by x".to_string(),
+        )]);
+        let spaces = OrderSpaces {
+            tech: &tech,
+            extents,
+            own,
+            widened_by: &widened_by,
+            objects: &objects,
+            default_space: 280,
+            spaced: &spaced,
+            clustered,
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let order = |towards: Towards,
+                     items: &[&str],
+                     name: &str,
+                     layers: &[&str],
+                     own: bool,
+                     label: &str| SpatialOrder {
+            direction: EnumValue::from(towards),
+            items: items.iter().map(|i| i.to_string()).collect(),
+            name: name.into(),
+            layers: layers.iter().map(|l| l.to_string()).collect(),
+            own,
+            label: label.into(),
+            ..Default::default()
+        };
+        use Towards::{BOTTOM_TO_TOP, LEFT_TO_RIGHT, TOP_TO_BOTTOM};
+        let orders = [
+            order(LEFT_TO_RIGHT, &["w", "u"], "", &["m2"], false, ""),
+            order(BOTTOM_TO_TOP, &["v", "o", "o2"], "stack", &[], false, ""),
+            order(TOP_TO_BOTTOM, &["u", "w"], "", &[], true, "own order"),
+            order(LEFT_TO_RIGHT, &["v", "u"], "", &[], false, ""),
+            order(BOTTOM_TO_TOP, &["o2", "w"], "", &["m1", "m3"], false, ""),
+            order(LEFT_TO_RIGHT, &["u", "v"], "", &["m3"], false, ""),
+            order(LEFT_TO_RIGHT, &["w", "o3"], "", &[], false, ""),
+            order(LEFT_TO_RIGHT, &["o4", "w"], "", &["m2"], false, ""),
+        ];
+        for (i, o) in orders.iter().enumerate() {
+            lines.push("--".to_string());
+            let found = order_differences(&spaces, o, &routing_ir::labelled(o, i))
+                .expect("its differences");
+            lines.extend(found.iter().map(w));
+        }
+        let sideways = SpatialOrder {
+            direction: EnumValue::Unknown(9),
+            ..order(LEFT_TO_RIGHT, &["w", "u"], "", &[], false, "")
+        };
+        // Held by its order but for its label, which no order's equality
+        // reads.
+        let relabelled = [SpatialOrder {
+            label: "relabelled".into(),
+            ..orders[0].clone()
+        }];
+        let cases: [(&[SpatialOrder], Vec<SpatialOrder>); 9] = [
+            (&[], vec![]),
+            (&orders[..1], vec![]),
+            (&relabelled, vec![]),
+            (&[], vec![sideways]),
+            (&[], vec![order(LEFT_TO_RIGHT, &[], "", &[], false, "")]),
+            (
+                &[],
+                vec![order(LEFT_TO_RIGHT, &["w", "w"], "", &[], false, "")],
+            ),
+            (
+                &[],
+                vec![order(LEFT_TO_RIGHT, &["w", "zz"], "", &[], false, "")],
+            ),
+            (
+                &[],
+                vec![order(LEFT_TO_RIGHT, &["w", "empty"], "e", &[], false, "")],
+            ),
+            (
+                &[],
+                vec![order(
+                    LEFT_TO_RIGHT,
+                    &["o", "o2"],
+                    "",
+                    &["m3"],
+                    false,
+                    "layered",
+                )],
+            ),
+        ];
+        for (held, more) in cases {
+            let graph = Graph {
+                orders: orders[..2].iter().cloned().chain(more).collect(),
+                ..Default::default()
+            };
+            let mut cs = constraints(&[("$row.r", 100)]);
+            lines.push("--".to_string());
+            if let Err(e) = graph_orders(&mut cs, &graph, &spaces, held) {
+                lines.push(failure(&e));
+            }
+            lines.extend(state(&cs));
+        }
+    }
+    check(&lines, ORDER_DIFFERENCES);
+}
+
+// ---------------------------------------------------------------------------
+// The accesses' bounds.
+
+#[test]
+fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
+    let mut lines = Vec::new();
+    let window = shape("m1", (-1200, -800, -800, 1200), "x");
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = tech(pdk);
+        let x = |layer: &str, r: (i64, i64, i64, i64)| shape(layer, r, "x");
+        let base_caps = ordered(vec![
+            ("pa".to_string(), vec![x("m1", (-200, -70, 200, 70))]),
+            (
+                "L".to_string(),
+                vec![
+                    x("m1", (-100, -100, 100, 100)),
+                    x("m2", (-80, -130, 80, 130)),
+                ],
+            ),
+            ("L2".to_string(), vec![x("m1", (-90, -200, 90, 200))]),
+            ("j".to_string(), vec![]),
+        ]);
+        let drawn = vec![
+            shape("m1", (-1150, -2000, -950, -1500), "y"),
+            shape("m1", (-1150, 1600, -950, 1700), "y"),
+            shape("m1", (-1150, 1600, -950, 1700), "w"),
+            shape("m1", (-1150, 1800, -950, 2000), "a"),
+            shape("m1", (-3000, 0, -2800, 100), "z"),
+            shape("m1", (-1105, -1300, -1050, -1200), "x"),
+            shape("m1", (-1300, -1300, -800, -1200), "x"),
+            shape("m1", (-1150, -2500, -950, -1500), "b"),
+        ];
+        let acc = |pin: &str, landing: &str, envelope: &[&str]| NativeAccess {
+            name: "acc".into(),
+            pin: pin.into(),
+            landing: landing.into(),
+            side: EnumValue::from(AccessSide::UP),
+            envelope: envelope.iter().map(|e| e.to_string()).collect(),
+            ..Default::default()
+        };
+        let nodes_list = vec![
+            pin("pa", "pa"),
+            via_node("L", "m1", "m2"),
+            via_node("L2", "m1", "m2"),
+            junction("j", "m1", false),
+        ];
+        let escape = seg("e", "m1", "pa", "L", UP, 0);
+        // Name, the access, the escape, the placed shapes, the drawn shapes,
+        // the pads; the envelope's equality, a proof, `only`, a choice, `capsf`.
+        let mut lanes_of = Vec::new();
+        let covering = vec![x("m1", (-1300, -900, -700, 1300))];
+        let narrow = {
+            let mut caps = base_caps.clone();
+            caps.insert("pa".to_string(), vec![x("m1", (-70, -70, 70, 70))]);
+            caps
+        };
+        type Case = (
+            NativeAccess,
+            Segment,
+            Vec<Shape>,
+            Vec<Shape>,
+            Ordered<String, Vec<Shape>>,
+            bool,
+            Option<i64>,
+            Option<&'static str>,
+            bool,
+            bool,
+        );
+        let cases: Vec<Case> = vec![
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                Some("acc"),
+                true,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                true,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                true,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                Some(5000),
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pz", "L", &[]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "j", &[]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                vec![shape("m1", (-1300, -900, -700, 1300), "q")],
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                seg("e", "m1", "pa", "L", DOWN, 0),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                narrow,
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["j"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                drawn.clone(),
+                base_caps.clone(),
+                false,
+                None,
+                None,
+                false,
+                false,
+            ),
+            (
+                acc("pa", "L", &["L2"]),
+                escape.clone(),
+                covering.clone(),
+                vec![shape("m1", (-1150, 0, -1100, 100), "y")],
+                base_caps.clone(),
+                true,
+                None,
+                None,
+                false,
+                false,
+            ),
+        ];
+        for (access, escape, placed, drawn, caps, equal, proof, only, choice, capsf) in cases {
+            let graph = Graph {
+                nodes: nodes_list.clone(),
+                segments: vec![escape],
+                accesses: vec![access],
+                ..Default::default()
+            };
+            let nodes = ordered(
+                graph
+                    .nodes
+                    .iter()
+                    .map(|n| (proofs::name(n).to_string(), n.clone()))
+                    .collect(),
+            );
+            lanes_of.push((
+                graph, nodes, placed, drawn, caps, equal, proof, only, choice, capsf,
+            ));
+        }
+        let none = Ordered::new();
+        let spaced = Asked::default();
+        for (graph, nodes, placed, drawn, caps, equal, proof, only, choice, capsf) in &lanes_of {
+            let mut drawn_by_layer: Ordered<String, Vec<Shape>> = Ordered::new();
+            for s in drawn {
+                drawn_by_layer
+                    .setdefault(s.layer.clone(), Vec::new)
+                    .push(s.clone());
+            }
+            let lanes = Lanes {
+                tech: &tech,
+                graph,
+                nodes,
+                caps: caps.clone(),
+                access_choice: if *choice {
+                    ordered(vec![("acc".to_string(), vec![])])
+                } else {
+                    Ordered::new()
+                },
+                placed_shapes: placed,
+                placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+                drawn_by_layer,
+                default_space: 280,
+                spaced: &spaced,
+                shape_rows: &none,
+                shape_frames: &none,
+                rows_at: &Ordered::new(),
+            };
+            let mut proofs_cs = constraints(&[]);
+            if *equal {
+                proofs_cs
+                    .equal("L.y", "L2.y", "on the track", &[], "")
+                    .expect("added");
+            }
+            if let Some(far) = proof {
+                proofs_cs
+                    .add("$zero", "L.y", (*far).into(), "far up", &[], "")
+                    .expect("added");
+            }
+            let bigger = |n: &str| -> Vec<Shape> {
+                let mut found = caps.get(n).expect("a node's pads").clone();
+                if n == "L" {
+                    found.push(x("m2", (-300, -300, 300, 300)));
+                }
+                found
+            };
+            lines.push("--".to_string());
+            match access_bounds(
+                &lanes,
+                &mut proofs_cs,
+                if *capsf { Some(&bigger) } else { None },
+                *only,
+            ) {
+                Ok((edges, bounds)) => {
+                    lines.extend(edges.iter().map(w));
+                    for b in bounds {
+                        let o = &b.obstacle;
+                        let side = match b.side {
+                            BoundSide::Above => "above",
+                            BoundSide::Below => "below",
+                        };
+                        lines.push(format!(
+                            "bound {} {} {} ({}, {}, {}, {}) {side} {}",
+                            b.access,
+                            o.layer,
+                            o.net,
+                            o.rect.x0,
+                            o.rect.y0,
+                            o.rect.x1,
+                            o.rect.y1,
+                            b.limit
+                        ));
+                    }
+                }
+                Err(e) => lines.push(failure(&e)),
+            }
+        }
+    }
+    check(&lines, ACCESS_BOUNDS);
+}
+
+// ---------------------------------------------------------------------------
+// The Python's answers.
+
+/// What the Python's `correspondences` gives on these cases (scratch/vias/probe.py).
+const CORRESPONDENCES: &str = r#"--
+edges:
+  a.y -> b.y 0 'cm: mirror_x a, b alike in y' [a, b] 'cm'
+  b.y -> a.y 0 'cm: mirror_x a, b alike in y' [a, b] 'cm'
+  bl.y -> br.y 0 'cm: mirror_x bl, br alike in y' [bl, br] 'cm'
+  br.y -> bl.y 0 'cm: mirror_x bl, br alike in y' [bl, br] 'cm'
+  a.x -> b.x 0 'cy: mirror_y a, b alike in x' [a, b] 'cy'
+  b.x -> a.x 0 'cy: mirror_y a, b alike in x' [a, b] 'cy'
+  bt.x -> bb.x 0 'cy: mirror_y bt, bb alike in x' [bt, bb] 'cy'
+  bb.x -> bt.x 0 'cy: mirror_y bt, bb alike in x' [bt, bb] 'cy'
+sums:
+  a.x*1 b.x*1 $frame.left*-1 [800, 800] 'cm: mirror_x a, b about pa, pb (x)' [a, b, pa, pb]
+  s.x*2 $frame.left*-1 [800, 800] 'cm: mirror_x s, its own image, about pa, pb (x)' [s, s, pa, pb]
+  bt.x*2 $frame.left*-1 [800, 800] 'cm: mirror_x bt, its own image, about pa, pb (x)' [bt, bt, pa, pb]
+  a.y*1 b.y*1 $centre.cy.y*-2 [0, 0] 'cy: mirror_y a, b about their free centre (y)' [a, b]
+  a.x*1 b.x*1 $frame.left*-1 [800, 800] 'ch: half_turn a, b about pa, pb (x)' [a, b, pa, pb]
+  a.y*1 b.y*1 [80, 80] 'ch: half_turn a, b about pa, pb (y)' [a, b, pa, pb]
+  s.x*2 $frame.left*-1 [800, 800] 'ch: half_turn s, its own image, about pa, pb (x)' [s, s, pa, pb]
+  s.y*2 [80, 80] 'ch: half_turn s, its own image, about pa, pb (y)' [s, s, pa, pb]
+  a.x*1 s.x*1 $centre.cf.x*-2 [0, 0] 'cf: half_turn a, s about their free centre (x)' [a, s]
+  a.y*1 s.y*1 $centre.cf.y*-2 [0, 0] 'cf: half_turn a, s about their free centre (y)' [a, s]
+objective: 
+extent: 
+--
+LayoutError: cm: correspondence needs pairs and a supported transform
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: : correspondence needs pairs and a supported transform
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: about must name two native pins
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: unknown counterpart a, q
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: bl and bt: a boundary's counterpart under mirror_x is a boundary on the side it mirrors to
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: bl and a: a boundary's counterpart under half_turn is a boundary on the side it mirrors to
+edges:
+sums:
+objective: 
+extent: 
+--
+ConstraintError reflection_grid 'cm: mirror_x a, b about pa, pc (x)'
+edges:
+sums:
+objective: 
+extent: 
+--
+ConstraintError reflection_grid 'cm: mirror_x s, its own image, about pb, pc (x)'
+edges:
+sums:
+objective: 
+extent: 
+--
+ConstraintError reflection_grid 'cm: mirror_x a, b about pa, pd (x)'
+edges:
+sums:
+objective: 
+extent: 
+--
+edges:
+  a.y -> b.y 0 'cm: mirror_x a, b alike in y' [a, b] 'cm'
+  b.y -> a.y 0 'cm: mirror_x a, b alike in y' [a, b] 'cm'
+  bl.y -> br.y 0 'cm: mirror_x bl, br alike in y' [bl, br] 'cm'
+  br.y -> bl.y 0 'cm: mirror_x bl, br alike in y' [bl, br] 'cm'
+  a.x -> b.x 0 'cy: mirror_y a, b alike in x' [a, b] 'cy'
+  b.x -> a.x 0 'cy: mirror_y a, b alike in x' [a, b] 'cy'
+  bt.x -> bb.x 0 'cy: mirror_y bt, bb alike in x' [bt, bb] 'cy'
+  bb.x -> bt.x 0 'cy: mirror_y bt, bb alike in x' [bt, bb] 'cy'
+sums:
+  a.x*1 b.x*1 $frame.left*-1 [800, 800] 'cm: mirror_x a, b about pa, pb (x)' [a, b, pa, pb]
+  s.x*2 $frame.left*-1 [800, 800] 'cm: mirror_x s, its own image, about pa, pb (x)' [s, s, pa, pb]
+  bt.x*2 $frame.left*-1 [800, 800] 'cm: mirror_x bt, its own image, about pa, pb (x)' [bt, bt, pa, pb]
+  a.y*1 b.y*1 $centre.cy.y*-2 [0, 0] 'cy: mirror_y a, b about their free centre (y)' [a, b]
+  a.x*1 b.x*1 $frame.left*-1 [800, 800] 'ch: half_turn a, b about pa, pb (x)' [a, b, pa, pb]
+  a.y*1 b.y*1 [80, 80] 'ch: half_turn a, b about pa, pb (y)' [a, b, pa, pb]
+  s.x*2 $frame.left*-1 [800, 800] 'ch: half_turn s, its own image, about pa, pb (x)' [s, s, pa, pb]
+  s.y*2 [80, 80] 'ch: half_turn s, its own image, about pa, pb (y)' [s, s, pa, pb]
+  a.x*1 s.x*1 $centre.cf.x*-2 [0, 0] 'cf: half_turn a, s about their free centre (x)' [a, s]
+  a.y*1 s.y*1 $centre.cf.y*-2 [0, 0] 'cf: half_turn a, s about their free centre (y)' [a, s]
+objective: 
+extent: 
+--
+LayoutError: cm: correspondence needs pairs and a supported transform
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: : correspondence needs pairs and a supported transform
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: about must name two native pins
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: unknown counterpart a, q
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: bl and bt: a boundary's counterpart under mirror_x is a boundary on the side it mirrors to
+edges:
+sums:
+objective: 
+extent: 
+--
+LayoutError: cm: bl and a: a boundary's counterpart under half_turn is a boundary on the side it mirrors to
+edges:
+sums:
+objective: 
+extent: 
+--
+ConstraintError reflection_grid 'cm: mirror_x a, b about pa, pc (x)'
+edges:
+sums:
+objective: 
+extent: 
+--
+ConstraintError reflection_grid 'cm: mirror_x s, its own image, about pb, pc (x)'
+edges:
+sums:
+objective: 
+extent: 
+--
+ConstraintError reflection_grid 'cm: mirror_x a, b about pa, pd (x)'
+edges:
+sums:
+objective: 
+extent: "#;
+
+/// What the Python's `reach` gives on these cases (scratch/vias/probe.py).
+const REACH: &str = r#"pulls $reach.c1.ra.rb, $reach.c2.rc.p, $reach.c2.rc.p
+edges:
+sums:
+  $reach.c1.ra.rb*1 ra.x*-1 rb.x*1 [0, None] 'c1: ra reaches toward rb (x)' [ra, rb]
+  $reach.c1.ra.rb*1 ra.x*1 rb.x*-1 [0, None] 'c1: ra reaches toward rb (x)' [ra, rb]
+  $reach.c2.rc.p*1 rc.y*-1 p.y*1 [0, None] 'c2: rc reaches toward p (y)' [rc, p]
+  $reach.c2.rc.p*1 rc.y*1 p.y*-1 [0, None] 'c2: rc reaches toward p (y)' [rc, p]
+  $reach.c2.rc.p*1 rc.y*-1 p.y*1 [0, None] 'c2: rc reaches toward p (y)' [rc, p]
+  $reach.c2.rc.p*1 rc.y*1 p.y*-1 [0, None] 'c2: rc reaches toward p (y)' [rc, p]
+objective: $reach.c1.ra.rb=4, $reach.c2.rc.p=2
+extent: "#;
+
+/// What the Python's `anchors` gives on these cases (scratch/vias/probe.py).
+const ANCHORS: &str = r#"--
+r x 833 r: at the right end of tap.rail, which c continues
+r y -401 r: at the right end of tap.rail, which c continues
+r x -831 r: at the left end of tap.rail, which d continues
+r y -401 r: at the left end of tap.rail, which d continues
+left y -400 left: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um
+right y 400 right: b's pin at the cell's right edge, where the parameters state it, y = 0.4 um
+--
+r x 833 r: at the right end of tap.rail, which c continues
+r y -401 r: at the right end of tap.rail, which c continues
+r x -831 r: at the left end of tap.rail, which d continues
+r y -401 r: at the left end of tap.rail, which d continues
+left y -400 left: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um
+right y 400 right: b's pin at the cell's right edge, where the parameters state it, y = 0.4 um"#;
+
+/// What the Python's `unstacked` gives on these cases (scratch/vias/probe.py).
+const UNSTACKED: &str = r#"--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+stacked
+--
+LayoutError: L: gf180mcuD's rules keep via2 0.26 um from via1, so this landing's via2 can't stand on v's via1, as it may anywhere along its track: a landing stands where its column does, in whichever gap between contacts, which the routing doesn't say and the lowering doesn't choose. Land the column on a contact's via instead
+--
+LayoutError: M: gf180mcuD's rules keep via2 0.26 um from via1, so this landing's via2 can't stand on u's via1, as it may anywhere along its track: a landing stands where its column does, in whichever gap between contacts, which the routing doesn't say and the lowering doesn't choose. Land the column on a contact's via instead
+--
+stacked
+--
+LayoutError: L: gf180mcuD's rules keep via2 0.26 um from via1, so this landing's via2 can't stand on pa's via1, as it may anywhere along its track: a landing stands where its column does, in whichever gap between contacts, which the routing doesn't say and the lowering doesn't choose. Land the column on a contact's via instead
+--
+stacked"#;
+
+/// What the Python's `least_length` gives on these cases (scratch/vias/probe.py).
+const LEAST_LENGTH: &str = r#"sky130A m2 True 140: 343
+sky130A m2 False 140: 5
+sky130A m1 True 140: 155
+sky130A m3 True 300: 335
+sky130A m2 True 280: 5
+gf180mcuD m2 True 140: 892
+gf180mcuD m2 False 140: 185
+gf180mcuD m1 True 140: 590
+gf180mcuD m3 True 300: 15
+gf180mcuD m2 True 280: 5"#;
+
+/// What the Python's `edges` gives on these cases (scratch/vias/probe.py).
+const EDGES: &str = r#"--
+edges:
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  x.x -> $right 100 "x within the cell's right edge" [x] ''
+  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 270 "x within the cell's top edge" [x] ''
+  $zero -> $top 1585 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $right=1, $top=1
+extent: $right=1, $top=1
+--
+edges:
+  $left -> bb.x 140 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 140 "br within the cell's left edge" [br] ''
+  $left -> bt.x 140 "bt within the cell's left edge" [bt] ''
+  $left -> $zero 1335 "shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  $zero -> $top 1585 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $left=-1, $right=1, $top=1
+extent: $left=-1, $right=1, $top=1
+option x 0: $left -> x.x 220 "x within the cell's left edge" [x]
+option x 1: $left -> x.x 120 "x within the cell's left edge" [x]
+option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
+option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
+option x 0: x.y -> $top 170 "x within the cell's top edge" [x]
+option x 1: x.y -> $top 370 "x within the cell's top edge" [x]
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
+  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 270 "x within the cell's top edge" [x] ''
+  $row.upper -> $top 1465 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $bottom=-1, $top=1
+extent: $bottom=-1, $top=1
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
+  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 70 "br within the cell's left edge" [br] ''
+  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
+  $left -> $zero 700 "shapes drawn before within the cell's left edge" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 70 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  $row.upper -> $top 830 "shapes drawn before within the cell's top edge" [] ''
+sums:
+objective: $bottom=-1, $left=-1, $right=1, $top=1
+extent: $bottom=-1, $left=-1, $right=1, $top=1
+option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
+option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
+option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
+option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
+option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
+option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
+option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
+option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
+  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
+  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+  $left -> bb.x 140 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 140 "br within the cell's left edge" [br] ''
+  $left -> bt.x 140 "bt within the cell's left edge" [bt] ''
+  $left -> x.x 170 "x within the cell's left edge" [x] ''
+  $left -> $frame.left -2665 "frame left's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
+  $left -> $frame.right 5650 "frame right's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  x.x -> $right 100 "x within the cell's right edge" [x] ''
+  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
+  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 270 "x within the cell's top edge" [x] ''
+  $row.upper -> $top 1465 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  $row.cc -> $top 240 "frame right's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $bottom=-1, $left=-1, $right=1, $top=1
+extent: $bottom=-1, $left=-1, $right=1, $top=1
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
+  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 70 "br within the cell's left edge" [br] ''
+  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
+  $left -> $frame.left -3300 "frame left's shapes drawn before within the cell's left edge" [] ''
+  $left -> $frame.right 5500 "frame right's shapes drawn before within the cell's left edge" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
+  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 70 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  $row.upper -> $top 830 "frame left's shapes drawn before within the cell's top edge" [] ''
+  $row.cc -> $top 90 "frame right's shapes drawn before within the cell's top edge" [] ''
+sums:
+objective: $bottom=-1, $left=-1, $right=1, $top=1
+extent: $bottom=-1, $left=-1, $right=1, $top=1
+option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
+option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
+option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
+option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
+option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
+option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
+option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
+option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+--
+edges:
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 270 "x within the cell's top edge" [x] ''
+sums:
+objective: $top=1
+extent: $top=1
+--
+LayoutError: the request gives an extent of the shapes drawn before the routing but no shape, whose margins the cell's top edge keeps, as the cell abuts there
+edges:
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 270 "x within the cell's top edge" [x] ''
+sums:
+objective: $top=1
+extent: $top=1
+--
+LayoutError: frame empty holds no row, where the cell's edges move with each frame's top and bottom rows
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
+  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
+  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+sums:
+objective: $bottom=-1
+extent: $bottom=-1
+--
+LayoutError: frame right: none of its shapes is among those drawn before the routing, whose margins the cell's top edge keeps, as the cell abuts there
+edges:
+  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 140 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 270 "x within the cell's top edge" [x] ''
+  $row.upper -> $top 1465 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $top=1
+extent: $top=1
+--
+edges:
+sums:
+objective: 
+extent: 
+--
+edges:
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  x.x -> $right 100 "x within the cell's right edge" [x] ''
+  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 355 "x within the cell's top edge" [x] ''
+  $zero -> $top 1650 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $right=1, $top=1
+extent: $right=1, $top=1
+--
+edges:
+  $left -> bb.x 225 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 225 "br within the cell's left edge" [br] ''
+  $left -> bt.x 225 "bt within the cell's left edge" [bt] ''
+  $left -> $zero 1400 "shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  $zero -> $top 1650 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $left=-1, $right=1, $top=1
+extent: $left=-1, $right=1, $top=1
+option x 0: $left -> x.x 280 "x within the cell's left edge" [x]
+option x 1: $left -> x.x 205 "x within the cell's left edge" [x]
+option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
+option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
+option x 0: x.y -> $top 230 "x within the cell's top edge" [x]
+option x 1: x.y -> $top 455 "x within the cell's top edge" [x]
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
+  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 355 "x within the cell's top edge" [x] ''
+  $row.upper -> $top 1530 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $bottom=-1, $top=1
+extent: $bottom=-1, $top=1
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
+  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 70 "br within the cell's left edge" [br] ''
+  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
+  $left -> $zero 700 "shapes drawn before within the cell's left edge" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 70 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  $row.upper -> $top 830 "shapes drawn before within the cell's top edge" [] ''
+sums:
+objective: $bottom=-1, $left=-1, $right=1, $top=1
+extent: $bottom=-1, $left=-1, $right=1, $top=1
+option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
+option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
+option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
+option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
+option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
+option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
+option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
+option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
+  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
+  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+  $left -> bb.x 225 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 225 "br within the cell's left edge" [br] ''
+  $left -> bt.x 225 "bt within the cell's left edge" [bt] ''
+  $left -> x.x 230 "x within the cell's left edge" [x] ''
+  $left -> $frame.left -2600 "frame left's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
+  $left -> $frame.right 5655 "frame right's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  x.x -> $right 100 "x within the cell's right edge" [x] ''
+  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
+  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 355 "x within the cell's top edge" [x] ''
+  $row.upper -> $top 1530 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  $row.cc -> $top 245 "frame right's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $bottom=-1, $left=-1, $right=1, $top=1
+extent: $bottom=-1, $left=-1, $right=1, $top=1
+--
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
+  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
+  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
+  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
+  $left -> br.x 70 "br within the cell's left edge" [br] ''
+  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
+  $left -> $frame.left -3300 "frame left's shapes drawn before within the cell's left edge" [] ''
+  $left -> $frame.right 5500 "frame right's shapes drawn before within the cell's left edge" [] ''
+  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
+  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
+  br.x -> $right 70 "br within the cell's right edge" [br] ''
+  $right -> br.x -70 "br within the cell's right edge" [br] ''
+  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
+  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
+  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
+  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 70 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  $row.upper -> $top 830 "frame left's shapes drawn before within the cell's top edge" [] ''
+  $row.cc -> $top 90 "frame right's shapes drawn before within the cell's top edge" [] ''
+sums:
+objective: $bottom=-1, $left=-1, $right=1, $top=1
+extent: $bottom=-1, $left=-1, $right=1, $top=1
+option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
+option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
+option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
+option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
+option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
+option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
+option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
+option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+--
+edges:
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 355 "x within the cell's top edge" [x] ''
+sums:
+objective: $top=1
+extent: $top=1
+--
+LayoutError: the request gives an extent of the shapes drawn before the routing but no shape, whose margins the cell's top edge keeps, as the cell abuts there
+edges:
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 355 "x within the cell's top edge" [x] ''
+sums:
+objective: $top=1
+extent: $top=1
+--
+LayoutError: frame empty holds no row, where the cell's edges move with each frame's top and bottom rows
+edges:
+  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
+  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
+  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
+  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
+  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
+  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
+  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+sums:
+objective: $bottom=-1
+extent: $bottom=-1
+--
+LayoutError: frame right: none of its shapes is among those drawn before the routing, whose margins the cell's top edge keeps, as the cell abuts there
+edges:
+  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
+  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
+  br.y -> $top 225 "br within the cell's top edge" [br] ''
+  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
+  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
+  x.y -> $top 355 "x within the cell's top edge" [x] ''
+  $row.upper -> $top 1530 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+sums:
+objective: $top=1
+extent: $top=1
+--
+edges:
+sums:
+objective: 
+extent: "#;
+
+/// What the Python's `order_differences` gives on these cases (scratch/vias/probe.py).
+const ORDER_DIFFERENCES: &str = r#"--
+w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u]
+n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u]
+--
+v.y -> $row.r 405 'order stack: v below o' [v, o]
+v.y -> $row.r 1330 'order stack: v below o' [v, o]
+$row.r -> $zero 730 'order stack: o below o2' [o, o2]
+--
+w.y -> u.y 590 'own order: w above u, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u]
+w.y -> u.y 150 'own order: w above u, w at the end of a wire 0.5 um wide by x' [w, u]
+--
+v.x -> u.x 180 'orders[3]: v left of u' [v, u]
+v.x -> u.x 510 'orders[3]: v left of u, 0.36 um apart on via1 as cuts of an array' [v, u]
+v.x -> u.x 1105 'orders[3]: v left of u' [v, u]
+v.x -> u.x 1080 'orders[3]: v left of u' [v, u]
+--
+--
+--
+w.x -> $zero -1000 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
+n.x -> $zero -1350 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
+--
+$zero -> w.x 4000 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
+$zero -> n.x 3650 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
+--
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+edges:
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+edges:
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: unsupported direction
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: list must be nonempty without repeated objects
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: list must be nonempty without repeated objects
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: unknown or empty object zz
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: order e: unknown or empty object empty
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: layered: o2 has no shape on m3
+edges:
+  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u]
+n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u]
+--
+v.y -> $row.r 405 'order stack: v below o' [v, o]
+v.y -> $row.r 1330 'order stack: v below o' [v, o]
+$row.r -> $zero 730 'order stack: o below o2' [o, o2]
+--
+w.y -> u.y 1010 'own order: w above u, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u]
+w.y -> u.y 150 'own order: w above u, w at the end of a wire 0.5 um wide by x' [w, u]
+--
+v.x -> u.x 180 'orders[3]: v left of u' [v, u]
+v.x -> u.x 510 'orders[3]: v left of u, 0.36 um apart on via1 as cuts of an array' [v, u]
+v.x -> u.x 1105 'orders[3]: v left of u' [v, u]
+v.x -> u.x 1080 'orders[3]: v left of u' [v, u]
+--
+--
+--
+w.x -> $zero -1000 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
+n.x -> $zero -1350 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
+--
+$zero -> w.x 4000 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
+$zero -> n.x 3650 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
+--
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+edges:
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+edges:
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: unsupported direction
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: list must be nonempty without repeated objects
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: list must be nonempty without repeated objects
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: orders[2]: unknown or empty object zz
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: order e: unknown or empty object empty
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: 
+--
+LayoutError: layered: o2 has no shape on m3
+edges:
+  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
+  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
+  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
+sums:
+objective: 
+extent: "#;
+
+/// What the Python's `access_bounds` gives on these cases (scratch/vias/probe.py).
+const ACCESS_BOUNDS: &str = r#"--
+$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -720
+bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+--
+$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -720
+bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+--
+--
+$zero -> L.y -620 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1020 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -620
+bound acc m1 w (-1150, 1600, -950, 1700) below 1020
+--
+--
+LayoutError: acc: access needs a native pin, via and vertical side
+--
+LayoutError: acc: access needs a native pin, via and vertical side
+--
+LayoutError: acc: native access window is not covered by existing same-net metal
+--
+LayoutError: acc: missing selected straight native escape
+--
+LayoutError: acc: native access currently requires a fixed x lane
+--
+LayoutError: acc: access envelope needs via references
+--
+LayoutError: acc: access envelope vias must share the collector track
+--
+UnspecifiedGeometry: acc: native m1 (y) (-1.15, 0)-(-1.1, 0.1) um obstructs the selected access lane alongside its window; select another native window
+--
+$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -720
+bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+--
+$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -720
+bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+--
+--
+$zero -> L.y -620 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1020 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -620
+bound acc m1 w (-1150, 1600, -950, 1700) below 1020
+--
+--
+LayoutError: acc: access needs a native pin, via and vertical side
+--
+LayoutError: acc: access needs a native pin, via and vertical side
+--
+LayoutError: acc: native access window is not covered by existing same-net metal
+--
+LayoutError: acc: missing selected straight native escape
+--
+LayoutError: acc: native access currently requires a fixed x lane
+--
+LayoutError: acc: access envelope needs via references
+--
+LayoutError: acc: access envelope vias must share the collector track
+--
+UnspecifiedGeometry: acc: native m1 (y) (-1.15, 0)-(-1.1, 0.1) um obstructs the selected access lane alongside its window; select another native window"#;
+
+// ---------------------------------------------------------------------------
+// Values past 64 bits, refused where a 64-bit type takes them, each on both
+// sides of its boundary, in the words of past_64_bits_test.py.
+
+const MOST: i128 = i64::MAX as i128;
+const LEAST: i128 = i64::MIN as i128;
+
+/// A fixed footprint from `x0, y0` to `x1, y1` from the origin.
+fn fixed_box(owner: &str, layer: &str, net: &str, r: (i128, i128, i128, i128)) -> Footprint {
+    Footprint {
+        owner: owner.into(),
+        layer: layer.into(),
+        net: net.into(),
+        x0: Expr::new("$zero", r.0),
+        y0: Expr::new("$zero", r.1),
+        x1: Expr::new("$zero", r.2),
+        y1: Expr::new("$zero", r.3),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    }
+}
+
+#[test]
+fn the_reviews_orders_of_objects_at_either_end_of_64_bits_are_refused() {
+    // Two fixed, layerless objects, A at the low end of 64 bits and B at the
+    // high, ordered either way, kept the grid's space apart (no segment, so
+    // the layerless space is the grid's): the order that holds whatever the
+    // coordinates, which the Python dropped, and the one that can't hold,
+    // each refused where the Constraints would hold it.
+    let tech = tech("sky130A");
+    let objects = ordered(vec![
+        (
+            "A".to_string(),
+            Object::of(Rect::new(i64::MIN + 1000, 0, i64::MIN + 2000, 100)),
+        ),
+        (
+            "B".to_string(),
+            Object::of(Rect::new(i64::MAX - 1999, 0, i64::MAX - 999, 100)),
+        ),
+    ]);
+    let extents = ordered(vec![
+        (
+            "A".to_string(),
+            vec![fixed_box("A", "", "", (LEAST + 1000, 0, LEAST + 2000, 100))],
+        ),
+        (
+            "B".to_string(),
+            vec![fixed_box("B", "", "", (MOST - 1999, 0, MOST - 999, 100))],
+        ),
+    ]);
+    let widened_by = Ordered::new();
+    let spaced = spacings::Asked::default();
+    let spaces = OrderSpaces {
+        tech: &tech,
+        extents,
+        own: Ordered::new(),
+        widened_by: &widened_by,
+        objects: &objects,
+        default_space: tech.grid(),
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    for (items, distance) in [
+        (["A", "B"], (LEAST + 2000) + 5 - (MOST - 1999)),
+        (["B", "A"], (MOST - 999) + 5 - (LEAST + 1000)),
+    ] {
+        let graph = Graph {
+            orders: vec![SpatialOrder {
+                direction: EnumValue::from(Towards::LEFT_TO_RIGHT),
+                items: items.iter().map(|i| i.to_string()).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut cs = constraints(&[]);
+        let rounded = -floor_div_wide(-distance, 5) * 5;
+        assert_eq!(
+            graph_orders(&mut cs, &graph, &spaces, &[]),
+            Err(Error::Layout(format!(
+                "orders[0]: {} left of {}: $zero - $zero >= {rounded} nm, past the 64 bits in \
+                 which the solve holds a difference",
+                items[0], items[1]
+            )))
+        );
+    }
+}
+
+#[test]
+fn a_width_that_the_rules_take_is_held_in_64_bits() {
+    let tech = tech("sky130A");
+    assert_eq!(
+        wide_space(&tech, "m1", MOST, "metal"),
+        Ok(tech.wide_space("m1", i64::MAX).expect("a space"))
+    );
+    assert_eq!(
+        wide_space(&tech, "m1", MOST + 1, "metal"),
+        Err(Error::Layout(format!(
+            "metal: {} nm wide, past the 64 bits in which the rules take a width",
+            MOST + 1
+        )))
+    );
+    // An order's wide metal, a footprint whose narrower side passes 64 bits
+    // by one, and one at them.
+    let other = fixed_box("o", "m1", "b", (0, 0, 100, 100));
+    let objects = Ordered::new();
+    let widened_by = Ordered::new();
+    let spaced = spacings::Asked::default();
+    let order = SpatialOrder {
+        direction: EnumValue::from(Towards::LEFT_TO_RIGHT),
+        items: vec!["o".into(), "w".into()],
+        ..Default::default()
+    };
+    for (low, refused) in [(-1, true), (0, false)] {
+        let spaces = OrderSpaces {
+            tech: &tech,
+            extents: ordered(vec![
+                (
+                    "w".to_string(),
+                    vec![fixed_box("w", "m1", "a", (low, low, MOST, MOST))],
+                ),
+                ("o".to_string(), vec![other.clone()]),
+            ]),
+            own: Ordered::new(),
+            widened_by: &widened_by,
+            objects: &objects,
+            default_space: tech.grid(),
+            spaced: &spaced,
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let found = order_differences(&spaces, &order, "order");
+        if refused {
+            assert_eq!(
+                found,
+                Err(Error::Layout(format!(
+                    "order: w's m1: {} nm wide, past the 64 bits in which the rules take a width",
+                    MOST + 1
+                )))
+            );
+        } else {
+            assert_eq!(found.map(|d| d.len()), Ok(1));
+        }
+    }
+}
+
+#[test]
+fn an_accesss_bound_is_held_in_64_bits() {
+    let access = NativeAccess {
+        name: "acc".into(),
+        pin: "p".into(),
+        landing: "v".into(),
+        ..Default::default()
+    };
+    let obstacle = shape("m1", (0, 0, 10, 10), "n");
+    assert_eq!(limit_of(&access, &obstacle, "above", MOST), Ok(i64::MAX));
+    assert_eq!(
+        limit_of(&access, &obstacle, "above", MOST + 1),
+        Err(Error::Layout(format!(
+            "acc: a bound of {} nm above native m1 (n) {}, past the 64 bits in which its \
+             message holds it",
+            MOST + 1,
+            obstacle.rect
+        )))
+    );
+}
+
+#[test]
+fn a_runs_rectangles_for_its_area_are_held_in_64_bits() {
+    // A run 10 nm wide, the first length that its area tries, and a pad at
+    // its end whose edge that length takes past 64 bits by one, and one to
+    // them.
+    let tech = tech("sky130A");
+    let run = seg("s", "m1", "a", "b", RIGHT, 10);
+    let grid = i128::from(tech.grid());
+    let need = i128::from(tech.area("m1").expect("an area"));
+    let alone = grid.max(-floor_div_wide(-need, 10) - 10);
+    let tried = -floor_div_wide(-alone, grid) * grid - grid;
+    for (edge, refused) in [(MOST - tried + 1, true), (MOST - tried, false)] {
+        let edge = i64::try_from(edge).expect("an edge");
+        let pad = shape("m1", (-5, -5, edge, 5), "a");
+        let found = least_length(&tech, &run, &[], &[pad], 10);
+        if refused {
+            assert_eq!(
+                found,
+                Err(Error::Layout(format!(
+                    "run of s: its m1 {tried} nm long with its ends' pads, past the 64 bits in \
+                     which the rules take a rectangle"
+                )))
+            );
+        } else {
+            assert_eq!(found, Ok(grid));
+        }
+    }
+}
+
+#[test]
+fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
+    // The wide metal's space of native metal of another net in an access's
+    // lane, and of its landing's own pad, each the widest that 64 bits
+    // hold, which a proof of the landing clear of it reads.
+    let tech = tech("sky130A");
+    let window = shape("m1", (-1200, -800, -800, 1200), "x");
+    let graph = Graph {
+        nodes: vec![pin("pa", "pa"), via_node("L", "m1", "m2")],
+        segments: vec![seg("e", "m1", "pa", "L", UP, 0)],
+        accesses: vec![NativeAccess {
+            name: "acc".into(),
+            pin: "pa".into(),
+            landing: "L".into(),
+            side: EnumValue::from(AccessSide::UP),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let nodes = nodes_of_graph(&graph);
+    let huge = (i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    let small = (-1150, 1600, -950, 1700);
+    let none = Ordered::new();
+    let spaced = Asked::default();
+    let placed = vec![shape("m1", (-1300, -900, -700, 1300), "x")];
+    for (pad, native, words) in [
+        (
+            (-100, -100, 100, 100),
+            huge,
+            format!(
+                "acc: native m1 (q) {}: {} nm wide",
+                Rect::new(huge.0, huge.1, huge.2, huge.3),
+                u64::MAX
+            ),
+        ),
+        (
+            huge,
+            small,
+            format!(
+                "acc: its landing's m1 pad {}: {} nm wide",
+                Rect::new(huge.0, huge.1, huge.2, huge.3),
+                u64::MAX
+            ),
+        ),
+    ] {
+        let lanes = Lanes {
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            caps: ordered(vec![
+                (
+                    "pa".to_string(),
+                    vec![shape("m1", (-200, -70, 200, 70), "x")],
+                ),
+                ("L".to_string(), vec![shape("m1", pad, "x")]),
+            ]),
+            access_choice: Ordered::new(),
+            placed_shapes: &placed,
+            placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+            drawn_by_layer: ordered(vec![("m1".to_string(), vec![shape("m1", native, "q")])]),
+            default_space: 280,
+            spaced: &spaced,
+            shape_rows: &none,
+            shape_frames: &none,
+            rows_at: &Ordered::new(),
+        };
+        assert_eq!(
+            access_bounds(&lanes, &mut constraints(&[]), None, None),
+            Err(Error::Layout(format!(
+                "{words}, past the 64 bits in which the rules take a width"
+            )))
+        );
+    }
+}
+
+fn nodes_of_graph(graph: &Graph) -> Ordered<String, Node> {
+    ordered(
+        graph
+            .nodes
+            .iter()
+            .map(|n| (proofs::name(n).to_string(), n.clone()))
+            .collect(),
+    )
+}
+
+#[test]
+fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
+    // Native metal of another net below the access's window and above it,
+    // and a landing whose pad stands at the top of 64 bits, or at their
+    // bottom: the landing's bound above the metal below, and below the metal
+    // above, each past them by the pad's reach.
+    let tech = tech("sky130A");
+    let window = shape("m1", (-1200, -800, -800, 1200), "x");
+    let graph = Graph {
+        nodes: vec![pin("pa", "pa"), via_node("L", "m1", "m2")],
+        segments: vec![seg("e", "m1", "pa", "L", UP, 0)],
+        accesses: vec![NativeAccess {
+            name: "acc".into(),
+            pin: "pa".into(),
+            landing: "L".into(),
+            side: EnumValue::from(AccessSide::UP),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let nodes = nodes_of_graph(&graph);
+    let none = Ordered::new();
+    let spaced = Asked::default();
+    let placed = vec![shape("m1", (-1300, -900, -700, 1300), "x")];
+    for (pad, native, side) in [
+        (
+            (-100, i64::MAX - 10, 100, i64::MAX),
+            (-1150, -2000, -950, -1500),
+            "above",
+        ),
+        (
+            (-100, i64::MIN, 100, i64::MIN + 10),
+            (-1150, 1600, -950, 1700),
+            "below",
+        ),
+    ] {
+        let limit = if side == "above" {
+            i128::from(native.3) + 280 - i128::from(pad.1)
+        } else {
+            i128::from(native.1) - 280 - i128::from(pad.3)
+        };
+        let obstacle = shape("m1", native, "q");
+        let lanes = Lanes {
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            caps: ordered(vec![
+                (
+                    "pa".to_string(),
+                    vec![shape("m1", (-200, -70, 200, 70), "x")],
+                ),
+                ("L".to_string(), vec![shape("m1", pad, "x")]),
+            ]),
+            access_choice: Ordered::new(),
+            placed_shapes: &placed,
+            placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+            drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
+            default_space: 280,
+            spaced: &spaced,
+            shape_rows: &none,
+            shape_frames: &none,
+            rows_at: &Ordered::new(),
+        };
+        assert_eq!(
+            access_bounds(&lanes, &mut constraints(&[]), None, None),
+            Err(Error::Layout(format!(
+                "acc: a bound of {limit} nm {side} native m1 (q) {}, past the 64 bits in which \
+                 its message holds it",
+                obstacle.rect
+            ))),
+            "{side}"
+        );
+    }
+}

@@ -61,6 +61,10 @@ pub enum Error {
     OutOfBudget,
     /// A Fault: a fault of the solver.
     Fault(String),
+    /// A LayoutError, a refusal of the request: a value derived from it past
+    /// the 64 bits in which the solve holds a difference, a bound or a
+    /// coefficient, in its words (the crate `constraints`' `add` and `row`).
+    Refused(String),
 }
 
 impl Error {
@@ -104,7 +108,9 @@ impl Error {
                  decides them",
                 listed(names)
             ),
-            Error::WorkLimit(message) | Error::Fault(message) => message.clone(),
+            Error::WorkLimit(message) | Error::Fault(message) | Error::Refused(message) => {
+                message.clone()
+            }
             Error::OutOfBudget => format!(
                 "the metric solve exceeded its budget of {} of CP-SAT's deterministic \
                  units",
@@ -615,15 +621,25 @@ impl<S: Solver> IntegerMetric<S> {
     }
 
     /// Whether a point that meets the rows has `values`, every other
-    /// coordinate within half the box (`anchored`).
-    pub fn anchored(&mut self, values: &[(String, i64)]) -> Result<bool, Error> {
+    /// coordinate within half the box (`anchored`): none where a value is
+    /// beyond it, however far, as the Python's int may be.
+    pub fn anchored(&mut self, values: &[(String, i128)]) -> Result<bool, Error> {
         let half = cpsat::BOX / 2;
         if values
             .iter()
-            .any(|(_, v)| v.unsigned_abs() > half.unsigned_abs())
+            .any(|(_, v)| v.unsigned_abs() > half.unsigned_abs().into())
         {
             return Ok(false);
         }
+        let values: Vec<(String, i64)> = values
+            .iter()
+            .map(|(n, v)| {
+                (
+                    n.clone(),
+                    i64::try_from(*v).expect("a value within the box"),
+                )
+            })
+            .collect();
         let index = indices(&self.names);
         let arrays = &self.arrays;
         let mut lower: Vec<i64> = arrays
@@ -636,7 +652,7 @@ impl<S: Solver> IntegerMetric<S> {
             .iter()
             .map(|&v| if v == cpsat::NO_UPPER { half } else { v })
             .collect();
-        for (name, value) in values {
+        for (name, value) in &values {
             let at = *index.get(name.as_str()).expect("an anchored variable");
             lower[at] = *value;
             upper[at] = *value;

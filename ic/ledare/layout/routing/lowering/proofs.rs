@@ -1,9 +1,11 @@
 //! The lowering's proofs, in Rust (proposals/lowering_in_rust.md, steps 6
 //! and 7): of proofs.py, the graph's checks against its request
 //! (`checked`), which the reading reads, each refusal in the Python's
-//! words and the first that it meets; the separation proof, what it takes
-//! as one conductor, the gaps that no fill closes and the final check of
-//! the connections by one cut come with step 7. The graph is graph.proto's
+//! words and the first that it meets; and whether the relations prove two
+//! shapes apart (`proven`, `separated`), which the accesses' bounds read;
+//! what the separation proof lacks, what it takes as one conductor, the
+//! gaps that no fill closes and the final check of the connections by one
+//! cut come with step 7. The graph is graph.proto's
 //! messages; its mappings keep their order of insertion, as the Python's
 //! dicts do (`exact::Ordered`). A rail's height, which a segment that
 //! continues it takes as its width, is exact past 64 bits, as Python's
@@ -11,15 +13,19 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use constraints::Constraints;
 use exact::{Ordered, floor_div_wide, true_divide_wide};
-use graph_rows::horizontal;
+use geometry::Rect;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
 use lowered_rows::Object;
+use metric::Solver;
+use placing::{Expr, Footprint};
 use python_format::{format_g, repr};
 use request::Request;
+use routing_ir::horizontal;
 use shapes::Shape;
 use tech::Tech;
 
@@ -54,6 +60,74 @@ pub fn name(node: &Node) -> &str {
 /// as Python's division of ints, past 64 bits too.
 pub fn um(nm: i128) -> String {
     format_g(true_divide_wide(nm, 1000))
+}
+
+/// Whether `constraints` prove `low` at least `gap` past `high` (`proven`):
+/// by the differences' longest path, else, with `metric`, by the last
+/// solve's metric's minimum (`Constraints.bound`). The metric's error where
+/// its query raises one.
+pub fn proven<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    low: &Expr,
+    high: &Expr,
+    gap: i64,
+    metric: bool,
+) -> Result<bool, metric::Error> {
+    // Most proofs already follow from the cheaper difference-only closure.
+    let need = high.offset - low.offset + i128::from(gap);
+    let distance = constraints.distance(&high.variable, &low.variable)?;
+    if distance.is_some_and(|d| d >= need) {
+        return Ok(true);
+    }
+    if !metric {
+        return Ok(false);
+    }
+    let distance = constraints.bound(&high.variable, &low.variable)?;
+    Ok(distance.is_some_and(|d| d >= need))
+}
+
+/// Whether `constraints` prove `a` and `b` `space` apart, on one side of
+/// the other (`separated`). A proof holds at every point that meets them,
+/// so given their rectangles at one, `at`, as the solve chose it, only the
+/// sides on which they are that far apart there are tried. Every cheap
+/// proof is tried before any bound is solved for, each side in turn, left,
+/// right, below and above, as the Python's `any` stops at the first.
+pub fn separated<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    a: &Footprint,
+    b: &Footprint,
+    space: i64,
+    at: Option<(&Rect, &Rect)>,
+) -> Result<bool, metric::Error> {
+    let mut directions = vec![
+        (&b.x0, &a.x1),
+        (&a.x0, &b.x1),
+        (&b.y0, &a.y1),
+        (&a.y0, &b.y1),
+    ];
+    if let Some((r, s)) = at {
+        let gap = |high: i64, low: i64| i128::from(high) - i128::from(low);
+        let apart = [
+            gap(s.x0, r.x1),
+            gap(r.x0, s.x1),
+            gap(s.y0, r.y1),
+            gap(r.y0, s.y1),
+        ];
+        directions = directions
+            .into_iter()
+            .zip(apart)
+            .filter(|&(_, by)| by >= i128::from(space))
+            .map(|(d, _)| d)
+            .collect();
+    }
+    for metric in [false, true] {
+        for &(low, high) in &directions {
+            if proven(constraints, low, high, space, metric)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// A graph as `checked` checks it against its request (`_Checked`): the

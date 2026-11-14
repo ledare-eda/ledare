@@ -1,0 +1,168 @@
+//! The routing IR's methods as graph.py, orders.py and transforms.py give
+//! them, each answer the Python's (scratch/vias/probe.py): a segment's
+//! horizontality by each direction; an order's axis, edges and label by
+//! each direction, of no item, one and three, with and without a name and
+//! a label; and each side under each transform.
+
+use buffa::EnumValue;
+use graph_rust_proto::ledare::routing::boundary::Side;
+use graph_rust_proto::ledare::routing::correspondence::Transform;
+use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::spatial_order::Direction as Towards;
+
+use super::*;
+
+/// `lines` against the Python's `expected`.
+fn check(lines: &[String], expected: &str) {
+    assert_eq!(lines.join("\n"), expected);
+}
+
+fn py_bool(b: bool) -> &'static str {
+    if b { "True" } else { "False" }
+}
+
+fn list(items: &[&str]) -> String {
+    let items: Vec<String> = items.iter().map(|i| format!("'{i}'")).collect();
+    format!("[{}]", items.join(", "))
+}
+
+#[test]
+fn a_segment_is_horizontal_left_or_right() {
+    let lines: Vec<String> = [
+        (Direction::RIGHT, "right"),
+        (Direction::LEFT, "left"),
+        (Direction::UP, "up"),
+        (Direction::DOWN, "down"),
+    ]
+    .iter()
+    .map(|&(d, word)| {
+        let s = Segment {
+            direction: EnumValue::from(d),
+            ..Default::default()
+        };
+        format!("{word} {}", py_bool(horizontal(&s)))
+    })
+    .collect();
+    check(&lines, HORIZONTAL);
+}
+
+#[test]
+fn an_orders_axis_edges_and_label_are_the_pythons() {
+    let mut lines = Vec::new();
+    for (towards, word) in [
+        (Towards::LEFT_TO_RIGHT, "left_to_right"),
+        (Towards::BOTTOM_TO_TOP, "bottom_to_top"),
+        (Towards::TOP_TO_BOTTOM, "top_to_bottom"),
+    ] {
+        for items in [&[][..], &["a"][..], &["a", "b", "c"][..]] {
+            for (name, label) in [("", ""), ("n", ""), ("n", "lab"), ("", "lab")] {
+                let o = SpatialOrder {
+                    direction: EnumValue::from(towards),
+                    items: items.iter().map(|i| i.to_string()).collect(),
+                    name: name.into(),
+                    label: label.into(),
+                    ..Default::default()
+                };
+                let found: Vec<String> = edges(&o)
+                    .iter()
+                    .map(|(a, b)| format!("('{a}', '{b}')"))
+                    .collect();
+                lines.push(format!(
+                    "{word} {} '{name}' '{label}': {} [{}] {}",
+                    list(items),
+                    axis(&o),
+                    found.join(", "),
+                    labelled(&o, 7)
+                ));
+            }
+        }
+    }
+    check(&lines, ORDERS);
+}
+
+#[test]
+fn each_side_is_where_each_transform_takes_it() {
+    let name = |s: Side| match s {
+        Side::TOP => "top",
+        Side::BOTTOM => "bottom",
+        Side::LEFT => "left",
+        _ => "right",
+    };
+    let mut lines = Vec::new();
+    for side in [Side::TOP, Side::BOTTOM, Side::LEFT, Side::RIGHT] {
+        for (t, word) in [
+            (Transform::MIRROR_X, "mirror_x"),
+            (Transform::MIRROR_Y, "mirror_y"),
+            (Transform::HALF_TURN, "half_turn"),
+        ] {
+            let found = transformed_side(side, t).expect("a side");
+            lines.push(format!("{} {word}: {}", name(side), name(found)));
+        }
+    }
+    check(&lines, TRANSFORMED_SIDE);
+    assert_eq!(
+        transformed_side(Side::TOP, Transform::TRANSFORM_UNSPECIFIED),
+        None
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The Python's answers.
+
+/// What the Python's `horizontal` gives on these cases (scratch/vias/probe.py).
+const HORIZONTAL: &str = r#"right True
+left True
+up False
+down False"#;
+
+/// What the Python's `orders` gives on these cases (scratch/vias/probe.py).
+const ORDERS: &str = r#"left_to_right [] '' '': x [] orders[7]
+left_to_right [] 'n' '': x [] order n
+left_to_right [] 'n' 'lab': x [] lab
+left_to_right [] '' 'lab': x [] lab
+left_to_right ['a'] '' '': x [] orders[7]
+left_to_right ['a'] 'n' '': x [] order n
+left_to_right ['a'] 'n' 'lab': x [] lab
+left_to_right ['a'] '' 'lab': x [] lab
+left_to_right ['a', 'b', 'c'] '' '': x [('a', 'b'), ('b', 'c')] orders[7]
+left_to_right ['a', 'b', 'c'] 'n' '': x [('a', 'b'), ('b', 'c')] order n
+left_to_right ['a', 'b', 'c'] 'n' 'lab': x [('a', 'b'), ('b', 'c')] lab
+left_to_right ['a', 'b', 'c'] '' 'lab': x [('a', 'b'), ('b', 'c')] lab
+bottom_to_top [] '' '': y [] orders[7]
+bottom_to_top [] 'n' '': y [] order n
+bottom_to_top [] 'n' 'lab': y [] lab
+bottom_to_top [] '' 'lab': y [] lab
+bottom_to_top ['a'] '' '': y [] orders[7]
+bottom_to_top ['a'] 'n' '': y [] order n
+bottom_to_top ['a'] 'n' 'lab': y [] lab
+bottom_to_top ['a'] '' 'lab': y [] lab
+bottom_to_top ['a', 'b', 'c'] '' '': y [('a', 'b'), ('b', 'c')] orders[7]
+bottom_to_top ['a', 'b', 'c'] 'n' '': y [('a', 'b'), ('b', 'c')] order n
+bottom_to_top ['a', 'b', 'c'] 'n' 'lab': y [('a', 'b'), ('b', 'c')] lab
+bottom_to_top ['a', 'b', 'c'] '' 'lab': y [('a', 'b'), ('b', 'c')] lab
+top_to_bottom [] '' '': y [] orders[7]
+top_to_bottom [] 'n' '': y [] order n
+top_to_bottom [] 'n' 'lab': y [] lab
+top_to_bottom [] '' 'lab': y [] lab
+top_to_bottom ['a'] '' '': y [] orders[7]
+top_to_bottom ['a'] 'n' '': y [] order n
+top_to_bottom ['a'] 'n' 'lab': y [] lab
+top_to_bottom ['a'] '' 'lab': y [] lab
+top_to_bottom ['a', 'b', 'c'] '' '': y [('c', 'b'), ('b', 'a')] orders[7]
+top_to_bottom ['a', 'b', 'c'] 'n' '': y [('c', 'b'), ('b', 'a')] order n
+top_to_bottom ['a', 'b', 'c'] 'n' 'lab': y [('c', 'b'), ('b', 'a')] lab
+top_to_bottom ['a', 'b', 'c'] '' 'lab': y [('c', 'b'), ('b', 'a')] lab"#;
+
+/// What the Python's `transformed_side` gives on these cases (scratch/vias/probe.py).
+const TRANSFORMED_SIDE: &str = r#"top mirror_x: top
+top mirror_y: bottom
+top half_turn: bottom
+bottom mirror_x: bottom
+bottom mirror_y: top
+bottom half_turn: top
+left mirror_x: right
+left mirror_y: left
+left half_turn: right
+right mirror_x: left
+right mirror_y: right
+right half_turn: left"#;

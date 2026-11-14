@@ -38,10 +38,15 @@ message Event {
   }
 }
 
-// A variable and its coefficient, or its value.
+// A variable and its coefficient, or its value: in `coefficient` where it
+// fits its 64 bits, else in decimal in `wide`, `coefficient` then 0, as a
+// value that the Constraints give back, exact, may pass them (an anchored
+// value of a path's length). Both sides write a value so, byte for byte
+// alike.
 message Term {
   string variable = 1;
   sint64 coefficient = 2;
+  string wide = 3;
 }
 
 // Terms where a mapping may be absent (None) rather than empty.
@@ -89,9 +94,13 @@ message Footprint {
   repeated string of = 9;
 }
 
+// A footprint's edge: its variable and its offset, in `offset` where it
+// fits its 64 bits, else in decimal in `wide`, `offset` then 0, as an edge
+// of 64 bits less a row's offset may pass them.
 message Expression {
   string variable = 1;
   sint64 offset = 2;
+  string wide = 3;
 }
 
 // A Constraints as assembled (constraints.py): its grid, its pinned

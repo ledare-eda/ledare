@@ -1,0 +1,547 @@
+"""Tests the lowering's refusal of a value derived from its request that
+passes a 64-bit type where that type takes it (decisions/authored_routing.md,
+"The lowering's requests and its results ... are messages ..."): the
+Constraints' differences, bounds and coefficients, each where the
+Constraints hold it, before they hold or drop it; the rows of the solve,
+where the lowering makes them; an access's bound, where its record holds
+it; and the widths, lengths and rectangles that the rules' `_core` takes,
+before it takes them. Each on both sides of its boundary, and the cases
+that a review found, where the Rust narrowed sooner than the Python: two
+orders of fixed objects at either end of 64 bits, one held whatever the
+coordinates, which the Python dropped, and one that can't hold, and a near
+pair's side relaxed by a `big` past 64 bits, whose row the Python dropped
+as the pair's other side holds."""
+
+from __future__ import annotations
+
+import unittest
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.routing import graph_pb2
+from ic.ledare.layout.routing.graph import Graph, NativeAccess, Pin, Segment, Via
+from ic.ledare.layout.routing.lowering import (
+    graph_rows,
+    lower,
+    lowering_pb2,
+    via_rows,
+)
+from ic.ledare.layout.routing.lowering.constraints import Constraints, kept_row
+from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice
+from ic.ledare.layout.routing.lowering.sides import NearPair
+from ic.ledare.layout.routing.lowering.spacings import Asked
+from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk.pdk import Pdk
+
+MOST = 2**63 - 1
+LEAST = -(2**63)
+
+
+def _tech(pdk: str = "sky130A") -> Tech:
+    return Tech(Pdk(pdks.load(pdk).descriptor))
+
+
+def _difference(reason: str, a: str, b: str, value: int, unit: str = "nm") -> str:
+    return (
+        f"{reason}: {b} - {a} >= {value} {unit}, past the 64 bits in which the "
+        "solve holds a difference"
+    )
+
+
+def _coefficient(reason: str, name: str, value: int) -> str:
+    return (
+        f"{reason}: {name}'s coefficient {value}, past the 64 bits in which the "
+        "solve holds a row"
+    )
+
+
+def _bound(reason: str, value: int) -> str:
+    return (
+        f"{reason}: a bound of {value} grid steps, past the 64 bits in which the "
+        "solve holds a row"
+    )
+
+
+def _orders(first: str, second: str) -> lowering_pb2.LoweringRequest:
+    """An exported native pin and two fixed, layerless objects at either end
+    of 64 bits, `first` ordered left of `second`, on sky130A."""
+    m = lowering_pb2.Request()
+    m.placed.SetInParent()
+    m.completion = lowering_pb2.Request.RULE
+    m.rules.CopyFrom(pdks.load("sky130A").descriptor)
+    m.circuit.name = m.circuit.module.name = "review"
+    m.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    m.circuit.module.ports.add(name="a", direction=3)
+    m.graph.nodes.add().pin.CopyFrom(
+        graph_pb2.Pin(name="p", source="p", native_area=graph_pb2.Pin.OFF)
+    )
+    m.graph.exports.add(net="a", segment="p")
+    pin = m.pins.add(name="p").shape
+    pin.layer, pin.net = "m1", "a"
+    pin.rect.x0, pin.rect.y0, pin.rect.x1, pin.rect.y1 = -100, -100, 100, 100
+    for name, x0, x1 in (
+        ("A", LEAST + 1000, LEAST + 2000),
+        ("B", MOST - 1999, MOST - 999),
+    ):
+        o = m.objects.objects.add(name=name)
+        o.rect.x0, o.rect.y0, o.rect.x1, o.rect.y1 = x0, 0, x1, 100
+    m.graph.orders.add(
+        direction=graph_pb2.SpatialOrder.LEFT_TO_RIGHT, items=[first, second]
+    )
+    return lowering_pb2.LoweringRequest(first=m)
+
+
+class ReviewTest(unittest.TestCase):
+    def test_an_order_held_whatever_the_coordinates_is_refused(self) -> None:
+        # Its distance, 4005 nm past -2^64, the Python dropped, as both
+        # objects are fixed, and the Rust narrowed: refused in both.
+        result = lower.lowered(_orders("A", "B"))
+        self.assertEqual(result.failure.refused.kind, lowering_pb2.Refused.REQUEST)
+        # A's right edge and the grid's space less B's left edge, rounded up
+        # to the grid.
+        distance = (LEAST + 2000) + 5 - (MOST - 1999)
+        self.assertEqual(
+            result.failure.refused.text,
+            _difference(
+                "orders[0]: A left of B", "$zero", "$zero", -(-distance // 5) * 5
+            ),
+        )
+
+    def test_an_order_that_cant_hold_is_refused(self) -> None:
+        result = lower.lowered(_orders("B", "A"))
+        self.assertEqual(result.failure.refused.kind, lowering_pb2.Refused.REQUEST)
+        distance = (MOST - 999) + 5 - (LEAST + 1000)
+        self.assertEqual(
+            result.failure.refused.text,
+            _difference(
+                "orders[0]: B left of A", "$zero", "$zero", -(-distance // 5) * 5
+            ),
+        )
+
+    def test_a_near_pairs_relaxation_past_64_bits_is_refused(self) -> None:
+        # A choice of two options with no differences, and a pad near a
+        # shape whose first side the differences leave open, its row
+        # relaxed by `big`, and whose second side already holds, which drops
+        # that row: refused where `big`'s grid steps pass 64 bits, as the
+        # row holds them as a coefficient.
+        choice = CutChoice(
+            "v", (("v", frozenset(["via"])),), ((("via", "x"),), (("via", "y"),))
+        )
+        near = NearPair(
+            "v",
+            frozenset(["x"]),
+            (("a", "b", 5, "first", ("v",)), ("$zero", "$zero", 0, "held", ("v",))),
+            "near",
+        )
+        graph = Graph((Via("v", "m1", "m2"),), ())
+        for big, refused in ((5 * 2**63, None), (5 * 2**63 + 1, -(2**63) - 1)):
+            with self.subTest(big=big):
+                rows = via_rows.OptionRows({"v": [[], []]})
+                choose = lambda: via_rows.choose_cuts(  # noqa: E731
+                    Constraints(5, {}), graph, [choice], rows, {}, [near], big
+                )
+                if refused is None:
+                    self.assertEqual(len(choose().rows), 1)
+                    continue
+                with self.assertRaises(LayoutError) as caught:
+                    choose()
+                self.assertEqual(
+                    str(caught.exception),
+                    _coefficient("first", "$binary.side.0.0", refused),
+                )
+
+
+class ConstraintsTest(unittest.TestCase):
+    def _refused(self, words: str, state) -> None:  # noqa: ANN001
+        with self.assertRaises(LayoutError) as caught:
+            state()
+        self.assertEqual(str(caught.exception), words)
+
+    def test_a_difference_is_held_in_64_bits_as_the_edge_keeps_it(self) -> None:
+        c = Constraints(1)
+        c.add("$zero", "a", MOST, "most")
+        c.add("a", "b", LEAST, "least")
+        self.assertEqual([e.distance for e in c.edges], [MOST, LEAST])
+        self._refused(
+            _difference("past", "$zero", "a", MOST + 1),
+            lambda: c.add("$zero", "a", MOST + 1, "past"),
+        )
+        self._refused(
+            _difference("under", "a", "b", LEAST - 1),
+            lambda: c.add("a", "b", LEAST - 1, "under"),
+        )
+        # Rounded up to the grid first: 2^63 - 3 is on a grid of 5, 2^63 - 2
+        # rounds past 64 bits.
+        g = Constraints(5)
+        g.add("$zero", "a", MOST - 2, "on the grid")
+        self._refused(
+            _difference("rounded", "$zero", "a", MOST + 3),
+            lambda: g.add("$zero", "a", MOST - 1, "rounded"),
+        )
+        # A pinned variable's value counts, and a difference that holds
+        # wherever the coordinates are is refused before it is dropped.
+        p = Constraints(1, {"$row.r": 2**62})
+        p.add("$row.r", "a", 2**62 - 1, "pinned")
+        self._refused(
+            _difference("pinned past", "$row.r", "a", MOST + 1),
+            lambda: p.add("$row.r", "a", 2**62, "pinned past"),
+        )
+        p.add("$zero", "$zero", LEAST, "held")
+        self._refused(
+            _difference("held past", "$zero", "$zero", LEAST - 1),
+            lambda: p.add("$zero", "$zero", LEAST - 1, "held past"),
+        )
+        self._refused(
+            _difference("rows apart", "$row.r", "$row.s", 2**62 + 2**63),
+            lambda: Constraints(1, {"$row.r": 2**62, "$row.s": -(2**63)}).equal(
+                "$row.r", "$row.s", "rows apart"
+            ),
+        )
+
+    def test_a_reflection_and_a_sum_hold_their_totals_in_64_bits(self) -> None:
+        c = Constraints(1)
+        c.reflected("a", "b", MOST, "most")
+        self._refused(
+            _bound("past", MOST + 1), lambda: c.reflected("a", "b", MOST + 1, "past")
+        )
+        # Refused before the grid is checked, as the row holds the total.
+        self._refused(
+            _bound("off the grid", MOST + 1),
+            lambda: Constraints(5).reflected(
+                "a", "b", 5 * (MOST + 1) + 1, "off the grid"
+            ),
+        )
+        c.summed((("a", 1), ("b", -1)), LEAST, "least")
+        self._refused(
+            _bound("under", LEAST - 1),
+            lambda: c.summed((("a", 1),), LEAST - 1, "under"),
+        )
+        c.summed((("a", 2**62), ("a", 2**62 - 1)), 0, "coefficients")
+        self._refused(
+            _coefficient("summed", "a", 2**63),
+            lambda: c.summed((("a", 2**62), ("a", 2**62)), 0, "summed"),
+        )
+        p = Constraints(1, {"$row.r": 2**62})
+        self._refused(
+            _bound("pinned", LEAST - 1),
+            lambda: p.summed((("$row.r", 2), ("a", 1)), -1, "pinned"),
+        )
+
+    def test_a_choice_holds_its_differences_and_its_relaxation_in_64_bits(self) -> None:
+        c = Constraints(1)
+        c.one_of(
+            "most",
+            [[("$zero", "x", MOST, "far", ())], [("x", "$zero", 0, "near", ())]],
+            "most",
+            big=2**63,
+        )
+        self._refused(
+            _difference("too far", "$zero", "x", MOST + 1, "grid steps"),
+            lambda: c.one_of(
+                "past",
+                [
+                    [("$zero", "x", MOST + 1, "too far", ())],
+                    [("x", "$zero", 0, "n", ())],
+                ],
+                "past",
+                big=10,
+            ),
+        )
+        # A difference that the pinned variables decide is refused before
+        # it is dropped.
+        self._refused(
+            _difference("decided", "$row.r", "$zero", LEAST - 1, "grid steps"),
+            lambda: Constraints(1, {"$row.r": -1}).one_of(
+                "decided",
+                [[("$row.r", "$zero", LEAST, "decided", ())], [("x", "y", 1, "n", ())]],
+                "decided",
+                big=10,
+            ),
+        )
+        self._refused(
+            _coefficient("far", "$choice.big.0", -(2**63) - 1),
+            lambda: Constraints(1).one_of(
+                "big",
+                [[("$zero", "x", 1, "far", ())], [("x", "$zero", 0, "near", ())]],
+                "big",
+                big=2**63 + 1,
+            ),
+        )
+
+    def test_a_cycle_through_the_least_difference_is_found(self) -> None:
+        # Differences at either end of 64 bits, each held, in a positive
+        # cycle a, b, c: found as the cycle, a's difference to b no equality
+        # though b's back to a is 0 (the check's review found the Rust's
+        # negation of -2^63 overflowing there).
+        c = Constraints(1)
+        c.add("a", "b", LEAST, "a to b")
+        c.add("b", "c", MOST, "b to c")
+        c.add("c", "a", MOST, "c to a")
+        c.add("b", "a", 0, "b to a")
+        with self.assertRaises(ConstraintError) as caught:
+            c.check_differences()
+        conflict = caught.exception.conflict
+        assert conflict is not None
+        self.assertEqual(
+            [(r.terms, r.lower, r.upper, r.reason) for r in conflict.rows],
+            [
+                ((("a", 1), ("c", -1)), MOST, None, "c to a"),
+                ((("b", 1), ("a", -1)), LEAST, None, "a to b"),
+                ((("c", 1), ("b", -1)), MOST, None, "b to c"),
+            ],
+        )
+        self.assertEqual(conflict.factors, (1, 1, 1))
+
+    def test_a_row_holds_its_coefficients_and_bounds_in_64_bits(self) -> None:
+        kept_row(Row((("a", LEAST), ("b", MOST)), LEAST, MOST, "most"))
+        for row, words in (
+            (
+                Row((("a", MOST + 1),), 0, None, "coefficient"),
+                _coefficient("coefficient", "a", MOST + 1),
+            ),
+            (
+                Row((("a", 1), ("b", LEAST - 1)), 0, None, "second"),
+                _coefficient("second", "b", LEAST - 1),
+            ),
+            (Row((("a", 1),), LEAST - 1, None, "lower"), _bound("lower", LEAST - 1)),
+            (Row((("a", 1),), 0, MOST + 1, "upper"), _bound("upper", MOST + 1)),
+        ):
+            with self.subTest(reason=row.reason):
+                self._refused(words, lambda: kept_row(row))
+                self._refused(words, lambda: Constraints(1).transient([row], ()))
+
+
+def _box(owner: str, net: str, low: int, high: int) -> Footprint:
+    """A fixed square on m1 from ``low`` to ``high`` on both axes."""
+    return Footprint(
+        owner,
+        "m1",
+        net,
+        Expr("$zero", low),
+        Expr("$zero", low),
+        Expr("$zero", high),
+        Expr("$zero", high),
+    )
+
+
+class RulesTest(unittest.TestCase):
+    """The rules' `_core` takes an int in 64 bits: each width, length and
+    rectangle that the lowering gives it refused past them, before it does."""
+
+    def test_a_width_for_the_wide_metal_space(self) -> None:
+        tech = _tech()
+        self.assertEqual(
+            graph_rows._wide_space(tech, "m1", MOST, "metal"),
+            tech.wide_space("m1", MOST),
+        )
+        with self.assertRaises(LayoutError) as caught:
+            graph_rows._wide_space(tech, "m1", MOST + 1, "metal")
+        self.assertEqual(
+            str(caught.exception),
+            f"metal: {MOST + 1} nm wide, past the 64 bits in which the rules take a width",
+        )
+
+    def test_an_orders_wide_metal(self) -> None:
+        # A footprint whose narrower side, the width that the wide metal's
+        # space reads, passes 64 bits by one, and one at them.
+        tech = _tech()
+        other = _box("o", "b", 0, 100)
+        order = SpatialOrder("left_to_right", ("o", "w"))
+        for low, refused in ((-1, True), (0, False)):
+            wide = _box("w", "a", low, MOST)
+            spaces = OrderSpaces(
+                tech,
+                {"w": [wide], "o": [other]},
+                {},
+                {},
+                {},
+                tech.grid,
+                Asked(),
+                Clusters(),
+                {},
+                {},
+            )
+            with self.subTest(low=low):
+                if not refused:
+                    found = graph_rows.order_differences(spaces, order, "order")
+                    self.assertEqual(len(found), 1)
+                    continue
+                with self.assertRaises(LayoutError) as caught:
+                    graph_rows.order_differences(spaces, order, "order")
+                self.assertEqual(
+                    str(caught.exception),
+                    f"order: w's m1: {MOST + 1} nm wide, past the 64 bits in which the "
+                    "rules take a width",
+                )
+
+    def test_an_accesss_lane_and_its_landings_pad(self) -> None:
+        # The wide metal's space of native metal of another net in an
+        # access's lane, and of its landing's own pad, each the widest that
+        # 64 bits hold, which a proof of the landing clear of it reads.
+        tech = _tech()
+        window = Shape("m1", Rect(-1200, -800, -800, 1200), "x")
+        graph = Graph(
+            (Pin("pa", "pa"), Via("L", "m1", "m2")),
+            (Segment("e", "m1", "pa", "L", "up"),),
+            accesses=(NativeAccess("acc", "pa", "L", "up"),),
+        )
+        nodes = {n.name: n for n in graph.nodes}
+        huge = Rect(LEAST, LEAST, MOST, MOST)
+        small = Rect(-1150, 1600, -950, 1700)
+        for pad, native, words in (
+            (
+                Rect(-100, -100, 100, 100),
+                huge,
+                f"acc: native m1 (q) {huge}: {2**64 - 1} nm wide",
+            ),
+            (huge, small, f"acc: its landing's m1 pad {huge}: {2**64 - 1} nm wide"),
+        ):
+            lanes = graph_rows.Lanes(
+                tech,
+                graph,
+                nodes,
+                {
+                    "pa": [Shape("m1", Rect(-200, -70, 200, 70), "x")],
+                    "L": [Shape("m1", pad, "x")],
+                },
+                {},
+                [Shape("m1", Rect(-1300, -900, -700, 1300), "x")],
+                {"pa": window},
+                {"m1": [Shape("m1", native, "q")]},
+                280,
+                Asked(),
+                {},
+                {},
+                {},
+            )
+            with self.subTest(pad=pad), self.assertRaises(LayoutError) as caught:
+                graph_rows.access_bounds(lanes, Constraints(5))
+            self.assertEqual(
+                str(caught.exception),
+                f"{words}, past the 64 bits in which the rules take a width",
+            )
+
+    def test_an_accesss_bounds_above_and_below(self) -> None:
+        # Native metal of another net below the access's window and above
+        # it, and a landing whose pad stands at the top of 64 bits, or at
+        # their bottom: the landing's bound above the metal below, and below
+        # the metal above, each past them by the pad's reach.
+        tech = _tech()
+        window = Shape("m1", Rect(-1200, -800, -800, 1200), "x")
+        graph = Graph(
+            (Pin("pa", "pa"), Via("L", "m1", "m2")),
+            (Segment("e", "m1", "pa", "L", "up"),),
+            accesses=(NativeAccess("acc", "pa", "L", "up"),),
+        )
+        nodes = {n.name: n for n in graph.nodes}
+        for pad, native, side in (
+            (
+                Rect(-100, MOST - 10, 100, MOST),
+                Rect(-1150, -2000, -950, -1500),
+                "above",
+            ),
+            (
+                Rect(-100, LEAST, 100, LEAST + 10),
+                Rect(-1150, 1600, -950, 1700),
+                "below",
+            ),
+        ):
+            limit = (
+                native.y1 + 280 - pad.y0
+                if side == "above"
+                else native.y0 - 280 - pad.y1
+            )
+            lanes = graph_rows.Lanes(
+                tech,
+                graph,
+                nodes,
+                {
+                    "pa": [Shape("m1", Rect(-200, -70, 200, 70), "x")],
+                    "L": [Shape("m1", pad, "x")],
+                },
+                {},
+                [Shape("m1", Rect(-1300, -900, -700, 1300), "x")],
+                {"pa": window},
+                {"m1": [Shape("m1", native, "q")]},
+                280,
+                Asked(),
+                {},
+                {},
+                {},
+            )
+            with self.subTest(side=side):
+                with self.assertRaises(LayoutError) as caught:
+                    graph_rows.access_bounds(lanes, Constraints(5))
+                self.assertEqual(
+                    str(caught.exception),
+                    f"acc: a bound of {limit} nm {side} native m1 (q) {native}, past "
+                    "the 64 bits in which its message holds it",
+                )
+
+    def test_an_accesss_bound(self) -> None:
+        access = NativeAccess("acc", "p", "v", "up")
+        obstacle = Shape("m1", Rect(0, 0, 10, 10), "n")
+        self.assertEqual(graph_rows._limit(access, obstacle, "above", MOST), MOST)
+        with self.assertRaises(LayoutError) as caught:
+            graph_rows._limit(access, obstacle, "above", MOST + 1)
+        self.assertEqual(
+            str(caught.exception),
+            f"acc: a bound of {MOST + 1} nm above native m1 (n) {obstacle.rect}, past "
+            "the 64 bits in which its message holds it",
+        )
+
+    def test_a_runs_rectangles_for_its_area(self) -> None:
+        # A run 10 nm wide, the first length that its area tries, and a pad
+        # at its end whose edge that length takes past 64 bits by one, and
+        # one to them.
+        tech = _tech()
+        run = Segment("s", "m1", "a", "b", "right", 10)
+        alone = max(tech.grid, -(-tech.area("m1") // 10) - 10)
+        tried = -(-alone // tech.grid) * tech.grid - tech.grid
+        for edge, refused in ((MOST - tried + 1, True), (MOST - tried, False)):
+            pad = Shape("m1", Rect(-5, -5, edge, 5), "a")
+            with self.subTest(edge=edge):
+                if not refused:
+                    self.assertEqual(
+                        graph_rows.least_length(tech, run, [], [pad], 10), tech.grid
+                    )
+                    continue
+                with self.assertRaises(LayoutError) as caught:
+                    graph_rows.least_length(tech, run, [], [pad], 10)
+                self.assertEqual(
+                    str(caught.exception),
+                    f"run of s: its m1 {tried} nm long with its ends' pads, past the 64 "
+                    "bits in which the rules take a rectangle",
+                )
+
+    def test_a_row_of_cuts_for_their_count(self) -> None:
+        tech = _tech()
+        via = Via("v", "m1", "m2")
+        cut = tech.stack("m1", "m2")[0]
+        inset = 2 * max(tech.enclosure(layer, cut.name).ends for layer in ("m1", "m2"))
+        # At 64 bits less a micron the rules count the cuts; past them by one
+        # the length is refused.
+        for width, refused in ((MOST - 10**6 + inset, False), (MOST + inset + 1, True)):
+            regions = {cut.name: Rect(0, -200, width, 200)}
+            with self.subTest(width=width):
+                if not refused:
+                    via_rows.two_cuts(tech, via, regions, {cut.name: "x"}, None)
+                    continue
+                with self.assertRaises(LayoutError) as caught:
+                    via_rows.two_cuts(tech, via, regions, {cut.name: "x"}, None)
+                self.assertEqual(
+                    str(caught.exception),
+                    f"v: a row of {cut.name} {MOST + 1} nm long, past the 64 bits in "
+                    "which the rules take a length",
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

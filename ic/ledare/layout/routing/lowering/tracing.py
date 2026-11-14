@@ -149,11 +149,24 @@ def _event(**kind: Any) -> None:
 # Values as messages.
 
 
+# The most that a sint64 field holds; a value past it is written in decimal
+# (trace.proto's `Term.wide`, `Expression.wide`).
+_MOST = 2**63 - 1
+
+
+def _term(variable: str, value: int) -> trace_pb2.Term:
+    """``variable`` and its coefficient or value, in decimal where it passes
+    64 bits."""
+    if -_MOST - 1 <= value <= _MOST:
+        return trace_pb2.Term(variable=variable, coefficient=value)
+    return trace_pb2.Term(variable=variable, wide=str(value))
+
+
 def _terms(
     terms: Mapping[str, int] | Sequence[tuple[str, int]],
 ) -> list[trace_pb2.Term]:
     pairs = terms.items() if isinstance(terms, Mapping) else terms
-    return [trace_pb2.Term(variable=n, coefficient=int(k)) for n, k in pairs]
+    return [_term(n, int(k)) for n, k in pairs]
 
 
 def _maybe_terms(terms: Mapping[str, int] | None) -> trace_pb2.Terms | None:
@@ -226,9 +239,10 @@ def failure_message(error: BaseException) -> trace_pb2.Failure:
 
 
 def _expression(expression: Any) -> trace_pb2.Expression:
-    return trace_pb2.Expression(
-        variable=expression.variable, offset=int(expression.offset)
-    )
+    offset = int(expression.offset)
+    if -_MOST - 1 <= offset <= _MOST:
+        return trace_pb2.Expression(variable=expression.variable, offset=offset)
+    return trace_pb2.Expression(variable=expression.variable, wide=str(offset))
 
 
 def _assembled(found: Any) -> trace_pb2.Assembled:

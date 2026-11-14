@@ -85,3 +85,53 @@ fn a_rows_axes_and_edges_are_its_terms() {
         assert_eq!((tally.differing, tally.traces_differing), (1, 1));
     }
 }
+
+#[test]
+fn an_anchored_value_past_64_bits_is_read_in_decimal() {
+    // x at least -5: a point within the box has x at 3 or at 0, none at
+    // 2^63 - 1, past half the box, nor at 2^64 - 2, past 64 bits, which the
+    // trace writes in decimal (`Term.wide`), its coefficient 0; each
+    // replayed as the Python answered.
+    let row = |terms: Vec<trace::Term>, lower: i64, upper: Option<i64>, reason: &str| trace::Row {
+        terms,
+        lower,
+        upper,
+        reason: reason.into(),
+        axes: vec![String::new()],
+        edges: vec![String::new()],
+        ..Default::default()
+    };
+    let term = |variable: &str, coefficient: i64, wide: &str| trace::Term {
+        variable: variable.into(),
+        coefficient,
+        wide: wide.into(),
+        ..Default::default()
+    };
+    let model = trace::Model {
+        variables: vec!["$zero".into(), "x".into()],
+        rows: vec![
+            row(vec![term("x", 1, "")], -5, None, "x past -5"),
+            row(vec![term("$zero", 1, "")], 0, Some(0), "o"),
+        ],
+        grid: 1,
+        ..Default::default()
+    };
+    let mut metric = metric_of(&model);
+    for (coefficient, wide, held) in [
+        (3, "", true),
+        (0, "", true),
+        (i64::MAX, "", false),
+        (0, "18446744073709551614", false),
+    ] {
+        let python = Kind::Anchored(Box::new(trace::Anchored {
+            values: vec![term("x", coefficient, wide)],
+            result: Some(anchored::Result::Anchored(held)),
+            ..Default::default()
+        }));
+        assert_eq!(
+            replayed(&mut metric, &python),
+            python,
+            "{coefficient} {wide}"
+        );
+    }
+}

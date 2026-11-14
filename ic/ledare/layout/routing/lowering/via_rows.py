@@ -16,7 +16,12 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph, Via
 from ic.ledare.layout.routing.lowering import via_choices
-from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.constraints import (
+    Constraints,
+    Difference,
+    in_64_bits,
+    kept_row,
+)
 from ic.ledare.layout.routing.lowering.metric import (
     Determined,
     Row,
@@ -359,7 +364,15 @@ def _joint_rows(
             terms = tuple((z, -units_big) for z in found)
             if a != b:
                 rows.append(
-                    Row(((b, 1), (a, -1), *terms), units - n * units_big, None, why, of)
+                    kept_row(
+                        Row(
+                            ((b, 1), (a, -1), *terms),
+                            units - n * units_big,
+                            None,
+                            why,
+                            of,
+                        )
+                    )
                 )
             elif units > 0:
                 rows.append(Row(tuple((z, -1) for z in found), 1 - n, None, why, of))
@@ -563,7 +576,7 @@ def _choice_stated(
             if units:
                 terms.append((binary, -units))
         why, of = said[(a, b)]
-        st.rows.append(Row(tuple(terms), 0, None, why, of))
+        st.rows.append(kept_row(Row(tuple(terms), 0, None, why, of)))
     _option_terms(c, keep, mine, st.singles, st.lines, st.preference)
     # The graph's order takes the first option that the terms allow,
     # each later one's binary as low as it can be, from the last.
@@ -616,7 +629,9 @@ def _near_stated(
         side = f"$binary.side.{i}.{j}"
         sides.append((j, side))
         side_rows.append(
-            Row(((b, 1), (a, -1), (side, -slack)), units - slack, None, why, of)
+            kept_row(
+                Row(((b, 1), (a, -1), (side, -slack)), units - slack, None, why, of)
+            )
         )
     if held:
         return
@@ -730,8 +745,8 @@ def two_cuts(
             if (
                 w >= size
                 and h >= size
-                and primitives.cut_count(tech, cut.name, w)
-                * primitives.cut_count(tech, cut.name, h)
+                and _cut_count(tech, via, cut.name, w)
+                * _cut_count(tech, via, cut.name, h)
                 >= 2
             ):
                 continue
@@ -740,6 +755,20 @@ def two_cuts(
         w, h = (along, across) if axis == "x" else (across, along)
         out[cut.name] = Rect(-w // 2, -h // 2, w - w // 2, h - h // 2)
     return out
+
+
+def _cut_count(tech: Tech, via: Via, cut: str, length: int) -> int:
+    """How many of ``cut``'s cuts fit in a row ``length`` long at ``via``
+    (`primitives.cut_count`): refused where the length passes the 64 bits in
+    which the rules take it, before they take it, a value derived from the
+    request that the lowering doesn't take (decisions/authored_routing.md,
+    "The lowering's requests and its results ... are messages ...")."""
+    if not in_64_bits(length):
+        raise LayoutError(
+            f"{via.name}: a row of {cut} {length} nm long, past the 64 bits in "
+            "which the rules take a length"
+        )
+    return primitives.cut_count(tech, cut, length)
 
 
 def within_two(

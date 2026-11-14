@@ -17,6 +17,15 @@ fn coordinates(values: &[(&str, i64)]) -> HashMap<String, i64> {
     values.iter().map(|&(n, v)| (n.to_string(), v)).collect()
 }
 
+/// A mapping in the given order, as the reading's are (`exact::Ordered`).
+fn ordered<K: Clone + Eq + std::hash::Hash, V>(entries: Vec<(K, V)>) -> Ordered<K, V> {
+    let mut found = Ordered::new();
+    for (k, v) in entries {
+        found.insert(k, v);
+    }
+    found
+}
+
 fn tech(name: &str) -> tech::Tech {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var(name.to_uppercase()).expect("an rlocation path");
@@ -50,9 +59,12 @@ fn a_footprint_that_turns_inside_out_is_refused() {
 #[test]
 fn a_shape_moves_with_its_row_and_frame_where_they_arent_pinned() {
     let s = shape("m2", (100, 200, 300, 400), "n");
-    let rows = HashMap::from([(s.clone(), "$row.upper".to_string())]);
-    let frames = HashMap::from([(s.clone(), "$frame.left".to_string())]);
-    let at = coordinates(&[("$row.upper", 150), ("$frame.left", 40)]);
+    let rows = ordered(vec![(s.clone(), "$row.upper".to_string())]);
+    let frames = ordered(vec![(s.clone(), "$frame.left".to_string())]);
+    let at = ordered(vec![
+        ("$row.upper".to_string(), 150),
+        ("$frame.left".to_string(), 40),
+    ]);
     let found = moving(&BTreeMap::new(), "o", &s, &rows, &at, &frames);
     assert_eq!(
         (found.x0, found.y0, found.x1, found.y1),
@@ -81,9 +93,9 @@ fn a_shape_moves_with_its_row_and_frame_where_they_arent_pinned() {
             &BTreeMap::new(),
             "o",
             &s,
-            &HashMap::new(),
+            &Ordered::new(),
             &at,
-            &HashMap::new()
+            &Ordered::new()
         ),
         fixed("o", &s)
     );
@@ -177,9 +189,9 @@ fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
     // whose offsets pass 64 bits, and the extent of a shape across all of
     // them: placing.py's `moving` and `big`, from a scratch run of it.
     let s = Shape::new("m1", Rect::new(i64::MIN, 0, i64::MIN + 10, 10), "a");
-    let rows = HashMap::from([(s.clone(), "$row.r".to_string())]);
-    let frames = HashMap::from([(s.clone(), "$frame.f".to_string())]);
-    let at = HashMap::from([("$row.r".to_string(), 7), ("$frame.f".to_string(), 5)]);
+    let rows = ordered(vec![(s.clone(), "$row.r".to_string())]);
+    let frames = ordered(vec![(s.clone(), "$frame.f".to_string())]);
+    let at = ordered(vec![("$row.r".to_string(), 7), ("$frame.f".to_string(), 5)]);
     let f = moving(&BTreeMap::new(), "o", &s, &rows, &at, &frames);
     assert_eq!(
         [f.x0.offset, f.y0.offset, f.x1.offset, f.y1.offset],

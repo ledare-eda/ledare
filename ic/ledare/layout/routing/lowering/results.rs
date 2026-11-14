@@ -4,7 +4,8 @@
 //! vias' cuts (`CutChoice`), the shapes that cross a matched band
 //! (`Crossing`, `Band`) and what the discovery problem found (`Discovery`,
 //! `Found`, `Candidates`), with via_choices.py's `way` and `every_way`,
-//! which the drawing reads of a choice; the room between native rows that a
+//! which the drawing reads of a choice; a lowering solved with every via
+//! one cut, before it draws (`FirstPass`); the room between native rows that a
 //! failed request's constraints need (metric.py's `Room`, `RowGap`,
 //! `FrameGap`, failures.py's `Undetermined`); and what a request drew
 //! (`Drawn`), with an access's bound (graph.py's `AccessBound`) and the
@@ -291,6 +292,20 @@ pub struct Decision {
     pub targets: Ordered<String, BTreeSet<String>>,
     pub stated: BTreeSet<String>,
     pub discovery: Discovery,
+}
+
+/// A lowering solved with every via one cut, before it draws
+/// (`FirstPass`, the single-cut pass of `_lower_cut_choices`): each node's
+/// point, by name; the shapes that it would draw, each with its owner; what
+/// was drawn before it; each node's net; and the native pins' shapes, by
+/// node.
+#[derive(Clone, Debug, Default)]
+pub struct FirstPass {
+    pub points: Ordered<String, (i64, i64)>,
+    pub drawn: Vec<(String, Shape)>,
+    pub base: Vec<Shape>,
+    pub nets: Ordered<String, String>,
+    pub terminals: Ordered<String, Shape>,
 }
 
 /// The gap between two neighbouring native rows, from the lower one's top

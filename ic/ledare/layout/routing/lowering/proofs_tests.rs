@@ -5,7 +5,9 @@
 //! on and as wide as it is tall; and each of its refusals, the first that
 //! it meets, the objects' own spaces, the names, the nodes, what the vias
 //! reach, the rails' continuations, a rail past 64 bits among them, the
-//! segments, the boundaries and the reaching junctions, and the nets.
+//! segments, the boundaries and the reaching junctions, and the nets; and
+//! whether the relations prove two points and two footprints apart, by the
+//! differences and by a solve's metric (`proven`, `separated`).
 
 use lowering_rust_proto::ledare::lowering;
 
@@ -650,3 +652,132 @@ fn a_length_in_um_is_pythons_past_64_bits() {
         assert_eq!(um(nm), written, "{nm}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// The proofs of two shapes apart, `proven` and `separated`, each answer the
+// Python's (scratch/vias/probe.py): by the differences, and by the metric
+// of a solve whose reflection the differences can't see through.
+
+/// The probe's relations: b at least 100 past a, a between 0 and 400, and
+/// c its mirror image about 500.
+fn proof_constraints() -> Constraints<metric::Native> {
+    let mut cs = Constraints::new(5, &[], metric::Native);
+    cs.add("a", "b", 100, "r", &[], "").expect("added");
+    cs.add("$zero", "a", 0, "a above 0", &[], "")
+        .expect("added");
+    cs.add("a", "$zero", -400, "a below 400", &[], "")
+        .expect("added");
+    cs.reflected(
+        "a",
+        "c",
+        1000,
+        "mirror",
+        &["a".to_string(), "c".to_string()],
+        &[],
+        "",
+    )
+    .expect("a reflection on the grid");
+    cs
+}
+
+fn py_bool(b: bool) -> &'static str {
+    if b { "True" } else { "False" }
+}
+
+#[test]
+fn two_points_are_proven_apart_by_the_differences_or_the_metric() {
+    let mut cs = proof_constraints();
+    let cases = [
+        (Expr::new("b", 0), Expr::new("a", 0), 100),
+        (Expr::new("b", 0), Expr::new("a", 0), 101),
+        (Expr::new("b", 10), Expr::new("a", 5), 95),
+        (Expr::new("c", 0), Expr::new("a", 0), 150),
+        (Expr::new("c", 0), Expr::new("a", 0), 200),
+        (Expr::new("c", 0), Expr::new("a", 0), 201),
+        (Expr::new("a", 0), Expr::new("c", 0), -1000),
+        (Expr::new("q", 0), Expr::new("a", 0), 0),
+    ];
+    let answers = |cs: &mut Constraints<metric::Native>,
+                   cases: &[(Expr, Expr, i64)],
+                   metric: bool| {
+        let found: Vec<&str> = cases
+            .iter()
+            .map(|(low, high, gap)| py_bool(proven(cs, low, high, *gap, metric).expect("a proof")))
+            .collect();
+        found.join(" ")
+    };
+    let mut lines = vec![format!("differences {}", answers(&mut cs, &cases, false))];
+    cs.solve().expect("a point");
+    // The metric holds no variable that no relation names.
+    let known = &cases[..cases.len() - 1];
+    lines.push(format!("metric {}", answers(&mut cs, known, true)));
+    lines.push(format!("no metric {}", answers(&mut cs, known, false)));
+    assert_eq!(lines.join("\n"), PROVEN);
+}
+
+#[test]
+fn two_footprints_are_separated_on_a_side_that_a_proof_holds() {
+    let mut cs = proof_constraints();
+    cs.solve().expect("a point");
+    let footprint =
+        |owner: &str, net: &str, x: (&str, i128, i128), y: (&str, i128, i128)| Footprint {
+            owner: owner.into(),
+            layer: "m1".into(),
+            net: net.into(),
+            x0: Expr::new(x.0, x.1),
+            y0: Expr::new(y.0, y.1),
+            x1: Expr::new(x.0, x.2),
+            y1: Expr::new(y.0, y.2),
+            joins: BTreeSet::new(),
+            of: Vec::new(),
+        };
+    let fa = footprint("fa", "x", ("a", -10, 10), ("$zero", 0, 100));
+    let fc = footprint("fc", "y", ("c", -10, 10), ("$zero", 0, 100));
+    let fb = footprint("fb", "y", ("$zero", 0, 50), ("b", -10, 10));
+    let (left, right) = (
+        geometry::Rect::new(0, 0, 20, 100),
+        geometry::Rect::new(600, 0, 620, 100),
+    );
+    let tiny = geometry::Rect::new(0, 0, 1, 1);
+    let cases = [
+        (&fa, &fc, 100, None),
+        (&fa, &fc, 180, None),
+        (&fa, &fc, 181, None),
+        (&fc, &fa, 150, None),
+        (&fa, &fc, 150, Some((&left, &right))),
+        (&fa, &fc, 150, Some((&right, &left))),
+        (&fa, &fb, 10, None),
+        (&fb, &fa, 30, None),
+        (&fa, &fb, 10, Some((&tiny, &tiny))),
+    ];
+    let lines: Vec<String> = cases
+        .iter()
+        .map(|&(a, b, space, at)| {
+            let found = separated(&mut cs, a, b, space, at).expect("a proof");
+            format!(
+                "{} {} {space} {}: {}",
+                a.owner,
+                b.owner,
+                py_bool(at.is_some()),
+                py_bool(found)
+            )
+        })
+        .collect();
+    assert_eq!(lines.join("\n"), SEPARATED);
+}
+
+/// What the Python's `proven` gives on these cases (scratch/vias/probe.py).
+const PROVEN: &str = r#"differences True False True False False False False False
+metric True False True True True False True
+no metric True False True False False False False"#;
+
+/// What the Python's `separated` gives on these cases (scratch/vias/probe.py).
+const SEPARATED: &str = r#"fa fc 100 False: True
+fa fc 180 False: True
+fa fc 181 False: False
+fc fa 150 False: True
+fa fc 150 True: True
+fa fc 150 True: False
+fa fb 10 False: False
+fb fa 30 False: False
+fa fb 10 True: False"#;

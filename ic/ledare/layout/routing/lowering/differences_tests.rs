@@ -10,7 +10,7 @@ use super::*;
 fn adjacency(edges: &[(&'static str, &'static str, i64)]) -> Adjacency<&'static str> {
     let mut out: Adjacency<&'static str> = Ordered::new();
     for &(a, b, d) in edges {
-        out.setdefault(a, Ordered::new).insert(b, d);
+        out.setdefault(a, Ordered::new).insert(b, i128::from(d));
     }
     out
 }

@@ -25,7 +25,11 @@ from ic.ledare.layout.routing.graph import (
     Via,
 )
 from ic.ledare.layout.routing.lowering import spacings
-from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.constraints import (
+    Constraints,
+    Difference,
+    in_64_bits,
+)
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     UnspecifiedGeometry,
@@ -286,8 +290,18 @@ def _lane_metal(
                 moving(proofs, "native", shape, shape_rows, rows_at, shape_frames),
                 max(
                     spaced.between(tech, shape.layer, terminal.net, shape.net),
-                    tech.wide_space(shape.layer, min(r.width, r.height)),
-                    tech.wide_space(own.layer, min(own.rect.width, own.rect.height)),
+                    _wide_space(
+                        tech,
+                        shape.layer,
+                        min(r.width, r.height),
+                        f"{access.name}: native {shape.layer} ({shape.net}) {r}",
+                    ),
+                    _wide_space(
+                        tech,
+                        own.layer,
+                        min(own.rect.width, own.rect.height),
+                        f"{access.name}: its landing's {own.layer} pad {own.rect}",
+                    ),
                 ),
             )
             for foot, own in feet
@@ -305,6 +319,33 @@ def _lane_metal(
                 "the selected access lane alongside its window; select another native window"
             )
     return below, above
+
+
+def _wide_space(tech: Tech, layer: str, width: int, what: str) -> int:
+    """The space that ``layer``'s metal ``width`` wide keeps
+    (`Tech.wide_space`), ``what`` that metal: refused where the width passes
+    the 64 bits in which the rules take it, before they take it, a value
+    derived from the request that the lowering doesn't take
+    (decisions/authored_routing.md, "The lowering's requests and its results
+    ... are messages ...")."""
+    if not in_64_bits(width):
+        raise LayoutError(
+            f"{what}: {width} nm wide, past the 64 bits in which the rules take a width"
+        )
+    return tech.wide_space(layer, width)
+
+
+def _limit(access: NativeAccess, obstacle: Shape, side: str, limit: int) -> int:
+    """``access``'s landing's bound ``side`` the native ``obstacle``, ``limit``,
+    refused where it passes the 64 bits in which its message holds it, before
+    an `AccessBound` holds it."""
+    if not in_64_bits(limit):
+        raise LayoutError(
+            f"{access.name}: a bound of {limit} nm {side} native {obstacle.layer} "
+            f"({obstacle.net}) {obstacle.rect}, past the 64 bits in which its "
+            "message holds it"
+        )
+    return limit
 
 
 def _lane_bounds(
@@ -339,7 +380,11 @@ def _lane_bounds(
                 (access.name,),
             )
         )
-        access_bounds.append(AccessBound(access.name, obstacle, "above", limit))
+        access_bounds.append(
+            AccessBound(
+                access.name, obstacle, "above", _limit(access, obstacle, "above", limit)
+            )
+        )
     if above:
         obstacle = min(above, key=lambda s: (s.rect.y0, s.net, s.rect.x0, s.rect.x1))
         limit = obstacle.rect.y0 - default_space - landing.y1
@@ -353,7 +398,11 @@ def _lane_bounds(
                 (access.name,),
             )
         )
-        access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
+        access_bounds.append(
+            AccessBound(
+                access.name, obstacle, "below", _limit(access, obstacle, "below", limit)
+            )
+        )
 
 
 def correspondences(
@@ -503,7 +552,9 @@ def order_differences(
         found = wide_spaces.get(id(f))
         if found is None:
             found = wide_spaces[id(f)] = (
-                tech.wide_space(f.layer, static_width(f))
+                _wide_space(
+                    tech, f.layer, static_width(f), f"{label}: {f.owner}'s {f.layer}"
+                )
                 if tech.is_conductor(f.layer)
                 else 0
             )
@@ -910,6 +961,14 @@ def edges(
             reason = f"shapes drawn before within the cell's {side} edge"
             native = abutment.reach(drawn, side)
             if keep:
+                # A request's extent stands apart from its shapes, which may
+                # be none.
+                if not shapes:
+                    raise LayoutError(
+                        "the request gives an extent of the shapes drawn before "
+                        f"the routing but no shape, whose margins the cell's {side} "
+                        "edge keeps, as the cell abuts there"
+                    )
                 native = sign * max(
                     sign * abutment.reach(shape.rect, side) + margin
                     for shape, margin in zip(shapes, margins)
@@ -952,6 +1011,12 @@ def _frames_edge(
     native = {(s.layer, s.rect) for s in rows.shapes}
     others = [s for s in request.placed.shapes if (s.layer, s.rect) not in native]
     for f in rows.frames:
+        # A frame's rows, which its message lists, may be none.
+        if not f.rows:
+            raise LayoutError(
+                f"frame {f.name} holds no row, where the cell's edges move with "
+                "each frame's top and bottom rows"
+            )
         base = {
             "top": "$row." + f.rows[0],
             "bottom": "$row." + f.rows[-1],
@@ -959,11 +1024,20 @@ def _frames_edge(
         reach = abutment.reach(f.extent, side)
         if keep:
             own = {(s.layer, s.rect) for s in f.shapes}
-            reach = sign * max(
+            kept = [
                 sign * abutment.reach(shape.rect, side) + margin
                 for shape, margin in zip(shapes, margins)
                 if (shape.layer, shape.rect) in own
-            )
+            ]
+            # A frame's shapes, which its message lists, may be none of
+            # those drawn before the routing.
+            if not kept:
+                raise LayoutError(
+                    f"frame {f.name}: none of its shapes is among those drawn "
+                    f"before the routing, whose margins the cell's {side} edge "
+                    "keeps, as the cell abuts there"
+                )
+            reach = sign * max(kept)
         reason = (
             f"frame {f.name}'s shapes drawn before within the cell's {side} edge{abuts}"
         )
@@ -1070,7 +1144,15 @@ def least_length(
     def area(length: int) -> int:
         dx, dy = (length, 0) if run.horizontal else (0, length)
         wire = Rect(-half, -half, dx + half, dy + half)
-        return union_area([wire, *start, *(r.moved(dx, dy) for r in end)])
+        rects = [wire, *start, *(r.moved(dx, dy) for r in end)]
+        # The rules' `_core` takes each rectangle in 64 bits: refused past
+        # them, before it takes them.
+        if not all(in_64_bits(v) for r in rects for v in (r.x0, r.y0, r.x1, r.y1)):
+            raise LayoutError(
+                f"run of {run.name}: its {layer} {length} nm long with its ends' "
+                "pads, past the 64 bits in which the rules take a rectangle"
+            )
+        return union_area(rects)
 
     length = -(-alone // grid) * grid
     while length > grid and area(length - grid) >= need:

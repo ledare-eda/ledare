@@ -309,3 +309,61 @@ fn vias_are_joined_by_a_segment_a_track_and_a_landing_beside_them() {
         ]
     );
 }
+
+#[test]
+fn a_graphs_joined_vias_are_read_as_a_lowering_reads_them() {
+    // v and u at the pins pa and pb, joined by w, and L on their track: a
+    // via at a pin by the pin's name, as `joined_of` reads them.
+    let pin = |name: &str| {
+        node_of(Kind::Pin(Box::new(Pin {
+            name: name.into(),
+            source: name.into(),
+            ..Default::default()
+        })))
+    };
+    let at = |name: &str, at: &str| Via {
+        at: Some(at.into()),
+        ..via(name, "m1", "m2", None)
+    };
+    let mut graph = Graph {
+        nodes: vec![
+            pin("pa"),
+            pin("pb"),
+            node_of(Kind::Via(Box::new(at("v", "pa")))),
+            node_of(Kind::Via(Box::new(at("u", "pb")))),
+            node_of(Kind::Via(Box::new(via("L", "m2", "m3", Some(("v", "u")))))),
+        ],
+        segments: vec![segment("w", "m2", "v", "u", Direction::RIGHT, 0)],
+        ..Default::default()
+    };
+    let found: Vec<(Pair, Vec<String>)> = joined_of(&graph)
+        .expect("the joined vias")
+        .iter()
+        .map(|(pair, layers)| (pair.clone(), layers.iter().cloned().collect()))
+        .collect();
+    let m2 = vec!["m2".to_string()];
+    assert_eq!(
+        found,
+        vec![
+            (("u".into(), "v".into()), m2.clone()),
+            (("L".into(), "v".into()), m2.clone()),
+            (("L".into(), "u".into()), m2),
+        ]
+    );
+    // No run of m2 joins a track along m3, and a run's segments in a cycle.
+    graph.segments[0].layer = "m3".into();
+    assert_eq!(
+        joined_of(&graph).map(|_| ()),
+        Err(JoinedError::Layout(
+            "L: lands on a track of m2 from v to u, but no straight run of m2 joins them".into()
+        ))
+    );
+    graph.segments = vec![
+        segment("w", "m2", "v", "u", Direction::RIGHT, 0),
+        segment("back", "m2", "u", "v", Direction::RIGHT, 0),
+    ];
+    assert_eq!(joined_of(&graph).map(|_| ()), Err(JoinedError::RunCycle));
+}
+
+#[path = "graph_rows_relations_tests.rs"]
+mod relations;

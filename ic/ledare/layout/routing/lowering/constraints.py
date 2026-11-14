@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
 from ic.ledare.layout.routing.lowering.metric import (
     CHOICE,
@@ -59,6 +60,52 @@ def _sum(a: str, b: str) -> tuple[tuple[str, int], ...]:
     return ((a, 2),) if a == b else ((a, 1), (b, 1))
 
 
+# The most that the solve holds a difference, a bound or a coefficient in, as
+# its arrays and the Rust's Constraints and rows hold them: 64 bits.
+_MOST = 2**63 - 1
+
+
+def in_64_bits(value: int) -> bool:
+    """Whether ``value`` fits the 64 bits in which the solve holds a
+    difference, a bound or a coefficient, and the rules' `_core` takes an
+    int."""
+    return -_MOST - 1 <= value <= _MOST
+
+
+def _difference(a: str, b: str, value: int, unit: str, reason: str) -> None:
+    """Refuse the difference ``b - a >= value`` of ``reason`` that the solve
+    would hold past its 64 bits, in ``unit``: a value derived from the request
+    that the lowering doesn't take (decisions/authored_routing.md, "The
+    lowering's requests and its results ... are messages ...")."""
+    if not in_64_bits(value):
+        raise LayoutError(
+            f"{reason}: {b} - {a} >= {value} {unit}, past the 64 bits in which "
+            "the solve holds a difference"
+        )
+
+
+def kept_row(row: Row) -> Row:
+    """``row``, refused where a coefficient or a bound of it passes the 64
+    bits in which the solve holds a row, the first in its order: a value
+    derived from the request that the lowering doesn't take
+    (decisions/authored_routing.md, "The lowering's requests and its results
+    ... are messages ..."). Each row of the solve that the lowering makes is
+    kept so, where it makes it, before anything uses or drops it."""
+    for name, k in row.terms:
+        if not in_64_bits(k):
+            raise LayoutError(
+                f"{row.reason}: {name}'s coefficient {k}, past the 64 bits in "
+                "which the solve holds a row"
+            )
+    for bound in (row.lower, row.upper):
+        if bound is not None and not in_64_bits(bound):
+            raise LayoutError(
+                f"{row.reason}: a bound of {bound} grid steps, past the 64 bits "
+                "in which the solve holds a row"
+            )
+    return row
+
+
 class Constraints:
     """b >= a + distance. Grid rounding occurs before adding each edge.
 
@@ -110,16 +157,19 @@ class Constraints:
         source: str = "",
     ) -> None:
         self.added.append(("add", (a, b, distance, reason, tuple(names), source)))
+        given = a, b
         if a in self.pinned:
             a, distance = "$zero", distance + self.pinned[a]
         if b in self.pinned:
             b, distance = "$zero", distance - self.pinned[b]
+        # The distance as the edge holds it, refused past its 64 bits before
+        # anything holds or drops it.
+        kept = -(-distance // self.grid) * self.grid
+        _difference(*given, kept, "nm", reason)
         if a == b and distance <= 0:
             return  # what it states holds
         self.variables.update((a, b))
-        edge = Edge(
-            a, b, -(-distance // self.grid) * self.grid, reason, tuple(names), source
-        )
+        edge = Edge(a, b, kept, reason, tuple(names), source)
         i = self._edge.get((a, b))
         if i is None:
             self._edge[(a, b)] = len(self.edges)
@@ -166,14 +216,23 @@ class Constraints:
                 total += self.pinned[row]
             else:
                 free[row] = free.get(row, 0) - 1
+        units = total // self.grid
+        row = kept_row(
+            Row(
+                (*_sum(a, b), *free.items()),
+                units,
+                units,
+                reason,
+                tuple(names),
+                source=source,
+            )
+        )
         if total % self.grid:
             raise ConstraintError("reflection_grid", reason=reason)
-        terms = (*_sum(a, b), *free.items())
-        self.variables.update(n for n, _ in terms)
-        units = total // self.grid
+        self.variables.update(n for n, _ in row.terms)
         if a == b and not free and units % 2:
             raise ConstraintError("own_image", reason=reason)
-        self.sums.append(Row(terms, units, units, reason, tuple(names), source=source))
+        self.sums.append(row)
 
     def summed(
         self,
@@ -194,6 +253,8 @@ class Constraints:
             else:
                 free[name] = free.get(name, 0) + coefficient
         kept = tuple((n, c) for n, c in free.items() if c)
+        units = total // self.grid
+        row = kept_row(Row(kept, units, units, reason, tuple(names)))
         if total % self.grid:
             raise ConstraintError("off_grid", reason=reason)
         if not kept:
@@ -201,8 +262,7 @@ class Constraints:
                 raise ConstraintError("not_where", reason=reason)
             return
         self.variables.update(n for n, _ in kept)
-        units = total // self.grid
-        self.sums.append(Row(kept, units, units, reason, tuple(names)))
+        self.sums.append(row)
 
     def reflected_about(
         self,
@@ -263,11 +323,15 @@ class Constraints:
         for option in options:
             held: list[Difference] = []
             for a, b, distance, why, of in option:
+                given = a, b
                 if a in self.pinned:
                     a, distance = "$zero", distance + self.pinned[a]
                 if b in self.pinned:
                     b, distance = "$zero", distance - self.pinned[b]
                 units = -(-distance // self.grid)
+                # In grid units, as the choice holds it, refused past its 64
+                # bits before anything holds or drops it.
+                _difference(*given, units, "grid steps", why)
                 if a == b:
                     if units > 0:
                         break  # this option fails wherever the point is
@@ -297,7 +361,7 @@ class Constraints:
             binaries.append(binary)
             for a, b, need, why, of in option:
                 terms = ((b, 1), (a, -1), (binary, -units))
-                rows.append(Row(terms, need - units, None, why, of))
+                rows.append(kept_row(Row(terms, need - units, None, why, of)))
         rows.append(
             Row(
                 tuple((binary, 1) for binary in binaries), 1, None, reason, tuple(names)
@@ -326,7 +390,10 @@ class Constraints:
         choice's binaries (``metric.CHOICE``) are binaries. Each of
         ``determined`` names coordinates and auxiliary variables that they
         determine, which the tie-breaks fix once they have fixed those
-        (``IntegerMetric``'s ``determined``)."""
+        (``IntegerMetric``'s ``determined``). Each row is refused where it
+        passes the 64 bits in which the solve holds a row (`kept_row`)."""
+        for row in rows:
+            kept_row(row)
         self.sums.extend(rows)
         self.variables.update(n for row in rows for n, _ in row.terms)
         self.auxiliary.update(auxiliary)

@@ -26,10 +26,31 @@ use trace_rust_proto::ledare::routing::failure;
 
 type Metric = IntegerMetric<Traced<Native>>;
 
+/// A trace's terms of 64 bits, as a row's are. Panics on a wide one, which
+/// no row holds.
 fn terms(given: &[trace::Term]) -> Vec<(String, i64)> {
     given
         .iter()
-        .map(|t| (t.variable.clone(), t.coefficient))
+        .map(|t| {
+            assert!(t.wide.is_empty(), "a term of 64 bits");
+            (t.variable.clone(), t.coefficient)
+        })
+        .collect()
+}
+
+/// A trace's values, exact: each in its coefficient, or in decimal where it
+/// passes 64 bits (`Term.wide`).
+fn values(given: &[trace::Term]) -> Vec<(String, i128)> {
+    given
+        .iter()
+        .map(|t| {
+            let value = if t.wide.is_empty() {
+                i128::from(t.coefficient)
+            } else {
+                t.wide.parse().expect("a wide value in decimal")
+            };
+            (t.variable.clone(), value)
+        })
         .collect()
 }
 
@@ -98,6 +119,7 @@ fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
         Error::OutOfBudget => failure::Kind::OUT_OF_BUDGET,
         Error::WorkLimit(_) => failure::Kind::WORK_LIMIT,
         Error::Fault(_) => failure::Kind::FAULT,
+        Error::Refused(_) => failure::Kind::LAYOUT,
     };
     let mut message = trace::Failure {
         kind: buffa::EnumValue::Known(kind),
@@ -255,7 +277,7 @@ fn replayed(metric: &mut Metric, kind: &Kind) -> Kind {
             Kind::Minimum(Box::new(rust))
         }
         Kind::Anchored(python) => {
-            let found = metric.anchored(&terms(&python.values));
+            let found = metric.anchored(&values(&python.values));
             let python_failure = match &python.result {
                 Some(anchored::Result::Failure(f)) => Some(&**f),
                 _ => None,
