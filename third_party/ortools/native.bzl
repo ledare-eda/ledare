@@ -6,6 +6,8 @@ repository's own configuration, whose C++17 OR-Tools doesn't build in. Lint's
 configuration sets `:native` too, so that clang-tidy reads those targets
 (.bazelrc)."""
 
+load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect")
+
 NATIVE = select({
     Label("//third_party/ortools:native_configuration"): [],
     "//conditions:default": ["@platforms//:incompatible"],
@@ -52,4 +54,13 @@ native_test = rule(
     doc = "A test binary, compatible with the native configuration alone, run there as a test.",
     test = True,
     attrs = {"test": attr.label(cfg = _native, mandatory = True, executable = True)},
+)
+
+def _native_clippy_impl(ctx):
+    return [OutputGroupInfo(clippy_checks = ctx.attr.crate[0][OutputGroupInfo].clippy_checks)]
+
+native_clippy = rule(
+    implementation = _native_clippy_impl,
+    doc = """Clippy's check of a Rust test or binary that links C++ using OR-Tools, built in the native configuration, as the output group `clippy_checks` that `--config=lint` builds. Lint's own configuration builds OR-Tools' C++ as C++17, which it doesn't build in, and a test's or a binary's check reads what it links; so the aspect that lint applies at the top can't check such a crate, which is `manual` for that reason.""",
+    attrs = {"crate": attr.label(cfg = _native, mandatory = True, aspects = [rust_clippy_aspect])},
 )

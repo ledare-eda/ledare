@@ -1,8 +1,9 @@
 # Proposal: the lowering in Rust
 
-Status: proposed; nothing is built. It starts once step 11 of
-[lowering.md](lowering.md) and [rows_in_rust.md](rows_in_rust.md) are done;
-steps 2 and 3 below, and some leaf algorithms of steps 5 to 8, may start before
+Status: started; step 1 (this proposal) and step 3 (CP-SAT from Rust) are done.
+It starts once step 11 of [lowering.md](lowering.md) and
+[rows_in_rust.md](rows_in_rust.md) are done; steps 2 and 3 below, and some leaf
+algorithms of steps 5 to 8, may start before
 ([Starting early](#starting-early)). Step 11's MRs are named here as its plan
 numbers them: 11.1 the completion's rule a field of the request, 11.2 a crossing
 as a record and each conflict term's axis, 11.3 graph.proto, 11.4
@@ -470,7 +471,20 @@ else of `//...` reruns.
     OR-Tools' configuration. Its Rust tests solve metric_corpus.binpb as
     recorded (its verdicts, optima and conflicts) and cpsat_test.py's cases.
     `_cpsat.so` is unchanged, so nothing else reruns. About 150 lines of C++,
-    400 of Rust, 60 of Starlark.
+    400 of Rust, 60 of Starlark. Status: done. cpsat_c.h and cpsat_c.cc, whose
+    calls catch every exception of their C++, and answer that it raised,
+    allocating nothing, so that none unwinds into Rust; the crate `cpsat`
+    (cpsat.rs); and its 33 tests (cpsat_tests.rs), which `native_test` runs in
+    OR-Tools' configuration, among them every call on metric_corpus.binpb held
+    to what the Python binding gave, the work to its bits
+    (metric_expectations.txtpb, which metric_expectations_update.py writes), and
+    each call's C++ made to raise std::bad_alloc by a test allocator
+    (cpsat_c_testing.cc). Lint's own configuration builds OR-Tools' C++ as
+    C++17, which it doesn't build in, and a test's clippy check reads what it
+    links, so `native_clippy` (third_party/ortools/native.bzl) checks such a
+    test in OR-Tools' configuration for `--config=lint`, as every later crate of
+    the lowering's that links the solver will be checked. The rule for a binary
+    comes with the first, `lower`, in step 4.
 
 04. **The comparison:** trace.proto; the Python's hook, test-only; `lower` in
     Rust, which decodes a request and stops (exit 3); the comparison's program
