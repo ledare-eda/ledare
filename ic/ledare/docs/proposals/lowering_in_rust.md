@@ -575,7 +575,12 @@ else of `//...` reruns.
     cuts, open_orders and proofs the assembly calls; and the helpers that they
     read, the statements' checks, `cut_connections`, `margins` and the copies,
     about 900 lines of Python. It compares each pass's `assembled` event, and
-    the metric's events before it. Three MRs or so.
+    the metric's events before it. Three MRs or so. Status: spacings and widths
+    are in, the crates `spacings` and `widths` (with graph_rows' `Track`), on
+    graph.proto's messages, the request's few fields that they read their
+    arguments; the rest waits for 11.5's request and 11.6c's results
+    (`CutChoice`, `Clusters`, `Drawn`), and on steps 7 and 8 (proofs,
+    row_places, cuts).
 
 07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
     keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its

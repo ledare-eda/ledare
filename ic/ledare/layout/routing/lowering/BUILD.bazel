@@ -1237,6 +1237,108 @@ rust_test(
     crate = ":lowered_rows_rust",
 )
 
+# A technique, the spacings, in Rust (proposals/lowering_in_rust.md, step
+# 6): spacings.py's distances that spacings ask, the drawn space, and the
+# spacings as statements, on graph.proto's messages, the crate `spacings`.
+rust_library(
+    name = "spacings_rust",
+    srcs = [
+        "graph_testing.rs",
+        "spacings.rs",
+        "spacings_tests.rs",
+    ],
+    crate_name = "spacings",
+    crate_root = "spacings.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":placing_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:statements_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# What two spacings ask on both PDKs, the drawn space with and without a
+# least_spaces statement, and the spacings' refusals, each the Python's.
+rust_test(
+    name = "spacings_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":spacings_rust",
+    data = [
+        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# A technique, the widths, in Rust (proposals/lowering_in_rust.md, step 6):
+# widths.py's segments that widths size, their refusals, a width's name, a
+# via's arrays, and graph_rows.py's `Track`, on graph.proto's messages, the
+# crate `widths`.
+rust_library(
+    name = "widths_rust",
+    srcs = [
+        "graph_testing.rs",
+        "widths.rs",
+        "widths_tests.rs",
+    ],
+    crate_name = "widths",
+    crate_root = "widths.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":shapes_rust",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:statements_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# The segments that widths size, their refusals, the width that names a
+# net, and a via's arrays, each the Python's.
+rust_test(
+    name = "widths_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":widths_rust",
+    data = [
+        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The array rule's raster, array_rule.py's NumPy and SciPy in Rust
 # (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
 # the grid that they share, SciPy's filters and labels, the narrow parts

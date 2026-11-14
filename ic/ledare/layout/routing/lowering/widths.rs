@@ -1,0 +1,379 @@
+//! A technique, the widths, in Rust (proposals/lowering_in_rust.md, step
+//! 6): widths.py's segments that a width sizes, its refusals in the
+//! Python's words, the width that sizes a net as a message names it, and
+//! the regions that a via's cuts fill with arrays where segments of a
+//! stated width meet it; with graph_rows.py's `Track`, which the arrays
+//! read and graph_rows' port will hold. The graph is graph.proto's
+//! messages; the request's fields that the widths read (the circuit's
+//! module and name, whether the layout is finished, its statements) are
+//! their arguments.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fmt;
+
+use circuit_rust_proto::ledare::Module;
+use exact::{Ordered, floor_div};
+use geometry::Rect;
+use graph_rust_proto::ledare::routing::{Graph, Segment, Via, Width};
+use python_format::{format_g, repr, true_divide};
+use shapes::Shape;
+use statements::{Stated, routed_width_problem, widened, width_problem};
+use tech::Tech;
+
+/// Why the widths can't be read: the lowering's own refusal, in the
+/// Python's words (`LayoutError`), the rules' (`TechError`), or a via's
+/// drawing's.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    Rules(tech::Error),
+    Draw(devices::Error),
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+impl From<devices::Error> for Error {
+    fn from(error: devices::Error) -> Error {
+        Error::Draw(error)
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Layout(message) => f.write_str(message),
+            Error::Rules(error) => write!(f, "{error}"),
+            Error::Draw(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+/// `nm` in um, as the failures say a length (failures.py's `um`).
+fn um(nm: i64) -> String {
+    format_g(true_divide(nm, 1000))
+}
+
+/// The track that a landing stands on (graph_rows.py's `Track`): its
+/// straight run, or None for a track of one via, which no run joins; and
+/// its two ends, the left one first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub run: Option<Vec<Segment>>,
+    pub ends: (String, String),
+}
+
+fn what(w: &Width) -> String {
+    if w.label.is_empty() {
+        format!("width {}", w.name)
+    } else {
+        w.label.clone()
+    }
+}
+
+/// What the widths read of the request: its circuit's module and name,
+/// whether its layout is finished, and its statements.
+#[derive(Clone, Copy, Debug)]
+pub struct Asking<'a> {
+    pub module: &'a Module,
+    pub name: &'a str,
+    pub frozen: bool,
+    pub stated: &'a [Stated],
+}
+
+/// What `widths` gives: the graph with the segments sized, the segments
+/// that widths size, and for each the reason that says its width.
+pub type Sized = (Graph, BTreeSet<String>, Ordered<String, String>);
+
+/// The graph with each segment of a net that a width sizes, on a metal
+/// from m2 up or on one that the width's layers name, that wide; the
+/// segments that widths size; and for each, its width as a reason says it
+/// (`widths`). Panics where a segment's net isn't among `nets`, where the
+/// Python raises KeyError.
+pub fn widths(
+    request: Asking<'_>,
+    graph: &Graph,
+    nets: &HashMap<String, String>,
+    pins: &Ordered<String, Shape>,
+    drawn: &[Shape],
+    tech: &Tech,
+) -> Result<Sized, Error> {
+    if graph.widths.is_empty() {
+        return Ok((graph.clone(), BTreeSet::new(), Ordered::new()));
+    }
+    let by_net = widths_by_net(request, graph, nets, pins, drawn, tech)?;
+    let metals = &tech.pdk().layout.metals;
+    let upper: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
+    let mut segments = Vec::new();
+    let mut stated = BTreeSet::new();
+    let mut sized = Ordered::new();
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    for s in &graph.segments {
+        let Some(w) = by_net.get(&nets[&s.start]).map(|&i| &graph.widths[i]) else {
+            segments.push(s.clone());
+            continue;
+        };
+        if !upper.contains(s.layer.as_str())
+            || (!w.layers.is_empty() && !w.layers.contains(&s.layer))
+        {
+            segments.push(s.clone());
+            continue;
+        }
+        let what = what(w);
+        let least = tech.width(&s.layer)?;
+        if w.nm < least {
+            return Err(Error::Layout(format!(
+                "{what}: {} on {} would be {} um wide, under {}'s least width, {} um",
+                s.name,
+                s.layer,
+                um(w.nm),
+                s.layer,
+                um(least)
+            )));
+        }
+        if s.width != 0 && s.width != w.nm {
+            return Err(Error::Layout(format!(
+                "{what}: {} is {} um wide by its own width, not {} um: a net's wires are one width",
+                s.name,
+                um(s.width),
+                um(w.nm)
+            )));
+        }
+        segments.push(Segment {
+            width: w.nm,
+            ..s.clone()
+        });
+        stated.insert(s.name.clone());
+        sized.insert(s.name.clone(), format!("{} um wide by {what}", um(w.nm)));
+        used.insert(&w.name);
+    }
+    for w in &graph.widths {
+        if !used.contains(w.name.as_str()) {
+            let layers = if w.layers.is_empty() {
+                upper_metals(metals)
+            } else {
+                w.layers.clone()
+            };
+            return Err(Error::Layout(format!(
+                "{}: {} {} no segment on {}, so it sizes nothing",
+                what(w),
+                w.nets.join(", "),
+                if w.nets.len() == 1 { "has" } else { "have" },
+                layers.join(", ")
+            )));
+        }
+    }
+    Ok((
+        Graph {
+            segments,
+            ..graph.clone()
+        },
+        stated,
+        sized,
+    ))
+}
+
+fn upper_metals(metals: &[String]) -> Vec<String> {
+    metals.iter().skip(1).cloned().collect()
+}
+
+/// The width that sizes each net, by its place among the graph's widths,
+/// each refused where it can't mean anything apart from the segments that
+/// it sizes (`_widths_by_net`).
+fn widths_by_net(
+    request: Asking<'_>,
+    graph: &Graph,
+    nets: &HashMap<String, String>,
+    pins: &Ordered<String, Shape>,
+    drawn: &[Shape],
+    tech: &Tech,
+) -> Result<HashMap<String, usize>, Error> {
+    let mut known: BTreeSet<&str> = nets.values().map(String::as_str).collect();
+    known.extend(pins.iter().map(|(_, s)| s.net.as_str()));
+    known.extend(drawn.iter().map(|s| s.net.as_str()));
+    let names: Vec<&str> = graph.widths.iter().map(|w| w.name.as_str()).collect();
+    let mut by_net: HashMap<String, usize> = HashMap::new();
+    for (i, w) in graph.widths.iter().enumerate() {
+        let what = what(w);
+        if w.name.is_empty()
+            || w.name.starts_with('$')
+            || names.iter().filter(|n| **n == w.name).count() > 1
+        {
+            return Err(Error::Layout(format!(
+                "width {}: widths need unique, nonempty names without a $ prefix",
+                repr(&w.name)
+            )));
+        }
+        if let Some(wrong) = width_problem(&w.nets, w.nm, &w.layers) {
+            return Err(Error::Layout(format!("{what}: {wrong}")));
+        }
+        let unknown: Vec<&str> = w
+            .nets
+            .iter()
+            .map(String::as_str)
+            .filter(|n| !known.contains(n))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !unknown.is_empty() {
+            return Err(Error::Layout(format!(
+                "{what}: {} {} no net of the graph, its pins or what is drawn before it",
+                unknown.join(" and "),
+                if unknown.len() == 1 { "is" } else { "are" }
+            )));
+        }
+        let grid = tech.grid();
+        if w.nm % (2 * grid) != 0 {
+            return Err(Error::Layout(format!(
+                "{what}: {} um is an odd number of {}'s {grid} nm grid steps, which a wire centred on its points can't be",
+                um(w.nm),
+                tech.name()
+            )));
+        }
+        for net in &w.nets {
+            let other = *by_net.entry(net.clone()).or_insert(i);
+            if other != i {
+                return Err(Error::Layout(format!(
+                    "{what}: {net} is sized by {} too: a net's wires are one width",
+                    graph.widths[other].name
+                )));
+            }
+        }
+        let statement = widened(&w.nets, w.nm, &w.layers);
+        if let Some(wrong) = routed_width_problem(
+            tech,
+            request.module,
+            request.name,
+            request.frozen,
+            request.stated,
+            &statement,
+        ) {
+            return Err(Error::Layout(if wrong.starts_with(&what) {
+                wrong
+            } else {
+                format!("{what}: {wrong}")
+            }));
+        }
+    }
+    Ok(by_net)
+}
+
+/// The width that sizes `net`, as a message names it (`named`). Panics
+/// where none does, where the Python raises StopIteration.
+pub fn named(widths: &[Width], net: &str) -> String {
+    what(
+        widths
+            .iter()
+            .find(|w| w.nets.iter().any(|n| n == net))
+            .expect("a width of the net"),
+    )
+}
+
+/// The regions about `via`'s point that its cuts fill with arrays, by cut:
+/// where segments of a stated width meet it (`arrays`). `around` gives, by
+/// cut, the enclosures of the first via above a matched device's metal
+/// (`matched_vias`).
+#[allow(clippy::too_many_arguments)]
+pub fn arrays(
+    tech: &Tech,
+    via: &Via,
+    meeting: &[Segment],
+    stated: &BTreeSet<String>,
+    continuing: &BTreeSet<String>,
+    terminals: &Ordered<String, Shape>,
+    rails: &BTreeSet<String>,
+    tracks: &HashMap<String, Track>,
+    left: &[String],
+    around: Option<&HashMap<String, Vec<(String, i64)>>>,
+) -> Result<Ordered<String, Rect>, Error> {
+    let mut regions = Ordered::new();
+    if stated.is_empty() {
+        return Ok(regions);
+    }
+    let widths: Vec<i64> = meeting
+        .iter()
+        .filter(|s| stated.contains(&s.name))
+        .map(|s| s.width)
+        .collect();
+    if widths.is_empty() {
+        return Ok(regions);
+    }
+    let track = tracks.get(&via.name);
+    let conductors = tech.conductors();
+    let mut bottom = via.bottom.clone();
+    for index in tech.stack(&via.bottom, &via.top)? {
+        let cut = &tech.pdk().layout.cuts[index];
+        let (low, high) = (bottom.clone(), cut.above.clone());
+        bottom = cut.above.clone();
+        let here: Vec<&Segment> = meeting
+            .iter()
+            .filter(|s| s.layer == low || s.layer == high)
+            .collect();
+        if here
+            .iter()
+            .any(|s| !stated.contains(&s.name) && !continuing.contains(&s.name))
+        {
+            continue;
+        }
+        if left.contains(&low) || left.contains(&high) {
+            continue;
+        }
+        let mut side = here
+            .iter()
+            .map(|s| s.width)
+            .min()
+            .unwrap_or_else(|| *widths.iter().min().expect("a width"));
+        let mut across = side;
+        let at = via.at.as_ref().and_then(|at| terminals.get(at));
+        let at_here = at.filter(|at| at.layer == low || at.layer == high);
+        if let Some(at) = at_here {
+            if !rails.contains(via.at.as_ref().expect("its terminal")) {
+                continue;
+            }
+            // Along the rail, as wide as the wires; across it, as tall as
+            // the rail, which holds the pads.
+            across = across.min(at.rect.height());
+        }
+        if let Some(track) = track.filter(|_| via.on.as_option().is_some() && low == via.bottom) {
+            match &track.run {
+                Some(run) if stated.contains(&run[0].name) => across = across.min(run[0].width),
+                _ => continue,
+            }
+        }
+        // The inset by which the figure holds the array, past the layers'
+        // own (`primitives.array_inset`).
+        let joined: Vec<&str> = [low.as_str(), high.as_str()]
+            .into_iter()
+            .filter(|layer| conductors.contains(layer))
+            .collect();
+        let figure = around
+            .and_then(|around| around.get(&cut.name))
+            .map(Vec::as_slice);
+        let excess = devices::primitives::array_inset(tech, &cut.name, &joined, figure)?
+            - devices::primitives::array_inset(tech, &cut.name, &joined, None)?;
+        if excess > 0 {
+            side += 2 * excess;
+            across += 2 * excess;
+            if let Some(at) = at_here {
+                // A rail's metal holds the pads across it.
+                across = across.min(at.rect.height());
+            }
+        }
+        let rect = Rect::checked(
+            floor_div(-side, 2),
+            floor_div(-across, 2),
+            floor_div(side, 2),
+            floor_div(across, 2),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        regions.insert(cut.name.clone(), rect);
+    }
+    Ok(regions)
+}
+
+#[cfg(test)]
+#[path = "widths_tests.rs"]
+mod tests;
