@@ -694,7 +694,7 @@ message LayoutRules {
   string relaxed_poly_to_diffusion_source = 25;
   // The percent by which the rows lengthen the wider gate's end region
   // where a row steps between neighbours of two widths
-  // (Tech.relaxed_step_end), as `relaxed_space_percent`.
+  // (tech.rs's Tech::relaxed_step_end), as `relaxed_space_percent`.
   optional int32 relaxed_step_percent = 26;
   string relaxed_step_source = 27;
 }

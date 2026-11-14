@@ -4,6 +4,7 @@ descriptor for what the layout code needs."""
 from __future__ import annotations
 
 import math
+import typing
 import unittest
 from collections.abc import Callable
 
@@ -13,8 +14,8 @@ from ic.drc.resources import configuration
 from ic.ledare.layout.tech import (
     NODE_LAYERS,
     RESISTANCES,
-    REVERSING,
     Enclosure,
+    Reversing,
     Tech,
     TechError,
 )
@@ -141,7 +142,7 @@ def _check_limit(
     the RMS current no lower, where the source gives those."""
     steady = tech.current_limit(layer, celsius, below)
     test.assertGreater(steady, 0)
-    for figure in REVERSING:
+    for figure in typing.get_args(Reversing):
         if tech.gives(layer, celsius, figure, below):
             test.assertLessEqual(
                 steady, tech.reversing_limit(layer, celsius, figure, below)
@@ -217,9 +218,10 @@ class PdkTest(unittest.TestCase):
         """Ledare's drawn space beyond the PDK's least, which stays the
         PDK's: gf180mcuD's 10 % between two nets' metal, rounded up to the
         grid, 230 to 255 nm on m1 and 280 to 310 on m3, and between poly
-        and diffusion or a tap, 100 to 110 (DFM.7, DFM.8); a step's wider
-        gate region 440 to 485 (DFM.11), at the least where a block keeps
-        the rows' figures; none elsewhere, nor on sky130A."""
+        and diffusion or a tap, 100 to 110 (DFM.7, DFM.8), at the least
+        where a block keeps the rows' figures; none elsewhere, nor on
+        sky130A. A step's wider gate region, which only the rows' drawing
+        reads, is tech_tests.rs's."""
         for layer, other, least, drawn in (
             ("m1", None, 230, 255),
             ("m3", None, 280, 310),
@@ -232,14 +234,11 @@ class PdkTest(unittest.TestCase):
                 self.assertEqual(self.gf180.drawn_space(layer, other), drawn)
         self.assertIsNone(self.gf180.relaxed_space("poly"))
         self.assertEqual(self.gf180.drawn_space("poly"), self.gf180.space("poly"))
-        self.assertEqual(self.gf180.relaxed_step_end(440), 485)
         self.assertIsNone(self.sky130.relaxed_space("m3"))
         self.assertEqual(self.sky130.drawn_space("m3"), self.sky130.space("m3"))
-        self.assertEqual(self.sky130.relaxed_step_end(440), 440)
         kept = Tech(self.gf180.pdk)
         kept.least_rows |= {"poly", "diff"}
         self.assertEqual(kept.drawn_space("poly", "diff"), 100)
-        self.assertEqual(kept.relaxed_step_end(440), 440)
         self.assertEqual(kept.drawn_space("m3"), 310)
 
     def test_a_relaxed_width_names_its_source(self) -> None:

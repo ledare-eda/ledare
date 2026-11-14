@@ -99,8 +99,9 @@ message Geometry {
   // The block's statements that its rows keep their poly-to-diffusion
   // space or a step's wider gate at the PDK's least (`least_spaces` of
   // the layers "poly" or "diff", of no net), rather than at Ledare's
-  // relaxed figures (Tech.relaxed_space, Tech.relaxed_step_end), which
-  // the sign-off table names with their reasons.
+  // relaxed figures (Tech.relaxed_space, tech.rs's
+  // Tech::relaxed_step_end), which the sign-off table names with their
+  // reasons.
   repeated RelaxationStatement least_rows = 14;
   // The layers that the block leaves open for what places it, each
   // statement with its reason (`Layout.leave_open`): its fill draws no
@@ -160,7 +161,7 @@ message AllowUnrelatedConductors {
 }
 
 // A transistor row of the rows as a cell records it: its diffusion as
-// placed, and its plan (`planning.MosRow`): its groups, left to right, of
+// placed, and its plan (`native.MosRow`): its groups, left to right, of
 // its left half where it is symmetric, with its right half's before
 // mirroring, its sources and drains up or down, its dummy fingers at each
 // outer end, whether taps butt its outer ends, and the marks between its

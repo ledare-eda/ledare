@@ -13,9 +13,10 @@ fingers of its layouts too (see block_golden.py)."""
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
@@ -28,7 +29,7 @@ from ic.ledare.layout.layout import Layout, NativeRows, tap
 from ic.ledare.layout.layout import row as declared_row
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
-from ic.ledare.layout.rows.planning import MosRow
+from ic.ledare.layout.rows.native import MosRow
 from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
@@ -130,58 +131,41 @@ def _flips(placed: NativeRows) -> list[list[tuple[str, Side | None]]]:
     return found
 
 
-def _numbered(
-    groups: Sequence[mos.Group], marks: Sequence[str] = ()
-) -> tuple[list[int], dict[int, str]]:
-    """The run of diffusion of each finger of `groups`, left to right,
-    numbered from 0, and the steps between runs: neighbouring groups are
-    in one run where they share diffusion at one width, as `mos.mos_row`
-    shares it by the marks between them (`mos.shares`), and a gap apart
-    where they don't; where they share it at two widths, a step, they are
-    in two runs, the step's side of the narrower one by the run before it
-    ("left" or "right"), whose diffusion, as the recognition reads it,
-    runs on past the step."""
-    between = list(marks) or [""] * (len(groups) - 1)
-    runs: list[int] = []
-    steps: dict[int, str] = {}
-    run = 0
-    for k, group in enumerate(groups):
-        if k:
-            before = groups[k - 1]
-            if not mos.shares(before, group, between[k - 1]):
-                run += 1
-            elif before.width != group.width:
-                steps[run] = "left" if before.width < group.width else "right"
-                run += 1
-        runs += [run] * group.fingers
-    return runs, steps
-
-
 def _runs(placed: NativeRows) -> list[tuple[list[int], dict[int, str]]]:
     """The run of diffusion of each finger of each transistor row of
     `placed`, bottom up, from left to right, numbered from 0 in each row,
-    with its steps (`_numbered`). A mirrored row's right half is its
-    images' runs, mirrored, and its two halves are in one run at the axis
-    where both end on one net, with fingers of one width
-    (rows/building.rs's `build_mos` then draws the region at the axis
-    whole, in both halves)."""
+    and the steps between runs, as the rows drew them: each channel of the
+    row's diffusion, a `diff` shape without a net, left to right, the
+    dummies' among them; neighbouring channels in one run where a region
+    of the row's diffusion, on a net, touches both, at one width, and a
+    gap apart where none does; where one joins them at two widths, a step,
+    they are in two runs, the step's side of the narrower one by the run
+    before it ("left" or "right"), whose diffusion, as the recognition
+    reads it, runs on past the step. That the rows join neighbours where
+    their marks and ends say they share is the rows' crate's to test
+    (rows/planning_tests.rs's
+    `the_rows_draw_their_runs_where_their_neighbours_share`)."""
     found: list[tuple[list[int], dict[int, str]]] = []
-    for row in _planned(placed):
-        runs, steps = _numbered(row.groups, row.marks)
-        if row.symmetric:
-            images, image_steps = _numbered(row.images, row.marks)
-            last, image = row.groups[-1], row.images[-1]
-            across = last.regions[-1] == image.regions[-1] and last.width == image.width
-            axis = runs[-1] if across else runs[-1] + 1
-            runs += [axis + images[-1] - run for run in reversed(images)]
-            # An image's step, mirrored: the run before it is the one
-            # after it, and its narrower side the other.
-            for run, side in image_steps.items():
-                steps[axis + images[-1] - run - 1] = (
-                    "right" if side == "left" else "left"
-                )
-        # The dummies share the runs at the row's ends.
-        runs = [runs[0]] * row.dummies + runs + [runs[-1]] * row.dummies
+    for row in reversed(placed.rows):
+        if row.plan is None:
+            continue
+        diffusion = [
+            s
+            for s in placed.shapes
+            if s.layer == "diff" and row.active.contains(s.rect)
+        ]
+        channels = sorted((s.rect for s in diffusion if not s.net), key=lambda r: r.x0)
+        regions = [s.rect for s in diffusion if s.net]
+        runs: list[int] = [0]
+        steps: dict[int, str] = {}
+        run = 0
+        for before, channel in itertools.pairwise(channels):
+            if not any(r.touches(before) and r.touches(channel) for r in regions):
+                run += 1
+            elif before.height != channel.height:
+                steps[run] = "left" if before.height < channel.height else "right"
+                run += 1
+            runs.append(run)
         found.append((runs, steps))
     return found
 
@@ -234,6 +218,24 @@ def _mosfets(block: Block) -> dict[str, circuit_pb2.Mosfet]:
     }
 
 
+# A butted row's ends (mos.rs's `butted_dimensions` and `butt`) at
+# the gates of rows_check_test's butted cases, 0.28 um long on gf180mcuD
+# and 0.15 um on sky130A, by the PDK: the least end of a run beyond its
+# outer gate, 440 and 265 nm; the end of a run that a tap butts, its
+# contacts within its diffusion by the PDK's figure for a butted tap's
+# contacts (gf180mcuD's CO.5a and CO.5b, 0.1 um; sky130A's licon.5b,
+# 0.06 um), 470 and 285 nm; and a butted outer region, from its end gate
+# to the butting edge, 495 and 320 nm.
+_BUTTED = {"gf180mcuD": (440, 470, 495), "sky130A": (265, 285, 320)}
+
+# A wider gate's end region where a row steps to narrower neighbours
+# (tech.rs's `relaxed_step_end`), by the PDK and the least end: at the
+# gates of rows_check_test's `marked` cases, gf180mcuD's 440 nm lengthened
+# to the drawn figure, DFM.11's 110 %, on its 5 nm grid; sky130A's, which
+# has no such figure, as it is.
+_STEP_END = {("gf180mcuD", 440): 485, ("sky130A", 265): 265}
+
+
 class RowsTest(unittest.TestCase):
     """The fingers of rows of transistors: as many of each device as the
     rows drew, their gates along y, their sources where the rows' flips put
@@ -269,12 +271,21 @@ class RowsTest(unittest.TestCase):
         for k, (row, (numbers, steps)) in enumerate(zip(clusters, runs, strict=True)):
             # A butted row's ends hold its contacts within its diffusion by
             # the PDK's figure, and its outer ends are as long as its
-            # butted taps need (`mos.butted_dimensions`).
-            butted = transistors[k].butted
-            dk = mos.butted_dimensions(tech, d) if butted else d
-            outer = mos.butted_region(tech, dk) if butted else 0
+            # butted taps need (`_BUTTED`).
+            butted_end, outer = None, 0
+            if transistors[k].butted:
+                least, butted_end, outer = _BUTTED[tech.pdk.name]
+                self.assertEqual(d.end, least, name)
             self._check_runs(
-                tech, f"{name}, row {k}", row, numbers, d, steps, outer, devices, dk
+                tech,
+                f"{name}, row {k}",
+                row,
+                numbers,
+                d,
+                steps,
+                outer,
+                devices,
+                butted_end,
             )
         return found
 
@@ -288,18 +299,18 @@ class RowsTest(unittest.TestCase):
         steps: Mapping[int, str],
         outer: int = 0,
         devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
-        butted_dims: mos.Dimensions | None = None,
+        butted_end: int | None = None,
     ) -> None:
         """Checks that the fingers of `row`, left to right, are in the runs
         of diffusion that `runs` numbers: the fingers of a run in one,
         which ends `d.end` beyond its outer gates, each run at least `d.gap`
         from the one before it; but at a step (`steps`, `_numbered`), the
         wider run ends beyond its gate, at the step, by `d.end` lengthened
-        to `tech`'s drawn figure (`Tech.relaxed_step_end`, GF180MCU's
-        DFM.11), and the narrower one's diffusion runs on past it; and where `outer` is given,
-        a butted row's, its outer ends that are sources on their bulk, by
-        `devices`, `outer` beyond its outer gates, and the other end of a
-        run that a tap butts `butted_dims.end` beyond its gate."""
+        to `tech`'s drawn figure (`_STEP_END`, GF180MCU's DFM.11), and the
+        narrower one's diffusion runs on past it; and where `outer` is
+        given, a butted row's, its outer ends that are sources on their
+        bulk, by `devices`, `outer` beyond its outer gates, and the other
+        end of a run that a tap butts `butted_end` beyond its gate."""
 
         def butted(finger: Finger, side: Side) -> bool:
             mosfet = (devices or {}).get(finger.device)
@@ -321,16 +332,16 @@ class RowsTest(unittest.TestCase):
             self.assertEqual({f.diffusion for f in members}, {diffusion}, where)
             left = run == first and butted(by_run[first][0], "left")
             right = run == last and butted(by_run[last][-1], "right")
-            own = butted_dims if butted_dims is not None and (left or right) else d
+            own = butted_end if butted_end is not None and (left or right) else d.end
             if steps.get(run - 1) != "right":
-                end = outer if left else own.end
+                end = outer if left else own
                 if steps.get(run - 1) == "left":
-                    end = tech.relaxed_step_end(own.end)
+                    end = _STEP_END[(tech.pdk.name, own)]
                 self.assertEqual(members[0].sa, end, where)
             if steps.get(run) != "left":
-                end = outer if right else own.end
+                end = outer if right else own
                 if steps.get(run) == "right":
-                    end = tech.relaxed_step_end(own.end)
+                    end = _STEP_END[(tech.pdk.name, own)]
                 self.assertEqual(members[-1].sb, end, where)
             if previous is not None and run - 1 not in steps:
                 self.assertGreaterEqual(diffusion.x0 - previous.x1, d.gap, where)

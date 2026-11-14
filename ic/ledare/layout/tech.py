@@ -46,7 +46,6 @@ RESISTANCES: tuple[Resistances, ...] = ("typical", "high", "low")
 # (`CurrentLimit`): the bidirectional, of the average over the direction
 # with the higher peak, and the RMS.
 Reversing = Literal["bidirectional", "rms"]
-REVERSING: tuple[Reversing, ...] = ("bidirectional", "rms")
 
 # The conductors that the electromigration check's network makes nodes of,
 # not wires: a contact on one is a node of its own, where its share of the
@@ -192,13 +191,6 @@ class Tech:
         relaxed space where the PDK gives the figure (`relaxed_space`),
         else the least (`space`)."""
         return self._core.drawn_space(layer, other, self.least_rows)
-
-    def relaxed_step_end(self, end: int) -> int:
-        """A wider gate's end region, `end` long at the least, where a row
-        steps to narrower neighbours, lengthened by the descriptor's
-        `relaxed_step_percent` (GF180MCU's DFM.11); `end` where it's
-        unset."""
-        return self._core.relaxed_step_end(end, self.least_rows)
 
     def space(self, layer: str, other: str | None = None) -> int:
         """The minimum space between shapes of `layer`, or between `layer`'s

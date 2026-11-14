@@ -44,12 +44,12 @@ from ic.ledare.layout.rows import (
     _placement,
     placed_pb2,
     placement_pb2,
-    planning,
 )
 from ic.ledare.layout.rows.declarations import (
     DeclarationError,
     Problem,
     RowsError,
+    Source,
     Taps,
     Transistors,
     crate,
@@ -234,6 +234,57 @@ class TapDistance:
         )
 
 
+@dataclass
+class MosRow:
+    """A row of transistors as planned (rows/planning.rs's `plan`), which
+    the placement's result carries, a placed row keeps (`NativeRow.plan`)
+    and a cell records for sign-off to draw again (`redrawing.row`).
+
+    Rows are bottom up: row 0 is the last row declared. A transistor row
+    holds its groups left to right, each some fingers of one device
+    (`mos.Group`), turned to share diffusion with its neighbours; a
+    mirrored row holds its left half's groups, and its right half's as the
+    left half's images, in the same order and turned the same way, which
+    the rows draw and mirror (rows/building.rs's `build_mos`). Its `up` is
+    which way its declaration turns it (`Transistors.sd`): sources and
+    drains up (True) or down. Its `dummies` are its declaration's
+    (`Transistors.dummies`): dummy fingers at each of its outer ends, their
+    gates on the row's bulk (`bulk`). Its `marks` are its declaration's
+    between its groups (a mirrored row's left half's, which its right
+    half's mirror).
+
+    Its data is in both languages, the crate's marked struct's too
+    (decisions/layout_library.md, "A value type's data may be in both
+    languages, ...").
+    """
+
+    # Where the row was declared, for errors: "ota_layout.py:27", or a
+    # test's picture's "line 4".
+    source: Source
+    # The groups of the row, or of its left half if it is symmetric.
+    groups: list[mos.Group]
+    symmetric: bool
+    # For a symmetric row, the groups of its right half before mirroring:
+    # the left half's images, turned the same way.
+    images: list[mos.Group] = field(default_factory=list)
+    # Sources and drains up (True) or down.
+    up: bool = True
+    # Dummy fingers at each outer end (see mos.rs's `mos_row`).
+    dummies: int = 0
+    # A tap butted against each outer end, whose region is on the bulk
+    # (see mos.rs's `mos_row`).
+    butted: bool = False
+    # The marks between the groups (mos.rs's `MARKS`), one fewer than the
+    # groups, or none, which is no mark anywhere; a mirrored row's right
+    # half's are the same, between its images.
+    marks: tuple[str, ...] = ()
+
+    @property
+    def bulk(self) -> str:
+        """The bulk net of the row's transistors."""
+        return self.groups[0].mosfet.b
+
+
 @dataclass(frozen=True)
 class NativeRow:
     """One placed declaration, with contacts ordered physically left to right.
@@ -270,7 +321,7 @@ class NativeRow:
     tap_distance: TapDistance | None = None
     metal: tuple[tuple[str, str], ...] = ()
     # Not compared: a plan is mutable, and the row is its placement.
-    plan: planning.MosRow | None = field(default=None, compare=False)
+    plan: MosRow | None = field(default=None, compare=False)
 
     @property
     def name(self) -> str:
@@ -740,7 +791,7 @@ def _view(
         if extra.HasField("plan"):
             p = extra.plan
             assert isinstance(declaration, Transistors)
-            plan = planning.MosRow(
+            plan = MosRow(
                 declaration.source,
                 groups(p.groups),
                 p.symmetric,

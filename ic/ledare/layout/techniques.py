@@ -487,7 +487,7 @@ def _sharing(
     a: Rect, b: Rect, mark: str, regions: Collection[Rect], end: int, space: int
 ) -> str:
     """What is wrong with the diffusion between neighbouring channels `a`
-    and `b`, left to right, as the mark between them (`mos.MARKS`) states
+    and `b`, left to right, as the mark between them (mos.rs's `MARKS`) states
     it; "" if nothing is: see `unmarked_sharing`."""
     y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
     shared = y0 < y1 and covered(Rect(a.x1, y0, b.x0, y1), regions)

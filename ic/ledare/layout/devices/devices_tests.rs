@@ -318,11 +318,53 @@ fn a_break_reads_neither_group() {
         mos::shares_lazily("", end("s"), end("d"), unmeasured, unmeasured),
         Ok(false)
     );
+    // A width is read where the ends face one net and no mark is given: its
+    // error is the call's.
+    let refused = || -> std::result::Result<i64, Error> { Err(Error::Value("no width".into())) };
+    assert_eq!(
+        mos::shares_lazily("", end("s"), end("s"), refused, unmeasured),
+        Err(Error::Value("no width".into()))
+    );
+    // A group of no regions shares nothing past a break, and else is
+    // Python's IndexError of its regions.
     let empty = Group {
         fingers: -1,
         ..Group::default()
     };
-    assert!(mos::shares(&empty, &empty, "").is_err());
+    assert_eq!(mos::shares(&empty, &empty, mos::BREAK), Ok(false));
+    assert_eq!(
+        mos::shares(&empty, &empty, "").map_err(|e| e.to_string()),
+        Err("list index out of range".to_string())
+    );
+}
+
+#[test]
+fn facing_ends_share_by_their_widths_unless_marked() {
+    // One finger each: a group's drain faces its flipped image's drain; a
+    // group faces itself on two nets; a wider neighbour shares only where
+    // the mark asks it to.
+    let a = Group {
+        device: "a".to_string(),
+        d: "d".to_string(),
+        g: "g".to_string(),
+        s: "s".to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width: 1000,
+        length: 500,
+        fingers: 1,
+        ..Group::default()
+    };
+    let wide = Group {
+        device: "b".to_string(),
+        width: 2000,
+        flipped: true,
+        ..a.clone()
+    };
+    assert!(mos::shares(&a, &a.flip(), "").unwrap());
+    assert!(!mos::shares(&a, &a, "").unwrap());
+    assert!(!mos::shares(&a, &wide, "").unwrap());
+    assert!(mos::shares(&a, &wide, mos::SHARE).unwrap());
 }
 
 // Tap rows and matched groups.

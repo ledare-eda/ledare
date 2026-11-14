@@ -33,7 +33,7 @@ use crate::text::Value;
 
 /// A row of transistors as planned.
 ///
-/// Mirrored: `ic.ledare.layout.rows.planning.MosRow`.
+/// Mirrored: `ic.ledare.layout.rows.native.MosRow`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MosRow {
     pub source: Source,
@@ -53,7 +53,7 @@ pub struct MosRow {
 
 impl MosRow {
     /// The bulk net of the row's transistors, None where it has none, where
-    /// planning.py's `MosRow.bulk` raises its IndexError.
+    /// native.py's `MosRow.bulk` raises its IndexError.
     pub fn bulk(&self) -> Option<&str> {
         self.groups.first().map(|g| g.b.as_str())
     }

@@ -1665,25 +1665,6 @@ def _pad_blocker(room: Room, pad: Shape, near: _Near) -> str:
     return ""
 
 
-def end_pad_room(
-    tech: Tech,
-    cut: Shape,
-    line: Shape,
-    pad: Shape,
-    obstacles: Sequence[Shape],
-    room: Room,
-) -> EndPad:
-    """Judge one cut's end pad among `obstacles` without moving either,
-    with the fill that closes the notches that it would leave."""
-    near = _Near(obstacles)
-    why = _pad_blocker(room, pad, near)
-    fills: tuple[Shape, ...] = ()
-    if not why:
-        fills, why = _notch_fill(room, (pad,), near, _Joined(tech, obstacles))
-        why = f"{NOTCH}{why}" if why else ""
-    return EndPad(cut, line, None if why else pad, why, fills)
-
-
 @dataclass
 class _Proposal:
     """One pad, or a group of mirrored pads, with room among what is drawn

@@ -378,7 +378,7 @@ statement of the row's, as its dummies are, which the layout's author or a
 search chooses: a tap can butt a source only at an end of a run of diffusion,
 since a source between gates has a gate on each side, and the rows butt the
 row's outer ends, those that its regions on the bulk reach, a mirrored row's
-two, never the axis. `mos.mos_row` draws the tap as tall as the end region,
+two, never the axis. mos.rs's `mos_row` draws the tap as tall as the end region,
 which the descriptor's `MosRules.butted` sizes: the region from the end gate to
 the butting edge at least `gate_space_nm` (GF180MCU's NP.4a and PP.4a, 0.32 um;
 SKY130's poly.6, 0.30 um), the tap at least `tap_length_nm` (NP.6, PP.6;
@@ -387,8 +387,8 @@ difftap.4), each column of contacts at least `contact_space_nm` from the edge
 the strap cuts' spaces need, their straps joined; every contact on a run of
 diffusion that a tap butts within it by `contact_space_nm` on every side, as
 GF180MCU's deck holds CO.5a and CO.5b of every contact on COMP that touches the
-other implant's (`mos.butted_dimensions`), the row's runs that no tap butts as
-they were, so that a narrow device apart from the butted runs, behind a `/`,
+other implant's (mos.rs's `butted_dimensions`), the row's runs that no tap butts
+as they were, so that a narrow device apart from the butted runs, behind a `/`,
 keeps its least width; and the butting edge at least `edge_length_nm` (DF.11). A
 PDK whose descriptor gives no `butted` has the rows refuse them. A row none of
 whose outer ends is on its bulk is refused, naming the ends' nets, and planning
@@ -895,11 +895,11 @@ point is then at most min(dA + s1, dB + s2) from the two tap rows, which is at
 most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2: within L − t
 where s1 + s2 ≤ L − t − F, or where (S + s1 + s2) / 2 ≤ L − t. The rows keep the
 premise. Placed again wider (`Layout._widened`), each row moves up whole by the
-gaps below it, its x kept, and rows/stacking.rs's `implants_and_wells` draws
-each run of rows in a well as one rectangle from edge to edge of the rows, which
-stretches where a gap within the run widens. As no row of the other kind stands
-between a row and a tap row that reaches it (rows/taps.rs's `reaching`), no well
-stands between them, and a point's shortest path to the tap row's contacts is a
+gaps below it, its x kept, and rows/stacking.rs's `edged` draws each run of rows
+in a well as one rectangle from edge to edge of the rows, which stretches where
+a gap within the run widens. As no row of the other kind stands between a row
+and a tap row that reaches it (rows/taps.rs's `reaching`), no well stands
+between them, and a point's shortest path to the tap row's contacts is a
 straight segment, outside every well or within the one rectangle of both, which
 crosses each gap between them once and no other. A well that sent a path across
 a widened gap and back, as one beside the row whose arm the path climbs over
@@ -978,18 +978,18 @@ Rust's `native::place`, and keeps the placement's copy of the PDK's rules
 (`rules`), and sign-off's `source_taps` draws again what a cell records of the
 rows (redrawing.py: `building::redrawn`, `building::shifted`, `rings::recorded`
 and `stacking::least_gap`); the stacking and the rows' taps have no Python, as
-the placement calls them whole. planning.py holds the transistor row as planned,
-`MosRow`, a value in both languages (layout_library.md, "A value type's data may
-be in both languages, ..."), and rows/testing.py the tests' seams (`place`,
-`place_frames`, `parse_row`). The placement's entry is one function on messages,
-`place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
-declarations.proto and placed.proto, the lowering's rows): native.py's `request`
-writes the declarations as given into a request, and `placed` reads its result
-into a `NativeRows`, so that a placement crosses the extension once, and the
-Stick front end calls it in Rust. `rows:inputs` (inputs.py) builds the request
-from a layout's schematic module, statements and rules, and checks the rows'
-pairs against the schematic's symmetry ("A row's axis mirrors the schematic's
-pairs").
+the placement calls them whole. native.py also holds the transistor row as
+planned, `MosRow`, a value in both languages (layout_library.md, "A value type's
+data may be in both languages, ..."), and rows/testing.py the tests' seams
+(`place`, `place_frames`, `parse_row`). The placement's entry is one function on
+messages, `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which
+imports declarations.proto and placed.proto, the lowering's rows): native.py's
+`request` writes the declarations as given into a request, and `placed` reads
+its result into a `NativeRows`, so that a placement crosses the extension once,
+and the Stick front end calls it in Rust. `rows:inputs` (inputs.py) builds the
+request from a layout's schematic module, statements and rules, and checks the
+rows' pairs against the schematic's symmetry ("A row's axis mirrors the
+schematic's pairs").
 
 The crates, each a `rust_library` with its tests beside it:
 

@@ -88,8 +88,6 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-import numpy as np
-
 from ic.ledare.layout import _core
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -161,17 +159,6 @@ class Distances:
         of the taps of its region, around n-wells, and where it is, within
         TOLERANCE_NM."""
         return Furthest(*self._core.furthest(diffusion))
-
-    def at(self, diffusion: Rect, px: np.ndarray, py: np.ndarray) -> np.ndarray:
-        """How far each point (px, py) of `diffusion` is from the contacts of
-        the taps of its region, around n-wells, in nm, exactly: math.inf
-        where none reaches it."""
-        found = self._core.at(
-            diffusion,
-            np.asarray(px, dtype=float).tolist(),
-            np.asarray(py, dtype=float).tolist(),
-        )
-        return np.array(found, dtype=float)
 
     def well_space(self, diffusion: Rect, within: int) -> float:
         """y of `diffusion`: the least space from an n-well to n-type

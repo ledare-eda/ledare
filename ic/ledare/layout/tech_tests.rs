@@ -48,6 +48,19 @@ fn reads_each_descriptor() {
 }
 
 #[test]
+fn a_step_s_wider_gate_region_is_lengthened_by_the_step_percent() {
+    // gf180mcuD's 10 % (DFM.11), rounded up to the grid, 440 to 485 nm;
+    // at the least where a layout keeps the rows' figures; none on
+    // sky130A, which gives no step percent.
+    let gf180 = tech("gf180mcuD");
+    assert_eq!(gf180.relaxed_step_end(440, LeastRows::default()), Ok(485));
+    let kept = LeastRows::of(["poly", "diff"]);
+    assert_eq!(gf180.relaxed_step_end(440, kept), Ok(440));
+    let sky130 = tech("sky130A");
+    assert_eq!(sky130.relaxed_step_end(440, LeastRows::default()), Ok(440));
+}
+
+#[test]
 fn a_descriptor_without_layout_rules_is_refused() {
     let bare = Pdk {
         name: "bare".to_string(),

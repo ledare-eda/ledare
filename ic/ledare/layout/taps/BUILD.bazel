@@ -1,6 +1,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -8,15 +9,11 @@ package(default_visibility = ["//ic/ledare:users"])
 # each point of a transistor's diffusion's distance to its taps' contacts
 # around n-wells, its space to an n-well, and what the PDK's rules allow
 # there. It depends only on the cells, with no catalogue, report or verdict
-# code; it computes in the crate `taps`, through ic.ledare.layout._core,
-# and NumPy carries `Distances.at`'s points.
+# code; it computes in the crate `taps`, through ic.ledare.layout._core.
 py_library(
     name = "taps",
     srcs = ["taps.py"],
-    deps = [
-        "//ic/ledare/layout:cells",
-        "@pypi//numpy",
-    ],
+    deps = ["//ic/ledare/layout:cells"],
 )
 
 # The tap distance, of taps.py, in Rust (proposals/done/rows_in_rust.md, step
@@ -39,7 +36,8 @@ rust_library(
 # What taps_test.py and the tap distance's callers' tests can't reach: the
 # arithmetic held to Python's bit for bit, the orders of its ties, the
 # seams between wells and the limit's ties, on gf180mcuD's descriptor and
-# changes of it.
+# changes of it; and the searches against each point's exact distance, on
+# tap rows that the devices' crate draws on each PDK.
 rust_test(
     name = "taps_rust_test",
     size = "small",
@@ -47,9 +45,13 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":taps_rust",
-    data = ["//ic/ledare/pdk:gf180mcuD_descriptor_binpb"],
-    env = {"GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    data = ["//ic/ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath //ic/ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
     deps = [
+        "//ic/ledare/layout/devices:devices_rust",
         "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

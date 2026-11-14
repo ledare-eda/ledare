@@ -21,15 +21,22 @@ class PlacementExtensionTest(unittest.TestCase):
         )
 
     def test_names_cross_both_ways(self) -> None:
-        names = ("M1", "tail", "Mµ", "")
-        self.assertEqual(_placement.echo(names), list(names))
-        self.assertEqual(_placement.echo([]), [])
+        """A name crosses into the crate and back as it was, through the
+        placement's own call that places a message where its row was
+        declared (`declarations.located`)."""
+        for name in ("M1", "tail", "Mµ", ""):
+            with self.subTest(name=name):
+                self.assertEqual(_placement.located(None, name), name)
+                self.assertEqual(
+                    _placement.located("ota_layout.py:31", name),
+                    f"ota_layout.py:31: {name}",
+                )
 
     def test_both_extensions_run_in_one_process(self) -> None:
         """Each is a library of its own, and no Rust value crosses between
         them."""
         self.assertEqual(_core.node_layers(), ["diff", "tap", "poly"])
-        self.assertEqual(_placement.echo(["M1"]), ["M1"])
+        self.assertEqual(_placement.located(None, "M1"), "M1")
         self.assertIn("ic.ledare.layout._core", sys.modules)
         self.assertIn("ic.ledare.layout.rows._placement", sys.modules)
 

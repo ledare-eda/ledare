@@ -1,5 +1,5 @@
 //! The rows' places one above the other ([`native_offsets`]), and the
-//! implants and wells over them once placed ([`implants_and_wells`]).
+//! implants and wells over them once placed ([`edged`]).
 //!
 //! [`native_offsets`] gives each row, bottom up, the y it is moved by from
 //! its own coordinates (turned as placed), on the grid, the bottom row's 0.
@@ -45,7 +45,7 @@
 //! A row's kind (`mos::Row::kind`) says what it needs: NMOS rows and well
 //! taps are on n+ implant ("nplus") and the others on p+ ("pplus"), taps'
 //! diffusion is "tap" and transistors' "diff", and PMOS rows and well taps
-//! are in an n-well (`checking::in_well`). [`implants_and_wells`] draws
+//! are in an n-well (`checking::in_well`). [`edged`] draws
 //! each run of rows of one implant under one implant shape, meeting the
 //! runs below and above halfway, and each run of rows in a well in one
 //! n-well, both across all the rows' diffusion and past it by their
@@ -315,7 +315,7 @@ fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
 }
 
 /// A row's shapes, with its implant and, in a well, its well as far as they
-/// reach past its diffusion, as [`implants_and_wells`] draws them where a
+/// reach past its diffusion, as [`edged`] draws them where a
 /// passive row ends their runs, across its butted taps too.
 fn reaching(tech: &Tech, row: &mos::Row) -> Result<Vec<Shape>> {
     let active = row.extent();
@@ -501,7 +501,7 @@ pub struct Edge {
 pub type Edged = (Shape, (Edge, Edge));
 
 /// A guard ring around a ring of the other region's taps, as
-/// [`implants_and_wells`] draws its wells: its kind, its columns' taps,
+/// [`edged`] draws its wells: its kind, its columns' taps,
 /// left and right, its bottom and top tap rows, and the bounds of the taps
 /// of the ring that it surrounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -512,7 +512,7 @@ pub struct Second {
     pub inner: Rect,
 }
 
-/// A guard ring's columns, as [`implants_and_wells`] draws their implant:
+/// A guard ring's columns, as [`edged`] draws their implant:
 /// their taps, left and right, their implant, where it meets the other
 /// implant on each side, and the ring's bottom and top tap rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -521,30 +521,6 @@ pub struct RingColumns {
     pub layer: String,
     pub meeting: (i64, i64),
     pub rows: (mos::Row, mos::Row),
-}
-
-/// Implants over each run of rows of one implant, and wells over each run
-/// of rows in a well, from edge to edge of the rows of transistors and
-/// taps, a passive row ending a run: the implants first, then the wells;
-/// with a guard ring's `columns` and the rings around rings, `seconds`.
-/// Each of a guard ring's `columns` ([`RingColumns`]) has its implant
-/// across it, enclosing its tap, where the other implant stops, a ring's
-/// before the ring's around it. Of a ring around a ring ([`Second`]), a
-/// well's taps' ring is an annulus of n-well around the substrate's ring,
-/// each side at least the well's least width, grown outwards; and a
-/// substrate's taps' ring stands outside the well of the ring that it
-/// surrounds, which stops the well's enclosure past that ring's columns.
-/// Each shape's edges, by the rows that set them, are [`edged`]'s.
-pub fn implants_and_wells(
-    tech: &Tech,
-    placed: &[Stacked],
-    columns: &[RingColumns],
-    seconds: &[Second],
-) -> Result<Vec<Shape>> {
-    Ok(edged(tech, placed, columns, seconds)?
-        .into_iter()
-        .map(|(s, _)| s)
-        .collect())
 }
 
 /// The rows of transistors and taps of `placed`, with their indices.
@@ -559,8 +535,19 @@ fn rows_of(placed: &[Stacked]) -> Vec<(usize, &mos::Row)> {
         .collect()
 }
 
-/// [`implants_and_wells`]' shapes, each with its bottom and top edges by
-/// the rows that set them ([`Edge`]).
+/// Implants over each run of rows of one implant, and wells over each run
+/// of rows in a well, from edge to edge of the rows of transistors and
+/// taps, a passive row ending a run: the implants first, then the wells;
+/// with a guard ring's `columns` and the rings around rings, `seconds`.
+/// Each of a guard ring's `columns` ([`RingColumns`]) has its implant
+/// across it, enclosing its tap, where the other implant stops, a ring's
+/// before the ring's around it. Of a ring around a ring ([`Second`]), a
+/// well's taps' ring is an annulus of n-well around the substrate's ring,
+/// each side at least the well's least width, grown outwards; and a
+/// substrate's taps' ring stands outside the well of the ring that it
+/// surrounds, which stops the well's enclosure past that ring's columns.
+/// Each shape with its bottom and top edges by the rows that set them
+/// ([`Edge`]).
 pub fn edged(
     tech: &Tech,
     placed: &[Stacked],

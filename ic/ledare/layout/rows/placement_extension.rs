@@ -49,13 +49,6 @@ mod _placement {
     use rows::text::{Value, quote};
     use tech::LeastRows;
 
-    /// `names` as given, as the stages name rows and devices: so that a
-    /// test sees values cross the extension both ways.
-    #[pyfunction]
-    fn echo(names: Vec<String>) -> Vec<String> {
-        names
-    }
-
     /// `text` after where its declaration was written, "ota_layout.py:31:
     /// ..."; `text` alone without a source.
     #[pyfunction]
@@ -925,7 +918,7 @@ mod _placement {
         })
     }
 
-    /// A planned row of transistors, planning.py's `MosRow`, by its
+    /// A planned row of transistors, native.py's `MosRow`, by its
     /// attributes.
     fn planned_of(row: &Bound<'_, PyAny>) -> PyResult<planning::MosRow> {
         let py = row.py();
@@ -1230,7 +1223,7 @@ mod _placement {
             }
         }
 
-        /// A planning.py `MosRow`, read as the extension reads one.
+        /// A native.py `MosRow`, read as the extension reads one.
         struct Planned(rows::planning::MosRow);
 
         impl<'py> FromPyObject<'_, 'py> for Planned {

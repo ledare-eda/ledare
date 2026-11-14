@@ -205,7 +205,7 @@ class Transistors(_Statement):
     region: their sources and drains on that region's net and their gates
     on the row's bulk. It defaults to 0, none; `repr` gives it only where
     it isn't 0. `marks` are the marks between neighbouring devices of
-    `left` (`mos.MARKS`): "~" that they share their diffusion, stepped
+    `left` (mos.rs's `MARKS`): "~" that they share their diffusion, stepped
     where their widths differ, "/" that they don't, "" neither, which
     shares it where their facing ends are on one net and their fingers of
     one width; one fewer than `left`, or none, which is no mark anywhere.
@@ -213,7 +213,7 @@ class Transistors(_Statement):
     places. `butted` is whether the library butts a tap of the other
     implant, on the row's bulk, against each outer end of its diffusion
     (each half's, if it is mirrored) whose region is on the bulk, a source
-    tied to its body, of which it has one at least (`mos.mos_row`); False
+    tied to its body, of which it has one at least (mos.rs's `mos_row`); False
     by default, which `repr` leaves out."""
 
     left: tuple[str, ...]

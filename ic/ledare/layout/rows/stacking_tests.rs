@@ -1,5 +1,5 @@
 //! The rows placed one above the other ([`native_offsets`]), and their
-//! implants and wells ([`implants_and_wells`], [`edged`], [`wells`]), on
+//! implants and wells ([`edged`], [`wells`]), on
 //! rows made for each test; the gap between diffusions that the rows'
 //! heads ask ([`active_gap`]), and the words where no rows are stacked.
 //! That placed rows hold the clearance of gate contacts and the implants'
@@ -122,7 +122,10 @@ fn cleared(clearance: i64) -> Tech {
 
 /// The implants and wells over `placed`, with no ring.
 fn drawn(tech: &Tech, placed: &[mos::Row]) -> Result<Vec<Shape>> {
-    implants_and_wells(tech, &stacked(placed), &[], &[])
+    Ok(edged(tech, &stacked(placed), &[], &[])?
+        .into_iter()
+        .map(|(shape, _)| shape)
+        .collect())
 }
 
 /// The rectangles of `shapes` on `layer`, in their order.
@@ -871,7 +874,7 @@ fn edge(row: &mos::Row, y: i64) -> (mos::Row, i64) {
 }
 
 /// The tap distance's drawing of `placed` (`taps::drawing`) reads `wells`,
-/// the n-wells of `implants_and_wells` with no ring.
+/// the n-wells of `edged` with no ring.
 fn assert_drawn_alone(tech: &Tech, placed: &[mos::Row], wells: &[Rect]) {
     let found = crate::taps::drawing(tech, &stacked(placed)).unwrap().wells;
     assert_eq!(found, wells);
@@ -881,7 +884,7 @@ fn assert_drawn_alone(tech: &Tech, placed: &[mos::Row], wells: &[Rect]) {
 // `edged` draws its wells from `wells`, then the rings': each well and
 // each edge's row is written here from the rules, and the tap distance's
 // drawing (`taps::drawing`), which reads no ring's wells, reads the wells
-// alone, as it read the n-wells of `implants_and_wells` before.
+// alone, as it reads the n-wells of `edged` with no ring.
 
 #[test]
 fn a_guard_rings_columns_leave_its_well_as_it_was() {
