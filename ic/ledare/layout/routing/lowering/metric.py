@@ -532,11 +532,11 @@ class ConstraintError(LayoutError):
 
     def located(self, locate: Callable[[str], str]) -> ConstraintError:
         """The same error, with its conflict's routing objects named by
-        ``locate``, as a picture locates its elements, after the default
-        lead, its notes gone."""
+        ``locate``, as a picture locates its elements, after its own lead,
+        its notes gone."""
         if self.conflict is None:
             return self
-        return self._copy(lead="conflict", locate=locate, notes=())
+        return self._copy(locate=locate, notes=())
 
 
 class UnspecifiedGeometry(LayoutError):

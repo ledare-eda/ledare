@@ -24,7 +24,12 @@ from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.layout.routing.lowering import graph_rows, open_orders
 from ic.ledare.layout.routing.lowering.failures import Unseparated
-from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Row
+from ic.ledare.layout.routing.lowering.metric import (
+    Conflict,
+    ConstraintError,
+    Room,
+    Row,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -655,6 +660,33 @@ class OrderOptionsTest(unittest.TestCase):
             draw(self.layout, self.expanded, self.native)
         self.assertEqual(calls, [1])
         self.assertIn(f"below {self.HIGH} (L", str(raised.exception))
+
+    def test_a_conflict_whatever_the_gaps_keeps_its_lead_located(self) -> None:
+        # A lowering that fails whatever the gaps between the rows, as `lower`
+        # reports it where the rows' gaps may widen and its room says that no
+        # gaps would do (`ConstraintError.whatever_the_gaps`): draw names its
+        # objects where the picture draws them, and keeps its lead.
+        order = SpatialOrder(
+            "bottom_to_top",
+            (self.LOW, self.HIGH),
+            f"completed: {self.LOW} below {self.HIGH}",
+            layers=("m2",),
+        )
+        failed = _conflict(order)
+        assert failed.conflict is not None
+        room = Room(None, conflict=failed.conflict)
+        self.lowerings(ConstraintError.of(failed.conflict, room).whatever_the_gaps())
+        with self.assertRaises(ConstraintError) as raised:
+            draw(self.layout, self.expanded, self.native)
+        message = str(raised.exception)
+        self.assertTrue(
+            message.startswith(
+                "contradictory geometry constraints, whatever the gaps between the "
+                "rows, every row's order and x kept: "
+            ),
+            message,
+        )
+        self.assertIn(f"below {self.HIGH} (L", message)
 
 
 class PadsTest(unittest.TestCase):
