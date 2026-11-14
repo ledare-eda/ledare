@@ -8,6 +8,7 @@ load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":rust_sources.bzl", "rust_sources")
 
@@ -187,12 +188,107 @@ py_library(
 # placement, which the routing lowering reads.
 py_library(
     name = "statements",
-    srcs = ["statements.py"],
+    srcs = [
+        "statements.py",
+        "statements_messages.py",
+    ],
     deps = [
+        ":cell_py_pb2",
         ":cells",
         ":fingers",
+        ":statements_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/devices",
+    ],
+)
+
+# The layout's statements as data (statements.py's `Stated`), which
+# statements_messages.py converts both ways: the lowering's request's
+# statements (proposals/lowering.md, "The messages and the program").
+proto_library(
+    name = "statements_proto",
+    srcs = ["statements.proto"],
+    deps = [
+        ":cell_proto",
+        "//ic/ledare:parameters_proto",
+    ],
+)
+
+py_proto_library(
+    name = "statements_py_pb2",
+    deps = [":statements_proto"],
+)
+
+# The statements in Rust, for the lowering's port (proposals/
+# lowering_in_rust.md).
+buffa_rust_library(
+    name = "statements_rust_proto",
+    proto = ":statements_proto",
+    deps = [
+        ":cell_rust_proto",
+        "//ic/ledare:parameters_rust_proto",
+    ],
+)
+
+py_binary(
+    name = "statements_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":statements_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A statement of every kind, each field set and left at its default, written
+# by hand, which Python encodes for the Rust test.
+binary_proto(
+    name = "statements_binpb",
+    testonly = True,
+    src = "testdata/statements.txtpb",
+    out = "statements.binpb",
+    compiler = ":statements_compiler",
+    message = "ic.ledare.layout.statements_pb2.Statements",
+)
+
+# That statements_rust_proto decodes testdata/statements.txtpb, which Python
+# encoded, and encodes it back to the same bytes.
+rust_test(
+    name = "statements_rust_proto_test",
+    size = "small",
+    srcs = ["statements_rust_proto_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":statements_binpb"],
+    rustc_env = {"STATEMENTS": "$(execpath :statements_binpb)"},
+    deps = [
+        ":statements_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The statements' conversions both ways: on a statement of every kind, on
+# the hand-written textproto, and on every picture fixture's statements on
+# both PDKs, each expanded and stopped where it would lower.
+py_test(
+    name = "statements_messages_test",
+    size = "small",
+    srcs = ["statements_messages_test.py"],
+    data = ["testdata/statements.txtpb"],
+    deps = [
+        ":cell_py_pb2",
+        ":layout",
+        ":statements",
+        ":statements_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
     ],
 )
 

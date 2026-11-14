@@ -487,6 +487,18 @@ py_test(
     ],
 )
 
+# Every block's statements, of each layout that lowers, on each of its PDKs,
+# through their messages and back (statements_messages_test.py).
+py_test(
+    name = "statements_messages_test",
+    size = "small",
+    srcs = ["statements_messages_test.py"],
+    deps = [
+        ":lowering_requests",
+        "//ic/ledare/layout:statements",
+    ],
+)
+
 # Rows with derived gaps draw the cells that they draw stated
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'

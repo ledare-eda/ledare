@@ -1,0 +1,144 @@
+// The layout's statements as data (statements.py's `Stated`): what a block,
+// a picture's draw or authored routing states with `Layout.state`, which the
+// routing lowering reads by the graph's names (ic/ledare/docs/proposals/
+// lowering.md, "The messages and the program").
+//
+// A statement is a oneof of its kinds, in `Stated`'s order. The kinds whose
+// fields a block's parameters or a cell already hold reuse those messages:
+// parameters.proto's `SingleCuts` and `NoMatchedEnclosures`, and cell.proto's
+// `RelaxationStatement`, the six relaxations told apart by their field of
+// the oneof, and `AllowUnrelatedConductors`. Each repeated field holds the
+// statement's tuple in its order. statements_messages.py converts a
+// statement both ways; the way back refuses a oneof left unset, an enum left
+// UNSPECIFIED or unknown, and a statement that `Layout.state` refuses, with
+// its words (`stated_problem`).
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/layout/cell.proto";
+import "ic/ledare/parameters.proto";
+
+// A layout's statements, in the order stated, as a request holds them.
+message Statements {
+  repeated Statement statements = 1;
+}
+
+message Statement {
+  oneof kind {
+    Shielded shielded = 1;
+    Cleared cleared = 2;
+    Alike alike = 3;
+    Spaced spaced = 4;
+    Widened widened = 5;
+    SameMetal same_metal = 6;
+    SingleCuts single_cuts = 7;
+    RelaxationStatement least_widths = 8;
+    RelaxationStatement no_end_pads = 9;
+    RelaxationStatement no_notch_fill = 10;
+    RelaxationStatement least_end_caps = 11;
+    RelaxationStatement least_enclosures = 12;
+    RelaxationStatement least_spaces = 13;
+    NoMatchedEnclosures no_matched_enclosures = 14;
+    AllowUnrelatedConductors allow_unrelated_conductors = 15;
+    Ordered ordered = 16;
+    TwoCuts two_cuts = 17;
+    CutChoices cut_choices = 18;
+  }
+}
+
+// Net `net`'s columns flanked by those of net `by` (`shield`).
+message Shielded {
+  string net = 1;
+  string by = 2;
+}
+
+// Rows over which no other net's metal is drawn (`clear`).
+message Cleared {
+  repeated string rows = 1;
+}
+
+// Gaps between native rows held equal, each by its two rows (`alike`).
+message Alike {
+  repeated AlikeGap gaps = 1;
+  string why = 2;
+}
+
+// A gap between native rows, by the row above it and the row below it.
+message AlikeGap {
+  string upper = 1;
+  string lower = 2;
+}
+
+// The metal of nets `a` kept `times` each metal's least spacing from that of
+// nets `b` (`spacing`).
+message Spaced {
+  repeated string a = 1;
+  repeated string b = 2;
+  int64 times = 3;
+}
+
+// Nets' segments drawn `nm` wide, on every metal from m2 up or on `layers`
+// (`width`).
+message Widened {
+  repeated string nets = 1;
+  int64 nm = 2;
+  repeated string layers = 3;
+}
+
+// The same metal over matched devices' gates (`same_metal`).
+message SameMetal {
+  enum Coverage {
+    COVERAGE_UNSPECIFIED = 0;
+    // No metal of any net over any member's gate ("none").
+    NONE = 1;
+    // The members' shares under each conductor alike ("equal").
+    EQUAL = 2;
+  }
+
+  repeated string members = 1;
+  Coverage coverage = 2;
+}
+
+// An order between two objects of the routing, or a larger pad's side
+// (`order`).
+message Ordered {
+  enum Relation {
+    RELATION_UNSPECIFIED = 0;
+    LEFT_OF = 1;
+    RIGHT_OF = 2;
+    BELOW = 3;
+    ABOVE = 4;
+  }
+
+  string first = 1;
+  string second = 2;
+  Relation relation = 3;
+  repeated string layers = 4;
+}
+
+// Vias whose cuts stand two side by side along `along` (`two_cuts`).
+message TwoCuts {
+  enum Axis {
+    AXIS_UNSPECIFIED = 0;
+    X = 1;
+    Y = 2;
+  }
+
+  repeated string at = 1;
+  Axis along = 2;
+}
+
+// How the lowering chooses its vias' cuts (`cut_choices`).
+message CutChoices {
+  enum Mode {
+    MODE_UNSPECIFIED = 0;
+    // Each group's cuts a choice of the solve's ("auto").
+    AUTO = 1;
+    // One cut or two along the wires' axis ("heuristic").
+    HEURISTIC = 2;
+  }
+
+  Mode mode = 1;
+}

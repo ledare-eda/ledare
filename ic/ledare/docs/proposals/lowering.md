@@ -916,7 +916,10 @@ the loop did, and its goldens move with it.
     (`Row.axes`, `Row.edges`), which the room reads in place of the variables'
     names, so that a row named x or y is no coordinate. The graph is a message
     (graph.proto, with a Rust crate), which graph_messages.py converts both
-    ways, tested on every picture fixture's graph and every block's.
+    ways, tested on every picture fixture's graph and every block's. The
+    statements are messages (statements.proto, with a Rust crate), which
+    statements_messages.py converts both ways, tested on every kind, every
+    picture fixture's statements and every block's.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.
