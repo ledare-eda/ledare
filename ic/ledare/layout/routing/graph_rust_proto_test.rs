@@ -1,0 +1,85 @@
+//! That graph_rust_proto decodes testdata/graph.txtpb, a graph of every kind
+//! of node and record, which Python encoded in the build, and encodes it back
+//! to the same bytes.
+
+use buffa::Message;
+use graph_rust_proto::ledare::routing::{
+    Graph, boundary, correspondence, node, pin, same_metal, segment, spatial_order,
+};
+
+const GRAPH: &[u8] = include_bytes!(env!("GRAPH"));
+
+fn graph() -> Graph {
+    Graph::decode_from_slice(GRAPH).expect("the graph decodes")
+}
+
+#[test]
+fn decodes_every_kind_of_node() {
+    let graph = graph();
+    let kinds: Vec<&str> = graph
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Some(node::Kind::Pin(_)) => "pin",
+            Some(node::Kind::Junction(_)) => "junction",
+            Some(node::Kind::Via(_)) => "via",
+            Some(node::Kind::Boundary(_)) => "boundary",
+            None => "none",
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "pin", "pin", "pin", "junction", "junction", "via", "via", "via", "boundary",
+            "boundary"
+        ]
+    );
+    let Some(node::Kind::Pin(c)) = &graph.nodes[2].kind else {
+        panic!("the third node is not a pin");
+    };
+    assert_eq!(c.native_area.as_known(), Some(pin::NativeArea::AUTO));
+    let Some(node::Kind::Via(w)) = &graph.nodes[6].kind else {
+        panic!("the seventh node is not a via");
+    };
+    assert_eq!(w.at.as_deref(), Some("a"));
+    let Some(node::Kind::Via(landing)) = &graph.nodes[7].kind else {
+        panic!("the eighth node is not a via");
+    };
+    let on = landing.on.as_option().expect("the landing is on a track");
+    assert_eq!((on.first.as_str(), on.second.as_str()), ("turn", "far"));
+    let Some(node::Kind::Boundary(edge)) = &graph.nodes[8].kind else {
+        panic!("the ninth node is not a boundary");
+    };
+    assert_eq!(edge.side.as_known(), Some(boundary::Side::TOP));
+}
+
+#[test]
+fn decodes_the_records() {
+    let graph = graph();
+    assert_eq!(
+        graph.segments[1].direction.as_known(),
+        Some(segment::Direction::UP)
+    );
+    assert_eq!(graph.segments[1].width, 560);
+    assert!(graph.segments[2].continues);
+    let lifted = &graph.orders[1];
+    assert_eq!(
+        lifted.direction.as_known(),
+        Some(spatial_order::Direction::BOTTOM_TO_TOP)
+    );
+    assert_eq!(lifted.label, "order.s3.s2");
+    assert_eq!(
+        graph.correspondences[1].transform.as_known(),
+        Some(correspondence::Transform::HALF_TURN)
+    );
+    assert_eq!(graph.widths[0].nm, 4000);
+    assert_eq!(
+        graph.same_metals[1].coverage.as_known(),
+        Some(same_metal::Coverage::EQUAL)
+    );
+}
+
+#[test]
+fn encodes_the_same_bytes() {
+    assert_eq!(graph().encode_to_vec(), GRAPH);
+}
