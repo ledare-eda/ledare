@@ -477,6 +477,15 @@ rooms and the failures.
     the result, not only of the trace.
   - Strings: Python orders strs by code point and Rust by UTF-8's bytes, the
     same order; the metric's columns are its variables sorted.
+  - The command line: `lower`'s contract is its documented forms
+    (`lower [--trace=<dir>] <request> <result>`, `-` for stdin or stdout, and
+    `-h`), which the Rust reads as lower.py's argparse does, a path as the
+    system's bytes, UTF-8 or not. Beyond them it may read otherwise, a known
+    difference that goes with lower.py at the swap: an empty file named `-1`
+    given as the request, which argparse takes as a path, as it looks like a
+    negative number (exit 1, the request of no kind), the Rust refuses as an
+    option that it doesn't know (exit 2); and `--unknown -h`, which argparse
+    answers with its help (exit 0), the Rust refuses (2).
 
 - **Seeded cases.** A Python test that draws its cases from a seed comes over
   with the same seed and the same cases: the testonly crate `py_random` holds
@@ -611,6 +620,25 @@ else of `//...` reruns.
     metric's replay (`replay`, a binary in OR-Tools' configuration, run with
     `bazel run` on traces) builds each `model` event as the crate `metric`'s
     metric and compares each call's result and native calls with the Python's.
+    The Rust `lower` is in too, `:lower_rust` until the swap (lower.rs, in
+    OR-Tools' configuration): lower.py's command line, exit statuses and atomic
+    write, `--trace=<dir>` beside them; it decodes a request, refuses a
+    malformed one in lower.py's words, begins its trace and stops,
+    `lower: <entry> not yet ported`, exit 3. So is the comparison (compare.py,
+    `bazel run` on a recording's directory), which lowers each request both
+    ways, the Python through lower.py's `lowered` within the hook's recording,
+    and says of each whether it is the same (a bug's both ways among them, each
+    Rust trace the Python's up to it), malformed both ways in the same words,
+    not yet (the Rust saying that alone, and each of its traces so far the start
+    of the Python's of its place) or different; it keeps the Python's runs
+    beside the recording, each with a digest of its request, in a directory by
+    the key of the library's runfiles, which a run holds under a lock as long as
+    it runs, removing another key's that no run holds. compare_test runs it on
+    the curated corpus and changes a trace's event and a result by hand. On the
+    full recording of 51 layouts and 346 tests, 2,262 requests, every one is not
+    yet (1,566 first requests, 577 drawings, 96 rooms and 23 needed rooms), none
+    malformed or different; the Python's run took about 18 minutes and its cache
+    1.4 GB, which a second run reads in seconds.
 
 05. **The model and the metric,** about 3,240 lines of Python: placing, rows,
     request, results, graph_order, constraints (the differences, Bellman-Ford's
@@ -736,6 +764,10 @@ else of `//...` reruns.
     - before it, each known difference that the Exactness bullet records is
       fixed, or shown to give the same program result as the Python's, its exit
       status and its failure: `Footprint::shape` first;
+    - the comparison, before it goes, finds no request of the full recording
+      "not yet": the Rust lowers every entry. Then `lower`'s line
+      `lower: <entry> not yet ported` and its exit 3 for it go, with the
+      comparison's handling of them, and `:lower_rust` becomes `:lower`;
     - the conventions' records say that the lowering runs as a program.
 
     No golden moves; the full suite runs once. It deletes about 16,000 lines of

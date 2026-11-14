@@ -1,0 +1,29 @@
+// What the Python lowering gave of a request, which the comparison of it
+// with the Rust that replaces it keeps beside the recording, so that the
+// Python runs once a tree (compare.py; proposals/lowering_in_rust.md,
+// "Comparing").
+
+syntax = "proto3";
+
+package ledare.lowering;
+
+import "ic/ledare/layout/routing/lowering/trace.proto";
+
+message PythonRun {
+  oneof outcome {
+    // The bytes of the result that the program writes (lower.py's
+    // `lowered`), a failure among them.
+    bytes result = 1;
+    // The words in which the program refuses a malformed request (exit 1).
+    string malformed = 2;
+    // A bug's exception, by its class and its text (exit 3).
+    string bug = 3;
+  }
+  // The trace of each request of the lowering that it made, in the order
+  // in which they began (tracing.py's `recording`).
+  repeated ledare.routing.Trace traces = 4;
+  // A SHA-256 of the request's bytes as both programs read them, whole,
+  // each descriptor that a corpus's entry names filled in, which a run is
+  // kept for: a request changed at the same place isn't read as its.
+  bytes request = 5;
+}

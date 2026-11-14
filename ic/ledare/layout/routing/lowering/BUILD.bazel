@@ -1065,6 +1065,131 @@ native_binary(
     binary = ":replay_rust",
 )
 
+# What the Python lowering gave of a request, as the comparison keeps it
+# (comparison.proto).
+proto_library(
+    name = "comparison_proto",
+    testonly = True,
+    srcs = ["comparison.proto"],
+    deps = [":trace_proto"],
+)
+
+py_proto_library(
+    name = "comparison_py_pb2",
+    testonly = True,
+    deps = [":comparison_proto"],
+)
+
+# The Python lowering and the Rust that replaces it compared on a recording's
+# requests (compare.py), `bazel run` on the recording's directory: each
+# request's result and traces both ways, the Python's kept beside it.
+py_binary(
+    name = "compare",
+    testonly = True,
+    srcs = ["compare.py"],
+    data = [":lower_rust"],
+    deps = [
+        ":comparison_py_pb2",
+        ":lower",
+        ":lowering_corpus_py_pb2",
+        ":lowering_py_pb2",
+        ":trace_py_pb2",
+        ":tracing",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The comparison on the curated corpus whole (22 requests, each of which the
+# Rust stops at, not yet), its cache read, rebuilt, pruned and refused, a
+# run kept for its own request and key, a trace and a result changed by hand,
+# bugs and stops that say more, and the two programs' exits on bad requests
+# and past the file-size limit. The Python lowers the corpus twice and a few
+# requests more, about 4 s in all; its cache, under the test's temporary
+# directory, is about 1 MB.
+py_test(
+    name = "compare_test",
+    size = "small",
+    srcs = ["compare_test.py"],
+    data = [
+        ":corpus_whole",
+        ":lower",
+        ":lower_rust",
+    ],
+    deps = [
+        ":compare",
+        ":lower",
+        ":lowering_corpus_py_pb2",
+        ":lowering_py_pb2",
+        ":trace_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The lowering as a program in Rust (lower.rs), which replaces `:lower` at the
+# swap, private to the package and the comparison until then: it reads a
+# request, refuses a malformed one in lower.py's words, and during the port
+# stops, "lower: <entry> not yet ported", exit 3, with its trace begun. Built
+# in OR-Tools' configuration, as it links the solver once it lowers.
+rust_binary(
+    name = "lower_rust_binary",
+    srcs = [
+        "lower.rs",
+        "lower_tests.rs",
+    ],
+    crate_name = "lower",
+    crate_root = "lower.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":lowering_rust_proto",
+        ":messages_rust",
+        ":request_rust",
+        ":trace_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+native_binary(
+    name = "lower_rust",
+    binary = ":lower_rust_binary",
+    visibility = ["//visibility:private"],
+)
+
+# Its command line, exit statuses and writes, as lower.py's, built in
+# OR-Tools' configuration alone, which `lower_rust_test` runs there.
+rust_test(
+    name = "lower_rust_unit_test",
+    size = "small",
+    crate = ":lower_rust_binary",
+    data = [":drawing_binpb"],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+native_test(
+    name = "lower_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":lower_rust_unit_test",
+)
+
+native_clippy(
+    name = "lower_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":lower_rust_unit_test",
+)
+
+native_clippy(
+    name = "lower_rust_clippy",
+    crate = ":lower_rust_binary",
+)
+
 # The replay's refusals of a path that doesn't exist and of a selection
 # without a trace, and its check of each row's axes and edges, built in
 # OR-Tools' configuration alone, which `replay_rust_test` runs there.
@@ -1560,10 +1685,14 @@ py_library(
     name = "tests",
     testonly = True,
     # lowering_corpus_test's own tags (cpu:2) would make its compiled file
-    # another action's, and it reads the corpus that the recorder writes.
+    # another action's, and it reads the corpus that the recorder writes, as
+    # compare_test does, which lowers the corpus's requests again.
     srcs = glob(
         ["*_test.py"],
-        exclude = ["lowering_corpus_test.py"],
+        exclude = [
+            "compare_test.py",
+            "lowering_corpus_test.py",
+        ],
     ),
     data = [
         "_cpsat.pyi",
