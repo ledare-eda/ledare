@@ -6,27 +6,32 @@ import "ic/ledare/layout/routing/lowering/lowering.proto";
 import "ic/ledare/layout/rows/placed.proto";
 
 // The lowering's messages, each with what the Python's decoding says of it,
-// which the crate `messages`' tests hold the Rust's decoding to: the first
+// which the crate `messages`' tests hold the Rust's decoding to: the drawing
 // request of testdata/drawing.txtpb and the rows of testdata/rows.txtpb,
 // each as written and as each edit of message_edits.py leaves it, in the
 // table's order. message_cases.py writes them in the build.
 message MessageCases {
-  repeated RequestCase requests = 1;
+  repeated DrawingCase drawings = 1;
   repeated RowsCase rows = 2;
 }
 
-message RequestCase {
+message DrawingCase {
   // The edit, by the words of its refusal in message_edits.py's table, or
   // by what it shows where the decoding takes it.
   string name = 1;
-  Request request = 2;
+  Drawing drawing = 2;
   // The words of the ValueError that messages.py's `request_of_message`
-  // refuses the request with, "" where it takes it.
-  string refused = 3;
-  // Where it takes it, the request that it gives, as message_cases.py
-  // describes it: a line of each field, each item of a sequence and each
-  // entry of a mapping in its order, a set's members sorted.
-  string described = 4;
+  // refuses the drawing request's first request with, "" where it takes
+  // it; and where it takes it, the request that it gives, as
+  // message_cases.py describes it: a line of each field, each item of a
+  // sequence and each entry of a mapping in its order, a set's members
+  // sorted.
+  string request_refused = 3;
+  string request_described = 4;
+  // `drawing_of_message`'s refusal of the drawing request, and the drawing
+  // request that it gives, described alike.
+  string refused = 5;
+  string described = 6;
 }
 
 message RowsCase {

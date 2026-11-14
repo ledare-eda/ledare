@@ -15,7 +15,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use exact::{floor_div, gcd};
+use exact::{floor_div_wide, gcd_wide};
 use geometry::Rect;
 
 /// A raster of `width` by `height` squares, indexed by x and then y and
@@ -190,17 +190,20 @@ pub fn label(grid: &Grid<u8>) -> (Grid<u32>, u32) {
 pub struct Closing {
     pub labels: Grid<u32>,
     pub of: Vec<usize>,
-    pub x0: i64,
-    pub y0: i64,
-    pub step: i64,
+    /// The grid's origin and step, exact past 64 bits, as the closing's
+    /// margin of twice `half` may take them beyond a cut's own edges.
+    pub x0: i128,
+    pub y0: i128,
+    pub step: i128,
 }
 
 impl Closing {
     /// The grid's squares that `r`, one of the rectangles closed, covers,
     /// along x and along y.
     pub fn squares(&self, r: &Rect) -> (Range<usize>, Range<usize>) {
-        let square = |v: i64, origin: i64| {
-            usize::try_from(floor_div(v - origin, self.step)).expect("a square of the grid")
+        let square = |v: i64, origin: i128| {
+            usize::try_from(floor_div_wide(i128::from(v) - origin, self.step))
+                .expect("a square of the grid")
         };
         (
             square(r.x0, self.x0)..square(r.x1, self.x0),
@@ -217,20 +220,40 @@ impl Closing {
 /// meet only at a corner (`_closing`). Panics on no rectangles, where the
 /// Python raises.
 pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Closing {
-    let x0 = rects.iter().map(|r| r.x0).min().expect("cuts to close") - 2 * half;
-    let y0 = rects.iter().map(|r| r.y0).min().expect("cuts to close") - 2 * half;
+    // In i128, as Python's ints: the margin may pass a cut's 64-bit edges.
+    let edges = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].map(i128::from);
+    let half = i128::from(half);
+    let x0 = rects
+        .iter()
+        .map(|r| edges(r)[0])
+        .min()
+        .expect("cuts to close")
+        - 2 * half;
+    let y0 = rects
+        .iter()
+        .map(|r| edges(r)[1])
+        .min()
+        .expect("cuts to close")
+        - 2 * half;
     let step = rects
         .iter()
-        .flat_map(|r| [r.x0 - x0, r.y0 - y0, r.x1 - x0, r.y1 - y0])
-        .fold(lengths.iter().fold(half, |a, &b| gcd(a, b)), gcd);
-    let squares = |v: i64| usize::try_from(floor_div(v, step)).expect("a square of the grid");
-    let width = squares(rects.iter().map(|r| r.x1).max().expect("cuts") + 2 * half - x0);
-    let height = squares(rects.iter().map(|r| r.y1).max().expect("cuts") + 2 * half - y0);
+        .flat_map(|r| {
+            let [a, b, c, d] = edges(r);
+            [a - x0, b - y0, c - x0, d - y0]
+        })
+        .fold(
+            lengths.iter().fold(half, |a, &b| gcd_wide(a, b.into())),
+            gcd_wide,
+        );
+    let squares = |v: i128| usize::try_from(floor_div_wide(v, step)).expect("a square of the grid");
+    let width = squares(rects.iter().map(|r| edges(r)[2]).max().expect("cuts") + 2 * half - x0);
+    let height = squares(rects.iter().map(|r| edges(r)[3]).max().expect("cuts") + 2 * half - y0);
     let mut grown: Grid<u8> = Grid::new(width, height);
     let k = squares(half);
     for r in rects {
-        for x in squares(r.x0 - x0) - k..squares(r.x1 - x0) + k {
-            for y in squares(r.y0 - y0) - k..squares(r.y1 - y0) + k {
+        let [rx0, ry0, rx1, ry1] = edges(r);
+        for x in squares(rx0 - x0) - k..squares(rx1 - x0) + k {
+            for y in squares(ry0 - y0) - k..squares(ry1 - y0) + k {
                 grown.set(x, y, 1);
             }
         }
@@ -241,7 +264,8 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Closing {
     let of = rects
         .iter()
         .map(|r| {
-            let cluster = labels.get(squares(r.x0 - x0), squares(r.y0 - y0));
+            let [rx0, ry0, _, _] = edges(r);
+            let cluster = labels.get(squares(rx0 - x0), squares(ry0 - y0));
             usize::try_from(cluster).expect("a cluster") - 1
         })
         .collect();

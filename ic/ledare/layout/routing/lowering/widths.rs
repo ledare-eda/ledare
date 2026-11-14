@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
 use circuit_rust_proto::ledare::Module;
-use exact::{Ordered, floor_div};
+use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::{Graph, Segment, Via, Width};
 use python_format::{format_g, repr, true_divide};
@@ -272,6 +272,17 @@ pub fn named(widths: &[Width], net: &str) -> String {
     )
 }
 
+/// A region about a via's point, its edges exact as the Python's `Rect` of
+/// ints: a width halved plus twice a figure's margin, both of 64 bits, may
+/// pass 64 bits, so it stays wide until what draws the cuts in it narrows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub x0: i128,
+    pub y0: i128,
+    pub x1: i128,
+    pub y1: i128,
+}
+
 /// The regions about `via`'s point that its cuts fill with arrays, by cut:
 /// where segments of a stated width meet it (`arrays`). `around` gives, by
 /// cut, the enclosures of the first via above a matched device's metal
@@ -288,7 +299,7 @@ pub fn arrays(
     tracks: &HashMap<String, Track>,
     left: &[String],
     around: Option<&HashMap<String, Vec<(String, i64)>>>,
-) -> Result<Ordered<String, Rect>, Error> {
+) -> Result<Ordered<String, Region>, Error> {
     let mut regions = Ordered::new();
     if stated.is_empty() {
         return Ok(regions);
@@ -321,11 +332,15 @@ pub fn arrays(
         if left.contains(&low) || left.contains(&high) {
             continue;
         }
-        let mut side = here
-            .iter()
-            .map(|s| s.width)
-            .min()
-            .unwrap_or_else(|| *widths.iter().min().expect("a width"));
+        // Exact as the Python's ints, widths of 64 bits and their margins
+        // passing it, the region's half within it.
+        let height = |r: &Rect| i128::from(r.y1) - i128::from(r.y0);
+        let mut side = i128::from(
+            here.iter()
+                .map(|s| s.width)
+                .min()
+                .unwrap_or_else(|| *widths.iter().min().expect("a width")),
+        );
         let mut across = side;
         let at = via.at.as_ref().and_then(|at| terminals.get(at));
         let at_here = at.filter(|at| at.layer == low || at.layer == high);
@@ -335,11 +350,13 @@ pub fn arrays(
             }
             // Along the rail, as wide as the wires; across it, as tall as
             // the rail, which holds the pads.
-            across = across.min(at.rect.height());
+            across = across.min(height(&at.rect));
         }
         if let Some(track) = track.filter(|_| via.on.as_option().is_some() && low == via.bottom) {
             match &track.run {
-                Some(run) if stated.contains(&run[0].name) => across = across.min(run[0].width),
+                Some(run) if stated.contains(&run[0].name) => {
+                    across = across.min(i128::from(run[0].width))
+                }
                 _ => continue,
             }
         }
@@ -352,24 +369,42 @@ pub fn arrays(
         let figure = around
             .and_then(|around| around.get(&cut.name))
             .map(Vec::as_slice);
-        let excess = devices::primitives::array_inset(tech, &cut.name, &joined, figure)?
-            - devices::primitives::array_inset(tech, &cut.name, &joined, None)?;
+        let excess = i128::from(devices::primitives::array_inset(
+            tech, &cut.name, &joined, figure,
+        )?) - i128::from(devices::primitives::array_inset(
+            tech, &cut.name, &joined, None,
+        )?);
         if excess > 0 {
             side += 2 * excess;
             across += 2 * excess;
             if let Some(at) = at_here {
                 // A rail's metal holds the pads across it.
-                across = across.min(at.rect.height());
+                across = across.min(height(&at.rect));
             }
         }
-        let rect = Rect::checked(
-            floor_div(-side, 2),
-            floor_div(-across, 2),
-            floor_div(side, 2),
-            floor_div(across, 2),
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
-        regions.insert(cut.name.clone(), rect);
+        let half = |v: i128| floor_div_wide(v, 2);
+        let region = Region {
+            x0: half(-side),
+            y0: half(-across),
+            x1: half(side),
+            y1: half(across),
+        };
+        if region.x0 >= region.x1 || region.y0 >= region.y1 {
+            // Python's `Rect` raises, in these words, of the region's edges
+            // in um as its `__str__` writes them.
+            let um = |nm: i128| match i64::try_from(nm) {
+                Ok(nm) => format_g(true_divide(nm, 1000)),
+                Err(_) => format_g(nm as f64 / 1000.0),
+            };
+            panic!(
+                "empty rectangle ({}, {})-({}, {}) um",
+                um(region.x0),
+                um(region.y0),
+                um(region.x1),
+                um(region.y1)
+            );
+        }
+        regions.insert(cut.name.clone(), region);
     }
     Ok(regions)
 }

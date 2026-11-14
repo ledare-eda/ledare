@@ -102,3 +102,35 @@ fn an_ordered_map_keeps_the_first_insertions_place() {
         (3, Some(&12), None)
     );
 }
+
+#[test]
+fn wide_floor_division_and_remainder_are_pythons_and_the_narrows() {
+    // Python's `//` and `%` of each sign, past 64 bits too, and the same as
+    // the narrow ones where both are within 64.
+    let big = 1i128 << 100;
+    for (a, b, quotient, remainder) in [
+        (7, 2, 3, 1),
+        (-7, 2, -4, 1),
+        (7, -2, -4, -1),
+        (-7, -2, 3, -1),
+        (big + 1, 2, big / 2, 1),
+        (-big - 1, 2, -big / 2 - 1, 1),
+    ] {
+        assert_eq!(floor_div_wide(a, b), quotient, "{a} // {b}");
+        assert_eq!(floor_mod_wide(a, b), remainder, "{a} % {b}");
+    }
+    // i64::MIN // -1 is 2^63, which only the wide one holds.
+    assert_eq!(floor_div_wide(i64::MIN.into(), -1), 1i128 << 63);
+    for a in [-9i64, -1, 0, 5, i64::MIN, i64::MAX] {
+        for b in [-4i64, 3, 7] {
+            assert_eq!(
+                floor_div_wide(a.into(), b.into()),
+                i128::from(floor_div(a, b))
+            );
+            assert_eq!(
+                floor_mod_wide(a.into(), b.into()),
+                i128::from(floor_mod(a, b))
+            );
+        }
+    }
+}

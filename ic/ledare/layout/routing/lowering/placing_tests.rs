@@ -170,3 +170,26 @@ fn a_root_rounds_to_the_nearest_whole_nm() {
     // Past the bound, the exact nearest, where the float's rounds up.
     assert_eq!(rounded_root(1_126_196_379_763_650), 33_558_849);
 }
+
+#[test]
+fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
+    // A shape at the left edge of 64 bits moving with its row and its frame,
+    // whose offsets pass 64 bits, and the extent of a shape across all of
+    // them: placing.py's `moving` and `big`, from a scratch run of it.
+    let s = Shape::new("m1", Rect::new(i64::MIN, 0, i64::MIN + 10, 10), "a");
+    let rows = HashMap::from([(s.clone(), "$row.r".to_string())]);
+    let frames = HashMap::from([(s.clone(), "$frame.f".to_string())]);
+    let at = HashMap::from([("$row.r".to_string(), 7), ("$frame.f".to_string(), 5)]);
+    let f = moving(&BTreeMap::new(), "o", &s, &rows, &at, &frames);
+    assert_eq!(
+        [f.x0.offset, f.y0.offset, f.x1.offset, f.y1.offset],
+        [
+            -9_223_372_036_854_775_813,
+            -7,
+            -9_223_372_036_854_775_803,
+            3
+        ]
+    );
+    let every = Shape::new("m1", Rect::new(i64::MIN, i64::MIN, i64::MAX, i64::MAX), "");
+    assert_eq!(big(&[every]), 73_786_976_294_838_306_460);
+}

@@ -88,11 +88,15 @@ def unique[K, V](field: str, items: Iterable[tuple[K, V]]) -> Mapping[K, V]:
     return MappingProxyType(found)
 
 
-def members[T](field: str, items: Iterable[T]) -> frozenset[T]:
-    """``items`` as a set: refused where a member comes twice."""
+def members[T](
+    field: str, items: Iterable[T], shown: Callable[[T], str] = repr
+) -> frozenset[T]:
+    """``items`` as a set: refused where a member comes twice, which
+    ``shown`` writes, its repr unless that would differ from one process to
+    another, as a set of strs' does, ordered by their hashes."""
     found: set[T] = set()
     for item in items:
         if item in found:
-            raise ValueError(f"{field}: {item!r} comes twice")
+            raise ValueError(f"{field}: {shown(item)} comes twice")
         found.add(item)
     return frozenset(found)

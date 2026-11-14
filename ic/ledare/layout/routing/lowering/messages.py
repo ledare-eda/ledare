@@ -826,6 +826,7 @@ def _clusters_of(message: lowering_pb2.Clusters, field: str) -> Clusters:
                 (p.layer, members(f"{field}.pairs[{i}].vias", p.vias))
                 for i, p in enumerate(message.pairs)
             ),
+            _pair_text,
         ),
         gaps=unique(
             f"{field}.gaps", ((g.layer, (g.space, g.past)) for g in message.gaps)
@@ -844,6 +845,14 @@ def _clusters_of(message: lowering_pb2.Clusters, field: str) -> Clusters:
             ),
         ),
     )
+
+
+def _pair_text(pair: tuple[str, frozenset[str]]) -> str:
+    """A pair of the arrays' rule as a refusal names it: its layer and its
+    vias sorted, which the set's repr would order by their hashes, which
+    differ from one process to another."""
+    layer, vias = pair
+    return repr((layer, sorted(vias)))
 
 
 def _choice_message(choice: CutChoice) -> lowering_pb2.CutChoice:

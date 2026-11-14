@@ -196,7 +196,7 @@ fn one_cut_closes_alone() {
     // With no half, on a grid of the cut's own size.
     let closing = closing(&[cut(-1000, 500)], 0, &[]);
     assert_eq!(closing.of, [0]);
-    assert_eq!(closing.step, CUT);
+    assert_eq!(closing.step, i128::from(CUT));
     assert_eq!((closing.labels.width(), closing.labels.height()), (1, 1));
 }
 
@@ -367,6 +367,7 @@ fn random_arrays_close_as_the_python_does() {
             clusters += 1;
             let mask = labels.map(|v| v == cluster);
             for width in [1860 / closing.step, 500 / closing.step] {
+                let width = i64::try_from(width).expect("a width of the grid");
                 let found = narrow(&mask, width);
                 narrows += usize::from(found);
                 aggregate = mixed(aggregate, u64::from(found));
@@ -383,5 +384,24 @@ fn random_arrays_close_as_the_python_does() {
     assert_eq!(
         (clusters, narrows, cores, aggregate),
         (144, 34, 164, 6_735_101_408_071_820_667)
+    );
+}
+
+#[test]
+fn a_closing_past_the_edge_of_64_bits_is_the_pythons() {
+    // Two cuts at the left edge of 64 bits, whose closing's margin passes
+    // it: array_rule.py's `_closing`, from a scratch run of it.
+    let m = i64::MIN;
+    let closing = closing(
+        &[
+            rect(m + 10, 0, m + 270, 260),
+            rect(m + 530, 0, m + 790, 260),
+        ],
+        100,
+        &[],
+    );
+    assert_eq!(
+        (closing.x0, closing.y0, closing.step, closing.of),
+        (-9_223_372_036_854_775_998, -200, 20, vec![0, 1])
     );
 }

@@ -909,13 +909,14 @@ rust_library(
         "cut_room_tests.rs",
     ],
     crate_name = "cut_room",
-    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
-    # panics rather than wraps.
+    # Overflow checks, as Python's ints don't wrap: a coordinate past 128
+    # bits, which none of 64 reaches, panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
     ],
 )
 
@@ -1487,9 +1488,40 @@ py_test(
     ],
 )
 
-# The lowering's first request as values, in Rust (proposals/
-# lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed` and
-# `Request`, the crate `request`.
+# The lowering's decision as values, in Rust (proposals/lowering_in_rust.md,
+# step 5): results.py's `Decision`, `Clusters`, `CutChoice`, `Crossing` and
+# `Discovery`, with via_choices.py's `way` and `every_way`, the crate
+# `results`.
+rust_library(
+    name = "results_rust",
+    srcs = [
+        "results.rs",
+        "results_tests.rs",
+    ],
+    crate_name = "results",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":placing_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# The arrays' rule's gaps, a choice held at its one option, a choice's
+# every way and a discovery's passes, each the Python's.
+rust_test(
+    name = "results_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":results_rust",
+)
+
+# The lowering's first request and its drawing request as values, in Rust
+# (proposals/lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed`,
+# `Request` and `Drawing`, the crate `request`.
 rust_library(
     name = "request_rust",
     srcs = ["request.rs"],
@@ -1498,6 +1530,7 @@ rust_library(
     deps = [
         ":exact_rust",
         ":lowered_rows_rust",
+        ":results_rust",
         ":shapes_rust",
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout:geometry_rust",
@@ -1507,13 +1540,16 @@ rust_library(
     ],
 )
 
-# The first request from its message, in Rust: messages.py's
-# `request_of_message`, with rows_messages.py's decoding and the graph's
-# refusals, each refusal in the Python's words, the crate `messages`.
+# The first request, the drawing request and the decision from their
+# messages, in Rust: messages.py's `request_of_message`,
+# `drawing_of_message` and `decision_of_message`, with rows_messages.py's
+# decoding and the graph's refusals, each refusal in the Python's words, the
+# crate `messages`.
 rust_library(
     name = "messages_rust",
     srcs = [
         "graph_messages.rs",
+        "message_cases_tests.rs",
         "messages.rs",
         "messages_tests.rs",
         "rows_messages.rs",
@@ -1527,6 +1563,7 @@ rust_library(
         ":lowered_rows_rust",
         ":lowering_rust_proto",
         ":request_rust",
+        ":results_rust",
         ":shapes_rust",
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout:cell_rust_proto",
@@ -1601,9 +1638,21 @@ genrule(
     tools = [":message_cases"],
 )
 
-# Each first request and rows message of message_cases.binpb decoded as the
-# Python decodes it: refused in its words, or taken and giving what it
-# gives.
+# testdata/rows.txtpb for the crate `messages`' tests.
+binary_proto(
+    name = "rows_binpb",
+    testonly = True,
+    src = "testdata/rows.txtpb",
+    out = "rows.binpb",
+    compiler = ":lowering_compiler",
+    message = "ic.ledare.layout.rows.placed_pb2.Rows",
+)
+
+# The decoders' own cases, each refusal's words written in the test, of the
+# hand-written drawing request and rows, edited into each kind of refusal,
+# and what they take and give; and each drawing request, its first request
+# and rows message of message_cases.binpb decoded as the Python decodes it,
+# refused in its words, or taken and giving what it gives.
 rust_test(
     name = "messages_rust_test",
     size = "small",
@@ -1611,11 +1660,74 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":messages_rust",
-    data = [":message_cases_binpb"],
-    env = {"MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)"},
+    data = [
+        ":drawing_binpb",
+        ":message_cases_binpb",
+        ":rows_binpb",
+    ],
+    env = {
+        "DRAWING": "$(rlocationpath :drawing_binpb)",
+        "MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)",
+        "ROWS": "$(rlocationpath :rows_binpb)",
+    },
     deps = [
         ":message_cases_rust_proto",
         "@crates//:sha2",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The graph's order, the key that breaks the objective's ties, and the
+# native object that holds a shape drawn before the routing, in Rust
+# (proposals/lowering_in_rust.md, step 5): graph_order.py's `Places`,
+# `places` and `holder`, the crate `graph_order`.
+rust_library(
+    name = "graph_order_rust",
+    srcs = [
+        "graph_order.rs",
+        "graph_order_tests.rs",
+    ],
+    crate_name = "graph_order",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":lowered_rows_rust",
+        ":placing_rust",
+        ":request_rust",
+        ":shapes_rust",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# The graph's order on the written first request with the written rows, on
+# both PDKs, and the holders of shapes drawn before the routing, each the
+# Python's.
+rust_test(
+    name = "graph_order_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":graph_order_rust",
+    data = [
+        ":message_cases_binpb",
+        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)",
+        "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":message_cases_rust_proto",
+        ":messages_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
 )
