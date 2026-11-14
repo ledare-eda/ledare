@@ -1,9 +1,11 @@
 """What the solve places: a shape as edges that are variables of the solve
 plus offsets (`Expr`, `Footprint`), a wire's width, and the extent of a
-lowering's solve."""
+lowering's solve; and a distance in whole nm from its square
+(`rounded_root`)."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -13,6 +15,18 @@ from ic.ledare.layout.routing.graph import Segment
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.failures import um as um
 from ic.ledare.layout.tech import Tech
+
+
+def rounded_root(square: int) -> int:
+    """The root of ``square``, a distance's square in nm², to the nearest
+    whole nm, by integers, exactly, as no root of a whole square is a half.
+    For every root below 2^25 nm it is Python's `round` of the float root,
+    which it replaces, as the float's error there is less than the root's
+    distance from a half; past it, where no layout reaches, the float's can
+    differ, and this is the exact one (proposals/lowering_in_rust.md,
+    "Exactness"). The crate `placing` has its copy."""
+    root = math.isqrt(square)
+    return root + (square - root * root > root)
 
 
 @dataclass(frozen=True)

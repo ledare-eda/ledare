@@ -514,6 +514,28 @@ else of `//...` reruns.
     difference naming a set of strs that reaches a model. About 100 to 300
     lines.
 
+    Status: done. The arrays' rule compares cuts' distances as squares
+    (`Rect.squared_distance`, whose Rust copy is listed). The distances that an
+    array's reason and a `Corner` give round by `placing.rounded_root`, with a
+    copy in the crate `placing`. Each integer form is exact. It equals the float
+    form that it replaces for every distance and space below 2^25 nm; past that,
+    where no layout reaches, the float's can differ, and placing_test shows a
+    case of each beside the bound. The same metal's tolerance is an int,
+    `EQUAL_METAL_PARTS`, in statements.py and in the crate `statements`. Each
+    set whose order reached a model or a result has a stated order: the frames'
+    room's alignment rows, in the rows' order (least_gaps.py), and the vias that
+    the arrays' rule holds apart from cuts drawn before, by their pairs' vias
+    sorted (`Clusters.before`). Those that reach nothing today are stated too: a
+    component's nets, a crossing's kinds of pads and a via's landed layers,
+    sorted. Of the helpers, which the survey found order-safe on their callers,
+    `given_layers` sorts a set that a block gives, and `unshielded_columns`,
+    `gates` and `fingers.channels` take sequences, so that ty refuses a set.
+    `geometry::Rect` gains `facing_gap` and `reach`, listed copies held to
+    connectivity.py's and abutment.py's, and `python_format` gains Python's
+    `.{precision}g` (`format_general`), to 100 digits. Every solve's model and
+    every room and error is the same, record for record, at `PYTHONHASHSEED` 0
+    and 1, hashed on main and with the change on a main of the same Python.
+
 03. **CP-SAT from Rust.** A C ABI over cpsat.h (`Minimize`, `Solve`, `Narrow`,
     the spans as pointers and lengths, the result in buffers that a call frees),
     the crate `cpsat` safe over it, and the rule that builds a Rust binary in

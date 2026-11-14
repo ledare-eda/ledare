@@ -324,7 +324,8 @@ def _frames_held(
     those that the layout pins as they are, and the rows' latch-up
     reaches."""
     rows = placed.rows
-    for i in kept:
+    # In the rows' order, which the room's rows keep: frame by frame.
+    for i in sorted(kept):
         why = "the alignment, where it stands"
         freed.add("$zero", names[i], rows[i].offset, why)
         freed.add(names[i], "$zero", -rows[i].offset, why)

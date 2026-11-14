@@ -153,3 +153,20 @@ fn a_footprints_shape_has_no_source() {
     assert_eq!(placed.source, shapes::UNKNOWN);
     assert_eq!(placed, block);
 }
+
+#[test]
+fn a_root_rounds_to_the_nearest_whole_nm() {
+    // As placing.py's `rounded_root`, and Python's `round` of the float root
+    // below 2^25 nm, where no root of a whole square is a half.
+    for square in 0..100_000_u128 {
+        let float = (square as f64).sqrt().round() as u128;
+        assert_eq!(rounded_root(square), float, "{square}");
+    }
+    for root in (1_u128 << 25) - 2000..1 << 25 {
+        let half = root * root + root;
+        assert_eq!(rounded_root(half), root);
+        assert_eq!(rounded_root(half + 1), root + 1);
+    }
+    // Past the bound, the exact nearest, where the float's rounds up.
+    assert_eq!(rounded_root(1_126_196_379_763_650), 33_558_849);
+}

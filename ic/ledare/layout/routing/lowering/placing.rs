@@ -168,6 +168,16 @@ pub fn static_width(f: &Footprint) -> i64 {
         .unwrap_or(0)
 }
 
+/// The root of `square`, a distance's square in nm², to the nearest whole
+/// nm, exactly, as no root of a whole square is a half: placing.py's
+/// `rounded_root`. For every root below 2^25 nm it is Python's `round` of
+/// the float root; past it, where no layout reaches, the float's can differ,
+/// and this is the exact one.
+pub fn rounded_root(square: u128) -> u128 {
+    let root = square.isqrt();
+    root + u128::from(square - root * root > root)
+}
+
 #[cfg(test)]
 #[path = "placing_tests.rs"]
 mod tests;

@@ -243,7 +243,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
 
 
 def channels(
-    shapes: Iterable[Shape], mosfets: Mapping[str, circuit_pb2.Mosfet]
+    shapes: Sequence[Shape], mosfets: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[tuple[str, Rect]]:
     """The channels among a cell's own `shapes` that are each a finger of
     one of `mosfets`, a module's, as `fingers` recognises them, with the

@@ -118,6 +118,14 @@ fn two(at: &[&str], along: Axis) -> Stated {
 }
 
 #[test]
+fn the_same_metals_tolerance_is_a_hundredth_in_parts_of_ten_thousand() {
+    // As statements.py's EQUAL_METAL_PARTS and EQUAL_METAL: the routing
+    // lowering's rows compute in the parts, and the float is 0.01's.
+    assert_eq!(EQUAL_METAL_PARTS, 100);
+    assert_eq!(EQUAL_METAL.to_bits(), 0.01_f64.to_bits());
+}
+
+#[test]
 fn each_statement_is_written_and_refused_as_the_python_does() {
     let cases = [
         (

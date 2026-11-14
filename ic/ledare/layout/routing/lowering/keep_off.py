@@ -35,6 +35,7 @@ from ic.ledare.layout.routing.lowering.results import Band, Crossing
 from ic.ledare.layout.statements import (
     COVERING,
     EQUAL_METAL,
+    EQUAL_METAL_PARTS,
     AllowUnrelatedConductors,
     SameMetal,
     block_same_metal_problem,
@@ -1144,7 +1145,7 @@ def _shares_held(
             # each factor over the areas' greatest common divisor.
             common = gcd(area[i], area[j])
             fi, fj = area[j] // common, area[i] // common
-            allowed = area[i] * fi * round(EQUAL_METAL * 10_000) // 10_000
+            allowed = area[i] * fi * EQUAL_METAL_PARTS // 10_000
             constant = fi * st.fixed[(layer, i)] - fj * st.fixed[(layer, j)]
             terms: dict[str, int] = {}
             for member, factor in ((i, fi), (j, -fj)):

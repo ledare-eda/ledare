@@ -410,7 +410,7 @@ def _crossing_groups(graph: Graph, nodes: Mapping[str, Node]) -> list[list[str]]
                 continue
             seen.add(frozenset((s.name, mate.name)))
             pads = [at.get(end, {}) for end in ends]
-            kinds = {kind for p in pads for kind in p if s.layer in kind}
+            kinds = sorted({kind for p in pads for kind in p if s.layer in kind})
             crossing = False
             for kind in kinds:
                 present = tuple(bool(p.get(kind)) for p in pads)

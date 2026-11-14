@@ -814,7 +814,7 @@ def narrow_wires(
 
 
 def stray_dummy_switches(
-    shapes: Collection[Shape],
+    shapes: Sequence[Shape],
     statements: Sequence[circuit_pb2.DummySwitch],
     mosfets: Mapping[str, circuit_pb2.Mosfet],
 ) -> list[str]:
@@ -916,7 +916,7 @@ def _joined(a: Rect, b: Rect, diffusion: Collection[Rect]) -> bool:
 
 
 def covered_gates(
-    shapes: Collection[Shape],
+    shapes: Sequence[Shape],
     metal: Collection[Shape],
     statements: Sequence[SameMetal],
     mosfets: Mapping[str, circuit_pb2.Mosfet],

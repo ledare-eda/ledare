@@ -4,7 +4,9 @@
 //! (proposals/done/rows_in_rust.md, step 6). The rectangle stays Python's
 //! value: `Rect` here holds its four ints, and of its methods only those
 //! that the algorithms, the spacing, the devices' drawing (the crate
-//! `devices`) and the tap distance (the crate `taps`) read, each a copy of
+//! `devices`), the tap distance (the crate `taps`) and the routing
+//! lowering's port (`facing_gap`, connectivity.py's, and `reach`,
+//! abutment.py's: proposals/lowering_in_rust.md) read, each a copy of
 //! Python's `Rect`'s or of its arithmetic, which
 //! core_extension.rs's `mirrored!` lists and mirrored_test.py holds to it
 //! (decisions/layout_library.md, "A value type's data may be in both
@@ -45,6 +47,27 @@ impl fmt::Display for Empty {
 }
 
 impl std::error::Error for Empty {}
+
+/// Two rectangles that face each other along x or along y across a gap
+/// (`Rect::facing_gap`): how far apart, the strip between their facing
+/// edges within their common extent across them, and that extent.
+///
+/// Mirrored: `ic.ledare.layout.connectivity.Facing`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Facing {
+    pub gap: i64,
+    pub strip: Rect,
+    pub across: i64,
+}
+
+/// A side of a rectangle, or of a cell (cell.py's `Edge`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
 
 impl Rect {
     pub fn new(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -240,6 +263,52 @@ impl Rect {
             i128::from(other.y0) + i128::from(other.y1),
         );
         twice(self.x0) <= x && x <= twice(self.x1) && twice(self.y0) <= y && y <= twice(self.y1)
+    }
+
+    /// How far apart this rectangle and `other` face each other along x or
+    /// along y, under `space`, the strip between their facing edges within
+    /// their common extent across them, and that extent; None where they
+    /// don't so face: connectivity.py's `facing_gap`, along x first. The
+    /// extent panics past 64 bits, where Python's int goes on; the gap,
+    /// under `space`, never does.
+    pub fn facing_gap(&self, other: &Rect, space: i64) -> Option<Facing> {
+        let (a, b) = (self, other);
+        let across_y = (a.y0.max(b.y0), a.y1.min(b.y1));
+        let across_x = (a.x0.max(b.x0), a.x1.min(b.x1));
+        if across_y.1 > across_y.0 {
+            let (left, right) = if a.x0 <= b.x0 { (a, b) } else { (b, a) };
+            let gap = i128::from(right.x0) - i128::from(left.x1);
+            if 0 < gap && gap < i128::from(space) {
+                return Some(Facing {
+                    gap: gap as i64,
+                    strip: Rect::new(left.x1, across_y.0, right.x0, across_y.1),
+                    across: in_64_bits(across_y.1.checked_sub(across_y.0)),
+                });
+            }
+        }
+        if across_x.1 > across_x.0 {
+            let (low, high) = if a.y0 <= b.y0 { (a, b) } else { (b, a) };
+            let gap = i128::from(high.y0) - i128::from(low.y1);
+            if 0 < gap && gap < i128::from(space) {
+                return Some(Facing {
+                    gap: gap as i64,
+                    strip: Rect::new(across_x.0, low.y1, across_x.1, high.y0),
+                    across: in_64_bits(across_x.1.checked_sub(across_x.0)),
+                });
+            }
+        }
+        None
+    }
+
+    /// How far the rectangle reaches toward `side`: its y1 for the top, its
+    /// x0 for the left, and so on: abutment.py's `reach`.
+    pub fn reach(&self, side: Side) -> i64 {
+        match side {
+            Side::Top => self.y1,
+            Side::Bottom => self.y0,
+            Side::Left => self.x0,
+            Side::Right => self.x1,
+        }
     }
 }
 

@@ -1913,6 +1913,17 @@ mod _core {
             (rect.x0, rect.y0, rect.x1, rect.y1)
         }
 
+        /// A side by cell.py's `Edge`, its name.
+        fn side(name: &str) -> geometry::Side {
+            match name {
+                "top" => geometry::Side::Top,
+                "bottom" => geometry::Side::Bottom,
+                "left" => geometry::Side::Left,
+                "right" => geometry::Side::Right,
+                _ => panic!("no side {name:?}"),
+            }
+        }
+
         /// A row's `Group`, read as the devices' drawing reads one.
         struct G(devices::mos::Group);
 
@@ -1981,6 +1992,13 @@ mod _core {
             geometry::Rect::squared_distance as "Rect.squared_distance"
                 => |a: R, b: R| a.0.squared_distance(&b.0);
             geometry::Rect::distance as "Rect.distance" => |a: R, b: R| a.0.distance(&b.0);
+            geometry::Rect::facing_gap as "connectivity.facing_gap"
+                => |a: R, b: R, space: i64| a
+                    .0
+                    .facing_gap(&b.0, space)
+                    .map(|f| (f.gap, sides(f.strip), f.across));
+            geometry::Rect::reach as "abutment.reach"
+                => |a: R, name: String| a.0.reach(side(&name));
             geometry::Rect::meets as "taps.py's window: x0 <= other.x1 and ..."
                 => |a: R, b: R| a.0.meets(&b.0);
             geometry::Rect::floats as "float(Rect.x0), ..." => |a: R| a.0.floats();

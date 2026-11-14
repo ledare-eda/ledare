@@ -263,7 +263,7 @@ def _via_pads(
         0,
         0,
         nets[n.name],
-        landed=landed,
+        landed=sorted(landed),
         regions=regions,
         around=around.get(n.name),
     )
@@ -289,7 +289,7 @@ def _via_pads(
                 0,
                 0,
                 nets[n.name],
-                landed=landed,
+                landed=sorted(landed),
                 regions=two_cuts(tech, n, regions, axes, around.get(n.name)),
                 around=around.get(n.name),
             )
