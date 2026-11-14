@@ -134,7 +134,7 @@ diffusion's end (`Dimensions.end`, 265 nm on sky130A and 440 nm on gf180mcuD)
 and as tall as its fingers, with its contacts where they are at a diffusion's
 end, then the narrower width across the whole region, at least poly's space to
 diffusion (`tech.space("poly", "diff")`) from the narrower gate
-(`mos.step_room`), bottom-aligned as every row is. So each gate keeps the
+(`mos::step_room`), bottom-aligned as every row is. So each gate keeps the
 diffusion past it that a diffusion's end keeps (SKY130's poly.7, GF180MCU's
 DF.6), and the narrower gate's end cap its space to the step (SKY130's poly.4,
 GF180MCU's PL.5b); the region is at least 340 nm long on sky130A (280 to 390 nm
@@ -444,7 +444,7 @@ technique function that returns rows for the block to put among its own with `*`
 to read (G7, the forward-biased diffusions that rings surround).
 
 - **Where the columns stand.** `rings.Columns.of` places each column, a tap row
-  turned upright (`mos.tap_column`), of its top tap's rows of contacts and rail
+  turned upright (`mos::tap_column`), of its top tap's rows of contacts and rail
   height, beside the rows that the ring surrounds, as near as the rules between
   their shapes and the column's let it, and far enough that the two implants
   meet halfway between the rows' edge and the column's tap, each reaching past
@@ -608,14 +608,15 @@ contacts is 1.86 um at four and 2.36 um at five on gf180mcuD (CO.2b's array
 space), so a ring of five would cost 0.36 um a side more than the rule asks. So
 `mos.tap_row` draws a tap at least a height, its rows of contacts as many as fit
 in it at the array's space (`mos.contact_rows_within`), four in 2 um, in its
-middle; a ring's columns take its top tap's (`tap_column`'s `width`), drawing
-their own least rail where the array's space across needs more than the tap
-rows' (`tap_column`). The figure is the descriptor's, beside the marker's layer,
-and `finish` reads the drawn cell against it. A second ring 2 um wide drew
-ring_cases' fixtures at 68.4 um^2, where five rows of contacts drew 81.6 um^2.
-*Rejected:* the block stating rows of contacts (it would hold each block to a
-PDK's figure, and five rows overshoot it); a width of every ring (no rule asks
-one of a first ring, verification.md, "A stated junction's second ring ...").
+middle; a ring's columns take its top tap's (`mos::tap_column`'s
+`TapOptions.height`), drawing their own least rail where the array's space
+across needs more than the tap rows' (`mos::tap_column`). The figure is the
+descriptor's, beside the marker's layer, and `finish` reads the drawn cell
+against it. A second ring 2 um wide drew ring_cases' fixtures at 68.4 um^2,
+where five rows of contacts drew 81.6 um^2. *Rejected:* the block stating rows
+of contacts (it would hold each block to a PDK's figure, and five rows overshoot
+it); a width of every ring (no rule asks one of a first ring, verification.md,
+"A stated junction's second ring ...").
 
 **On a PDK whose deck allows no hole in an n-well but over a deep n-well, an
 n-well's ring around a ring of the substrate's taps is refused, naming the rule

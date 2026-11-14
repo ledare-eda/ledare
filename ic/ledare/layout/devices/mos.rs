@@ -89,8 +89,8 @@ impl Group {
 
 /// `fingers` dummy fingers beside group `end`, sharing its region on `net`:
 /// of its finger width, length and cell, their sources and drains on `net`
-/// and their gates on its bulk (mos.py's `dummy`, which makes its MOSFET of
-/// this group's fields, a multiplier of one).
+/// and their gates on its bulk; a MOSFET of this group's fields, as mos.py
+/// makes one of a row's dummies, is of a multiplier of one.
 pub fn dummy(end: &Group, net: &str, fingers: i64) -> Group {
     Group {
         device: String::new(),
@@ -1390,8 +1390,12 @@ fn span(group: &Group, d: &Dimensions) -> i64 {
 
 /// The least length of a region stepped between groups of two widths
 /// (`stepped`): the wider group's end region, as long as at a diffusion's
-/// end, and poly's space to diffusion beyond it to the narrower gate, both
-/// at the drawn figures.
+/// end (`Dimensions::end`, which keeps the diffusion's extension past a
+/// gate, SKY130's poly.7 and GF180MCU's DF.6), and poly's space to
+/// diffusion beyond it to the narrower gate, whose end cap stands beside
+/// the step (SKY130's poly.4, GF180MCU's PL.5b), both at the drawn figures
+/// (`Tech::relaxed_step_end`, `Tech::drawn_space`: GF180MCU's DFM.11 and
+/// DFM.8).
 pub fn step_room(tech: &Tech, least: LeastRows, d: &Dimensions) -> Result<i64> {
     Ok(tech.snap_up(
         tech.relaxed_step_end(d.end, least)? + tech.drawn_space("poly", Some("diff"), least)?,
@@ -1788,8 +1792,20 @@ fn extents_repr(extents: &[(String, (i64, i64))]) -> String {
     format!("{{{}}}", written.join(", "))
 }
 
-/// A guard ring's column of taps: a tap row turned upright, as mos.py's
-/// `tap_column` says, of the spans and reaches given in order.
+/// A guard ring's column of taps: a tap row (`tap_row`) turned upright, its
+/// tap from x0 as wide as a tap row of `options.contact_rows` and at least
+/// `options.height` is tall, with its contacts and the strap stack over
+/// them in each of `spans` (bottom and top, from which a tap row's contacts
+/// keep its enclosure), none where a span is too short for one, and its tap
+/// and each conductor over it, by layer, from the bottom to the top that
+/// `reach` gives, so that they join the ring's tap rows at its corners; the
+/// spans and the reaches in the order given. `options.rail_width` is the
+/// column's rail's, across it, as a tap row's height. Every span is drawn
+/// at one geometry across, the array's space where its rows are as many as
+/// an array counts (`TapOptions::array_across`), and a span that isn't is
+/// an error. Where the array's space across needs a taller rail than its
+/// tap rows' `rail_width`, as a short tap row's contacts keep the contacts'
+/// space, the column's is the least that it needs.
 #[allow(clippy::too_many_arguments)]
 pub fn tap_column(
     tech: &Tech,

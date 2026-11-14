@@ -270,13 +270,21 @@ fn covered_reads_no_further_than_its_answer() {
 
 #[test]
 fn a_rectangle_lies_in_out_of_or_across_a_region() {
+    // In a region that covers it, however fractured; out of one that it
+    // only touches, or of none; across one that covers a part.
     let rect = r(0, 0, 100, 100);
+    assert_eq!(within(&rect, &[r(-10, -10, 110, 110)]), Within::In);
     assert_eq!(
         within(&rect, &[r(-10, -10, 50, 110), r(50, -10, 110, 110)]),
         Within::In
     );
     assert_eq!(within(&rect, &[r(100, 0, 200, 100)]), Within::Out);
+    assert_eq!(within(&rect, &[]), Within::Out);
     assert_eq!(within(&rect, &[r(50, -10, 110, 110)]), Within::Across);
+    assert_eq!(
+        within(&rect, &[r(-10, -10, 40, 110), r(60, -10, 110, 110)]),
+        Within::Across
+    );
 }
 
 /// Rectangles that need no reading, for `covered` and `joined`.
