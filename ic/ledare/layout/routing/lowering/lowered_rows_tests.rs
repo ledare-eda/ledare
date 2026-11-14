@@ -6,12 +6,7 @@
 use super::*;
 
 fn shape(layer: &str) -> Shape {
-    Shape {
-        layer: layer.into(),
-        rect: Rect::new(0, 0, 10, 10),
-        net: String::new(),
-        relaxed_strip: false,
-    }
+    Shape::new(layer, Rect::new(0, 0, 10, 10), "")
 }
 
 fn contact(name: &str, matched: bool) -> Contact {
@@ -206,12 +201,7 @@ fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
     // first key, with the later value; the Python gives b, a; z, y; and m1,
     // li, the m1 shape of another source replacing the first's row.
     let mut given = rows(Vec::new(), Vec::new(), Vec::new(), Vec::new(), None);
-    let square = |layer: &str, side: i64| Shape {
-        layer: layer.into(),
-        rect: Rect::new(0, 0, side, side),
-        net: String::new(),
-        relaxed_strip: false,
-    };
+    let square = |layer: &str, side: i64| Shape::new(layer, Rect::new(0, 0, side, side), "");
     given.pins.insert("b".into(), square("m1", 1));
     given.pins.insert("a".into(), square("m2", 2));
     given.pins.insert("b".into(), square("m3", 3));
@@ -220,7 +210,13 @@ fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
     given.anchors.insert("z".into(), "r9".into());
     given.owners.insert(square("m1", 5), "r2".into());
     given.owners.insert(square("li", 5), "r1".into());
-    given.owners.insert(square("m1", 5), "r4".into());
+    given.owners.insert(
+        Shape {
+            source: 3,
+            ..square("m1", 5)
+        },
+        "r4".into(),
+    );
     let pins: Vec<(&str, &str)> = given
         .pins
         .iter()
@@ -239,4 +235,7 @@ fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
         .map(|(k, v)| (k.layer.as_str(), v.as_str()))
         .collect();
     assert_eq!(owners, [("m1", "r4"), ("li", "r1")]);
+    // The first key stays, with its source, as the Python's dict keeps it.
+    let sources: Vec<i32> = given.owners.iter().map(|(k, _)| k.source).collect();
+    assert_eq!(sources, [shapes::UNKNOWN, shapes::UNKNOWN]);
 }

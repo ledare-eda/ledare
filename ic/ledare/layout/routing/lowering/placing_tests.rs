@@ -10,12 +10,7 @@ use super::*;
 use buffa::Message;
 
 fn shape(layer: &str, rect: (i64, i64, i64, i64), net: &str) -> Shape {
-    Shape {
-        layer: layer.into(),
-        rect: Rect::new(rect.0, rect.1, rect.2, rect.3),
-        net: net.into(),
-        relaxed_strip: false,
-    }
+    Shape::new(layer, Rect::new(rect.0, rect.1, rect.2, rect.3), net)
 }
 
 fn coordinates(values: &[(&str, i64)]) -> HashMap<String, i64> {
@@ -142,4 +137,19 @@ fn a_footprints_narrowest_fixed_size_is_its_own() {
         ..wire
     };
     assert_eq!(static_width(&free), 0);
+}
+
+#[test]
+fn a_footprints_shape_has_no_source() {
+    // The Python's: a footprint of a block's shape gives a shape of source
+    // 0 (UNKNOWN), as `Shape(layer, rect, net)` makes it, equal to the
+    // block's all the same.
+    let block = Shape {
+        source: 2,
+        ..shape("m1", (0, 0, 10, 20), "a")
+    };
+    let placed =
+        at("o", "p", &block, BTreeSet::new()).shape(&coordinates(&[("p.x", 0), ("p.y", 0)]));
+    assert_eq!(placed.source, shapes::UNKNOWN);
+    assert_eq!(placed, block);
 }

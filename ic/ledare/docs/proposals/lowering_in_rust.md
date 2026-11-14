@@ -567,7 +567,8 @@ else of `//...` reruns.
     width, the solve's extent) and `lowered_rows` (rows.py's records and what
     they say of their pins, gaps and frames, through the placement's crate
     `placed`); the rows' decoding from their messages comes with the request's
-    (11.5).
+    (11.5). Their shapes are the crate `shapes`, cell.py's `Shape` with its
+    source, which compares and hashes without it, as the Python's does.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of

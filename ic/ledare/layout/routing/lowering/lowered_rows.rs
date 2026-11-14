@@ -4,17 +4,17 @@
 //! (`Object`), with what the rows say of their pins, gaps and frames, from
 //! the placement's own crate `placed` (`free`, `adjacent`, `aligned`), as
 //! the Python reads rows/placed.py. Its mappings keep their order of
-//! insertion, as the Python's do (`exact::Ordered`). A shape is
-//! `joined::Shape`, which compares as Python's `Shape` does, its source
-//! aside. The crate is named for the lowering's reading, as the rows' own
+//! insertion, as the Python's do (`exact::Ordered`). A shape is the
+//! lowering's own (`shapes::Shape`), which keeps its source and compares as
+//! Python's `Shape` does, without it. The crate is named for the lowering's reading, as the rows' own
 //! crate is `rows`.
 
 use std::collections::BTreeSet;
 
 use exact::Ordered;
 use geometry::Rect;
-use joined::Shape;
 use placed::{Align, Gap, Reach, Stepped, Unaligned};
+use shapes::Shape;
 
 /// What a native row's object is of its row (`Role`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
