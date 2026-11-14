@@ -176,6 +176,31 @@ rust_test(
     crate = ":placed_rust",
 )
 
+# The rows' declarations that a layout places, captured at the rows'
+# placement's request, and their normal form (declared.py), by which tests
+# compare a stick diagram's declarations with those of rows written in
+# Python: ic/framework_tests's stick_declarations_test and Stick's
+# expansion's lowered_test.
+py_library(
+    name = "declared",
+    testonly = True,
+    srcs = ["declared.py"],
+    deps = [
+        ":placement",
+        ":placement_py_pb2",
+    ],
+)
+
+py_test(
+    name = "declared_test",
+    size = "small",
+    srcs = ["declared_test.py"],
+    deps = [
+        ":declared",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The tests' PDKs, schematics and pictures, their rows planned and placed
 # as native placement plans and places them, and the geometry they compare
 # drawn shapes with.

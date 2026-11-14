@@ -10,9 +10,20 @@
 //!   `ledare.rows.Declarations` (rows/declarations.proto), which the rows'
 //!   placement reads, as Python's `place_rows` and `place_frames` write
 //!   theirs (stick_blocks.md, step 1).
+//! - [`expand`] makes, on the rows as placed, the routing IR's graph
+//!   (routing/graph.proto) with each name's provenance, the message
+//!   `ledare.stick.Expanded` (expansion.proto): its wires with their
+//!   contacts and gate straps so far (stick_blocks.md, step 2a), reading the
+//!   placed rows through [`contacts`].
+//! - [`text`] writes an `Expanded` as text, which the tests' golden files
+//!   hold.
 
 #![deny(missing_docs)]
 
+pub mod contacts;
 pub mod declarations;
+pub mod expand;
+pub mod text;
 
 pub use declarations::declarations;
+pub use expand::expand;

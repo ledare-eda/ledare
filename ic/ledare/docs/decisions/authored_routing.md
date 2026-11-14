@@ -4256,12 +4256,12 @@ A stick diagram, `<block>.stk`, states a block's rows and routing in the Stick
 format ([stick_format.md](../stick_format.md)), which Stick's front end, the
 Rust crate `stick_frontend` (`ic/ledare/layout/stick/frontend/`), reads,
 evaluates and checks in each variant of its block, and Stick's expansion
-(`ic/ledare/layout/stick/expansion/`) compiles into the rows' declarations, and
-is to compile into the routing IR. No block draws from one yet: their lowering
-and the blocks' port are
-[proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
-was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
-the format, its front end or its expansion reads this section; a change to
+(`ic/ledare/layout/stick/expansion/`) compiles into the rows' declarations and,
+on the placed rows, into the routing IR, its wires with their contacts and gate
+straps so far. No block draws from one yet: their lowering and the blocks' port
+are [proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front
+end was built is [proposals/done/stick.md](../proposals/done/stick.md). A change
+to the format, its front end or its expansion reads this section; a change to
 stick_format.md that departs from an entry here edits the entry too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of

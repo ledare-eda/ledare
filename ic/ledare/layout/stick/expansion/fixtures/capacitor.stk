@@ -1,0 +1,27 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_outp := track(
+                    wire("outp", contacts(pair, "outp"), contacts(cc, "outp"), layer = "m5"),
+                ),
+                pair := row("M1 M2", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(cc),
+                right_end(cc),
+            ],
+            rows = [
+                cc := capacitors("C1", contacts = "right"),
+            ],
+        ),
+    ],
+    align = "bottom",
+)

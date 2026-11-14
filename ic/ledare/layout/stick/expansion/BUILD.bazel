@@ -1,6 +1,9 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ic/ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # Stick's expansion: compiles a checked `Variant` of the front end
 # (../frontend) into the rows' declarations and the routing IR on the placed
@@ -24,20 +27,68 @@ package_group(
     ],
 )
 
+# What the expansion makes on the placed rows: the graph and each name's
+# provenance (expansion.proto, `ledare.stick.Expanded`), which
+# `stick_expand` writes (proposals/stick_blocks.md, step 2).
+proto_library(
+    name = "expansion_proto",
+    srcs = ["expansion.proto"],
+    deps = ["//ic/ledare/layout/routing:graph_proto"],
+)
+
+py_proto_library(
+    name = "expansion_py_pb2",
+    deps = [":expansion_proto"],
+)
+
+buffa_rust_library(
+    name = "expansion_rust_proto",
+    proto = ":expansion_proto",
+    deps = ["//ic/ledare/layout/routing:graph_rust_proto"],
+)
+
 # The expansion: a variant's rows' declarations, the message that the rows'
-# placement reads (proposals/stick_blocks.md, step 1).
+# placement reads (proposals/stick_blocks.md, step 1), and the graph that
+# it makes on the placed rows (step 2).
 rust_library(
     name = "stick_expansion",
     srcs = [
+        "contacts.rs",
+        "contacts_tests.rs",
         "declarations.rs",
         "declarations_tests.rs",
+        "expand.rs",
+        "expand_tests.rs",
         "lib.rs",
+        "text.rs",
+        "text_tests.rs",
     ],
     crate_root = "lib.rs",
     deps = [
+        ":expansion_rust_proto",
+        "//ic/ledare/layout:cell_rust_proto",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust_proto",
         "//ic/ledare/layout/rows:placement_rust_proto",
         "//ic/ledare/layout/rows:rows_rust",
         "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
+    ],
+)
+
+# What the tests share: a variant's rows placed by the rows' crate.
+rust_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.rs"],
+    crate_name = "stick_expansion_testing",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust_proto",
+        "//ic/ledare/layout/rows:placement_rust_proto",
+        "//ic/ledare/layout/rows:rows_rust",
+        "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -58,6 +109,56 @@ descriptor_set(
     deps = [":expansion_test_proto"],
 )
 
+# The fixtures' block in binary, as the build writes a block's
+# (name_<pdk>_schematic_circuit.binpb, name_<pdk>_net_images.binpb),
+# encoded by protoc from its textprotos.
+descriptor_set(
+    name = "fixture_block_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ic/ledare/circuit:circuit_proto",
+        "//ic/ledare/circuit:net_images_proto",
+    ],
+)
+
+[
+    genrule(
+        name = "fixture_" + name,
+        testonly = True,
+        srcs = [
+            "fixtures/%s.txtpb" % name,
+            ":fixture_block_descriptors",
+        ],
+        outs = ["fixtures/%s.binpb" % name],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :fixture_block_descriptors) " +
+              "--encode=%s %s < $(execpath fixtures/%s.txtpb) > $@" % (message, proto, name),
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for name, message, proto in [
+        ("circuit", "ledare.Package", "ic/ledare/circuit/circuit.proto"),
+        ("net_images", "ledare.NetImages", "ic/ledare/circuit/net_images.proto"),
+    ]
+]
+
+# What the tests read: the fixtures' block, gf180mcuD's descriptor, whose
+# rules the rows are placed by, and pdk.proto's descriptors, which read its
+# layers.
+_BLOCK = [
+    "fixtures/circuit.binpb",
+    "fixtures/net_images.binpb",
+    "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+    "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+]
+
+_BLOCK_ARGS = [
+    "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+    "--pdk=$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+    "--circuit=$(rlocationpath fixtures/circuit.binpb)",
+    "--images=$(rlocationpath fixtures/net_images.binpb)",
+]
+
 rust_test(
     name = "stick_expansion_test",
     size = "small",
@@ -65,9 +166,78 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_expansion",
-    data = [":expansion_test_descriptors"],
-    env = {"EXPANSION_TEST_DESCRIPTORS": "$(rlocationpath :expansion_test_descriptors)"},
-    deps = ["@rules_rust//rust/runfiles"],
+    data = [":expansion_test_descriptors"] + _BLOCK,
+    env = {
+        "EXPANSION_TEST_DESCRIPTORS": "$(rlocationpath :expansion_test_descriptors)",
+        "FIXTURE_CIRCUIT": "$(rlocationpath fixtures/circuit.binpb)",
+        "FIXTURE_IMAGES": "$(rlocationpath fixtures/net_images.binpb)",
+        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "PDK_DESCRIPTORS": "$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+    },
+    deps = [
+        ":testing",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each fixture's parameters in binary, as the build writes a block's
+# (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
+# beside it.
+_FIXTURES = [fixture.removesuffix(".stk") for fixture in glob(["fixtures/*.stk"])]
+
+[
+    genrule(
+        name = fixture.removeprefix("fixtures/") + "_parameters",
+        testonly = True,
+        srcs = [
+            fixture + ".txtpb",
+            ":expansion_test_descriptors",
+        ],
+        outs = [fixture + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :expansion_test_descriptors) " +
+              "--encode=ledare.stick_expansion_test.ExpansionTestParameters " +
+              "ic/ledare/layout/stick/expansion/expansion_test.proto " +
+              "< $(execpath %s.txtpb) > $@" % fixture,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for fixture in _FIXTURES
+]
+
+# Ledare's expansion fixtures, each expanded in its variant on gf180mcuD,
+# on its rows as the rows' crate places step 1's declarations of it: the
+# graph, with its pins' native areas, its accesses' envelopes and each
+# name's provenance, or the diagnostics of the stage that refuses it, as
+# fixtures_golden.txt holds them. After a change that is meant to change
+# them, update the golden file with
+# `bazel run //ic/ledare/layout/stick/expansion:fixtures_test -- --update`.
+rust_test(
+    name = "fixtures_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--golden=$(rlocationpath fixtures_golden.txt)",
+    ] + _BLOCK_ARGS + [
+        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
+        for fixture in _FIXTURES
+    ],
+    data = [
+        "fixtures_golden.txt",
+        ":expansion_test_descriptors",
+    ] + _BLOCK + glob(["fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _FIXTURES],
+    use_libtest_harness = False,
+    deps = [
+        ":stick_expansion",
+        ":testing",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Writes a diagram's rows' declarations in one variant of its block, a
@@ -80,5 +250,117 @@ rust_binary(
         ":stick_expansion",
         "//ic/ledare/layout/stick/frontend:stick_frontend",
         "@crates//:buffa",
+    ],
+)
+
+# Expands a diagram in one variant of its block on its placed rows, a
+# binary ledare.rows.Rows, and writes the graph with each name's
+# provenance, a binary ledare.stick.Expanded (stick_expand.rs).
+rust_binary(
+    name = "stick_expand",
+    srcs = ["stick_expand.rs"],
+    deps = [
+        ":stick_expansion",
+        "//ic/ledare/layout/rows:placed_rust_proto",
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
+    ],
+)
+
+# stick_expand on a fixture whose rows the test places, which it expands,
+# and on two that it refuses, and with an argument that doesn't read: its
+# exit codes, what it writes and what it prints.
+rust_test(
+    name = "stick_expand_test",
+    size = "small",
+    srcs = ["stick_expand_test.rs"],
+    args = [
+        "--stick_expand=$(rlocationpath :stick_expand)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--contacts=$(rlocationpath fixtures/contacts.stk)",
+        "--contacts_parameters=$(rlocationpath fixtures/contacts.binpb)",
+        "--on_m1=$(rlocationpath fixtures/on_m1.stk)",
+        "--on_m1_parameters=$(rlocationpath fixtures/on_m1.binpb)",
+        "--cuts=$(rlocationpath fixtures/cuts.stk)",
+        "--cuts_parameters=$(rlocationpath fixtures/cuts.binpb)",
+    ] + _BLOCK_ARGS,
+    data = [
+        "fixtures/contacts.binpb",
+        "fixtures/contacts.stk",
+        "fixtures/cuts.binpb",
+        "fixtures/cuts.stk",
+        "fixtures/on_m1.binpb",
+        "fixtures/on_m1.stk",
+        ":expansion_test_descriptors",
+        ":stick_expand",
+    ] + _BLOCK,
+    use_libtest_harness = False,
+    deps = [
+        ":expansion_rust_proto",
+        ":stick_expansion",
+        ":testing",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust_proto",
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Some fixtures expanded by stick_expand and lowered through
+# routing/lowered.py on rows that `Layout` places, on blocks of the test's
+# own (lowered_test.py), its rows written in the test and held to the
+# diagram's declarations, which stick_declarations writes: two rows' facing contacts on shared vias, on both
+# PDKs; a capacitor's terminal a on its metal on gf180mcuD and landed on
+# from below on sky130A; a resistor's terminal landed on; and a wire that
+# takes one terminal alone, which stick_expand refuses as the lowering
+# refuses its pin. Small: its six lowerings took 0.8 s in all
+# (2026-11-15).
+py_test(
+    name = "lowered_test",
+    size = "small",
+    srcs = ["lowered_test.py"],
+    args = [
+        "--stick_expand=$(rlocationpath :stick_expand)",
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+        "--gf180mcuD=$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "--sky130A=$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+    ] + [
+        "--%s=$(rlocationpath fixtures/%s.stk)" % (fixture, fixture)
+        for fixture in [
+            "capacitor",
+            "contacts",
+            "lone_terminal",
+            "terminals",
+        ]
+    ],
+    data = [
+        "fixtures/capacitor.stk",
+        "fixtures/contacts.stk",
+        "fixtures/lone_terminal.stk",
+        "fixtures/terminals.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    deps = [
+        ":expansion_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/rows:declared",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )

@@ -22,7 +22,9 @@ one `auto`, at least 0 nm, one between each two neighbours, which are none
 stated, as `place_rows` and `place_frames` take omitted gaps. A difference
 that stays is a change of the diagram's declarations into Python's
 (`Difference`), which must change something in a variant of its block, so
-that one that goes is dropped here."""
+that one that goes is dropped here. The capture and the normal form are the
+rows' package's (rows/declared.py), whose own test holds what the normal
+form takes as one."""
 
 from __future__ import annotations
 
@@ -33,15 +35,14 @@ import sys
 import unittest
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
-from unittest import mock
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare.layout.layout import LayoutGenerator
-from ic.ledare.layout.rows import declarations_pb2, native
+from ic.ledare.layout.rows import declarations_pb2
+from ic.ledare.layout.rows.declared import Stopped, captured, normal, same
 from ic.ledare.pdk import pdk as pdk_lib
 
 Declarations = declarations_pb2.Declarations
@@ -140,10 +141,6 @@ _GENERATORS = {
 }
 
 
-class _Stop(Exception):
-    """Stops a layout at its rows' placement's request."""
-
-
 def pythons(variant: Variant) -> Declarations | None:
     """The declarations of the request that ``variant``'s layout makes of
     the rows' placement, its first; None where it makes none."""
@@ -154,69 +151,12 @@ def pythons(variant: Variant) -> Declarations | None:
     params = importlib.import_module(
         f"ic.blocks.{variant.block}.{variant.name}_parameters"
     ).parameters(variant.pdk)
-    made: list[Declarations] = []
-    request = native.request
-
-    def stopped(*args: Any, **kwargs: Any) -> Any:
-        made.append(request(*args, **kwargs).declarations)
-        raise _Stop
-
-    with mock.patch.object(native, "request", stopped):
+    with captured(stop=True) as made:
         try:
             generator.draw(params, pdk_lib.load(variant.pdk))
-        except _Stop:
+        except Stopped:
             pass
     return made[0] if made else None
-
-
-def _cells(
-    found: Declarations,
-) -> Iterator[declarations_pb2.Transistors | declarations_pb2.Taps]:
-    """Each row of transistors and of taps of ``found``."""
-    for frame in found.frames:
-        for row in frame.rows:
-            kind = row.WhichOneof("row")
-            if kind == "transistors":
-                yield row.transistors
-            elif kind == "taps":
-                yield row.taps
-
-
-def normal(
-    found: Declarations, source: re.Pattern[str] | None = None
-) -> tuple[Declarations, list[str]]:
-    """``found`` in its normal form: without its rows' sources, and without
-    its gaps, a frame's or the frames', where they are one between each two
-    neighbours and every one `auto`; and the rows whose source isn't of the
-    form ``source``, by their names, where it is given."""
-    copy = Declarations()
-    copy.CopyFrom(found)
-    others = []
-    for row in _cells(copy):
-        if source is not None and not source.fullmatch(row.source):
-            others.append(f"{row.name}: {row.source!r}")
-        row.ClearField("source")
-    for frame in copy.frames:
-        _auto(frame.gaps, len(frame.rows))
-    _auto(copy.gaps, len(copy.frames))
-    return copy, others
-
-
-def _auto(gaps: Any, between: int) -> None:
-    """``gaps``, of ``between`` neighbours, cleared where they are one
-    between each two and every one `auto`, as if none were stated."""
-    if len(gaps) == between - 1 and all(
-        g.WhichOneof("gap") == "at_least" and g.at_least == 0 for g in gaps
-    ):
-        del gaps[:]
-
-
-def same(a: Declarations, b: Declarations) -> bool:
-    """Whether two declarations in their normal form are one, every field
-    and every submessage's presence."""
-    return a.SerializeToString(deterministic=True) == b.SerializeToString(
-        deterministic=True
-    )
 
 
 _VARIANTS: list[Variant] = []
@@ -266,57 +206,6 @@ class StickDeclarationsTest(unittest.TestCase):
                     [],
                     "differences that EXPECTED pins and no variant shows",
                 )
-
-
-def _declarations(text: str) -> Declarations:
-    return text_format.Parse(text, Declarations())
-
-
-# Two rows of one frame, with `gaps` between them.
-_TWO_ROWS = """
-frames {
-  rows { taps { name: "top" net: "vss" } }
-  rows { taps { name: "bottom" net: "vss" } }
-  %s
-}
-"""
-
-
-class NormalTest(unittest.TestCase):
-    """What the comparison takes as one, and what not."""
-
-    def test_gaps_every_one_auto_are_none_stated(self) -> None:
-        stated, _ = normal(_declarations(_TWO_ROWS % "gaps { at_least: 0 }"))
-        omitted, _ = normal(_declarations(_TWO_ROWS % ""))
-        self.assertTrue(same(stated, omitted))
-
-    def test_gaps_more_than_one_between_each_two_neighbours_are_kept(self) -> None:
-        twice = "gaps { at_least: 0 } gaps { at_least: 0 }"
-        stated, _ = normal(_declarations(_TWO_ROWS % twice))
-        omitted, _ = normal(_declarations(_TWO_ROWS % ""))
-        self.assertFalse(same(stated, omitted))
-
-    def test_a_frame_that_is_no_frame_is_another(self) -> None:
-        frame, _ = normal(_declarations(_TWO_ROWS % ""))
-        other, _ = normal(_declarations(_TWO_ROWS % "other: true"))
-        self.assertFalse(same(frame, other))
-
-    def test_a_value_set_is_not_one_unset(self) -> None:
-        unset, _ = normal(_declarations(_TWO_ROWS % ""))
-        set_, _ = normal(_declarations(_TWO_ROWS % ""))
-        set_.frames[0].rows[0].taps.width.SetInParent()
-        self.assertFalse(same(unset, set_))
-
-    def test_sources_are_left_out(self) -> None:
-        python, others = normal(
-            _declarations(
-                _TWO_ROWS.replace('"top"', '"top" source: "x_layout.py:3"') % ""
-            ),
-            re.compile(r"\w+\.py:\d+"),
-        )
-        diagram, _ = normal(_declarations(_TWO_ROWS % ""))
-        self.assertEqual(others, ["bottom: ''"])
-        self.assertTrue(same(python, diagram))
 
 
 def main() -> None:
