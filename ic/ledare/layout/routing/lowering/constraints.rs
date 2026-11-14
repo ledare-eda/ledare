@@ -1,0 +1,1187 @@
+//! The lowering's relations in Rust (proposals/lowering_in_rust.md, step
+//! 5): constraints.py's `Constraints`, the differences `b >= a + distance`
+//! rounded to the grid, the pinned variables solved as the origin, the rows
+//! of reflections, sums, choices and transient rows, the checks and paths
+//! of the differences (the crate `differences`), and the metric solves of
+//! them all (the crate `metric`), with the work that settling a choice
+//! carries on to the next metric. Each gives what the Python gives: the
+//! same edges, rows, values and failures, the same metrics built in the same
+//! order, and so the same calls of the native solver.
+//!
+//! A row that a caller hands in and takes back again by itself, as
+//! `transient` and `release` do with the Python's rows by their identity,
+//! is held by the id that `transient` gives it. The cycle check reads the
+//! variables in the order of their names, where the Python reads a set:
+//! its passes compare values variable by variable and relax the edges in
+//! their order, so no order of the variables changes what it finds.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use differences::{Adjacency, Tied};
+use exact::{Ordered, floor_div};
+use metric::{CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver};
+use num_bigint::BigInt;
+
+/// `after - before >= distance`, in nm, a multiple of the grid, with its
+/// reason, the routing objects that it names and the graph's object that it
+/// comes from (`Edge`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edge {
+    pub before: String,
+    pub after: String,
+    pub distance: i64,
+    pub reason: String,
+    pub names: Vec<String>,
+    pub source: String,
+}
+
+/// A difference of a choice's option (`Difference`): `after >= before +
+/// distance`, in nm as given, in grid units once kept, with its reason and
+/// the routing objects that it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Difference {
+    pub before: String,
+    pub after: String,
+    pub distance: i64,
+    pub reason: String,
+    pub names: Vec<String>,
+}
+
+impl Difference {
+    pub fn new(before: &str, after: &str, distance: i64, reason: &str, names: &[&str]) -> Self {
+        Difference {
+            before: before.into(),
+            after: after.into(),
+            distance,
+            reason: reason.into(),
+            names: names.iter().map(|n| n.to_string()).collect(),
+        }
+    }
+}
+
+/// What a Constraints was given, as given (`_Added`), which `freed` gives a
+/// Constraints again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Added {
+    Add(Edge),
+    Reflected {
+        a: String,
+        b: String,
+        total: i64,
+        reason: String,
+        names: Vec<String>,
+        rows: Vec<String>,
+        source: String,
+    },
+    Summed {
+        terms: Vec<(String, i64)>,
+        total: i64,
+        reason: String,
+        names: Vec<String>,
+    },
+    ReflectedAbout {
+        a: String,
+        b: String,
+        centre: String,
+        reason: String,
+        names: Vec<String>,
+        source: String,
+    },
+    OneOf {
+        name: String,
+        options: Vec<Vec<Difference>>,
+        reason: String,
+        names: Vec<String>,
+        big: i64,
+    },
+    AtLeastApart {
+        gap: String,
+        a: String,
+        b: String,
+        reason: String,
+        names: Vec<String>,
+        source: String,
+    },
+}
+
+/// A choice that the metric solve makes (`_Choice`): its options, each its
+/// differences in grid units with its binary, and its rows, by their ids.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub options: Vec<(Vec<Difference>, String)>,
+    pub rows: Vec<usize>,
+}
+
+/// The terms of a + b: 2 a where they are one (`_sum`).
+fn sum(a: &str, b: &str) -> Vec<(String, i64)> {
+    if a == b {
+        vec![(a.into(), 2)]
+    } else {
+        vec![(a.into(), 1), (b.into(), 1)]
+    }
+}
+
+/// `distance` rounded up to the grid.
+fn up(distance: i64, grid: i64) -> i64 {
+    -floor_div(-distance, grid)
+}
+
+/// b >= a + distance (`Constraints`), the pinned variables solved as the
+/// origin at their values, the distances rounded up to the grid.
+#[derive(Debug)]
+pub struct Constraints<S: Solver + Clone> {
+    pub grid: i64,
+    pub pinned: BTreeMap<String, i64>,
+    added: Vec<Added>,
+    pub edges: Vec<Edge>,
+    edge: HashMap<(String, String), usize>,
+    pub variables: BTreeSet<String>,
+    paths: HashMap<String, Ordered<String, i64>>,
+    tied: Option<Tied<String>>,
+    differences_checked: bool,
+    sums: Vec<Row>,
+    sum_ids: Vec<usize>,
+    next_id: usize,
+    pub objective: Ordered<String, i64>,
+    pub extent: Ordered<String, i64>,
+    pub ties: Vec<String>,
+    /// The metric of the last `solve`, which `bound` asks and `settle`
+    /// carries the work of.
+    pub metric: Option<IntegerMetric<S>>,
+    pub choices: Vec<Choice>,
+    pub auxiliary: BTreeSet<String>,
+    transient: Vec<usize>,
+    determined: Vec<Determined>,
+    solver: S,
+}
+
+fn terms_of(map: &Ordered<String, i64>) -> Vec<(String, i64)> {
+    map.iter().map(|(n, k)| (n.clone(), *k)).collect()
+}
+
+impl<S: Solver + Clone> Constraints<S> {
+    pub fn new(grid: i64, pinned: &[(&str, i64)], solver: S) -> Self {
+        Constraints {
+            grid,
+            pinned: pinned.iter().map(|&(n, v)| (n.to_string(), v)).collect(),
+            added: Vec::new(),
+            edges: Vec::new(),
+            edge: HashMap::new(),
+            variables: BTreeSet::from(["$zero".to_string()]),
+            paths: HashMap::new(),
+            tied: None,
+            differences_checked: false,
+            sums: Vec::new(),
+            sum_ids: Vec::new(),
+            next_id: 0,
+            objective: Ordered::new(),
+            extent: Ordered::new(),
+            ties: Vec::new(),
+            metric: None,
+            choices: Vec::new(),
+            auxiliary: BTreeSet::new(),
+            transient: Vec::new(),
+            determined: Vec::new(),
+            solver,
+        }
+    }
+
+    /// What it was given, as given.
+    pub fn added(&self) -> &[Added] {
+        &self.added
+    }
+
+    /// Its rows other than differences, in their order.
+    pub fn sums(&self) -> &[Row] {
+        &self.sums
+    }
+
+    fn push_sum(&mut self, row: Row) -> usize {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.sums.push(row);
+        self.sum_ids.push(id);
+        id
+    }
+
+    /// `b >= a + distance` (`add`), its distance rounded up to the grid;
+    /// of two between the same variables the same way, the larger.
+    pub fn add(
+        &mut self,
+        a: &str,
+        b: &str,
+        distance: i64,
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) {
+        self.added.push(Added::Add(Edge {
+            before: a.into(),
+            after: b.into(),
+            distance,
+            reason: reason.into(),
+            names: names.to_vec(),
+            source: source.into(),
+        }));
+        let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
+        if let Some(&at) = self.pinned.get(&a) {
+            a = "$zero".into();
+            distance += at;
+        }
+        if let Some(&at) = self.pinned.get(&b) {
+            b = "$zero".into();
+            distance -= at;
+        }
+        if a == b && distance <= 0 {
+            return;
+        }
+        self.variables.insert(a.clone());
+        self.variables.insert(b.clone());
+        let edge = Edge {
+            before: a.clone(),
+            after: b.clone(),
+            distance: up(distance, self.grid) * self.grid,
+            reason: reason.into(),
+            names: names.to_vec(),
+            source: source.into(),
+        };
+        match self.edge.get(&(a.clone(), b.clone())) {
+            None => {
+                self.edge.insert((a, b), self.edges.len());
+                self.edges.push(edge);
+            }
+            Some(&i) if edge.distance > self.edges[i].distance => self.edges[i] = edge,
+            Some(_) => return,
+        }
+        self.paths.clear();
+        self.tied = None;
+        self.differences_checked = false;
+    }
+
+    /// `a = b` (`equal`), two differences.
+    pub fn equal(&mut self, a: &str, b: &str, reason: &str, names: &[String], source: &str) {
+        self.add(a, b, 0, reason, names, source);
+        self.add(b, a, 0, reason, names, source);
+    }
+
+    /// `a + b = total`, plus each of `rows` once for each time that it is
+    /// named (`reflected`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn reflected(
+        &mut self,
+        a: &str,
+        b: &str,
+        total: i64,
+        reason: &str,
+        names: &[String],
+        rows: &[String],
+        source: &str,
+    ) -> Result<(), Error> {
+        self.added.push(Added::Reflected {
+            a: a.into(),
+            b: b.into(),
+            total,
+            reason: reason.into(),
+            names: names.to_vec(),
+            rows: rows.to_vec(),
+            source: source.into(),
+        });
+        let mut total = total;
+        let mut free: Ordered<String, i64> = Ordered::new();
+        for row in rows {
+            if let Some(&at) = self.pinned.get(row) {
+                total += at;
+            } else {
+                let was = free.get(row).copied().unwrap_or(0);
+                free.insert(row.clone(), was - 1);
+            }
+        }
+        if total % self.grid != 0 {
+            return Err(Error::held(Held::ReflectionGrid, reason));
+        }
+        let mut terms = sum(a, b);
+        terms.extend(terms_of(&free));
+        self.variables.extend(terms.iter().map(|(n, _)| n.clone()));
+        let units = floor_div(total, self.grid);
+        if a == b && free.is_empty() && units % 2 != 0 {
+            return Err(Error::held(Held::OwnImage, reason));
+        }
+        self.push_sum(Row {
+            terms,
+            lower: units,
+            upper: Some(units),
+            reason: reason.into(),
+            names: names.to_vec(),
+            unit: String::new(),
+            source: source.into(),
+        });
+        Ok(())
+    }
+
+    /// The sum of `terms` is `total` nm, a pinned variable at its value
+    /// (`summed`).
+    pub fn summed(
+        &mut self,
+        terms: &[(String, i64)],
+        total: i64,
+        reason: &str,
+        names: &[String],
+    ) -> Result<(), Error> {
+        self.added.push(Added::Summed {
+            terms: terms.to_vec(),
+            total,
+            reason: reason.into(),
+            names: names.to_vec(),
+        });
+        let mut total = total;
+        let mut free: Ordered<String, i64> = Ordered::new();
+        for (name, coefficient) in terms {
+            if let Some(&at) = self.pinned.get(name) {
+                total -= coefficient * at;
+            } else {
+                let was = free.get(name).copied().unwrap_or(0);
+                free.insert(name.clone(), was + coefficient);
+            }
+        }
+        let kept: Vec<(String, i64)> = terms_of(&free)
+            .into_iter()
+            .filter(|(_, c)| *c != 0)
+            .collect();
+        if total % self.grid != 0 {
+            return Err(Error::held(Held::OffGrid, reason));
+        }
+        if kept.is_empty() {
+            if total != 0 {
+                return Err(Error::held(Held::NotWhere, reason));
+            }
+            return Ok(());
+        }
+        self.variables.extend(kept.iter().map(|(n, _)| n.clone()));
+        let units = floor_div(total, self.grid);
+        self.push_sum(Row {
+            terms: kept,
+            lower: units,
+            upper: Some(units),
+            reason: reason.into(),
+            names: names.to_vec(),
+            unit: String::new(),
+            source: String::new(),
+        });
+        Ok(())
+    }
+
+    /// `a` and `b` reflected about `centre`, a variable itself
+    /// (`reflected_about`).
+    pub fn reflected_about(
+        &mut self,
+        a: &str,
+        b: &str,
+        centre: &str,
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) {
+        self.added.push(Added::ReflectedAbout {
+            a: a.into(),
+            b: b.into(),
+            centre: centre.into(),
+            reason: reason.into(),
+            names: names.to_vec(),
+            source: source.into(),
+        });
+        for n in [a, b, centre] {
+            self.variables.insert(n.into());
+        }
+        let mut terms = sum(a, b);
+        terms.push((centre.into(), -2));
+        self.push_sum(Row {
+            terms,
+            lower: 0,
+            upper: Some(0),
+            reason: reason.into(),
+            names: names.to_vec(),
+            unit: String::new(),
+            source: source.into(),
+        });
+    }
+
+    /// At least one of `options`, each differences that hold together, as
+    /// a binary for each option (`one_of`): those that the pinned variables
+    /// decide left out, a choice of one its differences, and of none a row
+    /// that nothing meets. With `left`, only those of the options. The
+    /// binaries of the options stated, none where one option or none is
+    /// left.
+    #[allow(clippy::too_many_arguments)]
+    pub fn one_of(
+        &mut self,
+        name: &str,
+        options: &[Vec<Difference>],
+        reason: &str,
+        names: &[String],
+        big: i64,
+        left: Option<&[usize]>,
+    ) -> Vec<String> {
+        self.added.push(Added::OneOf {
+            name: name.into(),
+            options: options.to_vec(),
+            reason: reason.into(),
+            names: names.to_vec(),
+            big,
+        });
+        let given: Vec<&Vec<Difference>> = match left {
+            Some(left) => left.iter().map(|&i| &options[i]).collect(),
+            None => options.iter().collect(),
+        };
+        let mut kept: Vec<Vec<Difference>> = Vec::new();
+        'options: for option in given {
+            let mut held: Vec<Difference> = Vec::new();
+            for d in option {
+                let (mut a, mut b, mut distance) = (d.before.clone(), d.after.clone(), d.distance);
+                if let Some(&at) = self.pinned.get(&a) {
+                    a = "$zero".into();
+                    distance += at;
+                }
+                if let Some(&at) = self.pinned.get(&b) {
+                    b = "$zero".into();
+                    distance -= at;
+                }
+                let units = up(distance, self.grid);
+                if a == b {
+                    if units > 0 {
+                        // This option fails wherever the point is.
+                        continue 'options;
+                    }
+                    continue;
+                }
+                held.push(Difference {
+                    before: a,
+                    after: b,
+                    distance: units,
+                    reason: d.reason.clone(),
+                    names: d.names.clone(),
+                });
+            }
+            if held.is_empty() {
+                // This option holds wherever the point is.
+                return Vec::new();
+            }
+            kept.push(held);
+        }
+        if kept.len() == 1 {
+            for d in &kept[0] {
+                self.add(
+                    &d.before,
+                    &d.after,
+                    d.distance * self.grid,
+                    &d.reason,
+                    &d.names,
+                    "",
+                );
+            }
+            return Vec::new();
+        }
+        if kept.is_empty() {
+            self.push_sum(Row {
+                terms: Vec::new(),
+                lower: 1,
+                upper: None,
+                reason: format!("{reason}: none of its options can hold"),
+                names: names.to_vec(),
+                unit: String::new(),
+                source: String::new(),
+            });
+            return Vec::new();
+        }
+        let units = up(big, self.grid);
+        let mut rows: Vec<Row> = Vec::new();
+        let mut binaries: Vec<String> = Vec::new();
+        for (k, option) in kept.iter().enumerate() {
+            let binary = format!("{CHOICE}{name}.{k}");
+            binaries.push(binary.clone());
+            for d in option {
+                rows.push(Row {
+                    terms: vec![
+                        (d.after.clone(), 1),
+                        (d.before.clone(), -1),
+                        (binary.clone(), -units),
+                    ],
+                    lower: d.distance - units,
+                    upper: None,
+                    reason: d.reason.clone(),
+                    names: d.names.clone(),
+                    unit: String::new(),
+                    source: String::new(),
+                });
+            }
+        }
+        rows.push(Row {
+            terms: binaries.iter().map(|b| (b.clone(), 1)).collect(),
+            lower: 1,
+            upper: None,
+            reason: reason.into(),
+            names: names.to_vec(),
+            unit: String::new(),
+            source: String::new(),
+        });
+        for row in &rows {
+            self.variables
+                .extend(row.terms.iter().map(|(n, _)| n.clone()));
+        }
+        let ids: Vec<usize> = rows.into_iter().map(|r| self.push_sum(r)).collect();
+        self.choices.push(Choice {
+            options: kept.into_iter().zip(binaries.iter().cloned()).collect(),
+            rows: ids,
+        });
+        binaries
+    }
+
+    /// Rows of the solve's alone, over `auxiliary` variables of their own,
+    /// which `settle` drops with the choices (`transient`): their ids, for
+    /// `release`.
+    pub fn transient(
+        &mut self,
+        rows: Vec<Row>,
+        auxiliary: &[String],
+        determined: &[Determined],
+    ) -> Vec<usize> {
+        let mut ids = Vec::new();
+        for row in rows {
+            self.variables
+                .extend(row.terms.iter().map(|(n, _)| n.clone()));
+            ids.push(self.push_sum(row));
+        }
+        self.auxiliary.extend(auxiliary.iter().cloned());
+        self.transient.extend(&ids);
+        self.determined.extend(determined.iter().cloned());
+        ids
+    }
+
+    /// Whether the differences prove `b >= a + distance` (`holds`).
+    pub fn holds(&mut self, a: &str, b: &str, distance: i64) -> Result<bool, Error> {
+        let (low, _) = self.between(a, b)?;
+        Ok(low.is_some_and(|low| low >= distance))
+    }
+
+    /// `b >= a + distance` as the edges state it (`unpinned`).
+    pub fn unpinned(&self, a: &str, b: &str, distance: i64) -> (String, String, i64) {
+        let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
+        if let Some(&at) = self.pinned.get(&a) {
+            a = "$zero".into();
+            distance += at;
+        }
+        if let Some(&at) = self.pinned.get(&b) {
+            b = "$zero".into();
+            distance -= at;
+        }
+        (a, b, up(distance, self.grid))
+    }
+
+    /// The edges of a longest path of differences from `start` to `end`, in
+    /// order; empty where none leads there (`path`).
+    pub fn path(&mut self, start: &str, end: &str) -> Result<Vec<Edge>, Error> {
+        self.check_differences()?;
+        let mut out: Ordered<&str, Vec<usize>> = Ordered::new();
+        for (k, e) in self.edges.iter().enumerate() {
+            out.setdefault(e.before.as_str(), Vec::new).push(k);
+        }
+        let mut found: HashMap<&str, i64> = HashMap::from([(start, 0)]);
+        let mut parent: HashMap<&str, usize> = HashMap::new();
+        let mut queue = std::collections::VecDeque::from([start]);
+        let mut queued: BTreeSet<&str> = BTreeSet::from([start]);
+        while let Some(before) = queue.pop_front() {
+            queued.remove(before);
+            for &k in out.get(&before).map(Vec::as_slice).unwrap_or(&[]) {
+                let e = &self.edges[k];
+                let length = found[before] + e.distance;
+                if found.get(e.after.as_str()).copied().unwrap_or(length - 1) < length {
+                    found.insert(&e.after, length);
+                    parent.insert(&e.after, k);
+                    if queued.insert(&e.after) {
+                        queue.push_back(&e.after);
+                    }
+                }
+            }
+        }
+        if !found.contains_key(end) {
+            return Ok(Vec::new());
+        }
+        let mut edges = Vec::new();
+        let mut at = end;
+        while at != start {
+            let e = &self.edges[parent[at]];
+            edges.push(e.clone());
+            at = &e.before;
+        }
+        edges.reverse();
+        Ok(edges)
+    }
+
+    /// The least and the greatest that the differences let `b - a` be
+    /// (`between`).
+    pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i64>, Option<i64>), Error> {
+        let (mut a, mut b, mut offset) = (a.to_string(), b.to_string(), 0);
+        if let Some(&at) = self.pinned.get(&a) {
+            a = "$zero".into();
+            offset += at;
+        }
+        if let Some(&at) = self.pinned.get(&b) {
+            b = "$zero".into();
+            offset -= at;
+        }
+        if a == b {
+            return Ok((Some(-offset), Some(-offset)));
+        }
+        let low = self.distance(&a, &b)?;
+        let high = self.distance(&b, &a)?;
+        Ok((low.map(|l| l - offset), high.map(|h| -h - offset)))
+    }
+
+    /// The choices that the solve made, each replaced by the first of its
+    /// options that `coordinates` stand in, and the transient rows dropped;
+    /// the coordinates without the binaries (`settle`). The next metric
+    /// carries on the work of the last.
+    pub fn settle(&mut self, coordinates: &[(String, i64)]) -> Result<Vec<(String, i64)>, Error> {
+        if self.choices.is_empty() && self.transient.is_empty() {
+            return Ok(coordinates.to_vec());
+        }
+        let at: HashMap<&str, i64> = coordinates.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let mut rows: BTreeSet<usize> = self
+            .choices
+            .iter()
+            .flat_map(|c| c.rows.iter().copied())
+            .collect();
+        rows.extend(&self.transient);
+        let mut binaries: BTreeSet<String> = self
+            .choices
+            .iter()
+            .flat_map(|c| c.options.iter().map(|(_, b)| b.clone()))
+            .collect();
+        binaries.extend(self.auxiliary.iter().cloned());
+        let mut held: Vec<Difference> = Vec::new();
+        for choice in &self.choices {
+            let stood = choice.options.iter().find(|(option, _)| {
+                option
+                    .iter()
+                    .all(|d| at[d.after.as_str()] - at[d.before.as_str()] >= d.distance * self.grid)
+            });
+            match stood {
+                Some((option, _)) => held.extend(option.iter().cloned()),
+                None => {
+                    let last = choice.rows.last().expect("a choice's rows");
+                    let place = self
+                        .sum_ids
+                        .iter()
+                        .position(|i| i == last)
+                        .expect("its row");
+                    return Err(Error::Fault(format!(
+                        "the metric solve's point stands in none of the options of {}, \
+                         though it meets every row: a fault of the solver, not \
+                         contradictory geometry",
+                        self.sums[place].reason
+                    )));
+                }
+            }
+        }
+        self.choices.clear();
+        self.transient.clear();
+        self.determined.clear();
+        self.auxiliary.clear();
+        self.retain_sums(|id| !rows.contains(&id));
+        for b in &binaries {
+            self.variables.remove(b);
+        }
+        for d in &held {
+            self.add(
+                &d.before,
+                &d.after,
+                d.distance * self.grid,
+                &d.reason,
+                &d.names,
+                "",
+            );
+        }
+        let old = self.metric.take();
+        self.metric = if !self.sums.is_empty() || !self.extent.is_empty() {
+            Some(self.metric_of())
+        } else {
+            None
+        };
+        if let (Some(old), Some(new)) = (&old, &mut self.metric) {
+            // The budget is the solve's, across the metrics that settling
+            // its choices makes.
+            new.work = old.work;
+        }
+        Ok(coordinates
+            .iter()
+            .filter(|(n, _)| !binaries.contains(n))
+            .cloned()
+            .collect())
+    }
+
+    fn retain_sums(&mut self, keep: impl Fn(usize) -> bool) {
+        let (mut sums, mut ids) = (Vec::new(), Vec::new());
+        for (row, id) in self.sums.drain(..).zip(self.sum_ids.drain(..)) {
+            if keep(id) {
+                sums.push(row);
+                ids.push(id);
+            }
+        }
+        self.sums = sums;
+        self.sum_ids = ids;
+    }
+
+    /// The point at which the metric solve decides `ties`: `levels`, the
+    /// objective, the extent and `preference`, then `ties` in turn
+    /// (`decide`).
+    pub fn decide(
+        &mut self,
+        levels: &[(String, Vec<(String, i64)>)],
+        preference: &[(String, i64)],
+        ties: &[String],
+    ) -> Result<Vec<(String, i64)>, Error> {
+        self.check_differences()?;
+        let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
+        let solved = self.metric_of().solve(
+            &objective,
+            Some(&extent),
+            ties,
+            false,
+            true,
+            levels,
+            Some(preference),
+        )?;
+        Ok(solved
+            .into_iter()
+            .map(|(n, v)| (n, v * self.grid))
+            .collect())
+    }
+
+    /// `rows`, transient rows by their ids, over `auxiliary` variables,
+    /// dropped with what they determine, and `held` stated in their place
+    /// (`release`).
+    pub fn release(&mut self, rows: &[usize], auxiliary: &[String], held: &[Difference]) {
+        let dropped: BTreeSet<usize> = rows.iter().copied().collect();
+        self.retain_sums(|id| !dropped.contains(&id));
+        self.transient.retain(|id| !dropped.contains(id));
+        let gone: BTreeSet<&String> = auxiliary.iter().collect();
+        for n in &gone {
+            self.auxiliary.remove(*n);
+            self.variables.remove(*n);
+        }
+        self.determined
+            .retain(|(before, _)| !before.iter().any(|n| gone.contains(n)));
+        for d in held {
+            self.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "");
+        }
+    }
+
+    /// `gap >= |a - b|` (`at_least_apart`).
+    pub fn at_least_apart(
+        &mut self,
+        gap: &str,
+        a: &str,
+        b: &str,
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) {
+        self.added.push(Added::AtLeastApart {
+            gap: gap.into(),
+            a: a.into(),
+            b: b.into(),
+            reason: reason.into(),
+            names: names.to_vec(),
+            source: source.into(),
+        });
+        for n in [gap, a, b] {
+            self.variables.insert(n.into());
+        }
+        for sign in [-1, 1] {
+            self.push_sum(Row {
+                terms: vec![(gap.into(), 1), (a.into(), sign), (b.into(), -sign)],
+                lower: 0,
+                upper: None,
+                reason: reason.into(),
+                names: names.to_vec(),
+                unit: String::new(),
+                source: source.into(),
+            });
+        }
+    }
+
+    /// The least that `after - before` can be (`bound`): the differences'
+    /// longest path, or the last solve's metric's minimum.
+    pub fn bound(&mut self, before: &str, after: &str) -> Result<Option<i64>, Error> {
+        if self.metric.is_none() || self.sums.is_empty() {
+            return self.distance(before, after);
+        }
+        if before == after {
+            return Ok(Some(0));
+        }
+        let metric = self.metric.as_mut().expect("a metric");
+        let value = match metric.minimum(&[(after.into(), 1), (before.into(), -1)]) {
+            Err(Error::Constraint { .. }) => {
+                return Err(Error::Fault(format!(
+                    "the metric solver called the clearance query {after} - {before} \
+                     infeasible, though the chosen coordinates meet every row: a fault \
+                     of the solver, not contradictory geometry"
+                )));
+            }
+            found => found?,
+        };
+        Ok(Some(value * self.grid))
+    }
+
+    /// These relations again, or the first `given` of them, with the pinned
+    /// variables `free` free (`freed`).
+    pub fn freed(&self, free: &[String], given: Option<usize>) -> Result<Constraints<S>, Error> {
+        let pinned: Vec<(&str, i64)> = self
+            .pinned
+            .iter()
+            .filter(|(n, _)| !free.contains(n))
+            .map(|(n, v)| (n.as_str(), *v))
+            .collect();
+        let mut freed = Constraints::new(self.grid, &pinned, self.solver.clone());
+        let until = given.unwrap_or(self.added.len()).min(self.added.len());
+        for added in &self.added[..until] {
+            match added {
+                Added::Add(e) => freed.add(
+                    &e.before, &e.after, e.distance, &e.reason, &e.names, &e.source,
+                ),
+                Added::Reflected {
+                    a,
+                    b,
+                    total,
+                    reason,
+                    names,
+                    rows,
+                    source,
+                } => freed.reflected(a, b, *total, reason, names, rows, source)?,
+                Added::Summed {
+                    terms,
+                    total,
+                    reason,
+                    names,
+                } => freed.summed(terms, *total, reason, names)?,
+                Added::ReflectedAbout {
+                    a,
+                    b,
+                    centre,
+                    reason,
+                    names,
+                    source,
+                } => freed.reflected_about(a, b, centre, reason, names, source),
+                Added::OneOf {
+                    name,
+                    options,
+                    reason,
+                    names,
+                    big,
+                } => {
+                    freed.one_of(name, options, reason, names, *big, None);
+                }
+                Added::AtLeastApart {
+                    gap,
+                    a,
+                    b,
+                    reason,
+                    names,
+                    source,
+                } => freed.at_least_apart(gap, a, b, reason, names, source),
+            }
+        }
+        Ok(freed)
+    }
+
+    /// Values of `names` that meet every relation, the last as low as it
+    /// can be, then the others in turn (`lowest`).
+    pub fn lowest(&mut self, names: &[String], narrow: bool) -> Result<Vec<(String, i64)>, Error> {
+        self.check_differences()?;
+        if self.sums.is_empty() {
+            let values = self.from_variable("$zero")?;
+            let missing: Vec<String> = names
+                .iter()
+                .filter(|n| values.get(*n).is_none())
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                let mut missing = missing;
+                missing.sort();
+                return Err(Error::Unanchored(missing));
+            }
+            let half = (cpsat::BOX / 2) * self.grid;
+            let witnessed = self.variables.iter().all(|n| values.get(n).is_some())
+                && values
+                    .iter()
+                    .all(|(_, v)| v.unsigned_abs() <= half.unsigned_abs());
+            if !witnessed {
+                let at: Vec<(String, i64)> = names
+                    .iter()
+                    .map(|n| {
+                        (
+                            n.clone(),
+                            floor_div(values.get(n).copied().expect("a value"), self.grid),
+                        )
+                    })
+                    .collect();
+                let mut seen = BTreeSet::new();
+                let at: Vec<(String, i64)> = at
+                    .into_iter()
+                    .filter(|(n, _)| seen.insert(n.clone()))
+                    .collect();
+                if !self.metric_of().anchored(&at)? {
+                    return Err(Error::BoxDependent(names.to_vec()));
+                }
+            }
+            // A dict of the names, as the Python's: each once, where first.
+            let mut seen = BTreeSet::new();
+            return Ok(names
+                .iter()
+                .filter(|n| seen.insert(n.as_str()))
+                .map(|n| (n.clone(), values.get(n).copied().expect("a value")))
+                .collect());
+        }
+        let mut metric = self.metric_of();
+        let (last, before) = names.split_last().expect("a name");
+        let solved = metric.solve(&[(last.clone(), 1)], None, before, false, narrow, &[], None)?;
+        let at: HashMap<&str, i64> = solved.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let mut seen = BTreeSet::new();
+        let values: Vec<(String, i64)> = names
+            .iter()
+            .filter(|n| seen.insert(n.as_str()))
+            .map(|n| (n.clone(), at[n.as_str()]))
+            .collect();
+        if !metric.anchored(&values)? {
+            return Err(Error::BoxDependent(names.to_vec()));
+        }
+        Ok(values
+            .into_iter()
+            .map(|(n, v)| (n, v * self.grid))
+            .collect())
+    }
+
+    /// Values that meet every relation, `objective` the least it can be,
+    /// then `extent`, then `ties` in turn (`least`).
+    pub fn least(
+        &mut self,
+        objective: &[(String, i64)],
+        extent: &[(String, i64)],
+        ties: &[String],
+    ) -> Result<Vec<(String, i64)>, Error> {
+        self.check_differences()?;
+        let mut metric = self.metric_of();
+        let solved = metric.solve(objective, Some(extent), ties, false, true, &[], None)?;
+        let at: HashMap<&str, i64> = solved.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let mut results: Vec<String> = Vec::new();
+        for n in objective
+            .iter()
+            .map(|(n, _)| n)
+            .chain(extent.iter().map(|(n, _)| n))
+            .chain(ties)
+        {
+            if at.contains_key(n.as_str()) && !results.contains(n) {
+                results.push(n.clone());
+            }
+        }
+        let values: Vec<(String, i64)> = results
+            .iter()
+            .map(|n| (n.clone(), at[n.as_str()]))
+            .collect();
+        if !metric.anchored(&values)? {
+            return Err(Error::BoxDependent(results));
+        }
+        Ok(solved
+            .into_iter()
+            .map(|(n, v)| (n, v * self.grid))
+            .collect())
+    }
+
+    /// The metric solve of the relations, its rows in the order that they
+    /// were added (`_metric`).
+    pub fn metric_of(&self) -> IntegerMetric<S> {
+        let mut rows: Vec<Row> = self
+            .edges
+            .iter()
+            .map(|e| Row {
+                terms: vec![(e.after.clone(), 1), (e.before.clone(), -1)],
+                lower: floor_div(e.distance, self.grid),
+                upper: None,
+                reason: e.reason.clone(),
+                names: e.names.clone(),
+                unit: String::new(),
+                source: e.source.clone(),
+            })
+            .collect();
+        rows.extend(self.sums.iter().cloned());
+        rows.push(Row::new(&[("$zero", 1)], 0, Some(0), "coordinate origin"));
+        let mut choices: BTreeSet<String> = self
+            .choices
+            .iter()
+            .flat_map(|c| c.options.iter().map(|(_, b)| b.clone()))
+            .collect();
+        choices.extend(self.auxiliary.iter().cloned());
+        let names: Vec<String> = self.variables.iter().cloned().collect();
+        IntegerMetric::new(
+            &names,
+            rows,
+            self.grid,
+            choices,
+            self.determined.clone(),
+            self.solver.clone(),
+        )
+    }
+
+    /// Coordinates that meet every relation: the metric solve's where sums
+    /// or an extent need it, else each at the least that the differences
+    /// allow (`solve`).
+    pub fn solve(&mut self) -> Result<Vec<(String, i64)>, Error> {
+        self.check_differences()?;
+        if !self.sums.is_empty() || !self.extent.is_empty() {
+            let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
+            let ties = self.ties.clone();
+            self.metric = Some(self.metric_of());
+            let metric = self.metric.as_mut().expect("a metric");
+            let solved = metric.solve(&objective, Some(&extent), &ties, true, true, &[], None)?;
+            return Ok(solved
+                .into_iter()
+                .map(|(n, v)| (n, v * self.grid))
+                .collect());
+        }
+        let values = self.from_variable("$zero")?;
+        let missing: Vec<String> = self
+            .variables
+            .iter()
+            .filter(|n| values.get(*n).is_none())
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            return Err(Error::Unanchored(missing));
+        }
+        Ok(values.iter().map(|(n, v)| (n.clone(), *v)).collect())
+    }
+
+    /// Refuses a cycle of differences whose distances add up to more than
+    /// nothing, with the cycle as its conflict (`check_differences`).
+    pub fn check_differences(&mut self) -> Result<(), Error> {
+        if self.differences_checked {
+            return Ok(());
+        }
+        let names: Vec<&String> = self.variables.iter().collect();
+        let index: HashMap<&str, usize> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.as_str(), i))
+            .collect();
+        let edges: Vec<(usize, usize, i64)> = self
+            .edges
+            .iter()
+            .map(|e| {
+                (
+                    index[e.before.as_str()],
+                    index[e.after.as_str()],
+                    e.distance,
+                )
+            })
+            .collect();
+        if let Some((parents, last)) =
+            differences::positive_cycle(names.len(), &edges, index["$zero"])
+        {
+            let parents: HashMap<String, usize> = parents
+                .iter()
+                .enumerate()
+                .filter_map(|(i, k)| k.map(|k| (names[i].clone(), k)))
+                .collect();
+            let last = names[last].clone();
+            return Err(Error::of(self.cycle(&parents, last)));
+        }
+        self.differences_checked = true;
+        Ok(())
+    }
+
+    /// The cycle that the predecessors lead to from `last` (`_cycle`), each
+    /// edge a step forward, from the origin where the cycle passes it.
+    fn cycle(&self, parents: &HashMap<String, usize>, last: String) -> Conflict {
+        let mut last = last;
+        for _ in &self.variables {
+            last = self.edges[parents[&last]].before.clone();
+        }
+        let mut cycle: Vec<&Edge> = Vec::new();
+        while cycle.is_empty() || last != cycle[0].after {
+            let e = &self.edges[parents[&last]];
+            cycle.push(e);
+            last = e.before.clone();
+        }
+        cycle.reverse();
+        let first = cycle.iter().position(|e| e.before == "$zero").unwrap_or(0);
+        cycle.rotate_left(first);
+        let rows: Vec<Row> = cycle
+            .iter()
+            .map(|e| {
+                let back = self.edge.get(&(e.after.clone(), e.before.clone()));
+                let units = floor_div(e.distance, self.grid);
+                let equal = back.is_some_and(|&b| {
+                    self.edges[b].distance == -e.distance && self.edges[b].reason == e.reason
+                });
+                Row {
+                    terms: [(e.after.clone(), 1), (e.before.clone(), -1)]
+                        .into_iter()
+                        .filter(|(n, _)| n != "$zero")
+                        .collect(),
+                    lower: units,
+                    upper: equal.then_some(units),
+                    reason: e.reason.clone(),
+                    names: e.names.clone(),
+                    unit: String::new(),
+                    source: e.source.clone(),
+                }
+            })
+            .collect();
+        let factors = Some(vec![BigInt::from(1); rows.len()]);
+        Conflict {
+            rows,
+            grid: self.grid,
+            factors,
+            of: self.edges.len(),
+            stopped: String::new(),
+            off_grid: false,
+            chooses: false,
+        }
+    }
+
+    /// The longest paths from `start` by the differences (`from_variable`).
+    pub fn from_variable(&mut self, start: &str) -> Result<Ordered<String, i64>, Error> {
+        self.check_differences()?;
+        if let Some(found) = self.paths.get(start) {
+            return Ok(found.clone());
+        }
+        let mut out: Adjacency<String> = Ordered::new();
+        for e in &self.edges {
+            out.setdefault(e.before.clone(), Ordered::new)
+                .insert(e.after.clone(), e.distance);
+        }
+        let found = differences::longest(&start.to_string(), &out);
+        self.paths.insert(start.into(), found.clone());
+        Ok(found)
+    }
+
+    /// The longest path from `before` to `after` by the differences, by the
+    /// classes that equalities tie (`distance`).
+    pub fn distance(&mut self, before: &str, after: &str) -> Result<Option<i64>, Error> {
+        self.check_differences()?;
+        if self.tied.is_none() {
+            let edges: Vec<(String, String, i64)> = self
+                .edges
+                .iter()
+                .map(|e| (e.before.clone(), e.after.clone(), e.distance))
+                .collect();
+            self.tied = Some(Tied::new(&edges));
+        }
+        let anchor = after == "$zero" || after.starts_with("$row.");
+        let tied = self.tied.as_mut().expect("tied");
+        Ok(tied.distance(&before.to_string(), &after.to_string(), anchor))
+    }
+}
+
+#[cfg(test)]
+#[path = "constraints_tests.rs"]
+mod tests;

@@ -220,13 +220,7 @@ fn an_infeasible_query_is_a_constraint_error() {
         Row::new(&[("a", -1)], 1, None, "a at most minus one"),
     ];
     let found = metric(&["a"], rows).minimum(&terms(&[("a", 1)]));
-    assert_eq!(
-        found,
-        Err(Error::Constraint {
-            held: Some(Held::Unheld),
-            conflict: None
-        })
-    );
+    assert_eq!(found, Err(Error::held(Held::Unheld, "")));
     assert_eq!(message(found), "the metric solve's rows can't all hold");
 }
 
@@ -559,7 +553,8 @@ fn conflict_of(found: Result<Vec<(String, i64)>, Error>) -> Conflict {
         Err(Error::Constraint {
             held: None,
             conflict: Some(conflict),
-        }) => conflict,
+            ..
+        }) => *conflict,
         other => panic!("not a conflict: {other:?}"),
     }
 }

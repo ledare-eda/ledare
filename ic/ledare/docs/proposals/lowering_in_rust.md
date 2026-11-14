@@ -551,11 +551,17 @@ else of `//...` reruns.
     failures as data, the solver a parameter (`Native`, `Traced`, or a test's),
     its tests metric_test's and conflict_test's cases of a metric's own rows,
     and metric_cases.txtpb's. A conflict's text, which its fields render, waits
-    for the failures' formatter. Placing and the rows' records are in too, the
-    crates `placing` (footprints, a wire's width, the solve's extent) and
-    `lowered_rows` (rows.py's records and what they say of their pins, gaps and
-    frames, through the placement's crate `placed`); the rows' decoding from
-    their messages comes with the request's (11.5).
+    for the failures' formatter. The constraints are in too, the crate
+    `constraints`: `Constraints`, its differences, rows, choices and transient
+    rows, its checks, paths and solves, and `settle`'s carried work, on the
+    crates `differences` and `metric`; it reads nothing of placing.py, rows.py
+    or graph_order.py. A probe, not kept, found it giving the Python's edges,
+    rows, values and failures on 2,989 seeded sequences of its calls. Placing
+    and the rows' records are in too, the crates `placing` (footprints, a wire's
+    width, the solve's extent) and `lowered_rows` (rows.py's records and what
+    they say of their pins, gaps and frames, through the placement's crate
+    `placed`); the rows' decoding from their messages comes with the request's
+    (11.5).
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of

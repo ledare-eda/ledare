@@ -125,10 +125,17 @@ pub struct Conflict {
 }
 
 /// What a ConstraintError without a conflict holds (failures.py's `Held`):
-/// the metric's own is `Unheld`.
+/// the metric's own `Unheld`, and the constraints' of a relation that the
+/// grid or the pinned points rule out, and the graph's straight runs in a
+/// cycle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Held {
     Unheld,
+    ReflectionGrid,
+    OwnImage,
+    OffGrid,
+    NotWhere,
+    RunCycle,
 }
 
 impl Held {
@@ -136,13 +143,28 @@ impl Held {
     pub fn name(self) -> &'static str {
         match self {
             Held::Unheld => "unheld",
+            Held::ReflectionGrid => "reflection_grid",
+            Held::OwnImage => "own_image",
+            Held::OffGrid => "off_grid",
+            Held::NotWhere => "not_where",
+            Held::RunCycle => "run_cycle",
         }
     }
 
-    /// What it says (`HELD`).
-    pub fn text(self) -> &'static str {
+    /// What it says of the constraint's `reason` (`HELD`, `held`).
+    pub fn text(self, reason: &str) -> String {
         match self {
-            Held::Unheld => "the metric solve's rows can't all hold",
+            Held::Unheld => "the metric solve's rows can't all hold".into(),
+            Held::ReflectionGrid => {
+                format!("{reason}: reflection is incompatible with the grid")
+            }
+            Held::OwnImage => format!(
+                "{reason}: a point that is its own image stands on the centre, which is \
+                 half a grid step off the grid"
+            ),
+            Held::OffGrid => format!("{reason}: the relation is off the grid"),
+            Held::NotWhere => format!("{reason}: it doesn't hold where they stand"),
+            Held::RunCycle => "contradictory geometry: directed straight-run cycle".into(),
         }
     }
 }
@@ -150,13 +172,18 @@ impl Held {
 /// What a call of the metric raised, as the Python's exception holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A ConstraintError: with a conflict, or without, of its kind.
+    /// A ConstraintError: with a conflict, or without, of its kind and the
+    /// constraint's reason. The conflict is boxed, so that every call's
+    /// result stays small.
     Constraint {
         held: Option<Held>,
-        conflict: Option<Conflict>,
+        reason: String,
+        conflict: Option<Box<Conflict>>,
     },
     /// An Unanchored, of its names, sorted.
     Unanchored(Vec<String>),
+    /// A BoxDependent, of its names, as given.
+    BoxDependent(Vec<String>),
     /// A WorkLimit: a solve reached its work limit.
     WorkLimit(String),
     /// An _OutOfBudget, a WorkLimit: the budget ran out.
@@ -166,18 +193,44 @@ pub enum Error {
 }
 
 impl Error {
+    /// A ConstraintError of `held`, of the constraint's `reason`.
+    pub fn held(held: Held, reason: &str) -> Error {
+        Error::Constraint {
+            held: Some(held),
+            reason: reason.to_string(),
+            conflict: None,
+        }
+    }
+
+    /// A ConstraintError of `conflict` (`ConstraintError.of`).
+    pub fn of(conflict: Conflict) -> Error {
+        Error::Constraint {
+            held: None,
+            reason: String::new(),
+            conflict: Some(Box::new(conflict)),
+        }
+    }
+
     /// Its message, as the Python's first argument holds it; None for a
     /// conflict's, which its fields render (`Conflict.describe`), not yet
     /// in Rust.
     pub fn message(&self) -> Option<String> {
         Some(match self {
             Error::Constraint {
-                held: Some(held), ..
-            } => held.text().to_string(),
+                held: Some(held),
+                reason,
+                ..
+            } => held.text(reason),
             Error::Constraint { held: None, .. } => return None,
             Error::Unanchored(names) => format!(
                 "no lower anchor for {}; add a spatial relation to a terminal or \
                  placed object",
+                listed(names)
+            ),
+            Error::BoxDependent(names) => format!(
+                "the values that the metric solve found for {} hold only with other \
+                 coordinates beyond half its box, which nothing anchors: the box \
+                 decides them",
                 listed(names)
             ),
             Error::WorkLimit(message) | Error::Fault(message) => message.clone(),
@@ -671,10 +724,7 @@ impl<S: Solver> IntegerMetric<S> {
         self.solves += 1;
         match solution.outcome {
             cpsat::Outcome::Infeasible => {
-                return Err(Error::Constraint {
-                    held: Some(Held::Unheld),
-                    conflict: None,
-                });
+                return Err(Error::held(Held::Unheld, ""));
             }
             cpsat::Outcome::Budget => return Err(Error::OutOfBudget),
             cpsat::Outcome::WorkLimit => {
@@ -891,15 +941,9 @@ impl<S: Solver> IntegerMetric<S> {
                     )));
                 }
                 if !narrow {
-                    return Err(Error::Constraint {
-                        held: Some(Held::Unheld),
-                        conflict: None,
-                    });
+                    return Err(Error::held(Held::Unheld, ""));
                 }
-                Err(Error::Constraint {
-                    held: None,
-                    conflict: Some(self.conflict()?),
-                })
+                Err(Error::of(self.conflict()?))
             }
             cpsat::Outcome::Unanchored => {
                 let point: HashMap<&str, i64> = self
