@@ -24,6 +24,7 @@ another net's than the layout draws two nets' metal apart.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -609,7 +610,7 @@ def unspaced(
             if relaxed and not (least and least(shape.net, other.net, layer)):
                 need = max(need, relaxed)
             if dx * dx + dy * dy < need * need:
-                apart = (dx * dx + dy * dy) ** 0.5
+                apart = math.sqrt(dx * dx + dy * dy)
                 problems.append(
                     Problem(
                         "unspaced",
@@ -750,7 +751,11 @@ def cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
                 key=lambda pq: (pq[0].x - pq[1].x) ** 2 + (pq[0].y - pq[1].y) ** 2,
             )
             first, second = sorted(((p.x, p.y), (q.x, q.y)))
-            distance = ((p.x - q.x) ** 2 + (p.y - q.y) ** 2) ** 0.5
+            # The square root of the exact square, correctly rounded, as
+            # IEEE 754 requires of every platform's sqrt and as the crate
+            # `cornered` computes it: `** 0.5` is libm's pow, which needn't
+            # round correctly and differs between libms.
+            distance = math.sqrt((p.x - q.x) ** 2 + (p.y - q.y) ** 2)
             found.add(Cornered(kind, distance, first, second))
     return sorted(found)
 

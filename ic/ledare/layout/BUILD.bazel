@@ -500,6 +500,123 @@ rust_test(
     crate = ":cut_connections_rust",
 )
 
+# Where one net's merged metal meets itself corner to corner under a rule,
+# connectivity.py's `cornered`, in Rust (proposals/lowering_in_rust.md,
+# "Helpers outside the package"): the crate `cornered`, canonical, KLayout's
+# width and space checks of a flat region copied in integers, which the
+# lowering calls at the port's swap; nothing reads it before.
+rust_library(
+    name = "cornered_rust",
+    srcs = [
+        "cornered.rs",
+        "cornered_tests.rs",
+    ],
+    crate_name = "cornered",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [":geometry_rust"],
+)
+
+# corner_cases.py's cases at sky130A's m1, with their kinds as
+# connectivity_test.py holds them, each behaviour of the crate's doc, and
+# coordinates at the ends of 64 bits; and every case of KLayout's answers
+# (testdata/cornered.txtpb), read through the runfiles.
+rust_test(
+    name = "cornered_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cornered_rust",
+    data = [":cornered_binpb"],
+    env = {"CORNERED": "$(rlocationpath :cornered_binpb)"},
+    deps = [
+        ":cornered_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# KLayout's answers that the crate `cornered` is held to (cornered.proto):
+# cases chosen by what they tell apart, each with the meetings that
+# connectivity.py's `cornered` finds through KLayout (cornered_answers.py),
+# which cornered_update writes to testdata/cornered.txtpb.
+proto_library(
+    name = "cornered_proto",
+    srcs = ["cornered.proto"],
+)
+
+py_proto_library(
+    name = "cornered_py_pb2",
+    visibility = ["//visibility:private"],
+    deps = [":cornered_proto"],
+)
+
+buffa_rust_library(
+    name = "cornered_rust_proto",
+    proto = ":cornered_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_library(
+    name = "cornered_answers",
+    # As corner_cases.py, whose cases it records, is.
+    testonly = True,
+    srcs = ["cornered_answers.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cells",
+        ":corner_cases",
+        ":cornered_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "cornered_update",
+    testonly = True,
+    srcs = ["cornered_update.py"],
+    deps = [":cornered_answers"],
+)
+
+# That KLayout still gives each answer that testdata/cornered.txtpb records,
+# and that the file is cornered_answers.py's cases as cornered_update writes
+# them.
+py_test(
+    name = "cornered_answers_test",
+    size = "small",
+    srcs = ["cornered_answers_test.py"],
+    data = ["testdata/cornered.txtpb"],
+    deps = [
+        ":cornered_answers",
+        ":cornered_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//klayout",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "cornered_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":cornered_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# KLayout's answers in binary, for the crate's test.
+binary_proto(
+    name = "cornered_binpb",
+    testonly = True,
+    src = "testdata/cornered.txtpb",
+    out = "cornered.binpb",
+    compiler = ":cornered_compiler",
+    message = "ic.ledare.layout.cornered_pb2.CorneredCases",
+)
+
 # How far a cell's shapes keep from an abutting edge, abutment.py's
 # `margins`, in Rust (proposals/lowering_in_rust.md, "Helpers outside the
 # package"): the crate `margins`, canonical, on the rules of the crate
