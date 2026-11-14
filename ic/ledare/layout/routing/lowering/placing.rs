@@ -1,15 +1,15 @@
 //! What the lowering's solve places, in Rust (proposals/lowering_in_rust.md,
 //! step 5): placing.py's shapes as edges that are variables of the solve
 //! plus offsets (`Expr`, `Footprint`), a wire's width, and the extent of a
-//! lowering's solve. Each gives what the Python gives. A shape is
-//! `joined::Shape`, which compares as Python's `Shape` does, its source
-//! aside.
+//! lowering's solve. Each gives what the Python gives. A shape is the
+//! lowering's own (`shapes::Shape`), which keeps its source and compares as
+//! Python's `Shape` does, without it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use exact::floor_div;
 use geometry::Rect;
-use joined::Shape;
+use shapes::Shape;
 
 /// A variable of the solve plus an offset (`Expr`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -61,12 +61,8 @@ impl Footprint {
             self.y1.value(coordinates),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        Shape {
-            layer: self.layer.clone(),
-            rect,
-            net: self.net.clone(),
-            relaxed_strip: false,
-        }
+        // Of no known source, as the Python's `Shape(layer, rect, net)`.
+        Shape::new(&self.layer, rect, &self.net)
     }
 }
 

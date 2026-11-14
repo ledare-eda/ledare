@@ -1134,6 +1134,32 @@ binary_proto(
     message = "ic.ledare.layout.routing.lowering.metric_cases_pb2.MetricCases",
 )
 
+# The lowering's shape: cell.py's `Shape` with its source, comparing and
+# hashing without it as the Python's does (proposals/lowering_in_rust.md,
+# "Helpers outside the package"), the crate `shapes`, which the lowering's
+# crates hold shapes as.
+rust_library(
+    name = "shapes_rust",
+    srcs = [
+        "shapes.rs",
+        "shapes_tests.rs",
+    ],
+    crate_name = "shapes",
+    visibility = ["//visibility:private"],
+    deps = ["//ic/ledare/layout:geometry_rust"],
+)
+
+# Two shapes that differ only in their source equal and hashing alike, and a
+# set keeping the first with its source.
+rust_test(
+    name = "shapes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":shapes_rust",
+)
+
 # What the lowering's solve places, in Rust (proposals/lowering_in_rust.md,
 # step 5): placing.py's footprints, a wire's width and the solve's extent,
 # the crate `placing`.
@@ -1149,8 +1175,8 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
+        ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
-        "//ic/ledare/layout:joined_rust",
         "//ic/ledare/layout:tech_rust",
     ],
 )
@@ -1194,8 +1220,8 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
+        ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
-        "//ic/ledare/layout:joined_rust",
         "//ic/ledare/layout/rows:placed_rust",
     ],
 )
