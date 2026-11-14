@@ -377,3 +377,43 @@ fn a_landings_track_bounds_its_array_across() {
         assert_eq!(found, expected);
     }
 }
+
+#[test]
+fn a_grid_whose_two_steps_pass_64_bits_refuses_a_width_as_the_python_does() {
+    // sky130A's rules on a grid of 2^62 nm, whose two steps no 64 bits
+    // hold: the width's odd number of steps, in the Python's words, from a
+    // scratch run, not an overflow.
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("SKY130A").expect("an rlocation path");
+    let bytes = std::fs::read(runfiles.rlocation(&path).expect("the descriptor")).expect("read");
+    let mut pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("decodes");
+    pdk.grid_nm = 1 << 62;
+    let tech = Tech::new(pdk).expect("rules");
+    let module = Module {
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into(), "b".into(), "d".into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let given = Graph {
+        widths: vec![width("wide", &["a"], 400, &[], "")],
+        ..graph()
+    };
+    let (pins, drawn) = pins_and_drawn();
+    let request = Asking {
+        module: &module,
+        name: "blk",
+        frozen: false,
+        stated: &[],
+    };
+    assert_eq!(
+        widths(request, &given, &nets(), &pins, &drawn, &tech).map(|_| ()),
+        Err(Error::Layout(
+            "width wide: 0.4 um is an odd number of sky130A's 4611686018427387904 nm grid \
+             steps, which a wire centred on its points can't be"
+                .into()
+        ))
+    );
+}

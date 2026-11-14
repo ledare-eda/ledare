@@ -80,7 +80,11 @@ def spaces_asked(
     largest distance that any of them asks there; and the layout's drawn
     space between any two nets on each metal, Ledare's relaxed space
     (`Tech.relaxed_space`) on a PDK that gives the figure, but where a
-    `least_spaces` statement (`statements`) lets them stand at the least."""
+    `least_spaces` statement (`statements`) lets them stand at the least.
+    A LayoutError where a spacing's ``times`` its layer's least spacing,
+    rounded up to the grid, passes the 64 bits of a layout's lengths, the
+    first spacing and metal that does: the distance that the rules snap, and
+    that a message holds, is of 64 bits."""
     found = Asked()
     found.least = tuple(statements)
     for layer in tech.metals:
@@ -90,6 +94,13 @@ def spaces_asked(
     for spacing in spacings:
         by = spacing.label or f"spacing {spacing.name}"
         for layer in tech.metals[1:]:
+            space = tech.space(layer)
+            if spacing.times * space > (2**63 - 1) // tech.grid * tech.grid:
+                raise LayoutError(
+                    f"spacing {spacing.name}: times={spacing.times!r} times "
+                    f"{layer}'s least spacing, {space / 1000:g} um, is past the "
+                    "64 bits of a layout's lengths"
+                )
             least = _Least(least_spacing(tech, layer, spacing.times), by)
             for a in spacing.a:
                 for b in spacing.b:

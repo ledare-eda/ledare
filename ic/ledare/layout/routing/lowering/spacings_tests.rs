@@ -203,3 +203,73 @@ fn the_spacings_are_refused_where_they_cant_mean_anything() {
         Err("spacing s: spacing(\"a\", \"b\", times=2): blk is finished".into())
     );
 }
+
+/// `name`'s descriptor, as `graph_testing::tech` reads it, its least space
+/// on every metal from m2 up `space` where it is given.
+fn descriptor(name: &str, space: Option<i64>) -> pdk_rust_proto::ledare::Pdk {
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(name.to_uppercase()).expect("an rlocation path");
+    let file = runfiles.rlocation(&path).expect("the descriptor");
+    let bytes = std::fs::read(file).expect("read");
+    let mut pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("decodes");
+    if let Some(space) = space {
+        let layout = pdk.layout.get_or_insert_default();
+        let upper: Vec<String> = layout.metals.iter().skip(1).cloned().collect();
+        for layer in &mut layout.layers {
+            if upper.contains(&layer.name) {
+                layer.min_space_nm = space;
+            }
+        }
+    }
+    pdk
+}
+
+/// What a spacing of `times` between nets a and b asks on `tech`, as the
+/// scratch run writes the Python's: each nets' pair, layer and distance,
+/// or its refusal.
+fn asked_of(tech: &Tech, times: i64) -> String {
+    match spaces_asked(tech, &[spacing("apart", &["a"], &["b"], times, "")], &[]) {
+        Ok(found) => found
+            .entries()
+            .map(|((nets, layer), l)| format!("{}/{layer}={}", nets.join("+"), l.distance))
+            .collect::<Vec<_>>()
+            .join("; "),
+        Err(Error::Layout(refused)) => format!("refused: {refused}"),
+        Err(Error::Rules(error)) => format!("rules: {error}"),
+    }
+}
+
+#[test]
+fn a_spacings_distance_past_64_bits_is_refused_at_its_first_metal() {
+    // On both PDKs, of a grid of 5 nm: `times × space` at the most that the
+    // snap to the grid holds in 64 bits, `(2^63 − 1) // 5 × 5`, each metal
+    // from m2 up of a least space of 5 nm, taken; one grid step past it,
+    // refused at m2; and a `times` of 2^62 of the PDK's own spaces.
+    for (pdk, at_limit, past, huge) in EXPECTED_TIMES {
+        let limited = Tech::new(descriptor(pdk, Some(5))).expect("rules");
+        assert_eq!(limited.grid(), 5);
+        let most = (i64::MAX / 5) * 5;
+        assert_eq!(asked_of(&limited, most / 5), *at_limit, "{pdk}");
+        assert_eq!(asked_of(&limited, most / 5 + 1), *past, "{pdk}");
+        let own = Tech::new(descriptor(pdk, None)).expect("rules");
+        assert_eq!(asked_of(&own, 1 << 62), *huge, "{pdk}");
+    }
+}
+
+/// The Python's answers, by PDK: at the limit, one grid step past it, and
+/// of 2^62 times its own spaces.
+const EXPECTED_TIMES: &[(&str, &str, &str, &str)] = &[
+    (
+        "sky130A",
+        "a+b/m2=9223372036854775805; a+b/m3=9223372036854775805; a+b/m4=9223372036854775805; a+b/m5=9223372036854775805",
+        "refused: spacing apart: times=1844674407370955162 times m2's least spacing, 0.005 um, is past the 64 bits of a layout's lengths",
+        "refused: spacing apart: times=4611686018427387904 times m2's least spacing, 0.14 um, is past the 64 bits of a layout's lengths",
+    ),
+    (
+        "gf180mcuD",
+        "a+b/m2=9223372036854775805; a+b/m3=9223372036854775805; a+b/m4=9223372036854775805; a+b/m5=9223372036854775805",
+        "refused: spacing apart: times=1844674407370955162 times m2's least spacing, 0.005 um, is past the 64 bits of a layout's lengths",
+        "refused: spacing apart: times=4611686018427387904 times m2's least spacing, 0.28 um, is past the 64 bits of a layout's lengths",
+    ),
+];

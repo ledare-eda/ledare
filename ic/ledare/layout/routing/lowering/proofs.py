@@ -800,7 +800,9 @@ def _continuing(
     segment continue a rail, and nothing but a rail, along it, left or
     right, may be continued, on its own layer: from a pin of the rail, or
     on from the end of a segment that continues it, the same way, beyond a
-    via or a junction there (a landing on the rail's continuation)."""
+    via or a junction there (a landing on the rail's continuation). A rail
+    taller than 2^63 - 1 nm is refused, as no wire's width, nor any message,
+    holds a length past 64 bits."""
     native = request.placed.native_rows
     rails = {r.rail.name for r in native.rows if r.rail} if native else set()
     found: dict[str, str] = {}
@@ -882,6 +884,11 @@ def _continuing(
                 f"{s.name}: continues {source}, which is {across / 1000:g} um "
                 "across it, an odd number of grid steps, which a wire centred on "
                 "its points can't be"
+            )
+        if across > 2**63 - 1:
+            raise LayoutError(
+                f"{s.name}: continues {source}, which is {across / 1000:g} um "
+                "across it, past the 64 bits of a wire's width"
             )
         segments.append(replace(s, width=across))
     return replace(graph, segments=tuple(segments)), found

@@ -1,0 +1,652 @@
+//! The graph's checks against its request as proofs.py's `checked` gives
+//! them, each answer the Python's from a scratch run of the same edits of
+//! the hand-written request on sky130A: what it gives of the request as
+//! written, of a boundary, a reaching junction held and a rail continued,
+//! on and as wide as it is tall; and each of its refusals, the first that
+//! it meets, the objects' own spaces, the names, the nodes, what the vias
+//! reach, the rails' continuations, a rail past 64 bits among them, the
+//! segments, the boundaries and the reaching junctions, and the nets.
+
+use lowering_rust_proto::ledare::lowering;
+
+#[path = "request_testing.rs"]
+mod request_testing;
+
+use request_testing::graph::boundary::Side;
+use request_testing::graph::pin::NativeArea;
+use request_testing::graph::segment::Direction::{LEFT, RIGHT, UP};
+use request_testing::{
+    boundary, first, junction, object, pin, rail_rows, rect, request, segment, via,
+};
+
+use super::*;
+
+fn shape_text(s: &Shape) -> String {
+    let r = &s.rect;
+    format!(
+        "{} {} ({}, {}, {}, {})",
+        s.layer, s.net, r.x0, r.y0, r.x1, r.y1
+    )
+}
+
+fn pairs<'a, V: std::fmt::Display + 'a>(items: impl Iterator<Item = (&'a String, V)>) -> String {
+    items
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn keys<V>(map: &Ordered<String, V>) -> String {
+    map.iter()
+        .map(|(k, _)| k.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// What `checked` gives of `m`, as the scratch run writes the Python's.
+fn checked_text(m: &lowering::Request) -> String {
+    let req = request(m);
+    let tech = Tech::new(req.rules.clone()).expect("rules");
+    let objects = req.objects.clone().unwrap_or_default();
+    let c = match checked(&req, &req.graph, &req.pins, &objects, &tech) {
+        Ok(c) => c,
+        Err(Error::Layout(text)) => return format!("refused: {text}"),
+        Err(Error::Rules(error)) => return format!("rules: {error}"),
+    };
+    let mut layers: Vec<(&String, &BTreeSet<String>)> = c.layers.iter().collect();
+    layers.sort();
+    [
+        format!("nodes {}", keys(&c.nodes)),
+        format!(
+            "terminals {}",
+            c.terminals
+                .iter()
+                .map(|(n, t)| format!("{n}={}", shape_text(t)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "layers {}",
+            layers
+                .iter()
+                .map(|(n, ls)| format!("{n}={}", ls.iter().cloned().collect::<Vec<_>>().join(",")))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!("alias {}", pairs(c.alias.iter())),
+        format!("landings {}", keys(&c.landings)),
+        format!("continued {}", pairs(c.continued.iter())),
+        format!("boundaries {}", keys(&c.boundaries)),
+        format!("reaching {}", keys(&c.reaching)),
+        format!("nets {}", pairs(c.nets.iter())),
+        format!(
+            "widths {}",
+            pairs(c.graph.segments.iter().map(|s| (&s.name, s.width)))
+        ),
+        format!("names {}", c.names.join(" ")),
+    ]
+    .join("\n")
+}
+
+type Edit = fn(&mut lowering::Request);
+
+fn objects(m: &mut lowering::Request) -> &mut Vec<placed_rust_proto::ledare::rows::Object> {
+    &mut m.objects.get_or_insert_default().objects
+}
+
+fn graph(m: &mut lowering::Request) -> &mut request_testing::graph::Graph {
+    m.graph.get_or_insert_default()
+}
+
+fn via_of(m: &mut lowering::Request, i: usize) -> &mut request_testing::graph::Via {
+    match &mut graph(m).nodes[i].kind {
+        Some(Kind::Via(v)) => v,
+        _ => panic!("a via"),
+    }
+}
+
+fn keep(m: &mut lowering::Request, layer: &str, nm: i64) {
+    let mut o = object("keep", rect(0, 0, 10, 10));
+    o.spaces.push(placed_rust_proto::ledare::rows::Space {
+        layer: layer.into(),
+        nm,
+        ..Default::default()
+    });
+    objects(m).push(o);
+}
+
+/// A tap row's rail, its pin `r`, a boundary `e` at the cell's right edge,
+/// `more` nodes and `segments`.
+fn continued(
+    m: &mut lowering::Request,
+    segments: Vec<request_testing::graph::Segment>,
+    more: Vec<request_testing::graph::Node>,
+) {
+    rail_rows(m, -170, 170);
+    let g = graph(m);
+    g.nodes.push(pin("r", "tap.rail", NativeArea::OFF));
+    g.nodes.push(boundary("e", "m1", Side::RIGHT));
+    g.nodes.extend(more);
+    g.segments.extend(segments);
+}
+
+/// The rail's rows, pin and row stretched from `y0` to `y1`.
+fn rail_at(m: &mut lowering::Request, y0: i64, y1: i64) {
+    let rows = m
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    let row = &mut rows.rows[0];
+    let envelope = row.envelope.get_or_insert_default();
+    (envelope.y0, envelope.y1) = (y0.min(envelope.y0), y1.max(envelope.y1));
+    let rail = row.rail.get_or_insert_default();
+    for r in [
+        rail.shape
+            .get_or_insert_default()
+            .rect
+            .get_or_insert_default(),
+        rail.region.get_or_insert_default(),
+    ] {
+        (r.y0, r.y1) = (y0, y1);
+    }
+    let pin = m.pins.last_mut().expect("the rail's pin");
+    let r = pin
+        .shape
+        .get_or_insert_default()
+        .rect
+        .get_or_insert_default();
+    (r.y0, r.y1) = (y0, y1);
+}
+
+fn cases() -> Vec<(&'static str, Edit)> {
+    vec![
+        ("base", |_| {}),
+        ("object off its layers", |m| {
+            objects(m)[1].spaces[0].layer = "m2".into()
+        }),
+        ("object space on no metal", |m| keep(m, "diff", 10)),
+        ("object space of 0 on a layer", |m| keep(m, "diff", 0)),
+        ("object space of 0 on no layer", |m| keep(m, "nothing", 0)),
+        ("object space below 0", |m| objects(m)[1].spaces[0].nm = -1),
+        ("object named as a segment", |m| {
+            objects(m)[1].name = "w".into()
+        }),
+        ("object named with a $", |m| {
+            objects(m)[1].name = "$R1".into()
+        }),
+        ("object space and unknown terminal", |m| {
+            objects(m)[1].spaces[0].nm = -1;
+            if let Some(Kind::Pin(p)) = &mut graph(m).nodes[1].kind {
+                p.source = "nope".into();
+            }
+        }),
+        ("unknown terminal", |m| {
+            if let Some(Kind::Pin(p)) = &mut graph(m).nodes[1].kind {
+                p.source = "nope".into();
+            }
+        }),
+        ("via upside down", |m| {
+            let v = via_of(m, 2);
+            (v.bottom, v.top) = ("m2".into(), "m1".into());
+        }),
+        ("via off the metals", |m| {
+            via_of(m, 2).bottom = "poly".into()
+        }),
+        ("via at a via", |m| via_of(m, 2).at = Some("u".into())),
+        ("via at nothing", |m| via_of(m, 2).at = Some("w".into())),
+        ("landing at a pin", |m| {
+            graph(m)
+                .nodes
+                .push(via("L", "m2", "m3", Some("pa"), Some(("v", "u"))))
+        }),
+        ("landing on a pin", |m| {
+            graph(m)
+                .nodes
+                .push(via("L", "m2", "m3", None, Some(("v", "pa"))))
+        }),
+        ("via short of its pin", |m| {
+            let v = via_of(m, 2);
+            (v.bottom, v.top) = ("m2".into(), "m3".into());
+        }),
+        ("landing off its track", |m| {
+            graph(m)
+                .nodes
+                .push(via("L", "m3", "m4", None, Some(("v", "u"))))
+        }),
+        ("junction off the metals", |m| {
+            graph(m).nodes.push(junction("j", "poly", false))
+        }),
+        ("segment under its least width", |m| {
+            graph(m).segments[0].width = 100
+        }),
+        ("segment of no endpoint on its layer", |m| {
+            graph(m)
+                .segments
+                .push(segment("w2", "m3", "v", "u", RIGHT, 0, false))
+        }),
+        ("boundary against its segment", |m| {
+            let g = graph(m);
+            g.nodes.push(boundary("e", "m1", Side::RIGHT));
+            g.segments
+                .push(segment("b1", "m1", "pa", "e", LEFT, 0, false));
+        }),
+        ("boundary of two segments", |m| {
+            let g = graph(m);
+            g.nodes.push(boundary("e", "m1", Side::RIGHT));
+            g.segments
+                .push(segment("b1", "m1", "pa", "e", RIGHT, 0, false));
+            g.segments
+                .push(segment("b2", "m1", "pb", "e", LEFT, 0, false));
+        }),
+        ("boundary passes", |m| {
+            let g = graph(m);
+            g.nodes.push(boundary("e", "m1", Side::LEFT));
+            g.segments
+                .push(segment("b1", "m1", "pa", "e", LEFT, 0, false));
+        }),
+        ("boundary at a segment's start", |m| {
+            let g = graph(m);
+            g.nodes.push(boundary("e", "m1", Side::LEFT));
+            g.segments
+                .push(segment("b1", "m1", "e", "pa", RIGHT, 0, false));
+        }),
+        ("boundaries at segments' starts", |m| {
+            use request_testing::graph::segment::Direction::DOWN;
+            let g = graph(m);
+            g.nodes.push(boundary("e1", "m1", Side::RIGHT));
+            g.nodes.push(boundary("e2", "m1", Side::TOP));
+            g.nodes.push(boundary("e3", "m1", Side::BOTTOM));
+            g.segments
+                .push(segment("b1", "m1", "e1", "pa", LEFT, 0, false));
+            g.segments
+                .push(segment("b2", "m1", "e2", "pb", DOWN, 0, false));
+            g.segments
+                .push(segment("b3", "m1", "e3", "pa", UP, 0, false));
+        }),
+        ("reaching junction of two segments", |m| {
+            let g = graph(m);
+            g.nodes.push(junction("j", "m2", true));
+            g.segments.push(segment("r1", "m2", "v", "j", UP, 0, false));
+            g.segments.push(segment("r2", "m2", "u", "j", UP, 0, false));
+        }),
+        ("reaching junction alone", |m| {
+            let g = graph(m);
+            g.nodes.push(junction("j", "m2", true));
+            g.segments.push(segment("r1", "m2", "v", "j", UP, 0, false));
+        }),
+        ("reaching junction held", |m| {
+            use request_testing::graph::{Correspondence, Pair, correspondence};
+            let g = graph(m);
+            g.nodes.push(junction("j", "m2", true));
+            g.nodes.push(junction("k", "m2", true));
+            g.segments.push(segment("r1", "m2", "v", "j", UP, 0, false));
+            g.segments.push(segment("r2", "m2", "u", "k", UP, 0, false));
+            let pair = |first: &str, second: &str| Pair {
+                first: first.into(),
+                second: second.into(),
+                ..Default::default()
+            };
+            g.correspondences.push(Correspondence {
+                name: "c".into(),
+                pairs: vec![pair("j", "k")],
+                about: buffa::MessageField::some(pair("pa", "pb")),
+                transform: buffa::EnumValue::from(correspondence::Transform::MIRROR_X),
+                ..Default::default()
+            });
+        }),
+        ("two nets", |m| {
+            m.pins[1].shape.get_or_insert_default().net = "y".into()
+        }),
+        ("no net", |m| {
+            graph(m).nodes.push(junction("j", "m2", false))
+        }),
+        ("a net of no name", |m| {
+            m.pins[0].shape.get_or_insert_default().net = String::new();
+            m.pins[1].shape.get_or_insert_default().net = String::new();
+        }),
+        ("rail continued", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "r", "e", RIGHT, 0, true)],
+                vec![],
+            )
+        }),
+        ("rail continued on", |m| {
+            continued(
+                m,
+                vec![
+                    segment("c1", "m1", "r", "j", RIGHT, 0, true),
+                    segment("c2", "m1", "j", "e", RIGHT, 0, true),
+                ],
+                vec![junction("j", "m1", false)],
+            )
+        }),
+        ("no rail continued", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "pa", "e", RIGHT, 0, true)],
+                vec![],
+            )
+        }),
+        ("rail continued across", |m| {
+            continued(m, vec![segment("c", "m1", "r", "e", UP, 0, true)], vec![])
+        }),
+        ("rail continued on another layer", |m| {
+            continued(
+                m,
+                vec![segment("c", "m2", "r", "e", RIGHT, 0, true)],
+                vec![],
+            )
+        }),
+        ("rail continued from no pin", |m| {
+            graph(m).segments[0].continues = true
+        }),
+        ("rail continued back", |m| {
+            continued(
+                m,
+                vec![
+                    segment("c1", "m1", "r", "j", RIGHT, 0, true),
+                    segment("c2", "m1", "j", "e", LEFT, 0, true),
+                ],
+                vec![junction("j", "m1", false)],
+            )
+        }),
+        ("rail continued on, on another layer", |m| {
+            continued(
+                m,
+                vec![
+                    segment("c1", "m1", "r", "j", RIGHT, 0, true),
+                    segment("c2", "m2", "j", "e", RIGHT, 0, true),
+                ],
+                vec![junction("j", "m1", false)],
+            )
+        }),
+        ("rail continued twice", |m| {
+            continued(
+                m,
+                vec![
+                    segment("c1", "m1", "r", "j", RIGHT, 0, true),
+                    segment("c3", "m1", "r", "k", RIGHT, 0, true),
+                ],
+                vec![junction("j", "m1", false), junction("k", "m1", false)],
+            )
+        }),
+        ("rail continued twice from two points", |m| {
+            continued(
+                m,
+                vec![
+                    segment("c1", "m1", "r", "j", RIGHT, 0, true),
+                    segment("c3", "m1", "r", "k", RIGHT, 0, true),
+                    segment("c2", "m1", "j", "e", RIGHT, 0, true),
+                    segment("c4", "m1", "j", "n", RIGHT, 0, true),
+                ],
+                vec![
+                    junction("j", "m1", false),
+                    junction("k", "m1", false),
+                    junction("n", "m1", false),
+                ],
+            )
+        }),
+        ("rail continued narrower", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "r", "e", RIGHT, 300, true)],
+                vec![],
+            )
+        }),
+        ("rail continued as wide", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "r", "e", RIGHT, 340, true)],
+                vec![],
+            )
+        }),
+        ("rail an odd number of steps tall", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "r", "e", RIGHT, 0, true)],
+                vec![],
+            );
+            rail_at(m, -170, 175);
+        }),
+        ("rail past 64 bits", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "r", "e", RIGHT, 0, true)],
+                vec![],
+            );
+            rail_at(m, i64::MIN, i64::MAX - 5);
+        }),
+        ("rail past 64 bits and narrower", |m| {
+            continued(
+                m,
+                vec![segment("c", "m1", "r", "e", RIGHT, 300, true)],
+                vec![],
+            );
+            rail_at(m, i64::MIN, i64::MAX - 5);
+        }),
+    ]
+}
+
+/// The Python's answers, case by case.
+const EXPECTED: &[(&str, &str)] = &[
+    (
+        "base",
+        "nodes pa pb v u\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb\nlandings \ncontinued \nboundaries \nreaching \nnets pa=x pb=x u=x v=x\nwidths w=0\nnames pa pb v u w row.upper R1.a",
+    ),
+    (
+        "object off its layers",
+        "refused: R1.a: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not 230 on m2",
+    ),
+    (
+        "object space on no metal",
+        "refused: keep: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not 10 on diff",
+    ),
+    (
+        "object space of 0 on a layer",
+        "nodes pa pb v u\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb\nlandings \ncontinued \nboundaries \nreaching \nnets pa=x pb=x u=x v=x\nwidths w=0\nnames pa pb v u w row.upper R1.a keep",
+    ),
+    (
+        "object space of 0 on no layer",
+        "refused: keep: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not 0 on nothing",
+    ),
+    (
+        "object space below 0",
+        "refused: R1.a: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not -1 on m1",
+    ),
+    (
+        "object named as a segment",
+        "refused: graph objects need unique, nonempty names without a $ prefix",
+    ),
+    (
+        "object named with a $",
+        "refused: graph objects need unique, nonempty names without a $ prefix",
+    ),
+    (
+        "object space and unknown terminal",
+        "refused: R1.a: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not -1 on m1",
+    ),
+    ("unknown terminal", "refused: pb: unknown terminal nope"),
+    (
+        "via upside down",
+        "refused: v: via needs ordered, distinct metal layers",
+    ),
+    (
+        "via off the metals",
+        "refused: v: via needs ordered, distinct metal layers",
+    ),
+    ("via at a via", "refused: v: at must name a pin or junction"),
+    (
+        "via at nothing",
+        "refused: v: at must name a pin or junction",
+    ),
+    (
+        "landing at a pin",
+        "refused: L: a landing stands on a track between two of its vias, at no pin or junction",
+    ),
+    (
+        "landing on a pin",
+        "refused: L: a landing stands on a track between two of its vias, at no pin or junction",
+    ),
+    (
+        "via short of its pin",
+        "refused: v: via does not reach the layer of pa",
+    ),
+    (
+        "landing off its track",
+        "refused: L: lands on a track of m3, which v doesn't reach",
+    ),
+    (
+        "junction off the metals",
+        "refused: j: routing endpoints must be on metal",
+    ),
+    (
+        "segment under its least width",
+        "refused: w: 0.1 um wide, under m2's least width, 0.14 um",
+    ),
+    (
+        "segment of no endpoint on its layer",
+        "refused: w2: v is not an endpoint on m3; declare a Via for a layer change",
+    ),
+    (
+        "boundary against its segment",
+        "refused: e: a boundary ends one segment, which runs right to it, at the cell's right edge",
+    ),
+    (
+        "boundary of two segments",
+        "refused: e: a boundary ends one segment, which runs right to it, at the cell's right edge",
+    ),
+    (
+        "boundary passes",
+        "nodes pa pb v u e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e=m1; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e=e\nlandings \ncontinued \nboundaries e\nreaching \nnets e=x pa=x pb=x u=x v=x\nwidths w=0 b1=0\nnames pa pb v u e w b1 row.upper R1.a",
+    ),
+    (
+        "boundary at a segment's start",
+        "nodes pa pb v u e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e=m1; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e=e\nlandings \ncontinued \nboundaries e\nreaching \nnets e=x pa=x pb=x u=x v=x\nwidths w=0 b1=0\nnames pa pb v u e w b1 row.upper R1.a",
+    ),
+    (
+        "boundaries at segments' starts",
+        "nodes pa pb v u e1 e2 e3\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e1=m1; e2=m1; e3=m1; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e1=e1 e2=e2 e3=e3\nlandings \ncontinued \nboundaries e1 e2 e3\nreaching \nnets e1=x e2=x e3=x pa=x pb=x u=x v=x\nwidths w=0 b1=0 b2=0 b3=0\nnames pa pb v u e1 e2 e3 w b1 b2 b3 row.upper R1.a",
+    ),
+    (
+        "reaching junction of two segments",
+        "refused: j: a reaching junction ends one segment",
+    ),
+    (
+        "reaching junction alone",
+        "refused: j: a reaching junction needs a counterpart in a correspondence, which holds it",
+    ),
+    (
+        "reaching junction held",
+        "nodes pa pb v u j k\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers j=m2; k=m2; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb j=j k=k\nlandings \ncontinued \nboundaries \nreaching j k\nnets j=x k=x pa=x pb=x u=x v=x\nwidths w=0 r1=0 r2=0\nnames pa pb v u j k w r1 r2 row.upper R1.a",
+    ),
+    (
+        "two nets",
+        "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, got ['x', 'y']",
+    ),
+    (
+        "no net",
+        "refused: ['j']: graph component needs terminals on exactly one named net, got []",
+    ),
+    (
+        "a net of no name",
+        "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, got ['']",
+    ),
+    (
+        "rail continued",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-1000, -170, 1000, 170)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=tap.rail\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a",
+    ),
+    (
+        "rail continued on",
+        "nodes pa pb v u r e j\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-1000, -170, 1000, 170)\nlayers e=m1; j=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e j=j\nlandings \ncontinued c1=tap.rail c2=tap.rail\nboundaries e\nreaching \nnets e=vss j=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c1=340 c2=340\nnames pa pb v u r e j w c1 c2 row.upper R1.a",
+    ),
+    (
+        "no rail continued",
+        "refused: c: continues pa, which is no tap row's rail: only a rail is continued, on to the cell's edge",
+    ),
+    (
+        "rail continued across",
+        "refused: c: continues tap.rail up, across it: a rail is continued along it, left or right",
+    ),
+    (
+        "rail continued on another layer",
+        "refused: c: continues tap.rail, a rail on m1, on m2: a rail is continued on its own layer",
+    ),
+    (
+        "rail continued from no pin",
+        "refused: w: continues a rail, but its start, v, is no terminal's pin, nor the end of a segment that continues one",
+    ),
+    (
+        "rail continued back",
+        "refused: c2: continues tap.rail left, from the end of a segment that continues it right: a rail is continued along it, one way",
+    ),
+    (
+        "rail continued on, on another layer",
+        "refused: c2: continues tap.rail, a rail on m1, on m2: a rail is continued on its own layer",
+    ),
+    (
+        "rail continued twice",
+        "refused: r: starts two segments that continue a rail; a rail is continued one way from each point",
+    ),
+    (
+        "rail continued twice from two points",
+        "refused: j: starts two segments that continue a rail; a rail is continued one way from each point",
+    ),
+    (
+        "rail continued narrower",
+        "refused: c: continues tap.rail, which is 0.34 um across it, but is 0.3 um wide",
+    ),
+    (
+        "rail continued as wide",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-1000, -170, 1000, 170)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=tap.rail\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a",
+    ),
+    (
+        "rail an odd number of steps tall",
+        "refused: c: continues tap.rail, which is 0.345 um across it, an odd number of grid steps, which a wire centred on its points can't be",
+    ),
+    (
+        "rail past 64 bits",
+        "refused: c: continues tap.rail, which is 1.84467e+16 um across it, past the 64 bits of a wire's width",
+    ),
+    (
+        "rail past 64 bits and narrower",
+        "refused: c: continues tap.rail, which is 1.84467e+16 um across it, but is 0.3 um wide",
+    ),
+];
+
+#[test]
+fn the_graph_is_checked_against_its_request_as_the_python_checks_it() {
+    let cases = cases();
+    assert_eq!(cases.len(), EXPECTED.len());
+    for ((name, edit), (expected_name, expected)) in cases.into_iter().zip(EXPECTED) {
+        assert_eq!(name, *expected_name);
+        let mut m = first("sky130A");
+        edit(&mut m);
+        assert_eq!(checked_text(&m), *expected, "{name}");
+    }
+}
+
+#[test]
+fn a_length_in_um_is_pythons_past_64_bits() {
+    // Python's `f"{nm / 1000:g}"` of ints, each from a scratch run.
+    for (nm, written) in [
+        (0, "0"),
+        (1, "0.001"),
+        (-1, "-0.001"),
+        (140, "0.14"),
+        (345, "0.345"),
+        (999999, "999.999"),
+        (1000000, "1000"),
+        (123456789, "123457"),
+        (9007199254740993, "9.0072e+12"),
+        (9223372036854775807, "9.22337e+15"),
+        (-9223372036854775808, "-9.22337e+15"),
+        (18446744073709551610, "1.84467e+16"),
+        (18446744073709551615, "1.84467e+16"),
+        (-18446744073709551615, "-1.84467e+16"),
+        (1267650600228229401496703205383, "1.26765e+27"),
+    ] {
+        assert_eq!(um(nm), written, "{nm}");
+    }
+}

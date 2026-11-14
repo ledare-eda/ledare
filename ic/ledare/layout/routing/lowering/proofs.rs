@@ -1,0 +1,708 @@
+//! The lowering's proofs, in Rust (proposals/lowering_in_rust.md, steps 6
+//! and 7): of proofs.py, the graph's checks against its request
+//! (`checked`), which the reading reads, each refusal in the Python's
+//! words and the first that it meets; the separation proof, what it takes
+//! as one conductor, the gaps that no fill closes and the final check of
+//! the connections by one cut come with step 7. The graph is graph.proto's
+//! messages; its mappings keep their order of insertion, as the Python's
+//! dicts do (`exact::Ordered`). A rail's height, which a segment that
+//! continues it takes as its width, is exact past 64 bits, as Python's
+//! ints are, until the segment carries it.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use exact::{Ordered, floor_div_wide, true_divide_wide};
+use graph_rows::horizontal;
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::boundary::Side;
+use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
+use lowered_rows::Object;
+use python_format::{format_g, repr};
+use request::Request;
+use shapes::Shape;
+use tech::Tech;
+
+/// Why the graph doesn't hold together against its request: the
+/// lowering's refusal, in the Python's words (`LayoutError`), or the
+/// rules' (`TechError`, or Python's own where the rules have no grid).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    Rules(tech::Error),
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+/// A node's name (`Node.name`). Panics where its kind is unset, which the
+/// request's decoding refuses.
+pub fn name(node: &Node) -> &str {
+    match &node.kind {
+        Some(Kind::Pin(pin)) => &pin.name,
+        Some(Kind::Junction(junction)) => &junction.name,
+        Some(Kind::Via(via)) => &via.name,
+        Some(Kind::Boundary(boundary)) => &boundary.name,
+        None => panic!("a node of no kind"),
+    }
+}
+
+/// `nm` in um, as the refusals say a length (`f"{nm / 1000:g}"`), exact
+/// as Python's division of ints, past 64 bits too.
+pub fn um(nm: i128) -> String {
+    format_g(true_divide_wide(nm, 1000))
+}
+
+/// A graph as `checked` checks it against its request (`_Checked`): the
+/// graph with each segment that continues a rail as wide as the rail; the
+/// names of its nodes, its segments and the objects; each node by name;
+/// the pins' terminals; the metals that each node reaches; each point's
+/// alias, a via at a pin or a junction being at it; the landings on
+/// tracks; the segments that continue a rail, each with the rail's
+/// source; the boundaries and the reaching junctions, by name; and each
+/// node's net.
+#[derive(Clone, Debug)]
+pub struct Checked {
+    pub graph: Graph,
+    pub names: Vec<String>,
+    pub nodes: Ordered<String, Node>,
+    pub terminals: Ordered<String, Shape>,
+    pub layers: HashMap<String, BTreeSet<String>>,
+    pub alias: Ordered<String, String>,
+    pub landings: Ordered<String, Via>,
+    pub continued: Ordered<String, String>,
+    pub boundaries: Ordered<String, Boundary>,
+    pub reaching: Ordered<String, Junction>,
+    pub nets: Ordered<String, String>,
+}
+
+/// `graph` checked against `request`, `pins` and `objects`, with their
+/// layers and spaces of their own (`checked`); refused where it doesn't
+/// hold together, in the Python's order: the objects' own spaces, the
+/// names, the nodes, what the vias reach, the segments that continue a
+/// rail, the segments, the boundaries and the reaching junctions, and the
+/// nets.
+pub fn checked(
+    request: &Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: &Ordered<String, Object>,
+    tech: &Tech,
+) -> Result<Checked, Error> {
+    check_objects(tech, objects)?;
+    let names: Vec<String> = graph
+        .nodes
+        .iter()
+        .map(|n| name(n).to_string())
+        .chain(graph.segments.iter().map(|s| s.name.clone()))
+        .chain(objects.iter().map(|(n, _)| n.clone()))
+        .collect();
+    let unique: HashSet<&str> = names.iter().map(String::as_str).collect();
+    if unique.len() != names.len() || names.iter().any(|n| n.is_empty() || n.starts_with('$')) {
+        return Err(Error::Layout(
+            "graph objects need unique, nonempty names without a $ prefix".into(),
+        ));
+    }
+    let mut nodes = Ordered::new();
+    for n in &graph.nodes {
+        nodes.insert(name(n).to_string(), n.clone());
+    }
+    let (terminals, layers, mut links, alias) = nodes_checked(tech, graph, pins, &nodes)?;
+    // The landings on tracks (Via.on), by name.
+    let mut landings = Ordered::new();
+    for n in &graph.nodes {
+        if let Some(Kind::Via(via)) = &n.kind
+            && via.on.as_option().is_some()
+        {
+            landings.insert(via.name.clone(), (**via).clone());
+        }
+    }
+    check_reaches(tech, graph, &layers)?;
+    let (graph, continued) = continuing(request, graph, &nodes, &terminals, tech)?;
+    check_segments(tech, &graph, &nodes, &layers, &mut links)?;
+    let (boundaries, reaching) = ends_checked(&graph)?;
+    let nets = nets(&nodes, &links, &terminals)?;
+    Ok(Checked {
+        graph,
+        names,
+        nodes,
+        terminals,
+        layers,
+        alias,
+        landings,
+        continued,
+        boundaries,
+        reaching,
+        nets,
+    })
+}
+
+/// Whether `layer` is one of the rules' metals.
+fn is_metal(tech: &Tech, layer: &str) -> bool {
+    tech.pdk().layout.metals.iter().any(|m| m == layer)
+}
+
+/// Refuse a space of its own of an object on a layer that the object
+/// doesn't stand for, or not in nonnegative nm, positive only on a metal
+/// (`_check_objects`).
+fn check_objects(tech: &Tech, objects: &Ordered<String, Object>) -> Result<(), Error> {
+    for (name, o) in objects.iter() {
+        for (layer, &nm) in o.spaces.iter() {
+            if (!is_metal(tech, layer) && (nm != 0 || !tech.has(layer)))
+                || (!o.layers.is_empty() && !o.layers.contains(layer))
+                || nm < 0
+            {
+                return Err(Error::Layout(format!(
+                    "{name}: a space of its own is on a layer that it stands for, in \
+                     nonnegative nm (positive only on metals), not {nm} on {layer}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The pins' terminals, the metals that each node reaches, each node's
+/// links, and each point's alias.
+type NodesChecked = (
+    Ordered<String, Shape>,
+    HashMap<String, BTreeSet<String>>,
+    HashMap<String, BTreeSet<String>>,
+    Ordered<String, String>,
+);
+
+/// The pins' terminals, the metals that each node reaches, each node's
+/// links to the nodes that it stands at or on, and each point's alias, a
+/// via at a pin or a junction being at it (`_nodes_checked`); refused for
+/// a pin of no terminal, a via's layers out of order, a via at what is no
+/// pin or junction, and a landing on no track.
+fn nodes_checked(
+    tech: &Tech,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    nodes: &Ordered<String, Node>,
+) -> Result<NodesChecked, Error> {
+    let metals = &tech.pdk().layout.metals;
+    let index = |layer: &str| metals.iter().position(|m| m == layer);
+    let mut terminals = Ordered::new();
+    let mut layers: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut links: HashMap<String, BTreeSet<String>> = nodes
+        .iter()
+        .map(|(n, _)| (n.clone(), BTreeSet::new()))
+        .collect();
+    // Coordinate co-location also identifies the intended physical joint.
+    let mut alias: Ordered<String, String> = Ordered::new();
+    for (n, _) in nodes.iter() {
+        alias.insert(n.clone(), n.clone());
+    }
+    let link = |links: &mut HashMap<String, BTreeSet<String>>, a: &str, b: &str| {
+        links.get_mut(a).expect("a node").insert(b.to_string());
+        links.get_mut(b).expect("a node").insert(a.to_string());
+    };
+    for n in &graph.nodes {
+        match n.kind.as_ref().expect("a node's kind") {
+            Kind::Pin(pin) => {
+                let Some(terminal) = pins.get(&pin.source) else {
+                    return Err(Error::Layout(format!(
+                        "{}: unknown terminal {}",
+                        pin.name, pin.source
+                    )));
+                };
+                terminals.insert(pin.name.clone(), terminal.clone());
+                layers.insert(pin.name.clone(), [terminal.layer.clone()].into());
+            }
+            Kind::Junction(junction) => {
+                layers.insert(junction.name.clone(), [junction.layer.clone()].into());
+            }
+            Kind::Boundary(boundary) => {
+                layers.insert(boundary.name.clone(), [boundary.layer.clone()].into());
+            }
+            Kind::Via(via) => {
+                let (Some(bottom), Some(top)) = (index(&via.bottom), index(&via.top)) else {
+                    return Err(ordered_layers(via));
+                };
+                if bottom >= top {
+                    return Err(ordered_layers(via));
+                }
+                layers.insert(
+                    via.name.clone(),
+                    metals[bottom..=top].iter().cloned().collect(),
+                );
+                if let Some(at) = &via.at {
+                    let at_point = matches!(
+                        nodes.get(at).and_then(|n| n.kind.as_ref()),
+                        Some(Kind::Pin(_) | Kind::Junction(_))
+                    );
+                    if !at_point {
+                        return Err(Error::Layout(format!(
+                            "{}: at must name a pin or junction",
+                            via.name
+                        )));
+                    }
+                    link(&mut links, &via.name, at);
+                    alias.insert(via.name.clone(), at.clone());
+                }
+                if let Some(on) = via.on.as_option() {
+                    let on_vias = [&on.first, &on.second].into_iter().all(|end| {
+                        matches!(
+                            nodes.get(end.as_str()).and_then(|n| n.kind.as_ref()),
+                            Some(Kind::Via(_))
+                        )
+                    });
+                    if via.at.is_some() || !on_vias {
+                        return Err(Error::Layout(format!(
+                            "{}: a landing stands on a track between two of its vias, at no \
+                             pin or junction",
+                            via.name
+                        )));
+                    }
+                    link(&mut links, &via.name, &on.first);
+                }
+            }
+        }
+    }
+    Ok((terminals, layers, links, alias))
+}
+
+fn ordered_layers(via: &Via) -> Error {
+    Error::Layout(format!(
+        "{}: via needs ordered, distinct metal layers",
+        via.name
+    ))
+}
+
+/// Refuse a via that doesn't reach the layer of what it stands at, a
+/// landing on a track of a layer that the track's ends don't reach, and a
+/// node off the metals (`_check_reaches`).
+fn check_reaches(
+    tech: &Tech,
+    graph: &Graph,
+    layers: &HashMap<String, BTreeSet<String>>,
+) -> Result<(), Error> {
+    let metals: BTreeSet<&str> = tech
+        .pdk()
+        .layout
+        .metals
+        .iter()
+        .map(String::as_str)
+        .collect();
+    for n in &graph.nodes {
+        let named = name(n);
+        if let Some(Kind::Via(via)) = &n.kind {
+            if let Some(at) = &via.at
+                && !layers[at].is_subset(&layers[named])
+            {
+                return Err(Error::Layout(format!(
+                    "{named}: via does not reach the layer of {at}"
+                )));
+            }
+            if let Some(on) = via.on.as_option() {
+                for end in [&on.first, &on.second] {
+                    if !layers[end.as_str()].contains(&via.bottom) {
+                        return Err(Error::Layout(format!(
+                            "{named}: lands on a track of {}, which {end} doesn't reach",
+                            via.bottom
+                        )));
+                    }
+                }
+            }
+        }
+        if !layers[named].iter().all(|l| metals.contains(l.as_str())) {
+            return Err(Error::Layout(format!(
+                "{named}: routing endpoints must be on metal"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A segment's direction as the Python spells it. Panics on one that
+/// graph.proto doesn't know, which the request's decoding refuses.
+pub fn direction(segment: &Segment) -> &'static str {
+    match segment.direction.as_known() {
+        Some(Direction::RIGHT) => "right",
+        Some(Direction::LEFT) => "left",
+        Some(Direction::UP) => "up",
+        Some(Direction::DOWN) => "down",
+        _ => panic!("a segment of no direction"),
+    }
+}
+
+/// Refuse a segment under its layer's least width, or whose ends don't
+/// reach its layer; and link each segment's ends (`_check_segments`). A
+/// direction that the Python's check refuses, graph.proto's decoding
+/// refuses first.
+fn check_segments(
+    tech: &Tech,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    layers: &HashMap<String, BTreeSet<String>>,
+    links: &mut HashMap<String, BTreeSet<String>>,
+) -> Result<(), Error> {
+    for s in &graph.segments {
+        if s.width != 0 && is_metal(tech, &s.layer) {
+            let least = tech.width(&s.layer)?;
+            if s.width < least {
+                return Err(Error::Layout(format!(
+                    "{}: {} um wide, under {}'s least width, {} um",
+                    s.name,
+                    um(i128::from(s.width)),
+                    s.layer,
+                    um(i128::from(least))
+                )));
+            }
+        }
+        for endpoint in [&s.start, &s.end] {
+            let reached = nodes.contains_key(endpoint.as_str())
+                && layers[endpoint.as_str()].contains(&s.layer);
+            if !reached {
+                return Err(Error::Layout(format!(
+                    "{}: {endpoint} is not an endpoint on {}; declare a Via for a layer change",
+                    s.name, s.layer
+                )));
+            }
+        }
+        links
+            .get_mut(&s.start)
+            .expect("a node")
+            .insert(s.end.clone());
+        links
+            .get_mut(&s.end)
+            .expect("a node")
+            .insert(s.start.clone());
+    }
+    Ok(())
+}
+
+/// The way a segment runs into a boundary on `side` (`_OUTWARD`). Panics
+/// on a side that graph.proto doesn't know, which the request's decoding
+/// refuses.
+fn outward(side: Side) -> &'static str {
+    match side {
+        Side::TOP => "up",
+        Side::BOTTOM => "down",
+        Side::LEFT => "left",
+        Side::RIGHT => "right",
+        _ => panic!("a boundary of no side"),
+    }
+}
+
+/// A boundary's side as the Python spells it.
+fn side_word(side: Side) -> &'static str {
+    match side {
+        Side::TOP => "top",
+        Side::BOTTOM => "bottom",
+        Side::LEFT => "left",
+        Side::RIGHT => "right",
+        _ => panic!("a boundary of no side"),
+    }
+}
+
+/// The direction in which `segment` runs to its end `node` (`_towards`).
+fn towards(segment: &Segment, node: &str) -> &'static str {
+    let along = direction(segment);
+    if node == segment.end {
+        return along;
+    }
+    match along {
+        "up" => "down",
+        "down" => "up",
+        "left" => "right",
+        _ => "left",
+    }
+}
+
+/// The boundaries and the reaching junctions, by name.
+type Ends = (Ordered<String, Boundary>, Ordered<String, Junction>);
+
+/// `graph`'s boundaries and its reaching junctions, the ends of segments
+/// at nothing, by name (`_ends_checked`); refused for a boundary that
+/// doesn't end one segment running out to its edge, and a reaching
+/// junction that ends more than one segment or has no counterpart. A side
+/// that the Python's check refuses, graph.proto's decoding refuses first.
+fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
+    let mut boundaries = Ordered::new();
+    let mut reaching = Ordered::new();
+    for n in &graph.nodes {
+        match &n.kind {
+            Some(Kind::Boundary(b)) => boundaries.insert(b.name.clone(), (**b).clone()),
+            Some(Kind::Junction(j)) if j.reaching => reaching.insert(j.name.clone(), (**j).clone()),
+            _ => {}
+        }
+    }
+    let incident = |name: &str| -> Vec<&Segment> {
+        graph
+            .segments
+            .iter()
+            .filter(|s| s.start == name || s.end == name)
+            .collect()
+    };
+    for (_, b) in boundaries.iter() {
+        let side = b.side.as_known().expect("a boundary's side");
+        let ending = incident(&b.name);
+        if ending.len() != 1 || towards(ending[0], &b.name) != outward(side) {
+            return Err(Error::Layout(format!(
+                "{}: a boundary ends one segment, which runs {} to it, at the cell's {} edge",
+                b.name,
+                outward(side),
+                side_word(side)
+            )));
+        }
+    }
+    // The ends of segments at nothing, which only their counterparts hold.
+    for (_, r) in reaching.iter() {
+        if incident(&r.name).len() != 1 {
+            return Err(Error::Layout(format!(
+                "{}: a reaching junction ends one segment",
+                r.name
+            )));
+        }
+        let held = graph
+            .correspondences
+            .iter()
+            .flat_map(|c| &c.pairs)
+            .any(|p| p.first == r.name || p.second == r.name);
+        if !held {
+            return Err(Error::Layout(format!(
+                "{}: a reaching junction needs a counterpart in a correspondence, which holds it",
+                r.name
+            )));
+        }
+    }
+    Ok((boundaries, reaching))
+}
+
+/// A list of strs as Python's repr writes it.
+fn repr_list<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
+    let reprs: Vec<String> = items.into_iter().map(repr).collect();
+    format!("[{}]", reprs.join(", "))
+}
+
+/// Each node's net, the one of the terminals that its component of the
+/// graph's links reaches, each component's nodes sorted (`_nets`);
+/// refused for a component with none, or more than one, or one of no name.
+fn nets(
+    nodes: &Ordered<String, Node>,
+    links: &HashMap<String, BTreeSet<String>>,
+    terminals: &Ordered<String, Shape>,
+) -> Result<Ordered<String, String>, Error> {
+    let mut nets: Ordered<String, String> = Ordered::new();
+    let sorted: BTreeSet<&str> = nodes.iter().map(|(n, _)| n.as_str()).collect();
+    for name in sorted {
+        if nets.contains_key(name) {
+            continue;
+        }
+        let mut pending = vec![name];
+        let mut component: BTreeSet<&str> = BTreeSet::new();
+        while let Some(current) = pending.pop() {
+            if component.insert(current) {
+                pending.extend(
+                    links[current]
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|n| !component.contains(n)),
+                );
+            }
+        }
+        let found: BTreeSet<&str> = component
+            .iter()
+            .filter_map(|n| terminals.get(*n).map(|t| t.net.as_str()))
+            .collect();
+        let net = match found.iter().next() {
+            Some(net) if found.len() == 1 && !net.is_empty() => net.to_string(),
+            _ => {
+                return Err(Error::Layout(format!(
+                    "{}: graph component needs terminals on exactly one named net, got {}",
+                    repr_list(component.iter().copied()),
+                    repr_list(found.iter().copied())
+                )));
+            }
+        };
+        for n in component {
+            nets.insert(n.to_string(), net.clone());
+        }
+    }
+    Ok(nets)
+}
+
+/// Where a segment that continues a rail ends: the rail that it continues,
+/// which way, how tall the rail is and its layer.
+type End = (String, &'static str, i128, String);
+
+/// `graph` with each segment that continues a tap row's rail
+/// (`Segment.continues`) as wide as the rail is tall, and those segments,
+/// each with the rail's source (`_continuing`): from a pin of the rail, or
+/// on from the end of a segment that continues it, the same way, on the
+/// rail's layer; refused where a segment continues what is no rail, across
+/// it, on another layer, from no pin of one nor the end of a continuing
+/// segment, or another way than that segment, where two continue it from
+/// one point, where it is wide otherwise than the rail is tall, or the
+/// rail an odd number of grid steps tall; and where the rail is taller
+/// than a wire's width holds in its 64 bits, which no message carries.
+fn continuing(
+    request: &Request,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    terminals: &Ordered<String, Shape>,
+    tech: &Tech,
+) -> Result<(Graph, Ordered<String, String>), Error> {
+    let rails: HashSet<&str> = request
+        .placed
+        .native_rows
+        .iter()
+        .flat_map(|native| &native.rows)
+        .filter_map(|r| r.rail.as_ref().map(|c| c.name.as_str()))
+        .collect();
+    let mut found: Ordered<String, String> = Ordered::new();
+    let mut widths: HashMap<String, i128> = HashMap::new();
+    // Where each continuing segment ends.
+    let mut ends: HashMap<String, End> = HashMap::new();
+    let marked: Vec<&Segment> = graph.segments.iter().filter(|s| s.continues).collect();
+    let height = |shape: &Shape| i128::from(shape.rect.y1) - i128::from(shape.rect.y0);
+    for &s in &marked {
+        let Some(Kind::Pin(pin)) = nodes.get(&s.start).and_then(|n| n.kind.as_ref()) else {
+            continue;
+        };
+        let Some(rail) = terminals.get(&s.start) else {
+            continue;
+        };
+        if !rails.contains(pin.source.as_str()) {
+            return Err(Error::Layout(format!(
+                "{}: continues {}, which is no tap row's rail: only a rail is continued, on \
+                 to the cell's edge",
+                s.name, pin.source
+            )));
+        }
+        if !horizontal(s) {
+            return Err(Error::Layout(format!(
+                "{}: continues {} {}, across it: a rail is continued along it, left or right",
+                s.name,
+                pin.source,
+                direction(s)
+            )));
+        }
+        if s.layer != rail.layer {
+            return Err(Error::Layout(format!(
+                "{}: continues {}, a rail on {}, on {}: a rail is continued on its own layer",
+                s.name, pin.source, rail.layer, s.layer
+            )));
+        }
+        found.insert(s.name.clone(), pin.source.clone());
+        widths.insert(s.name.clone(), height(rail));
+        ends.insert(
+            s.end.clone(),
+            (
+                pin.source.clone(),
+                direction(s),
+                height(rail),
+                rail.layer.clone(),
+            ),
+        );
+    }
+    let mut pending: Vec<&Segment> = marked
+        .iter()
+        .copied()
+        .filter(|s| !found.contains_key(s.name.as_str()))
+        .collect();
+    while let Some(&s) = pending.first() {
+        let following: Vec<&Segment> = pending
+            .iter()
+            .copied()
+            .filter(|s| ends.contains_key(&s.start))
+            .collect();
+        if following.is_empty() {
+            return Err(Error::Layout(format!(
+                "{}: continues a rail, but its start, {}, is no terminal's pin, nor the end of a \
+                 segment that continues one",
+                s.name, s.start
+            )));
+        }
+        for s in following {
+            let (source, way, across, layer) = ends[&s.start].clone();
+            if direction(s) != way {
+                return Err(Error::Layout(format!(
+                    "{}: continues {source} {}, from the end of a segment that continues it \
+                     {way}: a rail is continued along it, one way",
+                    s.name,
+                    direction(s)
+                )));
+            }
+            if s.layer != layer {
+                return Err(Error::Layout(format!(
+                    "{}: continues {source}, a rail on {layer}, on {}: a rail is continued on \
+                     its own layer",
+                    s.name, s.layer
+                )));
+            }
+            found.insert(s.name.clone(), source.clone());
+            widths.insert(s.name.clone(), across);
+            ends.insert(s.end.clone(), (source, way, across, layer));
+        }
+        pending.retain(|s| !found.contains_key(s.name.as_str()));
+    }
+    let mut starts: HashMap<&str, usize> = HashMap::new();
+    for s in &marked {
+        *starts.entry(s.start.as_str()).or_default() += 1;
+    }
+    if let Some(twice) = starts
+        .iter()
+        .filter(|&(_, &n)| n > 1)
+        .map(|(&point, _)| point)
+        .min()
+    {
+        return Err(Error::Layout(format!(
+            "{twice}: starts two segments that continue a rail; a rail is continued one way \
+             from each point"
+        )));
+    }
+    let step = 2 * i128::from(tech.grid());
+    let mut segments = Vec::new();
+    for s in &graph.segments {
+        let Some(source) = found.get(s.name.as_str()) else {
+            segments.push(s.clone());
+            continue;
+        };
+        let across = widths[&s.name];
+        if s.width != 0 && i128::from(s.width) != across {
+            return Err(Error::Layout(format!(
+                "{}: continues {source}, which is {} um across it, but is {} um wide",
+                s.name,
+                um(across),
+                um(i128::from(s.width))
+            )));
+        }
+        // `wide` of the segment as wide as the rail, which is no 0: the
+        // height of a rectangle that isn't empty.
+        if -floor_div_wide(-across, step) * step != across {
+            return Err(Error::Layout(format!(
+                "{}: continues {source}, which is {} um across it, an odd number of grid \
+                 steps, which a wire centred on its points can't be",
+                s.name,
+                um(across)
+            )));
+        }
+        let Ok(width) = i64::try_from(across) else {
+            return Err(Error::Layout(format!(
+                "{}: continues {source}, which is {} um across it, past the 64 bits of a \
+                 wire's width",
+                s.name,
+                um(across)
+            )));
+        };
+        segments.push(Segment { width, ..s.clone() });
+    }
+    Ok((
+        Graph {
+            segments,
+            ..graph.clone()
+        },
+        found,
+    ))
+}
+
+#[cfg(test)]
+#[path = "proofs_tests.rs"]
+mod tests;

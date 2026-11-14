@@ -79,6 +79,14 @@ so that the Rust gets the same answers and the same work. No layout moves.
     test holds it to". As decided for helpers (03), and as a lowering in
     WebAssembly can't carry KLayout; two implementations of one rule, `finish`
     keeping KLayout, weren't chosen.
+12. Lowering.md's step 6, reporting and pinning each open choice's value, comes
+    after the swap, written once in Rust; never during the port, when it would
+    be written twice. Step 7's lockfile likewise.
+13. The swap's form is a subprocess of the program ("The program"). Step 10's
+    measurement is still taken, and its numbers reported in the swap's MR: it
+    checks that the subprocess serves. Where it shows that the subprocess can't,
+    the swap stops and asks; `_lowering`, an extension of the program's crate,
+    is the fallback only then.
 
 ## Why
 
@@ -142,17 +150,17 @@ placed.proto have buffa crates.
   would be an extension of its own, `_lowering`, built as `_cpsat.so` is, and a
   change to the lowering would rerun what the subprocess reruns.
 
-Recommended: the subprocess, if step 10's measurement shows its cost small. It
-measures, from the recorder's counts and the comparison's runs: how many
-lowerings `bazel test //...` and the 59 layouts make, and how large their
-requests are; per call, the process's start and exit, the request's encoding in
-Python and decoding in Rust, the rules built from the descriptor, and the
-result's way back; against the lowering's own time. The subprocess is taken
-where those costs come to a few per cent of the lowering's time over `//...`,
-and no test comes near its size's timeout; else `_lowering`. Small lowerings are
-where a process costs most: on main the tests that lower build about 11,600 of
-the metric's models, against 226 for the 59 layouts, most of them in the
-pictures' tests (`choices_alone_test`, `derived_gaps_test`).
+Decided: the subprocess (Decided, 13). Step 10's measurement checks that it
+serves, from the recorder's counts and the comparison's runs: how many lowerings
+`bazel test //...` and the 59 layouts make, and how large their requests are;
+per call, the process's start and exit, the request's encoding in Python and
+decoding in Rust, the rules built from the descriptor, and the result's way
+back; against the lowering's own time. It serves where those costs come to a few
+per cent of the lowering's time over `//...`, and no test comes near its size's
+timeout; where it doesn't, the swap stops and asks, with `_lowering` the
+fallback. Small lowerings are where a process costs most: on main the tests that
+lower build about 11,600 of the metric's models, against 226 for the 59 layouts,
+most of them in the pictures' tests (`choices_alone_test`, `derived_gaps_test`).
 
 **The convention on subprocesses.** Block code runs no subprocess (AGENTS.md,
 "Conventions"; decisions/blocks.md, "Strict scope, enforced by the build") so
@@ -374,7 +382,7 @@ the Python took 35 s of CPU, the Rust of the default build 12 to 17 s, and with
 from Ledare's own fixtures, one per path of the program, each kind of failure
 among them, each small. Step 11's test runs the Python library and the Python
 binary on each. Step 9 adds each one's expected result as textproto, written by
-an update command (open question 3), first held to the Python, through the
+an update command (open question 1), first held to the Python, through the
 comparison, then to itself, and a test of `//...` that runs the Rust binary on
 each and compares. After the swap the blocks' goldens still hold every block's
 drawing through `Layout`, so the suite holds the contract: the decisions, the
@@ -477,6 +485,16 @@ rooms and the failures.
     the result, not only of the trace.
   - Strings: Python orders strs by code point and Rust by UTF-8's bytes, the
     same order; the metric's columns are its variables sorted.
+  - A length that a refusal says in um, `f"{nm / 1000:g}"`, of a value that two
+    64-bit edges span, as a rail's height, passes 64 bits: the crate `exact`'s
+    `true_divide_wide` divides it as Python divides ints, the float nearest the
+    exact quotient.
+  - A descriptor whose grid isn't positive: `Tech` checks none. A grid of 0
+    divides by zero in both programs, at the first rule that snaps or steps by
+    it (a width's grid steps, a spacing's snap, a rail's continuation), a bare
+    ZeroDivisionError in the Python and a panic in the Rust, exit 3 and no
+    result in both, which the comparison counts as the same; a later change
+    could make `Tech` refuse it as a TechError, which the swap's audit sees.
   - The command line: `lower`'s contract is its documented forms
     (`lower [--trace=<dir>] <request> <result>`, `-` for stdin or stdout, and
     `-h`), which the Rust reads as lower.py's argparse does, a path as the
@@ -699,28 +717,60 @@ else of `//...` reruns.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of
-    cuts, open_orders and proofs the assembly calls; and the helpers that they
-    read, the statements' checks, `cut_connections`, `margins` and the copies,
-    about 900 lines of Python. It compares each pass's `assembled` event, and
-    the metric's events before it. Three MRs or so. Status: spacings and widths
-    are in, the crates `spacings` and `widths` (with graph_rows' `Track`), on
-    graph.proto's messages, the request's few fields that they read their
-    arguments; the rest, on the request and the results that step 5 brought
-    (`CutChoice`, `Clusters`, `Drawn`), waits on steps 7 and 8 (proofs,
-    row_places, cuts). A spacing's `times` whose distance passes 64 bits stops
-    both at `least_spacing`'s snap to the grid: the Python's `Tech.snap_up`,
-    whose `_core` takes the product as an i64, raises a bare OverflowError, the
-    program's bug exit; the Rust's `least_spacing` returns `Error::Overflow`, of
-    the product or of the snap. The assembly makes the two give the same program
-    result, with a test of a `times` of 2^62, and decides between two choices:
-    the Python refuses such a `times` explicitly, before the snap, as a Refused
-    REQUEST in its own words, to which the Rust maps `Error::Overflow`; or both
-    keep the bug exit.
+    cuts, open_orders and proofs the assembly calls, and what of row_places,
+    proofs, open_orders and least_gaps the reading and the passes' preamble call
+    (row_places' `anchored`, `shape_frames` and `free_rows`, proofs' `checked`,
+    open_orders' `stated_orders` and least_gaps' `stated_alike`), each in the
+    crate of its module, which step 7 completes; and the helpers that they read,
+    the statements' checks, `cut_connections`, `margins` and the copies, about
+    900 lines of Python. It compares each pass's `assembled` event, and the
+    metric's events before it. Three MRs, each reporting the comparison's counts
+    over the full recording: 6a, the passes' preamble and the reading; 6b,
+    via_rows, via_choices and the rest of graph_rows (the lanes and the
+    accesses' bounds); and 6c, graph_footprints' `assembled`, with what of cuts,
+    open_orders and proofs it calls, whose mark is the first `assembled` event
+    equal everywhere. Status: spacings and widths are in, the crates `spacings`
+    and `widths`, on graph.proto's messages, the request's few fields that they
+    read their arguments. 6a is in too: the crates `passes`, `reading` and
+    `graph_rows` (its runs, tracks and joined vias, and the `Track` that the
+    widths read), and `proofs`, `row_places`, `open_orders` and `least_gaps`
+    with what the reading and the preamble call. A first request, a failed
+    lowering's room and the room that a request needs run their preamble and
+    their first pass's reading in the Python's order, and stop where the
+    assembly begins; a drawing request stops at its start, as its preamble
+    places the pins and objects again with the rows (`moved_again`, step 7).
+    `lower` writes the failure that it meets on the way as its result, in the
+    Python's words, and no room where the Python's room entries catch a refusal
+    of the reading. A spacing's `times` whose distance passes 64 bits, which
+    stopped both at `least_spacing`'s snap to the grid (the Python's
+    `Tech.snap_up`, whose `_core` takes it as an i64, raising a bare
+    OverflowError, the bug exit), is refused, as decided, in the Python
+    explicitly before its snap (spacings.py's `spaces_asked`), a LayoutError in
+    its own words, at the first spacing and metal where `times × space` passes
+    `(2^63 − 1) // grid × grid`, the most that the snap holds; the Rust refuses
+    it by the same condition before `least_spacing`, in the same words. Tests on
+    sky130A and gf180mcuD pin both sides of that boundary and a `times` of 2^62
+    in both programs. The reading's other bare exception on a decodable request
+    is refused alike in both: the frames' first frame of no row where the solve
+    decides the frames (row_places.py's `_frames_free`, a `max()` of nothing, a
+    ValueError). And the reading restricts its input anew, in both programs: it
+    refuses a rail taller than 2^63 − 1 nm that a segment continues (proofs.py's
+    `_continuing`), which raised nothing before: the Python's int carried the
+    rail's height on as the segment's width, a length that no wire's width, nor
+    any message, holds (decisions/authored_routing.md, "The lowering's requests
+    and its results ... are messages ..."). On the full recording, of the 46
+    first requests that the Python refuses before any event, the 44 that the
+    reading or the preamble refuses are the same, and the 2 that the assembly
+    refuses, graph_orders' (`_orders`) and `unstacked`'s (`_joins`), are not
+    yet, 6c's.
 
 07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
     keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its
-    recorded answers from KLayout. It compares each `discovered` event and every
-    model and solve of the single-cut and decide passes; `finish` calls the Rust
+    recorded answers from KLayout; of row_places, proofs, open_orders and
+    least_gaps, what step 6 didn't bring (`anchored`, `shape_frames`,
+    `free_rows`, `checked`, `stated_orders` and `stated_alike` came with 6a, in
+    their modules' crates). It compares each `discovered` event and every model
+    and solve of the single-cut and decide passes; `finish` calls the Rust
     `cornered` at the swap (Decided 11). Three or four MRs.
 
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
@@ -734,20 +784,19 @@ else of `//...` reruns.
     removes 11.8's test of the Python binary. About 300 lines, besides its data.
 
 10. **The swap,** one MR. First the measurement of "The program", whose numbers
-    the MR gives, and the form that they choose; and the full comparison once
-    more on the branch, every request to its end. Then:
+    the MR gives, and which checks that the subprocess serves (Decided, 13), the
+    swap stopping to ask where it doesn't; and the full comparison once more on
+    the branch, every request to its end. Then:
 
-    - lowered.py encodes each request, calls the program (or `_lowering`) and
+    - lowered.py encodes each request, runs the program as a subprocess and
       decodes its result, raising a failure's class as MR 11.6c's `raised()`
       does;
     - Python's other callers of the helpers call them through `_core`;
     - the `no_dependency_test`s forbid what then carries the lowering in a
-      program's runfiles, in place of `cpsat_extension`: the program, or
-      `_lowering`'s extension, whichever the measurement chose, and both until
-      the other is gone. The test reads the files of a program's runfiles, not
-      what is linked into them, so it can't see a crate linked into `_core`; and
-      no crate of the lowering's is, the helpers that `_core` links at the swap
-      being no drawing;
+      program's runfiles, in place of `cpsat_extension`: the program. The test
+      reads the files of a program's runfiles, not what is linked into them, so
+      it can't see a crate linked into `_core`; and no crate of the lowering's
+      is, the helpers that `_core` links at the swap being no drawing;
     - the Python lowering's algorithms go, with its white-box tests, the hook,
       the comparison, MR 11.7's Python binary and 11.8's test of it (the small
       suite's test holds the Rust), `_cpsat`, its stub and tests, nanobind, and
@@ -847,15 +896,9 @@ to Rust.
 
 ## Open questions
 
-Each with a recommendation; 1 is to be answered before the port starts.
+Each with a recommendation.
 
-1. **Lowering.md's step 6, reporting and pinning,** before the port or after the
-   swap. Recommended: after the swap, written once in Rust, unless a block needs
-   it before the port starts; never during it, when it would be written twice.
-   Step 7's lockfile likewise.
-2. **The swap's form:** a subprocess of the program, or `_lowering`, by step
-   10's measurement. Recommended: the subprocess ("The program").
-3. **What the small suite compares against after the swap:** (a) expected
+1. **What the small suite compares against after the swap:** (a) expected
    results, checked in as textproto and written again by a command, as
    golden_update writes the goldens; (b) properties of the result (it decodes, a
    drawing passes the program's own checks, a conflict's rows can't hold
@@ -864,7 +907,7 @@ Each with a recommendation; 1 is to be answered before the port starts.
    well-defined, and a change to it is a diff that review reads; (b) would let a
    change to what the lowering draws pass wherever the blocks' goldens don't
    reach, as in a decision or a room.
-4. **WebAssembly, later.** (a) OR-Tools compiled to wasm, with abseil and
+2. **WebAssembly, later.** (a) OR-Tools compiled to wasm, with abseil and
    protobuf's C++, on one worker and so without threads; its deterministic work
    must count as natively, or a solve near a limit ends otherwise. A first test
    would solve metric_corpus.binpb's recorded models through the wrapper in

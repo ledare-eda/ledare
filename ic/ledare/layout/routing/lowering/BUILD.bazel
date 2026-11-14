@@ -842,6 +842,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":exact_rust",
+    deps = ["//ic/ledare/layout:python_format_rust"],
 )
 
 # Python's random numbers, for the tests of the lowering's crates whose
@@ -1127,9 +1128,11 @@ py_test(
 
 # The lowering as a program in Rust (lower.rs), which replaces `:lower` at the
 # swap, private to the package and the comparison until then: it reads a
-# request, refuses a malformed one in lower.py's words, and during the port
-# stops, "lower: <entry> not yet ported", exit 3, with its trace begun. Built
-# in OR-Tools' configuration, as it links the solver once it lowers.
+# request, refuses a malformed one in lower.py's words, lowers it as far as
+# the port goes (the crate `passes`), writing the failure that it meets on the
+# way as its result, and past it stops, "lower: <entry> not yet ported", exit
+# 3, with its trace begun. Built in OR-Tools' configuration, as it links the
+# solver once it lowers.
 rust_binary(
     name = "lower_rust_binary",
     srcs = [
@@ -1145,6 +1148,7 @@ rust_binary(
     deps = [
         ":lowering_rust_proto",
         ":messages_rust",
+        ":passes_rust",
         ":request_rust",
         ":trace_rust_proto",
         "@crates//:buffa",
@@ -1157,17 +1161,25 @@ native_binary(
     visibility = ["//visibility:private"],
 )
 
-# Its command line, exit statuses and writes, as lower.py's, built in
-# OR-Tools' configuration alone, which `lower_rust_test` runs there.
+# Its command line, exit statuses and writes, as lower.py's, a failure and no
+# room written as results among them, built in OR-Tools' configuration
+# alone, which `lower_rust_test` runs there.
 rust_test(
     name = "lower_rust_unit_test",
     size = "small",
     crate = ":lower_rust_binary",
-    data = [":drawing_binpb"],
+    data = [
+        ":drawing_binpb",
+        ":room_request_binpb",
+        "//ic/ledare/pdk:sky130A_descriptor_binpb",
+    ],
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 native_test(
@@ -1456,9 +1468,9 @@ rust_test(
 )
 
 # A technique, the widths, in Rust (proposals/lowering_in_rust.md, step 6):
-# widths.py's segments that widths size, their refusals, a width's name, a
-# via's arrays, and graph_rows.py's `Track`, on graph.proto's messages, the
-# crate `widths`.
+# widths.py's segments that widths size, their refusals, a width's name and
+# a via's arrays, by the landings' tracks (graph_rows' `Track`), on
+# graph.proto's messages, the crate `widths`.
 rust_library(
     name = "widths_rust",
     srcs = [
@@ -1472,6 +1484,7 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
+        ":graph_rows_rust",
         ":shapes_rust",
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout:geometry_rust",
@@ -1507,6 +1520,313 @@ rust_test(
     ],
 )
 
+# The routing IR's straight runs, the landings' tracks and the vias whose
+# pads are one conductor, in Rust (proposals/lowering_in_rust.md, step 6):
+# of graph_rows.py, what the reading reads, with its `Track`, the crate
+# `graph_rows`; the rest comes with the assembly.
+rust_library(
+    name = "graph_rows_rust",
+    srcs = [
+        "graph_rows.rs",
+        "graph_rows_tests.rs",
+    ],
+    crate_name = "graph_rows",
+    crate_root = "graph_rows.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The runs as chained, a cycle refused, the tracks either way round and the
+# joined vias, each the Python's.
+rust_test(
+    name = "graph_rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":graph_rows_rust",
+)
+
+# The data that the tests of the passes, the reading and its checks read:
+# the hand-written drawing request, rows and room's request, and the PDKs'
+# descriptors, by their places in the runfiles (request_testing.rs).
+_REQUEST_TESTING_DATA = [
+    ":drawing_binpb",
+    ":room_request_binpb",
+    ":rows_binpb",
+    "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
+    "//ic/ledare/pdk:sky130A_descriptor_binpb",
+]
+
+_REQUEST_TESTING_ENV = {
+    "DRAWING": "$(rlocationpath :drawing_binpb)",
+    "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
+    "ROOM_REQUEST": "$(rlocationpath :room_request_binpb)",
+    "ROWS": "$(rlocationpath :rows_binpb)",
+    "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
+}
+
+_REQUEST_TESTING_DEPS = [
+    ":lowering_rust_proto",
+    ":messages_rust",
+    "//ic/ledare/circuit:circuit_rust_proto",
+    "//ic/ledare/layout:cell_rust_proto",
+    "//ic/ledare/layout:statements_rust_proto",
+    "//ic/ledare/layout/routing:graph_rust_proto",
+    "//ic/ledare/layout/rows:placed_rust_proto",
+    "//ic/ledare/pdk:pdk_rust_proto",
+    "@crates//:buffa",
+    "@rules_rust//rust/runfiles",
+]
+
+# The lowering's proofs in Rust (proposals/lowering_in_rust.md, steps 6 and
+# 7): of proofs.py, the graph's checks against its request (`checked`),
+# which the reading reads, the crate `proofs`; step 7 brings the rest.
+rust_library(
+    name = "proofs_rust",
+    srcs = [
+        "proofs.rs",
+        "proofs_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "proofs",
+    crate_root = "proofs.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":graph_rows_rust",
+        ":lowered_rows_rust",
+        ":request_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# The graph's checks against its request on the hand-written request's
+# edits, each answer the Python's, a rail past 64 bits among them.
+rust_test(
+    name = "proofs_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":proofs_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS,
+)
+
+# The native rows' places in Rust (proposals/lowering_in_rust.md, steps 6
+# and 7): of row_places.py, what moves with each row and frame and the rows
+# whose offsets the solve decides, which the reading reads, the crate
+# `row_places`; step 7 brings the rest.
+rust_library(
+    name = "row_places_rust",
+    srcs = [
+        "request_testing.rs",
+        "row_places.rs",
+        "row_places_tests.rs",
+    ],
+    crate_name = "row_places",
+    crate_root = "row_places.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":lowered_rows_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# What moves with the hand-written rows, in frames and in one, and the
+# first frame of no row refused, each the Python's.
+rust_test(
+    name = "row_places_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":row_places_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS + [":request_rust"],
+)
+
+# The orders that the layout states in Rust (proposals/lowering_in_rust.md,
+# steps 6 and 7): of open_orders.py, `stated_orders`, which the passes'
+# preamble reads, the crate `open_orders`; step 7 brings the rest.
+rust_library(
+    name = "open_orders_rust",
+    srcs = [
+        "open_orders.rs",
+        "open_orders_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "open_orders",
+    crate_root = "open_orders.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":lowered_rows_rust",
+        ":request_rust",
+        "//ic/ledare/layout:statements_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The orders that the layout states, of each relation, each the Python's.
+rust_test(
+    name = "open_orders_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":open_orders_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS,
+)
+
+# The gaps that the statements hold equal in Rust (proposals/
+# lowering_in_rust.md, steps 6 and 7): of least_gaps.py, `stated_alike`,
+# which the passes' preamble reads, the crate `least_gaps`; step 7 brings
+# the rest.
+rust_library(
+    name = "least_gaps_rust",
+    srcs = [
+        "least_gaps.rs",
+        "least_gaps_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "least_gaps",
+    crate_root = "least_gaps.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":lowered_rows_rust",
+        "//ic/ledare/layout:statements_rust",
+    ],
+)
+
+# The gaps held equal, by their places among the rows' gaps, and those of
+# no two adjacent rows refused, each the Python's.
+rust_test(
+    name = "least_gaps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":least_gaps_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS + [":request_rust"],
+)
+
+# What one lowering reads of its graph on its request in Rust
+# (proposals/lowering_in_rust.md, step 6): reading.py's `Read` and
+# `RowsHeld`, the crate `reading`.
+rust_library(
+    name = "reading_rust",
+    srcs = [
+        "reading.rs",
+        "reading_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "reading",
+    crate_root = "reading.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":graph_order_rust",
+        ":graph_rows_rust",
+        ":lowered_rows_rust",
+        ":proofs_rust",
+        ":request_rust",
+        ":row_places_rust",
+        ":shapes_rust",
+        ":spacings_rust",
+        ":widths_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:statements_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# The reading of a request of rows, a rail, a landing, a width and a
+# spacing on both PDKs, and its refusals, each the Python's.
+rust_test(
+    name = "reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":reading_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS + [":conflicts_rust"],
+)
+
+# The passes of a lowering in Rust (proposals/lowering_in_rust.md, step 6):
+# passes.py's entries as far as the port goes, their preamble and their
+# first pass's reading, the crate `passes`.
+rust_library(
+    name = "passes_rust",
+    srcs = [
+        "passes.rs",
+        "passes_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "passes",
+    crate_root = "passes.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":conflicts_rust",
+        ":exact_rust",
+        ":failures_rust",
+        ":graph_order_rust",
+        ":least_gaps_rust",
+        ":lowered_rows_rust",
+        ":open_orders_rust",
+        ":proofs_rust",
+        ":reading_rust",
+        ":request_rust",
+        ":results_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# Each entry's outcome on the reading's request and its edits, each the
+# Python's, its assembly stopped where it begins.
+rust_test(
+    name = "passes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":passes_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS,
+)
+
 # The array rule's raster, array_rule.py's NumPy and SciPy in Rust
 # (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
 # the grid that they share, SciPy's filters and labels, the narrow parts
@@ -1540,6 +1860,35 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":raster_rust",
     deps = [":py_random_rust"],
+)
+
+# The reading's refusals of what no message holds, or of what raised a bare
+# exception, on a request that decodes: a spacing's distance past the 64
+# bits of the snap at both sides of its bound on both PDKs and as a first
+# request's result, a rail past 64 bits that a segment continues, and the
+# frames' first frame of no row.
+py_test(
+    name = "reading_test",
+    size = "small",
+    srcs = ["reading_test.py"],
+    data = [
+        "testdata/drawing.txtpb",
+        "testdata/rows.txtpb",
+    ],
+    deps = [
+        ":lower",
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:errors",
+        "//ic/ledare/layout/routing:graph_py_pb2",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/rows:placed_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
 )
 
 # The texts of the lowering's failures, each from the failure's fields.
@@ -1727,6 +2076,7 @@ py_library(
         "//ic/ledare/layout:statements",
         "//ic/ledare/layout/devices",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/routing:segment_cases",
         "//ic/ledare/layout/routing/pictures",
