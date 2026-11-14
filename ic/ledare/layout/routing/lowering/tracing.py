@@ -311,7 +311,7 @@ def _clusters(clusters: Any) -> trace_pb2.Clusters:
 
 
 def _order(order: Any) -> Any:
-    return graph_messages._order_message(order)
+    return graph_messages.order_message(order)
 
 
 def _discovered(choices: Sequence[Any], discovery: Any, orders: Any) -> Any:

@@ -1,0 +1,292 @@
+// The lowering's requests and its decision as data (request.py's `Request`
+// and `Drawing`, results.py's `Decision`): what its first request reads, the
+// decision that it returns where its solve moves the native rows, and the
+// drawing request that draws by that decision (ic/ledare/docs/proposals/
+// lowering.md, "The messages and the program"). The room's request, what the
+// lowering draws and its failures are not messages yet.
+//
+// Lengths are integer nm. Every mapping of Python's is a repeated field of
+// entries in the mapping's order, never a proto map, as rows/placed.proto's
+// are: the lowering's errors name an entry by that order. Every set is a
+// repeated field sorted as its comment says, so that a message is the same
+// bytes from run to run. messages.py converts each both ways; the way back
+// refuses a required message left unset, an enum UNSPECIFIED or unknown, a
+// key or a member that comes twice, and a rectangle unset or empty; and
+// what the lowering would read wrongly or fail on, as messages.py lists it.
+
+syntax = "proto3";
+
+package ledare.lowering;
+
+import "ic/ledare/circuit/circuit.proto";
+import "ic/ledare/layout/cell.proto";
+import "ic/ledare/layout/routing/graph.proto";
+import "ic/ledare/layout/rows/placed.proto";
+import "ic/ledare/layout/statements.proto";
+import "ic/ledare/pdk/pdk.proto";
+
+// What the lowering's first request reads (`passes.first`).
+message Request {
+  // The rule by which the request completes the orders that the graph
+  // leaves open (`request.Rule`).
+  enum Completion {
+    COMPLETION_UNSPECIFIED = 0;
+    // The IR's: every relation that keeps two objects apart, by line first.
+    RULE = 1;
+    // The IR's with each pair's relations reversed.
+    REVERSED = 2;
+  }
+
+  // The PDK's descriptor, from which the lowering builds its rules.
+  ledare.Pdk rules = 1;
+  Circuit circuit = 2;
+  // The techniques stated of the layout, in the order stated.
+  repeated ledare.Statement stated = 3;
+  Placed placed = 4;
+  ledare.routing.Graph graph = 5;
+  // The pins that the graph lands on, by name, in their order.
+  repeated ledare.rows.Pin pins = 6;
+  // The objects that the graph keeps its shapes from, by name, in their
+  // order; unset where the request holds no mapping of them (None), set and
+  // empty where it holds an empty one.
+  Objects objects = 7;
+  // Whether the gaps that the layout pins may widen in a conflict's room.
+  bool widen = 8;
+  Completion completion = 9;
+}
+
+// The schematic that a request draws.
+message Circuit {
+  string name = 1;
+  ledare.Module module = 2;
+  // The edges that its ports declare, by port, in their order.
+  repeated PortEdge edges = 3;
+}
+
+message PortEdge {
+  string port = 1;
+  ledare.Port.Edge edge = 2;
+}
+
+// What is drawn before the routing that a request draws.
+message Placed {
+  // Every shape drawn so far, in its order.
+  repeated ledare.Shape shapes = 1;
+  // Their extent; unset where nothing is drawn.
+  ledare.Rect extent = 2;
+  // The edges at which the cell abuts its neighbours, sorted by the enum's
+  // numbers.
+  repeated ledare.Port.Edge abutting = 3;
+  // The parameters' pins' places on their edges, by port, in their order.
+  repeated PinPosition pin_positions = 4;
+  // The matched passives' terminals, sorted by layer, net, rectangle
+  // (x0, y0, x1, y1), source and strip.
+  repeated ledare.Shape matched_terminals = 5;
+  // Whether the cell is finished.
+  bool frozen = 6;
+  // The native rows; unset where there are none.
+  ledare.rows.Rows native_rows = 7;
+}
+
+message PinPosition {
+  string port = 1;
+  int64 at = 2;
+}
+
+// A request's objects, a message of its own so that None and none differ.
+message Objects {
+  repeated ledare.rows.Object objects = 1;
+}
+
+// The lowering's drawing request (`passes.drawing`): the first request, its
+// decision, and the native rows that the caller placed at the decision's
+// gaps, with the shapes drawn so far as the rows stand there and their
+// extent.
+message Drawing {
+  Request first = 1;
+  Decision decision = 2;
+  ledare.rows.Rows native_rows = 3;
+  repeated ledare.Shape shapes = 4;
+  // Unset where nothing is drawn.
+  ledare.Rect extent = 5;
+}
+
+// What a first request decided where its solve put the native rows elsewhere
+// than they stand (`Decision`).
+message Decision {
+  // The option that the solve chose of each choice of vias' cuts, by the
+  // choice's name, in their order.
+  repeated Chosen chosen = 1;
+  // Each row's offset and each frame's across, by the lowering's variable
+  // ($row.<name>, $frame.<name>), in their order.
+  repeated Offset offsets = 2;
+  // The gaps between the rows, top to bottom.
+  repeated int64 gaps = 3;
+  // The orders that it took of those that a picture leaves open.
+  repeated ledare.routing.SpatialOrder orders = 4;
+  // The gaps between frames side by side, left to right.
+  repeated int64 apart = 5;
+  Clusters clusters = 6;
+  // The shapes that cross a matched band under equal coverage, sorted by
+  // owner, layer and band (statement, row, y0, y1, frame).
+  repeated Crossing crossings = 7;
+  // The single-cut pass's choices of vias' cuts, in their order.
+  repeated CutChoice choices = 8;
+  // The vias whose cut a connection has alone, each with those cuts
+  // sorted, in their order.
+  repeated Target targets = 9;
+  // The vias that statements of single cuts name, sorted.
+  repeated string stated = 10;
+  Discovery discovery = 11;
+}
+
+message Chosen {
+  string choice = 1;
+  int64 option = 2;
+}
+
+message Offset {
+  string variable = 1;
+  int64 value = 2;
+}
+
+message Target {
+  string via = 1;
+  repeated string cuts = 2;
+}
+
+// The arrays' rule as the one solve holds it (`Clusters`).
+message Clusters {
+  // The pairs of vias that it holds apart, by cut layer, sorted by layer and
+  // the pair's vias, each pair's sorted.
+  repeated ClusterPair pairs = 1;
+  // Each layer's array's space and a grid step past its reach, by layer,
+  // in their order.
+  repeated LayerGap gaps = 2;
+  // The vias whose own cuts on a layer stand nearer than the array's space,
+  // sorted by via and layer.
+  repeated ViaLayer tight = 3;
+  // The vias that it holds apart from cuts drawn before the routing, by
+  // via and layer, in their order.
+  repeated HeldBefore before = 4;
+}
+
+message ClusterPair {
+  string layer = 1;
+  repeated string vias = 2;
+}
+
+message LayerGap {
+  string layer = 1;
+  int64 space = 2;
+  int64 past = 3;
+}
+
+message ViaLayer {
+  string via = 1;
+  string layer = 2;
+}
+
+// A via and layer of `Clusters.before`, with its `Before`.
+message HeldBefore {
+  string via = 1;
+  string layer = 2;
+  // The placed objects that hold those cuts, sorted.
+  repeated string holders = 3;
+  bool crowded = 4;
+}
+
+// Vias whose cuts the solve chooses together (`CutChoice`).
+message CutChoice {
+  // A way of a via's cuts: two along x or y, or one cut (None).
+  enum Way {
+    WAY_UNSPECIFIED = 0;
+    X = 1;
+    Y = 2;
+    ONE_CUT = 3;
+  }
+
+  string name = 1;
+  // Each via, with the cuts of its stack that a connection has alone at
+  // it, sorted, in their order.
+  repeated Member members = 2;
+  // The options, each a way by cut, in their order.
+  repeated CutOption options = 3;
+  // The axis that the vias' wires all run along; unset where None.
+  optional string axis = 4;
+  // The axis of the line that their cuts stand on; unset where None.
+  optional string line = 5;
+  // The ways that the solve never takes, sorted by the enum's numbers.
+  repeated Way left_out = 6;
+  string free = 7;
+}
+
+message Member {
+  string via = 1;
+  repeated string cuts = 2;
+}
+
+message CutOption {
+  repeated CutWay ways = 1;
+}
+
+message CutWay {
+  string cut = 1;
+  CutChoice.Way way = 2;
+}
+
+// A shape's crossing of a band of a statement of equal coverage
+// (`Crossing`).
+message Crossing {
+  string owner = 1;
+  string layer = 2;
+  Band band = 3;
+}
+
+// A band of the gates of a statement of matching (`Band`).
+message Band {
+  // The statement, by its text.
+  string statement = 1;
+  // The variable that its gates move with in y, a row's offset, $zero
+  // where none.
+  string row = 2;
+  // Their bottom and top above it.
+  int64 y0 = 3;
+  int64 y1 = 4;
+  // The variable that they move with in x, a frame's offset, $zero where
+  // none.
+  string frame = 5;
+}
+
+// What a lowering found in its discovery problem (`Discovery`).
+message Discovery {
+  // The groups of vias whose cuts its solve chooses together, each's vias
+  // in their order, which is sorted, in the order found.
+  repeated Group groups = 1;
+  // What each pass found, in their order.
+  repeated Found passes = 2;
+}
+
+message Group {
+  repeated string vias = 1;
+}
+
+// What one pass found (`Found`).
+message Found {
+  // The decide pass's selection; unset in a pass that selects none (None),
+  // set and empty where its selection is empty.
+  Clusters clusters = 1;
+  // The orders' candidates; unset in a pass that completes no order (None).
+  Candidates candidates = 2;
+}
+
+message Candidates {
+  // Those of one relation.
+  repeated ledare.routing.SpatialOrder forced = 1;
+  // Those of more, each with its relations.
+  repeated Relations pairs = 2;
+}
+
+message Relations {
+  repeated ledare.routing.SpatialOrder relations = 1;
+}

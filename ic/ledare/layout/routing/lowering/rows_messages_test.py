@@ -239,6 +239,56 @@ class RowsMessagesTest(unittest.TestCase):
                 lambda m: m.objects[0].spaces.append(m.objects[0].spaces[0]),
                 "object 'row.upper''s spaces: 'm4' comes twice",
             ),
+            (
+                "unknown source",
+                lambda m: setattr(m.shapes[0], "source", 99),
+                "shapes[0].source: unknown value 99",
+            ),
+            (
+                "unknown source of a frame's shape",
+                lambda m: setattr(m.frames[1].shapes[0], "source", 99),
+                "frames[1].shapes[0].source: unknown value 99",
+            ),
+            (
+                "unknown source of a pin",
+                lambda m: setattr(m.pins[0].shape, "source", -1),
+                "pins[0].shape.source: unknown value -1",
+            ),
+            (
+                "unknown source of a contact",
+                lambda m: setattr(m.rows[0].contacts[1].shape, "source", 3),
+                "rows[0].contacts[1].shape.source: unknown value 3",
+            ),
+            (
+                "unknown source of a rail",
+                lambda m: setattr(m.rows[0].rail.shape, "source", 3),
+                "rows[0].rail.shape.source: unknown value 3",
+            ),
+            (
+                "empty shape",
+                lambda m: setattr(m.shapes[2].rect, "x1", -100),
+                "shapes[2].rect: empty rectangle",
+            ),
+            (
+                "unset envelope",
+                lambda m: m.rows[1].ClearField("envelope"),
+                "rows[1].envelope: empty rectangle",
+            ),
+            (
+                "empty region",
+                lambda m: setattr(m.rows[0].contacts[0].region, "y1", 200),
+                "rows[0].contacts[0].region: empty rectangle",
+            ),
+            (
+                "empty frame extent",
+                lambda m: setattr(m.frames[0].extent, "x0", 700),
+                "frames[0].extent: empty rectangle",
+            ),
+            (
+                "empty object",
+                lambda m: m.objects[4].ClearField("rect"),
+                "objects[4].rect: empty rectangle",
+            ),
         ]
         for name, change, words in cases:
             with self.subTest(name):

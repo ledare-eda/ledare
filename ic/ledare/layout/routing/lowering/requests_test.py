@@ -5,11 +5,14 @@ returns its decision as values (`Decision`), which, built again field by
 field from those values, with the rows placed at its gaps by
 `Snapshot.widened`, draws the cell that `lower`, the caller's side, draws;
 the drawing request reads nothing of the first's in process but its
-request. The decisions carry each field filled, between them: the cuts
-chosen and the single-cut pass's choices, targets and stated vias, the
-orders that a picture's completion took (`own`), the gaps between frames,
-the arrays' rule's selection and the crossings of a matched band under
-equal coverage. What a lowering's discovery found (`Discovery`) is what
+request; and the drawing request, with the first and its decision, goes
+through its message and back (messages.py) and draws the same, and so does
+each edit of its message that the records could hold otherwise and that
+the lowering reads as it is. The
+decisions carry each field filled, between them: the cuts chosen and the
+single-cut pass's choices, targets and stated vias, the orders that a
+picture's completion took (`own`), the gaps between frames, the arrays'
+rule's selection and the crossings of a matched band under equal coverage. What a lowering's discovery found (`Discovery`) is what
 its passes found, in order, through a decision and through a first request
 that draws, and a drawing's shares nothing that can change with its caller.
 Where the solve leaves the rows where they stand, the first request draws.
@@ -64,10 +67,14 @@ from ic.ledare.layout.routing.lowering import (
     graph_order,
     graph_rows,
     least_gaps,
+    lowering_pb2,
+    messages,
     open_orders,
     passes,
+    row_places,
 )
-from ic.ledare.layout.routing.lowering.metric import Conflict
+from ic.ledare.layout.routing.lowering import rows as rows_module
+from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError
 from ic.ledare.layout.routing.lowering.open_orders import Completion
 from ic.ledare.layout.routing.lowering.request import Drawing, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
@@ -130,6 +137,20 @@ VIAS = core.Graph(
     widths=ROWS.widths,
 )
 VIAS_PINS = {name: Shape("m1", pin.rect, "x") for name, pin in ROWS_PINS.items()}
+
+# VIAS with its track on m3, its vias' stacks of two cuts each, via1 and
+# via2, whose choices' options take both.
+STACKED = core.Graph(
+    (
+        core.Pin("w0", "w0"),
+        core.Pin("w1", "w1"),
+        core.Via("v", "m1", "m3", at="w0"),
+        core.Via("u", "m1", "m3", at="w1"),
+    ),
+    (core.Segment("w", "m3", "v", "u", "right"),),
+    orders=ROWS.orders,
+    widths=(core.Width("wide", ("x",), 4000, ("m3",)),),
+)
 
 
 def _block(pdk: pdks.Pdk) -> Block:
@@ -299,6 +320,35 @@ def _rebuilt(decision: Decision) -> Decision:
     )
 
 
+def _drawing_message(given: _Lowering) -> lowering_pb2.Drawing:
+    """``given``'s drawing request as its message: its first request, the
+    decision that this returns, and the rows placed at its gaps."""
+    request = lowered.request_of(given.snapshot, given.graph, given.pins, given.objects)
+    decision = passes.first(request)
+    assert isinstance(decision, Decision)
+    placed = given.snapshot.widened(decision.gaps, decision.apart)
+    assert placed.native_rows is not None
+    return messages.message_of(
+        Drawing(
+            request,
+            decision,
+            lowered.rows_of(placed.native_rows),
+            tuple(placed.shapes),
+            placed.extent,
+        )
+    )
+
+
+def _edited(
+    written: lowering_pb2.Drawing, edit: Callable[[Any], object]
+) -> lowering_pb2.Drawing:
+    """A copy of ``written``, edited."""
+    message = lowering_pb2.Drawing()
+    message.CopyFrom(written)
+    edit(message)
+    return message
+
+
 def _routed(drawn: DrawnGraph) -> dict[str, object]:
     """What ``drawn`` would apply to the layout but its snapshot."""
     return {
@@ -311,7 +361,8 @@ def _routed(drawn: DrawnGraph) -> dict[str, object]:
 class RequestsTest(unittest.TestCase):
     def assert_drawn_by_the_decision(self, given: _Lowering) -> Decision:
         """``given``'s first request returns a decision, which built again
-        draws through the drawing request what `lower` draws."""
+        draws through the drawing request what `lower` draws, the drawing
+        request sent through its message and back."""
         arguments = (
             given.snapshot,
             given.graph,
@@ -332,13 +383,186 @@ class RequestsTest(unittest.TestCase):
             tuple(placed.shapes),
             placed.extent,
         )
-        drawn = lowered._drawn_graph(passes.drawing(drawing), placed)
+        # The drawing request, with the request and the decision, through
+        # their messages and back (messages.py): it draws the cell.
+        through = messages.drawing_of_message(messages.message_of(drawing))
+        self.assertEqual(through, drawing)
+        self.assertEqual(messages.message_of(through), messages.message_of(drawing))
+        drawn = lowered._drawn_graph(passes.drawing(through), placed)
         by_lower = lowered.lower(*arguments)
         self.assertEqual(drawn, by_lower)
         self.assertEqual(_routed(drawn), _routed(by_lower))
         self.assertEqual(drawn.routed.snapshot.shapes, by_lower.routed.snapshot.shapes)
         self.assertIs(drawn.native, placed.native_rows)
         return decision
+
+    def test_what_the_messages_take_is_drawn(self) -> None:
+        # The edits of a drawing request's message that its records could
+        # hold otherwise and that the lowering reads as they are
+        # (messages.py), on STACKED's on the rows: each decoded, encoded
+        # back to the same message, and drawn by the drawing request.
+        layout, native = _rows()
+        written = _drawing_message(_on(layout, native, STACKED, VIAS_PINS))
+        two = [
+            i
+            for i, c in enumerate(written.decision.choices)
+            if len(c.options[0].ways) == 2
+        ]
+        self.assertTrue(two, "a choice whose options take two cuts")
+        rows = written.first.placed.native_rows
+        self.assertTrue(rows.objects and rows.reaches and len(rows.stated) == 2)
+
+        def both(edit: Callable[[Any], object]) -> Callable[[Any], object]:
+            """``edit`` of the first request's rows and the drawing's."""
+            return lambda m: [
+                edit(r) for r in (m.first.placed.native_rows, m.native_rows)
+            ]
+
+        def reordered(m: Any) -> None:
+            # Another option, the first's cuts in the other order.
+            options = m.decision.choices[two[0]].options
+            ways = [(w.cut, w.way) for w in options[0].ways]
+            options.add().ways.extend(
+                lowering_pb2.CutWay(cut=c, way=w) for c, w in reversed(ways)
+            )
+
+        def stepped(r: Any) -> None:
+            # A row whose limit steps once, to its first reach, named none.
+            step = r.stepped.add(row="gone").steps.add(limit=r.reaches[0].most)
+            step.reach.CopyFrom(r.reaches[0])
+
+        def differing(m: Any) -> None:
+            # The first option's second cut another way than its first.
+            ways = m.decision.choices[two[0]].options[0].ways
+            ways[1].way = 2 if ways[0].way == 1 else 1
+
+        for name, edit in (
+            ("an option's cuts in another order", reordered),
+            ("ways that differ at an option's cuts", differing),
+            (
+                "a chosen option of no choice",
+                lambda m: m.decision.chosen.add(choice="w", option=7),
+            ),
+            (
+                "a pair of one via",
+                lambda m: m.decision.clusters.pairs.add(layer="via9", vias=["w"]),
+            ),
+            (
+                "a via held apart from no holder's cuts",
+                lambda m: m.decision.clusters.before.add(via="w", layer="via9"),
+            ),
+            ("no gap stated", both(lambda r: r.ClearField("stated"))),
+            (
+                "an object's row that names none",
+                both(lambda r: setattr(r.objects[0], "row", "gone")),
+            ),
+            ("a step's row that names none", both(stepped)),
+            (
+                "a row's frame where no frames stand",
+                both(lambda r: [setattr(x, "frame", "f") for x in r.rows]),
+            ),
+            (
+                "an alignment where no frames stand",
+                both(lambda r: r.align.rows.rows.append("gone")),
+            ),
+        ):
+            with self.subTest(name):
+                message = _edited(written, edit)
+                decoded = messages.drawing_of_message(message)
+                self.assertEqual(messages.message_of(decoded), message)
+                self.assertIsInstance(passes.drawing(decoded), Drawn)
+        # The drawing request pins the rows (`free_gaps`), so that it reads
+        # neither the steps nor the stated gaps: those two edits through the
+        # first request too, which reaches the reader of each.
+        for name, edit, reader, reads in (
+            (
+                "a step's row that names none",
+                both(stepped),
+                "_stepped_limits",
+                lambda args: any(s.row == "gone" for s in args[1].stepped),
+            ),
+            (
+                "no gap stated",
+                both(lambda r: r.ClearField("stated")),
+                "_stated_gaps",
+                lambda args: not args[1].stated and not args[3],
+            ),
+        ):
+            with self.subTest(name, request="first"):
+                first = messages.drawing_of_message(_edited(written, edit)).first
+                calls: list[tuple[Any, ...]] = []
+                read = getattr(row_places, reader)
+
+                def counted(
+                    *args: Any,
+                    read: Callable[..., Any] = read,
+                    calls: list[tuple[Any, ...]] = calls,
+                ) -> Any:
+                    calls.append(args)
+                    return read(*args)
+
+                with mock.patch.object(row_places, reader, counted):
+                    try:
+                        found: object = passes.first(first)
+                    except ConstraintError as error:
+                        # With no gap stated, every gap is pinned as placed,
+                        # where the track doesn't fit.
+                        found = error
+                self.assertTrue(any(reads(a) for a in calls), reader)
+                if name == "no gap stated":
+                    assert isinstance(found, ConstraintError)
+                    self.assertIn("as placed, pinned", str(found))
+                else:
+                    self.assertIsInstance(found, (Decision, Drawn))
+
+    def test_an_alignment_past_its_frames_is_taken_and_drawn(self) -> None:
+        # An alignment by the rows named, one per frame, with one more
+        # entry, which rows/placed.rs's `aligned` reads no further than the
+        # frames: taken, encoded back to the same message, drawn, and lowered
+        # by the first request, which reads the alignment.
+        layout, native = _frames()
+        written = _drawing_message(_on(layout, native, FRAMES, FRAMES_PINS))
+
+        def named(rows: Any) -> None:
+            rows.ClearField("align")
+            rows.align.rows.rows.extend(["lt", "rt", "gone"])
+
+        message = _edited(
+            written,
+            lambda m: [named(r) for r in (m.first.placed.native_rows, m.native_rows)],
+        )
+        decoded = messages.drawing_of_message(message)
+        self.assertEqual(messages.message_of(decoded), message)
+        self.assertIsInstance(passes.drawing(decoded), Drawn)
+        calls: list[tuple[Any, ...]] = []
+        read = rows_module.aligned
+
+        def counted(*args: Any) -> Any:
+            calls.append(args)
+            return read(*args)
+
+        with mock.patch.object(rows_module, "aligned", counted):
+            found = passes.first(decoded.first)
+        self.assertIsInstance(found, (Decision, Drawn))
+        self.assertIn(("lt", "rt", "gone"), [args[3] for args in calls])
+
+    def test_a_frames_inner_rows_are_taken_and_drawn(self) -> None:
+        # A frame's rows between its first and its last, which the lowering
+        # reads by each row's frame (graph_rows._frames_edge reads the
+        # first and the last alone): one that names none is taken, encoded
+        # back to the same message, and drawn.
+        layout, native = _frames()
+        written = _drawing_message(_on(layout, native, FRAMES, FRAMES_PINS))
+        message = _edited(
+            written,
+            lambda m: [
+                rows.frames[0].rows.insert(1, "gone")
+                for rows in (m.first.placed.native_rows, m.native_rows)
+            ],
+        )
+        decoded = messages.drawing_of_message(message)
+        self.assertEqual(messages.message_of(decoded), message)
+        self.assertIsInstance(passes.drawing(decoded), Drawn)
 
     def test_the_completion_reads_the_graph_s_joins(self) -> None:
         # The relations that the order completion offers are given the vias

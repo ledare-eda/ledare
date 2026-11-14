@@ -37,6 +37,8 @@ py_library(
         "graph_rows.py",
         "keep_off.py",
         "least_gaps.py",
+        "message_parts.py",
+        "messages.py",
         "metric.py",
         "open_orders.py",
         "passes.py",
@@ -57,7 +59,9 @@ py_library(
     ],
     deps = [
         ":cpsat",
+        ":lowering_py_pb2",
         "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:abutment",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
@@ -65,6 +69,7 @@ py_library(
         "//ic/ledare/layout:errors",
         "//ic/ledare/layout:statements",
         "//ic/ledare/layout/devices",
+        "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed",
         "//ic/ledare/layout/rows:placed_py_pb2",
@@ -72,6 +77,108 @@ py_library(
         "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//numpy",
         "@pypi//scipy",
+    ],
+)
+
+# The lowering's requests and its decision as data (request.py's `Request`
+# and `Drawing`, results.py's `Decision`), which messages.py converts both
+# ways (proposals/lowering.md, "The messages and the program").
+proto_library(
+    name = "lowering_proto",
+    srcs = ["lowering.proto"],
+    deps = [
+        "//ic/ledare/circuit:circuit_proto",
+        "//ic/ledare/layout:cell_proto",
+        "//ic/ledare/layout:statements_proto",
+        "//ic/ledare/layout/routing:graph_proto",
+        "//ic/ledare/layout/rows:placed_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
+)
+
+py_proto_library(
+    name = "lowering_py_pb2",
+    deps = [":lowering_proto"],
+)
+
+# The requests in Rust, for the lowering's port (proposals/
+# lowering_in_rust.md).
+buffa_rust_library(
+    name = "lowering_rust_proto",
+    proto = ":lowering_proto",
+    deps = [
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:cell_rust_proto",
+        "//ic/ledare/layout:statements_rust_proto",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust_proto",
+        "//ic/ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+py_binary(
+    name = "lowering_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":lowering_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A drawing request with its first request and its decision, every field of
+# each message set, written by hand, which Python encodes for the Rust test.
+binary_proto(
+    name = "drawing_binpb",
+    testonly = True,
+    src = "testdata/drawing.txtpb",
+    out = "drawing.binpb",
+    compiler = ":lowering_compiler",
+    message = "ic.ledare.layout.routing.lowering.lowering_pb2.Drawing",
+)
+
+# That lowering_rust_proto decodes testdata/drawing.txtpb, which Python
+# encoded, and encodes it back to the same bytes.
+rust_test(
+    name = "lowering_rust_proto_test",
+    size = "small",
+    srcs = ["lowering_rust_proto_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":drawing_binpb"],
+    rustc_env = {"DRAWING": "$(execpath :drawing_binpb)"},
+    deps = [
+        ":lowering_rust_proto",
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The requests' and the decision's conversions both ways: on values built
+# by hand, on the hand-written textproto, and on every picture fixture's
+# first request on both PDKs, each expanded and stopped where it would
+# lower; and the way back's refusals. requests_test sends its decisions and
+# drawing requests through them too.
+py_test(
+    name = "messages_test",
+    size = "small",
+    srcs = ["messages_test.py"],
+    data = ["testdata/drawing.txtpb"],
+    deps = [
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:statements",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/rows:placed_py_pb2",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
     ],
 )
 

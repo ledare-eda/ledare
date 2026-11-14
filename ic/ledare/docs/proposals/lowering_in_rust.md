@@ -271,6 +271,12 @@ Changes in behaviour wait for the swap, so that each is written once.
   make the first request fail and name the order. It moves only lowerings that
   fail either way, their messages, rooms and failing models, and no successful
   layout's model or cell; room_test's case of two tap rows on sky130A shows it.
+- **A decision's offsets by row and by frame.** `Decision.offsets`, and
+  lowering.proto's `Offset`, key each row's offset and each frame's across by
+  the lowering's variable (`$row.<row>`, `$frame.<frame>`), which the drawing
+  request reads back by building the key. Two fields, the rows' offsets by row
+  and the frames' by frame, would name the client's objects, not the lowering's
+  variables. It changes the decision's code and message, and no model or cell.
 
 ## Comparing
 

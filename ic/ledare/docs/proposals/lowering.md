@@ -923,7 +923,15 @@ the loop did, and its goldens move with it.
     composed as words is records, which `failures.py` renders: a constraint
     error's kind, reason, lead and notes; what the proof lacks between two
     shapes (`Corner`, `Unfilled`, `Unseparated`); and why a room couldn't be
-    determined or found.
+    determined or found. The first request, the drawing request and the decision
+    are messages (lowering.proto, with a Rust crate), which messages.py converts
+    both ways, tested on a drawing request written by hand, every picture
+    fixture's first request and every block's, and the decisions and drawing
+    requests that requests_test's solves give. The decision's offsets stay keyed
+    by the lowering's variables (`$row.<row>`, `$frame.<frame>`), as the code
+    holds them; keying them by row and by frame, which would name the client's
+    objects, waits for the port ([lowering_in_rust.md](lowering_in_rust.md),
+    "Deferred until after the swap").
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.
