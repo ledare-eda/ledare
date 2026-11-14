@@ -1,0 +1,641 @@
+# Proposal: the lowering in Rust
+
+Status: proposed; nothing is built. It starts once step 11 of
+[lowering.md](lowering.md) and [rows_in_rust.md](rows_in_rust.md) are done;
+steps 2 and 3 below, and some leaf algorithms of steps 5 to 8, may start before
+([Starting early](#starting-early)). Step 11's MRs are named here as its plan
+numbers them: 11.1 the completion's rule a field of the request, 11.2 a crossing
+as a record and each conflict term's axis, 11.3 graph.proto, 11.4
+statements.proto, 11.5 lowering.proto's requests and decision, 11.6a the
+failures as records with one formatter per kind, 11.6c the results and failures
+as messages, 11.7 the binary, `lower`, and 11.8 the curated corpus and the full
+recording.
+
+The routing's lowering (`ic/ledare/layout/routing/lowering/`) moves to Rust
+whole, as a program that reads a request and writes its result, the messages
+that lowering.md's step 11 defines (lowering.proto). The program becomes the way
+that Ledare lowers. The Rust is written beside the Python, which stays the
+reference until the two agree on every request that Ledare's blocks and tests
+make; then one MR switches the callers to the Rust and deletes the Python.
+CP-SAT stays the solver, called through the C++ that calls it today (cpsat.h),
+so that the Rust gets the same answers and the same work. No layout moves.
+
+## Decided
+
+01. The port starts after lowering.md's step 11 and the rows' port.
+02. The whole lowering is ported beside the Python one and compared with it;
+    once they agree, one MR swaps the callers to the Rust and deletes the
+    Python. Only the steps that change Python (steps 2 and 10) run the full
+    suite.
+03. A helper from outside the lowering's package may be copied if it is trivial;
+    any other has one implementation, in Rust, which Python's other callers call
+    through PyO3, as in the rows' port. They switch in the swap's MR.
+04. The lowering is to run in WebAssembly, which is why it moves to Rust. That,
+    and the work on OR-Tools, C++ and Bazel that it needs, is deferred: the port
+    runs natively, and the Rust calls cpsat.h's C++ as the Python does.
+05. The Python lowering's failures become data that the Rust can reproduce, in
+    step 11's MRs 11.6a and 11.6c: a conflict's rows with their terms and
+    sources, the points, the gaps, the lacks, and so on, their text rendered
+    from those fields by one formatter per kind of failure, with no text
+    changing. A conflict row's `reason` stays a text field, which the Rust
+    composes where it makes the same constraint; a text composed outside the
+    lowering (statements.py's problems, the realization's) rides in a `detail`
+    field.
+06. The Rust has unit tests of its own, each module's in Rust beside it, written
+    with the port, besides the comparison with the Python.
+07. A small suite of requests, run through the program proto to proto, is a test
+    of `//...` for good. The full comparison with the Python, over every block's
+    requests and those of the lowering's tests, runs during the port and goes
+    with the Python; it is no test of `//...`.
+08. The program, a request in and its result out, is the primary way to lower.
+    At the swap, Ledare's Python reaches the lowering through that contract.
+09. Step 11's MR 11.8 checks in a small curated corpus, `corpus/*.binpb` in the
+    lowering's package: about 20 entries of requests from Ledare's fixtures,
+    under 1 MB, one per path of the program, each kind of failure among them,
+    whose test runs the Python library and the Python binary on each in about 15
+    s. The full recording, every block's requests and those of the lowering's
+    tests, failing ones included, is made on demand, by
+    `//ic/framework_tests:lowering_requests_record`, run with `bazel run` and
+    `--output=<dir>`, outside the source tree: neither checked in nor a test.
+    The curated corpus is this port's small suite: 11.8 brings its requests, and
+    step 9 adds their expected results.
+10. The lowering's refusals, about 90 raise sites of `LayoutError`, stay text,
+    which the Rust writes word for word, with a coarse kind where the result
+    needs one (a malformed request or a fault: 11.6c's `refused`).
+
+## Why
+
+- **A lowering that runs in a browser,** for Stick's view and an editor, as
+  rows_in_rust.md's "Why" says of the rows. Rust compiles to WebAssembly, and
+  the Stick front end that would call it there is Rust already.
+- **Steps that users compose.** Ledare's users should be able to build their own
+  flows from key steps that are programs with protobuf input and output, rather
+  than one library. After lowering.md's steps 9 to 11 the lowering is such a
+  step: a pure function of a complete request (decisions/authored_routing.md,
+  "The lowering is a pure function from data to data, ...").
+- **Rust's own clients.** Stick's front end builds the graph in Rust
+  (graph.proto's crate, MR 11.3), and can then lower in the same process.
+
+Speed isn't the reason. The port's comparison measures it, as a by-product.
+
+## The program
+
+**Why the lowering is a program.** Its request is complete: the graph, the
+statements by the graph's names, the placed geometry and the native rows as
+data, the PDK's descriptor and the schematic. Nothing else reaches it. It has
+two entry points: the lowering itself, a first request (`passes.first`) and,
+where that one decides the gaps between the rows and its caller places them
+there, a drawing request (`passes.drawing`); and the room, of a failed lowering
+(`passes.room_of`) or of a request (`passes.needed_room`). MR 11.7's binary,
+`lower`, public, run with `bazel run` and described in routing.md's "Lowering a
+request", takes any of them (`LoweringRequest`, a oneof) and writes a `Result`
+(a oneof of a drawing, a decision, a failure, a room or none), exit 0 for any
+result, 1 for a malformed request and 2 for a fault. The Rust program, `lower`,
+keeps that contract; a panic is its fault, exit 2, as an AssertionError is
+11.7's. It reads and writes its files, `-` naming stdin or stdout, so that a
+caller can pipe. It decodes with buffa, which is Ledare's Rust's protobuf
+runtime (decisions/pdks_and_tools.md, "Ledare's Rust reads and writes protobuf
+with buffa, ..."); step 11's messages and the rows' placed.proto have buffa
+crates.
+
+**How Ledare's own flow calls it at the swap.** Two ways run the same code:
+
+- **A subprocess of the program.** Every layout runs the very program that users
+  run. The lowering stays out of every extension, so a change to it reruns only
+  what lowers. A crash in CP-SAT (an OR-Tools CHECK aborts its process) is
+  reported by the caller, rather than ending the layout's process without a
+  word. Each call costs a process: its start, the request through a pipe, its
+  decoding, the rules built from the descriptor (`tech::Tech::new`), and the
+  result back.
+- **A PyO3 function of bytes.** No process; the same crate in the caller's
+  process. It can't be `_core`: `_core` isn't built in OR-Tools' configuration
+  (third_party/ortools/native.bzl), and the programs of a block's checks, which
+  draw nothing, carry `_core` for the rules but may carry neither the lowering
+  nor CP-SAT (the `no_dependency_test`s of ledare.bzl and signoff/heavy.bzl,
+  which name `//ic/ledare/layout/routing/lowering:cpsat_extension` today). So it
+  would be an extension of its own, `_lowering`, built as `_cpsat.so` is, and a
+  change to the lowering would rerun what the subprocess reruns.
+
+Recommended: the subprocess, if step 10's measurement shows its cost small. It
+measures, from the recorder's counts and the comparison's runs: how many
+lowerings `bazel test //...` and the 59 layouts make, and how large their
+requests are; per call, the process's start and exit, the request's encoding in
+Python and decoding in Rust, the rules built from the descriptor, and the
+result's way back; against the lowering's own time. The subprocess is taken
+where those costs come to a few per cent of the lowering's time over `//...`,
+and no test comes near its size's timeout; else `_lowering`. Small lowerings are
+where a process costs most: on main the tests that lower build about 11,600 of
+the metric's models, against 226 for the 59 layouts, most of them in the
+pictures' tests (`choices_alone_test`, `derived_gaps_test`).
+
+**The convention on subprocesses.** Block code runs no subprocess (AGENTS.md,
+"Conventions"; decisions/blocks.md, "Strict scope, enforced by the build") so
+that Bazel orchestrates, caches, parallelizes and distributes the work,
+simulations above all; the purity test reads block code alone. The lowering is
+Ledare's code, a deterministic function of its request, run hermetically from
+the runfiles, so the rule doesn't reach it. The swap's records say so where the
+rule is stated (decisions/blocks.md, "Strict scope, enforced by the build"), so
+that a reader doesn't take the lowering's process for a breach.
+
+**What a flow around it needs,** a note, not part of this port: a request, which
+routing/lowered.py's `request_of` builds from a `Layout`'s snapshot, in Python;
+the rows placed again between a decision and its drawing, the rows' `place` on
+placed.proto (rows_in_rust.md, "The messages"); and a result applied to a cell
+(`Layout.apply`). The rows' placement and the pictures' expansion are the
+neighbouring steps that could become programs later.
+
+## What moves
+
+The lowering's package has 29 non-test files of Python, about 17,500 lines: 26
+modules of the library (about 17,150 lines, about 12,250 of them code, the rest
+docstrings, comments and blank lines), its `__init__.py` and two fixtures. By
+the stages of a lowering, which are the port's steps 5 to 8:
+
+| Stage | Modules | Lines (code) |
+| -- | -- | -- |
+| The model and the metric | placing, rows, request, results, graph_order, constraints, metric | about 3,240 (2,030) |
+| Reading and assembly | reading, graph_rows, graph_footprints, via_rows, via_choices, spacings, widths | about 4,320 (3,310) |
+| Discovery, orders and proofs | row_places, least_gaps, keep_off, array_rule, open_orders, proofs, sides | about 5,450 (3,950) |
+| Realization and the passes | cuts, cut_room, realization, assembly, passes | about 4,140 (2,980) |
+
+In the rows' port, each Rust module came to 1.2 to 1.7 times its Python's lines,
+1.4 overall (planning.py's 698 lines became 1,187, stacking.py's 799 became
+983), so expect about 24,000 lines of Rust here with its doc comments, besides
+its unit tests and the helpers below.
+
+The solver's C++ stays: cpsat.h and cpsat.cc (1,141 lines), with a C ABI over
+them for Rust. Its nanobind binding (cpsat_binding.cc, `_cpsat.pyi`) goes at the
+swap, and with it nanobind, which nothing else uses.
+
+What stays in Python: routing/lowered.py, the caller's side; the request's and
+the result's dataclasses and their conversions to the messages (MRs 11.5 and
+11.6c), the face of the contract that `Layout`, the pictures and the tests read
+(`ConstraintError`, `Room`, `Unanchored`, `Unproven`, `Lack`, `Discovery`,
+`Object`, `Rows`, ...); and the formatters of 11.6a, one per kind of failure,
+which render a failure's text from its fields. The Rust writes no text that the
+formatter renders.
+
+The package's tests: 30 files, about 9,900 lines. Seventeen, about 3,700 lines,
+test its modules or its imports directly (constraints_test, conflict_test,
+metric_test, metric_corpus_test, cpsat_test, cut_room_test, cluster_gaps_test,
+keep_off_test, ...): their cases become Rust tests in the step that ports the
+module, and they go at the swap. The others draw through `Layout` and stay,
+reading the result; those that also reach internals (own_net_test,
+segments_test, site_bounds_test, ...) are rewritten to read the result, or lose
+those assertions to a Rust test. Outside the package, nine tests reach internals
+(ota_picture_test, proof_soundness_test, orders_test, contacts_test,
+expansion_test, room_test, same_metal_test, shapes_before_test,
+native_access_test), and the experiments' `layout_structure` re-exports
+`IntegerMetric`, `Constraints` and the proofs; the swap rewrites or removes
+them.
+
+## Helpers outside the package
+
+Every import of the library from outside its package (`git grep` of
+origin/main):
+
+| Helper | From | Python lines | What it becomes |
+| -- | -- | -- | -- |
+| `Tech` | tech.py | 383 | Rust already: `tech::Tech`, from the request's descriptor |
+| `Rect`, `covered`, `union_area`, `regions_by` | geometry.py | 283 | Rust already: `geometry::Rect`, whose every method that the lowering calls is listed, and the crate's algorithms; `regions_by`'s 15 lines of grouping a copy |
+| `layer_space`, `capacitor_spaces`, `plate_obstacles` | spacing.py | 100 | Rust already: the crate `spacing` |
+| `primitives` (a via's pads, cuts, enclosures) | devices/primitives.py | 164 | Rust already: the crate `devices` |
+| `Gap`, `AtLeast`, `Align`, `Reach`, `Stepped`, `adjacent`, `aligned`, `free`; `Edges`, `Facing`, `facing` | rows/placed.py, rows/facing.py | 155, 297 | Rust in the rows' port, its step 12 |
+| `Shape`, `Pin`, `Edge`, `NamedCut`, `CellError` | cell.py |  | Messages already (cell.proto); a marked struct of `Shape` with its `source` |
+| `Graph` and its records, `SpatialOrder` | routing/graph.py, orders.py | 265, 74 | Messages in step 11 (MR 11.3) |
+| `Stated` and its 18 kinds | statements.py | about 350 | Messages in step 11 (MR 11.4) |
+| The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py and the pictures' statements.py and expansion.py call it through `_core` at the swap |
+| `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | Copies |
+| `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new; `finish` calls it at the swap (open question 4) |
+| `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect` |
+| `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap |
+| `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect` |
+| `transformed_side` | routing/transforms.py | 33 | A copy |
+| `LayoutError` | errors.py | 8 | The failure's kind |
+| `circuit_pb2`, `pdk_pb2`, `Pdk` |  |  | Messages, with buffa crates already |
+| NumPy, SciPy's `ndimage` |  |  | Plain vectors; the array rule's closing and labels written in Rust, about 100 lines |
+| `Fraction` |  |  | Arbitrary precision: num-bigint and num-rational, new crates |
+
+So the port adds about 1,000 lines of Python's helpers as Rust, besides the
+lowering, and `cornered`, which has no Python of its own to port: it reads
+KLayout's width and space checks with a euclidean metric on the merged metal,
+which the Rust writes and a test holds to KLayout's answers, recorded from
+KLayout by a script for every arrangement of a few rectangles on a small grid
+and for the 59 layouts' metal.
+
+The other way round, Python outside the package reads the lowering's own
+helpers: the pictures' expansion reads `straight_runs` (82 lines), which becomes
+canonical Rust beside the graph's crate, called through `_core` at the swap;
+proof_soundness_test reads `array_rule.unspaced_arrays`, and native_access_test
+`cut_room.ranges`, each moved into a Rust test or read from the result.
+
+## Side by side
+
+The Rust stands in the lowering's package, beside the Python that it replaces,
+as the rows' crates do: a few crates by the stages above, so that a stage's MR
+rebuilds its crate and those above it; the crate `cpsat` over the C ABI; and
+`lower`, a `rust_binary`. Whatever links `cpsat` builds in OR-Tools' own
+configuration, through native.bzl's transition, a rule beside `native_test` for
+a binary. Nothing of `_core` links them until the swap, and after step 2 the
+port edits no crate that `_core` links: the lowering calls only methods of
+`Rect` that `geometry::Rect` already holds and lists, step 2's full run takes
+the two copies that the helpers add to it (`facing_gap`, `reach`), and the new
+helpers are crates of their own, which `_core` links at the swap. So during the
+port only the Rust's unit tests and the comparison depend on the new crates;
+`bazel test //...` reruns those alone.
+
+Each module's unit tests are Rust, in a `_tests.rs` beside it as the rows'
+crates have them, on one thread, and run in every MR of the port with the
+comparison. A Python test that tests a module directly gives its cases to the
+module's Rust tests.
+
+During the port, the lowering's crates are outside mirrored_test's scan, as they
+copy the Python whole and the comparison holds them to it; at the swap the scan
+reads them, so that a copy of a value type's method in them fails the build
+(decisions/layout_library.md, "A value type's data may be in both languages,
+...").
+
+While the port runs, the Python lowering is the reference and changes only by
+fixes. A fix to code that the Rust has already ported is made in the Rust in the
+same MR, and the comparison, whose Python side is then recomputed, shows both.
+Changes in behaviour wait for the swap, so that each is written once.
+
+**Deferred until after the swap,** each to be written once, in Rust:
+
+- **A stated order that the decide pass's differences rule out.** Where every
+  relation of a stated order's pair is ruled out by the decide pass's
+  differences, the decide pass drops the order, and the lowering fails only in
+  the drawing request. Stating it late in the decide pass (`choose=True`) would
+  make the first request fail and name the order. It moves only lowerings that
+  fail either way, their messages, rooms and failing models, and no successful
+  layout's model or cell; room_test's case of two tap rows on sky130A shows it.
+
+## Comparing
+
+**The requests.** The comparison reads a full recording that MR 11.8's recorder
+writes on demand, outside the source tree
+(`//ic/framework_tests:lowering_requests_record`, run with `bazel run` and
+`--output=<dir>`): every request that drawing the 59 block layouts makes, the
+first, the drawing, the rooms and the needed rooms, one entry per layout; and
+every request that the lowering's tests make, one entry per test, failing ones
+included. So the failure paths are covered as the tests take them before the
+Python white-box tests go. It reads the curated corpus too, which 11.8 checks
+in.
+
+**The trace.** Comparing results alone would say nothing until the Rust is
+whole. So each run of either lowering also writes a trace, a stream of messages
+(trace.proto), one event each:
+
+- `assembled`: each pass's footprints (owner, layer, net, each edge's variable
+  and offset) and its constraints' rows as assembled, before the discovery;
+- `discovered`: what the discovery found (the vias' groups, the orders'
+  candidates, the arrays' selection, the crossings);
+- `model`: each `IntegerMetric` built: its variables in order, its rows (terms,
+  bounds, reason, names, unit, source, axes, edges), the grid, the choices and
+  the determined variables; and, apart from them, the work that it carries in
+  from the metric before it, its bits, which `Constraints.settle` sets on the
+  metric that settling its choices makes (`self.metric.work = old.work`), as the
+  solve's budget spans them;
+- `solve`, `minimum`, `anchored`: each call's arguments, and its result or its
+  failure;
+- `native`: each call of cpsat.h: the entry, a SHA-256 of each array's bytes,
+  the budget's bits; the outcome, the level, the optima, a SHA-256 of the point,
+  the rows, the work's bits, the conflicts and the solves;
+- `drawn`: the realization's shapes by owner.
+
+This is what steps 9 to 11 hashed, before and after each MR, to show that no
+solve and no error moved (lowering.md, step 9's status), as messages rather than
+hashes of Python's types and reprs, so that two languages write the same events
+and a difference prints as text. Each step's Rust compares as far as it gets:
+past what it has ported it stops, exit 3 with the trace so far (during the port
+only), and the trace compares as a prefix. A pass is checked as soon as its
+constraints are assembled, before any of its models is solved.
+
+**The metric replayed.** The Python traces hold every model and every call on
+it, so the Rust metric is checked on its own before any pass is ported: it
+builds each `model` event's metric, sets the work that the event carries in,
+replays its calls in order, and must give each result and each `native` event
+that the Python gave, the conflicts and their certificates among them. The work
+is the only state that a metric takes from outside its constructor's fields: it
+starts at 0 but where `settle` carries it, the count of its solves at 0, and its
+cache of clearances (`_bounds`) empty, which the calls in order fill again as
+the Python's did, a call that the cache answers making no `native` event.
+
+**Where it runs.** The comparison is a program, run by name with `bazel run` on
+a recording's directory, not a test, as the recording is outside the source
+tree. For each request it runs the Python library, with a test-only hook that
+patches it at import as steps 9 to 11's hashing did, so that the library's
+sources stay as they are, and `lower` with `--trace`; it compares the two, event
+by event and then their results, and says how far each request got. It keeps the
+Python's traces and results beside the recording, with a digest of the library's
+sources, and computes them again only where the digest differs: the library
+doesn't change during the port, so the Python runs once a recording. Each port
+MR runs the comparison, with the Rust's unit tests. Drawing the 59 layouts took
+about 1,100 s of CPU, most of it the lowering's: the Python pays its part once,
+and the Rust its own in each MR.
+
+**The small suite,** for good, is MR 11.8's curated corpus: about 20 requests
+from Ledare's own fixtures, one per path of the program, each kind of failure
+among them, each small. Step 11's test runs the Python library and the Python
+binary on each. Step 9 adds each one's expected result as textproto, written by
+an update command (open question 3), first held to the Python, through the
+comparison, then to itself, and a test of `//...` that runs the Rust binary on
+each and compares. After the swap the blocks' goldens still hold every block's
+drawing through `Layout`, so the suite holds the contract: the decisions, the
+rooms and the failures.
+
+## Exactness
+
+- **No layout moves.** A step whose Rust differs stops, and finds why; no Python
+  result is changed to let the Rust pass.
+
+- **First in Python, where the Rust can't compute as the Python does** (step 2):
+
+  - `array_rule._cut_distance` is `(dx * dx + dy * dy) ** 0.5`, libm's `pow`, in
+    six comparisons with a whole space; each becomes a comparison of squares in
+    integers. The distances that a reason prints (array_rule.py:405, the
+    corners' at proofs.py:484, a float from KLayout's points) are rounded by
+    Python's `round`, half to even, of a float; each is stated as an integer
+    rule.
+  - Python's sets iterate in an order that `PYTHONHASHSEED` sets for strs, and
+    that CPython's table sets for ints and tuples of them, which the Rust can't
+    reproduce. Tracing every iteration of the request's mappings and sets, while
+    planning step 11, found no such order reaching a tie-break; the port needs
+    more, the order of a model's rows and of a reason's words too. The library
+    names sets on about 250 lines. Each iteration that reaches a model, a result
+    or a reason is given a stated order.
+  - `round(EQUAL_METAL * 10_000)`, a float, becomes an int constant.
+
+- **In the Rust, as the Python computes:**
+
+  - Python's `//` and `%` floor, Rust's `/` and `%` truncate: about 80 lines of
+    the library divide by `//`, on coordinates that can be negative, and the
+    ceiling idiom `-(-a // b)`. A floor division of the crate's own, tested at
+    every sign.
+  - Python's `min` and `max` return the first of equal keys; Rust's `max_by_key`
+    returns the last (graph_rows.py:329's `max(below, key=...)` ties two shapes
+    that differ only in layer or y0). Sorts are stable, as Python's.
+  - Python's dicts keep their order of insertion; Rust's `HashMap` and `HashSet`
+    iterate in an order random per process. Where an iteration reaches output,
+    an insertion-ordered map (indexmap, a new crate) or a `BTreeMap`.
+  - Python's ints are unbounded. The Rust computes in i64 with overflow checks,
+    as `geometry` and `devices` are built (`-Coverflow-checks=on`); in i128
+    where a product can pass 2^63, as keep_off.py's equal coverage multiplies a
+    gate's area by a factor of another's; and in arbitrary precision where the
+    Python uses `Fraction`: metric.py's certificate of a conflict's sum and its
+    elimination within the box, up to 4,096 inequalities. Where the Python's int
+    reaches NumPy's int64 at the solver's boundary, an overflow raises
+    `OverflowError`, a fault; the Rust's checked conversion faults alike.
+    cpsat.h's own checks (a row that the box could overflow; an optimum compared
+    in 128 bits) are shared.
+  - NumPy and SciPy: metric.py's arrays are the boundary's alone.
+    array_rule.py's closing is a raster: `ndimage.minimum_filter1d` with zeros
+    beyond the edge along each axis, and `ndimage.label`'s clusters,
+    four-connected, numbered in the order that a C-order scan meets them, which
+    `of` reads. The Rust numbers them alike.
+  - The work: CP-SAT's deterministic time is a double, which the metric sums in
+    the order of its solves and subtracts from its budget of 110 units, which a
+    `Constraints` carries on to its next metric (`settle`). The same additions
+    in the same order give the same bits, so the order of the solves is part of
+    the result, not only of the trace.
+  - Strings: Python orders strs by code point and Rust by UTF-8's bytes, the
+    same order; the metric's columns are its variables sorted.
+
+- **Words.** A model's reasons and units are output, as a conflict quotes them,
+  and the refusals' words too, which stay text (Decided, 10), and a failure's
+  `detail`, which the statements' checks, canonical Rust after the port,
+  compose. The Rust writes them as Python does, through `python_format`, and a
+  statement's text as its class's `__str__` writes it. The formats that the
+  lowering's library and the canonical helpers write (statements.py's checks,
+  cut_connections.py, abutment.py's `margins`, `cornered` and `straight_runs`,
+  which write none but statements.py's):
+
+  - `:g`, six significant digits, which `format_g` writes: a length in um,
+    `nm / 1000` (placing.py's and statements.py's `um`, statements.py:838,
+    graph_rows.py:664, proofs.py:257, 258 and 865 to 870); an area in um²,
+    `area / 1e6`, a float division (keep_off.py:724 to 727 and 1177); a
+    percentage, `EQUAL_METAL * 100` (keep_off.py:1152, statements.py:1068); and
+    the budget and the work limit (metric.py:753 and 761);
+  - `.3g`, three significant digits, which `python_format` lacks: a share of a
+    gate's area in per cent (keep_off.py:1157, statements.py:1065 and 1067).
+    Step 2 adds a `g` format of a given precision, with tests of its ties and
+    its exponents against Python's;
+  - `.3f`, its zeros and point stripped (metric.py:514, a conflict's lengths),
+    which `format_fixed` writes;
+  - `!r` of strs, and of tuples and lists of strs and ints (statements.py's
+    problems, widths.py:115, spacings.py:184, keep_off.py:326, proofs.py:166,
+    passes.py:296, array_rule.py:631), which `repr` and its composition write;
+    no float's repr or `str`, and no `%` format;
+  - Python's `round` of a float distance, half to even (array_rule.py:405,
+    proofs.py:484), which step 2 replaces by an integer rule.
+
+  statements.py's `unequal_shares` compares shares, float quotients, by their
+  spread against `EQUAL_METAL + 1e-12`; the Rust computes them by the same IEEE
+  operations in the same order.
+
+- **The solver.** The same cpsat.cc, compiled in the same configuration. The
+  Python links it into an extension and the Rust into an executable; the
+  comparison's `native` events show that each call gives the same point and
+  work. The Rust reaches it through one trait of three calls (`minimize`,
+  `solve`, `narrow`), so that another backend could stand in later.
+
+## Steps
+
+Each step is an MR, or a few. Steps 2 and 10 change Python and run the full
+suite; each other runs the Rust's unit tests and the comparison, and nothing
+else of `//...` reruns.
+
+01. **This proposal,** and the records that it changes first:
+    decisions/layout_library.md's "The layout's geometric core moves to Rust in
+    stages, ...", which rejects a core ported beside Python and switched whole,
+    says why the lowering is ported so (Not chosen, below), and that its entry
+    is a program on messages; rows_in_rust.md's open question on the rest of the
+    core, which put the lowering behind the same extension, points here; and
+    lowering.md links here.
+
+02. **Exact arithmetic and stated orders, in Python,** as Exactness lists; the
+    two copies on `geometry::Rect` that the helpers need, listed and tested; and
+    in `python_format`, which `_core` links through `tech` and `geometry`, the
+    formats that the lowering and the canonical helpers write that it lacks
+    (Exactness, "Words"), with Rust tests that hold them to Python's: so that
+    the port edits no crate of `_core`'s after it. No golden moves, and every
+    solve's model and every error's message and room, hashed before and after as
+    in steps 9 to 11, are the same, also with another `PYTHONHASHSEED`, a
+    difference naming a set of strs that reaches a model. About 100 to 300
+    lines.
+
+03. **CP-SAT from Rust.** A C ABI over cpsat.h (`Minimize`, `Solve`, `Narrow`,
+    the spans as pointers and lengths, the result in buffers that a call frees),
+    the crate `cpsat` safe over it, and the rule that builds a Rust binary in
+    OR-Tools' configuration. Its Rust tests solve metric_corpus.binpb as
+    recorded (its verdicts, optima and conflicts) and cpsat_test.py's cases.
+    `_cpsat.so` is unchanged, so nothing else reruns. About 150 lines of C++,
+    400 of Rust, 60 of Starlark.
+
+04. **The comparison:** trace.proto; the Python's hook, test-only; `lower` in
+    Rust, which decodes a request and stops (exit 3); the comparison's program
+    and the replay's runner, on MR 11.8's curated corpus and on a full recording
+    that 11.8's recorder writes. It compares empty prefixes, and shows the
+    comparison failing where one event of a Python trace is changed by hand.
+    About 1,000 lines of Python, 300 of Rust.
+
+05. **The model and the metric,** about 3,240 lines of Python: placing, rows,
+    request, results, graph_order, constraints (the differences, Bellman-Ford's
+    predecessors, the positive cycles and their periods) and metric (the levels,
+    the narrowing, the certificate, the box's elimination, the anchoring). It
+    compares every model of the recording by replay. Its Rust tests take
+    constraints_test's, conflict_test's and metric_test's cases, and
+    metric_cases.txtpb. Two MRs, the constraints then the metric.
+
+06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
+    graph_footprints, via_rows, via_choices, spacings and widths, with what of
+    cuts, open_orders and proofs the assembly calls; and the helpers that they
+    read, the statements' checks, `cut_connections`, `margins` and the copies,
+    about 900 lines of Python. It compares each pass's `assembled` event, and
+    the metric's events before it. Three MRs or so.
+
+07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
+    keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its
+    recorded answers from KLayout. It compares each `discovered` event and every
+    model and solve of the single-cut and decide passes. It needs open question
+    4's answer, which says whether `finish` calls the Rust `cornered` at the
+    swap. Three or four MRs.
+
+08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
+    realization, assembly and passes. It compares whole traces and every result,
+    the failures and the rooms among them; `lower` stops nowhere. Two or three
+    MRs; cut_room_test's random mirrored cases come over to Rust.
+
+09. **The small suite's expected results:** for each request of MR 11.8's
+    curated corpus, its result as textproto; the update command; and the test
+    that runs the Rust binary on each and compares, which stays when the swap
+    removes 11.8's test of the Python binary. About 300 lines, besides its data.
+
+10. **The swap,** one MR. First the measurement of "The program", whose numbers
+    the MR gives, and the form that they choose; and the full comparison once
+    more on the branch, every request to its end. Then:
+
+    - lowered.py encodes each request, calls the program (or `_lowering`) and
+      decodes its result, raising a failure's class as MR 11.6c's `raised()`
+      does;
+    - Python's other callers of the helpers call them through `_core`;
+    - the `no_dependency_test`s forbid what then carries the lowering in a
+      program's runfiles, in place of `cpsat_extension`: the program, or
+      `_lowering`'s extension, whichever the measurement chose, and both until
+      the other is gone. The test reads the files of a program's runfiles, not
+      what is linked into them, so it can't see a crate linked into `_core`; and
+      no crate of the lowering's is, the helpers that `_core` links at the swap
+      being no drawing;
+    - the Python lowering's algorithms go, with its white-box tests, the hook,
+      the comparison, MR 11.7's Python binary and 11.8's test of it (the small
+      suite's test holds the Rust), `_cpsat`, its stub and tests, nanobind, and
+      the lowering's NumPy and SciPy; the tests elsewhere that reach internals
+      read results or go;
+    - the conventions' records say that the lowering runs as a program.
+
+    No golden moves; the full suite runs once. It deletes about 16,000 lines of
+    the library, the binding's 280 and the white-box tests' 3,700, rewrites
+    parts of about 20 other tests, and adds about 500 lines.
+
+11. **The decisions and the guides.** decisions/authored_routing.md: "The metric
+    solve runs CP-SAT, ...", whose arrays the Rust hands over and whose
+    constraint generation is no longer Python's, and "The lowering is a pure
+    function from data to data, ...", a program; layout_library.md's entries on
+    the core's port, where the Rust `Rect` as Python's one type was deferred
+    until the lowering moved; pdks_and_tools.md's on PyO3's extensions and
+    OR-Tools' configuration; decisions.md's on `finish`'s corners, after open
+    question 4; routing.md and layout.md where they name the lowering's modules
+    or its corpus, and its "Lowering a request", which then describes the Rust
+    `lower`. The proposal moves to `done/`.
+
+Steps 2 and 3 don't depend on each other; step 4 needs MR 11.8; steps 5 to 8
+come in order after 3 and 4; 9 after 8; 10 after 9.
+
+## Starting early
+
+What reads neither step 11's messages nor what MRs 11.2 and 11.6a change of
+metric.py (the conflict rows' axes and edges, the failures as data):
+
+- **Step 3,** the C ABI and the crate `cpsat`, held to metric_corpus.binpb,
+  which exists. It can start now.
+- **Step 2,** in Python. It reads no message, but edits array_rule.py, proofs.py
+  and keep_off.py, as step 11's MRs do (11.2 keep_off.py, 11.6a the failures'
+  raise sites), so it comes after 11.2 and 11.6a, during the rest of step 11 and
+  the rows' port.
+- **Leaf algorithms of steps 5 to 8,** each with its Rust unit tests from the
+  Python's, compared end to end once step 4 exists: cut_room (451 lines of code,
+  on `Rect` alone); the array rule's closing and labels; constraints' difference
+  algorithms (`_longest`, `_positive_cycle`, `_period`, `_Tied`); metric's exact
+  algebra (`_certificate`, `_null_space`, `_in_the_box`, `_proves`), whose rows
+  are terms and bounds; and the helpers `cornered`, with its recorded answers,
+  `cut_connections` and `margins`.
+
+Not earlier: the request's and results' types are 11.5's and 11.6c's messages,
+the metric `Row`'s fields 11.2's, the statements' checks read 11.4's statements,
+and row_places and least_gaps read `rows:placed`, which the rows' step 12 moves
+to Rust.
+
+## Open questions
+
+Each with a recommendation; 1 and 4 are to be answered before the steps that
+they bear on, 1 before the port starts and 4 before step 7.
+
+1. **Lowering.md's step 6, reporting and pinning,** before the port or after the
+   swap. Recommended: after the swap, written once in Rust, unless a block needs
+   it before the port starts; never during it, when it would be written twice.
+   Step 7's lockfile likewise.
+2. **The swap's form:** a subprocess of the program, or `_lowering`, by step
+   10's measurement. Recommended: the subprocess ("The program").
+3. **What the small suite compares against after the swap:** (a) expected
+   results, checked in as textproto and written again by a command, as
+   golden_update writes the goldens; (b) properties of the result (it decodes, a
+   drawing passes the program's own checks, a conflict's rows can't hold
+   together). Recommended: (a). The contract makes each result exact, every
+   coordinate unique under the tie-breaks, so an expected result is
+   well-defined, and a change to it is a diff that review reads; (b) would let a
+   change to what the lowering draws pass wherever the blocks' goldens don't
+   reach, as in a decision or a room.
+4. **`cornered`.** (a) One Rust implementation, `finish`'s and the lowering's,
+   held to KLayout's by the test of recorded answers; decisions.md's "by the
+   decks' own engine" becomes "as the decks' engine finds it, which a test holds
+   it to". (b) `finish` keeps KLayout, and the lowering's Rust is held to it by
+   the same test: two implementations of one rule. Recommended: (a), as decided
+   for helpers, and as a lowering in WebAssembly can't carry KLayout.
+5. **WebAssembly, later.** (a) OR-Tools compiled to wasm, with abseil and
+   protobuf's C++, on one worker and so without threads; its deterministic work
+   must count as natively, or a solve near a limit ends otherwise. A first test
+   would solve metric_corpus.binpb's recorded models through the wrapper in
+   wasm. (b) A pure-Rust exact solver: every optimum is unique under the
+   tie-breaks, so the points would match, but the work-limit and budget outcomes
+   wouldn't, a change to the contract's limits. That is decided later. The port
+   keeps either open: the solver behind one trait, and no I/O, thread or clock
+   in the lowering's crates; crate_universe's platforms (Linux on x86-64 alone
+   today) would gain wasm's.
+
+## Not chosen
+
+- **Stage by stage in production behind `_core`, as the rows' port does.** The
+  rows' pieces have fine-grained callers in `Layout`, the checks and the
+  lowering, so each moved once and every caller called it. The lowering has one
+  caller and four coarse entries; its 26 modules pass internal values
+  (`Constraints`, `Expr`, `Footprint`) among themselves, which each boundary
+  between moved and unmoved stages would convert across an extension; and each
+  step would change `_core` and rerun the suite. Beside the Python, the
+  duplication lasts the port and the swap ends it; the comparison holds the
+  whole function on every request, and the trace each model as soon as the Rust
+  builds it.
+- **The lowering in `_core`:** `_core` isn't built in OR-Tools' configuration,
+  and the checks' programs, which carry `_core`, may not carry the lowering
+  ("The program").
+- **A pure-Rust solver natively:** its work, and so its limits' outcomes, would
+  differ; the C++ gives the same answers and work.
+- **Steps 9 to 11's hashes as the trace:** their encoding is Python's, its
+  types' names and reprs; messages compare across languages and print the first
+  difference.
+- **The trace in the library's Python:** an edit of it would rerun every test
+  that lowers. The hook patches at import, as steps 9 to 11's hashing did.
+- **The full comparison as a test of `//...`:** it runs the lowering of every
+  block and test twice; the small suite, the goldens and the Rust's unit tests
+  hold the contract after the swap.
+- **The Python white-box tests pointed at the Rust:** they test internals that
+  only the Rust has after the swap; their cases become its unit tests.

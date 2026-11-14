@@ -21,7 +21,9 @@ choice under the contract's objective ("Open choices"). The rest is decided as
 each step records it in decisions/authored_routing.md. Steps 9 to 11, proposed,
 come before step 6: the lowering's input and result as protobuf messages, so
 that it could run as a program of its own, on an IR that its clients expand into
-alike ("A program on a general IR").
+alike ("A program on a general IR"). After step 11 the lowering moves to Rust as
+that program ([lowering_in_rust.md](lowering_in_rust.md)), whose open questions
+place step 6 before the port or after it.
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -893,9 +895,13 @@ the loop did, and its goldens move with it.
       results.
     - The conversions, each tested both ways.
     - A binary that reads a request and writes its result.
-    - A corpus of the 59 layouts' requests, as metric_corpus.binpb is the
-      solver's, and a test that the binary's results equal the library's on it,
-      through both requests and the room, failures included.
+    - A small curated corpus of requests from Ledare's fixtures, checked in, one
+      per path of the program, as metric_corpus.binpb is the solver's, and a
+      test that the binary's results equal the library's on it, through both
+      requests and the room, failures included; and a full recording of every
+      block's requests and the lowering's tests', made on demand outside the
+      source tree, for the port to Rust
+      ([lowering_in_rust.md](lowering_in_rust.md)).
 
     Status: the order completion's rule is a field of the request
     (`Request.completion`), the IR's or the IR's reversed, which the caller's

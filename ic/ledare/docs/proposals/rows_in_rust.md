@@ -271,9 +271,11 @@ MR 10.4. (MR 10.5, which 12 waited for, has merged.)
 
 ## Open questions
 
-- **The rest of the core:** the lowering, connectivity, and `Layout`'s wiring
-  and spacing, which layout_library.md lists. Each moves later, behind the same
-  extension, once the lowering's steps 10 and 11 are done.
+- **The rest of the core:** connectivity, and `Layout`'s wiring and spacing,
+  which layout_library.md lists. Each moves later, behind the same extension.
+  The lowering moves otherwise, once its step 11 is done: whole, as a program on
+  messages, beside its Python until a comparison holds the two alike
+  ([lowering_in_rust.md](lowering_in_rust.md)).
 - **The value types in Rust for Python,** which layout_library.md lists with the
   core. They stay Python's until the lowering moves, which makes most of them.
 
