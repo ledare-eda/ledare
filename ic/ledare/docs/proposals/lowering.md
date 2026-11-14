@@ -886,7 +886,10 @@ the loop did, and its goldens move with it.
     candidates and the arrays' selection, which pictures/derived_gaps.py reads
     in place of its three patches. Gaps held equal are a statement by the rows'
     names (`alike`), which `draw` states for the picture and the sign-off table
-    lists, in place of the lowering's `alike` argument; no layout moved.
+    lists, in place of the lowering's `alike` argument; no layout moved. The
+    room holds the orders that the layout states as the draw pass holds them,
+    where every room's single-cut pass had left them out once every lowering
+    completed; only room messages moved.
 
 11. **The messages and the program.**
 

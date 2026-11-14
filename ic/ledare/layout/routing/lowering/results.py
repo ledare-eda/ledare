@@ -243,12 +243,20 @@ class Built(Exception):
     """A lowering's constraints are made (``assembly.lower``'s ``build_only``):
     ``made``, for the room that they need, and the shapes that cross a
     matched band under equal coverage, as it found or took them
-    (``crossings``, `kept_off`)."""
+    (``crossings``, `kept_off`); and where the pass completed before it
+    raised, each order that the layout states with the order by which its
+    solve would hold it (``held``, `Opened.held`)."""
 
-    def __init__(self, made: Made, crossings: frozenset[Crossed]) -> None:
+    def __init__(
+        self,
+        made: Made,
+        crossings: frozenset[Crossed],
+        held: tuple[tuple[SpatialOrder, SpatialOrder | None], ...] = (),
+    ) -> None:
         super().__init__()
         self.made = made
         self.crossings = crossings
+        self.held = held
 
 
 # A difference that the lowering states, b >= a + distance (Constraints.add).

@@ -19,11 +19,11 @@ hold nothing of the placement's, their objects records with the role and
 the net that the graph's order read from their names before (`Object`).
 Each pass gives the lowering whether it completes the orders that the graph
 leaves open: the first request's single-cut and decide passes complete
-them, and the room's single-cut pass holds the stated orders as they do,
-but builds its constraints before it would complete any; the draw pass,
-the crossings' discovery and the constraints built again for the room
-complete none. They complete by the rule that the request names, which the
-caller's side fills (`lowered.RULE`)."""
+them, and the room's single-cut pass, built once through its completion to
+find how its solve holds the stated orders, is built again before it, with
+them so held; the draw pass, the crossings' discovery and the constraints
+built again for the room complete none. They complete by the rule that the
+request names, which the caller's side fills (`lowered.RULE`)."""
 
 from __future__ import annotations
 
@@ -662,11 +662,15 @@ def _pass(called: Mapping[str, Any]) -> str:
     """The pass that a call of `assembly.lower` with the arguments
     ``called`` is: the single-cut pass (``dry``), the decide pass
     (``free_gaps``), the draw pass (``drawing``), or the constraints built
-    alone (``build_only``), "built", which the room reads."""
+    alone (``build_only``), "built", which the room reads; the room's
+    single-cut pass built on through its completion, to find how it holds
+    the orders that the layout states (``holding`` None), "completed"."""
     if called["drawing"]:
         return "draw"
     kind = "single-cut" if called["dry"] else "decide" if called["free_gaps"] else ""
     if called["build_only"]:
+        if called["completing"] and called["holding"] is None:
+            return f"{kind}, completed"
         return f"{kind}, built" if kind else "built"
     return kind
 
@@ -705,8 +709,10 @@ class CompletingTest(unittest.TestCase):
         # it lowered: the rows' track on gf180mcuD, the rows' gap auto, and
         # the vias' at a pinned gap where the track fits, whose decide pass
         # leaves the rows where they stand, so that the first request draws.
-        # The room's single-cut pass holds the stated orders as the first
-        # request's does, but raises Built before it would complete any.
+        # The room's single-cut pass is built once on through its
+        # completion, to find how its solve holds the orders that the layout
+        # states, and again before it, with them so held (room_of_test.py's
+        # `test_the_room_holds_a_stated_order_as_the_draw_pass_holds_it`).
         layout, native = _rows()
         request = lowered.request_of(
             layout.snapshot(), ROWS, ROWS_PINS, objects_of(native)
@@ -751,11 +757,19 @@ class CompletingTest(unittest.TestCase):
                 [("single-cut", True), ("decide", True), ("draw", False)],
             ),
             ("the drawing request", lambda: passes.drawing(drawing), [("draw", False)]),
-            ("the room", lambda: passes.room_of(room), [("single-cut, built", True)]),
+            (
+                "the room",
+                lambda: passes.room_of(room),
+                [("single-cut, completed", True), ("single-cut, built", True)],
+            ),
             (
                 "the room of frames side by side",
                 lambda: passes.room_of(frames_room),
-                [("single-cut, built", True), ("built", False)],
+                [
+                    ("single-cut, completed", True),
+                    ("single-cut, built", True),
+                    ("built", False),
+                ],
             ),
             (
                 "the room needed",

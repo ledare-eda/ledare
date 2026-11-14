@@ -24,7 +24,11 @@ from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     UnspecifiedGeometry,
 )
-from ic.ledare.layout.routing.lowering.open_orders import Opened, opened_orders
+from ic.ledare.layout.routing.lowering.open_orders import (
+    Opened,
+    opened_orders,
+    state_held,
+)
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.lowering.proofs import holding, one_conductor
 from ic.ledare.layout.routing.lowering.reading import Read, RowsHeld
@@ -60,6 +64,7 @@ from ic.ledare.layout.routing.lowering.via_rows import (
     picked,
     site_picks,
 )
+from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.statements import Shielded
 from ic.ledare.layout.tech import Tech
 
@@ -218,9 +223,12 @@ def _discovery(
     crossings: Collection[Crossed] | None,
     build_only: bool,
     dry: bool,
+    holding: Sequence[SpatialOrder],
 ) -> _Discovery:
     """What a lowering states after the graph's relations (`_Discovery`);
-    with ``build_only``, Built once its constraints are made."""
+    with ``build_only``, Built once its constraints are made, with
+    ``holding`` stated, the orders by which the room's pass held those that
+    the layout states (`state_held`)."""
     request = read.request
     tech, graph, terminals, base_shapes = (
         read.tech,
@@ -258,6 +266,13 @@ def _discovery(
         tech=tech,
     )
     if build_only:
+        # The orders that the layout states, which the room's single-cut
+        # pass held out of its discovery for its completion, which this
+        # build doesn't reach, each as the draw pass holds it after the
+        # completion (`held_as_drawn`; decisions/authored_routing.md, "A
+        # lowering that can't hold on native rows says what room between
+        # them it needs").
+        state_held(holding, constraints, assembled.order_spaces)
         raise Built((constraints, len(constraints.added), bounds), crossed)
     # The rows' span, the least after the fewest single cuts, then each row
     # from the bottom up, and the statements' bounds held after the
@@ -819,6 +834,7 @@ def lower(
     free_gaps: bool = False,
     alike: Sequence[Sequence[int]] = (),
     completing: bool = False,
+    holding: Sequence[SpatialOrder] | None = None,
     drawing: bool = False,
     tech: Tech,
 ) -> Drawn:
@@ -858,16 +874,29 @@ def lower(
     it completes the orders that the graph leaves open by the IR's rule
     (`opened_orders`), and holds the orders that the layout states after
     them (`held_orders`, `_held_open`). The room's single-cut pass is
-    ``completing`` too, but with ``build_only`` it raises Built before it
-    would complete any: its flag decides only which of the stated orders
-    its constraints leave to be held after the completion (`held_orders`)."""
+    ``completing`` too, and builds its constraints twice: without
+    ``holding``, it completes, and raises Built with the orders by which its
+    solve would hold the stated ones (`Opened.held`); with ``holding``, the
+    stated orders as the draw pass holds them after the completion
+    (`held_as_drawn`), it raises Built before it would complete, with them
+    stated, so that the room holds none of the completion's choices."""
     read = reading.read(request, graph, pins, objects, tech=tech)
     held_rows = reading.rows_held(request, read.graph, pins, read.objects, free_gaps)
     assembled = graph_footprints.assembled(
         read, held_rows, pins, choices, clustered, completing
     )
+    # The room's single-cut pass, without ``holding``, builds on through
+    # its completion, to find how it holds the stated orders.
+    finding = build_only and completing and holding is None
     discovery = _discovery(
-        read, held_rows, assembled, alike, crossings, build_only, dry
+        read,
+        held_rows,
+        assembled,
+        alike,
+        crossings,
+        build_only and not finding,
+        dry,
+        holding or (),
     )
     opened, found = Opened(), Found()
     # The one solve, as decisions/authored_routing.md's contract reads: the
@@ -885,6 +914,13 @@ def lower(
             read, assembled, discovery, clustered, choices, completing, dry
         )
         opened, found = orders.opened, orders.found
+        if finding:
+            constraints = assembled.constraints
+            raise Built(
+                (constraints, len(constraints.added), assembled.bounds),
+                discovery.crossed,
+                opened.held,
+            )
         solved = _solved(
             read, held_rows, assembled, discovery, orders, choices, dry, drawing
         )

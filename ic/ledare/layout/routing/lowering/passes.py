@@ -35,6 +35,8 @@ from ic.ledare.layout.routing.lowering.metric import (
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.open_orders import (
+    held_as_drawn,
+    held_orders,
     ordered,
     stated_orders,
 )
@@ -180,10 +182,10 @@ def room_of(room: RoomRequest) -> Room | None:
     each set of gaps that the request's statements hold equal (`Alike`)
     held so. None where the rows aren't native, or the constraints couldn't
     be built. Its single-cut pass is ``completing``, as the first request's
-    is (`first`), but raises Built before it would complete any of the
-    orders that the graph leaves open: its flag decides only which of the
-    orders that the layout states its constraints leave to be held after
-    the completion (`held_orders`)."""
+    is (`first`), but completes none of the orders that the graph leaves
+    open: it holds the orders that the layout states out of its discovery,
+    as that pass does, and states each after it as the draw pass holds it
+    (`_single_room`)."""
     request = room.request
     native = request.placed.native_rows
     if native is None:
@@ -669,14 +671,18 @@ def _single_cut(
     completing: bool,
     build_only: bool = False,
     crossings: Collection[Crossed] | None = None,
+    holding: Sequence[SpatialOrder] | None = None,
     tech: Tech,
 ) -> Drawn:
     """The single-cut pass of `_choices_of`, ``assembly.lower`` with every via
     one cut and every gap free (``dry``), completing the graph's open orders
     where ``completing``, which raises Dried once it has solved; with
-    ``build_only``, Built once its constraints are made, before any solve
-    and before it would complete any order, with ``crossings``: those that
-    the room of a failed lowering reads (`_single_room`)."""
+    ``build_only``, Built once its constraints are made, before any solve,
+    with ``crossings``: those that the room of a failed lowering reads
+    (`_single_room`). There, completing, it raises Built after its
+    completion, with the orders by which its solve would hold those that
+    the layout states, where ``holding`` is None, and else before, with
+    ``holding`` stated."""
     return assembly.lower(
         request,
         graph,
@@ -688,6 +694,7 @@ def _single_cut(
         free_gaps=True,
         alike=alike,
         completing=completing,
+        holding=holding,
         tech=tech,
     )
 
@@ -711,10 +718,16 @@ def _single_room(
     lowering's input, the IR and the statements, ..."), the decide pass's
     where it or the draw pass failed. A statement of equal coverage alone
     reads them (`kept_off`), so that without one these are the constraints
-    that the single-cut pass made before its completion, as Built comes
-    before it, the orders that the layout states left out as that pass
-    leaves them to hold after it (``completing``, `held_orders`). None
-    where they couldn't be made."""
+    that the single-cut pass solved but its choices: those that it made
+    before its completion, the orders that the layout states held out of
+    its discovery, and each of those as the draw pass holds it after the
+    completion (`held_as_drawn`): by the completion's relation where it is
+    the same order, its pair, side and layers alike, which keeps a wire's
+    own shapes apart and not its ends' pads, else on its own. The
+    completion's relations are found by building on through it
+    (`Opened.held`). Where the completion itself fails, each stated order
+    on its own. None where they couldn't be made."""
+    holding: tuple[SpatialOrder, ...]
     try:
         _single_cut(
             request,
@@ -725,6 +738,27 @@ def _single_room(
             completing=True,
             build_only=True,
             crossings=crossings,
+            tech=tech,
+        )
+    except Built as found:
+        holding = held_as_drawn(found.held)
+    except WorkLimit:
+        raise
+    except LayoutError:
+        holding = held_orders(request, graph)
+    else:  # pragma: no cover - assembly.lower raises Built when build_only
+        raise AssertionError("a single-cut pass that builds only drew")
+    try:
+        _single_cut(
+            request,
+            graph,
+            pins,
+            objects,
+            alike=alike,
+            completing=True,
+            build_only=True,
+            crossings=crossings,
+            holding=holding,
             tech=tech,
         )
     except Built as built:
