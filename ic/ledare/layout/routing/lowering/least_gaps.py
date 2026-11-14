@@ -91,15 +91,16 @@ def across_rows(conflict: Conflict, framed: bool) -> bool:
     the gaps between them change: a y, or the cell's top or bottom edge;
     and where frames stand side by side (``framed``), an x, or the cell's
     left or right edge, which relate them across the frames. A conflict
-    that relates none can't hold whatever the gaps."""
-    across = ("$left", "$right") if framed else ()
+    that relates none can't hold whatever the gaps. It reads each term's
+    axis and edge (`Row.axes`, `Row.edges`), not its variable's name."""
+    across = ("left", "right") if framed else ()
     return any(
-        name.endswith(".y")
-        or name in ("$top", "$bottom")
-        or (framed and name.endswith(".x"))
-        or name in across
+        axis == "y"
+        or edge in ("top", "bottom")
+        or (framed and axis == "x")
+        or edge in across
         for row in conflict.rows
-        for name, _ in row.terms
+        for axis, edge in zip(row.axes, row.edges, strict=True)
     )
 
 

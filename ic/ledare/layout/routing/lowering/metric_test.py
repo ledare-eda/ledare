@@ -13,6 +13,7 @@ from python.runfiles import runfiles
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat, metric_cases_pb2
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.least_gaps import across_rows
 from ic.ledare.layout.routing.lowering.metric import (
     BINARY,
     BUDGET,
@@ -27,6 +28,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     _Arrays,
     _relation,
 )
+from ic.ledare.layout.routing.lowering.results import Band, Crossing
 from ic.ledare.layout.routing.orders import SpatialOrder
 
 _MINIMIZE = "ic.ledare.layout.routing.lowering.metric._cpsat.minimize"
@@ -81,7 +83,9 @@ class CarriedTest(unittest.TestCase):
             "rows can't hold", conflict, Room(None, conflict=conflict)
         )
         error.orders = (SpatialOrder("left_to_right", ("p", "q")),)
-        error.crossings = frozenset({("p", "m2", ("off",))})
+        error.crossings = frozenset(
+            {Crossing("p", "m2", Band("off", "$row.p", 0, 10, "$zero"))}
+        )
         for copied in (
             error.located(str.upper),
             error.noted("a note"),
@@ -106,10 +110,10 @@ class MetricTest(unittest.TestCase):
         self,
     ) -> None:
         # A point's coordinate as the point, its name dotted as it may be,
-        # and its axis, by its suffix alone, a free centre's and the offset
-        # of a row named x among them, which are the lowering's own points;
-        # another variable, the offset of a row named otherwise or one with
-        # nothing before its suffix, whole and with no axis.
+        # and its axis, by its suffix, a free centre's among them; another
+        # variable whole and with no axis: the lowering's own, its name begun
+        # with $, the offset of a row named x as of a row named otherwise,
+        # or one with nothing before its suffix.
         error = Unanchored(
             ["v.y", "end.C27.load+2.x", "$centre.pair.x", "$row.x", "$row.upper", "y"]
         )
@@ -118,12 +122,57 @@ class MetricTest(unittest.TestCase):
             (
                 ("$centre.pair", "x"),
                 ("$row.upper", ""),
-                ("$row", "x"),
+                ("$row.x", ""),
                 ("end.C27.load+2", "x"),
                 ("v", "y"),
                 ("y", ""),
             ),
         )
+
+    def test_a_row_gives_each_term_s_axis_and_edge(self) -> None:
+        # Of each term, by its place: a point's coordinate's axis, a free
+        # centre's among them; none for the lowering's other variables, a
+        # row named x or y as any, a choice's binary and the origin; and
+        # the cell's edge that a variable is.
+        row = Row(
+            (
+                ("p.y", 1),
+                ("$row.x", 1),
+                ("$top", -1),
+                ("$centre.c.x", 1),
+                ("$choice.z.1", 5),
+                ("$left", 1),
+                ("$zero", 1),
+            ),
+            0,
+            None,
+            "a row of every kind of term",
+        )
+        self.assertEqual(row.axes, ("y", "", "", "x", "", "", ""))
+        self.assertEqual(row.edges, ("", "", "top", "", "", "left", ""))
+
+    def test_a_conflict_relates_across_the_rows_by_its_terms_axes(self) -> None:
+        # A y, or the cell's top or bottom, relates across the rows; where
+        # frames stand side by side, an x or the cell's left or right too.
+        # A row's offset doesn't, whatever the row's name: a row named y is
+        # no coordinate, which its name once read as.
+        def conflict(*names: str) -> Conflict:
+            row = Row(tuple((n, 1) for n in names), 0, None, "")
+            return Conflict((row,), 5, None, 10, "")
+
+        for names, framed, expected in (
+            (("p.y",), False, True),
+            (("$bottom",), False, True),
+            (("p.x",), False, False),
+            (("p.x",), True, True),
+            (("$right",), False, False),
+            (("$right",), True, True),
+            (("$row.y",), False, False),
+            (("$row.x",), True, False),
+            (("$frame.y", "$row.upper"), True, False),
+        ):
+            with self.subTest(names=names, framed=framed):
+                self.assertEqual(across_rows(conflict(*names), framed), expected)
 
     def test_a_query_bound_by_the_box_through_another_column(self) -> None:
         # x - t = 50000, y = 75000 t: the box on y bounds x's minimum at

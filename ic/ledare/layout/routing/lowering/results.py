@@ -250,7 +250,7 @@ class Built(Exception):
     def __init__(
         self,
         made: Made,
-        crossings: frozenset[Crossed],
+        crossings: frozenset[Crossing],
         held: tuple[tuple[SpatialOrder, SpatialOrder | None], ...] = (),
     ) -> None:
         super().__init__()
@@ -299,10 +299,31 @@ class CutChoice:
     free: str = ""
 
 
-# A shape's crossing of a band of a statement of equal coverage, as the
-# decide pass classifies it (`kept_off`): its owner, its layer and the
-# band's key.
-Crossed = tuple[str, str, tuple[object, ...]]
+@dataclass(frozen=True)
+class Band:
+    """A band of the gates of a statement of matching, the gates of one
+    statement, of one extent in y and of one row and frame, as the keep-off
+    finds them (`keep_off._bands`): the statement, by its text; the
+    variable that its gates move with in y, a row's offset, ``$zero`` where
+    none, and their bottom and top above it; and the variable that they
+    move with in x, a frame's offset, ``$zero`` where none."""
+
+    statement: str
+    row: str
+    y0: int
+    y1: int
+    frame: str
+
+
+@dataclass(frozen=True)
+class Crossing:
+    """A shape's crossing of a band of a statement of equal coverage, as
+    the decide pass classifies it (`kept_off`): its owner, its layer and
+    the band (`Band`)."""
+
+    owner: str
+    layer: str
+    band: Band
 
 
 class Dried(Exception):
@@ -351,7 +372,7 @@ class Decided(Exception):
     orders: tuple[SpatialOrder, ...]
     apart: tuple[int, ...]
     clusters: Clusters
-    crossings: frozenset[Crossed]
+    crossings: frozenset[Crossing]
     # What the pass found in its discovery problem, which ``assembly.lower``
     # gives it.
     found: Found = field(default_factory=Found)
@@ -383,7 +404,7 @@ class Decision:
     orders: tuple[SpatialOrder, ...]
     apart: tuple[int, ...]
     clusters: Clusters
-    crossings: frozenset[Crossed]
+    crossings: frozenset[Crossing]
     choices: tuple[CutChoice, ...]
     targets: Mapping[str, frozenset[str]]
     stated: frozenset[str]

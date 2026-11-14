@@ -37,7 +37,7 @@ from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
     Built,
     Clusters,
-    Crossed,
+    Crossing,
     CutChoice,
     Decided,
     Discovery,
@@ -81,7 +81,7 @@ def _decide(
     row_names: Sequence[str],
     free_rows: Sequence[str],
     rows_at: Mapping[str, int],
-    discovered: tuple[Clusters, frozenset[Crossed]],
+    discovered: tuple[Clusters, frozenset[Crossing]],
     dry: bool,
     drawing: bool,
     own_variables: Sequence[str] = (),
@@ -145,7 +145,7 @@ def _decided(
     placed: Rows | None,
     free_rows: Sequence[str],
     rows_at: Mapping[str, int],
-    discovered: tuple[Clusters, frozenset[Crossed]],
+    discovered: tuple[Clusters, frozenset[Crossing]],
     row_names: Sequence[str],
 ) -> Decided:
     """What a decide pass decided (`Decided`): ``chosen``, each choice's
@@ -186,7 +186,7 @@ class _Discovery(NamedTuple):
 
     gates: list[Gate]
     ruled_out: Conflict | None
-    crossed: frozenset[Crossed]
+    crossed: frozenset[Crossing]
     big: int
     spans: list[tuple[str, Mapping[str, int]]]
     row_ties: list[str]
@@ -220,7 +220,7 @@ def _discovery(
     held_rows: RowsHeld,
     assembled: Assembled,
     alike: Sequence[Sequence[int]],
-    crossings: Collection[Crossed] | None,
+    crossings: Collection[Crossing] | None,
     build_only: bool,
     dry: bool,
     holding: Sequence[SpatialOrder],
@@ -829,7 +829,7 @@ def lower(
     build_only: bool = False,
     dry: bool = False,
     clustered: Clusters | None = None,
-    crossings: Collection[Crossed] | None = None,
+    crossings: Collection[Crossing] | None = None,
     choices: Sequence[CutChoice] = (),
     free_gaps: bool = False,
     alike: Sequence[Sequence[int]] = (),
