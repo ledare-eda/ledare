@@ -1,4 +1,4 @@
-//! Mirror images in a symmetric layout (rows/mirroring.py): of devices
+//! Mirror images in a symmetric layout: of devices
 //! ([`images`]) and nets ([`mirror_map`]), from the rows of transistors.
 //!
 //! `mirror_map` maps each device of a mirrored row to its image (the device
@@ -10,8 +10,8 @@
 //! its image's image; a net on the axis, such as a tail's or the supply, is
 //! its own image. Nets only in rows that aren't mirrored aren't in the map.
 //!
-//! Each map is in the order of a dict that Python fills as mirroring.py
-//! did, which its callers may iterate.
+//! Each map is in the order of a dict that Python fills as the Python
+//! mirroring that this replaced did, which its callers may iterate.
 
 use std::collections::BTreeSet;
 

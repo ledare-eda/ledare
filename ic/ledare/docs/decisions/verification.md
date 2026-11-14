@@ -5895,56 +5895,56 @@ reads the second as:
   under n+ in the n-wells that touch for one in them), flat, a placed block's
   taps too, the nearest by the distance between the rectangles;
 - the minimum distance: what the rows' stacking puts between the row's diffusion
-  and a tap row beside it with no gap asked for (`stacking.least_gap`, the
+  and a tap row beside it with no gap asked for (`stacking::least_gap`, the
   function that `native_offsets` stacks rows by), of the rows as the rows draw
   them (`_Rows`), at the poly and diffusion figures that the block states keep
   the PDK's least, which the cell records (`least_rows`, `scoped`): the finger's
   row, the one of the rows' transistor rows that the cell records as they
   finally stand (cell.proto's `TransistorRow`) whose diffusion holds its
   channel, each recorded row's fingers its own, as the rows draw it from its
-  plan (`building.build_mos`), its groups, flips, marks, dummies and butted
-  taps, turned as it stands, its heads on the nets that keep single cuts one
-  cut; and the tap, as the rows draw it where it stands in its cell: a tap row
-  that the cell records of the rows' tap rows (`TapRow`), of its length
-  (`mos.tap_row`), of its rows of contacts and its rail's height, as a block may
-  state a rail taller or a matched group's net ask one; a guard ring's column,
-  as the rows draw a ring's columns between its net's tap rows that the cell
-  records (`rings.Columns.drawn`); or a butted tap, as its transistor row draws
-  it from the plan that the cell records; a placed block's tap drawn again in
-  the block's own cell, held to its drawing there, and placed in the top's by
-  the block's placement. A butted tap of the source's own row stands where the
-  rows butt it, against the row's diffusion, its least none; one of another row,
-  a placed block's or across a passive row, stands as the rows stack its row,
-  and on from that row's diffusion edge as far as the row draws it. Turned so
-  that the tap stands above the row: across it where the tap stands beside the
-  source's region, beyond its end along it where it stands beside its end,
-  across it where it stands at a corner. Each row and tap so drawn again is held
-  to what the cell drew there: the row's diffusion, with every rectangle of
-  diffusion that the cell draws joined to it, along an edge alone too, so that
-  no diffusion drawn against the row escapes, its contacts within their bound,
-  and the tap's diffusion, exactly; and every other shape of either, on every
-  layer that the stacking reads, its poly, heads' pads, straps, rails and the
-  tap's contacts among them, within what the cell drew on its layer, as a shape
-  larger than the cell's could only raise the limit, and a smaller one errs
-  towards a finding, the safe side. Routing adds metal to the rows' and takes
-  none away, so the rows' metal lies within the cell's, as it does on every
-  block. The containment is of the cell's drawing on a layer as a whole, whoever
-  drew it, and so can't tell a rebuilt shape's metal from routing's: a rail
-  recorded taller than the rows drew it would pass where routing on its net
-  covers the extra, which only a corrupted record or a recording bug could make,
-  as the rows record what they draw and no builder records otherwise. Where a
-  row or a tap isn't so held, the check reports that it can't measure the cell,
-  naming the row or the tap (`RebuildError`), never a limit of another
-  geometry's; so too a held finger whose channel no recorded row holds, and a
-  nearest tap that the rows didn't draw, a block's own `Layout.add` of a tap,
-  which the check can't draw again: an error that no decline lifts, so a block
-  whose held source stands nearest such a tap can't pass this guideline. On from
-  the row's diffusion edge to the source as far as the source stands within the
-  row as drawn again, so that a narrower finger's limit is as much further as
-  its source is. The distance alone is measured of the cell, diffusion to
-  diffusion, which routing doesn't draw. Every block's held sources on both PDKs
-  stand at their least or beyond it, those that the rows stack beside a tap row
-  at exactly it, and every row and tap that the check draws again is held to the
+  plan (`building::redrawn`), its groups, flips, marks, dummies and butted taps,
+  turned as it stands, its heads on the nets that keep single cuts one cut; and
+  the tap, as the rows draw it where it stands in its cell: a tap row that the
+  cell records of the rows' tap rows (`TapRow`), of its length (`mos.tap_row`),
+  of its rows of contacts and its rail's height, as a block may state a rail
+  taller or a matched group's net ask one; a guard ring's column, as the rows
+  draw a ring's columns between its net's tap rows that the cell records
+  (`rings::recorded`); or a butted tap, as its transistor row draws it from the
+  plan that the cell records; a placed block's tap drawn again in the block's
+  own cell, held to its drawing there, and placed in the top's by the block's
+  placement. A butted tap of the source's own row stands where the rows butt it,
+  against the row's diffusion, its least none; one of another row, a placed
+  block's or across a passive row, stands as the rows stack its row, and on from
+  that row's diffusion edge as far as the row draws it. Turned so that the tap
+  stands above the row: across it where the tap stands beside the source's
+  region, beyond its end along it where it stands beside its end, across it
+  where it stands at a corner. Each row and tap so drawn again is held to what
+  the cell drew there: the row's diffusion, with every rectangle of diffusion
+  that the cell draws joined to it, along an edge alone too, so that no
+  diffusion drawn against the row escapes, its contacts within their bound, and
+  the tap's diffusion, exactly; and every other shape of either, on every layer
+  that the stacking reads, its poly, heads' pads, straps, rails and the tap's
+  contacts among them, within what the cell drew on its layer, as a shape larger
+  than the cell's could only raise the limit, and a smaller one errs towards a
+  finding, the safe side. Routing adds metal to the rows' and takes none away,
+  so the rows' metal lies within the cell's, as it does on every block. The
+  containment is of the cell's drawing on a layer as a whole, whoever drew it,
+  and so can't tell a rebuilt shape's metal from routing's: a rail recorded
+  taller than the rows drew it would pass where routing on its net covers the
+  extra, which only a corrupted record or a recording bug could make, as the
+  rows record what they draw and no builder records otherwise. Where a row or a
+  tap isn't so held, the check reports that it can't measure the cell, naming
+  the row or the tap (`RebuildError`), never a limit of another geometry's; so
+  too a held finger whose channel no recorded row holds, and a nearest tap that
+  the rows didn't draw, a block's own `Layout.add` of a tap, which the check
+  can't draw again: an error that no decline lifts, so a block whose held source
+  stands nearest such a tap can't pass this guideline. On from the row's
+  diffusion edge to the source as far as the source stands within the row as
+  drawn again, so that a narrower finger's limit is as much further as its
+  source is. The distance alone is measured of the cell, diffusion to diffusion,
+  which routing doesn't draw. Every block's held sources on both PDKs stand at
+  their least or beyond it, those that the rows stack beside a tap row at
+  exactly it, and every row and tap that the check draws again is held to the
   cell's. A source further than that falls short: a stated gap between the row
   and its taps, a routing channel, another row or a passive row between them, or
   its nearest tap beyond its row's end, whatever routing joins the row to the
@@ -6074,10 +6074,10 @@ as the redundant cuts' check reads the single cuts that a block states:
   fits in it (`primitives.cuts`), a tap row's within its tap's enclosure, a
   column's within it across and along it from a contact's space beyond one of
   the ring's net's tap rows' contacts to a contact's space short of the next's,
-  which the rows' columns fill (`rings.Columns.drawn`); where the PDK keeps a
-  larger space in an array (GF180MCU's CO.2b) and the column's rows are as many
-  as an array counts, at the array's space both ways and from the tap rows'
-  contacts, with which its own may form one array as the deck reads one
+  which the rows' columns fill (`rings::drawn`); where the PDK keeps a larger
+  space in an array (GF180MCU's CO.2b) and the column's rows are as many as an
+  array counts, at the array's space both ways and from the tap rows' contacts,
+  with which its own may form one array as the deck reads one
   (`primitives.ring_space`); and the ring's `m1` on its net is closed around its
   rows, which `finish` holds too ("A guard ring's tap and its metal are each
   closed ...", above); and each side's metal, item 4's other half, as wide as

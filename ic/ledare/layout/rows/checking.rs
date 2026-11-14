@@ -62,7 +62,7 @@ impl Problem {
 pub type Devices = BTreeMap<String, Mosfet>;
 
 /// Whether a row of `kind`, as `mos.Row.kind`, is in an n-well: PMOS rows
-/// and well taps (rows/planning.py's `in_well`).
+/// and well taps.
 pub fn in_well(kind: &str) -> bool {
     matches!(kind, "pmos" | "ntap")
 }

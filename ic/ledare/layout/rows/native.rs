@@ -1648,7 +1648,7 @@ fn described(
 }
 
 /// The rows' MOSFETs of their dummies, those on one set of nets and of one
-/// size as one with their fingers added up (building.py's `gathered`).
+/// size as one with their fingers added up (`building::gathered`).
 fn gathered(dummies: &[Mosfet]) -> Vec<Mosfet> {
     let keys: Vec<(building::DummyKey, i64)> = dummies
         .iter()

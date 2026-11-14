@@ -1,10 +1,19 @@
-//! What building_test.py, which tests the building through building.py,
-//! doesn't reach: the order in which the dummies are gathered, Python's
-//! str of their keys, and the words of a strict zip.
+//! The building's tests: each transistor row drawn in its own coordinates
+//! ([`build_mos`], [`upright`]), centred, its symmetric halves mirror
+//! images where they share diffusion alike, its heads, straps, nitride
+//! poly cuts and stepped regions; the axis' clearance; rows turned over and
+//! moved with all they hold; the order in which the dummies are gathered,
+//! Python's str of their keys, and the words of a strict zip.
+
+use std::collections::BTreeSet;
 
 use super::*;
-use crate::fixtures::{r, row};
-use crate::planning::TapRow;
+use crate::fixtures::{
+    PAIR, PDKS, along, closer, min_length, mirrored, mosfet, pair, pair_image, planned, r, row,
+    tech, varied, with_layer,
+};
+use crate::planning::{TapRow, group};
+use crate::text::set_order;
 
 fn key(d: &str, cell: &str, polarity: i64, width: i64) -> DummyKey {
     (
@@ -79,4 +88,1024 @@ fn a_row_moved_and_turned_keeps_its_other_fields() {
     assert_eq!(over.shapes[0].rect, r(0, -300, 1000, 0));
     assert_eq!(over.rail, Some(r(0, -250, 1000, -50)));
     assert_eq!((over.end, over.contact_rows), (7, 2));
+}
+
+// The building of transistor rows.
+
+/// Along the middle of the fingers, 1 um wide.
+const MIDDLE: i64 = 500;
+
+fn least() -> LeastRows {
+    LeastRows::default()
+}
+
+/// `fingers` fingers 1 um wide of an NMOS transistor, its source on `s`,
+/// drain on `d` and gate on `g`, of the PDK's least core length unless
+/// `length` is given.
+fn nfet(
+    tech: &Tech,
+    device: &str,
+    (s, d, g): (&str, &str, &str),
+    fingers: i64,
+    length: i64,
+) -> Group {
+    let mut m = mosfet(s, d, 1000, g, "vss", 1);
+    m.length_nm = if length == 0 {
+        min_length(tech.pdk())
+    } else {
+        length
+    };
+    group(device, &m, fingers, false, false)
+}
+
+/// A row of `groups` as planning makes it: one that isn't mirrored, or,
+/// where `images` are given, a symmetric one of `groups` and their images
+/// (in the same order, before mirroring), with `marks` between them.
+fn mos_row(groups: Vec<Group>, images: Option<Vec<Group>>, marks: &[&str]) -> MosRow {
+    MosRow {
+        source: Some("line 1".to_string()),
+        groups,
+        symmetric: images.is_some(),
+        images: images.unwrap_or_default(),
+        up: true,
+        dummies: 0,
+        butted: false,
+        marks: marks.iter().map(|m| m.to_string()).collect(),
+    }
+}
+
+/// The widths of `row`'s groups and of its images, each in the order in
+/// which Python's set of them iterates, as the placement gives them
+/// (`text::set_order`).
+fn widths(row: &MosRow) -> Widths {
+    Widths {
+        groups: set_order(row.groups.iter().map(|g| g.width)),
+        images: set_order(row.images.iter().map(|g| g.width)),
+    }
+}
+
+/// `row` built as the placement builds it, no head
+/// on a net of single cuts.
+fn build(tech: &Tech, row: &MosRow) -> Result<mos::Row> {
+    build_mos(tech, least(), row, &[], &widths(row))
+}
+
+fn built(tech: &Tech, row: &MosRow) -> mos::Row {
+    build(tech, row).expect("the row builds")
+}
+
+/// Rows of each kind that `build_mos` draws: one that isn't mirrored, and
+/// symmetric ones whose halves meet at the axis in each way.
+fn cases(tech: &Tech) -> Vec<(&'static str, MosRow)> {
+    // Each group's source, drain, gate and fingers, unflipped.
+    let half = |prefix: &str, groups: &[(&str, &str, &str, i64)]| -> Vec<Group> {
+        groups
+            .iter()
+            .enumerate()
+            .map(|(i, &(s, d, g, f))| nfet(tech, &format!("{prefix}{i}"), (s, d, g), f, 0))
+            .collect()
+    };
+    let pair = |left: &[(&str, &str, &str, i64)], right: &[(&str, &str, &str, i64)]| {
+        mos_row(half("L", left), Some(half("R", right)), &[])
+    };
+    vec![
+        (
+            "plain",
+            mos_row(vec![nfet(tech, "M1", ("a", "b", "g"), 2, 0)], None, &[]),
+        ),
+        // Both halves end on t, with one gate net: one head across the axis.
+        (
+            "joined",
+            pair(&[("o1", "t", "g", 1)], &[("o2", "t", "g", 1)]),
+        ),
+        // Both end on t, with a gate net each.
+        (
+            "shared",
+            pair(&[("o1", "t", "i1", 1)], &[("o2", "t", "i2", 1)]),
+        ),
+        // One ends on o1, the other on o2.
+        (
+            "apart",
+            pair(&[("t", "o1", "g", 1)], &[("t", "o2", "g", 1)]),
+        ),
+        // Halves that share diffusion alike, but with one head on the left
+        // for two groups and on the right for one, as where gate nets have
+        // no image (a current mirror's).
+        (
+            "heads",
+            pair(
+                &[("x", "n", "g", 1), ("n", "t", "g", 3)],
+                &[("x2", "n2", "h", 1), ("n2", "t", "g", 3)],
+            ),
+        ),
+        // Halves that don't share diffusion alike: the left's groups share
+        // n, the right's don't.
+        (
+            "unlike",
+            pair(
+                &[("x", "n", "g", 1), ("n", "t", "g", 3)],
+                &[("x2", "n2", "g", 1), ("k2", "t", "g", 3)],
+            ),
+        ),
+    ]
+}
+
+fn case(tech: &Tech, name: &str) -> MosRow {
+    cases(tech)
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, row)| row)
+        .expect("a case")
+}
+
+/// The spans of x that `shapes` on `layer` cover along y, whatever their
+/// nets, from the left.
+fn islands(shapes: &[Shape], layer: &str, y: i64) -> Vec<(i64, i64)> {
+    let anonymous: Vec<Shape> = shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| Shape::new(layer, s.rect, ""))
+        .collect();
+    along(&anonymous, y).remove("").unwrap_or_default()
+}
+
+/// The row's nitride poly cuts.
+fn cuts(row: &mos::Row) -> Vec<Rect> {
+    row.shapes
+        .iter()
+        .filter(|s| s.layer == "npc")
+        .map(|s| s.rect)
+        .collect()
+}
+
+/// The shapes on `layer` that reach across the axis.
+fn across<'a>(shapes: &'a [Shape], layer: &str) -> Vec<&'a Shape> {
+    shapes
+        .iter()
+        .filter(|s| s.layer == layer && s.rect.x0 < 0 && 0 < s.rect.x1)
+        .collect()
+}
+
+/// Whether `a` and `b` stand at least `space` apart.
+fn apart_by(a: &Rect, b: &Rect, space: i64) -> bool {
+    let space = u128::from(space.unsigned_abs());
+    a.squared_distance(b).is_some_and(|d| d >= space * space)
+}
+
+fn shape_key(s: &Shape) -> (String, Rect, String) {
+    (s.layer.clone(), s.rect, s.net.clone())
+}
+
+fn sorted_fingers(fingers: &[(String, i64)]) -> Vec<(String, i64)> {
+    let mut found = fingers.to_vec();
+    found.sort();
+    found
+}
+
+fn fingers(given: &[(&str, i64)]) -> Vec<(String, i64)> {
+    let named: Vec<(String, i64)> = given.iter().map(|(d, n)| (d.to_string(), *n)).collect();
+    sorted_fingers(&named)
+}
+
+/// A row that isn't mirrored is `mos`'s, moved along x by whole grid steps
+/// to put the middle of its diffusion on x = 0, rounded down to the grid.
+/// A finger a grid step longer makes the diffusion an odd number of grid
+/// steps long, its middle half a step off the grid.
+#[test]
+fn a_row_is_centred_on_the_middle_of_its_diffusion() {
+    for name in PDKS {
+        let tech = tech(name);
+        let shortest = min_length(tech.pdk());
+        for length in [shortest, shortest + tech.grid()] {
+            let at = format!("{name}, length {length}");
+            let groups = vec![nfet(&tech, "M1", ("s", "d", "g"), 1, length)];
+            let options = mos::RowOptions {
+                widths: vec![1000],
+                ..mos::RowOptions::default()
+            };
+            let drawn = mos::mos_row(&tech, least(), &groups, &options).unwrap();
+            let built = built(&tech, &mos_row(groups, None, &[]));
+            let dx = built.active.x0 - drawn.active.x0;
+            assert_eq!(dx % tech.grid(), 0, "{at}");
+            let moved: Vec<Shape> = drawn
+                .shapes
+                .iter()
+                .map(|s| Shape::new(&s.layer, s.rect.moved(dx, 0), &s.net))
+                .collect();
+            assert_eq!(built.shapes, moved, "{at}");
+            let terminals: Vec<mos::Terminal> = drawn
+                .terminals
+                .iter()
+                .map(|t| mos::Terminal {
+                    net: t.net.clone(),
+                    side: t.side,
+                    strap: t.strap.moved(dx, 0),
+                    matched: false,
+                })
+                .collect();
+            assert_eq!(built.terminals, terminals, "{at}");
+            assert_eq!(
+                (built.bottom, built.top, built.kind.as_str(), &built.fingers),
+                (
+                    drawn.bottom,
+                    drawn.top,
+                    "nmos",
+                    &vec![("M1".to_string(), 1)]
+                ),
+                "{at}"
+            );
+            // Its middle at x = 0, or half a grid step right of it.
+            assert!(
+                [0, tech.grid()].contains(&(built.active.x0 + built.active.x1)),
+                "{at}"
+            );
+        }
+    }
+}
+
+/// The pair's row is drawn half by half, the right half mirrored: its
+/// shapes and terminals are mirror images, each on its net's image.
+#[test]
+fn the_halves_of_a_symmetric_row_are_mirror_images() {
+    let image = pair_image();
+    for name in PDKS {
+        let tech = tech(name);
+        let (rows, _) = planned(PAIR, &pair(tech.pdk(), 2000));
+        // Bottom up: the tap, the tail, then the pair.
+        let Row::Mos(row) = &rows[2] else {
+            panic!("{name}: the pair's row is a transistor row");
+        };
+        let built = built(&tech, row);
+        let shapes: BTreeSet<_> = built.shapes.iter().map(shape_key).collect();
+        let images: BTreeSet<_> = built
+            .shapes
+            .iter()
+            .map(|s| shape_key(&mirrored(s, &image)))
+            .collect();
+        assert_eq!(images, shapes, "{name}");
+        let terminals: BTreeSet<(String, &str, Rect)> = built
+            .terminals
+            .iter()
+            .map(|t| (t.net.clone(), t.side, t.strap))
+            .collect();
+        let images: BTreeSet<(String, &str, Rect)> = terminals
+            .iter()
+            .map(|(net, side, strap)| {
+                (
+                    image.get(net).unwrap_or(net).clone(),
+                    *side,
+                    r(-strap.x1, strap.y0, -strap.x0, strap.y1),
+                )
+            })
+            .collect();
+        assert_eq!(images, terminals, "{name}");
+    }
+}
+
+/// Where the halves don't share diffusion alike, they aren't mirror
+/// images: the left half's groups share n, in one diffusion with the
+/// right's last group across the axis, and the right half's first group is
+/// apart. Each half has its own nets.
+#[test]
+fn each_half_is_drawn_from_its_own_groups() {
+    for name in PDKS {
+        let tech = tech(name);
+        let built = built(&tech, &case(&tech, "unlike"));
+        let found = islands(&built.shapes, "diff", MIDDLE);
+        let [shared, apart] = found[..] else {
+            panic!("{name}: two islands of diffusion, {found:?}");
+        };
+        assert!(shared.0 < 0 && 0 < shared.1, "{name}");
+        assert!(
+            apart.0 - shared.1 >= tech.space("diff", None).unwrap(),
+            "{name}"
+        );
+        let diff: Vec<&Shape> = built
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff" && !s.net.is_empty())
+            .collect();
+        let nets = |left: bool| -> BTreeSet<&str> {
+            diff.iter()
+                .filter(|s| if left { s.rect.x1 <= 0 } else { s.rect.x0 >= 0 })
+                .map(|s| s.net.as_str())
+                .collect()
+        };
+        assert_eq!(nets(true), BTreeSet::from(["x", "n", "t"]), "{name}");
+        assert_eq!(
+            nets(false),
+            BTreeSet::from(["x2", "n2", "k2", "t"]),
+            "{name}"
+        );
+        assert_eq!(
+            sorted_fingers(&built.fingers),
+            fingers(&[("L0", 1), ("L1", 3), ("R0", 1), ("R1", 3)]),
+            "{name}"
+        );
+    }
+}
+
+/// Both halves end on t: its region is one, centred on the axis, with one
+/// strap there, and the diffusion is one from end to end.
+#[test]
+fn diffusion_is_shared_across_the_axis_where_both_halves_end_on_one_net() {
+    for name in PDKS {
+        for which in ["joined", "shared"] {
+            let tech = tech(name);
+            let built = built(&tech, &case(&tech, which));
+            let regions = across(&built.shapes, "diff");
+            let [region] = regions[..] else {
+                panic!("{name}, {which}: one region across the axis, {regions:?}");
+            };
+            assert_eq!(
+                (region.net.as_str(), region.rect.x0),
+                ("t", -region.rect.x1),
+                "{name}, {which}"
+            );
+            let straps: Vec<&mos::Terminal> = built
+                .terminals
+                .iter()
+                .filter(|t| t.side == "sd" && t.strap.x0 < 0 && 0 < t.strap.x1)
+                .collect();
+            let [strap] = straps[..] else {
+                panic!("{name}, {which}: one strap across the axis, {straps:?}");
+            };
+            assert_eq!(
+                (strap.net.as_str(), strap.strap.x0),
+                ("t", -strap.strap.x1),
+                "{name}, {which}"
+            );
+            assert_eq!(
+                islands(&built.shapes, "diff", MIDDLE),
+                [(built.active.x0, built.active.x1)],
+                "{name}, {which}"
+            );
+        }
+    }
+}
+
+/// The halves end on o1 and o2: their diffusion keeps the space of
+/// diffusion apart, and their straps nearest the axis keep
+/// `axis_clearance` from it, for their tracks to share a height.
+#[test]
+fn halves_that_end_on_different_nets_keep_apart_from_the_axis() {
+    for name in PDKS {
+        let tech = tech(name);
+        let built = built(&tech, &case(&tech, "apart"));
+        assert!(across(&built.shapes, "diff").is_empty(), "{name}");
+        let found = islands(&built.shapes, "diff", MIDDLE);
+        let [left, right] = found[..] else {
+            panic!("{name}: two islands of diffusion, {found:?}");
+        };
+        assert!(
+            right.0 - left.1 >= tech.space("diff", None).unwrap(),
+            "{name}"
+        );
+        let nearest = built
+            .terminals
+            .iter()
+            .map(|t| t.strap.cx().abs())
+            .min()
+            .unwrap();
+        assert!(
+            nearest >= axis_clearance(&tech, least(), false).unwrap(),
+            "{name}"
+        );
+        let nets: BTreeSet<&str> = built
+            .terminals
+            .iter()
+            .filter(|t| t.strap.cx().abs() == nearest)
+            .map(|t| t.net.as_str())
+            .collect();
+        assert_eq!(nets, BTreeSet::from(["o1", "o2"]), "{name}");
+    }
+}
+
+/// Both halves' last gates are on g: one head reaches across the axis,
+/// symmetric about it, with one strap on the axis.
+#[test]
+fn heads_are_joined_where_both_halves_end_on_one_gate_net() {
+    for name in PDKS {
+        let tech = tech(name);
+        let built = built(&tech, &case(&tech, "joined"));
+        let heads = across(&built.shapes, "poly");
+        let [head] = heads[..] else {
+            panic!("{name}: one head across the axis, {heads:?}");
+        };
+        assert_eq!(
+            (head.net.as_str(), head.rect.x0),
+            ("g", -head.rect.x1),
+            "{name}"
+        );
+        let gates: Vec<&mos::Terminal> = built
+            .terminals
+            .iter()
+            .filter(|t| t.side == "gate")
+            .collect();
+        let [strap] = gates[..] else {
+            panic!("{name}: one gate strap, {gates:?}");
+        };
+        assert_eq!(
+            (strap.net.as_str(), strap.strap.x0),
+            ("g", -strap.strap.x1),
+            "{name}"
+        );
+    }
+}
+
+/// The halves' last gates are on i1 and i2: their heads don't reach the
+/// axis, and keep the space of poly from each other across it.
+#[test]
+fn heads_on_different_gate_nets_keep_the_space_of_poly() {
+    for name in PDKS {
+        let tech = tech(name);
+        let built = built(&tech, &case(&tech, "shared"));
+        assert!(across(&built.shapes, "poly").is_empty(), "{name}");
+        let space = tech.space("poly", None).unwrap();
+        let poly: Vec<&Shape> = built.shapes.iter().filter(|s| s.layer == "poly").collect();
+        for a in &poly {
+            for b in &poly {
+                if (a.net.as_str(), b.net.as_str()) == ("i1", "i2") {
+                    assert!(apart_by(&a.rect, &b.rect, space), "{name}: {a:?}, {b:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Both halves' last gates are on g, but the left's head is for two groups
+/// and the right's for one: a joined head, symmetric about the axis, would
+/// reach over the right's first gate, on h. The heads stay apart, and no
+/// shapes of different nets touch.
+#[test]
+fn heads_are_joined_only_with_as_many_groups_on_either_side() {
+    for name in PDKS {
+        let tech = tech(name);
+        let built = built(&tech, &case(&tech, "heads"));
+        assert!(across(&built.shapes, "poly").is_empty(), "{name}");
+        assert!(closer(&built.shapes, 0).is_empty(), "{name}");
+        let space = tech.space("poly", None).unwrap();
+        let poly: Vec<&Shape> = built.shapes.iter().filter(|s| s.layer == "poly").collect();
+        for a in poly.iter().filter(|s| s.net == "h") {
+            for b in poly.iter().filter(|s| s.net != "h") {
+                assert!(apart_by(&a.rect, &b.rect, space), "{name}: {a:?}, {b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn no_shapes_of_different_nets_touch() {
+    for name in PDKS {
+        let tech = tech(name);
+        for (which, row) in cases(&tech) {
+            let built = built(&tech, &row);
+            assert!(closer(&built.shapes, 0).is_empty(), "{name}, {which}");
+        }
+    }
+}
+
+/// On sky130A (GF180MCU has no "npc"), each half's cut over its heads'
+/// contacts keeps clear of its own mirror image, but not of another half's.
+/// The unlike halves' cuts are closer than the space of "npc": they are
+/// one, over every head's contacts. The apart halves' cuts are far enough
+/// apart to stay two.
+#[test]
+fn nitride_poly_cuts_are_merged_where_the_halves_would_be_too_close() {
+    let tech = tech("sky130A");
+    let space = tech.space("npc", None).unwrap();
+    for (which, count) in [("unlike", 1), ("apart", 2), ("shared", 2)] {
+        let built = built(&tech, &case(&tech, which));
+        let cuts = cuts(&built);
+        assert_eq!(cuts.len(), count, "{which}");
+        for (i, a) in cuts.iter().enumerate() {
+            for b in &cuts[i + 1..] {
+                if !a.touches(b) {
+                    assert!(apart_by(a, b, space), "{which}: {a:?}, {b:?}");
+                }
+            }
+        }
+        // The contacts on poly, below the diffusion.
+        for contact in &built.shapes {
+            if contact.layer == "contact" && contact.rect.y1 < 0 {
+                assert!(
+                    cuts.iter().any(|c| c.contains(&contact.rect)),
+                    "{which}: {contact:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The apart halves' cuts on sky130A, with the space of "npc" just as far
+/// as they are apart: they keep it, so they stay two.
+#[test]
+fn nitride_poly_cuts_the_space_of_npc_apart_stay_two() {
+    let real = tech("sky130A");
+    let found = cuts(&built(&real, &case(&real, "apart")));
+    // Python's int() of the float distance, which rounds towards 0.
+    let space = found[0].distance(&found[1]).unwrap() as i64;
+    let tech = with_layer("sky130A", "npc", |layer| layer.min_space_nm = space);
+    assert_eq!(cuts(&built(&tech, &case(&tech, "apart"))), found);
+}
+
+/// The straps of sources and drains end at the row's top, those of gates
+/// at its bottom, below the diffusion, which is from y = 0.
+#[test]
+fn sources_and_drains_are_up_and_gates_down() {
+    for name in PDKS {
+        let tech = tech(name);
+        for (which, row) in cases(&tech) {
+            let built = built(&tech, &row);
+            assert_eq!(built.active.y0, 0, "{name}, {which}");
+            for t in &built.terminals {
+                if t.side == "sd" {
+                    assert_eq!(t.strap.y1, built.top, "{name}, {which}");
+                } else {
+                    assert_eq!(t.side, "gate", "{name}, {which}");
+                    assert_eq!(t.strap.y0, built.bottom, "{name}, {which}");
+                    assert!(t.strap.y1 < 0, "{name}, {which}");
+                }
+            }
+        }
+    }
+}
+
+/// For implants and wells: in a symmetric row, the right half's diffusion
+/// too.
+#[test]
+fn active_is_the_extent_of_the_diffusion_of_both_halves() {
+    for name in PDKS {
+        let tech = tech(name);
+        for (which, row) in cases(&tech) {
+            let built = built(&tech, &row);
+            let diff = built
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "diff")
+                .map(|s| s.rect);
+            assert_eq!(Some(built.active), Rect::bounding(diff), "{name}, {which}");
+        }
+    }
+}
+
+/// The region and the head on the axis are in both halves, but drawn once,
+/// as are their straps.
+#[test]
+fn shapes_and_straps_on_the_axis_are_drawn_once() {
+    for name in PDKS {
+        let tech = tech(name);
+        let built = built(&tech, &case(&tech, "joined"));
+        let shapes: BTreeSet<_> = built.shapes.iter().map(shape_key).collect();
+        assert_eq!(shapes.len(), built.shapes.len(), "{name}");
+        let terminals: BTreeSet<_> = built
+            .terminals
+            .iter()
+            .map(|t| (t.net.clone(), t.side, t.strap, t.matched))
+            .collect();
+        assert_eq!(terminals.len(), built.terminals.len(), "{name}");
+        let mut named: Vec<(&str, &str)> = built
+            .terminals
+            .iter()
+            .map(|t| (t.net.as_str(), t.side))
+            .collect();
+        named.sort();
+        assert_eq!(
+            named,
+            [("g", "gate"), ("o1", "sd"), ("o2", "sd"), ("t", "sd")],
+            "{name}"
+        );
+    }
+}
+
+/// M0 is in both halves of the tail's row, a finger in each.
+#[test]
+fn fingers_are_counted_in_both_halves() {
+    for name in PDKS {
+        let tech = tech(name);
+        let (rows, _) = planned(PAIR, &pair(tech.pdk(), 2000));
+        let found: Vec<Widths> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Mos(row) => Some(widths(row)),
+                Row::Tap(_) => None,
+            })
+            .collect();
+        let built = upright(&tech, least(), &rows, &[], &found).unwrap();
+        assert_eq!(
+            sorted_fingers(&built[1].fingers),
+            fingers(&[("M0", 2)]),
+            "{name}"
+        );
+        assert_eq!(
+            sorted_fingers(&built[2].fingers),
+            fingers(&[("M1", 2), ("M2", 2)]),
+            "{name}"
+        );
+    }
+}
+
+// Neighbours of two widths that a sharing mark joins share a region stepped
+// between them: the wider group's end region, as long as at a diffusion's
+// end lengthened to the drawn figure (`Tech::relaxed_step_end`, GF180MCU's
+// DFM.11), its contacts as tall as its fingers, and the narrower width
+// across the whole region, at least poly's drawn space to diffusion from
+// the narrower gate; without the mark they keep apart, as do neighbours of
+// one width that a break mark keeps apart.
+
+/// A group of `fingers` fingers of `width`, its source on `s`, drain on
+/// `d` and gate on `g`.
+fn wide(tech: &Tech, device: &str, nets: (&str, &str, &str), width: i64, fingers: i64) -> Group {
+    let mut found = nfet(tech, device, nets, fingers, 0);
+    found.width = width;
+    found
+}
+
+/// The channels of `drawn`, diffusion of no net, from the left.
+fn channels(drawn: &mos::Row) -> Vec<Rect> {
+    let mut found: Vec<Rect> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net.is_empty())
+        .map(|s| s.rect)
+        .collect();
+    found.sort_by_key(|r| r.x0);
+    found
+}
+
+/// Whether a region of `drawn`'s diffusion on a net touches both `a` and
+/// `b`.
+fn joins(drawn: &mos::Row, a: &Rect, b: &Rect) -> bool {
+    drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && !s.net.is_empty())
+        .any(|s| s.rect.touches(a) && s.rect.touches(b))
+}
+
+#[test]
+fn a_stepped_region_on_each_pdk() {
+    for name in PDKS {
+        let tech = tech(name);
+        let d = mos::dimensions(&tech, least(), min_length(tech.pdk())).unwrap();
+        let space = tech.drawn_space("poly", Some("diff"), least()).unwrap();
+        let end = tech.relaxed_step_end(d.end, least()).unwrap();
+        for widths in [(1000, 500), (500, 1000)] {
+            for gates in [("g", "h"), ("g", "g")] {
+                for fingers in [1, 2] {
+                    let at =
+                        format!("{name}, widths {widths:?}, gates {gates:?}, {fingers} fingers");
+                    // A's last region and B's first are on m.
+                    let ends = if fingers == 1 { ("a", "m") } else { ("m", "a") };
+                    let left = wide(&tech, "A", (ends.0, ends.1, gates.0), widths.0, fingers);
+                    let right = wide(&tech, "B", ("m", "b", gates.1), widths.1, fingers);
+                    assert_eq!(left.region(-1).unwrap(), "m", "{at}");
+                    assert_eq!(right.region(0).unwrap(), "m", "{at}");
+                    let drawn = built(&tech, &mos_row(vec![left, right], None, &["~"]));
+                    let channels = channels(&drawn);
+                    let f = usize::try_from(fingers).unwrap();
+                    let (a, b) = (channels[f - 1], channels[f]);
+                    let regions: Vec<Rect> = drawn
+                        .shapes
+                        .iter()
+                        .filter(|s| s.layer == "diff" && s.net == "m")
+                        .map(|s| s.rect)
+                        .collect();
+                    let (wide, narrow) = (widths.0.max(widths.1), widths.0.min(widths.1));
+                    // The narrower width across the whole region.
+                    assert!(
+                        regions
+                            .iter()
+                            .any(|r| r.x0 <= a.x1 && r.x1 >= b.x0 && r.height() >= narrow),
+                        "{at}: {regions:?}"
+                    );
+                    // The wider group's end region, from its gate.
+                    let talls: Vec<&Rect> = regions
+                        .iter()
+                        .filter(|r| r.height() == wide && r.x0 >= a.x1 && r.x1 <= b.x0)
+                        .collect();
+                    let [tall] = talls[..] else {
+                        panic!("{at}: one tall region, {talls:?}");
+                    };
+                    if widths.0 > widths.1 {
+                        assert_eq!((tall.x0, tall.x1 - tall.x0), (a.x1, end), "{at}");
+                        assert!(b.x0 - tall.x1 >= space, "{at}");
+                    } else {
+                        assert_eq!((tall.x1, tall.x1 - tall.x0), (b.x0, end), "{at}");
+                        assert!(tall.x0 - a.x1 >= space, "{at}");
+                    }
+                    // Its contacts as tall as the wider fingers.
+                    let contacts: Vec<Rect> = drawn
+                        .shapes
+                        .iter()
+                        .filter(|c| {
+                            c.layer == "contact"
+                                && c.net == "m"
+                                && c.rect.x0 >= a.x1
+                                && c.rect.x1 <= b.x0
+                        })
+                        .map(|c| c.rect)
+                        .collect();
+                    let top = contacts.iter().map(|c| c.y1).max().unwrap();
+                    let bottom = contacts.iter().map(|c| c.y0).min().unwrap();
+                    assert!(top - bottom > narrow - 2 * d.diff_ends, "{at}");
+                    for c in &contacts {
+                        assert!(
+                            c.x0 - tall.x0 >= d.diff_sides && tall.x1 - c.x1 >= d.diff_sides,
+                            "{at}: {c:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn without_a_mark_two_widths_keep_apart() {
+    let tech = tech("sky130A");
+    let left = wide(&tech, "A", ("a", "m", "g"), 1000, 1);
+    let right = wide(&tech, "B", ("m", "b", "h"), 500, 1);
+    let drawn = built(&tech, &mos_row(vec![left, right], None, &[]));
+    let found = channels(&drawn);
+    let [a, b] = found[..] else {
+        panic!("two channels, {found:?}");
+    };
+    assert!(!joins(&drawn, &a, &b));
+}
+
+#[test]
+fn a_break_mark_keeps_one_width_apart() {
+    let tech = tech("gf180mcuD");
+    let left = wide(&tech, "A", ("a", "m", "g"), 1000, 1);
+    let right = wide(&tech, "B", ("m", "b", "h"), 1000, 1);
+    for (marks, shared) in [(&[][..], true), (&["/"][..], false)] {
+        let drawn = built(
+            &tech,
+            &mos_row(vec![left.clone(), right.clone()], None, marks),
+        );
+        let found = channels(&drawn);
+        let [a, b] = found[..] else {
+            panic!("{marks:?}: two channels, {found:?}");
+        };
+        assert_eq!(joins(&drawn, &a, &b), shared, "{marks:?}");
+    }
+}
+
+/// Planning turns the groups to meet a "~", or refuses the row; a row whose
+/// groups face each other on two nets there is refused where it is drawn
+/// too.
+#[test]
+fn a_sharing_mark_between_ends_on_two_nets() {
+    let tech = tech("sky130A");
+    let left = wide(&tech, "A", ("a", "m", "g"), 1000, 1);
+    let right = wide(&tech, "B", ("n", "b", "h"), 500, 1);
+    let refused = build(&tech, &mos_row(vec![left, right], None, &["~"])).unwrap_err();
+    assert_eq!(
+        refused,
+        Error::Devices(devices::Error::Mos(
+            "A and B are marked to share diffusion, but their facing ends are on m and n"
+                .to_string()
+        ))
+    );
+}
+
+/// Mirror images' straps `axis_clearance` from the axis, x and -x: "m2"
+/// tracks that reach half the widest via pad on "m2" past them towards it
+/// keep the drawn space of "m2" across it (`Tech::drawn_space`); a grid
+/// step nearer, they wouldn't. On the PDKs, and on rules whose space of
+/// "m2" is an odd number of grid steps, on its grid and on 1 nm.
+#[test]
+fn mirror_images_tracks_keep_apart_at_the_axis() {
+    let odd = |pdk: &mut pdk_rust_proto::ledare::Pdk| {
+        for layer in &mut pdk.layout.get_or_insert_default().layers {
+            if layer.name == "m2" {
+                layer.min_space_nm = 205;
+            }
+        }
+    };
+    let mut techs: Vec<(String, Tech)> = PDKS.iter().map(|n| (n.to_string(), tech(n))).collect();
+    techs.push(("sky130A, odd".to_string(), varied("sky130A", odd)));
+    techs.push((
+        "sky130A, odd, 1 nm grid".to_string(),
+        varied("sky130A", |pdk| {
+            odd(pdk);
+            pdk.grid_nm = 1;
+        }),
+    ));
+    for (name, tech) in techs {
+        let widest = ["via1", "via2"]
+            .iter()
+            .map(|cut| {
+                devices::primitives::via_pad(&tech, "m2", cut, true)
+                    .unwrap()
+                    .width()
+            })
+            .max()
+            .unwrap();
+        let clearance = axis_clearance(&tech, least(), false).unwrap();
+        assert_eq!(clearance % tech.grid(), 0, "{name}");
+        let end = clearance - widest.div_euclid(2);
+        let space = tech.drawn_space("m2", None, least()).unwrap();
+        assert!(2 * end >= space, "{name}");
+        assert!(2 * (end - tech.grid()) < space, "{name}");
+    }
+}
+
+/// On gf180mcuD a matched group's top strap, m1, keeps its neighbours as
+/// far as a first via1's pad at the figure, 0.50 um (mos.rs's
+/// `matched_dimensions`, which devices_tests.rs holds), and a mirrored
+/// row's halves keep that pad's drawn m2 space across the axis
+/// (`Tech::drawn_space`).
+#[test]
+fn a_matched_top_strap_keeps_room_for_its_first_via_s_pad() {
+    let gf180 = tech("gf180mcuD");
+    let plain = axis_clearance(&gf180, least(), false).unwrap();
+    let held = axis_clearance(&gf180, least(), true).unwrap();
+    let space = gf180.drawn_space("m2", None, least()).unwrap();
+    // Python's -(-space // 2), half the space rounded up.
+    let half = -((-space).div_euclid(2));
+    assert_eq!(held, gf180.snap_up(250 + half).unwrap());
+    assert!(held > plain);
+    let sky = tech("sky130A");
+    assert_eq!(
+        axis_clearance(&sky, least(), true).unwrap(),
+        axis_clearance(&sky, least(), false).unwrap()
+    );
+}
+
+// Rows turned over and moved, with all they hold.
+
+/// An unlike symmetric row, and tap rows with a rail, of one row of
+/// contacts and of three.
+fn movable(tech: &Tech) -> Vec<(&'static str, mos::Row)> {
+    let tap = |contact_rows: i64| {
+        mos::tap_row(
+            tech,
+            least(),
+            "ptap",
+            "vss",
+            -1000,
+            1000,
+            mos::TapOptions {
+                rail_width: 0,
+                contact_rows,
+                array_across: false,
+                height: 0,
+            },
+        )
+        .unwrap()
+    };
+    vec![
+        ("nmos", built(tech, &case(tech, "unlike"))),
+        ("ptap", tap(1)),
+        ("ptap of three rows", tap(3)),
+    ]
+}
+
+/// Every field of a row but its coordinates: its kind, net, fingers,
+/// dummies, rows of contacts, and its end.
+type Others = (
+    String,
+    String,
+    Vec<(String, i64)>,
+    Vec<mos::Dummy>,
+    i64,
+    i64,
+);
+
+fn others(row: &mos::Row) -> Others {
+    (
+        row.kind.clone(),
+        row.net.clone(),
+        row.fingers.clone(),
+        row.dummies.clone(),
+        row.contact_rows,
+        row.end,
+    )
+}
+
+/// y to -y: its shapes, terminals, diffusion and rail, so that its sources
+/// and drains are down and its gates up.
+#[test]
+fn turned_turns_a_row_over() {
+    let flip = |q: &Rect| r(q.x0, -q.y1, q.x1, -q.y0);
+    for name in PDKS {
+        let tech = tech(name);
+        for (kind, row) in movable(&tech) {
+            let at = format!("{name}, {kind}");
+            let over = turned(&row).unwrap();
+            let shapes: Vec<Shape> = row
+                .shapes
+                .iter()
+                .map(|s| Shape::new(&s.layer, flip(&s.rect), &s.net))
+                .collect();
+            assert_eq!(over.shapes, shapes, "{at}");
+            let terminals: Vec<mos::Terminal> = row
+                .terminals
+                .iter()
+                .map(|t| mos::Terminal {
+                    strap: flip(&t.strap),
+                    ..t.clone()
+                })
+                .collect();
+            assert_eq!(over.terminals, terminals, "{at}");
+            assert_eq!(
+                (over.bottom, over.top, over.active),
+                (-row.top, -row.bottom, flip(&row.active)),
+                "{at}"
+            );
+            assert_eq!(over.rail, row.rail.as_ref().map(flip), "{at}");
+            // Every other field as it was: a tap's rows of contacts, which
+            // stacking reads (rows/stacking.rs's `tap_array_gap`), among
+            // them.
+            assert_eq!(others(&over), others(&row), "{at}");
+            for t in &over.terminals {
+                if t.side == "sd" {
+                    assert_eq!(t.strap.y0, over.bottom, "{at}");
+                } else {
+                    assert_eq!(t.strap.y1, over.top, "{at}");
+                }
+            }
+            assert_eq!(turned(&over).unwrap(), row, "{at}");
+        }
+    }
+}
+
+#[test]
+fn shifted_moves_a_row() {
+    for name in PDKS {
+        let tech = tech(name);
+        for (kind, row) in movable(&tech) {
+            let at = format!("{name}, {kind}");
+            let moved = shifted(&row, 30, -500);
+            let shapes: Vec<Shape> = row
+                .shapes
+                .iter()
+                .map(|s| Shape::new(&s.layer, s.rect.moved(30, -500), &s.net))
+                .collect();
+            assert_eq!(moved.shapes, shapes, "{at}");
+            let terminals: Vec<mos::Terminal> = row
+                .terminals
+                .iter()
+                .map(|t| mos::Terminal {
+                    strap: t.strap.moved(30, -500),
+                    ..t.clone()
+                })
+                .collect();
+            assert_eq!(moved.terminals, terminals, "{at}");
+            assert_eq!(
+                (moved.bottom, moved.top, moved.active),
+                (row.bottom - 500, row.top - 500, row.active.moved(30, -500)),
+                "{at}"
+            );
+            assert_eq!(moved.rail, row.rail.map(|q| q.moved(30, -500)), "{at}");
+            let mut expected = others(&row);
+            expected.5 += 30;
+            assert_eq!(others(&moved), expected, "{at}");
+            // Along x only.
+            let along = shifted(&row, 30, 0);
+            assert_eq!((along.bottom, along.top), (row.bottom, row.top), "{at}");
+        }
+    }
+}
+
+/// A row that a cell records is drawn again as the rows draw it, turned
+/// over where its sources and drains face down, and moved so that its
+/// diffusion's lower left corner stands where the cell records it: the
+/// pair's mirrored row and the tail's, each way up, and a row that isn't
+/// mirrored, of two widths, whose widths' order is Python's set's.
+#[test]
+fn a_recorded_row_is_redrawn_turned_and_moved_where_it_stands() {
+    for name in PDKS {
+        let tech = tech(name);
+        let pdk = tech.pdk().clone();
+        let (rows, _) = planned(PAIR, &pair(&pdk, 2000));
+        let mut plans: Vec<MosRow> = rows
+            .into_iter()
+            .filter_map(|row| match row {
+                Row::Mos(row) => Some(row),
+                Row::Tap(_) => None,
+            })
+            .collect();
+        let mut wide = nfet(&tech, "A", ("a", "m", "g"), 1, 0);
+        wide.width = 2000;
+        plans.push(mos_row(
+            vec![wide, nfet(&tech, "B", ("m", "b", "h"), 2, 0)],
+            None,
+            &["~"],
+        ));
+        let single = vec!["g".to_string()];
+        for plan in plans {
+            for up in [true, false] {
+                let plan = MosRow { up, ..plan.clone() };
+                let drawn = build_mos(&tech, least(), &plan, &single, &widths(&plan)).unwrap();
+                let drawn = if up { drawn } else { turned(&drawn).unwrap() };
+                let expected = shifted(&drawn, 1005 - drawn.active.x0, -2010 - drawn.active.y0);
+                let found = redrawn(&tech, least(), &plan, &single, (1005, -2010)).unwrap();
+                assert_eq!((found.active.x0, found.active.y0), (1005, -2010), "{name}");
+                assert_eq!(found, expected, "{name}, up {up}");
+            }
+        }
+    }
 }

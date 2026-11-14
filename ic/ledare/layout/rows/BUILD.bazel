@@ -11,21 +11,16 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 package(default_visibility = ["//ic/ledare:users"])
 
 # The rows' placement, which Layout.place_rows and place_frames draw with
-# (native.py): the rows' declarations (declarations.py), their own rules
-# (checking.rs), and the stages that place rows of transistors and taps, and
-# passive rows among them, without routing them: mirror images, finger
-# groups, each row's shapes, the rows' y, implants and wells, and the taps'
-# reach, by the tap distance that the sign-off check holds a cell to.
+# (native.py, which places them through the rows' crate, rows/native.rs,
+# and keeps the placement's copy of the PDK's rules): the rows'
+# declarations (declarations.py), checked by the crate, and the rows as
+# planned (planning.py), which a placed row keeps.
 py_library(
     name = "placement",
     srcs = [
-        "building.py",
         "declarations.py",
-        "mirroring.py",
         "native.py",
         "planning.py",
-        "rings.py",
-        "stacking.py",
     ],
     deps = [
         ":placed",
@@ -55,6 +50,23 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:statements",
+    ],
+)
+
+# What sign-off's check of a source's distance to its taps
+# (//ic/ledare/signoff/source_taps) draws again of the rows, from what a
+# cell records, as the rows' crate draws them (redrawing.py): a transistor
+# row from its plan, a tap row moved, a guard ring's columns and the least
+# gap between two rows. Apart from :placement, so that its other users
+# don't carry it.
+py_library(
+    name = "redrawing",
+    srcs = ["redrawing.py"],
+    deps = [
+        ":placement",
+        ":placement_extension",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
     ],
 )
 
@@ -174,8 +186,11 @@ py_library(
     srcs = ["testing.py"],
     deps = [
         ":placement",
+        ":placement_extension",
+        ":redrawing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -188,60 +203,9 @@ py_test(
     name = "declarations_test",
     size = "small",
     srcs = ["declarations_test.py"],
-    deps = [":placement"],
-)
-
-py_test(
-    name = "rings_test",
-    size = "small",
-    srcs = ["rings_test.py"],
     deps = [
         ":placement",
         ":testing",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/devices",
-        "//ic/ledare/schematic",
-        "//ic/ledare/signoff",
-    ],
-)
-
-py_test(
-    name = "mirroring_test",
-    size = "small",
-    srcs = ["mirroring_test.py"],
-    deps = [
-        ":placement",
-        ":testing",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "planning_test",
-    size = "small",
-    srcs = ["planning_test.py"],
-    deps = [
-        ":placement",
-        ":testing",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/devices",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "building_test",
-    size = "small",
-    srcs = ["building_test.py"],
-    deps = [
-        ":placement",
-        ":testing",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/devices",
     ],
 )
 
@@ -310,12 +274,14 @@ py_test(
         "//ic/ledare/layout/devices",
         "//ic/ledare/layout/taps",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff",
     ],
 )
 
 # ic.ledare.layout.rows._placement: the rows' placement's stages in Rust, as
 # the rows' port moves them (proposals/done/rows_in_rust.md, "The extension"),
-# each a crate of its own beside the Python that it replaces, which the
+# which Python calls where a caller outside the crate needs a stage, and the
 # routing lowering may not import (routing/lowering:imports_test refuses
 # every module of the rows but rows:placed's). Where the stages read the
 # core's crates (//ic/ledare/layout:core_extension), it links its own copy
@@ -345,16 +311,13 @@ pyo3_module(
     ],
 )
 
-# The crate `rows`: the rows' placement in Rust, stage by stage, beside the
-# Python that it replaces (proposals/done/rows_in_rust.md): the declarations'
-# checks and patterns (declarations.py, and native.py's passive rows' and
-# frames' constructors), the rows' checks (checking.rs), the mirroring
-# (mirroring.py), the planning (planning.py), the building (building.py),
-# the stacking (of whose Python stacking.py's `least_gap` alone stays), the
-# rings (rings.py), the rows' taps (whose Python is gone, as native
-# placement calls them whole) and the assembly (native.py), on the messages
-# of placement.proto
-# (messages.rs), which the wrappers call through placement_extension, and
+# The crate `rows`: the rows' placement in Rust, stage by stage, each tested
+# beside it (proposals/done/rows_in_rust.md): the declarations' checks and
+# patterns (for declarations.py, and native.py's passive rows' and frames'
+# constructors), the rows' checks, the mirroring, the planning, the
+# building, the stacking, the rings, the rows' taps and the assembly, on
+# the messages of placement.proto (messages.rs), which Python calls through
+# placement_extension where a caller outside the crate needs it, and
 # the Stick front end reads a row's pattern and checks a declaration with.
 # Built with overflow checks, so that a sum of fingers, a scaled fraction or
 # a length past what its ints hold, which Python's would hold and no layout
@@ -378,6 +341,7 @@ rust_library(
         "planning.rs",
         "planning_tests.rs",
         "rings.rs",
+        "rings_tests.rs",
         "rows.rs",
         "stacking.rs",
         "stacking_tests.rs",
@@ -405,13 +369,12 @@ rust_library(
     ],
 )
 
-# The stacking's and the rows' taps' tests, on rows made for a test and on
-# rows built by the stages as native placement builds them; and what the
-# Python tests, which test the rest of the crate through the wrappers,
-# don't reach: the patterns' and the problems' words where no wrapper's
-# caller asks, the dicts' orders, Python's text as the crate reads it, and
-# the stages' steps that the tests once called by their private names, on
-# each PDK's descriptor.
+# The stages' tests, on each PDK's descriptor and on the tests' pictures
+# (fixtures_tests.rs copies rows/testing.py's): the patterns' and the
+# problems' words, the dicts' orders, Python's text as the crate reads it,
+# and each stage's rows, its steps among them. What is placed through
+# Layout or the placement's request is tested through them in Python
+# (native_test.py, frames_test.py, ...).
 rust_test(
     name = "rows_rust_test",
     size = "small",
@@ -427,6 +390,8 @@ rust_test(
     deps = [
         "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
+        # Python's random's seeding of a str, for the random pictures.
+        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
 )

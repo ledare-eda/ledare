@@ -2,8 +2,11 @@
 their rules (`tech`, and `varied` for rules of one's own); schematics'
 MOSFETs as layouts get them (`devices`), with pictures of them, gathered
 in `pictures`; random pictures (`random_pictures`); a picture's rows
-(`rows_of`), planned as native placement plans them (`planned`) or placed
-(`placed`); and the geometry that tests compare drawn shapes with.
+(`rows_of`, of row strings that `parse_row` reads), placed (`placed`); the
+rows placed of devices given by name (`place`, `place_frames`), as
+`Layout.place_rows` and `place_frames` place a layout's; and the geometry
+that tests compare drawn shapes with. The rows' crate's own tests share copies of the
+pictures and their transistors (rows/fixtures_tests.rs).
 
 A picture lists rows from the top down, a line each: device names from
 left to right, with "|" for the axis of a mirrored row, or `tap <net>`,
@@ -19,21 +22,31 @@ import functools
 import itertools
 import random
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from types import MappingProxyType
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import mirroring, native, planning
 from ic.ledare.layout.rows.declarations import (
     CellRow,
     RowsError,
     Sd,
     Taps,
     Transistors,
-    parse_row,
+    crate,
 )
-from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.rows.native import (
+    AtLeast,
+    Frame,
+    Gap,
+    Native,
+    NativeRows,
+    request,
+)
+from ic.ledare.layout.rows.native import (
+    placed as placed_request,
+)
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -436,6 +449,17 @@ def random_pictures(
             yield f"{family} {k}", picture, nmos(tech.pdk, *transistors)
 
 
+def parse_row(
+    text: str,
+) -> tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...]]:
+    """The left and the right side of row string `text` (see `row`), the
+    right None for a row without an axis, and the marks between the left
+    side's neighbours, () where it has none; a `RowsError` if it isn't a
+    row (rows/declarations.rs's `parse_row`)."""
+    left, right, marks = crate.parse_row(text)
+    return tuple(left), None if right is None else tuple(right), tuple(marks)
+
+
 def rows_of(picture: str, sd: Sd | None = None) -> tuple[CellRow, ...]:
     """The rows of `picture`, from the top down, as `row` and `tap` declare
     them: each named after its line ("line3"), with the line as its source
@@ -463,16 +487,6 @@ def rows_of(picture: str, sd: Sd | None = None) -> tuple[CellRow, ...]:
     return tuple(rows)
 
 
-def planned(
-    picture: str, devices: Mapping[str, circuit_pb2.Mosfet]
-) -> tuple[list[planning.Row], dict[str, str]]:
-    """The rows of `picture`, bottom up, planned as native placement plans
-    them, and each net's image."""
-    rows = rows_of(picture)
-    device_image, image = mirroring.mirror_map(rows, devices)
-    return planning.plan(rows, devices, image, device_image), image
-
-
 def placed(
     tech: Tech,
     picture: str,
@@ -487,7 +501,7 @@ def placed(
         dataclasses.replace(r, dummies=dummies) if isinstance(r, Transistors) else r
         for r in rows_of(picture, sd)
     ]
-    return native.place(tech, rows, devices)
+    return place(tech, rows, devices)
 
 
 def mirrored(shape: Shape, image: dict[str, str]) -> Shape:
@@ -568,4 +582,136 @@ def shifted(placed: NativeRows, dx: int, dy: int = 0) -> NativeRows:
         shapes=tuple(shape(s) for s in placed.shapes),
         owners={shape(s): r for s, r in placed.owners.items()},
         edges={shape(s): e for s, e in placed.edges.items()},
+    )
+
+
+def module(
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
+) -> circuit_pb2.Module:
+    """A module of the devices given by name, as a request holds a
+    schematic's."""
+    module = circuit_pb2.Module()
+    found = module.netlist.devices
+    for name, mosfet in devices.items():
+        found.add(name=name, mosfet=mosfet)
+    for name, resistor in resistors.items():
+        found.add(name=name, pdk_resistor=resistor)
+    for name, capacitor in capacitors.items():
+        found.add(name=name, pdk_capacitor=capacitor)
+    return module
+
+
+def _nm(gap: Gap) -> int:
+    """A gap that a lowering found, in nm."""
+    return gap.nm if isinstance(gap, AtLeast) else gap
+
+
+def place(
+    tech: Tech,
+    rows: Sequence[Native],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    *,
+    resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
+    gaps: Sequence[Gap] = (),
+    stated: Sequence[Gap] | None = None,
+    rail_widths: Mapping[str, int] | None = None,
+    matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
+    single: Collection[str] = (),
+) -> NativeRows:
+    """``rows`` placed as `Layout.place_rows` places a layout's, from the
+    top down, of the schematic's ``devices`` given by name, with minimum
+    adjacent gaps in nm, through the placement's request (`request`).
+
+    Orientations must be stated. Omitted, every gap is ``auto``: as near as
+    the PDK's clearances let the rows be. Tap rails span the native diffusion
+    width, and the lowest row keeps its primitive origin; each is the least
+    that holds a via's pad, or as tall as `tap(..., rail_width=nm)` states, or
+    the legacy ``rail_widths`` for taps without a declared width, not both.
+    A gap given as a number is pinned: a route cannot move the rows apart
+    there; one that is ``AtLeast`` a number, the lowering may widen. Where
+    the lowering places the rows again, wider, at ``gaps``, ``stated`` are
+    the gaps as the layout stated them. A resistor row
+    draws ``resistors``, the schematic's, by name, and a
+    capacitor row ``capacitors``. The transistors of
+    ``matched``, the schematic's matched ones, have their cuts enclosed as
+    the PDK asks for a matched transistor's (`mos.Group.matched`), and the
+    rows that hold the members of ``current``, the schematic's matched
+    groups that ask for the same current direction, are turned for it where
+    turning them can (rows/planning.rs's `plan`). A gate's head holds two cuts at
+    least, but on the nets of ``single``, those that the block states keep
+    single cuts (`Layout.single_cuts`), one (`mos.mos_row`)."""
+    found = request(
+        tech,
+        module(devices, resistors, capacitors),
+        rows=rows,
+        gaps=gaps if stated is None else stated,
+        rail_widths=rail_widths,
+        matched=matched,
+        current=current,
+        single=single,
+        at=None if stated is None else [[_nm(g) for g in gaps]],
+    )
+    return placed_request(found, rows=rows, mosfets=devices, rail_widths=rail_widths)
+
+
+def place_frames(
+    tech: Tech,
+    frames: Sequence[Frame],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    *,
+    resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
+    gaps: Sequence[Gap] = (),
+    align: str | tuple[str, ...],
+    rail_widths: Mapping[str, int] | None = None,
+    at: Sequence[Sequence[int]] | None = None,
+    apart: Sequence[int] | None = None,
+    matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
+    single: Collection[str] = (),
+) -> NativeRows:
+    """``frames`` placed as `Layout.place_frames` places a layout's, side
+    by side, left to right, of the schematic's ``devices`` given by name:
+    each frame's rows as
+    `place` places one frame's, about an axis of its own, with its gaps;
+    the frames aligned at their top rows' tops or their bottom rows'
+    bottoms (``align``), or at the middles of the rails of the rows that
+    ``align`` names, one row with a rail in each frame, left to right (a
+    tap row, or a resistor row with its tap), the first where `place` puts
+    it, its axis at x = 0 and its bottom row's origin at y = 0; and each
+    frame as near the frames before it as the rules between their shapes
+    allow, implants and wells among them, a passive row's drawing's
+    clearance kept from its envelope, and n+ and p+ implants not
+    overlapping, but at least the gap stated from the one before, envelope
+    to envelope.
+    ``gaps`` gives one between each two neighbouring frames, as `place`
+    takes a gap between rows: ``auto``, ``at_least(n)``, which a lowering
+    may widen, or a number of nm, pinned; omitted, every one is ``auto``.
+    Where a lowering places the frames again (`Layout._widened`), ``at`` are
+    each frame's gaps between its rows, and ``apart`` the gaps between the
+    frames where its solve put them, the pinned too: each frame then stands
+    there, refused where that breaks the gap stated before it or the rules
+    between their shapes. ``rail_widths``, by tap rows'
+    names, unique across the frames as all rows' names are, ``matched`` and
+    ``current`` are as `place` takes them, each frame's rows turned for
+    ``current`` by what they hold, apart from the others'."""
+    found = request(
+        tech,
+        module(devices, resistors, capacitors),
+        frames=frames,
+        gaps=gaps,
+        align=align,
+        rail_widths=rail_widths,
+        matched=matched,
+        current=current,
+        single=single,
+        at=at,
+        apart=apart,
+    )
+    return placed_request(
+        found, frames=frames, mosfets=devices, rail_widths=rail_widths
     )

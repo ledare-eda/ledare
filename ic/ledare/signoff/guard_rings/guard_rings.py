@@ -14,7 +14,7 @@ reads as:
   row's contacts on the ring's net to a contact's space short of the
   next's, the array's space, both ways and there, where the column's rows
   are as many as an array counts (`primitives.ring_space`, GF180MCU's
-  CO.2b), as the rows draw them (`rings.contact_span`); the ring's
+  CO.2b), as the rows draw them (rows/rings.rs's `contact_span`); the ring's
   metal, its taps' top strap, `m1`, on its net, is closed around the
   rows within it, no gap even at a corner's point; and each side's metal,
   each stretch's band of its m1 along the side (`metal`), every stretch

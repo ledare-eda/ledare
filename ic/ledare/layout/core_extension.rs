@@ -92,7 +92,7 @@ mod _core {
     /// bytes, which raise `error` where a rule is missing. Where tech.py's
     /// method returns a message of the descriptor, this returns its index.
     /// Weakly referenced, so that the rows' placement keeps its own copy
-    /// of the rules as long as these (rows/building.py's `rules`).
+    /// of the rules as long as these (rows/native.py's `rules`).
     #[pyclass(frozen, weakref)]
     struct Tech {
         tech: tech::Tech,

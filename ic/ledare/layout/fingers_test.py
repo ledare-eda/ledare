@@ -26,8 +26,9 @@ from ic.ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.layout import Layout, NativeRows, tap
 from ic.ledare.layout.layout import row as declared_row
-from ic.ledare.layout.rows import mirroring, planning, testing
+from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
+from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
@@ -104,29 +105,20 @@ def _sides(group: mos.Group) -> list[tuple[str, Side | None]]:
     return sides
 
 
-def _planned(
-    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
-) -> list[planning.MosRow]:
-    """The transistor rows of `rows`, bottom up, as native placement plans
-    them."""
-    device_image, image = mirroring.mirror_map(rows, devices)
-    return [
-        row
-        for row in planning.plan(rows, devices, image, device_image)
-        if isinstance(row, planning.MosRow)
-    ]
+def _planned(placed: NativeRows) -> list[MosRow]:
+    """The transistor rows of `placed`, bottom up, as native placement
+    planned them (`NativeRow.plan`)."""
+    return [r.plan for r in reversed(placed.rows) if r.plan is not None]
 
 
-def _flips(
-    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
-) -> list[list[tuple[str, Side | None]]]:
-    """The fingers of each transistor row of `rows`, bottom up, from left
+def _flips(placed: NativeRows) -> list[list[tuple[str, Side | None]]]:
+    """The fingers of each transistor row of `placed`, bottom up, from left
     to right, with their sources' sides, as the rows' flips put them: a
     mirrored row's right half is its images' groups, mirrored; and the
     row's dummies at its outer ends, named "dummy", whose sources and
     drains are on one net."""
     found: list[list[tuple[str, Side | None]]] = []
-    for row in _planned(rows, devices):
+    for row in _planned(placed):
         places = [place for group in row.groups for place in _sides(group)]
         if row.symmetric:
             for group in reversed(row.images):
@@ -165,18 +157,16 @@ def _numbered(
     return runs, steps
 
 
-def _runs(
-    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
-) -> list[tuple[list[int], dict[int, str]]]:
+def _runs(placed: NativeRows) -> list[tuple[list[int], dict[int, str]]]:
     """The run of diffusion of each finger of each transistor row of
-    `rows`, bottom up, from left to right, numbered from 0 in each row,
+    `placed`, bottom up, from left to right, numbered from 0 in each row,
     with its steps (`_numbered`). A mirrored row's right half is its
     images' runs, mirrored, and its two halves are in one run at the axis
     where both end on one net, with fingers of one width
-    (`building.build_mos` then draws the region at the axis whole, in both
-    halves)."""
+    (rows/building.rs's `build_mos` then draws the region at the axis
+    whole, in both halves)."""
     found: list[tuple[list[int], dict[int, str]]] = []
-    for row in _planned(rows, devices):
+    for row in _planned(placed):
         runs, steps = _numbered(row.groups, row.marks)
         if row.symmetric:
             images, image_steps = _numbered(row.images, row.marks)
@@ -269,24 +259,11 @@ class RowsTest(unittest.TestCase):
         )
         self.assertEqual({f.direction for f in found}, {"y"}, name)
         rows = _declared(placed)
-        self.assertEqual(_rows(found), _flips(rows, devices), name)
-        # Each device's fingers with their source on the left, and all,
-        # as the planning counts them for the same current direction.
-        drawn: dict[str, tuple[int, int]] = {}
-        for f in found:
-            if not f.dummy and f.source is not None:
-                left, total = drawn.get(f.device, (0, 0))
-                drawn[f.device] = (left + (f.source == "left"), total + 1)
-        counted: dict[str, tuple[int, int]] = {}
-        for row in _planned(rows, devices):
-            for device, (left, total) in planning.directions(row).items():
-                before, all_ = counted.get(device, (0, 0))
-                counted[device] = (before + left, all_ + total)
-        self.assertEqual(drawn, counted, name)
+        self.assertEqual(_rows(found), _flips(placed), name)
         # The lengths of diffusion at a run's ends and between runs don't
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))
-        clusters, runs = _clusters(found), _runs(rows, devices)
+        clusters, runs = _clusters(found), _runs(placed)
         # Bottom up, as the clusters and the runs are.
         transistors = [r for r in rows if isinstance(r, Transistors)][::-1]
         for k, (row, (numbers, steps)) in enumerate(zip(clusters, runs, strict=True)):

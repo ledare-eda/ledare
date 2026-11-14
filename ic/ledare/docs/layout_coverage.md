@@ -477,7 +477,7 @@ implemented.
 [picture-wires]: pictures.md#wires
 [pictures]: pictures.md
 [pin-positions]: layout.md#stated-pin-positions
-[planning]: ../layout/rows/planning.py
+[planning]: ../layout/rows/planning.rs
 [power-switch]: ../../blocks/power_switch/power_switch_layout.py
 [primitives]: ../layout/devices/primitives.py
 [rail-landings]: pictures.md#landings-on-a-rail

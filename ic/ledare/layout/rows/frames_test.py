@@ -1,5 +1,6 @@
-"""Frames side by side in native placement (`native.place_frames`): each
-frame's rows placed as `native.place` places one frame's, the frames
+"""Frames side by side in native placement (`Layout.place_frames`, as
+`testing.place_frames` places them): each frame's rows placed as one
+frame's are (`testing.place`), the frames
 aligned at their top rows' tops, their bottom rows' bottoms or the
 middles of a named row's rail in each, each as near the frames before it
 as the rules between their shapes allow, but at least the gap stated from
@@ -114,7 +115,7 @@ def _frames(
     align: str | tuple[str, ...] = "top",
 ) -> native.NativeRows:
     mosfets, resistors, capacitors = _devices(tech)
-    return native.place_frames(
+    return testing.place_frames(
         tech,
         [_first(), _second(), _compensation()] if frames is None else frames,
         mosfets,
@@ -127,7 +128,7 @@ def _frames(
 
 def _alone(tech: Tech, frame: native.Frame) -> native.NativeRows:
     mosfets, resistors, capacitors = _devices(tech)
-    return native.place(
+    return testing.place(
         tech,
         frame.rows,
         mosfets,
@@ -159,11 +160,11 @@ class PlacementTest(unittest.TestCase):
                     )
                     for f in (_first(), _second())
                 )
-                original = native.place_frames(
+                original = testing.place_frames(
                     tech, frames, devices, align=("ground", "ground2")
                 )
                 at = ((500, 1000, 500), (500, 1000, 500))
-                again = native.place_frames(
+                again = testing.place_frames(
                     tech,
                     frames,
                     devices,
@@ -171,7 +172,7 @@ class PlacementTest(unittest.TestCase):
                     at=at,
                     apart=(3000,),
                 )
-                legacy = native.place_frames(
+                legacy = testing.place_frames(
                     tech,
                     (_first(), _second()),
                     devices,
@@ -191,7 +192,7 @@ class PlacementTest(unittest.TestCase):
                 self.assertEqual(again.frames_free, (True,))
                 self.assertTrue(all(again.free))
                 with self.assertRaisesRegex(RowsError, "state a tap row's width once"):
-                    native.place_frames(
+                    testing.place_frames(
                         tech,
                         frames,
                         devices,
@@ -472,7 +473,7 @@ class PlacementTest(unittest.TestCase):
 
                 def again(gaps: Sequence[native.Gap], apart: list[int]) -> list[int]:
                     return _between(
-                        native.place_frames(
+                        testing.place_frames(
                             tech,
                             [_first(), _second(), _compensation()],
                             mosfets,
@@ -515,7 +516,7 @@ class PlacementTest(unittest.TestCase):
                 frames = [_first(), _second(), _compensation()]
 
                 def placed(**kwargs: Any) -> native.NativeRows:
-                    return native.place_frames(
+                    return testing.place_frames(
                         tech,
                         frames,
                         mosfets,
@@ -607,7 +608,7 @@ class PlacementTest(unittest.TestCase):
                     tech = testing.tech(pdk)
                     mosfets, resistors, capacitors = _devices(tech)
                     frames = [_first(), _second(), _compensation()]
-                    again = native.place_frames(
+                    again = testing.place_frames(
                         tech,
                         frames,
                         mosfets,
@@ -716,7 +717,7 @@ class ImplantTest(unittest.TestCase):
         pair = _pair(kind, rings)
 
         def placed(at: Any = None) -> native.NativeRows:
-            return native.place_frames(
+            return testing.place_frames(
                 tech,
                 [pair, _compensation()],
                 mosfets,
@@ -821,7 +822,7 @@ class IntSubclassTest(unittest.TestCase):
         mosfets, resistors, capacitors = _devices(tech)
 
         def again(gap: native.Gap, apart: list[int]) -> native.NativeRows:
-            return native.place_frames(
+            return testing.place_frames(
                 tech,
                 [_first(), _second(), _compensation()],
                 mosfets,
@@ -980,7 +981,7 @@ class MisuseTest(unittest.TestCase):
                 "align": "top",
             } | given
             with self.subTest(name), self.assertRaisesRegex(RowsError, message):
-                native.place_frames(
+                testing.place_frames(
                     tech,
                     arguments.pop("frames"),
                     mosfets,
@@ -1004,7 +1005,7 @@ class MisuseTest(unittest.TestCase):
             tap("vss", name="ground2"),
         )
         with self.assertRaises(DeclarationError) as raised:
-            native.place_frames(
+            testing.place_frames(
                 tech,
                 [_first(), second],
                 mosfets,
@@ -1038,7 +1039,7 @@ class MisuseTest(unittest.TestCase):
             tap("vss", name="ground2"),
         )
         with self.assertRaises(DeclarationError) as raised:
-            native.place_frames(
+            testing.place_frames(
                 tech,
                 [_first(), alone],
                 mosfets,

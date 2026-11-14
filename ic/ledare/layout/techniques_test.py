@@ -32,7 +32,6 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.routing.pictures import dummy_switch_cases
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
-from ic.ledare.layout.rows.native import place as native_rows_place
 from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
@@ -779,7 +778,7 @@ class ButtedTest(unittest.TestCase):
             tap("vss", name="bottom"),
         )
         devices = _butted_devices(tech.pdk)
-        return native_rows_place(tech, rows, devices)
+        return testing.place(tech, rows, devices)
 
     def test_each_outer_end_is_butted_on_the_bulk(self) -> None:
         for name in testing.PDKS:
@@ -848,7 +847,7 @@ class ButtedTest(unittest.TestCase):
                 with self.assertRaisesRegex(
                     Exception, "a butted tap butts a source on its body's net, vss, at"
                 ):
-                    native_rows_place(
+                    testing.place(
                         tech,
                         (
                             row("MD", name="off", sd="up", butted=True),
@@ -861,7 +860,7 @@ class ButtedTest(unittest.TestCase):
         tech = testing.tech("gf180mcuD")
         devices = _butted_devices(tech.pdk)
         with self.assertRaisesRegex(Exception, "a butted row's neighbours are rows"):
-            native_rows_place(
+            testing.place(
                 tech,
                 (
                     row("MS", name="a", sd="up", butted=True),
@@ -904,8 +903,8 @@ class ButtedTest(unittest.TestCase):
             tap("vss", name="vss"),
         )
         with self.assertRaisesRegex(Exception, "and so is rows"):
-            native_rows_place(tech, rows, devices)
-        native_rows_place(
+            testing.place(tech, rows, devices)
+        testing.place(
             tech,
             (*rows[:2], dataclasses.replace(rows[2], butted=False), rows[3]),
             devices,
@@ -1082,7 +1081,7 @@ class RingsTest(unittest.TestCase):
                 name="nring",
             ),
         )
-        return native_rows_place(tech, rows, _ringed_devices(tech.pdk))
+        return testing.place(tech, rows, _ringed_devices(tech.pdk))
 
     @staticmethod
     def _column(placed: NativeRows, name: str) -> Shape:
@@ -1228,7 +1227,7 @@ class RingsTest(unittest.TestCase):
                     row("MN", name="n", sd="down"),
                     tap("vss", name="bottom"),
                 )
-                placed = native_rows_place(tech, rows, _ringed_devices(tech.pdk))
+                placed = testing.place(tech, rows, _ringed_devices(tech.pdk))
                 self.assertEqual(placed.rings, ())
                 self.assertEqual(techniques.unringed(placed.shapes, placed), [])
                 self.assertEqual(len([s for s in placed.shapes if s.layer == "tap"]), 2)

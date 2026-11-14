@@ -20,8 +20,8 @@ use super::*;
 use crate::checking::Devices;
 use crate::declarations::CellRow;
 use crate::fixtures::{
-    PDKS, inverter, mirror_load, plan, planned, r, row, rows_of, sd, taps, tech, transistors,
-    upright, varied,
+    PDKS, inverter, mirror_load, plan, planned, r, row, sd, taps, tech, transistors, upright,
+    varied,
 };
 use crate::native::{self, Native, Placement, StatedGap};
 use crate::planning::{MosRow, TapRow};
@@ -578,7 +578,7 @@ fn widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more() {
     for name in PDKS {
         let tech = tech(name);
         for (picture, cascoded) in pictures {
-            let rows = rows_of(picture, sd("up"));
+            let rows = crate::fixtures::picture(picture, Some("up"));
             let devices = mirror_load(tech.pdk(), cascoded);
             let before = held(&tech, &rows, &devices, &vec![0; rows.len() - 1]);
             for k in 0..4 {
@@ -613,7 +613,7 @@ fn the_tap_rows_that_reach_a_row() {
     // MN's tap below reaches it, and the one above doesn't, beyond the PMOS
     // row's well.
     let tech = tech("sky130A");
-    let rows = planned(
+    let (rows, _) = planned(
         "tap vss\nMP\ntap vdd\nMN\ntap vss",
         &inverter(tech.pdk(), 1),
     );
@@ -640,7 +640,7 @@ fn a_pdk_that_gives_no_latch_up_distance_is_refused() {
             .into(),
         ));
     });
-    let rows = planned("MN\ntap vss", &inverter(tech.pdk(), 1));
+    let (rows, _) = planned("MN\ntap vss", &inverter(tech.pdk(), 1));
     let drawn: Vec<Stacked> = upright(&tech, &rows)
         .into_iter()
         .map(Stacked::Row)

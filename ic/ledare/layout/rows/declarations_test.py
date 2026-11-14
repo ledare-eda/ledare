@@ -10,13 +10,14 @@ import pickle
 import unittest
 from typing import Any, cast
 
-from ic.ledare.layout.rows import declarations
+from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import (
     DeclarationError,
     Problem,
     RowsError,
     Taps,
     Transistors,
+    ring,
     row,
     tap,
 )
@@ -207,10 +208,10 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual(made.marks, ("/", "~"))
         self.assertEqual(row("M1 M2 | M2 M1", sd="up").marks, ())
         self.assertEqual(
-            declarations.parse_row("A ~ B | B ~ A"), (("A", "B"), ("B", "A"), ("~",))
+            testing.parse_row("A ~ B | B ~ A"), (("A", "B"), ("B", "A"), ("~",))
         )
         with self.assertRaisesRegex(RowsError, '^"A ~": "~" stands between'):
-            declarations.parse_row("A ~")
+            testing.parse_row("A ~")
 
     def test_a_turning_that_isnt_one_is_an_error(self) -> None:
         """At once, after the line of the call of `row`: one that is none of
@@ -351,6 +352,78 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(str(copied), str(error))
         self.assertEqual(copied.problems, error.problems)
         self.assertEqual(DeclarationError("declaration").problems, ())
+
+
+class RingDeclarationTest(unittest.TestCase):
+    def test_a_ring_states_its_two_taps(self) -> None:
+        rows = ring(
+            tap("vss", name="top", contact_rows=2),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="bottom"),
+            name="guard",
+        )
+        self.assertEqual(len(rows), 3)
+        top, middle, bottom = rows
+        assert isinstance(top, Taps) and isinstance(bottom, Taps)
+        self.assertEqual((top.ring, bottom.ring), ("guard", "guard"))
+        self.assertEqual(top.contact_rows, 2)
+        self.assertEqual(
+            repr(top), 'tap("vss", name="top", contact_rows=2, ring="guard")'
+        )
+        self.assertNotIsInstance(middle, Taps)
+
+    def test_a_ring_that_isnt_one_is_refused(self) -> None:
+        top, bottom = tap("vss", name="top"), tap("vss", name="bottom")
+        n = row("MN", name="n", sd="up")
+        for rows, wrong in (
+            ((top, bottom), "a ring is its top tap"),
+            ((n, top, bottom), "first and last rows are its taps"),
+            ((top, n, tap("vdd", name="b")), "its top tap is on vss"),
+            ((top, top, bottom), "one row of transistors or more"),
+            (
+                (*ring(top, n, bottom, name="inner"), n, bottom),
+                "another ring's already",
+            ),
+        ):
+            with self.subTest(wrong), self.assertRaises(DeclarationError) as raised:
+                ring(*rows, name="guard")
+            self.assertIn(wrong, str(raised.exception))
+            self.assertIn("declarations_test.py:", str(raised.exception))
+        with self.assertRaises(DeclarationError) as raised:
+            ring(top, n, bottom, name="a ring")
+        self.assertIn("a ring's name is letters", str(raised.exception))
+
+    def test_a_ring_around_a_ring_states_what_it_surrounds(self) -> None:
+        inner = ring(
+            tap("vss", name="top"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="bottom"),
+            name="guard",
+        )
+        rows = ring(
+            tap("vdd", name="otop"), *inner, tap("vdd", name="obot"), name="outer"
+        )
+        self.assertEqual(len(rows), 5)
+        first, last = rows[0], rows[-1]
+        assert isinstance(first, Taps) and isinstance(last, Taps)
+        self.assertEqual((first.ring, first.around), ("outer", "guard"))
+        self.assertEqual((last.ring, last.around), ("outer", "guard"))
+        self.assertEqual(rows[1:4], inner)
+        self.assertEqual(
+            repr(first), 'tap("vdd", name="otop", ring="outer", around="guard")'
+        )
+        other = tap("vdd", name="other")
+        for given, wrong in (
+            ((*inner, row("MN", name="m", sd="up")), "one ring and nothing else"),
+            ((tap("vss", name="a"), *inner), "one ring and nothing else"),
+            (rows, "surrounds a ring already"),
+        ):
+            with self.subTest(wrong), self.assertRaises(DeclarationError) as raised:
+                ring(other, *given, tap("vdd", name="b"), name="third")
+            self.assertIn(wrong, str(raised.exception))
+        with self.assertRaises(DeclarationError) as raised:
+            ring(tap("vss", name="a"), *inner, tap("vss", name="b"), name="same")
+        self.assertIn("its own net", str(raised.exception))
 
 
 if __name__ == "__main__":

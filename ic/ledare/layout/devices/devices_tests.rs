@@ -1,8 +1,9 @@
 //! What the devices' Python tests, which test the drawing through
 //! primitives.py, mos.py and passives.py, can't reach: Python's arithmetic
-//! and words, the private steps that rows/building_test.py once called
-//! (`_strip_cuts`, `_matched_dimensions`), and the orders that Python's
-//! dicts kept, on each PDK's descriptor.
+//! and words, the drawing's private steps (`strip_cuts`,
+//! `matched_dimensions`), and the orders that Python's dicts kept, on each
+//! PDK's descriptor; and the tap rows' cuts and the matched groups'
+//! contacts.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
@@ -322,4 +323,276 @@ fn a_break_reads_neither_group() {
         ..Group::default()
     };
     assert!(mos::shares(&empty, &empty, "").is_err());
+}
+
+// Tap rows and matched groups.
+
+/// A tap row of `kind` on `net` from `x0` to `x1`, of `contact_rows` rows
+/// of contacts, every other option at mos.py's default.
+fn tap(t: &Tech, x0: i64, x1: i64, contact_rows: i64) -> mos::Row {
+    mos::tap_row(
+        t,
+        least_rows(),
+        "ptap",
+        "vss",
+        x0,
+        x1,
+        TapOptions {
+            contact_rows,
+            ..TapOptions::default()
+        },
+    )
+    .unwrap()
+}
+
+/// The rectangles of `row`'s shapes on `layer`.
+fn on(row: &mos::Row, layer: &str) -> Vec<Rect> {
+    row.shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| s.rect)
+        .collect()
+}
+
+/// sky130A's inverter's tap, 0.68 um long, one licon, whose li and m1
+/// strips have room for two mcons, not the stack's one (mos.rs's
+/// `strip_cuts`).
+#[test]
+fn a_tap_one_contact_long_gets_two_mcons() {
+    let t = tech("sky130A");
+    let row = tap(&t, -340, 340, 1);
+    assert_eq!(on(&row, "contact").len(), 1);
+    assert_eq!(on(&row, "mcon").len(), 2);
+}
+
+/// At every length up to 5 um, each mcon is within the li strip and the m1
+/// rail by their enclosures of it, its ends along the tap, and there are
+/// at least as many as fit along them, or the stack's over the contacts
+/// where it put more.
+#[test]
+fn each_mcon_is_within_both_strips() {
+    let t = tech("sky130A");
+    let m1 = t.enclosure("m1", "mcon").unwrap();
+    let ends = ["li", "m1"]
+        .iter()
+        .map(|layer| t.enclosure(layer, "mcon").unwrap().ends)
+        .max()
+        .unwrap();
+    for half in (340..2500).step_by(35) {
+        let row = tap(&t, -half, half, 1);
+        let at = format!("{} nm", 2 * half);
+        let (li, rail) = match (&on(&row, "li")[..], &on(&row, "m1")[..]) {
+            ([li], [rail]) => (*li, *rail),
+            found => panic!("{at}: one li strip and one rail, {found:?}"),
+        };
+        let cuts = on(&row, "mcon");
+        for cut in &cuts {
+            assert!(li.contains(cut), "{at}: {cut:?}");
+            assert!(cut.x0 - rail.x0 >= ends, "{at}: {cut:?}");
+            assert!(rail.x1 - cut.x1 >= ends, "{at}: {cut:?}");
+            assert!(cut.y0 - rail.y0 >= m1.sides, "{at}: {cut:?}");
+            assert!(rail.y1 - cut.y1 >= m1.sides, "{at}: {cut:?}");
+        }
+        let room = t.snap_down(li.x1.min(rail.x1) - ends).unwrap()
+            - t.snap_up(li.x0.max(rail.x0) + ends).unwrap();
+        let fit = primitives::cut_count(&t, "mcon", room).unwrap();
+        assert!(i64::try_from(cuts.len()).unwrap() >= fit, "{at}");
+    }
+}
+
+/// sky130A's tap 0.70 um long, three rows of licons, whose stack puts two
+/// rows of mcons over its contacts, one each: its strips hold two a row,
+/// four, as many as fit between them by their enclosures, where comparing
+/// one row's room with every row's cuts kept the stack's two.
+#[test]
+fn a_short_tap_of_three_rows_gets_every_mcon_that_fits() {
+    let t = tech("sky130A");
+    let row = tap(&t, -350, 350, 3);
+    let cuts = on(&row, "mcon");
+    let rows: std::collections::BTreeSet<i64> = cuts.iter().map(|c| c.y0).collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(cuts.len(), 4);
+    let (li, rail) = match (&on(&row, "li")[..], &on(&row, "m1")[..]) {
+        ([li], [rail]) => (*li, *rail),
+        found => panic!("one li strip and one rail, {found:?}"),
+    };
+    let m1 = t.enclosure("m1", "mcon").unwrap();
+    for cut in &cuts {
+        assert!(li.contains(cut), "{cut:?}");
+        assert!(
+            rail.grown(-m1.sides, -m1.sides).unwrap().contains(cut),
+            "{cut:?}"
+        );
+    }
+}
+
+/// On gf180mcuD, four rows on a tap 1.80 um long, whose contacts fit four
+/// columns at CO.2a's 0.25 um and three at CO.2b's 0.28 um, are three
+/// columns at 0.25 um, no array, the tap 1.77 um tall, where three at 0.28
+/// um would take 1.86 um; on a tap 2.0 um long, four columns at 0.28 um,
+/// an array; three rows always keep 0.25 um.
+#[test]
+fn four_rows_are_an_array_only_where_its_columns_fit() {
+    let t = tech("gf180mcuD");
+    let cut = t.cut("contact").unwrap().clone();
+    for (half, rows, space, columns, height) in [
+        (900, 4, cut.space_nm, 3, 1770),
+        (1000, 4, cut.array_space_nm, 4, 1860),
+        (1000, 3, cut.space_nm, 4, 1300),
+    ] {
+        let at = format!("{} nm, {rows} rows", 2 * half);
+        let row = tap(&t, -half, half, rows);
+        let contacts = on(&row, "contact");
+        let xs: Vec<i64> = contacts
+            .iter()
+            .map(|c| c.x0)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let ys: Vec<i64> = contacts
+            .iter()
+            .map(|c| c.y0)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        assert_eq!((xs.len(), ys.len() as i64), (columns, rows), "{at}");
+        assert_eq!(xs[1] - xs[0], cut.size_nm + space, "{at}");
+        assert_eq!(ys[1] - ys[0], cut.size_nm + space, "{at}");
+        assert_eq!(row.active.height(), height, "{at}");
+    }
+}
+
+/// A group of `fingers` fingers 1 um wide of a core NMOS of `length`, its
+/// source on `s`, drain on `d` and gate on `g`, as rows/testing.py's
+/// `mosfet` makes its MOSFET.
+fn matched_group(
+    device: &str,
+    (s, d, g): (&str, &str, &str),
+    fingers: i64,
+    length: i64,
+    matched: bool,
+) -> Group {
+    Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: g.to_string(),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        cell: "nfet".to_string(),
+        device_class: "core".to_string(),
+        polarity: mos::NMOS,
+        width: 1000,
+        length,
+        fingers,
+        flipped: false,
+        dummy: false,
+        matched,
+    }
+}
+
+/// How far the row's `layer` of `net` reaches past `cut` on its narrowest
+/// side, each side measured where one shape covers it whole, as the rows
+/// draw a pad over each run of contacts.
+fn enclosure(cut: &Rect, shapes: &[Shape], layer: &str, net: &str) -> i64 {
+    shapes
+        .iter()
+        .filter(|s| s.layer == layer && s.net == net && s.rect.contains(cut))
+        .map(|s| {
+            let r = s.rect;
+            (cut.x0 - r.x0)
+                .min(r.x1 - cut.x1)
+                .min(cut.y0 - r.y0)
+                .min(r.y1 - cut.y1)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+fn row_of(t: &Tech, groups: &[Group]) -> mos::Row {
+    let options = RowOptions {
+        widths: vec![1000],
+        ..RowOptions::default()
+    };
+    mos::mos_row(t, least_rows(), groups, &options).unwrap()
+}
+
+/// On gf180mcuD, whose CO.6iii asks for 0.12 um of Metal1 around a
+/// contact, a matched group's sources', drains' and gates' contacts have
+/// it, also a region that it shares with an unmatched group; that group's
+/// own region and head keep the least that DRC allows, and the groups that
+/// don't share diffusion stand far enough apart for the matched straps.
+///
+/// The Python test that this ports stated this case after its
+/// `unittest.main()`, so that it never ran, and its matched group, unflipped, ended on a, where
+/// the unmatched group began on b: the groups shared no region, and the
+/// unmatched group's own b, drawn as an unmatched group's, failed it. Here
+/// the matched group is flipped, so that the two share b, as the case
+/// says.
+#[test]
+fn a_matched_group_s_contacts_are_enclosed_by_the_figure() {
+    let t = tech("gf180mcuD");
+    let figure = t.matched_enclosure("m1", "contact").unwrap();
+    assert_eq!(figure, 120);
+    // The core devices' least length.
+    let length = 280;
+    let matched = matched_group("M1", ("a", "b", "g1"), 2, length, true);
+    let plain = matched_group("M2", ("b", "c", "g2"), 1, length, false);
+    let flipped = Group {
+        flipped: true,
+        ..matched.clone()
+    };
+    assert!(mos::shares(&flipped, &plain, "").unwrap());
+    let drawn = row_of(&t, &[flipped, plain]);
+    for shape in drawn.shapes.iter().filter(|s| s.layer == "contact") {
+        let reach = enclosure(&shape.rect, &drawn.shapes, "m1", &shape.net);
+        let at = format!("{} at {:?}", shape.net, shape.rect);
+        if ["a", "b", "g1"].contains(&shape.net.as_str()) {
+            assert!(reach >= figure, "{at}");
+        } else {
+            assert!(reach < figure, "{at}");
+        }
+    }
+    let other = matched_group("M3", ("x", "y", "g3"), 1, length, true);
+    let apart = row_of(&t, &[matched, other]);
+    let mut m1: Vec<Rect> = apart
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && (s.net == "b" || s.net == "x"))
+        .map(|s| s.rect)
+        .collect();
+    m1.sort_by_key(|r| r.x0);
+    let gaps: Vec<i64> = m1
+        .windows(2)
+        .filter(|pair| pair[1].x0 > pair[0].x1)
+        .map(|pair| pair[1].x0 - pair[0].x1)
+        .collect();
+    assert!(gaps.iter().min().unwrap() >= &t.space("m1", None).unwrap());
+}
+
+/// A PDK that answers the hazard unchecked holds no figure: a matched
+/// group draws the same shapes as an unmatched one.
+///
+/// The Python test that this ports stated this case after its
+/// `unittest.main()`, so that it never ran, of sky130A, which has since held a figure (li over
+/// its mcons, 0.12 um); here sky130A's answer is unchecked.
+#[test]
+fn a_pdk_that_holds_no_figure_draws_them_as_any_other_s() {
+    let mut pdk = descriptor("sky130A");
+    pdk.signoff
+        .get_or_insert_default()
+        .matched_cuts
+        .get_or_insert_default()
+        .answer = Some(pdk_rust_proto::ledare::matched_cuts::Answer::Unchecked(
+        Box::new(pdk_rust_proto::ledare::Unchecked {
+            reason: "a test's".to_string(),
+            ..Default::default()
+        }),
+    ));
+    let t = Tech::new(pdk).unwrap();
+    assert!(!t.holds_matched_cuts().unwrap());
+    // The core devices' least length.
+    let length = 150;
+    let matched = matched_group("M1", ("a", "b", "g"), 2, length, true);
+    let plain = matched_group("M1", ("a", "b", "g"), 2, length, false);
+    assert_eq!(row_of(&t, &[matched]).shapes, row_of(&t, &[plain]).shapes);
 }

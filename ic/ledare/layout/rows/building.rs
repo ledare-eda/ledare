@@ -1,4 +1,4 @@
-//! The rows' shapes (rows/building.py): each transistor row drawn by the
+//! The rows' shapes: each transistor row drawn by the
 //! devices' `mos_row` in its own coordinates, centred on x = 0 with its
 //! sources and drains up ([`build_mos`]), and each tap row 1 um wide from x
 //! = 0 ([`upright`], both); then turned over for sources and drains down
@@ -14,7 +14,7 @@
 //! dummies stand at its outer ends.
 //!
 //! Every answer is Python's: the shapes, terminals and fingers in the order
-//! that building.py made them, its divisions rounded down as Python's `//`
+//! that the Python building that this replaced made them, its divisions rounded down as Python's `//`
 //! rounds, and its errors its words.
 
 use devices::mos::{self, Dummy, Group, RowOptions, TapOptions, Terminal};
@@ -22,6 +22,7 @@ use devices::{Rect, Shape, ceil, floor, primitives};
 use tech::{LeastRows, Tech};
 
 use crate::planning::{MosRow, Row};
+use crate::text::set_order;
 use crate::{Error, Result, strictly};
 
 /// How far from the axis the straps of a mirrored row's halves keep, where
@@ -368,6 +369,33 @@ pub fn facing(rows: &[Row], drawn: usize) -> Result<Vec<bool>> {
         .iter()
         .map(|row| matches!(row, Row::Mos(row) if !row.up))
         .collect())
+}
+
+/// The transistor row of `row`, a plan that a cell records, drawn again as
+/// the rows draw it ([`build_mos`]), of its widths in the order of Python's
+/// sets of them, as the placement draws a row (`text::set_order`), its heads
+/// on the nets of `single` one cut, turned over where its sources and
+/// drains face down ([`turned`]), and moved so that its diffusion's lower
+/// left corner stands at (`x0`, `y0`) ([`shifted`]): as sign-off's check of
+/// a source's distance to its taps draws again a row that a cell records
+/// (ic/ledare/signoff/source_taps/source_taps.py).
+pub fn redrawn(
+    tech: &Tech,
+    least: LeastRows,
+    row: &MosRow,
+    single: &[String],
+    (x0, y0): (i64, i64),
+) -> Result<mos::Row> {
+    let widths = Widths {
+        groups: set_order(row.groups.iter().map(|g| g.width)),
+        images: set_order(row.images.iter().map(|g| g.width)),
+    };
+    let mut built = build_mos(tech, least, row, single, &widths)?;
+    if !row.up {
+        built = turned(&built)?;
+    }
+    let (dx, dy) = (x0 - built.active.x0, y0 - built.active.y0);
+    Ok(shifted(&built, dx, dy))
 }
 
 /// A dummy MOSFET's nets and size, which [`gathered`] gathers by: its d, g,
