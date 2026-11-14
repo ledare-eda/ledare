@@ -3,9 +3,12 @@ optima, verdicts and work, its levels and their tie-breaks, and its
 narrowing of a conflict."""
 
 import ast
+import os
+import resource
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 from python.runfiles import runfiles
@@ -72,6 +75,53 @@ def _solve(
         *_groups([a for _, a in determined]),
         budget,
     )
+
+
+def _bounded(call: Callable[[], tuple[str, str, float]]) -> tuple[str, str, float]:
+    """``call()``'s error, outcome's name and work, run in a child process
+    whose address space may grow by a gibibyte at most, or to the hard limit
+    that it inherits where that is less: a solve that runs away fails there,
+    as ("MemoryError", "", 0.0), rather than taking the machine's memory. A
+    child that can't set its limit, raises or ends without an answer fails
+    the test saying so."""
+    read, write = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        # The child never returns into the test: whatever happens, it writes
+        # its answer and exits.
+        answer: tuple[str, object] = ("ended", "")
+        try:
+            os.close(read)
+            try:
+                with open("/proc/self/statm") as statm:
+                    pages = int(statm.read().split()[0])
+                most = pages * os.sysconf("SC_PAGE_SIZE") + (1 << 30)
+                _, hard = resource.getrlimit(resource.RLIMIT_AS)
+                if hard != resource.RLIM_INFINITY:
+                    most = min(most, hard)
+                resource.setrlimit(resource.RLIMIT_AS, (most, most))
+            except (OSError, ValueError) as error:
+                answer = ("couldn't set its limit", f"{type(error).__name__}: {error}")
+            else:
+                try:
+                    answer = ("solved", call())
+                except MemoryError:
+                    answer = ("solved", ("MemoryError", "", 0.0))
+        except BaseException as error:
+            answer = ("raised", f"{type(error).__name__}: {error}")
+        finally:
+            os.write(write, repr(answer).encode())
+            os._exit(0)
+    os.close(write)
+    with os.fdopen(read) as pipe:
+        text = pipe.read()
+    _, status = os.waitpid(pid, 0)
+    if not text:
+        raise AssertionError(f"the child ended without an answer, status {status}")
+    kind, value = ast.literal_eval(text)
+    if kind != "solved":
+        raise AssertionError(f"the child {kind}: {value}")
+    return cast(tuple[str, str, float], value)
 
 
 # x - y >= 1 and y - x >= 1, over two free columns.
@@ -201,6 +251,30 @@ class MinimizeTest(unittest.TestCase):
         error, conflict = _cpsat.narrow(*rows, 20)
         self.assertEqual((error, conflict.outcome), ("", _cpsat.Outcome.OPTIMAL))
         self.assertLess(conflict.work, 0.01)
+
+    def test_rows_whose_propagation_creeps_across_the_box_are_infeasible(
+        self,
+    ) -> None:
+        # x >= y, y >= z + 2 and x + y = 2z add up to 0 >= 4, and raise each
+        # other's lower bounds by 2 a round: CP-SAT's level-zero propagation
+        # crept across the box, keeping a reason for each bound, until it ran
+        # out of memory (third_party/ortools/README.md).
+        rows = _rows(
+            [
+                ([(0, 1), (1, -1)], 0, None),
+                ([(1, 1), (2, -1)], 2, None),
+                ([(0, 1), (1, 1), (2, -2)], 0, 0),
+            ],
+            3,
+        )
+
+        def minimized() -> tuple[str, str, float]:
+            error, solution = _minimize(rows, {})
+            return error, solution.outcome.name, solution.work
+
+        error, outcome, work = _bounded(minimized)
+        self.assertEqual((error, outcome), ("", "INFEASIBLE"))
+        self.assertLess(work, 1)
 
     def test_the_same_model_gives_the_same_point(self) -> None:
         # One worker and a fixed seed: the point among the optima is the

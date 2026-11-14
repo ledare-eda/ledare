@@ -1,9 +1,16 @@
 // The reproducers of the three issues of CP-SAT 9.15's wrong answers whose
-// fixes the pinned commit holds (README.md), each solved as its report solved
-// it: a version that answers as 9.15 did fails here.
+// fixes the pinned commit holds, and of a creep that an earlier pin's
+// propagation ran out of memory on (README.md), each solved as its report or
+// its finding solved it: a version that answers as those did fails here.
 
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <cstdint>
 #include <fstream>
 #include <memory>
+#include <new>
 #include <sstream>
 #include <string>
 
@@ -135,6 +142,175 @@ TEST(ReproducersTest, Issue5564PresolveKeepsAFeasibleModelFeasible) {
     EXPECT_EQ(response.status(), CpSolverStatus::OPTIMAL)
         << "presolve " << presolve;
   }
+}
+
+// Solves `model` in a child process whose address space may grow by a
+// gibibyte at most, so that a version that creeps fails there rather than
+// taking the machine's memory: 0 where the solve is infeasible within a unit of
+// its work, 1 where it isn't, 2 where it ran out of memory.
+int InfeasibleWithinAUnit(const CpModelProto& model,
+                          const SatParameters& parameters) {
+  const pid_t pid = fork();
+  if (pid < 0) return -1;
+  if (pid == 0) {
+    int64_t pages = 0;
+    std::ifstream statm("/proc/self/statm");
+    statm >> pages;
+    const rlim_t most =
+        static_cast<rlim_t>(pages * sysconf(_SC_PAGESIZE)) + (rlim_t{1} << 30);
+    const rlimit limit = {most, most};
+    setrlimit(RLIMIT_AS, &limit);
+    try {
+      const CpSolverResponse response =
+          operations_research::sat::SolveWithParameters(model, parameters);
+      _exit(response.status() == CpSolverStatus::INFEASIBLE &&
+                    response.deterministic_time() < 1
+                ? 0
+                : 1);
+    } catch (const std::bad_alloc&) {
+      _exit(2);
+    }
+  }
+  int status = 0;
+  if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) return -1;
+  return WEXITSTATUS(status);
+}
+
+// Three rows whose sum is 0 >= 4, which raise each other's lower bounds by 2
+// a round: 1506bf8c8's level-zero propagation, in presolve's probing, crept
+// across the domains of +-2^31, keeping a reason for each bound that it
+// pushed and counting none of its work, until it ran out of memory in 3 s
+// here (README.md, "A level-zero propagation that crept across the box").
+// With one worker and otherwise CP-SAT's defaults, but the random orders that
+// it turns on where it finds itself in a test (TEST_TMPDIR), under which its
+// search took 10 units on these rows in one run of ten.
+TEST(ReproducersTest, LevelZeroPropagationThatCreepsEnds) {
+  CpModelProto model;
+  ASSERT_TRUE(google::protobuf::TextFormat::ParseFromString(
+      R"pb(
+        # x, y, z.
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        # x >= y.
+        constraints {
+          linear {
+            vars: [ 0, 1 ]
+            coeffs: [ 1, -1 ]
+            domain: [ 0, 9223372036854775807 ]
+          }
+        }
+        # y >= z + 2.
+        constraints {
+          linear {
+            vars: [ 1, 2 ]
+            coeffs: [ 1, -1 ]
+            domain: [ 2, 9223372036854775807 ]
+          }
+        }
+        # x + y == 2z.
+        constraints {
+          linear {
+            vars: [ 0, 1, 2 ]
+            coeffs: [ 1, 1, -2 ]
+            domain: [ 0, 0 ]
+          }
+        }
+      )pb",
+      &model));
+  EXPECT_EQ(InfeasibleWithinAUnit(
+                model, Parameters("num_workers: 1 max_deterministic_time: 10 "
+                                  "permute_variable_randomly: false "
+                                  "permute_presolve_constraint_order: false "
+                                  "use_absl_random: false")),
+            0)
+      << "1: not infeasible within a unit of work; 2: out of memory";
+}
+
+// One of the metric solve's first solves that crept so (README.md): the rows
+// of `Constraints` that a probe built, the same three rows among others, as
+// the metric solve (ic/ledare/layout/routing/lowering/cpsat.cc) solves them.
+TEST(ReproducersTest, AMetricSolveThatCreepsEnds) {
+  CpModelProto model;
+  ASSERT_TRUE(google::protobuf::TextFormat::ParseFromString(
+      R"pb(
+        # r1, r2, zero, a, b, g.
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        variables { domain: [ -2147483648, 2147483648 ] }
+        # r2 - b >= 2, r1 = r2 as two rows, r2 + r1 == 2b.
+        constraints {
+          linear {
+            vars: [ 1, 4 ]
+            coeffs: [ 1, -1 ]
+            domain: [ 2, 9223372036854775807 ]
+          }
+        }
+        constraints {
+          linear {
+            vars: [ 0, 1 ]
+            coeffs: [ 1, -1 ]
+            domain: [ 0, 9223372036854775807 ]
+          }
+        }
+        constraints {
+          linear {
+            vars: [ 1, 0 ]
+            coeffs: [ 1, -1 ]
+            domain: [ 0, 9223372036854775807 ]
+          }
+        }
+        constraints {
+          linear {
+            vars: [ 1, 0, 4 ]
+            coeffs: [ 1, 1, -2 ]
+            domain: [ 0, 0 ]
+          }
+        }
+        # g >= |r1 - a|, zero == 0.
+        constraints {
+          linear {
+            vars: [ 5, 0, 3 ]
+            coeffs: [ 1, -1, 1 ]
+            domain: [ 0, 9223372036854775807 ]
+          }
+        }
+        constraints {
+          linear {
+            vars: [ 5, 0, 3 ]
+            coeffs: [ 1, 1, -1 ]
+            domain: [ 0, 9223372036854775807 ]
+          }
+        }
+        constraints {
+          linear {
+            vars: [ 2 ]
+            coeffs: [ 1 ]
+            domain: [ 0, 0 ]
+          }
+        }
+        objective {
+          vars: [ 3 ]
+          coeffs: [ -1 ]
+        }
+      )pb",
+      &model));
+  EXPECT_EQ(
+      InfeasibleWithinAUnit(
+          model,
+          Parameters(
+              "num_workers: 1 random_seed: 1 permute_variable_randomly: false "
+              "permute_presolve_constraint_order: false use_absl_random: false "
+              "cp_model_presolve: true "
+              "keep_all_feasible_solutions_in_presolve: true "
+              "linearization_level: 2 use_objective_lb_search: true "
+              "absolute_gap_limit: 0 relative_gap_limit: 0 "
+              "max_deterministic_time: 10 max_number_of_conflicts: 100000")),
+      0)
+      << "1: not infeasible within a unit of work; 2: out of memory";
 }
 
 }  // namespace

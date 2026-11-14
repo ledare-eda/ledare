@@ -794,13 +794,13 @@ fn the_ties_order_decides_which_is_least() {
 #[test]
 fn the_work_adds_up_over_the_calls_to_the_pythons_bits() {
     // A minimum, a solve, an anchoring and another minimum: the Python's
-    // work, 0x1.4113ad07af360p-14, its bits, and its five solves.
+    // work, 0x1.313a1b654889ap-14, its bits, and its five solves.
     let mut m = metric(&["a", "b", "c"], added_up());
     m.minimum(&terms(&[("a", 1)])).expect("a least");
     solved(&mut m, &[("c", 1)]).expect("solved");
     m.anchored(&terms(&[("a", 0)])).expect("anchored");
     m.minimum(&terms(&[("b", -1)])).expect("a least");
-    assert_eq!((m.work.to_bits(), m.solves), (0x3f14_113a_d07a_f360, 5));
+    assert_eq!((m.work.to_bits(), m.solves), (0x3f13_13a1_b654_889a, 5));
 }
 
 #[test]
@@ -881,7 +881,8 @@ fn the_narrowings_exits_are_the_pythons() {
             (rows.clone(), None)
         );
         assert_eq!(conflict.stopped, stopped);
-        assert_eq!((m.work, m.solves), (1.5, 4));
+        // The first solve's work, the Python's, and the narrowing's 1.5.
+        assert_eq!((m.work, m.solves), (1.500000665, 4));
     }
     let failing = Answering {
         narrow: Some(Err(cpsat::Fault::Failed("a narrowing fault".into()))),
