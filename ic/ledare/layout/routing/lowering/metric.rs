@@ -17,16 +17,13 @@
 use std::collections::{BTreeSet, HashMap};
 
 use certificates::{Boxed, Taken};
-pub use conflicts::{CENTRE, Conflict, Held, Row, edge_of, point_of};
+pub use conflicts::{CENTRE, CHOICE, Conflict, Held, Row, edge_of, point_of};
 use num_bigint::BigInt;
 use sha2::{Digest, Sha256};
 
 /// The deterministic time, in CP-SAT's units, that a metric's solves may
 /// take in all, and a `Constraints`' metrics in turn (`BUDGET`).
 pub const BUDGET: f64 = 110.0;
-
-/// The prefix of a choice's binaries (`CHOICE`).
-pub const CHOICE: &str = "$choice.";
 
 /// The prefix of other binaries (`BINARY`).
 pub const BINARY: &str = "$binary.";

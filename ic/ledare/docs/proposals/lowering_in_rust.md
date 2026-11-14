@@ -631,7 +631,15 @@ else of `//...` reruns.
     and their decoding in `messages`, held alike to the Python's, the
     hand-written room's request, room and drawing's result edited; `Conflict`,
     its rows and `Held` are the crate `conflicts`, which `metric` re-exports, so
-    that the decoding links no OR-Tools. The failures come next.
+    that the decoding links no OR-Tools. The failures are in too, the crate
+    `failures` (each of lowering.proto's `Failure`s by its fields), decoded by
+    `messages`' `error_of_message`, held alike, the hand-written failure edited
+    into each kind. A failure raised again renders its text, so the decoding
+    refuses, the Python's as the Rust's, a conflict whose text can't be written:
+    its factors' excess past a float's range in um, or a choice's binary whose
+    option the text numbers without the option's number (metric.py's
+    `option_number`); a room's conflict too, where a text describes it. The
+    encoders, and the failures' formatter, come next.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of
@@ -641,9 +649,17 @@ else of `//...` reruns.
     the metric's events before it. Three MRs or so. Status: spacings and widths
     are in, the crates `spacings` and `widths` (with graph_rows' `Track`), on
     graph.proto's messages, the request's few fields that they read their
-    arguments; the rest waits for 11.5's request and 11.6c's results
-    (`CutChoice`, `Clusters`, `Drawn`), and on steps 7 and 8 (proofs,
-    row_places, cuts).
+    arguments; the rest, on the request and the results that step 5 brought
+    (`CutChoice`, `Clusters`, `Drawn`), waits on steps 7 and 8 (proofs,
+    row_places, cuts). A spacing's `times` whose distance passes 64 bits stops
+    both at `least_spacing`'s snap to the grid: the Python's `Tech.snap_up`,
+    whose `_core` takes the product as an i64, raises a bare OverflowError, the
+    program's bug exit; the Rust's `least_spacing` returns `Error::Overflow`, of
+    the product or of the snap. The assembly makes the two give the same program
+    result, with a test of a `times` of 2^62, and decides between two choices:
+    the Python refuses such a `times` explicitly, before the snap, as a Refused
+    REQUEST in its own words, to which the Rust maps `Error::Overflow`; or both
+    keep the bug exit.
 
 07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
     keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its

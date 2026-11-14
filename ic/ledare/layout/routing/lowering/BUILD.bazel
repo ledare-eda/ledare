@@ -1631,14 +1631,15 @@ py_library(
 # both PDKs, a failed lowering's room's request and its room, rooms and
 # conflicts of every kind, a certificate's factors past 64 bits among them,
 # every kind of failure raised again, and what the way back refuses and
-# takes of message_edits.py's edits of the hand-written room's request, room
-# and drawing's result.
+# takes of message_edits.py's edits of the hand-written room's request, room,
+# drawing's result and failure.
 py_test(
     name = "results_messages_test",
     size = "small",
     srcs = ["results_messages_test.py"],
     data = [
         "testdata/drawn.txtpb",
+        "testdata/failure.txtpb",
         "testdata/room.txtpb",
         "testdata/room_request.txtpb",
     ],
@@ -1739,6 +1740,7 @@ rust_library(
     deps = [
         ":conflicts_rust",
         ":exact_rust",
+        ":failures_rust",
         ":lowered_rows_rust",
         ":lowering_rust_proto",
         ":request_rust",
@@ -1812,6 +1814,7 @@ genrule(
     srcs = [
         "testdata/drawing.txtpb",
         "testdata/drawn.txtpb",
+        "testdata/failure.txtpb",
         "testdata/room.txtpb",
         "testdata/room_request.txtpb",
         "testdata/rows.txtpb",
@@ -1820,12 +1823,13 @@ genrule(
     cmd = "$(execpath :message_cases) $(execpath testdata/drawing.txtpb) " +
           "$(execpath testdata/rows.txtpb) " +
           "$(execpath testdata/room_request.txtpb) " +
-          "$(execpath testdata/room.txtpb) $(execpath testdata/drawn.txtpb) $@",
+          "$(execpath testdata/room.txtpb) $(execpath testdata/drawn.txtpb) " +
+          "$(execpath testdata/failure.txtpb) $@",
     tools = [":message_cases"],
 )
 
-# testdata/rows.txtpb, room_request.txtpb, room.txtpb and drawn.txtpb for
-# the crate `messages`' tests.
+# testdata/rows.txtpb, room_request.txtpb, room.txtpb, drawn.txtpb and
+# failure.txtpb for the crate `messages`' tests.
 binary_proto(
     name = "rows_binpb",
     testonly = True,
@@ -1862,10 +1866,19 @@ binary_proto(
     message = "ic.ledare.layout.routing.lowering.lowering_pb2.Drawn",
 )
 
+binary_proto(
+    name = "failure_binpb",
+    testonly = True,
+    src = "testdata/failure.txtpb",
+    out = "failure.binpb",
+    compiler = ":lowering_compiler",
+    message = "ic.ledare.layout.routing.lowering.lowering_pb2.Failure",
+)
+
 # The decoders' own cases, each refusal's words written in the test, of the
-# hand-written drawing request and rows, edited into each kind of refusal,
-# and what they take and give; and each drawing request, its first request
-# and rows message of message_cases.binpb decoded as the Python decodes it,
+# hand-written drawing request, rows, room's request, room, drawing's result
+# and failure, edited into each kind of refusal, and what they take and give;
+# and each message of message_cases.binpb decoded as the Python decodes it,
 # refused in its words, or taken and giving what it gives.
 rust_test(
     name = "messages_rust_test",
@@ -1877,6 +1890,7 @@ rust_test(
     data = [
         ":drawing_binpb",
         ":drawn_binpb",
+        ":failure_binpb",
         ":message_cases_binpb",
         ":room_binpb",
         ":room_request_binpb",
@@ -1885,6 +1899,7 @@ rust_test(
     env = {
         "DRAWING": "$(rlocationpath :drawing_binpb)",
         "DRAWN": "$(rlocationpath :drawn_binpb)",
+        "FAILURE": "$(rlocationpath :failure_binpb)",
         "MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)",
         "ROOM": "$(rlocationpath :room_binpb)",
         "ROOM_REQUEST": "$(rlocationpath :room_request_binpb)",
@@ -1975,4 +1990,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":conflicts_rust",
+)
+
+# The lowering's failures as values, in Rust (proposals/lowering_in_rust.md,
+# step 5): what a request's result holds where the lowering failed, each the
+# Python's exception by its fields, the crate `failures`.
+rust_library(
+    name = "failures_rust",
+    srcs = ["failures.rs"],
+    crate_name = "failures",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":conflicts_rust",
+        ":results_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
 )

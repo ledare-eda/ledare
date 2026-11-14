@@ -160,6 +160,13 @@ class Conflict:
             for r, f in zip(self.rows, self.factors, strict=True)
         )
 
+    @property
+    def shown(self) -> int:
+        """How many of its rows its text shows: only rows that the
+        narrowing left unnarrowed are cut short, as a conflict's every row
+        is needed for its sum."""
+        return len(self.rows) if not self.stopped else _SHOWN
+
     def describe(
         self,
         locate: Callable[[str], str] | None = None,
@@ -202,9 +209,7 @@ class Conflict:
         # Without factors, each row shows both of its bounds.
         factors = self.factors or (0,) * n
         scaled = any(abs(f) > 1 for f in factors)
-        # Only rows that the narrowing left unnarrowed are cut short: a
-        # conflict's every row is needed for its sum.
-        shown = n if not self.stopped else _SHOWN
+        shown = self.shown
         for row, factor in list(zip(self.rows, factors, strict=True))[:shown]:
             times = f"{abs(factor)} x " if scaled else ""
             reason = _located(row.reason, row.names, locate)
@@ -694,10 +699,41 @@ def _whole_row(row: Row, grid: int) -> str:
     return f"{bound(row.lower)} <= {expression} <= {bound(row.upper)}{unit}"
 
 
+def option_number(name: str) -> int | None:
+    """The number of the option, from 0, that a choice's binary ``name`` ends
+    with, its last part, read as Constraints.one_of writes it, ASCII digits
+    alone; None where it ends with none, or with one that `int()` can't read
+    or whose number from 1 `str()` can't write, which the decoding of a
+    failure refuses (messages.py): more than `DIGITS` digit characters,
+    leading zeros among them, or `DIGITS` nines."""
+    last = name.rsplit(".", 1)[-1]
+    if not _OPTION.fullmatch(last) or len(last) > DIGITS or last == _NINES:
+        return None
+    return int(last)
+
+
+# The most digits that an integer's decimal may have, a factor's
+# (messages.py) and a choice's binary's option: CPython's default limit of
+# the conversion between an int and its decimal, past which `int()` and
+# `str()` raise, as of 3.12. Fixed here rather than read from the
+# interpreter, whose limit PYTHONINTMAXSTRDIGITS or `sys.set_int_max_str_digits`
+# changes, so that what the decoding takes doesn't depend on its environment.
+DIGITS = 4300
+
+# A choice's binary's option, ASCII digits alone, as the lowering writes it,
+# though `int()` reads others too (decisions/authored_routing.md, "The
+# lowering's requests and its results ... are messages ..."); and the one of
+# `DIGITS` digits whose number from 1 has more.
+_OPTION = re.compile(r"[0-9]+")
+_NINES = "9" * DIGITS
+
+
 def _option(name: str) -> str:
     """The number of the option of a choice's binary ``name``, from 1, as a
     report numbers it: its last part, from 0 (Constraints.one_of)."""
-    return str(int(name.rsplit(".", 1)[1]) + 1)
+    number = option_number(name)
+    assert number is not None, f"{name}: a choice's binary without its option"
+    return str(number + 1)
 
 
 def _expression(terms: Sequence[tuple[str, int]]) -> str:

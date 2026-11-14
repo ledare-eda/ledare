@@ -7,7 +7,9 @@
 //! and what the lowering would misread), the first of two that the decoding
 //! meets, and the edits that it takes; and the values that the written
 //! messages give. Of testdata/room_request.txtpb's room's request and its
-//! conflict, room.txtpb's room and drawn.txtpb's drawing's result alike. message_cases_tests.rs holds the decoding to the
+//! conflict, room.txtpb's room, drawn.txtpb's drawing's result and
+//! failure.txtpb's failure alike, a conflict whose text can't be written
+//! among the refusals. message_cases_tests.rs holds the decoding to the
 //! Python's on every edit of message_edits.py while the Python decoders
 //! stand; these stay after them.
 
@@ -48,6 +50,11 @@ fn written_room() -> lowering::Room {
 
 fn written_drawn() -> lowering::Drawn {
     lowering::Drawn::decode_from_slice(&runfile("DRAWN")).expect("the result decodes")
+}
+
+/// testdata/failure.txtpb, which the build writes as its binary.
+fn written_failure() -> lowering::Failure {
+    lowering::Failure::decode_from_slice(&runfile("FAILURE")).expect("the failure decodes")
 }
 
 type Edit<M> = Box<dyn Fn(&mut M)>;
@@ -1868,4 +1875,741 @@ fn what_a_drawing_drew_gives_its_every_value() {
     *empty.discovery.get_or_insert_default() = Default::default();
     let taken = drawn_of_message(&empty).expect("taken");
     assert!(taken.kept.is_empty() && taken.discovery.passes.is_empty());
+}
+
+use lowering::__buffa::oneof::failure::Failure as F;
+use lowering::__buffa::oneof::unproven::Lacking as K;
+use lowering::conflict_row::Axis;
+
+/// The least length in nm whose um the Python's float can't hold
+/// (message_edits.py's `PAST_FLOAT`).
+fn past_float_nm() -> BigInt {
+    BigInt::from(1000) * ((BigInt::from(1) << 1024) - (BigInt::from(1) << 970))
+}
+
+fn constraint(m: &mut lowering::Failure) -> &mut lowering::ConstraintFailure {
+    match &mut m.failure {
+        Some(F::Conflict(c)) => c,
+        _ => panic!("the written failure's conflict"),
+    }
+}
+
+fn failed_conflict(m: &mut lowering::Failure) -> &mut lowering::Conflict {
+    constraint(m).conflict.get_or_insert_default()
+}
+
+/// The written failure, the variable of `row`'s `term` `name`, with no
+/// axis, as a choice's binary's name gives (message_edits.py's
+/// `_variable`).
+fn variable(row: usize, term: usize, name: &str) -> Edit<lowering::Failure> {
+    let name = name.to_string();
+    Box::new(move |m| {
+        let r = &mut failed_conflict(m).rows[row];
+        r.terms[term].variable = name.clone();
+        r.axes[term] = EnumValue::from(Axis::AXIS_NONE);
+    })
+}
+
+/// A conflict, its text saying its excess (neither stopped, choosing nor
+/// off the grid), on a grid of 1 nm, its factors' excess `excess`
+/// (message_edits.py's `_past_float`).
+fn past_float(c: &mut lowering::Conflict, excess: &BigInt) {
+    c.stopped.clear();
+    c.chooses = false;
+    c.off_grid = false;
+    c.grid = 1;
+    c.rows[0].lower = 1;
+    c.rows[0].upper = Some(1);
+    let factors = &mut c.factors.get_or_insert_default().factors;
+    factors[0] = excess.to_string();
+    for f in factors.iter_mut().skip(1) {
+        *f = "0".into();
+    }
+}
+
+/// The written failure's conflict of 33 rows, copies of its first after
+/// it, without factors, `row`'s first variable `name`, its narrowing
+/// stopped unless not `stopped` (message_edits.py's `_many`).
+fn many(row: usize, name: &str, stopped: bool) -> Edit<lowering::Failure> {
+    let rename = variable(row, 0, name);
+    Box::new(move |m| {
+        let c = failed_conflict(m);
+        if stopped {
+            c.stopped = "the metric solve's budget ran out".into();
+        }
+        drop(c.factors.take());
+        let first = c.rows[0].clone();
+        c.rows.extend(std::iter::repeat_n(first, 30));
+        rename(m);
+    })
+}
+
+fn unanchored_message(points: &[(&str, Axis)]) -> lowering::Unanchored {
+    lowering::Unanchored {
+        names: vec!["a.x".into(), "b.y".into()],
+        points: points
+            .iter()
+            .map(|&(point, axis)| lowering::Point {
+                point: point.into(),
+                axis: EnumValue::from(axis),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+fn unseparated_message() -> lowering::Unseparated {
+    lowering::Unseparated {
+        first: "h".into(),
+        first_layer: "m1".into(),
+        first_net: "n".into(),
+        second: "g".into(),
+        second_layer: "m2".into(),
+        second_net: "k".into(),
+        by: EnumValue::from(lowering::unseparated::By::SPACING),
+        gap: 300,
+        statement: "spaced(h, g)".into(),
+        one_net: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_failure_refuses_what_its_records_cant_hold() {
+    let unproven = |lacking: K| {
+        F::Unproven(Box::new(lowering::Unproven {
+            lacking: Some(lacking),
+            ..Default::default()
+        }))
+    };
+    let cases: Vec<(Edit<lowering::Failure>, &str)> = vec![
+        (
+            Box::new(|m| m.failure = None),
+            "failure: its failure is unset",
+        ),
+        (
+            Box::new(|m| constraint(m).held = Some(EnumValue::from(0))),
+            "failure.conflict.held: unspecified",
+        ),
+        (
+            Box::new(|m| constraint(m).held = Some(EnumValue::from(9))),
+            "failure.conflict.held: unknown value 9",
+        ),
+        (
+            // The held kind before the conflict, the conflict before the
+            // lead.
+            Box::new(|m| {
+                constraint(m).held = Some(EnumValue::from(0));
+                failed_conflict(m).factors.get_or_insert_default().factors[0] = "x".into();
+            }),
+            "failure.conflict.held: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                failed_conflict(m).factors.get_or_insert_default().factors[0] = "x".into();
+                constraint(m).lead = EnumValue::from(0);
+            }),
+            "failure.conflict.conflict.factors.factors[0]: 'x', not an integer in decimal",
+        ),
+        (
+            Box::new(|m| {
+                drop(constraint(m).conflict.take());
+                constraint(m).lead = EnumValue::from(0);
+            }),
+            "failure.conflict: neither held nor conflict is set",
+        ),
+        (
+            Box::new(|m| constraint(m).lead = EnumValue::from(0)),
+            "failure.conflict.lead: unspecified",
+        ),
+        (
+            Box::new(|m| constraint(m).lead = EnumValue::from(7)),
+            "failure.conflict.lead: unknown value 7",
+        ),
+        (
+            // The orders before the crossings.
+            Box::new(|m| {
+                constraint(m).orders[0].direction = EnumValue::from(0);
+                constraint(m).crossings.get_or_insert_default().crossings[0]
+                    .band
+                    .take();
+            }),
+            "failure.conflict.orders[0].direction: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                drop(
+                    constraint(m).crossings.get_or_insert_default().crossings[0]
+                        .band
+                        .take(),
+                )
+            }),
+            "failure.conflict.crossings.crossings[0].band: unset",
+        ),
+        (
+            Box::new(|m| {
+                let mut u = unanchored_message(&[("a", Axis::X), ("b", Axis::Y)]);
+                u.points[0].axis = EnumValue::from(0);
+                m.failure = Some(F::Unanchored(Box::new(u)));
+            }),
+            "failure.unanchored.points[0].axis: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                let u = unanchored_message(&[("a", Axis::X), ("b", Axis::X)]);
+                m.failure = Some(F::Unanchored(Box::new(u)));
+            }),
+            "failure.unanchored.points: [('a', 'x'), ('b', 'x')], but its names give \
+             [('a', 'x'), ('b', 'y')]",
+        ),
+        (
+            Box::new(|m| {
+                let u = unanchored_message(&[("a", Axis::X)]);
+                m.failure = Some(F::Unanchored(Box::new(u)));
+            }),
+            "failure.unanchored.points: [('a', 'x')], but its names give \
+             [('a', 'x'), ('b', 'y')]",
+        ),
+        (
+            Box::new(|m| {
+                m.failure = Some(F::Unproven(Box::default()));
+            }),
+            "failure.unproven: its lacking (corner, unfilled or unseparated) is unset",
+        ),
+        (
+            Box::new(move |m| {
+                m.failure = Some(unproven(K::Corner(Box::default())));
+            }),
+            "failure.unproven.corner.kind: unspecified",
+        ),
+        (
+            Box::new(move |m| {
+                let mut x = unseparated_message();
+                x.by = EnumValue::from(6);
+                m.failure = Some(unproven(K::Unseparated(Box::new(x))));
+            }),
+            "failure.unproven.unseparated.by: unknown value 6",
+        ),
+        (
+            Box::new(|m| m.failure = Some(F::Refused(Box::default()))),
+            "failure.refused.kind: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                m.failure = Some(F::Refused(Box::new(lowering::Refused {
+                    kind: EnumValue::from(4),
+                    ..Default::default()
+                })))
+            }),
+            "failure.refused.kind: unknown value 4",
+        ),
+        (
+            Box::new(|m| m.failure = Some(F::Invalid(Box::default()))),
+            "failure.invalid.kind: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                m.failure = Some(F::Invalid(Box::new(lowering::Invalid {
+                    kind: EnumValue::from(3),
+                    ..Default::default()
+                })))
+            }),
+            "failure.invalid.kind: unknown value 3",
+        ),
+    ];
+    assert_refused(&written_failure(), error_of_message, cases);
+}
+
+#[test]
+fn a_failure_refuses_a_conflict_whose_text_cant_be_written() {
+    let choice = "a choice's binary without its option's number, which the error's text reads";
+    let excess = "failure.conflict.conflict.factors: they add up to an excess past a float's \
+                  range in um, in which the error's text says it";
+    let rows = "failure.conflict.conflict.rows";
+    let unnumbered = |row: usize, term: usize, name: &str| -> (Edit<lowering::Failure>, String) {
+        (
+            variable(row, term, name),
+            format!(
+                "{rows}[{row}].terms[{term}].variable: {}, {choice}",
+                repr(name)
+            ),
+        )
+    };
+    let mut cases: Vec<(Edit<lowering::Failure>, String)> = vec![
+        (
+            Box::new(|m| past_float(failed_conflict(m), &past_float_nm())),
+            excess.into(),
+        ),
+        (
+            Box::new(|m| past_float(failed_conflict(m), &-past_float_nm())),
+            excess.into(),
+        ),
+        // Of a row of a choice's binaries alone, its first and its last; of
+        // a row of an option, the one; each without digits, of others than
+        // ASCII digits, which `int()` would read but the lowering never
+        // writes, of more than 4300, leading zeros among them, or of 4300
+        // nines, whose number from 1 has more.
+        unnumbered(0, 0, "$choice.v.x"),
+        unnumbered(0, 1, "$choice.v."),
+        unnumbered(0, 0, "$choice.v"),
+        unnumbered(0, 0, "$choice.v.\u{661}"),
+        unnumbered(1, 2, "$choice.v.+1"),
+        unnumbered(1, 2, "$choice.v. 1"),
+        unnumbered(1, 2, "$choice.v.1_0"),
+        unnumbered(0, 0, &format!("$choice.v.{}", "0".repeat(4301))),
+        unnumbered(1, 2, &format!("$choice.v.{}", "9".repeat(4300))),
+        (
+            // The lead before the text.
+            Box::new(|m| {
+                variable(0, 0, "$choice.v.x")(m);
+                constraint(m).lead = EnumValue::from(0);
+            }),
+            "failure.conflict.lead: unspecified".into(),
+        ),
+        (
+            // The excess, which the head says, before the rows.
+            Box::new(|m| {
+                variable(0, 0, "$choice.v.x")(m);
+                past_float(failed_conflict(m), &past_float_nm());
+            }),
+            excess.into(),
+        ),
+        (
+            // The first row before the second, and of a row its first
+            // binary before its last.
+            Box::new(|m| {
+                variable(1, 2, "$choice.v.x")(m);
+                variable(0, 1, "$choice.w")(m);
+                variable(0, 0, "$choice.v")(m);
+            }),
+            format!("{rows}[0].terms[0].variable: '$choice.v', {choice}"),
+        ),
+        (
+            // The text before the orders.
+            Box::new(|m| {
+                variable(0, 0, "$choice.v.x")(m);
+                constraint(m).orders[0].direction = EnumValue::from(0);
+            }),
+            format!("{rows}[0].terms[0].variable: '$choice.v.x', {choice}"),
+        ),
+        // Of the 30 rows that a stopped narrowing's text shows, and of every
+        // one where it didn't stop.
+        (
+            many(29, "$choice.v.x", true),
+            format!("{rows}[29].terms[0].variable: '$choice.v.x', {choice}"),
+        ),
+        (
+            many(32, "$choice.v.x", false),
+            format!("{rows}[32].terms[0].variable: '$choice.v.x', {choice}"),
+        ),
+    ];
+    let written = written_failure();
+    for (i, (edit, words)) in cases.drain(..).enumerate() {
+        let mut edited = written.clone();
+        edit(&mut edited);
+        assert_eq!(error_of_message(&edited).err(), Some(words), "case {i}");
+    }
+}
+
+#[test]
+fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
+    let cases: Vec<(&str, Edit<lowering::Failure>)> = vec![
+        (
+            "held, its conflict's text unread",
+            Box::new(|m| {
+                constraint(m).held =
+                    Some(EnumValue::from(lowering::constraint_failure::Held::UNHELD));
+                variable(0, 0, "$choice.v.x")(m);
+                past_float(failed_conflict(m), &past_float_nm());
+            }),
+        ),
+        ("past the shown rows", many(30, "$choice.v.x", true)),
+        (
+            "among other variables",
+            Box::new(|m| {
+                variable(1, 2, "$choice.v.x")(m);
+                variable(1, 1, "$choice.w.x")(m);
+            }),
+        ),
+        ("leading zeros", variable(0, 0, "$choice.v.007")),
+        (
+            "4299 nines",
+            variable(1, 2, &format!("$choice.v.{}", "9".repeat(4299))),
+        ),
+        (
+            "4299 nines last",
+            variable(0, 1, &format!("$choice.v.{}", "9".repeat(4299))),
+        ),
+        (
+            "4300 zeros",
+            variable(0, 0, &format!("$choice.v.{}", "0".repeat(4300))),
+        ),
+        (
+            "a zero and 4299 nines",
+            variable(1, 2, &format!("$choice.v.0{}", "9".repeat(4299))),
+        ),
+        (
+            "a one and 4299 zeros",
+            variable(0, 1, &format!("$choice.v.1{}", "0".repeat(4299))),
+        ),
+        (
+            "one nm short",
+            Box::new(|m| past_float(failed_conflict(m), &(past_float_nm() - 1))),
+        ),
+        (
+            "one nm short below 0",
+            Box::new(|m| past_float(failed_conflict(m), &(1 - past_float_nm()))),
+        ),
+        (
+            "stopped",
+            Box::new(|m| {
+                past_float(failed_conflict(m), &past_float_nm());
+                failed_conflict(m).stopped = "stopped".into();
+            }),
+        ),
+        (
+            "choosing",
+            Box::new(|m| {
+                past_float(failed_conflict(m), &past_float_nm());
+                failed_conflict(m).chooses = true;
+            }),
+        ),
+        (
+            "off the grid",
+            Box::new(|m| {
+                past_float(failed_conflict(m), &past_float_nm());
+                failed_conflict(m).off_grid = true;
+            }),
+        ),
+        (
+            "without factors",
+            Box::new(|m| {
+                past_float(failed_conflict(m), &past_float_nm());
+                drop(failed_conflict(m).factors.take());
+            }),
+        ),
+    ];
+    for (what, edit) in cases {
+        let mut edited = written_failure();
+        edit(&mut edited);
+        assert!(error_of_message(&edited).is_ok(), "{what}");
+    }
+}
+
+#[test]
+fn the_written_failure_gives_its_every_value() {
+    let Failure::Constraint(c) = error_of_message(&written_failure()).expect("the failure") else {
+        panic!("a constraint's failure");
+    };
+    assert_eq!(c.held, None);
+    let conflict = c.conflict.as_ref().expect("a conflict");
+    assert_eq!(conflict.rows.len(), 3);
+    assert_eq!(conflict.rows[1].source, "c");
+    assert_eq!(conflict.rows[2].upper, Some(3));
+    assert_eq!(
+        conflict.factors,
+        Some([1, 2, -3].map(BigInt::from).to_vec())
+    );
+    assert_eq!(conflict.excess(), BigInt::from(-4));
+    assert_eq!((conflict.grid, conflict.of), (5, 12));
+    assert_eq!(c.reason, "the rows");
+    assert_eq!(c.lead, Lead::Conflict);
+    assert_eq!(c.notes, ["a note"]);
+    assert_eq!(c.orders.len(), 1);
+    assert_eq!(c.orders[0].items, ["p", "q"]);
+    let crossings = c.crossings.as_ref().expect("crossings");
+    assert_eq!(
+        crossings.iter().map(crossing_repr).collect::<Vec<String>>(),
+        [
+            "Crossing(owner='a', layer='m3', band=Band(statement='matched M1 M2', \
+          row='$row.upper', y0=0, y1=280, frame='$zero'))"
+        ]
+    );
+    // Without crossings found, None; with none, empty.
+    let mut message = written_failure();
+    drop(constraint(&mut message).crossings.take());
+    let Ok(Failure::Constraint(none)) = error_of_message(&message) else {
+        panic!("taken");
+    };
+    assert_eq!(none.crossings, None);
+    constraint(&mut message).crossings.get_or_insert_default();
+    let Ok(Failure::Constraint(empty)) = error_of_message(&message) else {
+        panic!("taken");
+    };
+    assert_eq!(empty.crossings, Some(BTreeSet::new()));
+    // Held, with no conflict.
+    let mut held = written_failure();
+    constraint(&mut held).held = Some(EnumValue::from(
+        lowering::constraint_failure::Held::RUN_CYCLE,
+    ));
+    drop(constraint(&mut held).conflict.take());
+    constraint(&mut held).lead = EnumValue::from(lowering::constraint_failure::Lead::FRAMES);
+    let Ok(Failure::Constraint(h)) = error_of_message(&held) else {
+        panic!("taken");
+    };
+    assert_eq!(
+        (h.held, h.conflict, h.lead),
+        (Some(Held::RunCycle), None, Lead::Frames)
+    );
+}
+
+#[test]
+fn each_other_failure_gives_its_every_value() {
+    let of = |failure: F| {
+        error_of_message(&lowering::Failure {
+            failure: Some(failure),
+            ..Default::default()
+        })
+        .expect("taken")
+    };
+    // Unanchored's names sorted, as the Python's exception sorts them,
+    // after its points checked in the message's order.
+    let mut u = unanchored_message(&[("b", Axis::Y), ("a", Axis::X)]);
+    u.names = vec!["b.y".into(), "a.x".into()];
+    assert_eq!(
+        of(F::Unanchored(Box::new(u))),
+        Failure::Unanchored(vec!["a.x".into(), "b.y".into()])
+    );
+    let names = lowering::Names {
+        names: vec!["q.x".into(), "p.y".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        of(F::BoxDependent(Box::new(names))),
+        Failure::BoxDependent(vec!["q.x".into(), "p.y".into()])
+    );
+    let unproven = lowering::Unproven {
+        lacking: Some(K::Unseparated(Box::new(unseparated_message()))),
+        lacks: vec![lowering::Lack {
+            first: "h".into(),
+            first_layer: "m1".into(),
+            second: "g".into(),
+            second_layer: "m2".into(),
+            first_fill: "f".into(),
+            ..Default::default()
+        }],
+        others: 2,
+        ..Default::default()
+    };
+    assert_eq!(
+        of(F::Unproven(Box::new(unproven))),
+        Failure::Unproven(Unproven {
+            lacking: Lacking::Unseparated(Unseparated {
+                first: "h".into(),
+                first_layer: "m1".into(),
+                first_net: "n".into(),
+                second: "g".into(),
+                second_layer: "m2".into(),
+                second_net: "k".into(),
+                by: By::Spacing,
+                gap: 300,
+                statement: "spaced(h, g)".into(),
+                one_net: true,
+            }),
+            lacks: vec![Lack {
+                first: "h".into(),
+                first_layer: "m1".into(),
+                second: "g".into(),
+                second_layer: "m2".into(),
+                first_fill: "f".into(),
+                second_fill: String::new(),
+            }],
+            others: 2,
+        })
+    );
+    let corner = lowering::Corner {
+        first: "u".into(),
+        second: "v".into(),
+        layer: "m1".into(),
+        net: "n".into(),
+        distance: 200,
+        kind: EnumValue::from(lowering::corner::Kind::WIDTH),
+        figure: 230,
+        ..Default::default()
+    };
+    let Failure::Unproven(u) = of(F::Unproven(Box::new(lowering::Unproven {
+        lacking: Some(K::Corner(Box::new(corner))),
+        ..Default::default()
+    }))) else {
+        panic!("unproven");
+    };
+    assert_eq!(
+        u.lacking,
+        Lacking::Corner(Corner {
+            first: "u".into(),
+            second: "v".into(),
+            layer: "m1".into(),
+            net: "n".into(),
+            distance: 200,
+            kind: CornerKind::Width,
+            figure: 230,
+        })
+    );
+    for across in [Some(60), None] {
+        let unfilled = lowering::Unfilled {
+            first: "u".into(),
+            layer: "m2".into(),
+            gap: 100,
+            space: 140,
+            fill: true,
+            across,
+            least: 140,
+            ..Default::default()
+        };
+        let Failure::Unproven(u) = of(F::Unproven(Box::new(lowering::Unproven {
+            lacking: Some(K::Unfilled(Box::new(unfilled))),
+            others: -1,
+            ..Default::default()
+        }))) else {
+            panic!("unproven");
+        };
+        let Lacking::Unfilled(f) = u.lacking else {
+            panic!("unfilled");
+        };
+        assert_eq!((f.across, f.fill, f.gap, u.others), (across, true, 100, -1));
+    }
+    for out_of_budget in [false, true] {
+        let limit = lowering::WorkLimit {
+            text: "too much".into(),
+            out_of_budget,
+            ..Default::default()
+        };
+        assert_eq!(
+            of(F::WorkLimit(Box::new(limit))),
+            Failure::WorkLimit {
+                text: "too much".into(),
+                out_of_budget
+            }
+        );
+    }
+    use lowering::{invalid, refused};
+    for (kind, class) in [
+        (refused::Kind::REQUEST, RefusedKind::Request),
+        (refused::Kind::GEOMETRY, RefusedKind::Geometry),
+        (refused::Kind::FAULT, RefusedKind::Fault),
+    ] {
+        let message = lowering::Refused {
+            kind: EnumValue::from(kind),
+            text: "no such net".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            of(F::Refused(Box::new(message))),
+            Failure::Refused {
+                kind: class,
+                text: "no such net".into()
+            }
+        );
+    }
+    for (kind, class) in [
+        (invalid::Kind::CELL_ERROR, InvalidKind::CellError),
+        (invalid::Kind::TECH_ERROR, InvalidKind::TechError),
+    ] {
+        let message = lowering::Invalid {
+            kind: EnumValue::from(kind),
+            text: "no layer m9".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            of(F::Invalid(Box::new(message))),
+            Failure::Invalid {
+                kind: class,
+                text: "no layer m9".into()
+            }
+        );
+    }
+}
+
+/// The written room, its first row's first variable a choice's binary
+/// without its option's number, of no axis.
+fn unnumbered_room(m: &mut lowering::Room) {
+    let row = &mut m.conflict.get_or_insert_default().rows[0];
+    row.terms[0].variable = "$choice.v.x".into();
+    row.axes[0] = EnumValue::from(Axis::AXIS_NONE);
+}
+
+/// The written room, none of its gaps wider than placed, nor its frames
+/// unless not `frames`.
+fn unwidened(m: &mut lowering::Room, frames: bool) {
+    for g in &mut m.gaps.get_or_insert_default().gaps {
+        g.least = g.placed;
+    }
+    if frames {
+        for f in &mut m.frames {
+            f.least = f.placed;
+        }
+    }
+}
+
+#[test]
+fn the_room_refuses_a_conflict_whose_text_cant_be_written_where_a_text_describes_it() {
+    let unnumbered = "room.conflict.rows[0].terms[0].variable: '$choice.v.x', a choice's \
+                      binary without its option's number, which the error's text reads";
+    let cases: Vec<(Edit<lowering::Room>, &str)> = vec![
+        (
+            Box::new(|m| {
+                unnumbered_room(m);
+                drop(m.gaps.take());
+            }),
+            unnumbered,
+        ),
+        (
+            Box::new(|m| {
+                unnumbered_room(m);
+                unwidened(m, true);
+                drop(m.undetermined.take());
+            }),
+            unnumbered,
+        ),
+        (
+            // Unframed, a frame's gap isn't the room's.
+            Box::new(|m| {
+                unnumbered_room(m);
+                unwidened(m, false);
+                drop(m.undetermined.take());
+                m.framed = false;
+            }),
+            unnumbered,
+        ),
+        (
+            Box::new(|m| {
+                past_float(m.conflict.get_or_insert_default(), &past_float_nm());
+                drop(m.gaps.take());
+            }),
+            "room.conflict.factors: they add up to an excess past a float's range in um, \
+             in which the error's text says it",
+        ),
+    ];
+    assert_refused(&written_room(), room_of_message, cases);
+    let taken: Vec<(&str, Edit<lowering::Room>)> = vec![
+        ("undetermined", Box::new(unnumbered_room)),
+        (
+            "a gap that widens",
+            Box::new(|m| {
+                unnumbered_room(m);
+                drop(m.undetermined.take());
+            }),
+        ),
+        (
+            "a frame that widens",
+            Box::new(|m| {
+                unnumbered_room(m);
+                unwidened(m, false);
+                drop(m.undetermined.take());
+            }),
+        ),
+        (
+            "one nm short",
+            Box::new(|m| {
+                past_float(m.conflict.get_or_insert_default(), &(past_float_nm() - 1));
+                drop(m.gaps.take());
+            }),
+        ),
+    ];
+    for (what, edit) in taken {
+        let mut edited = written_room();
+        edit(&mut edited);
+        assert!(room_of_message(&edited).is_ok(), "{what}");
+    }
 }

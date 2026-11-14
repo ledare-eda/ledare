@@ -452,23 +452,32 @@ whose names or gaps' lists don't hold together, a drawing request's rows that
 aren't its first request's, a conflict's factors that aren't one for each row or
 a factor that isn't an integer in decimal, a row's axes or edges that its terms
 don't give, a drawing's kept statement or order of another kind, a failure of no
-kind, a conflict's failure of neither its kind nor a conflict, and an unanchored
-point that its name doesn't give. So a program in another language, Rust through
-buffa, reads and writes the requests and the results with no value that only one
-side holds; the conversions' tests take a hand-written drawing request to the
-same bytes in both languages, every picture fixture's first request and every
-block's (ic/framework_tests/lowering_messages_test.py), and the decisions and
-drawing requests of requests_test, which draw the same through their messages;
-and the drawings of some picture fixtures, a failed lowering's room's request
-and its room, and rooms, conflicts and failures of every kind
-(results_messages_test). *Rejected:* proto maps (their order isn't defined, and
-the errors read it); a set in the order that Python iterates it (a hash's order,
-so bytes that differ from run to run); an empty message read as None (none of
-the objects, or an empty selection, would come back as None); an edge enum of
-the lowering's own (the port's edge is the schematic's, which circuit.proto
-holds); the offsets by row and by frame now (a change to the decision's code,
-which the port writes once, lowering_in_rust.md's "Deferred until after the
-swap").
+kind, a conflict's failure of neither its kind nor a conflict, a conflict whose
+text can't be written where a failure's or a room's text describes it (its
+factors' excess past a float's range in um, or a choice's binary that it numbers
+without its option's number), and an unanchored point that its name doesn't
+give. Each refusal comes where the lowering's reading would fail, and no sooner,
+but for one: a choice's binary's option is read as the lowering writes it
+(`$choice.<name>.<n>`), ASCII digits alone, so a sign, a space, an underscore or
+another script's digit that `int()` would read is refused, which lets a decoder
+in another language read it as the Python does. So a program in another
+language, Rust through buffa, reads and writes the requests and the results with
+no value that only one side holds; the conversions' tests take a hand-written
+drawing request to the same bytes in both languages, every picture fixture's
+first request and every block's (ic/framework_tests/lowering_messages_test.py),
+and the decisions and drawing requests of requests_test, which draw the same
+through their messages; and the drawings of some picture fixtures, a failed
+lowering's room's request and its room, and rooms, conflicts and failures of
+every kind (results_messages_test). *Rejected:* proto maps (their order isn't
+defined, and the errors read it); a set in the order that Python iterates it (a
+hash's order, so bytes that differ from run to run); an empty message read as
+None (none of the objects, or an empty selection, would come back as None); an
+edge enum of the lowering's own (the port's edge is the schematic's, which
+circuit.proto holds); the offsets by row and by frame now (a change to the
+decision's code, which the port writes once, lowering_in_rust.md's "Deferred
+until after the swap"); an option read with `int()`'s grammar (Unicode's decimal
+digits, its whitespace, signs and underscores, which a Rust decoder would have
+to copy, for names that the lowering never writes).
 
 **The lowering's corpus holds each request whole, as the program reads it, but
 for its checked-in part's PDK descriptors, which it names; that part is a small

@@ -1056,15 +1056,113 @@ def room_refused() -> list[tuple[ConflictEdit, str]]:
             lambda m: m.conflict.rows[1].edges.__setitem__(1, _number(1)),
             "room.conflict.rows[1].edges: ['', ''], but its terms give ['', 'top']",
         ),
+        # Where a text describes its conflict, what keeps the text from
+        # being written: with no gaps, or determined with none that widens,
+        # of the frames too where they stand side by side.
+        (lambda m: (_unnumbered(m), m.ClearField("gaps")), _UNNUMBERED_REFUSED),
+        (
+            lambda m: (_unnumbered(m), _unwidened(m), m.ClearField("undetermined")),
+            _UNNUMBERED_REFUSED,
+        ),
+        (
+            lambda m: (
+                _unnumbered(m),
+                _unwidened(m, frames=False),
+                m.ClearField("undetermined"),
+                setattr(m, "framed", False),
+            ),
+            _UNNUMBERED_REFUSED,
+        ),
+        (
+            lambda m: (_past_float(m.conflict), m.ClearField("gaps")),
+            "room.conflict.factors: they add up to an excess past a float's "
+            "range in um, in which the error's text says it",
+        ),
     ]
+
+
+# A choice's binary without its option's number, which a conflict's text
+# reads where a row holds its choice's binaries alone (metric.py's
+# `option_number`).
+_UNNUMBERED = "$choice.v.x"
+_UNNUMBERED_REFUSED = (
+    f"room.conflict.rows[0].terms[0].variable: {_UNNUMBERED!r}, a choice's binary "
+    "without its option's number, which the error's text reads"
+)
+
+
+def _unnumbered(m: lowering_pb2.Room) -> None:
+    """The written room's conflict, its first row a choice's binary without
+    its option's number, of no axis, as its name gives."""
+    row = m.conflict.rows[0]
+    row.terms[0].variable = _UNNUMBERED
+    row.axes[0] = lowering_pb2.ConflictRow.AXIS_NONE
+
+
+def _unwidened(m: lowering_pb2.Room, frames: bool = True) -> None:
+    """The written room, its gaps none that it widens, nor its frames'
+    unless not ``frames``."""
+    for g in m.gaps.gaps:
+        g.least = g.placed
+    if frames:
+        for f in m.frames:
+            f.least = f.placed
+
+
+def _said(conflict: lowering_pb2.Conflict) -> None:
+    """``conflict``, which its text says the excess of: neither stopped,
+    choosing nor off the grid."""
+    conflict.stopped = ""
+    conflict.chooses = False
+    conflict.off_grid = False
+
+
+# The least length in nm whose um a float can't hold: `/` rounds the next
+# past the largest float, by half its last place, to infinity, and raises.
+PAST_FLOAT = 1000 * (2**1024 - 2**970)
+
+
+def _past_float(conflict: lowering_pb2.Conflict, excess: int = PAST_FLOAT) -> None:
+    """``conflict``, said (`_said`), on a grid of 1 nm, its factors' excess
+    ``excess``: its first factor times its first row's lower bound, 1, or,
+    below 0, its upper bound, 1; its other factors 0."""
+    _said(conflict)
+    conflict.grid = 1
+    row = conflict.rows[0]
+    row.lower = 1
+    row.upper = 1
+    factors = conflict.factors.factors
+    factors[0] = str(excess)
+    for i in range(1, len(factors)):
+        factors[i] = "0"
 
 
 def room_taken() -> list[tuple[str, ConflictEdit]]:
     """Edits of the written room that the way back takes: gaps unset or
     none, no conflict, every gap that it widens free, and undetermined by
-    its box or not at all."""
+    its box or not at all; and a conflict whose text can't be written where
+    no text describes it: undetermined, a gap that widens, or, where frames
+    stand side by side, a frame; and an excess one nm short of past a
+    float's range."""
     return [
         ("as written", lambda m: None),
+        ("undetermined, a choice's binary unnumbered", _unnumbered),
+        (
+            "determined, a gap that widens, a choice's binary unnumbered",
+            lambda m: (_unnumbered(m), m.ClearField("undetermined")),
+        ),
+        (
+            "determined, a frame that widens, a choice's binary unnumbered",
+            lambda m: (
+                _unnumbered(m),
+                _unwidened(m, frames=False),
+                m.ClearField("undetermined"),
+            ),
+        ),
+        (
+            "an excess one nm short of past a float's range",
+            lambda m: (_past_float(m.conflict, PAST_FLOAT - 1), m.ClearField("gaps")),
+        ),
         ("no gaps", lambda m: m.ClearField("gaps")),
         ("no gaps between rows", lambda m: m.gaps.ClearField("gaps")),
         ("no conflict", lambda m: m.ClearField("conflict")),
@@ -1249,3 +1347,547 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
             lambda m: m.kept.extend(list(m.kept)),
         ),
     ]
+
+
+FailureEdit = Callable[[lowering_pb2.Failure], object]
+
+
+def _constraint(m: lowering_pb2.Failure) -> lowering_pb2.ConstraintFailure:
+    return m.conflict
+
+
+def _rows(m: lowering_pb2.Failure) -> Any:
+    return m.conflict.conflict.rows
+
+
+def _variable(row: int, term: int, name: str) -> FailureEdit:
+    """The written failure, the variable of ``row``'s ``term`` ``name``,
+    with no axis, as its name gives, where it is a choice's binary."""
+
+    def edit(m: lowering_pb2.Failure) -> None:
+        r = _rows(m)[row]
+        r.terms[term].variable = name
+        r.axes[term] = lowering_pb2.ConflictRow.AXIS_NONE
+
+    return edit
+
+
+def _many(row: int, name: str, stopped: bool = True) -> FailureEdit:
+    """The written failure, its conflict of 33 rows, copies of its first
+    after it, without factors, ``row``'s first variable ``name``, and its
+    narrowing stopped unless not ``stopped``: of which its text shows the
+    first 30, or every one."""
+
+    def edit(m: lowering_pb2.Failure) -> None:
+        conflict = m.conflict.conflict
+        if stopped:
+            conflict.stopped = "the metric solve's budget ran out"
+        conflict.ClearField("factors")
+        for _ in range(30):
+            conflict.rows.add().CopyFrom(conflict.rows[0])
+        _variable(row, 0, name)(m)
+
+    return edit
+
+
+def failure_refused() -> list[tuple[FailureEdit, str]]:
+    """Edits of the written failure that the way back refuses, each with
+    words of its refusal: its kind unset; a conflict's held kind or lead
+    UNSPECIFIED or unknown, neither held nor a conflict set, and what the
+    conflict's own decoding refuses; what keeps the text from being
+    written, of a conflict that its text describes: its factors' excess
+    past a float's range in um, of either sign, and a choice's binary that
+    it numbers without its option's number, the first or the last of a
+    row of a choice's binaries alone, or the one of a row of an option,
+    without digits, of others than ASCII digits, which `int()` would read
+    but the lowering never writes, the one exception to refusing where the
+    text would fail (decisions/authored_routing.md), of more than 4300
+    digits, leading zeros among them, or of 4300 nines, whose number from 1
+    `str()` can't write; an order's direction and
+    a crossing's band; an unanchored's axis, or points that aren't its
+    names'; an unproven's lacking unset, and a corner's kind or a
+    separation's by unspecified or unknown; a refusal's or an invalid's
+    kind; and of two refusals, the first."""
+    choice = (
+        "a choice's binary without its option's number, which the error's text reads"
+    )
+    rows = "failure.conflict.conflict.rows"
+    excess = (
+        "failure.conflict.conflict.factors: they add up to an excess past a "
+        "float's range in um, in which the error's text says it"
+    )
+    unproven = lowering_pb2.Unproven(
+        unseparated=lowering_pb2.Unseparated(
+            first="h",
+            first_layer="m1",
+            first_net="n",
+            second="g",
+            second_layer="m1",
+            second_net="n",
+            by=lowering_pb2.Unseparated.BY_NONE,
+        )
+    )
+    corner = lowering_pb2.Unproven(
+        corner=lowering_pb2.Corner(
+            first="u",
+            second="v",
+            layer="m1",
+            net="n",
+            distance=200,
+            kind=lowering_pb2.Corner.SPACE,
+            figure=230,
+        )
+    )
+    unanchored = lowering_pb2.Unanchored(
+        names=["a.x", "b.y"],
+        points=[
+            lowering_pb2.Point(point="a", axis=lowering_pb2.ConflictRow.X),
+            lowering_pb2.Point(point="b", axis=lowering_pb2.ConflictRow.Y),
+        ],
+    )
+    return [
+        (lambda m: m.ClearField("conflict"), "failure: its failure is unset"),
+        (
+            lambda m: setattr(_constraint(m), "held", 0),
+            "failure.conflict.held: unspecified",
+        ),
+        (
+            lambda m: setattr(_constraint(m), "held", 9),
+            "failure.conflict.held: unknown value 9",
+        ),
+        (
+            # The held kind comes before the conflict.
+            lambda m: (
+                setattr(_constraint(m), "held", 0),
+                m.conflict.conflict.factors.factors.__setitem__(0, "x"),
+            ),
+            "failure.conflict.held: unspecified",
+        ),
+        (
+            # The conflict before the lead.
+            lambda m: (
+                m.conflict.conflict.factors.factors.__setitem__(0, "x"),
+                setattr(_constraint(m), "lead", 0),
+            ),
+            "failure.conflict.conflict.factors.factors[0]: 'x', not an integer "
+            "in decimal",
+        ),
+        (
+            lambda m: _constraint(m).ClearField("conflict"),
+            "failure.conflict: neither held nor conflict is set",
+        ),
+        (
+            # Neither before the lead.
+            lambda m: (
+                _constraint(m).ClearField("conflict"),
+                setattr(_constraint(m), "lead", 0),
+            ),
+            "failure.conflict: neither held nor conflict is set",
+        ),
+        (
+            lambda m: setattr(_constraint(m), "lead", 0),
+            "failure.conflict.lead: unspecified",
+        ),
+        (
+            lambda m: setattr(_constraint(m), "lead", 7),
+            "failure.conflict.lead: unknown value 7",
+        ),
+        (
+            # The lead before the text.
+            lambda m: (
+                _variable(0, 0, "$choice.v.x")(m),
+                setattr(m.conflict, "lead", 0),
+            ),
+            "failure.conflict.lead: unspecified",
+        ),
+        (
+            lambda m: _past_float(m.conflict.conflict),
+            excess,
+        ),
+        (
+            lambda m: _past_float(m.conflict.conflict, -PAST_FLOAT),
+            excess,
+        ),
+        (
+            _variable(0, 0, "$choice.v.x"),
+            f"{rows}[0].terms[0].variable: '$choice.v.x', {choice}",
+        ),
+        (
+            _variable(0, 1, "$choice.v."),
+            f"{rows}[0].terms[1].variable: '$choice.v.', {choice}",
+        ),
+        (
+            _variable(0, 0, "$choice.v"),
+            f"{rows}[0].terms[0].variable: '$choice.v', {choice}",
+        ),
+        (
+            _variable(0, 0, "$choice.v.١"),
+            f"{rows}[0].terms[0].variable: '$choice.v.١', {choice}",
+        ),
+        (
+            _variable(1, 2, "$choice.v.+1"),
+            f"{rows}[1].terms[2].variable: '$choice.v.+1', {choice}",
+        ),
+        (
+            _variable(1, 2, "$choice.v. 1"),
+            f"{rows}[1].terms[2].variable: '$choice.v. 1', {choice}",
+        ),
+        (
+            _variable(1, 2, "$choice.v.1_0"),
+            f"{rows}[1].terms[2].variable: '$choice.v.1_0', {choice}",
+        ),
+        (
+            _variable(0, 0, "$choice.v." + "0" * 4301),
+            f"{rows}[0].terms[0].variable: '$choice.v.{'0' * 4301}', {choice}",
+        ),
+        (
+            _variable(1, 2, "$choice.v." + "9" * 4300),
+            f"{rows}[1].terms[2].variable: '$choice.v.{'9' * 4300}', {choice}",
+        ),
+        (
+            # The excess, which the head says, before the rows.
+            lambda m: (
+                _variable(0, 0, "$choice.v.x")(m),
+                _past_float(m.conflict.conflict),
+            ),
+            excess,
+        ),
+        (
+            # The first row's before the second's, and of a row its first
+            # binary before its last.
+            lambda m: (
+                _variable(1, 2, "$choice.v.x")(m),
+                _variable(0, 1, "$choice.w")(m),
+                _variable(0, 0, "$choice.v")(m),
+            ),
+            f"{rows}[0].terms[0].variable: '$choice.v', {choice}",
+        ),
+        (_many(29, "$choice.v.x"), f"{rows}[29].terms[0].variable"),
+        (_many(32, "$choice.v.x", stopped=False), f"{rows}[32].terms[0].variable"),
+        (
+            lambda m: setattr(_constraint(m).orders[0], "direction", 0),
+            "failure.conflict.orders[0].direction: unspecified",
+        ),
+        (
+            lambda m: _constraint(m).crossings.crossings[0].ClearField("band"),
+            "failure.conflict.crossings.crossings[0].band: unset",
+        ),
+        (
+            # The text before the orders, and the orders before the crossings.
+            lambda m: (
+                _variable(0, 0, "$choice.v.x")(m),
+                setattr(_constraint(m).orders[0], "direction", 0),
+                _constraint(m).crossings.crossings[0].ClearField("band"),
+            ),
+            f"{rows}[0].terms[0].variable",
+        ),
+        (
+            lambda m: (
+                setattr(_constraint(m).orders[0], "direction", 0),
+                _constraint(m).crossings.crossings[0].ClearField("band"),
+            ),
+            "failure.conflict.orders[0].direction: unspecified",
+        ),
+        (
+            lambda m: (
+                m.unanchored.CopyFrom(unanchored),
+                setattr(m.unanchored.points[0], "axis", 0),
+            ),
+            "failure.unanchored.points[0].axis: unspecified",
+        ),
+        (
+            lambda m: (
+                m.unanchored.CopyFrom(unanchored),
+                setattr(m.unanchored.points[1], "axis", lowering_pb2.ConflictRow.X),
+            ),
+            "failure.unanchored.points: [('a', 'x'), ('b', 'x')], but its names "
+            "give [('a', 'x'), ('b', 'y')]",
+        ),
+        (
+            lambda m: (m.unanchored.CopyFrom(unanchored), m.unanchored.points.pop()),
+            "failure.unanchored.points: [('a', 'x')], but its names give "
+            "[('a', 'x'), ('b', 'y')]",
+        ),
+        (
+            lambda m: (
+                m.unanchored.CopyFrom(unanchored),
+                m.unanchored.names.__setitem__(1, "$row.y"),
+                setattr(m.unanchored.points[1], "point", "$row"),
+            ),
+            "failure.unanchored.points: [('a', 'x'), ('$row', 'y')], but its "
+            "names give [('a', 'x'), ('$row.y', '')]",
+        ),
+        (
+            lambda m: (
+                m.unproven.CopyFrom(unproven),
+                m.unproven.ClearField("unseparated"),
+            ),
+            "failure.unproven: its lacking (corner, unfilled or unseparated) is unset",
+        ),
+        (
+            lambda m: (
+                m.unproven.CopyFrom(corner),
+                setattr(m.unproven.corner, "kind", 0),
+            ),
+            "failure.unproven.corner.kind: unspecified",
+        ),
+        (
+            lambda m: (
+                m.unproven.CopyFrom(unproven),
+                setattr(m.unproven.unseparated, "by", 0),
+            ),
+            "failure.unproven.unseparated.by: unspecified",
+        ),
+        (
+            lambda m: (
+                m.unproven.CopyFrom(unproven),
+                setattr(m.unproven.unseparated, "by", 6),
+            ),
+            "failure.unproven.unseparated.by: unknown value 6",
+        ),
+        (
+            lambda m: m.refused.CopyFrom(lowering_pb2.Refused(text="x")),
+            "failure.refused.kind: unspecified",
+        ),
+        (
+            lambda m: m.refused.CopyFrom(
+                lowering_pb2.Refused(kind=_number(4), text="x")
+            ),
+            "failure.refused.kind: unknown value 4",
+        ),
+        (
+            lambda m: m.invalid.CopyFrom(lowering_pb2.Invalid(text="x")),
+            "failure.invalid.kind: unspecified",
+        ),
+        (
+            lambda m: m.invalid.CopyFrom(
+                lowering_pb2.Invalid(kind=_number(3), text="x")
+            ),
+            "failure.invalid.kind: unknown value 3",
+        ),
+    ]
+
+
+def failure_taken() -> list[tuple[str, FailureEdit]]:
+    """Edits of the written failure that the way back takes, by what they
+    show: a conflict whose text can't be written where its text is another,
+    or doesn't read it: of a held kind, past the shown rows, an excess
+    unsaid, one nm short of past a float's range, a choice's binary among
+    others; options that `int()` reads and whose number from 1 `str()`
+    writes, of leading zeros, of 4300 zeros, of 4299 nines after a zero or
+    alone, and of a 1 and 4299 zeros; no orders, crossings or factors; each
+    held kind and lead; and
+    each other kind of failure, each lacking, work limit, refusal and
+    invalid kind among them."""
+    nines = "$choice.v." + "9" * 4299
+    held = lowering_pb2.ConstraintFailure
+    taken: list[tuple[str, FailureEdit]] = [
+        ("as written", lambda m: None),
+        (
+            "held, its conflict's text unread",
+            lambda m: (
+                setattr(_constraint(m), "held", held.UNHELD),
+                _variable(0, 0, "$choice.v.x")(m),
+                _past_float(m.conflict.conflict),
+            ),
+        ),
+        ("unnumbered past the shown rows", _many(30, "$choice.v.x")),
+        (
+            "unnumbered among other variables",
+            lambda m: (
+                _variable(1, 2, "$choice.v.x")(m),
+                _variable(1, 1, "$choice.w.x")(m),
+            ),
+        ),
+        ("an option of leading zeros", _variable(0, 0, "$choice.v.007")),
+        ("an option of 4299 nines", _variable(1, 2, nines)),
+        ("an option of 4299 nines last", _variable(0, 1, nines)),
+        ("an option of 4300 zeros", _variable(0, 0, "$choice.v." + "0" * 4300)),
+        (
+            "an option of a zero and 4299 nines",
+            _variable(1, 2, "$choice.v.0" + "9" * 4299),
+        ),
+        (
+            "an option of a one and 4299 zeros",
+            _variable(0, 1, "$choice.v.1" + "0" * 4299),
+        ),
+        (
+            "an excess one nm short of past a float's range",
+            lambda m: _past_float(m.conflict.conflict, PAST_FLOAT - 1),
+        ),
+        (
+            "an excess one nm short of past a float's range below 0",
+            lambda m: _past_float(m.conflict.conflict, 1 - PAST_FLOAT),
+        ),
+        *(
+            (
+                f"an excess past a float's range unsaid, {why}",
+                lambda m, f=f: (
+                    _past_float(m.conflict.conflict),
+                    f(m.conflict.conflict),
+                ),
+            )
+            for why, f in (
+                ("stopped", lambda c: setattr(c, "stopped", "stopped")),
+                ("choosing", lambda c: setattr(c, "chooses", True)),
+                ("off the grid", lambda c: setattr(c, "off_grid", True)),
+                ("without factors", lambda c: c.ClearField("factors")),
+            )
+        ),
+        (
+            "no orders, crossings or notes",
+            lambda m: (
+                _constraint(m).ClearField("orders"),
+                _constraint(m).ClearField("crossings"),
+                _constraint(m).ClearField("notes"),
+            ),
+        ),
+        (
+            "no crossings found",
+            lambda m: _constraint(m).crossings.ClearField("crossings"),
+        ),
+        *(
+            (
+                f"held {name.lower()}",
+                lambda m, n=number: (
+                    setattr(_constraint(m), "held", n),
+                    _constraint(m).ClearField("conflict"),
+                ),
+            )
+            for name, number in held.Held.items()
+            if number
+        ),
+        *(
+            (
+                f"lead {name.lower()}",
+                lambda m, n=number: setattr(_constraint(m), "lead", n),
+            )
+            for name, number in held.Lead.items()
+            if number
+        ),
+        (
+            "unanchored",
+            lambda m: m.unanchored.CopyFrom(
+                lowering_pb2.Unanchored(
+                    names=["b.y", "$row.x", "a.x"],
+                    points=[
+                        lowering_pb2.Point(point="b", axis=lowering_pb2.ConflictRow.Y),
+                        lowering_pb2.Point(
+                            point="$row.x", axis=lowering_pb2.ConflictRow.AXIS_NONE
+                        ),
+                        lowering_pb2.Point(point="a", axis=lowering_pb2.ConflictRow.X),
+                    ],
+                )
+            ),
+        ),
+        ("unanchored, none", lambda m: m.unanchored.SetInParent()),
+        (
+            "box-dependent",
+            lambda m: m.box_dependent.names.extend(["q.x", "p.y"]),
+        ),
+        (
+            "unproven at a corner",
+            lambda m: m.unproven.CopyFrom(
+                lowering_pb2.Unproven(
+                    corner=lowering_pb2.Corner(
+                        first="u",
+                        second="v",
+                        layer="m1",
+                        net="n",
+                        distance=200,
+                        kind=lowering_pb2.Corner.WIDTH,
+                        figure=230,
+                    ),
+                    lacks=[
+                        lowering_pb2.Lack(
+                            first="u",
+                            first_layer="m1",
+                            second="v",
+                            second_layer="m1",
+                            first_fill="f",
+                            second_fill="",
+                        )
+                    ],
+                    others=2,
+                )
+            ),
+        ),
+        *(
+            (
+                f"unproven, unfilled {across}",
+                lambda m, a=a: (
+                    m.unproven.CopyFrom(
+                        lowering_pb2.Unproven(
+                            unfilled=lowering_pb2.Unfilled(
+                                first="u",
+                                first_net="n",
+                                second="v",
+                                second_net="n",
+                                layer="m2",
+                                gap=100,
+                                space=140,
+                                fill=True,
+                                least=140,
+                            ),
+                            others=-1,
+                        )
+                    ),
+                    a and setattr(m.unproven.unfilled, "across", 60),
+                ),
+            )
+            for across, a in (("across", True), ("no narrower", False))
+        ),
+        *(
+            (
+                f"unproven, unseparated by {name.lower()}",
+                lambda m, n=number: m.unproven.CopyFrom(
+                    lowering_pb2.Unproven(
+                        unseparated=lowering_pb2.Unseparated(
+                            first="h",
+                            first_layer="m1",
+                            first_net="n",
+                            second="g",
+                            second_layer="m2",
+                            second_net="k",
+                            by=n,
+                            gap=300,
+                            statement="spaced(h, g)",
+                            one_net=True,
+                        )
+                    )
+                ),
+            )
+            for name, number in lowering_pb2.Unseparated.By.items()
+            if number
+        ),
+        *(
+            (
+                f"work limit {'out of budget' if out else 'reached'}",
+                lambda m, out=out: m.work_limit.CopyFrom(
+                    lowering_pb2.WorkLimit(text="too much", out_of_budget=out)
+                ),
+            )
+            for out in (False, True)
+        ),
+        *(
+            (
+                f"refused {name.lower()}",
+                lambda m, n=number: m.refused.CopyFrom(
+                    lowering_pb2.Refused(kind=n, text="no such net")
+                ),
+            )
+            for name, number in lowering_pb2.Refused.Kind.items()
+            if number
+        ),
+        *(
+            (
+                f"invalid {name.lower()}",
+                lambda m, n=number: m.invalid.CopyFrom(
+                    lowering_pb2.Invalid(kind=n, text="no layer m9")
+                ),
+            )
+            for name, number in lowering_pb2.Invalid.Kind.items()
+            if number
+        ),
+    ]
+    return taken

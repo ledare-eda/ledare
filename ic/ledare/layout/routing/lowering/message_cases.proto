@@ -18,6 +18,7 @@ message MessageCases {
   repeated RoomRequestCase room_requests = 3;
   repeated RoomCase rooms = 4;
   repeated DrawnCase drawns = 5;
+  repeated FailureCase failures = 6;
 }
 
 message DrawingCase {
@@ -72,6 +73,15 @@ message RoomCase {
 message DrawnCase {
   string name = 1;
   Drawn drawn = 2;
+  string refused = 3;
+  string described = 4;
+}
+
+message FailureCase {
+  string name = 1;
+  Failure failure = 2;
+  // messages.py's `error_of_message`'s refusal, and the failure that it
+  // gives, by its class and its fields, described alike.
   string refused = 3;
   string described = 4;
 }
