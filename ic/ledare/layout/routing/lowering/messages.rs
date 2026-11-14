@@ -36,8 +36,12 @@ use std::hash::Hash;
 use buffa::{EnumValue, Enumeration};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::port;
-use conflicts::{Conflict, Row};
+use conflicts::{Conflict, DIGITS, Held, Row};
 use exact::Ordered;
+use failures::{
+    By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, Lack, Lacking, Lead,
+    RefusedKind, Unfilled, Unproven, Unseparated,
+};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use lowered_rows::{Object, Rows};
@@ -94,6 +98,12 @@ pub fn room_of_message(message: &lowering::Room) -> Result<Room, String> {
 /// ValueError that messages.py's `drawn_of_message` refuses it with.
 pub fn drawn_of_message(message: &lowering::Drawn) -> Result<Drawn, String> {
     drawn_of(message, "drawn")
+}
+
+/// The failure that `message` holds, or the words of the ValueError that
+/// messages.py's `error_of_message` refuses it with.
+pub fn error_of_message(message: &lowering::Failure) -> Result<Failure, String> {
+    error_of(message, "failure")
 }
 
 fn request_of(message: &lowering::Request, field: &str) -> Result<Request, String> {
@@ -679,15 +689,10 @@ fn conflict_of(message: &lowering::Conflict, field: &str) -> Result<Conflict, St
     })
 }
 
-/// The most digits that a factor's decimal may have (messages.py's
-/// `_DIGITS`): CPython's default limit of an int's decimal, fixed so that what
-/// the decoding takes doesn't depend on the interpreter's environment.
-const DIGITS: usize = 4300;
-
 /// The integer that `text` writes in decimal, as Python's `str` writes it,
 /// a sign only before a nonzero number and no leading zero (`_integer`):
 /// refused where it writes none, or another way, or more digits than
-/// `DIGITS`.
+/// `DIGITS` (`conflicts::DIGITS`).
 fn integer(text: &str, field: &str) -> Result<BigInt, String> {
     let digits = text.strip_prefix('-').unwrap_or(text);
     let decimal = text == "0"
@@ -795,7 +800,7 @@ fn room_of(message: &lowering::Room, field: &str) -> Result<Room, String> {
         Some(conflict) => Some(conflict_of(conflict, &format!("{field}.conflict"))?),
         None => None,
     };
-    Ok(Room {
+    let room = Room {
         gaps,
         of: message.of.clone(),
         conflict,
@@ -812,7 +817,13 @@ fn room_of(message: &lowering::Room, field: &str) -> Result<Room, String> {
             .collect(),
         framed: message.framed,
         undetermined,
-    })
+    };
+    if let Some(conflict) = &room.conflict
+        && described(&room)
+    {
+        check_text(conflict, &format!("{field}.conflict"))?;
+    }
+    Ok(room)
 }
 
 /// The Python class of a statement, which a refusal names
@@ -1003,6 +1014,288 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         named_cuts,
         orders_found,
         discovery,
+    })
+}
+
+/// A failure (`_error_of`): refused where its kind is unset, and as each
+/// kind's decoding refuses it.
+fn error_of(message: &lowering::Failure, field: &str) -> Result<Failure, String> {
+    use lowering::__buffa::oneof::failure::Failure as F;
+    use lowering::{invalid, refused};
+    match &message.failure {
+        Some(F::Conflict(c)) => Ok(Failure::Constraint(constraint_of(
+            c,
+            &format!("{field}.conflict"),
+        )?)),
+        Some(F::Unanchored(u)) => unanchored_of(u, &format!("{field}.unanchored")),
+        Some(F::BoxDependent(names)) => Ok(Failure::BoxDependent(names.names.clone())),
+        Some(F::Unproven(u)) => Ok(Failure::Unproven(unproven_of(
+            u,
+            &format!("{field}.unproven"),
+        )?)),
+        Some(F::WorkLimit(limit)) => Ok(Failure::WorkLimit {
+            text: limit.text.clone(),
+            out_of_budget: limit.out_of_budget,
+        }),
+        Some(F::Refused(r)) => Ok(Failure::Refused {
+            kind: match word(&r.kind, &format!("{field}.refused.kind"))? {
+                refused::Kind::REQUEST => RefusedKind::Request,
+                refused::Kind::GEOMETRY => RefusedKind::Geometry,
+                _ => RefusedKind::Fault,
+            },
+            text: r.text.clone(),
+        }),
+        Some(F::Invalid(i)) => Ok(Failure::Invalid {
+            kind: match word(&i.kind, &format!("{field}.invalid.kind"))? {
+                invalid::Kind::CELL_ERROR => InvalidKind::CellError,
+                _ => InvalidKind::TechError,
+            },
+            text: i.text.clone(),
+        }),
+        None => Err(format!("{field}: its failure is unset")),
+    }
+}
+
+/// A ConstraintError (`_constraint_error_of`): refused where its kind or its
+/// lead is UNSPECIFIED or unknown, its conflict is refused, neither is set,
+/// or, where its text is its conflict's, a choice's binary that the text
+/// numbers ends with no number (`_check_options`).
+fn constraint_of(
+    message: &lowering::ConstraintFailure,
+    field: &str,
+) -> Result<ConstraintFailure, String> {
+    use lowering::constraint_failure::{Held as H, Lead as L};
+    let held = match &message.held {
+        Some(value) => Some(match word(value, &format!("{field}.held"))? {
+            H::UNHELD => Held::Unheld,
+            H::REFLECTION_GRID => Held::ReflectionGrid,
+            H::OWN_IMAGE => Held::OwnImage,
+            H::OFF_GRID => Held::OffGrid,
+            H::NOT_WHERE => Held::NotWhere,
+            _ => Held::RunCycle,
+        }),
+        None => None,
+    };
+    let conflict = match message.conflict.as_option() {
+        Some(c) => Some(conflict_of(c, &format!("{field}.conflict"))?),
+        None => None,
+    };
+    if held.is_none() && conflict.is_none() {
+        return Err(format!("{field}: neither held nor conflict is set"));
+    }
+    let lead = match word(&message.lead, &format!("{field}.lead"))? {
+        L::CONFLICT => Lead::Conflict,
+        L::ROWS => Lead::Rows,
+        _ => Lead::Frames,
+    };
+    if let (None, Some(c)) = (held, &conflict) {
+        check_text(c, &format!("{field}.conflict"))?;
+    }
+    let orders = orders_of(&message.orders, &format!("{field}.orders"))?;
+    let crossings = match message.crossings.as_option() {
+        Some(c) => Some(crossings_of(
+            &c.crossings,
+            &format!("{field}.crossings.crossings"),
+        )?),
+        None => None,
+    };
+    Ok(ConstraintFailure {
+        held,
+        conflict,
+        reason: message.reason.clone(),
+        lead,
+        notes: message.notes.clone(),
+        orders,
+        crossings,
+    })
+}
+
+/// The least length in nm whose um the Python's float can't hold: `/`
+/// rounds the next past the largest float, by half its last place, to
+/// infinity, and raises (message_edits.py's `PAST_FLOAT`).
+fn past_float() -> BigInt {
+    BigInt::from(1000) * ((BigInt::from(1) << 1024) - (BigInt::from(1) << 970))
+}
+
+/// Refuse `conflict` where the text that describes it can't be written
+/// (`_check_text`), in the order that the text reads it: where the excess
+/// that its factors add up to, which its head says, is past a float's range
+/// in um; then where, of each row that the text shows, a choice's binary
+/// whose option the text numbers ends with no number: of a row of a choice's
+/// binaries alone, its first and its last; of a row of an option, the one.
+fn check_text(conflict: &Conflict, field: &str) -> Result<(), String> {
+    let says_excess = conflict.factors.is_some()
+        && conflict.stopped.is_empty()
+        && !conflict.chooses
+        && !conflict.off_grid;
+    if says_excess {
+        let length = conflict.excess() * BigInt::from(conflict.grid);
+        if length.magnitude() >= past_float().magnitude() {
+            return Err(format!(
+                "{field}.factors: they add up to an excess past a float's range in um, \
+                 in which the error's text says it"
+            ));
+        }
+    }
+    for (i, row) in conflict.rows.iter().take(conflict.shown()).enumerate() {
+        let chosen: Vec<usize> = row
+            .terms
+            .iter()
+            .enumerate()
+            .filter(|(_, (n, _))| n.starts_with(conflicts::CHOICE))
+            .map(|(j, _)| j)
+            .collect();
+        let read = if !chosen.is_empty() && chosen.len() == row.terms.len() {
+            vec![chosen[0], chosen[chosen.len() - 1]]
+        } else if chosen.len() == 1 {
+            chosen
+        } else {
+            Vec::new()
+        };
+        for j in read {
+            let name = &row.terms[j].0;
+            if conflicts::option_number(name).is_none() {
+                return Err(format!(
+                    "{field}.rows[{i}].terms[{j}].variable: {}, a choice's binary without \
+                     its option's number, which the error's text reads",
+                    repr(name)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a text describes `room`'s conflict (`_described`): an error led
+/// by it, where the room has no gaps, or the room's own, where it is
+/// determined and no gap widens, of the frames too where they stand side by
+/// side.
+fn described(room: &Room) -> bool {
+    let Some(gaps) = &room.gaps else {
+        return true;
+    };
+    if room.undetermined.is_some() {
+        return false;
+    }
+    let frames: &[FrameGap] = if room.framed { &room.frames } else { &[] };
+    !gaps.iter().any(|g| g.least > g.placed) && !frames.iter().any(|g| g.least > g.placed)
+}
+
+/// An Unanchored (`_unanchored_of`): refused where a point's axis is
+/// UNSPECIFIED or unknown, or the points aren't what the names give
+/// (`point_of`); its names sorted, as the Python's exception sorts them.
+fn unanchored_of(message: &lowering::Unanchored, field: &str) -> Result<Failure, String> {
+    use lowering::conflict_row::Axis as A;
+    let points = message
+        .points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let axis = match word(&p.axis, &format!("{field}.points[{i}].axis"))? {
+                A::X => "x",
+                A::Y => "y",
+                _ => "",
+            };
+            Ok((p.point.clone(), axis))
+        })
+        .collect::<Result<Vec<(String, &str)>, String>>()?;
+    let given: Vec<(String, &str)> = message
+        .names
+        .iter()
+        .map(|n| {
+            let (point, axis) = conflicts::point_of(n);
+            (point.to_string(), axis)
+        })
+        .collect();
+    if points != given {
+        let pairs = |items: &[(String, &str)]| -> String {
+            let shown: Vec<String> = items
+                .iter()
+                .map(|(p, a)| format!("({}, {})", repr(p), repr(a)))
+                .collect();
+            format!("[{}]", shown.join(", "))
+        };
+        return Err(format!(
+            "{field}.points: {}, but its names give {}",
+            pairs(&points),
+            pairs(&given)
+        ));
+    }
+    let mut names = message.names.clone();
+    names.sort();
+    Ok(Failure::Unanchored(names))
+}
+
+/// An Unproven (`_unproven_of`): refused where its lacking is unset, or a
+/// corner's kind or an unseparated pair's `by` is UNSPECIFIED or unknown.
+fn unproven_of(message: &lowering::Unproven, field: &str) -> Result<Unproven, String> {
+    use lowering::__buffa::oneof::unproven::Lacking as K;
+    use lowering::{corner, unseparated};
+    let lacking = match &message.lacking {
+        Some(K::Corner(c)) => Lacking::Corner(Corner {
+            first: c.first.clone(),
+            second: c.second.clone(),
+            layer: c.layer.clone(),
+            net: c.net.clone(),
+            distance: c.distance,
+            kind: match word(&c.kind, &format!("{field}.corner.kind"))? {
+                corner::Kind::WIDTH => CornerKind::Width,
+                _ => CornerKind::Space,
+            },
+            figure: c.figure,
+        }),
+        Some(K::Unfilled(u)) => Lacking::Unfilled(Unfilled {
+            first: u.first.clone(),
+            first_net: u.first_net.clone(),
+            second: u.second.clone(),
+            second_net: u.second_net.clone(),
+            layer: u.layer.clone(),
+            gap: u.gap,
+            space: u.space,
+            fill: u.fill,
+            across: u.across,
+            least: u.least,
+        }),
+        Some(K::Unseparated(x)) => Lacking::Unseparated(Unseparated {
+            first: x.first.clone(),
+            first_layer: x.first_layer.clone(),
+            first_net: x.first_net.clone(),
+            second: x.second.clone(),
+            second_layer: x.second_layer.clone(),
+            second_net: x.second_net.clone(),
+            by: match word(&x.by, &format!("{field}.unseparated.by"))? {
+                unseparated::By::BY_NONE => By::None,
+                unseparated::By::TOP_PLATE => By::TopPlate,
+                unseparated::By::BOTTOM_PLATE => By::BottomPlate,
+                unseparated::By::SPACING => By::Spacing,
+                _ => By::Array,
+            },
+            gap: x.gap,
+            statement: x.statement.clone(),
+            one_net: x.one_net,
+        }),
+        None => {
+            return Err(format!(
+                "{field}: its lacking (corner, unfilled or unseparated) is unset"
+            ));
+        }
+    };
+    let lacks = message
+        .lacks
+        .iter()
+        .map(|k| Lack {
+            first: k.first.clone(),
+            first_layer: k.first_layer.clone(),
+            second: k.second.clone(),
+            second_layer: k.second_layer.clone(),
+            first_fill: k.first_fill.clone(),
+            second_fill: k.second_fill.clone(),
+        })
+        .collect();
+    Ok(Unproven {
+        lacking,
+        lacks,
+        others: message.others,
     })
 }
 

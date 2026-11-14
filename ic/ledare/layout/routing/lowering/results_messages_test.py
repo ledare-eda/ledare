@@ -22,7 +22,9 @@ each in its words, or takes it."""
 
 from __future__ import annotations
 
+import functools
 import re
+import sys
 import unittest
 from collections.abc import Callable
 from dataclasses import replace
@@ -46,6 +48,7 @@ from ic.ledare.layout.routing.lowering import (
     lowering_pb2,
     message_edits,
     messages,
+    metric,
     passes,
 )
 from ic.ledare.layout.routing.lowering.failures import (
@@ -384,8 +387,11 @@ class ResultsMessagesTest(unittest.TestCase):
 
 class MessageEditsTest(unittest.TestCase):
     """The way back refuses message_edits.py's edits of the written room's
-    request, room and drawing's result, testdata/room_request.txtpb,
-    room.txtpb and drawn.txtpb, in its words, and takes the others."""
+    request, room, drawing's result and failure,
+    testdata/room_request.txtpb, room.txtpb, drawn.txtpb and failure.txtpb,
+    in its words, and takes the others; and the texts that describe a room
+    that it takes, its own and an error's led by its conflict, are
+    written."""
 
     def test_the_way_back_refuses_and_takes_the_tables_edits(self) -> None:
         for name, kind, decode, refused, taken in (
@@ -409,6 +415,13 @@ class MessageEditsTest(unittest.TestCase):
                 messages.drawn_of_message,
                 message_edits.drawn_refused(),
                 message_edits.drawn_taken(),
+            ),
+            (
+                "failure.txtpb",
+                lowering_pb2.Failure,
+                messages.error_of_message,
+                message_edits.failure_refused(),
+                message_edits.failure_taken(),
             ),
         ):
             text = (TESTDATA / name).read_text()
@@ -747,6 +760,87 @@ class FailureMessagesTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, said):
                     messages.error_of_message(message)
 
+    def test_the_texts_of_a_room_taken_are_written(self) -> None:
+        text = (TESTDATA / "room.txtpb").read_text()
+        for what, edit in message_edits.room_taken():
+            with self.subTest(taken=what):
+                message = text_format.Parse(text, lowering_pb2.Room())
+                edit(message)
+                room = messages.room_of_message(message)
+                room.describe()
+                str(ConstraintError.of(_conflict(), room).whatever_the_gaps())
+
+    def test_a_text_is_refused_where_writing_it_fails_and_taken_where_not(
+        self,
+    ) -> None:
+        # Against the text as written before the way back refused it, an
+        # option read with `int()` and written from 1 with `str()`
+        # (`_written_before`), and an excess in um with `/`: each of the
+        # tables' refusals of a text fails to be written so but for the
+        # deliberate exception, an option that `int()` reads but the lowering
+        # never writes, which is written; and each failure and room that
+        # they take is written so.
+        self.assertEqual(sys.get_int_max_str_digits(), 4300)
+        failure_text = (TESTDATA / "failure.txtpb").read_text()
+        room_text = (TESTDATA / "room.txtpb").read_text()
+
+        def failure(edit: Callable[[lowering_pb2.Failure], object]) -> None:
+            message = text_format.Parse(failure_text, lowering_pb2.Failure())
+            edit(message)
+            messages.error_of_message(message)
+
+        def room(edit: Callable[[lowering_pb2.Room], object]) -> None:
+            message = text_format.Parse(room_text, lowering_pb2.Room())
+            edit(message)
+            found = messages.room_of_message(message)
+            found.describe()
+            str(ConstraintError.of(_conflict(), found).whatever_the_gaps())
+
+        refusals: list[tuple[Callable[[], None], str]] = [
+            *(
+                (functools.partial(failure, edit), words)
+                for edit, words in message_edits.failure_refused()
+            ),
+            *(
+                (functools.partial(room, edit), words)
+                for edit, words in message_edits.room_refused()
+            ),
+        ]
+        texts = [(write, words) for write, words in refusals if "error's text" in words]
+        self.assertGreaterEqual(len(texts), 17)
+        with mock.patch.object(metric, "_option", _written_before):
+            for write, words in texts:
+                with self.subTest(refused=words[:120]):
+                    with mock.patch.object(messages, "_check_text"):
+                        if any(f"{n!r}," in words for n in _UNWRITTEN):
+                            write()
+                            continue
+                        with self.assertRaises(
+                            (ValueError, IndexError, OverflowError)
+                        ) as raised:
+                            write()
+                        # Its writing's, not the decoding's.
+                        self.assertNotRegex(str(raised.exception), r"^(failure|room)\.")
+            for what, edit in message_edits.failure_taken():
+                with self.subTest(taken=what):
+                    failure(edit)
+            for what, edit in message_edits.room_taken():
+                with self.subTest(taken=what):
+                    room(edit)
+
+
+def _written_before(name: str) -> str:
+    """A choice's binary's option from 1, as its text wrote it before the
+    way back refused what it can't write: `int()` of its last part, then
+    `str()`, each under CPython's default limit."""
+    return str(int(name.rsplit(".", 1)[1]) + 1)
+
+
+# The options that `int()` reads but the lowering never writes, which the
+# way back refuses though their text is written, by decision
+# (decisions/authored_routing.md, "The lowering's requests and its results
+# ... are messages ...").
+_UNWRITTEN = ("$choice.v.+1", "$choice.v. 1", "$choice.v.1_0", "$choice.v.\u0661")
 
 if __name__ == "__main__":
     unittest.main()

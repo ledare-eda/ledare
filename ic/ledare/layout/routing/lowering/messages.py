@@ -36,8 +36,11 @@ for its readers); a drawing's kept statement that is no spacing, width or
 statement of the same metal, or an order chosen or found that is no order;
 a failure whose kind, or an unproven's lacking, is unset; a conflict's
 failure that holds neither its kind nor a conflict, which its text would
-read; and an unanchored's points that aren't what its names give
-(`metric.point_of`).
+read; a conflict whose text can't be written, a failure's that its text
+describes or a room's that a text describes (`_check_text`): its factors'
+excess past a float's range in um, or a choice's binary that it numbers
+without its option's number; and an unanchored's points that aren't what
+its names give (`metric.point_of`).
 
 A failure holds the fields of those that the lowering holds as records
 (decisions/authored_routing.md, "A lowering's failure holds as records
@@ -83,6 +86,8 @@ from ic.ledare.layout.routing.lowering.message_parts import (
     value_of,
 )
 from ic.ledare.layout.routing.lowering.metric import (
+    CHOICE,
+    DIGITS,
     Axis,
     BoxDependent,
     Conflict,
@@ -96,6 +101,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     Unanchored,
     UnspecifiedGeometry,
     WorkLimit,
+    option_number,
     point_of,
 )
 from ic.ledare.layout.routing.lowering.metric import Edge as RowEdge
@@ -148,12 +154,8 @@ _WAYS: dict[str | None, lowering_pb2.CutChoice.Way] = {
 # An integer as `str` writes it in decimal, which a conflict's factors are
 # (lowering.proto's `Factors`).
 _DECIMAL = re.compile(r"0|-?[1-9][0-9]*")
-# The most digits that a factor's decimal may have: CPython's default limit
-# of the conversion between an int and its decimal, past which `int()` and
-# `str()` raise, as of 3.12. Fixed here rather than read from the
-# interpreter, whose limit PYTHONINTMAXSTRDIGITS or `sys.set_int_max_str_digits`
-# changes, so that what the decoding takes doesn't depend on its environment.
-_DIGITS = 4300
+# The most digits that a factor's decimal may have (metric.py's `DIGITS`).
+_DIGITS = DIGITS
 # The way that a drawing chose for a via, as `two_cuts` would state it.
 _CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
     "x": lowering_pb2.CutChoice.X,
@@ -1196,7 +1198,7 @@ def _room_of(message: lowering_pb2.Room, field: str) -> Room:
         u = message.undetermined
         names = tuple(u.unanchored.names) if u.HasField("unanchored") else None
         undetermined = Undetermined(names)
-    return Room(
+    room = Room(
         gaps,
         of=message.of,
         conflict=_conflict_of(message.conflict, f"{field}.conflict")
@@ -1208,6 +1210,9 @@ def _room_of(message: lowering_pb2.Room, field: str) -> Room:
         framed=message.framed,
         undetermined=undetermined,
     )
+    if room.conflict is not None and _described(room):
+        _check_text(room.conflict, f"{field}.conflict")
+    return room
 
 
 def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
@@ -1400,11 +1405,14 @@ def _constraint_error_of(
     if kind is None and conflict is None:
         # Its text is its conflict's, or with none its kind's.
         raise ValueError(f"{field}: neither held nor conflict is set")
+    lead = value_of(_LEADS, message.lead, f"{field}.lead")
+    if kind is None and conflict is not None:
+        _check_text(conflict, f"{field}.conflict")
     error = ConstraintError(
         kind,
         conflict,
         reason=message.reason,
-        lead=value_of(_LEADS, message.lead, f"{field}.lead"),
+        lead=lead,
         notes=tuple(message.notes),
     )
     error.orders = _orders_of(message.orders, f"{field}.orders")
@@ -1413,6 +1421,57 @@ def _constraint_error_of(
             message.crossings.crossings, f"{field}.crossings.crossings"
         )
     return error
+
+
+def _check_text(conflict: Conflict, field: str) -> None:
+    """Refuse ``conflict`` where the text that describes it can't be
+    written (`Conflict.describe`), in the order that the text reads it:
+    where the excess that its factors add up to, which its head says, is
+    past a float's range in um (metric.py's `_um`); then where, of each row
+    that the text shows, a choice's binary whose option the text numbers
+    ends with no number (`_option`, which `_relation` reads: of a row of a
+    choice's binaries alone, its first and its last; of a row of an option,
+    the one)."""
+    says_excess = conflict.factors is not None and not (
+        conflict.stopped or conflict.chooses or conflict.off_grid
+    )
+    if says_excess:
+        try:
+            conflict.excess * conflict.grid / 1000
+        except OverflowError:
+            raise ValueError(
+                f"{field}.factors: they add up to an excess past a float's range "
+                "in um, in which the error's text says it"
+            ) from None
+    for i, row in enumerate(conflict.rows[: conflict.shown]):
+        chosen = [j for j, (n, _) in enumerate(row.terms) if n.startswith(CHOICE)]
+        if chosen and len(chosen) == len(row.terms):
+            read = [chosen[0], chosen[-1]]
+        elif len(chosen) == 1:
+            read = chosen
+        else:
+            read = []
+        for j in read:
+            name = row.terms[j][0]
+            if option_number(name) is None:
+                raise ValueError(
+                    f"{field}.rows[{i}].terms[{j}].variable: {name!r}, a choice's "
+                    "binary without its option's number, which the error's text "
+                    "reads"
+                )
+
+
+def _described(room: Room) -> bool:
+    """Whether a text describes ``room``'s conflict: an error led by it,
+    where the room has no gaps (`ConstraintError.whatever_the_gaps`), or the
+    room's own, where it is determined and no gap widens (`Room.describe`:
+    of the frames too, where they stand side by side)."""
+    if room.gaps is None:
+        return True
+    if room.undetermined is not None:
+        return False
+    gaps = (*room.gaps, *(room.frames if room.framed else ()))
+    return not any(g.least > g.placed for g in gaps)
 
 
 def _unanchored_of(message: lowering_pb2.Unanchored, field: str) -> Unanchored:

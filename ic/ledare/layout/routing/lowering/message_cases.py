@@ -1,20 +1,21 @@
 """Write the lowering's messages with what the Python's decoding says of each
 (message_cases.proto), for the crate `messages`' tests: testdata/
 drawing.txtpb's drawing request, testdata/rows.txtpb's rows, and
-room_request.txtpb's, room.txtpb's and drawn.txtpb's room's request, room
-and drawing's result, as written and as each edit of message_edits.py
-leaves them, each with the refusal of messages.py's `request_of_message` of
-its first request and `drawing_of_message` of it whole, of
-rows_messages.py's `rows_of_message`, or of messages.py's
-`room_request_of_message`, `room_of_message` and `drawn_of_message`, and
-where it takes the message, the value that it gives,
+room_request.txtpb's, room.txtpb's, drawn.txtpb's and failure.txtpb's
+room's request, room, drawing's result and failure, as written and as each
+edit of message_edits.py leaves them, each with the refusal of messages.py's
+`request_of_message` of its first request and `drawing_of_message` of it
+whole, of rows_messages.py's `rows_of_message`, or of messages.py's
+`room_request_of_message`, `room_of_message`, `drawn_of_message` and
+`error_of_message`, and where it takes the message, the value that it gives
+(a failure by its class and its fields, not its text),
 described: a line of each field, each item of a sequence and each entry of
 a mapping in its order, a set's members sorted, each value as Python's repr
 writes it but a descriptor's, a module's, a graph's and an order's message,
 which are copies, by a SHA-256 of their bytes.
 
 Usage: message_cases <drawing.txtpb> <rows.txtpb> <room_request.txtpb>
-    <room.txtpb> <drawn.txtpb> <out.binpb>"""
+    <room.txtpb> <drawn.txtpb> <failure.txtpb> <out.binpb>"""
 
 from __future__ import annotations
 
@@ -33,7 +34,18 @@ from ic.ledare.layout.routing.lowering import (
     messages,
     rows_messages,
 )
-from ic.ledare.layout.routing.lowering.metric import Conflict, Room
+from ic.ledare.layout.routing.lowering.failures import (
+    Corner,
+    Lacking,
+    Unfilled,
+)
+from ic.ledare.layout.routing.lowering.metric import (
+    BoxDependent,
+    Conflict,
+    ConstraintError,
+    Room,
+    Unanchored,
+)
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -41,6 +53,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Decision,
     Discovery,
     Drawn,
+    Unproven,
 )
 from ic.ledare.layout.routing.lowering.rows import Contact, Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -53,7 +66,7 @@ def main(argv: list[str]) -> None:
     for path in paths:
         with open(path) as f:
             texts.append(f.read())
-    drawing, rows, room_request, room, drawn = texts
+    drawing, rows, room_request, room, drawn, failure = texts
     cases = message_cases_pb2.MessageCases()
     edits: list[tuple[str, message_edits.Edit]] = [
         (words, edit)
@@ -114,6 +127,17 @@ def main(argv: list[str]) -> None:
         case.drawn.CopyFrom(result)
         case.refused, case.described = _outcome(
             lambda: messages.drawn_of_message(result), _drawn
+        )
+    for name, edit in [
+        *message_edits.failure_taken(),
+        *((words, edit) for edit, words in message_edits.failure_refused()),
+    ]:
+        failed = text_format.Parse(failure, lowering_pb2.Failure())
+        edit(failed)
+        case = cases.failures.add(name=name)
+        case.failure.CopyFrom(failed)
+        case.refused, case.described = _outcome(
+            lambda: messages.error_of_message(failed), _failure
         )
     with open(out, "wb") as f:
         f.write(cases.SerializeToString(deterministic=True))
@@ -248,6 +272,61 @@ def _room(r: Room) -> Iterable[str]:
     u = r.undetermined
     yield f"undetermined {'None' if u is None else repr(u.names)}"
     yield f"widens {r.widens}"
+
+
+def _failure(error: ValueError) -> Iterable[str]:
+    yield f"class {type(error).__name__}"
+    if isinstance(error, ConstraintError):
+        yield f"held {error.kind!r}"
+        if error.conflict is None:
+            yield "conflict None"
+        else:
+            yield from (f"conflict.{line}" for line in _conflict(error.conflict))
+        yield f"reason {error.reason!r}"
+        yield f"lead {error.lead!r}"
+        yield f"notes {error.notes!r}"
+        for o in error.orders:
+            yield f"order {_order(o)}"
+        if error.crossings is None:
+            yield "crossings None"
+        else:
+            yield from sorted(f"crossing {c!r}" for c in error.crossings)
+    elif isinstance(error, Unanchored):
+        yield f"names {error.names!r}"
+        yield f"points {error.points!r}"
+    elif isinstance(error, BoxDependent):
+        yield f"names {error.names!r}"
+    elif isinstance(error, Unproven):
+        yield f"lacking {_lacking(error.lacking)}"
+        for k in error.lacks:
+            yield (
+                f"lack {k.first!r} {k.first_layer!r} {k.second!r} "
+                f"{k.second_layer!r} {k.first_fill!r} {k.second_fill!r}"
+            )
+        yield f"others {error.others}"
+    else:
+        yield f"text {str(error)!r}"
+
+
+def _lacking(lacking: Lacking) -> str:
+    if isinstance(lacking, Corner):
+        c = lacking
+        return (
+            f"corner {c.first!r} {c.second!r} {c.layer!r} {c.net!r} {c.distance} "
+            f"{c.kind!r} {c.figure}"
+        )
+    if isinstance(lacking, Unfilled):
+        u = lacking
+        return (
+            f"unfilled {u.first!r} {u.first_net!r} {u.second!r} {u.second_net!r} "
+            f"{u.layer!r} {u.gap} {u.space} {u.fill} {u.across!r} {u.least}"
+        )
+    s = lacking
+    return (
+        f"unseparated {s.first!r} {s.first_layer!r} {s.first_net!r} {s.second!r} "
+        f"{s.second_layer!r} {s.second_net!r} {s.by!r} {s.gap} {s.statement!r} "
+        f"{s.one_net}"
+    )
 
 
 def _drawn(d: Drawn) -> Iterable[str]:

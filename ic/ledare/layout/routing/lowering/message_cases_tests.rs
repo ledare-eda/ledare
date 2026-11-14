@@ -1,12 +1,14 @@
-//! The first request's, the drawing request's and the native rows'
-//! decoding, held to the Python's on the same messages
-//! (message_cases.proto): testdata/drawing.txtpb's drawing request, its
-//! first request alone and whole, and testdata/rows.txtpb's rows, as written
-//! and as each edit of message_edits.py leaves them, each refused in the
-//! words of the Python's refusal, or taken where it takes it, and then
-//! giving what it gives, described as message_cases.py describes it. It goes
-//! with the Python decoders at the swap (proposals/lowering_in_rust.md, step
-//! 10); messages_tests.rs, the decoders' own cases, stays.
+//! The first request's, the drawing request's, the native rows', the room's
+//! request's, the room's, the drawing's result's and the failure's decoding,
+//! held to the Python's on the same messages (message_cases.proto):
+//! testdata/drawing.txtpb's drawing request, its first request alone and
+//! whole, testdata/rows.txtpb's rows, and room_request.txtpb's, room.txtpb's,
+//! drawn.txtpb's and failure.txtpb's messages, as written and as each edit of
+//! message_edits.py leaves them, each refused in the words of the Python's
+//! refusal, or taken where it takes it, and then giving what it gives,
+//! described as message_cases.py describes it. It goes with the Python
+//! decoders at the swap (proposals/lowering_in_rust.md, step 10);
+//! messages_tests.rs, the decoders' own cases, stays.
 
 use std::fmt::Display;
 
@@ -135,6 +137,52 @@ fn each_room_request_room_and_drawn_is_decoded_as_the_python_decodes_it() {
     assert!(refused(&requests) >= 20 && requests.len() - refused(&requests) >= 5);
     assert!(refused(&rooms) >= 2 && rooms.len() - refused(&rooms) >= 5);
     assert!(refused(&drawns) >= 25 && drawns.len() - refused(&drawns) >= 3);
+}
+
+#[test]
+fn each_failure_is_decoded_as_the_python_decodes_it() {
+    let cases = cases();
+    let found: Vec<String> = cases
+        .failures
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| {
+            let got = outcome(error_of_message(&c.failure), describe_failure);
+            wrong(got, (&c.refused, &c.described), i, &c.name)
+        })
+        .collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    // That the tables reached the cases, refused and taken, and every kind
+    // of failure among those taken.
+    let refused = cases
+        .failures
+        .iter()
+        .filter(|c| !c.refused.is_empty())
+        .count();
+    assert!(refused >= 40, "{refused} refused");
+    assert!(cases.failures.len() - refused >= 40);
+    for class in [
+        "ConstraintError",
+        "Unanchored",
+        "BoxDependent",
+        "Unproven",
+        "WorkLimit",
+        "OutOfBudget",
+        "LayoutError",
+        "UnspecifiedGeometry",
+        "Fault",
+        "CellError",
+        "TechError",
+    ] {
+        let line = format!("class {class}\n");
+        assert!(
+            cases
+                .failures
+                .iter()
+                .any(|c| c.described.starts_with(&line)),
+            "{class}"
+        );
+    }
 }
 
 #[test]
@@ -495,6 +543,149 @@ fn describe_room(r: &Room) -> Vec<String> {
     ));
     lines.push(format!("widens {}", truth(r.widens())));
     lines
+}
+
+fn describe_failure(f: &Failure) -> Vec<String> {
+    let class = match f {
+        Failure::Constraint(_) => "ConstraintError",
+        Failure::Unanchored(_) => "Unanchored",
+        Failure::BoxDependent(_) => "BoxDependent",
+        Failure::Unproven(_) => "Unproven",
+        Failure::WorkLimit {
+            out_of_budget: true,
+            ..
+        } => "OutOfBudget",
+        Failure::WorkLimit { .. } => "WorkLimit",
+        Failure::Refused {
+            kind: RefusedKind::Request,
+            ..
+        } => "LayoutError",
+        Failure::Refused {
+            kind: RefusedKind::Geometry,
+            ..
+        } => "UnspecifiedGeometry",
+        Failure::Refused {
+            kind: RefusedKind::Fault,
+            ..
+        } => "Fault",
+        Failure::Invalid {
+            kind: InvalidKind::CellError,
+            ..
+        } => "CellError",
+        Failure::Invalid {
+            kind: InvalidKind::TechError,
+            ..
+        } => "TechError",
+    };
+    let mut lines = vec![format!("class {class}")];
+    match f {
+        Failure::Constraint(c) => {
+            lines.push(format!("held {}", optional(&c.held, |h| repr(h.name()))));
+            match &c.conflict {
+                None => lines.push("conflict None".to_string()),
+                Some(conflict) => lines.extend(
+                    describe_conflict(conflict)
+                        .into_iter()
+                        .map(|l| format!("conflict.{l}")),
+                ),
+            }
+            lines.push(format!("reason {}", repr(&c.reason)));
+            lines.push(format!("lead {}", repr(c.lead.name())));
+            lines.push(format!("notes {}", strs(&c.notes)));
+            for o in &c.orders {
+                lines.push(format!("order {}", digest(o)));
+            }
+            match &c.crossings {
+                None => lines.push("crossings None".to_string()),
+                Some(crossings) => {
+                    let mut shown: Vec<String> = crossings
+                        .iter()
+                        .map(|c| format!("crossing {}", crossing_repr(c)))
+                        .collect();
+                    shown.sort();
+                    lines.extend(shown);
+                }
+            }
+        }
+        Failure::Unanchored(names) => {
+            lines.push(format!("names {}", strs(names)));
+            let points = tuple(names, |n| {
+                let (point, axis) = conflicts::point_of(n);
+                format!("({}, {})", repr(point), repr(axis))
+            });
+            lines.push(format!("points {points}"));
+        }
+        Failure::BoxDependent(names) => lines.push(format!("names {}", strs(names))),
+        Failure::Unproven(u) => {
+            lines.push(format!("lacking {}", lacking(&u.lacking)));
+            for k in &u.lacks {
+                lines.push(format!(
+                    "lack {} {} {} {} {} {}",
+                    repr(&k.first),
+                    repr(&k.first_layer),
+                    repr(&k.second),
+                    repr(&k.second_layer),
+                    repr(&k.first_fill),
+                    repr(&k.second_fill)
+                ));
+            }
+            lines.push(format!("others {}", u.others));
+        }
+        Failure::WorkLimit { text, .. }
+        | Failure::Refused { text, .. }
+        | Failure::Invalid { text, .. } => lines.push(format!("text {}", repr(text))),
+    }
+    lines
+}
+
+fn lacking(l: &Lacking) -> String {
+    match l {
+        Lacking::Corner(c) => format!(
+            "corner {} {} {} {} {} {} {}",
+            repr(&c.first),
+            repr(&c.second),
+            repr(&c.layer),
+            repr(&c.net),
+            c.distance,
+            repr(match c.kind {
+                CornerKind::Width => "width",
+                CornerKind::Space => "space",
+            }),
+            c.figure
+        ),
+        Lacking::Unfilled(u) => format!(
+            "unfilled {} {} {} {} {} {} {} {} {} {}",
+            repr(&u.first),
+            repr(&u.first_net),
+            repr(&u.second),
+            repr(&u.second_net),
+            repr(&u.layer),
+            u.gap,
+            u.space,
+            truth(u.fill),
+            optional(&u.across, |a| a.to_string()),
+            u.least
+        ),
+        Lacking::Unseparated(x) => format!(
+            "unseparated {} {} {} {} {} {} {} {} {} {}",
+            repr(&x.first),
+            repr(&x.first_layer),
+            repr(&x.first_net),
+            repr(&x.second),
+            repr(&x.second_layer),
+            repr(&x.second_net),
+            repr(match x.by {
+                By::None => "",
+                By::TopPlate => "top_plate",
+                By::BottomPlate => "bottom_plate",
+                By::Spacing => "spacing",
+                By::Array => "array",
+            }),
+            x.gap,
+            repr(&x.statement),
+            truth(x.one_net)
+        ),
+    }
 }
 
 fn describe_drawn(d: &Drawn) -> Vec<String> {

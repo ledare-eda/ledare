@@ -2,14 +2,40 @@
 //! lowering_in_rust.md, step 5): metric.py's `Row` and `Conflict`, and
 //! failures.py's `Held`, what a ConstraintError without a conflict holds,
 //! with the reading of a row's variables as points and edges (`point_of`,
-//! `edge_of`). The crate `metric` re-exports them; they are a crate of their
-//! own so that what decodes them from the lowering's messages (the room's
-//! request, a failure) links no OR-Tools, which `metric` does.
+//! `edge_of`), and what a conflict's text reads of it: the excess of its
+//! factors, the rows that it shows, and the number of a choice's binary's
+//! option (`option_number`). The crate `metric` re-exports them; they are a
+//! crate of their own so that what decodes them from the lowering's messages
+//! (the room's request, a failure) links no OR-Tools, which `metric` does.
 
 use num_bigint::BigInt;
 
 /// The prefix of a free centre's coordinates (`CENTRE`).
 pub const CENTRE: &str = "$centre.";
+
+/// The prefix of a choice's binaries (`CHOICE`).
+pub const CHOICE: &str = "$choice.";
+
+/// How many rows a conflict's text shows where the narrowing stopped
+/// (`_SHOWN`).
+pub const SHOWN: usize = 30;
+
+/// The most digits that an integer's decimal may have, a factor's and a
+/// choice's binary's option (metric.py's `DIGITS`): CPython's default limit
+/// of the conversion between an int and its decimal, fixed so that what the
+/// decoding takes doesn't depend on the interpreter's environment.
+pub const DIGITS: usize = 4300;
+
+/// The option, from 0, that a choice's binary `name` ends with, its last
+/// part, ASCII digits alone, as written; None where it ends with none, or
+/// with more than `DIGITS` digits, leading zeros among them, or `DIGITS`
+/// nines, whose number from 1 has more (`option_number`).
+pub fn option_number(name: &str) -> Option<&str> {
+    let last = name.rsplit('.').next().unwrap_or(name);
+    let digits = !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit());
+    let nines = last.len() == DIGITS && last.bytes().all(|b| b == b'9');
+    (digits && last.len() <= DIGITS && !nines).then_some(last)
+}
 
 /// `variable` split into its point and its axis, "x", "y" or "" for none
 /// (`point_of`).
@@ -91,6 +117,39 @@ pub struct Conflict {
     pub stopped: String,
     pub off_grid: bool,
     pub chooses: bool,
+}
+
+impl Conflict {
+    /// The excess that its factors add up to, in grid units: each row's
+    /// lower bound times its factor where that is positive, and its upper,
+    /// or 0 for none, where it isn't; 0 without factors (`excess`).
+    pub fn excess(&self) -> BigInt {
+        let Some(factors) = &self.factors else {
+            return BigInt::from(0);
+        };
+        self.rows
+            .iter()
+            .zip(factors)
+            .map(|(r, f)| {
+                let bound = if *f > BigInt::from(0) {
+                    r.lower
+                } else {
+                    r.upper.unwrap_or(0)
+                };
+                f * BigInt::from(bound)
+            })
+            .sum()
+    }
+
+    /// How many of its rows its text shows: every one, or where the
+    /// narrowing stopped, `SHOWN` (`shown`).
+    pub fn shown(&self) -> usize {
+        if self.stopped.is_empty() {
+            self.rows.len()
+        } else {
+            SHOWN
+        }
+    }
 }
 
 /// What a ConstraintError without a conflict holds (failures.py's `Held`):
