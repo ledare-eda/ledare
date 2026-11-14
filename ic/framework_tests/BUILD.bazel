@@ -1594,3 +1594,101 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+# Each diagram's rows' declarations in each declared variant of its block
+# that it passes in (proposals/stick_blocks.md, step 1), as the expansion
+# writes them, a binary ledare.rows.Declarations.
+_STICK_DECLARATIONS = {
+    key: files
+    for key, files in _STICK_VARIANT_FILES.items()
+    if (
+        key[1],
+        key[2],
+    ) not in _STICK_FAILURES
+}
+
+[
+    genrule(
+        name = "%s_%s_stick_declarations" % (variant, pdk),
+        testonly = True,
+        srcs = [
+            "stick/%s.stk" % block,
+            ":%s_parameters_descriptors" % block,
+            "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+        ] + files,
+        outs = ["stick/%s_%s_declarations.binpb" % (variant, pdk)],
+        cmd = " ".join([
+            "$(execpath //ic/ledare/layout/stick/expansion:stick_declarations)",
+            "--diagram=$(execpath stick/%s.stk)" % block,
+            "--descriptors=$(execpath :%s_parameters_descriptors)" % block,
+            "--message=" + _STICK_DIAGRAMS[block][0],
+            "--pdks=" + ",".join(_STICK_DIAGRAMS[block][1]),
+            "--pdk-descriptors=$(execpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+            "--variant=%s:%s:%s" % (
+                variant,
+                pdk,
+                ":".join(["$(execpath %s)" % f for f in files]),
+            ),
+            "--output=$@",
+        ]),
+        tools = ["//ic/ledare/layout/stick/expansion:stick_declarations"],
+    )
+    for (block, variant, pdk), files in _STICK_DECLARATIONS.items()
+]
+
+# That each diagram's rows' declarations, in each declared variant of its
+# block that it passes in, are what the block's Python declares, but for
+# the differences that stick_declarations_test.py pins with their reasons
+# (proposals/stick_blocks.md, step 1). Each layout is drawn only as far as
+# its rows' placement's request, which it stops at, as lowering_requests.py
+# stops at the lowering's, but the voltage divider's authored variants',
+# which make none and are drawn whole: small, as the 20 draws took 0.8 s in
+# all (2026-11-14).
+py_test(
+    name = "stick_declarations_test",
+    size = "small",
+    srcs = ["stick_declarations_test.py"],
+    args = [
+        "--declarations=%s:%s:%s:$(rlocationpath stick/%s_%s_declarations.binpb)" % (
+            block,
+            variant,
+            pdk,
+            variant,
+            pdk,
+        )
+        for (block, variant, pdk) in _STICK_DECLARATIONS
+    ],
+    data = [
+        "stick/%s_%s_declarations.binpb" % (variant, pdk)
+        for (_, variant, pdk) in _STICK_DECLARATIONS
+    ],
+    deps = [
+        "//ic/blocks/buck_stage",
+        "//ic/blocks/buck_stage:buck_stage_parameters",
+        "//ic/blocks/current_dac",
+        "//ic/blocks/current_dac:current_dac_parameters",
+        "//ic/blocks/folded_cascode:folded_cascode_library",
+        "//ic/blocks/folded_cascode:folded_cascode_parameters",
+        "//ic/blocks/miller_ota",
+        "//ic/blocks/miller_ota:miller_ota_parameters",
+        "//ic/blocks/mirror_bank",
+        "//ic/blocks/mirror_bank:mirror_bank_parameters",
+        "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_four_tracks_parameters",
+        "//ic/blocks/strongarm:strongarm_parameters",
+        "//ic/blocks/voltage_divider",
+        "//ic/blocks/voltage_divider:voltage_divider_authored_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_units2_2_parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/rows:inputs",
+        "//ic/ledare/layout/rows:placement",
+        "//ic/ledare/layout/rows:placement_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
