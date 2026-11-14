@@ -940,7 +940,14 @@ the loop did, and its goldens move with it.
     lowering's (`Fault`), or a cell's or the PDK descriptor's error of the
     request's values; raised again, each is of the class that the lowering
     raised, with the same text. Any other exception is a bug's, which no failure
-    holds.
+    holds. The program is `lower` (lower.py, routing.md's "Lowering a request"),
+    which reads any of the four requests (`LoweringRequest`) and writes the
+    entry's result or failure (`Result`), its exit statuses numbered as the
+    solver kernel's: 0 for a result, a failure among them; 1 for a malformed
+    request, one that the messages can't carry among them; 2 for a wrong command
+    line; 3 for a bug, an exception that is none of the lowering's failures,
+    with no result; and 4 for its own I/O. lower_test holds it to the library on
+    the lowering's own requests, and runs it once as a program.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.

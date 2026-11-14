@@ -327,34 +327,40 @@ from a name's spelling. Protobuf messages are the boundary (the proposal's step
 11), and the code keeps frozen dataclasses: a message's class isn't hashable,
 and the code tells the IR's kinds apart by their types; an order that the
 solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
-repeated field. A change adds nothing that the lowering writes outside its
-result, or reads of its caller but the request: the lowering's library
-(`routing/lowering/`, whose entries are `passes.first`, `passes.drawing` and
-`passes.room_of`) imports none of layout.py, techniques.py and the rows'
-placement (its `imports_test`), and builds its `Tech` from the request's PDK
-descriptor, not the caller's, whose own options (`Tech.least_rows`) are the
-rows' placement's; the caller's side, which builds the requests from its
-snapshot (`request_of`, its rows by `rows_of`), places the rows between them,
-builds its own types from the drawing (`DrawnGraph`, `Routed`) and holds the
-room's request as a function on its error, is `routing/lowered.py`'s (`lower`).
-*Rejected:* drawing into the `Layout` with an undo for each trial, as before
-step 2 (what a trial leaves behind makes the drawing depend on the trials before
-it, and derived gaps would then draw otherwise than stated, "A gap between
-native rows is pinned, ..."); a copy of the `Layout` for each trial (a cell
-copied a trial, the result still read from a mutable object); the failed
-lowering's constraints in a list that the loops pass for it to fill (an output
-parameter); the caller's objects as the input, as step 2 left them (a snapshot
-holds identities, the layout's `Tech` and the rows' declarations, which no other
-program can read, and the input is whatever the code reaches, not a stated
-list); the rows' placement in the lowering, their declarations in the request
-(one request, but the placement's code in the program and an input shaped by the
-declarations); the rows moved as data between the passes (not exact: a ring's
-columns gain contacts as the rows part, and the latch-up check and the
-placement's refusals wouldn't run); the messages as the code's types (above);
-the conflict and the work limit as result values in the code (each raise and
-catch changed, for what the boundary's message holds); the caller's error a
-subclass (a type that `located`, `noted`, `whatever_the_gaps` and each catch
-would keep, for a slot that the solve's own errors leave empty too).
+repeated field. The program on the messages (`lower`, lower.py) is the
+lowering's interface for every caller but the layout's own process, which calls
+the library's entries in it: it reads any of the four requests and writes the
+entry's result or failure, a request that the messages can't carry malformed,
+and an exception that is none of the lowering's failures a bug's, with no result
+(routing.md, "Lowering a request"). A change adds nothing that the lowering
+writes outside its result, or reads of its caller but the request: the
+lowering's library (`routing/lowering/`, whose entries are `passes.first`,
+`passes.drawing`, `passes.room_of` and `passes.needed_room`) imports none of
+layout.py, techniques.py and the rows' placement (its `imports_test`), and
+builds its `Tech` from the request's PDK descriptor, not the caller's, whose own
+options (`Tech.least_rows`) are the rows' placement's; the caller's side, which
+builds the requests from its snapshot (`request_of`, its rows by `rows_of`),
+places the rows between them, builds its own types from the drawing
+(`DrawnGraph`, `Routed`) and holds the room's request as a function on its
+error, is `routing/lowered.py`'s (`lower`). *Rejected:* drawing into the
+`Layout` with an undo for each trial, as before step 2 (what a trial leaves
+behind makes the drawing depend on the trials before it, and derived gaps would
+then draw otherwise than stated, "A gap between native rows is pinned, ..."); a
+copy of the `Layout` for each trial (a cell copied a trial, the result still
+read from a mutable object); the failed lowering's constraints in a list that
+the loops pass for it to fill (an output parameter); the caller's objects as the
+input, as step 2 left them (a snapshot holds identities, the layout's `Tech` and
+the rows' declarations, which no other program can read, and the input is
+whatever the code reaches, not a stated list); the rows' placement in the
+lowering, their declarations in the request (one request, but the placement's
+code in the program and an input shaped by the declarations); the rows moved as
+data between the passes (not exact: a ring's columns gain contacts as the rows
+part, and the latch-up check and the placement's refusals wouldn't run); the
+messages as the code's types (above); the conflict and the work limit as result
+values in the code (each raise and catch changed, for what the boundary's
+message holds); the caller's error a subclass (a type that `located`, `noted`,
+`whatever_the_gaps` and each catch would keep, for a slot that the solve's own
+errors leave empty too).
 
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their

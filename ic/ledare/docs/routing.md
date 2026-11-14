@@ -1329,6 +1329,78 @@ changes using the existing
 M3 variant on both PDKs. They detect changes; they do not promise identical
 layouts across all future PDK and framework changes.
 
+## Lowering a request
+
+The lowering is a program as well as a library: `lower` reads a request and
+writes its result, each a binary protobuf file of
+`routing/lowering/lowering.proto`:
+
+```sh
+bazel run //ic/ledare/layout/routing/lowering:lower -- request.binpb result.binpb
+```
+
+Its paths are relative to where `bazel run` was invoked, and `-` reads stdin or
+writes stdout. It is the lowering's interface for every caller but the layout's
+own process, which calls the library's entries in it. A request
+(`LoweringRequest`) is one of the four that the entries take:
+
+- `first`, a first request (`Request`, `passes.first`): the PDK's descriptor,
+  the schematic's module and its ports' edges, the statements, the placed
+  geometry and the native rows, the graph, the pins and the objects;
+- `drawing`, a drawing request (`Drawing`, `passes.drawing`): a first request
+  that decided, its decision, and the rows placed again where the decision puts
+  them;
+- `room`, a failed lowering's room (`RoomRequest`, `passes.room_of`): the failed
+  first request, its conflict, and the orders and the crossings that it found;
+- `needed_room`, the room that a first request needs (`passes.needed_room`).
+
+Its result (`Result`) is what the entry returned, or the failure that it raised:
+
+- `drawn`, what a first request or a drawing request drew;
+- `decision`, where a first request's solve moves the native rows, which its
+  caller places there before it asks for the drawing;
+- `room`, or `no_room` where the rows aren't native or the room couldn't be
+  found;
+- `failure` (`Failure`): a conflict, an unanchored coordinate, values that the
+  solver's box decides, an unproven separation or a work limit, each by its
+  fields; a refusal of the request, geometry that it leaves undetermined or a
+  fault of the solver's or the lowering's own (`Fault`), each by its text and
+  kind; or a cell's or the PDK descriptor's error of the request's values.
+
+Its exit status is numbered as the solver's kernel numbers its own:
+
+- 0: it wrote the result, a failure among them, a fault that the lowering
+  recognises (`Fault`) too;
+- 1: the request is malformed: its bytes don't decode, its kind is unset, or its
+  conversion refuses it, which stderr names by its field. A request that breaks
+  the messages' own rules is malformed before the lowering sees it, though the
+  library would refuse it in its own words: a graph that repeats a spacing's
+  name is refused as
+  `request.graph: graph.spacings: the name 'apart' repeats, ...`, where the
+  library says `spacing 'apart': spacings need unique, nonempty names`
+  (authoring_test's case);
+- 2: its command line is wrong;
+- 3: the entry raised what is none of the lowering's failures, an unexpected
+  exception, a bug, whose traceback stderr gives, and it wrote no result;
+- 4: it couldn't read the request or write the result.
+
+It writes a result whole or not at all: to a file beside the result's, which
+replaces it once closed, so that a write that fails leaves the last result.
+
+To read a request or a result as text, decode it with protoc, given the
+repository's root and protobuf's own protos:
+
+```sh
+bazel run @protobuf//:protoc -- --proto_path="$PWD" \
+  --proto_path="$(bazel info output_base)/external/protobuf+/src" \
+  --decode=ledare.lowering.Result \
+  "$PWD/ic/ledare/layout/routing/lowering/lowering.proto" < result.binpb
+```
+
+`--encode` writes a request from its text the same way. A caller's side builds a
+first request from a layout's snapshot (`routing.lowered.request_of`) and its
+message by `messages.message_of`.
+
 ## Implementation and migration
 
 The supported package separates `authoring.py`, `graph.py`, `transforms.py`,

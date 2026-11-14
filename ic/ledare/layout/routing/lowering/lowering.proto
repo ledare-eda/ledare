@@ -5,7 +5,8 @@
 // request that draws by that decision, what a request drew, what a failed
 // request raised (`Failure`), the room's request of a failed lowering and the
 // room that it finds (ic/ledare/docs/proposals/lowering.md, "The messages and
-// the program").
+// the program"); and the program's request and result, one of each of those
+// (`LoweringRequest`, `Result`), which lower.py reads and writes.
 //
 // Lengths are integer nm. Every mapping of Python's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
@@ -714,4 +715,35 @@ message Invalid {
 
   Kind kind = 1;
   string text = 2;
+}
+
+// A request of the lowering's program (lower.py): one of the four that the
+// library's entries take.
+message LoweringRequest {
+  oneof request {
+    // A first request (`passes.first`).
+    Request first = 1;
+    // A drawing request (`passes.drawing`).
+    Drawing drawing = 2;
+    // A failed lowering's room (`passes.room_of`).
+    RoomRequest room = 3;
+    // The room that a request needs (`passes.needed_room`).
+    Request needed_room = 4;
+  }
+}
+
+// What the program gives of a request: what its entry returned, or the
+// failure that the entry raised.
+message Result {
+  oneof result {
+    // What a first request or a drawing request drew.
+    Drawn drawn = 1;
+    // A first request's decision, where its solve moves the native rows.
+    Decision decision = 2;
+    // The room that a room's request found.
+    Room room = 3;
+    // No room (None): the rows aren't native, or it couldn't be found.
+    bool no_room = 4;
+    Failure failure = 5;
+  }
 }
