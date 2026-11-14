@@ -1,6 +1,7 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
-which the Rust, lowering none yet, stops at, each "not yet" by its entry;
+the one that the reading refuses the same and each of the others, which the
+Rust stops at past its reading, "not yet" by its entry;
 its cache read again under its key, rebuilt under another, whose directory
 it removes, taking one removed already as removed, and a directory that is
 no cache's refused, but for a marker half written; a run kept for one
@@ -14,8 +15,8 @@ same only with the Python's traces, and a refusal in other words, each then
 differing; and the two programs, the Python's and the Rust's, exiting alike
 on a wrong command line, a request that isn't there and malformed ones, in
 the same words, and on a write past the file-size limit (4), which leaves
-nothing beside the result, lower.py's at a result's name as long as the
-Rust's."""
+nothing beside the result, the Rust's result among them, lower.py's at a
+result's name as long as the Rust's."""
 
 from __future__ import annotations
 
@@ -52,6 +53,11 @@ _HERE = "_main/ic/ledare/layout/routing/lowering"
 _CORPUS = Path(str(_FILES.Rlocation(f"{_HERE}/corpus_whole")))
 
 
+# The curated corpus's request that the reading refuses (corpus.py's
+# `CURATED`), by its line's start.
+_REFUSED = "refused [0] first:"
+
+
 def _requests() -> list[lowering_pb2.LoweringRequest]:
     found = []
     for path in sorted(_CORPUS.glob("*.binpb")):
@@ -68,7 +74,7 @@ def _compared(*argv: str) -> tuple[int, list[str]]:
 
 
 class CompareTest(unittest.TestCase):
-    def test_the_curated_corpus_stops_at_each_entry_not_yet(self) -> None:
+    def test_the_curated_corpus_is_the_same_as_far_as_the_rust_lowers_it(self) -> None:
         requests = _requests()
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory, "cache")
@@ -77,18 +83,22 @@ class CompareTest(unittest.TestCase):
             self.assertRegex(lines[0], r"^the library's key [0-9a-f]{64}$")
             each = lines[1:-1]
             self.assertEqual(len(each), len(requests))
-            for line in each:
-                self.assertRegex(line, r": not yet: \w+: 0 of \d+ events the same$")
+            # The request that the reading refuses, which the Rust lowers
+            # whole; each of the others past its reading, not yet.
             entries = {"first": 0, "drawing": 0, "room_of": 0, "needed_room": 0}
             names = {"room": "room_of"}
-            for request in requests:
+            for line, request in zip(each, requests, strict=True):
+                if line.startswith(f"{_REFUSED} "):
+                    self.assertTrue(line.endswith(": same"), line)
+                    continue
+                self.assertRegex(line, r": not yet: \w+: 0 of \d+ events the same$")
                 kind = str(request.WhichOneof("request"))
                 entries[names.get(kind, kind)] += 1
             by_entry = ", ".join(f"{e} {c}" for e, c in sorted(entries.items()) if c)
             self.assertEqual(
                 lines[-1],
-                f"{len(requests)} requests: 0 the same, 0 differ, 0 malformed, "
-                f"{len(requests)} not yet ({by_entry})",
+                f"{len(requests)} requests: 1 the same, 0 differ, 0 malformed, "
+                f"{len(requests) - 1} not yet ({by_entry})",
             )
             made = lines[0].split()[-1]
             self.assertTrue((cache / made).is_dir())
@@ -333,25 +343,29 @@ class CompareTest(unittest.TestCase):
 
     def test_a_write_past_the_file_size_limit_is_4(self) -> None:
         # Each program under a limit of one byte, its signal at its default,
-        # as subprocess restores it: the Python writing a result, the Rust
-        # its trace, which it begins before it stops; each fails (4), not
-        # ended by the signal, and leaves nothing beside the result.
+        # as subprocess restores it: each writing the result of the request
+        # that the reading refuses, and the Rust the trace of one that it
+        # begins before it stops; each fails (4), not ended by the signal,
+        # and leaves nothing beside the result.
         python = _FILES.Rlocation(f"{_HERE}/lower")
         rust = _FILES.Rlocation(f"{_HERE}/lower_rust")
         assert python is not None and rust is not None
-        request = next(
+        needed = next(
             r for r in _requests() if r.WhichOneof("request") == "needed_room"
         )
+        entry = (_CORPUS / "refused.binpb").read_bytes()
+        refused = lowering_corpus_pb2.CorpusEntry.FromString(entry).requests[0]
 
         def limited() -> None:
             resource.setrlimit(resource.RLIMIT_FSIZE, (1, 1))
 
-        for program, argv in (
-            (python, ["-", "result.binpb"]),
-            (rust, ["--trace=traces", "-", "result.binpb"]),
+        for program, argv, request in (
+            (python, ["-", "result.binpb"], refused),
+            (rust, ["-", "result.binpb"], refused),
+            (rust, ["--trace=traces", "-", "result.binpb"], needed),
         ):
             with (
-                self.subTest(program=Path(program).name),
+                self.subTest(program=Path(program).name, argv=argv),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 ran = subprocess.run(

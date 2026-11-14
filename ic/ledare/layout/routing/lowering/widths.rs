@@ -2,8 +2,8 @@
 //! 6): widths.py's segments that a width sizes, its refusals in the
 //! Python's words, the width that sizes a net as a message names it, and
 //! the regions that a via's cuts fill with arrays where segments of a
-//! stated width meet it; with graph_rows.py's `Track`, which the arrays
-//! read and graph_rows' port will hold. The graph is graph.proto's
+//! stated width meet it, by the landings' tracks (graph_rows' `Track`).
+//! The graph is graph.proto's
 //! messages; the request's fields that the widths read (the circuit's
 //! module and name, whether the layout is finished, its statements) are
 //! their arguments.
@@ -57,14 +57,7 @@ fn um(nm: i64) -> String {
     format_g(true_divide(nm, 1000))
 }
 
-/// The track that a landing stands on (graph_rows.py's `Track`): its
-/// straight run, or None for a track of one via, which no run joins; and
-/// its two ends, the left one first.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Track {
-    pub run: Option<Vec<Segment>>,
-    pub ends: (String, String),
-}
+pub use graph_rows::Track;
 
 fn what(w: &Width) -> String {
     if w.label.is_empty() {
@@ -226,7 +219,9 @@ fn widths_by_net(
             )));
         }
         let grid = tech.grid();
-        if w.nm % (2 * grid) != 0 {
+        // Exact as the Python's ints, a grid's two steps past 64 bits too;
+        // a division by zero where the rules have no grid, as the Python's.
+        if i128::from(w.nm) % (2 * i128::from(grid)) != 0 {
             return Err(Error::Layout(format!(
                 "{what}: {} um is an odd number of {}'s {grid} nm grid steps, which a wire centred on its points can't be",
                 um(w.nm),

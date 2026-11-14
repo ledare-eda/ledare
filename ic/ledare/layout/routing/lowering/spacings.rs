@@ -10,12 +10,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
-use exact::Ordered;
+use exact::{Ordered, floor_div_wide};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::Graph;
 use graph_rust_proto::ledare::routing::Spacing;
 use placing::Footprint;
-use python_format::repr;
+use python_format::{format_g, repr, true_divide};
 use shapes::Shape;
 use statements::{
     Relaxation, Spaced, Stated, least_spacing, routed_spacing_problem, spaced, spacing_problem,
@@ -54,7 +54,7 @@ pub struct Least {
 }
 
 /// Two nets, as a set of them (Python's `frozenset((a, b))`), and a layer.
-type Key = (Vec<String>, String);
+pub type Key = (Vec<String>, String);
 
 fn key(a: &str, b: &str, layer: &str) -> Key {
     let nets: BTreeSet<String> = [a.to_string(), b.to_string()].into();
@@ -83,6 +83,12 @@ impl Asked {
     /// What a spacing asks between `a` and `b` on `layer`, where one does.
     pub fn get(&self, a: &str, b: &str, layer: &str) -> Option<&Least> {
         self.asked.get(&key(a, b, layer))
+    }
+
+    /// What spacings ask, by the two nets, sorted, and the layer, in the
+    /// order in which they first asked it (the Python's `items`).
+    pub fn entries(&self) -> impl Iterator<Item = (&Key, &Least)> {
+        self.asked.iter()
     }
 
     /// How many pairs of nets and layers the spacings ask of.
@@ -117,6 +123,12 @@ impl Asked {
 /// each metal, Ledare's relaxed space on a PDK that gives the figure, but
 /// where a `least_spaces` statement lets them stand at the least
 /// (`spaces_asked`). The lowering's rules keep no layout's least rows.
+/// Refused where a spacing's `times` its layer's least spacing, rounded up
+/// to the grid, passes the 64 bits of a layout's lengths, the first
+/// spacing and metal that does, by the Python's condition, before
+/// `least_spacing` snaps it: `times × space` past `(2^63 − 1) // grid ×
+/// grid`; panics where the rules have no grid, as Python's division by
+/// zero raises.
 pub fn spaces_asked(
     tech: &Tech,
     spacings: &[Spacing],
@@ -139,6 +151,18 @@ pub fn spaces_asked(
             spacing.label.clone()
         };
         for layer in metals.iter().skip(1) {
+            let space = tech.space(layer, None)?;
+            let grid = i128::from(tech.grid());
+            let most = floor_div_wide(i128::from(i64::MAX), grid) * grid;
+            if i128::from(spacing.times) * i128::from(space) > most {
+                return Err(Error::Layout(format!(
+                    "spacing {}: times={} times {layer}'s least spacing, {} um, is past the 64 \
+                     bits of a layout's lengths",
+                    spacing.name,
+                    spacing.times,
+                    format_g(true_divide(space, 1000))
+                )));
+            }
             let least = Least {
                 distance: least_spacing(tech, layer, spacing.times)?,
                 by: by.clone(),

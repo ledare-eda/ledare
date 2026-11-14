@@ -13,11 +13,14 @@
 //! header first and each event appended as it happens, so that a trace cut
 //! short decodes as its events so far.
 //!
-//! During the port it lowers nothing yet: it reads the request, refuses a
-//! malformed one as lower.py does, in its words, begins the request's trace
-//! and stops, saying `lower: <entry> not yet ported`, exit 3, which the
-//! comparison (compare.py) counts by entry. That line and its handling go at
-//! the swap (lowering_in_rust.md, step 10).
+//! During the port it lowers each request as far as the port goes (the
+//! crate `passes`): it reads the request, refuses a malformed one as
+//! lower.py does, in its words, begins the request's trace, and writes the
+//! result of a failure that it meets on the way, the Python's, or of no room
+//! where the Python's entry gives none; past what is ported it stops,
+//! saying `lower: <entry> not yet ported`, exit 3, which the comparison
+//! (compare.py) counts by entry. That line and its handling go at the swap
+//! (lowering_in_rust.md, step 10).
 //!
 //! Its exit status is lower.py's:
 //!
@@ -27,7 +30,8 @@
 //!   says;
 //! - 2: the command line is wrong;
 //! - 3: a bug, a panic, whose message stderr gives, and no result is
-//!   written; during the port, a request that it can't lower yet;
+//!   written, as where the result holds what no message may; during the
+//!   port, a request that it can't lower yet;
 //! - 4: its own I/O failed: it couldn't read the request, or write the
 //!   result or a trace.
 //!
@@ -51,6 +55,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
+use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
+use passes::Lowered;
 use trace_rust_proto::ledare::routing::Trace;
 
 /// The exit statuses (the module's documentation).
@@ -142,10 +148,6 @@ fn shown(arg: &OsStr) -> String {
 
 /// A request converted back, by its entry, as the lowering's library takes
 /// it (lower.py's `_entry`).
-#[expect(
-    dead_code,
-    reason = "each entry reads its request once it is ported (steps 6 to 8)"
-)]
 enum Converted {
     First(Box<request::Request>),
     Drawing(Box<request::Drawing>),
@@ -210,22 +212,48 @@ impl Traces {
     }
 }
 
-/// Why a request wasn't lowered: an entry that isn't ported yet, by its
-/// name, or its trace that couldn't be written.
+/// Why a request wasn't lowered: an entry that isn't ported yet as far
+/// as the request goes, by its name; its trace that couldn't be written;
+/// or a result that no message holds, in the encoder's words (lower.py's
+/// traceback, exit 3).
 enum Stopped {
     NotYet(&'static str),
     Trace(io::Error),
+    Unwritable(String),
 }
 
-/// The result of lowering `request`, its traces written to `traces`.
-/// During the port no entry is ported, so each stops once its trace has
-/// begun.
+/// The result of lowering `request`, its traces written to `traces`: what
+/// its entry gave, or the failure that it met (lower.py's `lowered`). During
+/// the port an entry stops past what is ported.
 fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::Result, Stopped> {
     let entry = request.entry();
     if let Some(traces) = traces {
         traces.begin(entry).map_err(Stopped::Trace)?;
     }
-    Err(Stopped::NotYet(entry))
+    let found = match &request {
+        Converted::First(first) => passes::first(first),
+        Converted::Drawing(drawing) => passes::drawing(drawing),
+        Converted::Room(room) => passes::room_of(room),
+        Converted::NeededRoom(needed) => passes::needed_room(needed),
+    };
+    let given = match found {
+        Ok(Lowered::Drawn(drawn)) => Given::Drawn(Box::new(messages::drawn_message(&drawn))),
+        Ok(Lowered::Decision(decision)) => {
+            Given::Decision(Box::new(messages::decision_message(&decision)))
+        }
+        Ok(Lowered::Room(room)) => Given::Room(Box::new(
+            messages::room_message(&room).map_err(Stopped::Unwritable)?,
+        )),
+        Ok(Lowered::NoRoom) => Given::NoRoom(true),
+        Err(passes::Stopped::Failed(failure)) => Given::Failure(Box::new(
+            messages::failure_message(&failure).map_err(Stopped::Unwritable)?,
+        )),
+        Err(passes::Stopped::NotYet) => return Err(Stopped::NotYet(entry)),
+    };
+    Ok(lowering::Result {
+        result: Some(given),
+        ..Default::default()
+    })
 }
 
 /// The program on `argv`, with `here` the directory that relative paths
@@ -292,6 +320,10 @@ fn run(
             let directory = traces.map(|t| t.directory).unwrap_or_default();
             let _ = writeln!(err, "lower: can't write {}: {error}", directory.display());
             return IO;
+        }
+        Err(Stopped::Unwritable(why)) => {
+            let _ = writeln!(err, "lower: {why}");
+            return BUG;
         }
     };
     let data = result.encode_to_vec();

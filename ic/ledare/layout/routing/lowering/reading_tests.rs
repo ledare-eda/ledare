@@ -1,0 +1,326 @@
+//! What one lowering reads of its graph, as reading.py gives it, each
+//! answer the Python's from a scratch run of the same request on both
+//! PDKs: two rows, a tap row's rail continued to the cell's edge, a
+//! landing on a track, a width and a spacing with its least spaces, and
+//! native area asked of two pins, the one met and the other not asked;
+//! what moves with its rows; and its refusals, the first that it meets: a
+//! pin's native area unmet, the graph's straight runs in a cycle, a
+//! landing on no via, off its track's layer or on no run, a width of an
+//! odd number of grid steps and a spacing of no net; a segment from a pin
+//! to the via at it, which meets its point once; and the rails' heights
+//! said only where widths are stated.
+
+use lowering_rust_proto::ledare::lowering;
+
+#[path = "request_testing.rs"]
+mod request_testing;
+
+use request_testing::graph::pin::NativeArea;
+use request_testing::graph::segment::Direction::{RIGHT, UP};
+use request_testing::{junction, pin, request, rich, segment, via};
+
+use super::*;
+
+fn pairs<'a, V: std::fmt::Display + 'a>(items: impl Iterator<Item = (&'a String, V)>) -> String {
+    items
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn keys<V>(map: &Ordered<String, V>) -> String {
+    map.iter()
+        .map(|(k, _)| k.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn shape_text(s: &Shape) -> String {
+    let r = &s.rect;
+    format!(
+        "{} {} ({}, {}, {}, {})",
+        s.layer, s.net, r.x0, r.y0, r.x1, r.y1
+    )
+}
+
+fn names(segments: &[Segment]) -> String {
+    segments
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// What `read` and `rows_held` give of `m`, as the scratch run writes the
+/// Python's.
+fn read_text(m: &lowering::Request) -> String {
+    let req = request(m);
+    let tech = Tech::new(req.rules.clone()).expect("rules");
+    let found = read(&req, &req.graph, &req.pins, req.objects.as_ref(), &tech)
+        .and_then(|r| rows_held(&req, &r.graph, &req.pins, &r.objects, true).map(|h| (r, h)));
+    let (r, h) = match found {
+        Ok(found) => found,
+        Err(Error::Layout(text)) => return format!("refused LayoutError: {text}"),
+        Err(Error::RunCycle) => {
+            return format!(
+                "refused ConstraintError: {}",
+                conflicts::Held::RunCycle.text("")
+            );
+        }
+        Err(Error::Rules(error)) => return format!("rules: {error}"),
+    };
+    let track = |t: &Track| {
+        let run = t.run.as_deref().map_or_else(|| "-".to_string(), names);
+        format!("{run} {} {}", t.ends.0, t.ends.1)
+    };
+    [
+        format!("names {}", r.names.join(" ")),
+        format!("nodes {}", keys(&r.nodes)),
+        format!("alias {}", pairs(r.alias.iter())),
+        format!("nets {}", pairs(r.nets.iter())),
+        format!("landings {}", keys(&r.landings)),
+        format!("continued {}", pairs(r.continued.iter())),
+        format!(
+            "segments {}",
+            pairs(r.graph.segments.iter().map(|s| (&s.name, s.width)))
+        ),
+        format!("objects {}", keys(&r.objects)),
+        format!(
+            "stated {}",
+            r.stated.iter().cloned().collect::<Vec<_>>().join(" ")
+        ),
+        format!(
+            "widened_by {}",
+            r.widened_by
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "runs {}",
+            r.runs
+                .iter()
+                .map(|run| names(run))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "tracks {}",
+            r.tracks
+                .iter()
+                .map(|(n, t)| format!("{n}={}", track(t)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "joined {}",
+            r.joined
+                .iter()
+                .map(|((a, b), layers)| format!(
+                    "{a}+{b}={}",
+                    layers.iter().cloned().collect::<Vec<_>>().join(",")
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "rails {}",
+            r.rails.iter().cloned().collect::<Vec<_>>().join(" ")
+        ),
+        format!(
+            "incident {}",
+            r.incident
+                .iter()
+                .map(|(k, v)| format!("{k}={}", names(v)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "native_area {}",
+            r.native_area
+                .iter()
+                .map(|(n, l)| format!("{n}/{l}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        format!(
+            "kept {}",
+            r.kept
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "asked {}",
+            r.spaced
+                .entries()
+                .map(|((nets, layer), l)| format!(
+                    "{}/{layer}={} by {}",
+                    nets.join("+"),
+                    l.distance,
+                    l.by
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!("drawn {}", pairs(r.spaced.drawn.iter())),
+        format!(
+            "least {}",
+            r.spaced
+                .least
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!("rows_at {}", pairs(h.rows_at.iter())),
+        format!("pin_rows {}", pairs(h.pin_rows.iter())),
+        format!("object_rows {}", pairs(h.object_rows.iter())),
+        format!("pin_frames {}", pairs(h.pin_frames.iter())),
+        format!("object_frames {}", pairs(h.object_frames.iter())),
+        format!(
+            "shape_rows {}",
+            h.shape_rows
+                .iter()
+                .map(|(s, v)| format!("{}={v}", shape_text(s)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!(
+            "shape_frames {}",
+            h.shape_frames
+                .iter()
+                .map(|(s, v)| format!("{}={v}", shape_text(s)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ),
+        format!("row_names {}", h.row_names.join(" ")),
+        format!("free_rows {}", h.free_rows.join(" ")),
+    ]
+    .join("\n")
+}
+
+type Edit = fn(&mut lowering::Request);
+
+fn graph(m: &mut lowering::Request) -> &mut request_testing::graph::Graph {
+    m.graph.get_or_insert_default()
+}
+
+fn cases() -> Vec<(&'static str, &'static str, Edit)> {
+    vec![
+        ("rich sky130A", "sky130A", |_| {}),
+        ("rich gf180mcuD", "gf180mcuD", |_| {}),
+        ("native area unmet", "sky130A", |m| {
+            graph(m).nodes.push(pin("pc", "pb", NativeArea::REQUIRED))
+        }),
+        ("native area not contained", "sky130A", |m| {
+            if let Some(Kind::Pin(pa)) = &mut graph(m).nodes[0].kind {
+                pa.native_area = buffa::EnumValue::from(NativeArea::AUTO);
+            }
+            let shapes = &mut m.placed.get_or_insert_default().shapes;
+            let at = shapes.len() - 2;
+            shapes[at].rect.get_or_insert_default().x1 = -1100;
+        }),
+        ("a run cycle", "sky130A", |m| {
+            let g = graph(m);
+            g.nodes.push(junction("p", "m2", false));
+            g.nodes.push(junction("q", "m2", false));
+            g.segments.push(segment("h", "m2", "u", "p", UP, 0, false));
+            g.segments
+                .push(segment("y1", "m2", "p", "q", RIGHT, 0, false));
+            g.segments
+                .push(segment("y2", "m2", "q", "p", RIGHT, 0, false));
+        }),
+        ("a landing on no via", "sky130A", |m| {
+            graph(m)
+                .nodes
+                .push(via("M", "m2", "m3", None, Some(("v", "pa"))))
+        }),
+        ("a landing off its track's layer", "sky130A", |m| {
+            graph(m)
+                .nodes
+                .push(via("M", "m3", "m4", None, Some(("u", "v"))))
+        }),
+        ("a landing on no run", "sky130A", |m| {
+            graph(m)
+                .nodes
+                .push(via("M", "m1", "m2", None, Some(("u", "v"))))
+        }),
+        ("an odd width", "sky130A", |m| graph(m).widths[0].nm = 405),
+        ("a spacing of no net", "sky130A", |m| {
+            graph(m).spacings[0].b = vec!["nothing".into()]
+        }),
+        ("a segment from a pin to its via", "sky130A", |m| {
+            graph(m)
+                .segments
+                .push(segment("s", "m1", "pa", "v", UP, 0, false))
+        }),
+        ("no widths", "sky130A", |m| graph(m).widths.clear()),
+    ]
+}
+
+/// The Python's answers, case by case.
+const EXPECTED: &[(&str, &str)] = &[
+    (
+        "rich sky130A",
+        "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
+    ),
+    (
+        "rich gf180mcuD",
+        "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=560 by spacing apart; vss+x/m3=560 by spacing apart; vss+x/m4=560 by spacing apart; vss+x/m5=920 by spacing apart\ndrawn m1=255 m2=310 m3=310 m4=310 m5=510\nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
+    ),
+    (
+        "native area unmet",
+        "refused LayoutError: pc: native area needs a containing same-net metal rectangle meeting minimum area",
+    ),
+    (
+        "native area not contained",
+        "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area \nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
+    ),
+    (
+        "a run cycle",
+        "refused ConstraintError: contradictory geometry: directed straight-run cycle",
+    ),
+    (
+        "a landing on no via",
+        "refused LayoutError: M: a landing stands on a track between two of its vias, at no pin or junction",
+    ),
+    (
+        "a landing off its track's layer",
+        "refused LayoutError: M: lands on a track of m3, which u doesn't reach",
+    ),
+    (
+        "a landing on no run",
+        "refused LayoutError: M: lands on a track of m1 from u to v, but no straight run of m1 joins them",
+    ),
+    (
+        "an odd width",
+        "refused LayoutError: width wide: 0.405 um is an odd number of sky130A's 5 nm grid steps, which a wire centred on its points can't be",
+    ),
+    (
+        "a spacing of no net",
+        "refused LayoutError: spacing apart: nothing is no net of the graph, its pins or what is drawn before it",
+    ),
+    (
+        "a segment from a pin to its via",
+        "names pa pb v u r e L j k w c t z s row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400 s=0\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t; s\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w,s; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
+    ),
+    (
+        "no widths",
+        "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=0 c=340 t=0 z=0\nobjects row.upper R1.a\nstated \nwidened_by \nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
+    ),
+];
+
+#[test]
+fn a_lowering_reads_its_graph_on_its_request_as_the_python_reads_it() {
+    let cases = cases();
+    assert_eq!(cases.len(), EXPECTED.len());
+    for ((name, pdk, edit), (expected_name, expected)) in cases.into_iter().zip(EXPECTED) {
+        assert_eq!(name, *expected_name);
+        let mut m = rich(pdk);
+        edit(&mut m);
+        assert_eq!(read_text(&m), *expected, "{name}");
+    }
+}

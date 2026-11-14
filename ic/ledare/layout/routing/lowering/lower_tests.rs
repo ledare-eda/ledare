@@ -138,9 +138,10 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
 
 #[test]
 fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
-    // The written drawing request's first request, which the conversion
-    // takes.
-    let drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
+    // The written drawing request, its rules sky130A's, and its first
+    // request, which the conversion takes and the reading reads.
+    let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
+    drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
     let first = drawing.first.as_option().expect("a first request").clone();
     let here = directory("not_yet");
     for (request, entry) in [
@@ -165,12 +166,66 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
     }
 }
 
-/// testdata/drawing.txtpb, which the build writes as its binary, by its
-/// place in the runfiles, as `native_test` passes on no environment.
-fn drawing() -> Vec<u8> {
+/// A file of the runfiles, by its place in them, as `native_test` passes
+/// on no environment.
+fn runfile(path: &str) -> Vec<u8> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = "_main/ic/ledare/layout/routing/lowering/drawing.binpb";
     std::fs::read(runfiles.rlocation(path).expect("the file")).expect("its bytes")
+}
+
+/// testdata/drawing.txtpb, which the build writes as its binary.
+fn drawing() -> Vec<u8> {
+    runfile("_main/ic/ledare/layout/routing/lowering/drawing.binpb")
+}
+
+/// sky130A's descriptor.
+fn sky130a() -> pdk_rust_proto::ledare::Pdk {
+    pdk_rust_proto::ledare::Pdk::decode_from_slice(&runfile("_main/ic/ledare/pdk/sky130A.binpb"))
+        .expect("a descriptor")
+}
+
+#[test]
+fn a_failure_on_the_way_is_its_result_written_whole() {
+    // The written drawing request's first request, of a descriptor of no
+    // layout rules: the rules' failure (lower_test's and the passes' own
+    // cases hold its words to the Python's), written as the result, exit
+    // 0, to a file and to stdout alike, its trace begun.
+    let drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
+    let first = drawing.first.as_option().expect("a first request").clone();
+    let message = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(first))),
+        ..Default::default()
+    };
+    let here = directory("failed");
+    let (status, out, err) = ran(
+        &["--trace=traces", "-", "result.binpb"],
+        &here,
+        &message.encode_to_vec(),
+    );
+    assert_eq!((status, out.len(), err.as_str()), (0, 0, ""));
+    let written = std::fs::read(here.join("result.binpb")).expect("the result");
+    let result = lowering::Result::decode_from_slice(&written).expect("a result");
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Invalid(invalid)) = &failure.failure
+    else {
+        panic!("invalid: {failure:?}");
+    };
+    assert_eq!(
+        (invalid.kind.as_known(), invalid.text.as_str()),
+        (
+            Some(lowering::invalid::Kind::TECH_ERROR),
+            "toy's descriptor has no layout rules"
+        )
+    );
+    let trace = std::fs::read(here.join("traces").join("0.first.binpb")).expect("its trace");
+    assert_eq!(
+        Trace::decode_from_slice(&trace).expect("a trace").entry,
+        "first"
+    );
+    let (status, out, _) = ran(&["-", "-"], &here, &message.encode_to_vec());
+    assert_eq!((status, out), (0, written));
 }
 
 #[test]
@@ -253,4 +308,29 @@ fn a_result_takes_a_name_as_long_as_lower_py_takes() {
         .expect("text");
     assert_eq!((&made[..3], &made[11..]), (".r.", ".partial"), "{made}");
     assert!(made[3..11].bytes().all(|b| LETTERS.contains(&b)), "{made}");
+}
+
+#[test]
+fn no_room_is_its_result_written_whole() {
+    // The written room's request, its failed request the written drawing
+    // request's first, of sky130A's rules and no native rows: no room
+    // (lower.py's `no_room`), exit 0.
+    let mut room = lowering::RoomRequest::decode_from_slice(&runfile(
+        "_main/ic/ledare/layout/routing/lowering/room_request.binpb",
+    ))
+    .expect("the room's request");
+    let drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
+    let mut first = drawing.first.as_option().expect("a first request").clone();
+    first.rules = buffa::MessageField::some(sky130a());
+    first.placed.get_or_insert_default().native_rows = buffa::MessageField::none();
+    room.request = buffa::MessageField::some(first);
+    let message = lowering::LoweringRequest {
+        request: Some(Kind::Room(Box::new(room))),
+        ..Default::default()
+    };
+    let here = directory("no_room");
+    let (status, out, err) = ran(&["-", "-"], &here, &message.encode_to_vec());
+    assert_eq!((status, err.as_str()), (0, ""));
+    let result = lowering::Result::decode_from_slice(&out).expect("a result");
+    assert_eq!(result.result, Some(Given::NoRoom(true)));
 }

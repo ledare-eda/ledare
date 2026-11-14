@@ -1,0 +1,384 @@
+//! What one lowering reads of its graph on its request, in Rust
+//! (proposals/lowering_in_rust.md, step 6): reading.py's `Read`, the graph
+//! checked against the request (proofs' `checked`) and widened (the crate
+//! `widths`), what follows from the graph (graph_rows' runs, tracks and
+//! joined vias), the spacings for `finish` and the spaces that they ask
+//! (the crate `spacings`), and the pins whose native metal meets their
+//! layer's area; and `RowsHeld`, what moves with the request's native rows
+//! (row_places'). Each refusal is the Python's, in its words, the first
+//! that it meets. Its mappings keep their order of insertion, as the
+//! Python's dicts do (`exact::Ordered`).
+
+use std::collections::{BTreeSet, HashMap};
+
+use exact::Ordered;
+use graph_order::Places;
+use graph_rows::{Pair, RunCycle, Track};
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::pin::NativeArea;
+use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
+use lowered_rows::{Object, Rows};
+use proofs::{Checked, um};
+use request::Request;
+use shapes::Shape;
+use spacings::Asked;
+use statements::{Relaxation, Relaxed, Spaced, Stated};
+use tech::Tech;
+
+/// Why a lowering can't read its graph on its request: the lowering's
+/// refusal, in the Python's words (`LayoutError`); the graph's straight
+/// runs in a cycle, a ConstraintError (`run_cycle`); or the rules' error
+/// (`TechError`, or Python's own where the rules have no grid).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    RunCycle,
+    Rules(tech::Error),
+}
+
+impl From<proofs::Error> for Error {
+    fn from(error: proofs::Error) -> Error {
+        match error {
+            proofs::Error::Layout(text) => Error::Layout(text),
+            proofs::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<widths::Error> for Error {
+    fn from(error: widths::Error) -> Error {
+        match error {
+            widths::Error::Layout(text) => Error::Layout(text),
+            widths::Error::Rules(error) => Error::Rules(error),
+            // A via's drawing, which the widths draw only for its arrays,
+            // which the reading doesn't ask for.
+            widths::Error::Draw(error) => panic!("a via drawn as the widths are read: {error}"),
+        }
+    }
+}
+
+impl From<spacings::Error> for Error {
+    fn from(error: spacings::Error) -> Error {
+        match error {
+            spacings::Error::Layout(text) => Error::Layout(text),
+            spacings::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<RunCycle> for Error {
+    fn from(_: RunCycle) -> Error {
+        Error::RunCycle
+    }
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+/// What one lowering reads of its graph (`Read`): its request and rules;
+/// the graph checked against it and widened; the names of its nodes,
+/// segments and objects; each node by name; the pins' terminals; the
+/// metals that each node reaches; each point's alias; the landings on
+/// tracks; the segments that continue a rail; the boundaries and the
+/// reaching junctions; each node's net; the graph's order (`Places`); the
+/// objects; what is drawn before the routing; the segments that widths
+/// size and why each shape is as wide as it is; the straight runs and the
+/// landings' tracks; the vias whose pads a segment or a track joins; the
+/// rails' pins; the segments that meet each point, by its alias; the pins
+/// whose native metal meets its layer's area, each with its layer; the
+/// spacings for `finish`; and the spaces that they ask.
+pub struct Read<'a> {
+    pub request: &'a Request,
+    pub tech: &'a Tech,
+    pub graph: Graph,
+    pub names: Vec<String>,
+    pub nodes: Ordered<String, Node>,
+    pub terminals: Ordered<String, Shape>,
+    pub layers: HashMap<String, BTreeSet<String>>,
+    pub alias: Ordered<String, String>,
+    pub landings: Ordered<String, Via>,
+    pub continued: Ordered<String, String>,
+    pub boundaries: Ordered<String, Boundary>,
+    pub reaching: Ordered<String, Junction>,
+    pub nets: Ordered<String, String>,
+    pub places: Places,
+    pub objects: Ordered<String, Object>,
+    pub base_shapes: Vec<Shape>,
+    pub stated: BTreeSet<String>,
+    pub widened_by: Ordered<String, String>,
+    pub runs: Vec<Vec<Segment>>,
+    pub tracks: Ordered<String, Track>,
+    pub joined: Ordered<Pair, BTreeSet<String>>,
+    pub rails: BTreeSet<String>,
+    pub incident: Ordered<String, Vec<Segment>>,
+    pub native_area: BTreeSet<(String, String)>,
+    pub kept: Vec<Spaced>,
+    pub spaced: Asked,
+}
+
+/// What moves with a lowering's native rows (`RowsHeld`): the rows as
+/// placed; each row's and frame's offset, by its variable; the variable of
+/// the row and of the frame of each pin, each object and each shape drawn
+/// before the routing; and the rows' offsets' variables, top to bottom,
+/// with those that the solve decides (`row_places.free_rows`).
+#[derive(Clone, Debug)]
+pub struct RowsHeld<'a> {
+    pub placed: Option<&'a Rows>,
+    pub rows_at: Ordered<String, i64>,
+    pub pin_rows: Ordered<String, String>,
+    pub object_rows: Ordered<String, String>,
+    pub pin_frames: Ordered<String, String>,
+    pub object_frames: Ordered<String, String>,
+    pub shape_rows: Ordered<Shape, String>,
+    pub shape_frames: Ordered<Shape, String>,
+    pub row_names: Vec<String>,
+    pub free_rows: Vec<String>,
+}
+
+/// Each node's net as the techniques' crates take it.
+fn by_node(nets: &Ordered<String, String>) -> HashMap<String, String> {
+    nets.iter()
+        .map(|(n, net)| (n.clone(), net.clone()))
+        .collect()
+}
+
+/// What one lowering reads of `graph` on `request` (`read`), `objects`
+/// none where the request gives none; refused where it doesn't hold
+/// together, or a pin's native area isn't met where it asks for it.
+pub fn read<'a>(
+    request: &'a Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: Option<&Ordered<String, Object>>,
+    tech: &'a Tech,
+) -> Result<Read<'a>, Error> {
+    let objects = objects.cloned().unwrap_or_default();
+    let places = graph_order::places(request, graph, tech);
+    let Checked {
+        graph,
+        names,
+        nodes,
+        terminals,
+        layers,
+        alias,
+        landings,
+        continued,
+        boundaries,
+        reaching,
+        nets,
+    } = proofs::checked(request, graph, pins, &objects, tech)?;
+    let base_shapes = request.placed.shapes.clone();
+    let asking = widths::Asking {
+        module: &request.circuit.module,
+        name: &request.circuit.name,
+        frozen: request.placed.frozen,
+        stated: &request.stated,
+    };
+    let (graph, stated, mut widened_by) =
+        widths::widths(asking, &graph, &by_node(&nets), pins, &base_shapes, tech)?;
+    let runs = graph_rows::straight_runs(&graph.segments, &alias)?;
+    let tracks = graph_rows::tracks(&landings, &runs, &alias).map_err(Error::Layout)?;
+    let joined = graph_rows::joined(&nodes, &graph.segments, &tracks);
+    let native = request.placed.native_rows.as_ref();
+    let rail_names: BTreeSet<&str> = native
+        .iter()
+        .flat_map(|n| &n.rows)
+        .filter_map(|r| r.rail.as_ref().map(|c| c.name.as_str()))
+        .collect();
+    let rails = nodes
+        .iter()
+        .filter_map(|(name, n)| match &n.kind {
+            Some(Kind::Pin(pin)) if rail_names.contains(pin.source.as_str()) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    // The segments that meet each point, by its alias, in the graph's
+    // order.
+    let mut incident: Ordered<String, Vec<Segment>> = Ordered::new();
+    for segment in &graph.segments {
+        let (start, end) = (
+            alias.get(&segment.start).expect("a node's alias"),
+            alias.get(&segment.end).expect("a node's alias"),
+        );
+        incident
+            .setdefault(start.clone(), Vec::new)
+            .push(segment.clone());
+        if end != start {
+            incident
+                .setdefault(end.clone(), Vec::new)
+                .push(segment.clone());
+        }
+    }
+    if !graph.widths.is_empty()
+        && let Some(native) = native
+    {
+        // How tall each rail is, which a conflict between wide wires and a
+        // rail says, as the rail's height is native placement's.
+        for r in &native.rows {
+            if let Some(rail) = &r.rail {
+                let rect = &rail.shape.rect;
+                let tall = i128::from(rect.y1) - i128::from(rect.y0);
+                widened_by.insert(rail.obstacle(), format!("{} um tall", um(tall)));
+            }
+        }
+    }
+    let kept = spacings::check_spacings(
+        &request.circuit.name,
+        request.placed.frozen,
+        &request.stated,
+        &graph,
+        &by_node(&nets),
+        pins,
+        &base_shapes,
+        tech,
+    )?;
+    let least_spaces: Vec<Relaxation> = request
+        .stated
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Relaxation(r) if r.kind == Relaxed::LeastSpaces => Some(r.clone()),
+            _ => None,
+        })
+        .collect();
+    let spaced = spacings::spaces_asked(tech, &graph.spacings, &least_spaces)?;
+    let native_area = native_area(tech, &graph, &terminals, &base_shapes)?;
+    Ok(Read {
+        request,
+        tech,
+        graph,
+        names,
+        nodes,
+        terminals,
+        layers,
+        alias,
+        landings,
+        continued,
+        boundaries,
+        reaching,
+        nets,
+        places,
+        objects,
+        base_shapes,
+        stated,
+        widened_by,
+        runs,
+        tracks,
+        joined,
+        rails,
+        incident,
+        native_area,
+        kept,
+        spaced,
+    })
+}
+
+/// A rectangle's area, exact for every rectangle of 64-bit edges, as
+/// Python's ints are.
+fn area(rect: &geometry::Rect) -> u128 {
+    let span = |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
+    span(rect.x0, rect.x1) * span(rect.y0, rect.y1)
+}
+
+/// The pins of `graph` whose native metal meets their layer's area, each
+/// with its layer, of those that ask for it (`_native_area`): a rectangle
+/// drawn before the routing on the pin's net and layer that contains its
+/// terminal and meets the area; refused where a pin needs it and none
+/// does.
+fn native_area(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    base_shapes: &[Shape],
+) -> Result<BTreeSet<(String, String)>, Error> {
+    let mut found = BTreeSet::new();
+    // What is drawn before the routing, by net and layer.
+    let mut drawn_on: HashMap<(&str, &str), Vec<&Shape>> = HashMap::new();
+    for shape in base_shapes {
+        drawn_on
+            .entry((shape.net.as_str(), shape.layer.as_str()))
+            .or_default()
+            .push(shape);
+    }
+    for n in &graph.nodes {
+        let Some(Kind::Pin(pin)) = &n.kind else {
+            continue;
+        };
+        let asked = pin.native_area.as_known();
+        if !matches!(asked, Some(NativeArea::REQUIRED | NativeArea::AUTO)) {
+            continue;
+        }
+        let terminal = terminals.get(&pin.name).expect("a pin's terminal");
+        let mut qualified = false;
+        for s in drawn_on
+            .get(&(terminal.net.as_str(), terminal.layer.as_str()))
+            .into_iter()
+            .flatten()
+        {
+            // As `any` asks: the area's rule only of one that contains it.
+            if s.rect.contains(&terminal.rect) {
+                let least = tech.area(&s.layer)?;
+                if i128::try_from(area(&s.rect)).map_or(true, |a| a >= i128::from(least)) {
+                    qualified = true;
+                    break;
+                }
+            }
+        }
+        if !qualified && asked == Some(NativeArea::REQUIRED) {
+            return Err(Error::Layout(format!(
+                "{}: native area needs a containing same-net metal rectangle meeting minimum area",
+                pin.name
+            )));
+        }
+        if qualified {
+            found.insert((pin.name.clone(), terminal.layer.clone()));
+        }
+    }
+    Ok(found)
+}
+
+/// What moves with `request`'s native rows, and the rows whose offsets the
+/// solve decides (`rows_held`); refused where the solve would decide the
+/// frames' and the first frame holds no row (`row_places.free_rows`).
+pub fn rows_held<'a>(
+    request: &'a Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: &Ordered<String, Object>,
+    free_gaps: bool,
+) -> Result<RowsHeld<'a>, Error> {
+    // What moves with each native row, from the variable of its offset
+    // ($row.<name>), pinned where the row is placed: so that a lowering
+    // that can't hold can ask how far apart the rows would have to be; and
+    // across, where frames stand side by side, with its frame's
+    // ($frame.<name>), likewise.
+    let placed = request.placed.native_rows.as_ref();
+    let anchored = row_places::anchored(placed, graph, pins, objects);
+    let mut shape_rows = Ordered::new();
+    for (s, r) in placed.iter().flat_map(|p| p.owners.iter()) {
+        shape_rows.insert(s.clone(), format!("$row.{r}"));
+    }
+    let shape_frames = row_places::shape_frames(placed);
+    // The rows whose offsets the solve decides, in the single-cut and the
+    // decide passes, whatever the layout pins: each but the bottom row, as
+    // the room frees them.
+    let (row_names, free_rows) = row_places::free_rows(placed, free_gaps).map_err(Error::Layout)?;
+    Ok(RowsHeld {
+        placed,
+        rows_at: anchored.rows_at,
+        pin_rows: anchored.pin_rows,
+        object_rows: anchored.object_rows,
+        pin_frames: anchored.pin_frames,
+        object_frames: anchored.object_frames,
+        shape_rows,
+        shape_frames,
+        row_names,
+        free_rows,
+    })
+}
+
+#[cfg(test)]
+#[path = "reading_tests.rs"]
+mod tests;

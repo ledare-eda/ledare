@@ -22,8 +22,8 @@ each step records it in decisions/authored_routing.md. Steps 9 to 11, proposed,
 come before step 6: the lowering's input and result as protobuf messages, so
 that it could run as a program of its own, on an IR that its clients expand into
 alike ("A program on a general IR"). After step 11 the lowering moves to Rust as
-that program ([lowering_in_rust.md](lowering_in_rust.md)), whose open questions
-place step 6 before the port or after it.
+that program ([lowering_in_rust.md](lowering_in_rust.md)), and step 6 comes
+after that swap, written once in Rust (lowering_in_rust.md's Decided, 12).
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -962,8 +962,10 @@ the loop did, and its goldens move with it.
     and its `--compare` lowers each request both ways: of 2,262 requests, all
     gave the same results. Step 11 is done.
 
-Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
-choice's value as a field of their result, by the graph's names.
+Steps 9 to 11 come after step 8. Step 6, which reports each open choice's value
+as a field of their result, by the graph's names, comes after the lowering's
+swap to Rust, written there once ([lowering_in_rust.md](lowering_in_rust.md),
+Decided, 12).
 
 ## Open questions
 

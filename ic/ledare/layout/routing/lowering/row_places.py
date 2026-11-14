@@ -509,13 +509,20 @@ def _frames_free(placed: Rows, free: bool) -> tuple[list[str], list[str]]:
     """`free_rows` of frames side by side: the rows' offsets' variables, top
     to bottom, then the frames' across, left to right, and of them, where
     ``free``, each but the first frame's bottom row's and the first frame's,
-    which stay where they are, as placing the frames again keeps them."""
+    which stay where they are, as placing the frames again keeps them; a
+    LayoutError where the first frame holds no row."""
     names = ["$row." + r.name for r in placed.rows]
     across = ["$frame." + f.name for f in placed.frames]
     if not free:
         return [*names, *across], []
     first = placed.frames[0].name
-    bottom = max(i for i, r in enumerate(placed.rows) if r.frame == first)
+    within = [i for i, r in enumerate(placed.rows) if r.frame == first]
+    if not within:
+        raise LayoutError(
+            f"frame {first} holds no row, where the first frame's bottom row "
+            "stays where it stands as the rows are placed again"
+        )
+    bottom = max(within)
     return [*names, *across], [
         *(n for i, n in enumerate(names) if i != bottom),
         *across[1:],

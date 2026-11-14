@@ -1,10 +1,11 @@
 //! What the lowering's crates compute as Python does, where Rust's own
 //! would differ or has none (proposals/lowering_in_rust.md, "Exactness"):
 //! Python's floor division and remainder, which Rust's `/` and `%`
-//! truncate, `math.gcd`, and its dicts' order of insertion, which Rust's
-//! `HashMap` doesn't keep. One implementation, which every crate of the
-//! port reads.
+//! truncate, `math.gcd`, its true division of ints past 64 bits, and its
+//! dicts' order of insertion, which Rust's `HashMap` doesn't keep. One
+//! implementation, which every crate of the port reads.
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -77,6 +78,41 @@ pub fn gcd(a: i64, b: i64) -> i64 {
     i64::try_from(a).expect("a divisor of 63 bits")
 }
 
+/// `n / d` as Python divides two ints, of a dividend past 64 bits, as a
+/// length that two 64-bit edges span: the float nearest the exact quotient,
+/// ties to the even (python_format's `true_divide`, of 64 bits). Panics
+/// where `d` is 0, as Python raises, and where `n` passes 127 bits, as no
+/// sum of a few 64-bit values does.
+pub fn true_divide_wide(n: i128, d: i64) -> f64 {
+    assert!(d != 0, "division by zero");
+    let negative = (n < 0) != (d < 0);
+    let (a, b) = (n.unsigned_abs(), u128::from(d.unsigned_abs()));
+    const EXACT: u128 = 1 << 53;
+    let magnitude = if a == 0 {
+        0.0
+    } else if a <= EXACT && b <= EXACT {
+        // Both are floats exactly, and one division rounds once.
+        a as f64 / b as f64
+    } else {
+        // `a` scaled up to 127 bits, so that the quotient keeps 63 or more
+        // of them, `b` being of 64 at most, and whether any more past them
+        // are set: rounded to 53 by hand, to the nearest, ties to the even.
+        let bits = 128 - a.leading_zeros();
+        assert!(bits <= 127, "a dividend of 127 bits at most");
+        let scale = 127 - bits;
+        let wide = a << scale;
+        let (q, sticky) = (wide / b, wide % b != 0);
+        let shift = (128 - q.leading_zeros()) - 53;
+        let kept = q >> shift;
+        let rest = q & ((1 << shift) - 1);
+        let half = 1 << (shift - 1);
+        let up = rest > half || (rest == half && (sticky || kept & 1 == 1));
+        // Exact: a whole number of 54 bits at most, times a power of 2.
+        (kept + u128::from(up)) as f64 * 2f64.powi(shift as i32 - scale as i32)
+    };
+    if negative { -magnitude } else { magnitude }
+}
+
 /// A map that keeps the order in which its keys were first inserted, as a
 /// Python dict does, a key inserted again keeping its place.
 #[derive(Clone, Debug)]
@@ -99,8 +135,23 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
         Self::default()
     }
 
-    pub fn get(&self, key: &K) -> Option<&V> {
+    /// `key`'s value, by the key or a form of it that it borrows as, as a
+    /// `HashMap`'s `get` takes a `&str` of a `String` key.
+    pub fn get<Q>(&self, key: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
         self.index.get(key).map(|&i| &self.entries[i].1)
+    }
+
+    /// Whether it holds `key` (Python's `in`).
+    pub fn contains_key<Q>(&self, key: &Q) -> bool
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        self.index.contains_key(key)
     }
 
     /// Sets `key`'s value, at its place where it has one, else last.
