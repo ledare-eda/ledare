@@ -947,7 +947,20 @@ the loop did, and its goldens move with it.
     request, one that the messages can't carry among them; 2 for a wrong command
     line; 3 for a bug, an exception that is none of the lowering's failures,
     with no result; and 4 for its own I/O. lower_test holds it to the library on
-    the lowering's own requests, and runs it once as a program.
+    the lowering's own requests, and runs it once as a program. The corpus is
+    lowering_corpus.proto's entries, each the requests that one case's lowerings
+    made, in their order, as the program reads them. The curated corpus
+    (`routing/lowering/corpus/`, 14 entries of 23 requests, 392 KB), of Ledare's
+    own tests and fixtures, one for each path of the program that a small
+    request reaches without a patch, is checked in, each request's PDK
+    descriptor named alone, which a build step fills in from the tree's
+    (`:corpus_whole`); lowering_corpus_test lowers each request through the
+    program and through the library for the same results, of the kinds that its
+    case is there for. The full recording of every layout's requests and the
+    lowering's and the pictures' tests', whole, is made on demand by
+    `//ic/framework_tests:lowering_requests_record`, outside the source tree,
+    and its `--compare` lowers each request both ways: of 2,262 requests, all
+    gave the same results. Step 11 is done.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.

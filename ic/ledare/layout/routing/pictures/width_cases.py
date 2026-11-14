@@ -1,9 +1,9 @@
 """Wires of a stated width, drawn from routing pictures (pictures.md,
 "Techniques", ``width``), on rows of the tests' own: an NMOS switch of
-32 fingers, its gate's via above it, its drains (out) on a track below it,
-between the row and the rail of its taps (vss), whose sources strap down
-to the rail, each net's pin a column to the top edge: vss's left of the
-gate's, out's right of it.
+32 fingers (but SQUARE_SMALL's), its gate's via above it, its drains
+(out) on a track below it, between the row and the rail of its taps
+(vss), whose sources strap down to the rail, each net's pin a column to
+the top edge: vss's left of the gate's, out's right of it.
 
 - ARRAYS: out's and vss's wires 2.4 um wide, and the rail as tall: the
   columns meet the track and the rail through arrays of cuts, 4 x 4 or
@@ -43,6 +43,9 @@ gate's, out's right of it.
   (SQUARE_ROUTING), both landing on both taps: four small arrays, which
   the deck reads as one of 4 x 4 cuts under its space, stand a pitch
   apart, so that it reads none.
+- SQUARE_SMALL: SQUARE on a switch of 6 fingers: the same arrays and the
+  same selection of the arrays' rule, in a request a quarter of the size,
+  which the lowering's curated corpus holds (routing/lowering/corpus.py).
 
 The blocks are the tests' own, not a block's, as routing and its tests
 don't depend on blocks.
@@ -62,10 +65,11 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 
 
-def switch(pdk: pdk_lib.Pdk) -> Block:
-    """An NMOS of 32 fingers, 2 um wide, from out to vss, gated by g."""
+def switch(pdk: pdk_lib.Pdk, fingers: int = 32) -> Block:
+    """An NMOS of ``fingers`` fingers, each 2 um wide, from out to vss,
+    gated by g."""
     core = pdk.device_class("core")
-    m0 = core.nmos(w=units.um(64), l=core.min_length_nm, fingers=32)
+    m0 = core.nmos(w=units.um(2 * fingers), l=core.min_length_nm, fingers=fingers)
     netlist = Netlist()
     netlist.add("M0", m0, d="out", g="g", s="vss", b="vss")
     return netlist.build("width_switch", [inout("out"), inout("g"), ground("vss")])
@@ -139,6 +143,8 @@ class Case:
     layers: tuple[str, ...] = ()
     text: str = ROUTING
     nets: tuple[str, ...] = ("out", "vss")
+    # The switch's fingers.
+    fingers: int = 32
 
     def place(self, layout: Layout) -> NativeRows:
         wide = self.wide(layout.tech)
@@ -192,4 +198,5 @@ CASES: dict[str, Case] = {
     ),
     "neighbours": Case(lambda tech: 2400, text=NEIGHBOURS_ROUTING),
     "square": Case(_two_cuts, text=SQUARE_ROUTING, nets=("vss",)),
+    "square_small": Case(_two_cuts, text=SQUARE_ROUTING, nets=("vss",), fingers=6),
 }

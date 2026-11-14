@@ -61,7 +61,7 @@ def _drawn(pdk: str, case: Case) -> tuple[Layout, DrawnGraph]:
     # widths on sky130A; drawn without widths, it holds 6 um
     # (`test_without_widths_nothing_changes`).
     p = fixture_pdk(pdk)
-    layout = Layout(switch(p), p)
+    layout = Layout(switch(p, case.fingers), p)
     native = case.place(layout)
     expansion = expand(
         case.routing(), native, name="w", techniques=case.techniques(layout.tech)
@@ -145,7 +145,12 @@ class WidthsTest(unittest.TestCase):
         of 16 cuts under V2.2b's 0.36 um, though no two of them make one:
         the lowering keeps them apart, so that the decks read no cluster of
         16 cuts, which an array needs."""
-        layout, _ = _drawn("gf180mcuD", CASES["square"])
+        for name in ("square", "square_small"):
+            with self.subTest(case=name):
+                self.assert_four_small_landings(name)
+
+    def assert_four_small_landings(self, name: str) -> None:
+        layout, _ = _drawn("gf180mcuD", CASES[name])
         cell = layout.finish()
         via2 = [s.rect for s in cell.shapes if s.layer == "via2" and s.net == "vss"]
         self.assertEqual(len(via2), 16)
@@ -165,6 +170,22 @@ class WidthsTest(unittest.TestCase):
                     merged = True
                     break
         self.assertLess(max(len(c) for c in clusters), 16)
+
+    def test_the_small_square_draws_the_squares_landings_on_each_pdk(self) -> None:
+        """SQUARE_SMALL, the square on a switch of 6 fingers, which the
+        lowering's curated corpus holds, draws on each PDK, its vss landings
+        through as many cuts of via2 as the square's."""
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                counts = []
+                for name in ("square", "square_small"):
+                    layout, _ = _drawn(pdk, CASES[name])
+                    cell = layout.finish()
+                    counts.append(
+                        sum(s.layer == "via2" and s.net == "vss" for s in cell.shapes)
+                    )
+                self.assertEqual(counts[1], counts[0])
+                self.assertGreater(counts[0], 0)
 
     def test_the_rail_is_as_tall_as_stated_and_its_landing_fills_it(self) -> None:
         for pdk in _PDKS:

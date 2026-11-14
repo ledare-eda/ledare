@@ -10,7 +10,10 @@ as a record and each conflict term's axis, 11.3 graph.proto, 11.4
 statements.proto, 11.5 lowering.proto's requests and decision, 11.6a the
 failures as records with one formatter per kind, 11.6c the results and failures
 as messages, 11.7 the binary, `lower`, and 11.8 the curated corpus and the full
-recording.
+recording. Step 11 is complete: the requests, the results and the failures are
+messages, `lower` is the program, and the curated corpus
+(`routing/lowering/corpus/`) and the recorder of the full recording
+(`//ic/framework_tests:lowering_requests_record`) are in.
 
 The routing's lowering (`ic/ledare/layout/routing/lowering/`) moves to Rust
 whole, as a program that reads a request and writes its result, the messages
@@ -578,12 +581,13 @@ else of `//...` reruns.
     About 1,000 lines of Python, 300 of Rust. Status: trace.proto and the
     Python's hook (tracing.py, which patches the library at import, its sources
     unchanged) are in, with a runner that writes the traces of the requests that
-    drawing the picture fixtures makes (trace_fixtures), as 11.8's recording
-    isn't yet; tracing_test holds the hook to every kind of event and every
-    request. The metric's replay (`replay`, a binary in OR-Tools' configuration,
-    run with `bazel run` on traces) builds each `model` event as the crate
-    `metric`'s metric and compares each call's result and native calls with the
-    Python's.
+    drawing the picture fixtures makes (trace_fixtures), written before 11.8's
+    recording, which records the requests of every layout and of the lowering's
+    and the pictures' tests (`//ic/framework_tests:lowering_requests_record`);
+    tracing_test holds the hook to every kind of event and every request. The
+    metric's replay (`replay`, a binary in OR-Tools' configuration, run with
+    `bazel run` on traces) builds each `model` event as the crate `metric`'s
+    metric and compares each call's result and native calls with the Python's.
 
 05. **The model and the metric,** about 3,240 lines of Python: placing, rows,
     request, results, graph_order, constraints (the differences, Bellman-Ford's

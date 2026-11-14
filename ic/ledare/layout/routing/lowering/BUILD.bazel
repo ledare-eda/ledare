@@ -13,6 +13,9 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//ic/ledare:users"])
 
+# The curated corpus's checked-in entries (corpus/*.binpb).
+_CORPUS = glob(["corpus/*.binpb"])
+
 # The lowering (docs/proposals/lowering.md, "The files"): its passes, what
 # it reads of its graph, the graph's footprints and relations, the one
 # solve's assembly, the open choices, the techniques, the realization and
@@ -1458,6 +1461,167 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The corpus's entry: the requests that one case's lowerings made, each a
+# LoweringRequest whole (lowering_corpus.proto).
+proto_library(
+    name = "lowering_corpus_proto",
+    srcs = ["lowering_corpus.proto"],
+    deps = [":lowering_proto"],
+)
+
+py_proto_library(
+    name = "lowering_corpus_py_pb2",
+    deps = [":lowering_corpus_proto"],
+)
+
+# The lowering's requests as its callers make them, recorded as the program
+# reads them (recording.py), for the corpus's recorder.
+py_library(
+    name = "recording",
+    testonly = True,
+    srcs = ["recording.py"],
+    deps = [
+        ":lowering",
+        ":lowering_py_pb2",
+    ],
+)
+
+# The curated corpus's entries without the PDK's descriptors, and whole
+# again (corpus.py), which the corpus's recorder strips and the build step
+# below fills in.
+py_library(
+    name = "corpus",
+    testonly = True,
+    srcs = ["corpus.py"],
+    deps = [
+        ":lowering_corpus_py_pb2",
+        ":lowering_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "corpus_fill",
+    testonly = True,
+    srcs = ["corpus.py"],
+    main = "corpus.py",
+    deps = [":corpus"],
+)
+
+# The checked-in entries (corpus/*.binpb), each request's rules the PDK's
+# descriptor's name alone, written whole into corpus_whole/ with the tree's
+# descriptors, as the program reads them.
+genrule(
+    name = "corpus_whole",
+    testonly = True,
+    srcs = _CORPUS + ["//ic/ledare/pdk:descriptors"],
+    outs = ["corpus_whole/" + f[len("corpus/"):] for f in _CORPUS],
+    cmd = " ".join([
+        "$(execpath :corpus_fill)",
+        "--descriptors $(execpaths //ic/ledare/pdk:descriptors)",
+        "--output $(RULEDIR)/corpus_whole",
+        "--entries",
+    ] + ["$(execpath %s)" % f for f in _CORPUS]),
+    tools = [":corpus_fill"],
+)
+
+# The curated corpus, whole (`:corpus_whole`): each request through the
+# program and through the library, to the same result, of the kind that its
+# case is there for; and the checked-in entries hold no more of a
+# descriptor than its name. The program, given its request first, lowers at
+# once with the library (cpu:2); the corpus's entries take about 8 s.
+py_test(
+    name = "lowering_corpus_test",
+    size = "small",
+    srcs = ["lowering_corpus_test.py"],
+    data = _CORPUS + [
+        ":corpus_whole",
+        ":lower",
+    ],
+    tags = ["cpu:2"],
+    deps = [
+        ":corpus",
+        ":lower",
+        ":lowering_corpus_py_pb2",
+        ":lowering_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The lowering's tests as a library, which the corpus's recorder
+# (//ic/framework_tests:lowering_requests_record) runs in its process to
+# record their requests; nothing else depends on it.
+py_library(
+    name = "tests",
+    testonly = True,
+    # lowering_corpus_test's own tags (cpu:2) would make its compiled file
+    # another action's, and it reads the corpus that the recorder writes.
+    srcs = glob(
+        ["*_test.py"],
+        exclude = ["lowering_corpus_test.py"],
+    ),
+    data = [
+        "_cpsat.pyi",
+        "metric_cases.txtpb",
+        "metric_corpus.binpb",
+        "testdata/drawing.txtpb",
+        "testdata/rows.txtpb",
+        ":lower",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    visibility = ["//ic/framework_tests:__pkg__"],
+    deps = [
+        ":cluster_cases",
+        ":cpsat",
+        ":lower",
+        ":lowering",
+        ":lowering_py_pb2",
+        ":message_edits",
+        ":metric_cases_py_pb2",
+        ":metric_corpus_py_pb2",
+        ":notch_case",
+        ":trace_py_pb2",
+        ":tracing",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
+        "//ic/ledare/layout:gds",
+        "//ic/ledare/layout:statements",
+        "//ic/ledare/layout/devices",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing:segment_cases",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/routing/pictures:landing_cases",
+        "//ic/ledare/layout/routing/pictures:ring_cases",
+        "//ic/ledare/layout/rows:placed",
+        "//ic/ledare/layout/rows:placed_py_pb2",
+        "//ic/ledare/layout/taps:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_verification",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff/drc:drc_check",
+        "//ic/ledare/signoff/lvs:lvs_check",
+        "//ic/ledare/sim:netlister",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+        "@pypi//scipy",
         "@rules_python//python/runfiles",
     ],
 )

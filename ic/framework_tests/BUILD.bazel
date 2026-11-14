@@ -1,3 +1,4 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
@@ -484,6 +485,33 @@ py_test(
     deps = [
         ":lowering_requests",
         "//ic/ledare/layout/routing:ir",
+    ],
+)
+
+# Records the lowering's requests, on demand, as its corpus's entries
+# (lowering_requests_record.py): the full recording of every layout's and
+# every test's of the lowering's and the pictures' packages, outside the
+# source tree, or with --curated the curated corpus, which
+# //ic/ledare/layout/routing/lowering:lowering_corpus_test reads.
+py_binary(
+    name = "lowering_requests_record",
+    testonly = True,
+    srcs = ["lowering_requests_record.py"],
+    data = ["//ic/ledare/layout/routing/lowering:lower"],
+    deps = [
+        ":lowering_requests",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/routing/lowering:corpus",
+        "//ic/ledare/layout/routing/lowering:lower",
+        "//ic/ledare/layout/routing/lowering:lowering_corpus_py_pb2",
+        "//ic/ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ic/ledare/layout/routing/lowering:recording",
+        "//ic/ledare/layout/routing/lowering:tests",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/routing/pictures:tests",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )
 

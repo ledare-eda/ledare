@@ -106,9 +106,9 @@ class _Stop(Exception):
     """Stops a layout where it first asks the lowering's first request."""
 
 
-def first_request(target: Target, pdk_name: str) -> Request:
-    """The first request of the lowering that ``target``'s layout asks on
-    ``pdk_name``, stopped there."""
+def draw(target: Target, pdk_name: str) -> None:
+    """Draw ``target``'s layout on ``pdk_name`` from its parameters
+    library's parameters, as the layout action draws it."""
     module, _, attribute = f"ic.blocks.{target.generator}".partition(":")
     found = getattr(importlib.import_module(module), attribute)
     assert isinstance(found, LayoutGenerator)
@@ -116,6 +116,12 @@ def first_request(target: Target, pdk_name: str) -> Request:
     params = importlib.import_module(
         f"ic.blocks.{target.parameters}_parameters"
     ).parameters(pdk_name)
+    generator.draw(params, pdk_lib.load(pdk_name))
+
+
+def first_request(target: Target, pdk_name: str) -> Request:
+    """The first request of the lowering that ``target``'s layout asks on
+    ``pdk_name``, stopped there."""
     requests: list[Request] = []
 
     def first(request: Request) -> Any:
@@ -124,7 +130,7 @@ def first_request(target: Target, pdk_name: str) -> Request:
 
     with mock.patch.object(passes, "first", first):
         try:
-            generator.draw(params, pdk_lib.load(pdk_name))
+            draw(target, pdk_name)
         except _Stop:
             pass
     (request,) = requests

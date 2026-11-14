@@ -1609,6 +1609,15 @@ split into capacitor, crossing, dummy, frame, landing, resistor and width
 families. The ordinary `golden_update` command finds them along with the blocks
 and size variants.
 
+The lowering's curated corpus (`ic/ledare/layout/routing/lowering/corpus/`)
+holds requests, not what they draw: `lowering_corpus_test` lowers each through
+the program and through the library and requires the same result, so a change
+that moves a result changes no file of it. Refresh it when the request's message
+changes (lowering.proto's `Request`, `Drawing` or `RoomRequest`), as a stale
+entry is still a valid input until then:
+`bazel run //ic/framework_tests:lowering_requests_record -- --curated --output=ic/ledare/layout/routing/lowering/corpus`
+([routing.md](routing.md), "Lowering a request").
+
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ic/ledare/layout/golden.proto`: every cell's shapes, pins, placements and
 dummies, sorted, what was drawn of each device and the bounding box; rows drawn

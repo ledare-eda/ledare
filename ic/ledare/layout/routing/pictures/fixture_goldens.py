@@ -171,7 +171,7 @@ def fixtures(family: str) -> Iterator[Fixture]:
         for name, case in width_cases.CASES.items():
             yield Fixture(
                 name,
-                width_cases.switch,
+                partial(width_cases.switch, fingers=case.fingers),
                 case.place,
                 partial(_any_pdk, case.routing),
                 techniques=case.techniques,
