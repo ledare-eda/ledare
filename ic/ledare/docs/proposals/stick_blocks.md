@@ -1,9 +1,13 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: a skeleton, proposed; step 1 is built, the rest isn't. It comes after
-Stick's front end, which is built ([done/stick.md](done/stick.md)), and the
-general IR and its messages ([lowering.md](lowering.md), steps 10 and 11). Its
-steps are to be detailed as those land.
+Status: proposed; step 1 is built, the rest isn't. Step 1b is to come, and step
+2 is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
+2 lands. What step 2 needs has landed: Stick's front end
+([done/stick.md](done/stick.md)), the rows' placement in Rust
+([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
+and gives the placed rows (`placed.proto`), and the general IR and its messages
+([lowering.md](lowering.md), steps 10 and 11).
 
 ## Why
 
@@ -17,35 +21,41 @@ client, and the pictures' framework is gone.
 
 ## Scope
 
-**The lowering of a stick diagram's variant,** from the front end's `Variant`,
-in two parts, as a picture's expansion is drawn today:
+**The expansion of a stick diagram's variant,** from the front end's `Variant`,
+in two parts, as a picture's expansion is drawn today. The expansion is the
+crate `stick_expansion` in `ic/ledare/layout/stick/expansion/`, apart from the
+front end, which it depends on ([Decided](#decided)):
 
 - **Before the rows are placed:** the rows' declarations, which the rows'
-  placement in Python reads in place of a `place_rows` call: the rows, taps,
-  rings and passive rows, the frames, and the gap statements.
-- **On the rows as placed:** the graph (graph.proto) with its statements, keyed
-  by names. The front end expands what holds at any finger count on the placed
-  rows, as a picture expands a collector: a set of contacts or gate straps, a
-  half, `over`. It states the written order where it binds, and prefers none
-  where it doesn't.
-- **The statements on the layout:** the lowering states each statement on the
-  layout, as `Layout.state` states a picture's today, refused as it refuses
-  them, so that `finish` checks the drawn cell against each, whoever drew it;
-  and it puts each that the IR holds into the graph, as a picture's expansion
-  does: a spacing, a width, the same metal, the vias' cuts and the orders.
+  placement reads in place of a `place_rows` call: the rows, taps, rings and
+  passive rows, the frames, and the gap statements.
+- **On the rows as placed:** the graph (graph.proto) with its statements
+  (statements.proto), keyed by names. The expansion expands what holds at any
+  finger count on the placed rows, as a picture expands a collector: a set of
+  contacts or gate straps, a half, `over`. It states the written order where it
+  binds, and prefers none where it doesn't; the lowering completes the orders
+  that it lacks by the IR's rule ([lowering.md](lowering.md), "The orders'
+  completion").
+- **The statements on the layout:** the expansion gives each statement, and its
+  caller states it on the layout, as `Layout.state` states a picture's today,
+  refused as it refuses them, so that `finish` checks the drawn cell against
+  each, whoever drew it; and the expansion puts each that the IR holds into the
+  graph, as a picture's expansion does: a spacing, a width, the same metal, the
+  vias' cuts and the orders.
   [stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)
   says which checks are the front end's, the lowering's and `finish`'s, and what
   sign-off holds of the schematic's intents whatever a diagram says.
 - **The provenance** of each name in the graph: the diagram's entry and its text
   range. Labelled things keep their labels as names. Things without a label,
   such as wires, joins and straps, are named from the labels of what they stand
-  in and what they join, never from a count in a list.
+  in and what they join, never from a count in a list ([Naming](#naming)).
 
 **Blocks drawing from their diagrams.** A block's BUILD names its diagram, and
-the framework runs the front end, as it runs the schematic parser
-(ic/ledare/schematic/drawing.py), so that a block's layout generator stays free
-of side effects. The front end's diagnostics and the lowering's conflicts are
-reported at the diagram's places, through the provenance.
+the framework runs the front end and the expansion, as it runs the schematic
+parser (ic/ledare/schematic/drawing.py), so that a block's layout generator
+stays free of side effects. The front end's diagnostics, the expansion's
+refusals and the lowering's conflicts are reported at the diagram's places,
+through the provenance.
 
 **The port** of the 14 blocks that draw pictures: buck_stage, current_dac,
 current_mirror, double_tail, folded_cascode, inverter, miller_ota, mirror_bank,
@@ -55,14 +65,38 @@ against their blocks.
 
 **The removal** of the pictures' framework once no block draws one.
 
+## Decided
+
+1. **Two parts, one rule.** The front end is the crate `stick_frontend` in
+   `ic/ledare/layout/stick/frontend/`, where !582 moved it. The expansion is new
+   code in `ic/ledare/layout/stick/expansion/`, the crate `stick_expansion`: it
+   does steps 1 and 2, a `Variant` to the rows' declarations, and a `Variant`
+   with the placed rows to the graph and the statements. Their dependency is
+   decisions/authored_routing.md's "Stick's expansion depends on its front end,
+   never the reverse, ..."
+   ([Stick diagrams](../decisions/authored_routing.md#stick-diagrams)).
+2. **Step 2's bar is the drawn cell, not the pictures' graph.** Each of the
+   seven example diagrams (`ic/framework_tests/stick/*.stk`) lowers in every
+   declared variant of its block but the Miller OTA's on sky130A, which the
+   front end doesn't pass, and the drawn cell passes `finish`, DRC and LVS. The
+   MR that meets it compares each layout's area, and per net its count of vias
+   and of segments by layer, with the block's picture layout of today, and
+   explains the notable differences ([Acceptance](#acceptance)). A graph equal
+   to the pictures' expansion up to names isn't asked: a diagram binds less than
+   a picture's drawing, and its orders never keep a layout legal
+   (decisions/authored_routing.md, "A diagram's orders narrow the lowering's
+   choices and never keep a layout legal, ...").
+3. **Step 1's bar stays:** for each of the seven, the declarations equal what
+   the block's Python declares today, or the MR explains each difference.
+
 ## Steps
 
 1. **The rows' declarations** as a message, which Stick's expansion writes from
    a `Variant` and the rows' placement reads. Done when, for each of the seven
    example diagrams, they equal what the block's Python declares today, or the
    MR explains each difference. The Miller OTA's needs the side of its
-   capacitor's contacts settled first ([done/stick.md](done/stick.md), "Open
-   questions", "What today's rows declare that the format doesn't").
+   capacitor's contacts settled first, which step 1b does.
+
    - Built: `stick_expansion::declarations`
      (`ic/ledare/layout/stick/expansion/`, decisions/authored_routing.md,
      "Stick's expansion writes a variant's rows' declarations as Python's API
@@ -76,13 +110,39 @@ against their blocks.
      its diagram is of the gf180mcuD picture alone, nor the voltage divider's
      authored variants, whose Python draws its units with `layout.resistors` and
      declares no rows.
-2. **The graph,** after lowering.md's steps 10 and 11: graph.proto from a
-   `Variant` and the placed rows, with the statements and the provenance. Done
-   when each of the seven lowers, and its graph equals its pictures' expansion
-   up to names, or the MR explains each difference.
-3. **The framework's entry:** a block's layout draws from its diagram; the
-   diagnostics and conflicts at the diagram's places; CLAUDE.md's row for stick
-   diagrams, and the guide's section on drawing a block from one.
+
+   1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
+   which settles the side and builds it. Proposed:
+   `capacitors(pattern, *, contacts: F<HEdge>, turned = [])`, the keyword
+   required, as a row's `sd` is, and as today's `capacitors(..., contacts=)`
+   requires it, which the expansion's declarations then carry
+   (`Capacitors.contacts`, which step 1 leaves unset, and which the rows' crate
+   refuses unset). It closes done/stick.md's open question for this side ("What
+   today's rows declare that the format doesn't"); a tap's own width stays open
+   there. The MR edits stick_format.md's "Passive rows" and the signature, the
+   front end's reading, typing, printing and `Variant`, the expansion's
+   declarations, and the Miller OTA's diagram, `contacts = "left"`, as its
+   Python declares; its fixtures read, print and resolve a row of each side.
+   Done when step 1's comparison holds the Miller OTA's rows equal on gf180mcuD.
+   *Not chosen:* a side that the rows' placement chooses by default, which
+   decisions/authored_routing.md rejects for today's rows ("A row of a capacitor
+   is drawn as `Layout.capacitor` draws one, the side of its bottom plate's cuts
+   stated, ..."): neither side is the natural one, as the side that terminal b
+   leaves from is the routing's choice, and the diagram's straps and columns are
+   written on that side.
+
+2. **The graph,** graph.proto from a `Variant` and the placed rows, with the
+   statements and the provenance, in six MRs: 2a the wires, contacts and gates
+   with the names and the program, 2b the rest of the geometry, 2c the seven
+   drawn end to end, 2d the written order, 2e the symmetry statements, and 2f
+   the statements and the cuts ([Step 2 in detail](#step-2-in-detail)). Done as
+   [Acceptance](#acceptance) says.
+
+3. **The framework's entry:** a block's layout draws from its diagram, as 2c's
+   harness draws the seven; the front end's diagnostics, the expansion's
+   refusals and the lowering's conflicts at the diagram's places; CLAUDE.md's
+   row for stick diagrams, and the guide's section on drawing a block from one.
+
    - Single cuts as decisions/authored_routing.md decides ("A stick diagram
      states cuts in the forms of today's statements, ..."): a block on Stick
      states them in its diagram, and the sign-off table gives the reason of its
@@ -92,17 +152,21 @@ against their blocks.
    - concepts.md's "Layout" and decisions.md's entry "Routing is authored on
      placed terminals, ..." name stick diagrams beside pictures and authored
      routing.
+
 4. **The first block, the mirror bank,** through DRC, LVS and post-layout
    simulation, with its sign-off tables before and after in the MR description,
    and the framework tests' counterparts for a block on Stick, done as
    [Acceptance](#acceptance) says.
+
 5. **The other 13,** one MR each, each done as [Acceptance](#acceptance) says:
    the voltage divider first, then the five other blocks that !481 wrote
    diagrams for (the Miller OTA, the StrongARM, the buck stage, the current DAC,
    the folded cascode), then the seven without one (current_mirror, double_tail,
    inverter, ota, power_switch, preamp, resistor_preamp).
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
+
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,
    the pictures' fixtures and goldens, the framework tests that pin what
@@ -114,9 +178,399 @@ against their blocks.
    statement or a symmetry does on a picture has its counterpart on Stick
    ([Acceptance](#acceptance)).
 
+## Step 2 in detail
+
+### What the expansion reads and gives
+
+`expand(variant, rows, facts)` in `stick_expansion`, beside step 1's
+`declarations(variant)`, reads:
+
+- the `Variant` of the variant, which `resolve` gives, checked;
+- the rows as the rows' placement places step 1's declarations, `placed.proto`'s
+  `Rows`, before any lowering widens a gap: the contacts, their order and their
+  names don't depend on the gaps, so the graph made there holds at the gaps that
+  the lowering chooses, as a picture's expansion on `draw`'s rows does;
+- the front end's `Facts`: the schematic's matched groups, its ports' edges and
+  the PDK's layers. A group's facts hold what the front end's checks read, its
+  members and whether it asks for the same metal or for no unrelated conductors
+  (`Facts::MatchGroup`); 2e adds whether it asks for a common centroid or for
+  equal second moments (`COMMON_CENTROID`, `EQUAL_SECOND_MOMENTS`), which decide
+  whether the centroids' refusal holds of it, as `draw`'s `_ACROSS_ROWS` does,
+  to the struct and its decoder, so that the expansion reads the schematic
+  through `Facts` alone, as the front end's checks do, rather than decoding the
+  circuit a second time.
+
+It gives an `Expanded`, a message of expansion.proto in the expansion's package,
+as the code that owns the format keeps its .proto:
+
+- the graph, graph.proto's `Graph`: its nodes, segments, the orders that the
+  text binds, the correspondences, the exports, the accesses, and the spacings,
+  widths and same metals that the IR holds;
+- the statements, statements.proto's `Statement`s, which the caller states on
+  the layout: the vias' cuts, `cut_choices`, `shield`, `clear`, `spacing`,
+  `width`, `same_metal`, `allow_unrelated_conductors`, `least_spaces` of metals,
+  and the gaps held equal (`Alike`). Those that the rows draw by, `least_spaces`
+  of `"poly"` or `"diff"` and `single_cuts` of nets, whose heads then hold one
+  cut, are stated before the rows are placed, as `Layout.state` takes them then,
+  so they come with step 1's declarations, which 2f adds to its action;
+- the cell's abutting edges and its pins' places, which the caller states as
+  `Layout.abut` and `Layout.pins_at`;
+- the provenance: of each name in the graph and in the statements, its entry's
+  text range, and what it is in the diagram's words, as `Unpaired.point` says
+  it.
+
+A program, `stick_expand`, reads a variant's files as step 1's
+`stick_declarations` and `stick_check` read them, and the placed rows, and
+writes the `Expanded`, or the diagnostics at their places and exits 1, so that
+the expansion is a step with protobuf in and out, as the lowering is
+(lowering_in_rust.md, "The program"), and the harness and later the framework
+reach it through that contract ([Open questions](#open-questions)).
+
+### Naming
+
+Every name that the expansion makes comes from the diagram's labels and words,
+never from a count, and the graph lists its nodes and segments in the diagram's
+order, so that the solve's ties, which it breaks in the graph's order, follow
+the text (decisions/authored_routing.md, "The expansion names what it makes of
+the graph and the statements from the diagram's labels, ..."):
+
+| What the expansion makes | Named after | For instance |
+| -- | -- | -- |
+| A labelled thing's wire or column | its label | `tail_trunk` |
+| A wire without a label | its track and its net; where the track holds two wires of the net, also its first join | `t_clk.clk`, `high.outp.outp_gates` |
+| A via where a column joins a wire, a rail or a strap | the column and what it joins | `vdd_left@t_vdd` |
+| What a `contacts` or `gate` join makes of one contact or gate strap: its escape, its via, its landing | the wire or strap, and the rows' name of the contact | `t_tail_pair.tail/pair.tail.sd.4` |
+| A segment | its wire, column, rail or strap, and its two nodes |  |
+| A free end, an end at an edge | its wire or column, and its side or edge | `outn.top` |
+| A strap | its net and its first and last joins | `strap.vss.body-vss_pin` |
+| A correspondence | its statement's text as `print` writes it, after its frame's name where the layout has several frames | `half_turn(nets = {"outa": "outb"}, columns = {...}, within = [r3, r2], about = [...])` |
+| An order that the text binds | the statement that would state it | `left_of(m1d_land, clk_left)` |
+| A spacing, a width, the same metal, a `left_of` or `above` | its text as `print` writes it, which is also the label that the lowering's reasons quote | `spacing(["clk"], ["tail"], times = 3)` |
+
+A frame is named as step 1's declarations name it, by its label or else its top
+labelled band's, and one with neither, or that shares a name, is refused there
+(decisions/authored_routing.md, "Stick's expansion writes a variant's rows'
+declarations as Python's API writes them, ..."). A correspondence is named by
+its statement's whole text, as a spacing is, since two statements of one word
+over the same lines may differ only in their columns and `about`, as the mirror
+bank's two `half_turn`s within `[r3, r2]` do. 2a settles the spelling, which its
+fixtures pin. A name that two things would share is a fault of the rule, which
+the expansion refuses with both entries' places, never told apart by a number.
+The rows' contacts, rails and objects keep the rows' names, which are the
+request's pins and objects; a name that the expansion makes of one contact
+carries the rows' name of the contact, which changes with the fingers, as the
+contact does, and which no statement names.
+
+### Contacts
+
+The expansion reads each row's contacts from the placed rows, at the finger
+count that the variant's parameters give: `Row.contacts`, left to right, a
+transistor's of kind `SD` or `GATE`, and a passive device's of kind `TERMINAL`,
+each with its net (`shape.net`); a tap's rail, `Row.rail`; the pins by name
+(`Rows.pins`), which the lowering's request takes; and the rows' objects by
+their row and role (`Object.row`, `Object.role`), a row's bound where an order
+names its end. It selects by row, kind, net and order, and never reads a name's
+spelling, as the lowering reads none (proposals/lowering.md, "Names are the
+clients' keys"): native.rs names a contact `{row}.{net}.{gate|sd}.{i}`, its `i`
+counting the row's contacts of both kinds, and a passive device's terminal
+`{row}.{device}.{a|b}`, neither of which the expansion takes apart.
+
+- **`contacts(of, net)`** is the row's contacts of `net` of kind `SD`, or the
+  passive row's terminals on `net`; **`gate(of, net)`** its contacts of `net` of
+  kind `GATE`, one for each strap.
+- **A half** is the contacts whose window lies left, or right, of its frame's
+  axis, and both halves hold one whose window meets it. A frame's rows stand
+  about an axis at x = 0 of its own coordinates (decisions/authored_routing.md,
+  "Frames of rows stand side by side, ..."), which the frame's offset moves
+  (`Frame.offset`, none where one frame is placed).
+- **The side of an escape** is the side of the row that the wire's track stands
+  on, as a picture's arrow gives it, not the contact's own `up`.
+- **`over`** is the set's middle contact, where its contacts are odd in number,
+  which a column rises from as a collector's spine does; and the gap between the
+  middle two where they are even, a landing between their vias (`Via.on`).
+- **Brackets** land each column that they hold on the wire's track between the
+  vias of the first and the last contact or gate strap in them, as `Design.land`
+  lands one (`Via.on`).
+- **A strap between rows** pairs each contact of the upper row with the one of
+  the lower that faces it, by x, as a picture's join does (`_facing_pairs`).
+
+### Correspondences
+
+`resolve` pairs points at the diagram's level, a line and a place on it, and
+doesn't keep the pairs: symmetry.rs finds each point's image, and the `Variant`
+holds only the points without one. 2e makes the `Variant` carry each statement's
+images, and its points that are their own images, so that the expansion takes
+the pairs from the front end and judges none of the text again
+(decisions/authored_routing.md, "The expansion takes the front end's judgements
+of the text from the `Variant`, ..."). The expansion pairs the nodes of each two
+points that are images:
+
+- of two sets of contacts or gate straps, contact by contact: under `mirror_x`
+  and `half_turn` the leftmost of one with the rightmost of the other, and under
+  `mirror_y` in their order; each contact's via and escape with its image's. A
+  set and its image whose numbers differ as placed are refused. A set that is
+  its own image is reversed so too: symmetry.rs takes a whole set as one point,
+  so a row's set that spans its axis, as the StrongARM's
+  `contacts(pair, "tail")`, is its own image while it holds several contacts,
+  each of whose image is another of them. Only a node that is its own image
+  alone, the middle contact of an odd set that spans the axis, pairs with
+  itself, which the lowering holds on the axis; the others pair with each other,
+  so that no landing but that one is pinned to the axis;
+- of two joins with columns, their vias; of two free ends, their ends; of a rail
+  end, its continuation's end; and of a point that is its own image and makes
+  one node, a join with a column paired with itself or a via on a gate strap
+  across the axis, that node with itself. A boundary pairs with nothing, as in a
+  picture's expansion.
+
+Each statement is one correspondence, its `about` two contacts that are each
+other's images: of a `half_turn`'s `about`, each set's first contact; otherwise
+a set's first contact and its image's last under `mirror_x` and `half_turn`, or
+its image's first under `mirror_y`, as a picture's `_about` takes them. A
+`mirror_y` or `half_turn` whose lines from `first` to `last` hold no row, as a
+crossing's tracks, has its centre across the lines free (`free`), which its
+pairs alone place, as a picture's does (`_free_y`). Under `mirror_y` and
+`half_turn` the gaps between rows that are each other's images are held equal, a
+statement of the rows' names (`Alike`), and a pinned gap holds its images at its
+length, which the rows' declarations then state, step 1's or, where it doesn't,
+2e's, as `draw` holds a picture's (`_gaps_together`, `_alike`, `_held_images`).
+
+### What the expansion refuses
+
+The expansion reads a `Variant`, which passes every check of stick_format.md's
+"Each variant checks", and refuses again nothing that `resolve` checks. It
+refuses, at the diagram's places, what needs the placed rows:
+
+- a set and its image under a symmetry statement whose numbers of contacts or
+  gate straps differ as placed;
+- a column written between two bands' ends that the rows' widths order the other
+  way, which done/stick.md leaves to a refusal once the rows are placed ("Open
+  questions", "A column between two bands' ends, ...");
+- a matched group whose centroids the gaps that the lowering derives could move
+  apart, as `draw` refuses a picture's (`_check_mirrored_rows`);
+- a symmetry statement whose pairs hold no two contacts that give its centre.
+
+What needs a distance or the PDK's figures is the lowering's to refuse, as
+stick_format.md assigns it: a `cuts` on a via that it doesn't choose, a width's
+layer or value, an `exact_gap` that can't hold the wider wires, a free end whose
+mirror place isn't free, two contacts too near for a via each. What the drawn
+cell must hold is `finish`'s. One check of `draw`'s needs neither and moves to
+`resolve` with 2b: that a port which the schematic says a parent joins at an
+edge, and which the diagram makes a pin of, has a pin piece that reaches that
+edge (`_check_edges`), which stick_format.md's "Each variant checks" then lists.
+
+### The harness
+
+Until a block draws from its diagram, a harness in `ic/framework_tests` draws
+the seven from theirs, which 2c builds and every later MR runs:
+
+- **The layout:** a variant's `Layout`, of its schematic and parameters, as the
+  layout action makes it (ic/ledare/layout/generate.py); the statements that the
+  rows draw by, stated; the rows placed from step 1's declarations, the `.binpb`
+  that its action writes for the variant, through an entry of `Layout`'s that
+  places a `Declarations` message, which 2c adds in ic/ledare/layout if step 1
+  doesn't; `stick_expand` on the placed rows (`NativeRows.placed.rows`); the
+  graph read through graph_messages.py and the statements through
+  statements_messages.py, stated, with the abutting edges and the pins' places;
+  the graph lowered once, through the caller's side of the lowering
+  (routing/lowered.py's `apply_lowering`), with the rows' pins and objects
+  (`objects_of`), as `draw` lowers a picture's; and the cell finished. The
+  parameters' `single_cuts` aren't stated: the diagram states its own.
+- **The tests,** `stick_<block>_check_test_<pdk>`, one for each block and PDK:
+  each variant drawn, finished, and checked by DRC and LVS as
+  `current_mirror_check_test` checks a cell that no block draws (`drc_check`,
+  `lvs_check`). 2c measures each draw and each check, and sets each test's size
+  and timeout from what it measured, in a comment beside it in the BUILD file;
+  where a block's variants on one PDK take too long for one test, they are split
+  further, a test for each variant.
+- **The failures,** a list of the variants that fail, each with the stage where
+  it fails: placement, the expansion, the lowering, `finish`, DRC or LVS; what
+  it fails with there, which the test pins whole: the diagnostics or the error's
+  text, `finish`'s problems, DRC's violations by rule with their counts, or
+  LVS's mismatches; and why. The test is strict both ways, as
+  stick_diagrams_test's `_STICK_FAILURES` is: a listed variant that passes,
+  fails at another stage or with anything else, and an entry for a variant that
+  isn't drawn, fail it. So a regression within a failing variant shows, and the
+  test stays green as 2c to 2f empty the list.
+- **A golden** of each block's layouts drawn from its diagram, as the size
+  variants' are (`layout_golden_test`), so that a change that moves one shows in
+  review.
+- **The comparison,** `stick_layouts_compare`, run with `bazel run`, no test:
+  for each variant, the cell's area and, by net, the graph's vias and its
+  segments by layer, drawn from the diagram and from the block's picture as the
+  layout action draws it, whose graph it takes as lowering_requests.py takes a
+  layout's first request; a net's are those that join its pins. Each MR from 2c
+  on gives its table in its description.
+
+The harness reaches the lowering only through routing/lowered.py, whose `lower`
+builds the request from the layout's snapshot and, after the lowering's swap to
+Rust, sends it to the `lower` program (lowering_in_rust.md, Decided, 8 and 13),
+so the swap changes nothing in it. The expansion builds the graph in Rust and
+could lower in its own process once the lowering is Rust (lowering_in_rust.md,
+"Why", "Rust's own clients"); the harness doesn't, as the cell that `finish`
+checks is a `Layout`'s.
+
+### Where the tests go
+
+As CLAUDE.md's "Where a test goes" says:
+
+- **Ledare's own, in the crate:** each module's unit tests beside it, and
+  fixtures of Ledare's own in `ic/ledare/layout/stick/expansion/fixtures/`, each
+  a diagram, its parameters and a circuit that copies no block, the rows placed
+  by the rows' crate in the test: each fixture's `Expanded`, as text, in a
+  golden file that `-- --update` writes, as the front end's fixtures are. One
+  fixture for each kind of join, of order, of correspondence and of statement,
+  and each refusal. `stick_expand` has a test of its own there, of both
+  outcomes.
+- **Ledare's own, lowered:** a test in the expansion's package lowers some of
+  those fixtures through `stick_expand` and routing/lowered.py, on schematics of
+  Ledare's own, and finishes them, as the pictures' cases
+  (pictures/\*\_cases.py) draw theirs.
+- **Real blocks', in `ic/framework_tests`:** the harness, its test, its golden
+  and the comparison. `ic/ledare` depends on no block.
+
+### What the pictures' Python is the reference for
+
+The pictures' expansion (ic/ledare/layout/routing/pictures/expansion.py) makes
+what the expansion makes, through the `Design` API (routing/authoring.py), whose
+`Routing.graph` gives the IR; each part of the expansion follows the functions
+below, and makes graph.proto's messages directly:
+
+| The expansion's part | Its reference |
+| -- | -- |
+| A wire's `contacts`: an access to each contact, and the run between them | `_collectors`, `Design.bundle`, `Design.collect` |
+| A wire's `gate`: a via on each strap | `_accesses`, `_access`, `Design.access` |
+| A column in brackets with contacts or gate straps | `_track_landings`, `_land`, `Design.land` |
+| `over` | `Design.collect`'s `spine`, `_spine` |
+| A column's joins with wires, and its segments | `_generic`, `_column`, `_column_end`, `Design.via`, `Design.wire`, `Design.path` |
+| A rail's contacts, a column landing on it, its continuation, `to` | `_rail_straps`, `_landings`, `_landing`, `_rail_beyond`, `_beyond`, `_rails_to_edges` |
+| A diode, a join of two rows, a passive row's terminals | `_diode`, `_join`, `_facing_pairs`, `_terminals`, `_capacitor_landing` |
+| `end()`, `to`, `pin` | `Design.junction(reaching=True)`, `_edges_drawn`, `Design.boundary`, `_exports`, `_rail_exports`, `Design.export` |
+| The orders | `_orders`, `_beside_row`, `_against`, `_obstacle_for`, for their form; which pairs is stick_format.md's "What the order binds", not the picture's rule |
+| The correspondences | `_correspond`, `_about`, `_free_y`, `_ends_held`, for their form; the pairs are the front end's |
+| The gaps held equal, the pinned images, the matched groups' centroids | `draw`'s `_gaps_together`, `_alike`, `_held_images`, `_check_mirrored_rows` |
+| The statements, and the graph's spacings, widths and same metals with their labels | `draw`'s `Snapshot.state`, `_spacings`, `_widths`, `_same_metals`, and the labels that `_Expander.expand` sets |
+
+What the expansion leaves out of the pictures':
+
+- explain, and what serves it: the notes, extents and elements, `_noted_edges`,
+  `beside_rows`, `_mark_narrower`, `asymmetric_at`;
+- what a picture's syntax needs, which `resolve` or the rows' crate checks of a
+  diagram: `_check_rows`, `_check_frames`, `_trace_nets`,
+  `_overlays_joining_nothing`, `_passing_over`; and `statements.check`'s
+  verdicts, which are `resolve`'s;
+- `_check`'s comparison of a picture's left-to-right claims with the contacts: a
+  diagram's claims are the graph's orders, whose contradictions are the
+  lowering's conflicts, but for the band ends' order above;
+- the errors' rendering at the picture's places (`_unanchored`, `_on_its_axis`,
+  `_crowded`, `located`), which step 3 does at the diagram's, through the
+  provenance;
+- what a stick diagram can't say
+  ([What a picture says that a stick diagram can't](#what-a-picture-says-that-a-stick-diagram-cant)).
+
+### The MRs
+
+The geometry is two MRs, 2a and 2b: in one, with its fixtures, it would be more
+than about 3,000 lines, as the pictures' functions that it follows are about
+1,800 lines of Python.
+
+- **2a. Wires, contacts and gates, with the names and the program.** `expand` of
+  the wires on their tracks and their `contacts` and `gate` joins: each
+  contact's access, its escape and its via, the run between them, a passive
+  row's terminals taken by a wire of a neighbouring frame among them; the names,
+  as [Naming](#naming) says, and the provenance; expansion.proto with
+  `Expanded`; and `stick_expand`, with its test of both outcomes. Its tests are
+  the crate's: unit tests, and fixtures of each kind of join and of each half,
+  whose golden pins each access's `NativeAccess.envelope` and each pin's
+  `Pin.native_area` explicitly, beside the nodes and segments, as the pictures'
+  expansion sets them: a collector's accesses take its vias as their envelope
+  (`Design.collect`), an access alone takes none (`Design.access`), and a
+  contact taken through a bundle is `auto` (`Design.bundle`). Done when each
+  fixture's graph names every node that its segments, accesses and exports name,
+  each name once and none from a count, and its golden pins each name's
+  provenance.
+- **2b. The rest of the geometry.** The columns and their joins with wires,
+  rails and straps, the landings in brackets, `over`, the rails and their
+  continuation, the straps, the diodes and the joins of two rows, the passive
+  rows' terminals joined by straps, `end()`, `to`, the pins and their exports;
+  and `resolve`'s check of the ports' edges. Its tests are fixtures of each, in
+  the crate, done as 2a's are.
+- **2c. The seven end to end.** The `Layout` entry that places a `Declarations`
+  message, if step 1 doesn't add it, tested in ic/ledare/layout; the lowered
+  fixtures' test; and in `ic/framework_tests` the harness, its tests by block
+  and PDK, sized from what it measures, with the list of the variants that fail
+  and what each fails with, the golden and the comparison. It comes after step
+  1b, so that the Miller OTA's rows place. Done when the harness draws the seven
+  in their 20 variants, each passing or listed with its stage, what it fails
+  with and why, and the MR's description gives the comparison's table and the
+  tests' measured times.
+- **2d. The written order.** The orders that stick_format.md's "What the order
+  binds" says the lowering keeps, as the graph's orders between the things'
+  nodes, segments and the rows' bounds: two columns whose metal on one layer
+  overlaps in height, a column against the end of a band that it passes or
+  joins, a track in `rows` against every band, two tracks whose wires pass each
+  other on one layer, and a wire's or strap's columns against the contacts and
+  gate vias written before and after them; and `left_of` and `above`, labelled
+  by their text. The front end's checks of `left_of` and `above` judge already
+  which two columns and which two tracks the text binds (checks.rs's `ordered`),
+  and the `Variant` carries those pairs, so that the two read one rule; the
+  other orders are the `Variant`'s own, its `columns`, its `rows` and each
+  wire's joins, in their order. The refusal of a column between two bands' ends
+  that the rows order the other way. Done when each fixture's graph orders
+  exactly the pairs that its text binds, one fixture for each kind, and one with
+  a pair that its text doesn't bind and that the graph doesn't order; and the
+  harness's list and comparison are updated.
+- **2e. The symmetry statements.** The `Variant` carries each statement's images
+  and its points that are their own images; `Facts::MatchGroup` holds whether a
+  group asks for a common centroid or for equal second moments, which its
+  decoder reads from the circuit's `MatchGroup.geometry`; the correspondences,
+  their `about` and `free`, named by their statements' text, the gaps held equal
+  and the pinned gaps' images; the refusals of a set whose image's number
+  differs, of a statement with no centre, and of a matched group whose centroids
+  the derived gaps could move. Done when a fixture of each transform, of
+  `within`, of each `about`, of a free centre, of a free end, of a set of
+  several contacts that is its own image, whose contacts pair with each other
+  and its middle one alone with itself, of two statements of one word over the
+  same lines, and of each refusal pins its pairs; when the centroids' fixtures
+  tell a group that asks for a common centroid, one that asks for equal second
+  moments and one that asks for neither apart, the last not refused; and when
+  the harness's list and comparison are updated.
+- **2f. The statements and the cuts.** Each statement of stick_format.md's
+  "Other statements" and "Stating a choice" but `require` and the gaps, as
+  statements.proto's, and in the graph those that the IR holds: `shield`,
+  `clear`, `spacing`, `least_spaces`, `same_metal`,
+  `allow_unrelated_conductors`, `width`, `single_cuts`, `cuts = ` on a join,
+  wire, rail or strap (statements of single cuts at vias and of two cuts along
+  an axis), `cut_choices`, `abut` and `pins_at`; the statements that the rows
+  draw by, which step 1's action gives beside its declarations. Done when a
+  fixture of each pins its statements, and the harness's list is empty: step 2
+  is done, as [Acceptance](#acceptance) says.
+
+Step 1b, 2b, 2d and 2e each change the front end as well as the expansion. 2a
+comes after step 1, whose crate it adds to; 2a and 2b come in order, then 2c,
+after step 1b. 2d comes before 2f, as a shield and a `clear` hold through the
+written orders (stick_format.md, "Each statement's checks"); 2e may come before
+or after either.
+
 ## Acceptance
 
-A port, of step 4 or 5, is done when:
+### The expansion, step 2
+
+Step 2 is done when each of the seven example diagrams lowers in every declared
+variant of its block, but the Miller OTA's on sky130A, which the front end
+doesn't pass ([done/stick.md](done/stick.md), "Open questions", "Frames per
+variant"): 20 in all, the voltage divider's two authored variants among them,
+which the diagram's `require` admits. Each is drawn as
+[the harness](#the-harness) draws it, lowered once, and the cell passes
+`finish`, DRC and LVS. The MR that empties the harness's list compares each
+layout with the block's layout of today, its picture's or, for the voltage
+divider's authored variants, its authored construction's: the cell's area, and
+per net the vias and the segments by layer; and it explains the notable
+differences. A graph equal to the pictures' expansion isn't asked
+([Decided](#decided), 2).
+
+### A port, steps 4 and 5
+
+A port is done when:
 
 - its diagram states each technique that its pictures state, with its meaning,
   and `resolve` passes in every variant of the block;
@@ -128,12 +582,14 @@ A port, of step 4 or 5, is done when:
   pinned by its test in `ic/framework_tests`, as its picture test pins
   `Expansion.asymmetric`, and its MR compares the two lists.
 
-The pictures are removed, step 7, only once each test that pins what a statement
-or a symmetry does on a picture has a counterpart on Stick: in
-`ic/framework_tests` for a block's, and in the crate's fixtures or the
-lowering's tests for Ledare's own (ic/ledare/layout/routing/pictures/'s
-`statements_test.py`, `widths_test.py`, `frame_symmetry_test.py`). In
-`ic/framework_tests`, these kinds:
+### The pictures' removal, step 7
+
+The pictures are removed only once each test that pins what a statement or a
+symmetry does on a picture has a counterpart on Stick: in `ic/framework_tests`
+for a block's, and in the crate's fixtures or the lowering's tests for Ledare's
+own (ic/ledare/layout/routing/pictures/'s `statements_test.py`,
+`widths_test.py`, `frame_symmetry_test.py`). In `ic/framework_tests`, these
+kinds:
 
 - a statement that the construction breaks, refused at its place:
   strongarm_picture_test's
@@ -252,7 +708,7 @@ not everything that it draws.
 | `clear`, `same_metal`, `width`, `shield`, `least_spaces`, `spacing`, `allow_unrelated_conductors` techniques | The same statements |
 | `layout.abut`, `layout.pins_at` | `abut`, `pins_at` |
 | A gap in `place_rows`, `frame` or `place_frames`: `at_least(n)`, or nm | `least_gap(a, b, n)`, `exact_gap(a, b, n)` |
-| `place_frames(align = )` | `align = ` on the layout; a strap between the two rails for named rows |
+| `place_frames(align = )` | `align = ` on the layout; for named rows, straps that join one rail of each frame in one group |
 | A layout function that refuses parameters it has no picture for | `require(formula, why = "...")` |
 
 ## Open questions
@@ -270,9 +726,34 @@ not everything that it draws.
   choices and never keep a layout legal, ..."), so a port may move a block's
   layout. Its MR's tables say how much, and DRC, LVS and the post-layout specs
   decide.
-- **Where the framework runs the front end:** in the layout's process, as the
-  schematic parser runs, or as a build action of its own whose output the layout
-  reads.
+- **Where the framework runs the front end and the expansion:** in the layout's
+  process, as the schematic parser runs, or as build actions of their own whose
+  outputs the layout reads. Step 2's harness doesn't settle it, as it is a test,
+  which may read a variant's files and run a program; step 3 does. What the
+  harness shows: step 1's declarations are a build action's output already, the
+  front end's checks with them, but the expansion's graph needs the placed rows,
+  which only the layout's process has, unless an action places the rows itself,
+  through the rows' crate, with the inputs that rows/inputs.py computes in
+  Python from the schematic's intents. Proposed: step 1's action as it is, its
+  declarations an input of the layout's action, and the layout's process running
+  `stick_expand` on the rows that it placed, as it will run `lower`, which the
+  harness does.
+- **The expansion as a program or as an extension.** Proposed: a program,
+  `stick_expand`, protobuf in and out, as the lowering is (lowering_in_rust.md,
+  Decided, 8 and 13) and step 1's `stick_declarations` is, so that it is a step
+  that users can compose; a process costs little beside a lowering. The other
+  way, a PyO3 extension of its own, called in the harness's process, would save
+  the process and its files; the rows' placement is called so (`_placement`).
+- **The side of a capacitor's contacts** (step 1b). Proposed: a `contacts`
+  keyword on `capacitors(...)`, required, as today's declaration requires it.
+- **A diagram that the solve can't lower within its work limit.** A diagram
+  binds fewer orders than a picture, so the lowering completes more, which costs
+  work: in lowering.md's step 10, the IR's rule took 682 order choices where the
+  pictures' own rule took 369, with the pictures' orders kept, and a diagram
+  keeps fewer. Proposed, where one of the seven runs out: it states the orders
+  that it needs, its MR saying why, as a block states the choice that it needs
+  (decisions.md, "The lowering's input, the IR and the statements, and its
+  objective are a stable contract"), and the limit stays as it is.
 
 ## Not chosen
 
@@ -281,3 +762,12 @@ not everything that it draws.
 - **A converter from pictures to diagrams.** A diagram writes what a picture
   holds, not everything it draws, which takes judgment; !481's readers made that
   judgment, and there are 14 blocks to port.
+- **Step 2 done when its graph equals the pictures' expansion up to names:** a
+  diagram binds less than a picture's drawing, and the lowering completes what
+  it leaves, so the graphs differ wherever the IR's rule completes otherwise;
+  explaining each difference would judge the diagram by the picture's drawing,
+  where the drawn cell's checks judge what matters ([Decided](#decided), 2).
+- **The harness last, once the expansion is whole:** with the harness in 2c,
+  each later MR shows what it changes of the seven in the harness's list and the
+  comparison's table, and a fault of the expansion's or the lowering's on a real
+  diagram shows in the MR that makes it.
