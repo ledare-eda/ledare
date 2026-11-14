@@ -104,7 +104,7 @@ def straight_runs(
         visited.update(s.name for s in chain)
         runs.append(tuple(chain))
     if len(visited) != len(segments):
-        raise ConstraintError("contradictory geometry: directed straight-run cycle")
+        raise ConstraintError("run_cycle")
     return tuple(runs)
 
 
@@ -425,9 +425,7 @@ def correspondences(
                 elif c.transform in ("half_turn", "mirror_" + axis):
                     reason = f"{pair} about {p}, {q} ({axis})"
                     if twice_total % 2:
-                        raise ConstraintError(
-                            f"{reason}: reflection is incompatible with the grid"
-                        )
+                        raise ConstraintError("reflection_grid", reason=reason)
                     rows = about_rows if axis == "y" else about_frames
                     constraints.reflected(
                         a + "." + axis,

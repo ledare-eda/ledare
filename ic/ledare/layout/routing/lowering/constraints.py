@@ -167,15 +167,12 @@ class Constraints:
             else:
                 free[row] = free.get(row, 0) - 1
         if total % self.grid:
-            raise ConstraintError(f"{reason}: reflection is incompatible with the grid")
+            raise ConstraintError("reflection_grid", reason=reason)
         terms = (*_sum(a, b), *free.items())
         self.variables.update(n for n, _ in terms)
         units = total // self.grid
         if a == b and not free and units % 2:
-            raise ConstraintError(
-                f"{reason}: a point that is its own image stands on the centre, "
-                "which is half a grid step off the grid"
-            )
+            raise ConstraintError("own_image", reason=reason)
         self.sums.append(Row(terms, units, units, reason, tuple(names), source=source))
 
     def summed(
@@ -198,10 +195,10 @@ class Constraints:
                 free[name] = free.get(name, 0) + coefficient
         kept = tuple((n, c) for n, c in free.items() if c)
         if total % self.grid:
-            raise ConstraintError(f"{reason}: the relation is off the grid")
+            raise ConstraintError("off_grid", reason=reason)
         if not kept:
             if total:
-                raise ConstraintError(f"{reason}: it doesn't hold where they stand")
+                raise ConstraintError("not_where", reason=reason)
             return
         self.variables.update(n for n, _ in kept)
         units = total // self.grid

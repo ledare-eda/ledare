@@ -694,13 +694,7 @@ def _filled_and_proven(
         tech=read.tech,
     )
     if lacks and not dry:
-        others = pairs - 1
-        more = (
-            f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
-            if others
-            else ""
-        )
-        raise Unproven(lacks[0][1] + more, [lack for lack, _ in lacks])
+        raise Unproven(lacks[0][1], [lack for lack, _ in lacks], pairs - 1)
     if dry:
         raise Dried(
             FirstPass(

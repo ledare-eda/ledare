@@ -23,6 +23,7 @@ from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.layout.routing.lowering import graph_rows, open_orders
+from ic.ledare.layout.routing.lowering.failures import Unseparated
 from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Row
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
@@ -471,7 +472,7 @@ def _conflict(*orders: SpatialOrder, stopped: str = "") -> ConstraintError:
         for o in orders
     )
     conflict = Conflict(rows, 5, None, len(rows), stopped)
-    return ConstraintError(conflict.describe(), conflict)
+    return ConstraintError.of(conflict)
 
 
 class OrderOptionsTest(unittest.TestCase):
@@ -633,7 +634,10 @@ class OrderOptionsTest(unittest.TestCase):
         return calls
 
     def test_a_lack_left_over_is_an_error_never_a_loop(self) -> None:
-        lack = Unproven("lacks", [Lack(self.LOW, "m2", self.HIGH, "m2")])
+        lack = Unproven(
+            Unseparated(self.LOW, "m2", "", self.HIGH, "m2", ""),
+            [Lack(self.LOW, "m2", self.HIGH, "m2")],
+        )
         calls = self.lowerings(lack)
         with self.assertRaises(Unproven):
             draw(self.layout, self.expanded, self.native)

@@ -2,6 +2,7 @@
 rows that versions of HiGHS got wrong."""
 
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,6 +23,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     IntegerMetric,
     Room,
+    RoomUnfound,
     Row,
     Unanchored,
     UnspecifiedGeometry,
@@ -79,9 +81,7 @@ class CarriedTest(unittest.TestCase):
         noted, or led by what can't hold whatever the gaps."""
         row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
         conflict = Conflict((row,), 5, None, 10, "")
-        error = ConstraintError(
-            "rows can't hold", conflict, Room(None, conflict=conflict)
-        )
+        error = ConstraintError.of(conflict, Room(None, conflict=conflict))
         error.orders = (SpatialOrder("left_to_right", ("p", "q")),)
         error.crossings = frozenset(
             {Crossing("p", "m2", Band("off", "$row.p", 0, 10, "$zero"))}
@@ -94,6 +94,29 @@ class CarriedTest(unittest.TestCase):
             self.assertIsNot(copied, error)
             self.assertIs(copied.orders, error.orders)
             self.assertIs(copied.crossings, error.crossings)
+
+
+class UnfoundTest(unittest.TestCase):
+    def test_a_room_that_couldnt_be_found_is_said_where_it_says_why(self) -> None:
+        # The room's function raises RoomUnfound: with why, the error says
+        # so after its conflict; with nothing, it says its conflict alone,
+        # as an error with no room does.
+        row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
+        conflict = Conflict((row,), 5, None, 10, "")
+        said = conflict.describe()
+
+        def unfound(why: str) -> Callable[[], Room | None]:
+            def find() -> Room | None:
+                raise RoomUnfound(why)
+
+            return find
+
+        self.assertEqual(str(ConstraintError.of(conflict, unfound(""))), said)
+        self.assertEqual(
+            str(ConstraintError.of(conflict, unfound("no rows"))),
+            f"{said}\nThe room between the rows that they need couldn't be found: "
+            "no rows",
+        )
 
 
 class MetricTest(unittest.TestCase):
