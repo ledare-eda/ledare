@@ -6,8 +6,8 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_extension", "native_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_extension", "native_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
@@ -87,6 +87,13 @@ proto_library(
 py_proto_library(
     name = "trace_py_pb2",
     deps = [":trace_proto"],
+)
+
+buffa_rust_library(
+    name = "trace_rust_proto",
+    proto = ":trace_proto",
+    visibility = ["//visibility:private"],
+    deps = ["//ic/ledare/layout/routing:graph_rust_proto"],
 )
 
 # The Python lowering's hook, test-only: it patches the library at import
@@ -878,6 +885,66 @@ native_clippy(
     name = "metric_rust_unit_test_clippy",
     testonly = True,
     crate = ":metric_rust_unit_test",
+)
+
+# The metric replayed (proposals/lowering_in_rust.md, "Comparing"): each
+# model of the Python's traces built as the Rust metric and its calls
+# replayed, each result and native call compared, `bazel run` on traces or
+# their directories (replay.rs), built in OR-Tools' configuration.
+rust_binary(
+    name = "replay_rust",
+    srcs = [
+        "replay.rs",
+        "replay_tests.rs",
+    ],
+    crate_name = "replay",
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cpsat_rust",
+        ":metric_rust",
+        ":trace_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+native_binary(
+    name = "replay",
+    binary = ":replay_rust",
+)
+
+# The replay's refusals of a path that doesn't exist and of a selection
+# without a trace, and its check of each row's axes and edges, built in
+# OR-Tools' configuration alone, which `replay_rust_test` runs there.
+rust_test(
+    name = "replay_rust_unit_test",
+    size = "small",
+    crate = ":replay_rust",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+)
+
+native_test(
+    name = "replay_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":replay_rust_unit_test",
+)
+
+native_clippy(
+    name = "replay_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":replay_rust_unit_test",
+)
+
+native_clippy(
+    name = "replay_rust_clippy",
+    crate = ":replay_rust",
 )
 
 # metric_cases.txtpb for the crate's tests, and its message in Rust.

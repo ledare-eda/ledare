@@ -1,7 +1,7 @@
 """C++ that uses OR-Tools, built as OR-Tools needs, in a configuration of its
 own: optimized, as C++20, which OR-Tools needs, and with `:native` set, so
 that a target whose `target_compatible_with` is `NATIVE` is built there
-alone, through `native_extension` and `native_test`, never in the
+alone, through `native_extension`, `native_test` and `native_binary`, never in the
 repository's own configuration, whose C++17 OR-Tools doesn't build in. Lint's
 configuration sets `:native` too, so that clang-tidy reads those targets
 (.bazelrc)."""
@@ -40,20 +40,32 @@ native_extension = rule(
     attrs = {"extension": attr.label(cfg = _native, mandatory = True)},
 )
 
-def _native_test_impl(ctx):
-    test = ctx.attr.test[0]
+def _linked(ctx, built):
     executable = ctx.actions.declare_file(ctx.label.name)
-    ctx.actions.symlink(output = executable, target_file = test[DefaultInfo].files_to_run.executable)
+    ctx.actions.symlink(output = executable, target_file = built[DefaultInfo].files_to_run.executable)
     return [DefaultInfo(
         executable = executable,
-        runfiles = ctx.runfiles(files = [executable]).merge(test[DefaultInfo].default_runfiles),
+        runfiles = ctx.runfiles(files = [executable]).merge(built[DefaultInfo].default_runfiles),
     )]
+
+def _native_test_impl(ctx):
+    return _linked(ctx, ctx.attr.test[0])
 
 native_test = rule(
     implementation = _native_test_impl,
     doc = "A test binary, compatible with the native configuration alone, run there as a test.",
     test = True,
     attrs = {"test": attr.label(cfg = _native, mandatory = True, executable = True)},
+)
+
+def _native_binary_impl(ctx):
+    return _linked(ctx, ctx.attr.binary[0])
+
+native_binary = rule(
+    implementation = _native_binary_impl,
+    doc = "A binary, compatible with the native configuration alone, run there with `bazel run`.",
+    executable = True,
+    attrs = {"binary": attr.label(cfg = _native, mandatory = True, executable = True)},
 )
 
 def _native_clippy_impl(ctx):

@@ -534,7 +534,10 @@ else of `//...` reruns.
     unchanged) are in, with a runner that writes the traces of the requests that
     drawing the picture fixtures makes (trace_fixtures), as 11.8's recording
     isn't yet; tracing_test holds the hook to every kind of event and every
-    request.
+    request. The metric's replay (`replay`, a binary in OR-Tools' configuration,
+    run with `bazel run` on traces) builds each `model` event as the crate
+    `metric`'s metric and compares each call's result and native calls with the
+    Python's.
 
 05. **The model and the metric,** about 3,240 lines of Python: placing, rows,
     request, results, graph_order, constraints (the differences, Bellman-Ford's

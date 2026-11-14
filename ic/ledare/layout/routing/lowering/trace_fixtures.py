@@ -45,10 +45,11 @@ def write(traces: list[trace_pb2.Trace], directory: Path, text: bool) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     width = len(str(len(traces)))
     for n, trace in enumerate(traces):
-        stem = directory / f"{n:0{width}d}.{trace.entry}"
-        stem.with_suffix(".binpb").write_bytes(trace.SerializeToString())
+        # Named whole: `with_suffix` would take the entry for a suffix.
+        stem = f"{n:0{width}d}.{trace.entry}"
+        (directory / f"{stem}.binpb").write_bytes(trace.SerializeToString())
         if text:
-            stem.with_suffix(".txtpb").write_text(text_format.MessageToString(trace))
+            (directory / f"{stem}.txtpb").write_text(text_format.MessageToString(trace))
 
 
 def main(argv: list[str]) -> int:
