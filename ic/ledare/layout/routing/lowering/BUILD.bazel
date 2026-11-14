@@ -1381,3 +1381,29 @@ py_test(
     srcs = ["failures_test.py"],
     deps = [":lowering"],
 )
+
+# The room's request and the lowering's results through their messages
+# (lowering.proto, messages.py) and back: some picture fixtures' drawings on
+# both PDKs, a failed lowering's room's request and its room, rooms and
+# conflicts of every kind, a certificate's factors past 64 bits among them,
+# and what the way back refuses.
+py_test(
+    name = "results_messages_test",
+    size = "small",
+    srcs = ["results_messages_test.py"],
+    deps = [
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:statements",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)

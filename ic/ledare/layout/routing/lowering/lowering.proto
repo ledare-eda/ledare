@@ -1,9 +1,11 @@
-// The lowering's requests and its decision as data (request.py's `Request`
-// and `Drawing`, results.py's `Decision`): what its first request reads, the
-// decision that it returns where its solve moves the native rows, and the
-// drawing request that draws by that decision (ic/ledare/docs/proposals/
-// lowering.md, "The messages and the program"). The room's request, what the
-// lowering draws and its failures are not messages yet.
+// The lowering's requests and its results as data (request.py's `Request`,
+// `Drawing` and `RoomRequest`, results.py's `Decision` and `Drawn`, metric.py's
+// `Conflict` and `Room`): what its first request reads, the decision that it
+// returns where its solve moves the native rows, the drawing request that
+// draws by that decision, what a request drew, a failed lowering's conflict,
+// the room's request of it and the room that it finds (ic/ledare/docs/
+// proposals/lowering.md, "The messages and the program"). Its failures are not
+// messages yet.
 //
 // Lengths are integer nm. Every mapping of Python's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
@@ -289,4 +291,216 @@ message Candidates {
 
 message Relations {
   repeated ledare.routing.SpatialOrder relations = 1;
+}
+
+// The room's request (request.py's `RoomRequest`): the failed first request,
+// its conflict, the orders that it stated of those that the graph leaves open,
+// and the shapes that its discovery found to cross a matched band, sorted as a
+// decision's are.
+message RoomRequest {
+  Request request = 1;
+  Conflict conflict = 2;
+  repeated ledare.routing.SpatialOrder orders = 3;
+  repeated Crossing crossings = 4;
+}
+
+// Rows of a solve that can't all hold (metric.py's `Conflict`), in units of
+// `grid` nm, the origin at 0 and left out of them.
+message Conflict {
+  repeated ConflictRow rows = 1;
+  int64 grid = 2;
+  // A whole number for each row, where adding them up shows why; unset where
+  // none does (None).
+  Factors factors = 3;
+  // How many rows the solve had.
+  int64 of = 4;
+  // Why the narrowing stopped before it showed each row needed, "" where it
+  // didn't.
+  string stopped = 5;
+  // Whether the rows contradict only on the grid.
+  bool off_grid = 6;
+  // Whether binaries are among them.
+  bool chooses = 7;
+}
+
+// A conflict's factors, each a signed integer in decimal, as trace.proto's
+// are, as a certificate's can pass 64 bits.
+message Factors {
+  repeated string factors = 1;
+}
+
+// A row of a solve (metric.py's `Row`): the sum of its terms between its
+// bounds, in grid units; the reason that the lowering gives it, the routing
+// objects that the reason names, what its bounds count where they aren't
+// lengths, and the graph's object that it comes from.
+message ConflictRow {
+  // A point's coordinate's axis (`metric.Axis`).
+  enum Axis {
+    AXIS_UNSPECIFIED = 0;
+    // No point's coordinate.
+    AXIS_NONE = 1;
+    X = 2;
+    Y = 3;
+  }
+
+  // The cell's edge that a variable is (`metric.Edge`).
+  enum Edge {
+    EDGE_UNSPECIFIED = 0;
+    // No edge.
+    EDGE_NONE = 1;
+    TOP = 2;
+    BOTTOM = 3;
+    LEFT = 4;
+    RIGHT = 5;
+  }
+
+  repeated Term terms = 1;
+  int64 lower = 2;
+  // Unset where the row has no upper bound (None).
+  optional int64 upper = 3;
+  string reason = 4;
+  repeated string names = 5;
+  string unit = 6;
+  string source = 7;
+  // Of each term, by its place: its variable's axis and edge (`Row.axes`,
+  // `Row.edges`), which the terms give, a reader's to read rather than the
+  // variables' names. The way back refuses others.
+  repeated Axis axes = 8;
+  repeated Edge edges = 9;
+}
+
+message Term {
+  string variable = 1;
+  int64 coefficient = 2;
+}
+
+// The room between native rows that a lowering's constraints need (metric.py's
+// `Room`).
+message Room {
+  // The least gaps at which they hold, each neighbouring pair's, top to bottom
+  // (each frame's in turn where `framed`); unset where no gaps can make them
+  // hold or the solve couldn't determine them (None).
+  RowGaps gaps = 1;
+  // What the room is for, where it isn't the conflict's constraints, "" else.
+  string of = 2;
+  // Where no gaps make them hold, some of them that can't whatever the gaps.
+  Conflict conflict = 3;
+  // The gaps between the frames, left to right.
+  repeated FrameGap frames = 4;
+  bool framed = 5;
+  // Why the solve couldn't determine the gaps; unset where it did (None).
+  Undetermined undetermined = 6;
+}
+
+message RowGaps {
+  repeated RowGap gaps = 1;
+}
+
+message RowGap {
+  string upper = 1;
+  string lower = 2;
+  int64 placed = 3;
+  int64 least = 4;
+  bool free = 5;
+  string frame = 6;
+}
+
+message FrameGap {
+  string left = 1;
+  string right = 2;
+  int64 placed = 3;
+  int64 least = 4;
+  bool free = 5;
+}
+
+// Why a room's gaps couldn't be determined (failures.py's `Undetermined`): it
+// is unanchored, nothing anchoring `unanchored`'s names; or, with it unset,
+// its least gaps depend on the metric solver's box.
+message Undetermined {
+  Names unanchored = 1;
+}
+
+message Names {
+  repeated string names = 1;
+}
+
+// What a request of the lowering drew (results.py's `Drawn`), each field in
+// its order.
+message Drawn {
+  // Each point, by node.
+  repeated DrawnPoint points = 1;
+  // Each shape, with its owner.
+  repeated Owned shapes = 2;
+  // How many constraints the solve held.
+  int64 constraints = 3;
+  // The straight runs, each by its first segment, with its segments.
+  repeated Run runs = 4;
+  repeated ledare.routing.AccessBound access_bounds = 5;
+  // The orders that the graph leaves open, as the solve stated or chose them.
+  repeated ledare.routing.SpatialOrder orders = 6;
+  // The exports' pins, by net.
+  repeated NetShape pins = 7;
+  // The wires that it ended at the cell's edge, each by its segment and side.
+  repeated ToEdge to_edges = 8;
+  // Those that may meet a neighbour's, by side.
+  repeated Meeting meeting = 9;
+  // The spacings, widths and statements of the same metal that it kept.
+  repeated ledare.Statement kept = 10;
+  // Why it kept vias at one cut, by choice.
+  repeated CutKept cuts_kept = 11;
+  // The way that it chose for each via whose cuts it chose.
+  repeated CutChosen cuts_chosen = 12;
+  // The orders that it chose, as statements of orders.
+  repeated ledare.Statement orders_chosen = 13;
+  // The vias that statements of single or of two cuts name that its graph
+  // held, sorted.
+  repeated string vias_found = 14;
+  // The cuts that the single ones drew.
+  repeated ledare.NamedCut named_cuts = 15;
+  // The statements of orders whose two objects it held.
+  repeated ledare.Statement orders_found = 16;
+  // What its discovery problem found.
+  Discovery discovery = 17;
+}
+
+message DrawnPoint {
+  string name = 1;
+  int64 x = 2;
+  int64 y = 3;
+}
+
+message Owned {
+  string owner = 1;
+  ledare.Shape shape = 2;
+}
+
+message Run {
+  string name = 1;
+  repeated string segments = 2;
+}
+
+message NetShape {
+  string net = 1;
+  ledare.Shape shape = 2;
+}
+
+message ToEdge {
+  string segment = 1;
+  ledare.Port.Edge side = 2;
+  ledare.Shape shape = 3;
+}
+
+message Meeting {
+  ledare.Port.Edge side = 1;
+  ledare.Shape shape = 2;
+}
+
+message CutKept {
+  string choice = 1;
+  string why = 2;
+}
+
+message CutChosen {
+  string via = 1;
+  CutChoice.Way way = 2;
 }

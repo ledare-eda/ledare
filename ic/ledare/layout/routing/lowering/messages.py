@@ -1,11 +1,14 @@
-"""The lowering's requests and its decision as messages (lowering.proto),
+"""The lowering's requests and its results as messages (lowering.proto),
 both ways: `message_of` a first request (`Request`), a drawing request
-(`Drawing`) or a decision (`Decision`), and `request_of_message`,
-`drawing_of_message` and `decision_of_message`, each `message_of`'s
-inverse (ic/ledare/docs/proposals/lowering.md, "The messages and the
-program"). A message holds every value of its record: the PDK's descriptor
-and the schematic's module as copies of their messages; the statements,
-the graph, its orders and the native rows as their own messages
+(`Drawing`), a decision (`Decision`), the room's request (`RoomRequest`), a
+conflict (`Conflict`), a room (`Room`) or what a drawing drew (`Drawn`),
+and `request_of_message`, `drawing_of_message`, `decision_of_message`,
+`room_request_of_message`, `conflict_of_message`, `room_of_message` and
+`drawn_of_message`, each `message_of`'s inverse
+(ic/ledare/docs/proposals/lowering.md, "The messages and the program"). A
+message holds every value of its record: the PDK's descriptor and the
+schematic's module as copies of their messages; the statements, the graph,
+its orders and the native rows as their own messages
 (statements_messages.py, graph_messages.py, rows_messages.py); each shape
 with its source; a mapping as its entries in its order; a set as its
 members sorted, by what lowering.proto says; and None as a message or an
@@ -18,26 +21,33 @@ or a member of a set, that comes twice; a rectangle unset or empty; a
 shape's source that cell.proto doesn't know; and, after the field that
 holds it, what the statements', the graph's and the rows' own conversions
 refuse. It refuses too what the lowering would read wrongly or fail on: a
-choice of cuts with no option, or an option with no cut or with other
-cuts than the first's; a chosen option
-that is none of its choice's every way, or a way that its options leave
-out, or a choice with none chosen; a layer that the arrays' rule reads
-without its gaps; native rows whose names of rows and frames, or whose
-gaps' lists, don't hold together (`_rows_of`); and a drawing request whose
-first request places no native rows, or whose rows and frames aren't its
-first request's, in their order."""
+choice of cuts with no option, or an option with no cut or with other cuts
+than the first's; a chosen option that is none of its choice's every way,
+or a way that its options leave out, or a choice with none chosen; a layer
+that the arrays' rule reads without its gaps; native rows whose names of
+rows and frames, or whose gaps' lists, don't hold together (`_rows_of`); a
+drawing request whose first request places no native rows, or whose rows
+and frames aren't its first request's, in their order; a conflict's factors
+that aren't one for each row, or a factor that isn't an integer in decimal,
+as `str` writes it; a row whose axes or edges aren't what its terms give
+(`metric.Row.axes`, `Row.edges`, cached properties that the message holds
+for its readers); and a drawing's kept statement that is no spacing, width
+or statement of the same metal, or an order chosen or found that is no
+order."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import overload
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2, statements_messages
-from ic.ledare.layout.cell import Edge, Shape
+from ic.ledare.layout.cell import Edge, NamedCut, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_messages, graph_pb2
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
+from ic.ledare.layout.routing.lowering.failures import Undetermined
 from ic.ledare.layout.routing.lowering.message_parts import (
     members,
     nested,
@@ -49,11 +59,21 @@ from ic.ledare.layout.routing.lowering.message_parts import (
     unique,
     value_of,
 )
+from ic.ledare.layout.routing.lowering.metric import (
+    Axis,
+    Conflict,
+    FrameGap,
+    Room,
+    Row,
+    RowGap,
+)
+from ic.ledare.layout.routing.lowering.metric import Edge as RowEdge
 from ic.ledare.layout.routing.lowering.request import (
     Circuit,
     Drawing,
     Placed,
     Request,
+    RoomRequest,
     Rule,
 )
 from ic.ledare.layout.routing.lowering.results import (
@@ -65,12 +85,14 @@ from ic.ledare.layout.routing.lowering.results import (
     CutChoice,
     Decision,
     Discovery,
+    Drawn,
     Found,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.lowering.via_choices import every_way, way
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows import placed_pb2
+from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Stated, Widened
 from ic.ledare.pdk import pdk_pb2
 
 _COMPLETIONS: dict[Rule, lowering_pb2.Request.Completion] = {
@@ -89,6 +111,29 @@ _WAYS: dict[str | None, lowering_pb2.CutChoice.Way] = {
     "y": lowering_pb2.CutChoice.Y,
     None: lowering_pb2.CutChoice.ONE_CUT,
 }
+# An integer as `str` writes it in decimal, which a conflict's factors are
+# (lowering.proto's `Factors`).
+_DECIMAL = re.compile(r"0|-?[1-9][0-9]*")
+# The way that a drawing chose for a via, as `two_cuts` would state it.
+_CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
+    "x": lowering_pb2.CutChoice.X,
+    "y": lowering_pb2.CutChoice.Y,
+    "one": lowering_pb2.CutChoice.ONE_CUT,
+}
+# The side at which a drawing ended a wire, a boundary's.
+_SIDES: dict[str, circuit_pb2.Port.Edge] = {k: v for k, v in _EDGES.items()}
+_AXES: dict[Axis, lowering_pb2.ConflictRow.Axis] = {
+    "": lowering_pb2.ConflictRow.AXIS_NONE,
+    "x": lowering_pb2.ConflictRow.X,
+    "y": lowering_pb2.ConflictRow.Y,
+}
+_ROW_EDGES: dict[RowEdge, lowering_pb2.ConflictRow.Edge] = {
+    "": lowering_pb2.ConflictRow.EDGE_NONE,
+    "top": lowering_pb2.ConflictRow.TOP,
+    "bottom": lowering_pb2.ConflictRow.BOTTOM,
+    "left": lowering_pb2.ConflictRow.LEFT,
+    "right": lowering_pb2.ConflictRow.RIGHT,
+}
 
 
 @overload
@@ -103,16 +148,49 @@ def message_of(value: Drawing) -> lowering_pb2.Drawing: ...
 def message_of(value: Decision) -> lowering_pb2.Decision: ...
 
 
+@overload
+def message_of(value: RoomRequest) -> lowering_pb2.RoomRequest: ...
+
+
+@overload
+def message_of(value: Conflict) -> lowering_pb2.Conflict: ...
+
+
+@overload
+def message_of(value: Room) -> lowering_pb2.Room: ...
+
+
+@overload
+def message_of(value: Drawn) -> lowering_pb2.Drawn: ...
+
+
 def message_of(
-    value: Request | Drawing | Decision,
-) -> lowering_pb2.Request | lowering_pb2.Drawing | lowering_pb2.Decision:
+    value: Request | Drawing | Decision | RoomRequest | Conflict | Room | Drawn,
+) -> (
+    lowering_pb2.Request
+    | lowering_pb2.Drawing
+    | lowering_pb2.Decision
+    | lowering_pb2.RoomRequest
+    | lowering_pb2.Conflict
+    | lowering_pb2.Room
+    | lowering_pb2.Drawn
+):
     """``value`` as its message, every field, its mappings' entries in
     their order and its sets' members sorted. A word that its enum doesn't
-    hold (a completion's rule, an edge, a way of cuts) is a ValueError."""
+    hold (a completion's rule, an edge, a way of cuts, an axis) is a
+    ValueError."""
     if isinstance(value, Request):
         return _request_message(value)
     if isinstance(value, Drawing):
         return _drawing_message(value)
+    if isinstance(value, RoomRequest):
+        return _room_request_message(value)
+    if isinstance(value, Conflict):
+        return _conflict_message(value)
+    if isinstance(value, Room):
+        return _room_message(value)
+    if isinstance(value, Drawn):
+        return _drawn_message(value)
     return _decision_message(value)
 
 
@@ -131,6 +209,28 @@ def drawing_of_message(message: lowering_pb2.Drawing) -> Drawing:
 def decision_of_message(message: lowering_pb2.Decision) -> Decision:
     """The decision that ``message`` holds, refused as the module says."""
     return _decision_of(message, "decision")
+
+
+def room_request_of_message(message: lowering_pb2.RoomRequest) -> RoomRequest:
+    """The room's request that ``message`` holds, refused as the module
+    says."""
+    return _room_request_of(message, "room")
+
+
+def conflict_of_message(message: lowering_pb2.Conflict) -> Conflict:
+    """The conflict that ``message`` holds, refused as the module says."""
+    return _conflict_of(message, "conflict")
+
+
+def room_of_message(message: lowering_pb2.Room) -> Room:
+    """The room that ``message`` holds, refused as the module says."""
+    return _room_of(message, "room")
+
+
+def drawn_of_message(message: lowering_pb2.Drawn) -> Drawn:
+    """What a drawing drew that ``message`` holds, refused as the module
+    says."""
+    return _drawn_of(message, "drawn")
 
 
 def _request_message(request: Request) -> lowering_pb2.Request:
@@ -417,20 +517,7 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
         gaps=decision.gaps,
         orders=[graph_messages.order_message(o) for o in decision.orders],
         apart=decision.apart,
-        crossings=[
-            lowering_pb2.Crossing(
-                owner=c.owner,
-                layer=c.layer,
-                band=lowering_pb2.Band(
-                    statement=c.band.statement,
-                    row=c.band.row,
-                    y0=c.band.y0,
-                    y1=c.band.y1,
-                    frame=c.band.frame,
-                ),
-            )
-            for c in sorted(decision.crossings, key=_crossing_key)
-        ],
+        crossings=_crossings_message(decision.crossings),
         choices=[_choice_message(c) for c in decision.choices],
         targets=[
             lowering_pb2.Target(via=v, cuts=sorted(cuts))
@@ -517,6 +604,32 @@ def _check_chosen(
         # passes._draw_pass: chosen[c.name] for each choice.
         if name not in chosen:
             raise ValueError(f"{field}.chosen: none for choice {name!r}")
+
+
+def _crossings_message(crossings: Iterable[Crossing]) -> list[lowering_pb2.Crossing]:
+    """``crossings``' messages, sorted (`_crossing_key`)."""
+    return [
+        lowering_pb2.Crossing(
+            owner=c.owner,
+            layer=c.layer,
+            band=lowering_pb2.Band(
+                statement=c.band.statement,
+                row=c.band.row,
+                y0=c.band.y0,
+                y1=c.band.y1,
+                frame=c.band.frame,
+            ),
+        )
+        for c in sorted(crossings, key=_crossing_key)
+    ]
+
+
+def _crossings_of(
+    messages: Iterable[lowering_pb2.Crossing], field: str
+) -> frozenset[Crossing]:
+    return members(
+        field, (_crossing_of(c, f"{field}[{i}]") for i, c in enumerate(messages))
+    )
 
 
 def _crossing_of(message: lowering_pb2.Crossing, field: str) -> Crossing:
@@ -766,3 +879,310 @@ def _extent_of(
     if not message.HasField("extent"):
         return None
     return rect_of(message.extent, f"{field}.extent")
+
+
+def _room_request_message(room: RoomRequest) -> lowering_pb2.RoomRequest:
+    message = lowering_pb2.RoomRequest(
+        orders=[graph_messages.order_message(o) for o in room.orders],
+        crossings=_crossings_message(room.crossings),
+    )
+    present(message.request, _request_message(room.request))
+    present(message.conflict, _conflict_message(room.conflict))
+    return message
+
+
+def _room_request_of(message: lowering_pb2.RoomRequest, field: str) -> RoomRequest:
+    required(message, "request", field)
+    required(message, "conflict", field)
+    return RoomRequest(
+        _request_of(message.request, f"{field}.request"),
+        _conflict_of(message.conflict, f"{field}.conflict"),
+        _orders_of(message.orders, f"{field}.orders"),
+        _crossings_of(message.crossings, f"{field}.crossings"),
+    )
+
+
+def _conflict_message(conflict: Conflict) -> lowering_pb2.Conflict:
+    message = lowering_pb2.Conflict(
+        rows=[_row_message(r) for r in conflict.rows],
+        grid=conflict.grid,
+        of=conflict.of,
+        stopped=conflict.stopped,
+        off_grid=conflict.off_grid,
+        chooses=conflict.chooses,
+    )
+    if conflict.factors is not None:
+        factors = lowering_pb2.Factors(factors=[str(f) for f in conflict.factors])
+        present(message.factors, factors)
+    return message
+
+
+def _conflict_of(message: lowering_pb2.Conflict, field: str) -> Conflict:
+    rows = tuple(_row_of(r, f"{field}.rows[{i}]") for i, r in enumerate(message.rows))
+    factors = None
+    if message.HasField("factors"):
+        factors = tuple(
+            _integer(f, f"{field}.factors.factors[{i}]")
+            for i, f in enumerate(message.factors.factors)
+        )
+        if len(factors) != len(rows):
+            raise ValueError(
+                f"{field}.factors: {len(factors)} for {len(rows)} rows, one each"
+            )
+    return Conflict(
+        rows,
+        message.grid,
+        factors,
+        message.of,
+        message.stopped,
+        message.off_grid,
+        message.chooses,
+    )
+
+
+def _integer(text: str, field: str) -> int:
+    """The integer that ``text`` writes in decimal, as `str` writes it:
+    refused where it writes none, or another way."""
+    if not _DECIMAL.fullmatch(text):
+        raise ValueError(f"{field}: {text!r}, not an integer in decimal")
+    return int(text)
+
+
+def _row_message(row: Row) -> lowering_pb2.ConflictRow:
+    message = lowering_pb2.ConflictRow(
+        terms=[lowering_pb2.Term(variable=n, coefficient=c) for n, c in row.terms],
+        lower=row.lower,
+        reason=row.reason,
+        names=row.names,
+        unit=row.unit,
+        source=row.source,
+        # Cached properties, which dataclasses.fields() omits: read by name.
+        axes=[number_of(_AXES, a, "axis") for a in row.axes],
+        edges=[number_of(_ROW_EDGES, e, "edge") for e in row.edges],
+    )
+    if row.upper is not None:
+        message.upper = row.upper
+    return message
+
+
+def _row_of(message: lowering_pb2.ConflictRow, field: str) -> Row:
+    row = Row(
+        tuple((t.variable, t.coefficient) for t in message.terms),
+        message.lower,
+        message.upper if message.HasField("upper") else None,
+        message.reason,
+        tuple(message.names),
+        message.unit,
+        message.source,
+    )
+    axes = tuple(
+        value_of(_AXES, a, f"{field}.axes[{i}]") for i, a in enumerate(message.axes)
+    )
+    edges = tuple(
+        value_of(_ROW_EDGES, e, f"{field}.edges[{i}]")
+        for i, e in enumerate(message.edges)
+    )
+    # The row's own, which its terms give (`Row.axes`, `Row.edges`).
+    if axes != row.axes:
+        raise ValueError(
+            f"{field}.axes: {list(axes)}, but its terms give {list(row.axes)}"
+        )
+    if edges != row.edges:
+        raise ValueError(
+            f"{field}.edges: {list(edges)}, but its terms give {list(row.edges)}"
+        )
+    return row
+
+
+def _room_message(room: Room) -> lowering_pb2.Room:
+    message = lowering_pb2.Room(
+        of=room.of,
+        frames=[
+            lowering_pb2.FrameGap(
+                left=g.left, right=g.right, placed=g.placed, least=g.least, free=g.free
+            )
+            for g in room.frames
+        ],
+        framed=room.framed,
+    )
+    if room.gaps is not None:
+        gaps = [
+            lowering_pb2.RowGap(
+                upper=g.upper,
+                lower=g.lower,
+                placed=g.placed,
+                least=g.least,
+                free=g.free,
+                frame=g.frame,
+            )
+            for g in room.gaps
+        ]
+        present(message.gaps, lowering_pb2.RowGaps(gaps=gaps))
+    if room.conflict is not None:
+        present(message.conflict, _conflict_message(room.conflict))
+    if room.undetermined is not None:
+        undetermined = lowering_pb2.Undetermined()
+        if room.undetermined.names is not None:
+            names = lowering_pb2.Names(names=room.undetermined.names)
+            present(undetermined.unanchored, names)
+        present(message.undetermined, undetermined)
+    return message
+
+
+def _room_of(message: lowering_pb2.Room, field: str) -> Room:
+    gaps = None
+    if message.HasField("gaps"):
+        gaps = tuple(
+            RowGap(g.upper, g.lower, g.placed, g.least, g.free, g.frame)
+            for g in message.gaps.gaps
+        )
+    undetermined = None
+    if message.HasField("undetermined"):
+        u = message.undetermined
+        names = tuple(u.unanchored.names) if u.HasField("unanchored") else None
+        undetermined = Undetermined(names)
+    return Room(
+        gaps,
+        of=message.of,
+        conflict=_conflict_of(message.conflict, f"{field}.conflict")
+        if message.HasField("conflict")
+        else None,
+        frames=tuple(
+            FrameGap(g.left, g.right, g.placed, g.least, g.free) for g in message.frames
+        ),
+        framed=message.framed,
+        undetermined=undetermined,
+    )
+
+
+def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
+    shape = rows_messages.shape_message
+    message = lowering_pb2.Drawn(
+        points=[lowering_pb2.DrawnPoint(name=n, x=x, y=y) for n, x, y in drawn.points],
+        shapes=[lowering_pb2.Owned(owner=o, shape=shape(s)) for o, s in drawn.shapes],
+        constraints=drawn.constraints,
+        runs=[lowering_pb2.Run(name=n, segments=s) for n, s in drawn.runs],
+        access_bounds=[
+            graph_messages.access_bound_message(b) for b in drawn.access_bounds
+        ],
+        orders=[graph_messages.order_message(o) for o in drawn.orders],
+        pins=[lowering_pb2.NetShape(net=n, shape=shape(s)) for n, s in drawn.pins],
+        to_edges=[
+            lowering_pb2.ToEdge(
+                segment=g, side=number_of(_SIDES, side, "side"), shape=shape(s)
+            )
+            for g, side, s in drawn.to_edges
+        ],
+        meeting=[
+            lowering_pb2.Meeting(side=number_of(_SIDES, side, "side"), shape=shape(s))
+            for side, s in drawn.meeting
+        ],
+        kept=[statements_messages.message_of(s) for s in drawn.kept],
+        cuts_kept=[lowering_pb2.CutKept(choice=c, why=w) for c, w in drawn.cuts_kept],
+        cuts_chosen=[
+            lowering_pb2.CutChosen(via=v, way=number_of(_CHOSEN, w, "way"))
+            for v, w in drawn.cuts_chosen
+        ],
+        orders_chosen=[statements_messages.message_of(o) for o in drawn.orders_chosen],
+        vias_found=sorted(drawn.vias_found),
+        named_cuts=[
+            cell_pb2.NamedCut(via=c.via, cut=shape(c.cut)) for c in drawn.named_cuts
+        ],
+        orders_found=[statements_messages.message_of(o) for o in drawn.orders_found],
+    )
+    present(message.discovery, _discovery_message(drawn.discovery))
+    return message
+
+
+def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
+    required(message, "discovery", field)
+
+    def statements(name: str) -> list[Stated]:
+        return [
+            nested(f"{field}.{name}[{i}]", statements_messages.statement_of_message, s)
+            for i, s in enumerate(getattr(message, name))
+        ]
+
+    def ordered(name: str) -> tuple[Ordered, ...]:
+        found: list[Ordered] = []
+        for i, s in enumerate(statements(name)):
+            if not isinstance(s, Ordered):
+                raise ValueError(
+                    f"{field}.{name}[{i}]: {type(s).__name__}, not an order"
+                )
+            found.append(s)
+        return tuple(found)
+
+    kept: list[Spaced | Widened | SameMetal] = []
+    for i, s in enumerate(statements("kept")):
+        if not isinstance(s, (Spaced, Widened, SameMetal)):
+            raise ValueError(
+                f"{field}.kept[{i}]: {type(s).__name__}, not a spacing, a width "
+                "or a statement of the same metal"
+            )
+        kept.append(s)
+
+    def held(
+        m: lowering_pb2.Owned
+        | lowering_pb2.NetShape
+        | lowering_pb2.ToEdge
+        | lowering_pb2.Meeting,
+        at: str,
+    ) -> Shape:
+        required(m, "shape", at)
+        return shape_of(m.shape, f"{at}.shape")
+
+    return Drawn(
+        points=tuple((p.name, p.x, p.y) for p in message.points),
+        shapes=tuple(
+            (o.owner, held(o, f"{field}.shapes[{i}]"))
+            for i, o in enumerate(message.shapes)
+        ),
+        constraints=message.constraints,
+        runs=tuple((r.name, tuple(r.segments)) for r in message.runs),
+        access_bounds=tuple(
+            nested(
+                f"{field}.access_bounds[{i}]", graph_messages.access_bound_of_message, b
+            )
+            for i, b in enumerate(message.access_bounds)
+        ),
+        orders=_orders_of(message.orders, f"{field}.orders"),
+        pins=tuple(
+            (p.net, held(p, f"{field}.pins[{i}]")) for i, p in enumerate(message.pins)
+        ),
+        to_edges=tuple(
+            (
+                e.segment,
+                value_of(_SIDES, e.side, f"{field}.to_edges[{i}].side"),
+                held(e, f"{field}.to_edges[{i}]"),
+            )
+            for i, e in enumerate(message.to_edges)
+        ),
+        meeting=tuple(
+            (
+                value_of(_EDGES, m.side, f"{field}.meeting[{i}].side"),
+                held(m, f"{field}.meeting[{i}]"),
+            )
+            for i, m in enumerate(message.meeting)
+        ),
+        kept=tuple(kept),
+        cuts_kept=tuple((c.choice, c.why) for c in message.cuts_kept),
+        cuts_chosen=tuple(
+            (c.via, value_of(_CHOSEN, c.way, f"{field}.cuts_chosen[{i}].way"))
+            for i, c in enumerate(message.cuts_chosen)
+        ),
+        orders_chosen=ordered("orders_chosen"),
+        vias_found=members(f"{field}.vias_found", message.vias_found),
+        named_cuts=tuple(
+            NamedCut(c.via, _named_cut_shape(c, f"{field}.named_cuts[{i}]"))
+            for i, c in enumerate(message.named_cuts)
+        ),
+        orders_found=ordered("orders_found"),
+        discovery=_discovery_of(message.discovery, f"{field}.discovery"),
+    )
+
+
+def _named_cut_shape(message: cell_pb2.NamedCut, field: str) -> Shape:
+    """A named cut's shape, required."""
+    required(message, "cut", field)
+    return shape_of(message.cut, f"{field}.cut")
