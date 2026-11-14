@@ -1,0 +1,312 @@
+//! A technique, the spacings, in Rust (proposals/lowering_in_rust.md, step
+//! 6): spacings.py's distance that a spacing asks between two nets' shapes
+//! on a layer, the layout's drawn space between them, and the spacings as
+//! statements for `finish` to check. Each gives what the Python gives, its
+//! refusals' words too. The graph is graph.proto's messages; the request's
+//! three fields that `check_spacings` reads (the circuit's name, whether the
+//! layout is finished, its statements) are its arguments.
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::fmt;
+
+use exact::Ordered;
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::Graph;
+use graph_rust_proto::ledare::routing::Spacing;
+use placing::Footprint;
+use python_format::repr;
+use shapes::Shape;
+use statements::{
+    Relaxation, Spaced, Stated, least_spacing, routed_spacing_problem, spaced, spacing_problem,
+};
+use tech::{LeastRows, Tech};
+
+/// Why the spacings can't be read: the lowering's own refusal, in the
+/// Python's words (`LayoutError`), or the rules' (`TechError`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    Rules(tech::Error),
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Layout(message) => f.write_str(message),
+            Error::Rules(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+/// The distance that a spacing asks between two nets' shapes on a layer,
+/// and the spacing, as a reason names it (`_Least`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Least {
+    pub distance: i64,
+    pub by: String,
+}
+
+/// Two nets, as a set of them (Python's `frozenset((a, b))`), and a layer.
+type Key = (Vec<String>, String);
+
+fn key(a: &str, b: &str, layer: &str) -> Key {
+    let nets: BTreeSet<String> = [a.to_string(), b.to_string()].into();
+    (nets.into_iter().collect(), layer.to_string())
+}
+
+/// Why two nets' shapes stand further apart than the least (`DRAWN`).
+pub const DRAWN: &str =
+    "Ledare's relaxed space, which least_spaces(...) would let stand at the least";
+
+/// What spacings ask between two nets on a metal (`spaces_asked`), and the
+/// space at which the layout draws any two nets' metal apart, its drawn
+/// space by metal, where no `least_spaces` statement lets them stand at the
+/// least (`Asked`).
+#[derive(Debug, Default)]
+pub struct Asked {
+    asked: Ordered<Key, Least>,
+    pub drawn: Ordered<String, i64>,
+    pub least: Vec<Relaxation>,
+    // What `least` finds between two nets on a layer: the proof asks it of
+    // millions of pairs.
+    found: RefCell<HashMap<(String, String, String), Option<Least>>>,
+}
+
+impl Asked {
+    /// What a spacing asks between `a` and `b` on `layer`, where one does.
+    pub fn get(&self, a: &str, b: &str, layer: &str) -> Option<&Least> {
+        self.asked.get(&key(a, b, layer))
+    }
+
+    /// How many pairs of nets and layers the spacings ask of.
+    pub fn len(&self) -> usize {
+        self.asked.len()
+    }
+
+    /// Whether it asks nothing and draws nothing apart (`__bool__`).
+    pub fn is_empty(&self) -> bool {
+        self.drawn.is_empty() && self.asked.is_empty()
+    }
+
+    /// The space at which the layout draws nets `a`'s and `b`'s shapes
+    /// apart on `layer` (`between`).
+    pub fn between(&self, tech: &Tech, layer: &str, a: &str, b: &str) -> Result<i64, Error> {
+        match self.drawn.get(&layer.to_string()) {
+            Some(&drawn)
+                if !a.is_empty()
+                    && !b.is_empty()
+                    && a != b
+                    && !self.least.iter().any(|s| s.covers(a, b, layer)) =>
+            {
+                Ok(drawn)
+            }
+            _ => Ok(tech.space(layer, None)?),
+        }
+    }
+}
+
+/// What `spacings` ask, by the two nets and the metal (m2 and up), the
+/// largest of them, and the layout's drawn space between any two nets on
+/// each metal, Ledare's relaxed space on a PDK that gives the figure, but
+/// where a `least_spaces` statement lets them stand at the least
+/// (`spaces_asked`). The lowering's rules keep no layout's least rows.
+pub fn spaces_asked(
+    tech: &Tech,
+    spacings: &[Spacing],
+    statements: &[Relaxation],
+) -> Result<Asked, Error> {
+    let mut found = Asked {
+        least: statements.to_vec(),
+        ..Asked::default()
+    };
+    let metals = tech.pdk().layout.metals.clone();
+    for layer in &metals {
+        if let Some(relaxed) = tech.relaxed_space(layer, None, LeastRows::default())? {
+            found.drawn.insert(layer.clone(), relaxed);
+        }
+    }
+    for spacing in spacings {
+        let by = if spacing.label.is_empty() {
+            format!("spacing {}", spacing.name)
+        } else {
+            spacing.label.clone()
+        };
+        for layer in metals.iter().skip(1) {
+            let least = Least {
+                distance: least_spacing(tech, layer, spacing.times)?,
+                by: by.clone(),
+            };
+            for a in &spacing.a {
+                for b in &spacing.b {
+                    let k = key(a, b, layer);
+                    if found
+                        .asked
+                        .get(&k)
+                        .is_none_or(|l| l.distance < least.distance)
+                    {
+                        found.asked.insert(k, least.clone());
+                    }
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// What a spacing asks between two shapes: on one layer, of the nets it
+/// keeps apart, or the drawn space between two nets where that is more
+/// (`least`).
+pub fn least(spaced: &Asked, a: &Footprint, b: &Footprint) -> Option<Least> {
+    if a.layer != b.layer {
+        return None;
+    }
+    between(spaced, &a.layer, &a.net, &b.net)
+}
+
+/// How far apart `least` keeps nets `a`'s and `b`'s shapes on `layer`, 0
+/// where it asks nothing (`asked`).
+pub fn asked(spaced: Option<&Asked>, layer: &str, a: &str, b: &str) -> i64 {
+    spaced
+        .and_then(|spaced| between(spaced, layer, a, b))
+        .map_or(0, |l| l.distance)
+}
+
+/// What `least` finds between nets `a` and `b` on `layer`, once
+/// (`_between`).
+fn between(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
+    let k = (layer.to_string(), a.to_string(), b.to_string());
+    if let Some(found) = spaced.found.borrow().get(&k) {
+        return found.clone();
+    }
+    let found = what(spaced, layer, a, b);
+    spaced.found.borrow_mut().insert(k, found.clone());
+    found
+}
+
+/// What a spacing asks, or the drawn space between two nets where that is
+/// more and no `least_spaces` statement covers them (`_asked`).
+fn what(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
+    let found = spaced.get(a, b, layer).cloned();
+    if a.is_empty() || b.is_empty() || a == b {
+        return found;
+    }
+    match spaced.drawn.get(&layer.to_string()) {
+        Some(&drawn)
+            if found.as_ref().is_none_or(|f| f.distance < drawn)
+                && !spaced.least.iter().any(|s| s.covers(a, b, layer)) =>
+        {
+            Some(Least {
+                distance: drawn,
+                by: DRAWN.into(),
+            })
+        }
+        _ => found,
+    }
+}
+
+/// The spacings as statements for `finish` to check, each refused where it
+/// can't mean anything (`check_spacings`): `name`, `frozen` and `stated`
+/// are the request's circuit's name, whether its layout is finished, and
+/// its statements. Panics where a segment's or a via's net isn't among
+/// `nets`, or a via's layer among the metals, where the Python raises.
+#[allow(clippy::too_many_arguments)]
+pub fn check_spacings(
+    name: &str,
+    frozen: bool,
+    stated: &[Stated],
+    graph: &Graph,
+    nets: &HashMap<String, String>,
+    pins: &Ordered<String, Shape>,
+    drawn: &[Shape],
+    tech: &Tech,
+) -> Result<Vec<Spaced>, Error> {
+    let mut known: BTreeSet<&str> = nets.values().map(String::as_str).collect();
+    known.extend(pins.iter().map(|(_, s)| s.net.as_str()));
+    known.extend(drawn.iter().map(|s| s.net.as_str()));
+    let metals = &tech.pdk().layout.metals;
+    let upper = &metals[1.min(metals.len())..];
+    let mut on: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    for s in &graph.segments {
+        on.entry(nets[&s.start].as_str())
+            .or_default()
+            .insert(&s.layer);
+    }
+    for n in &graph.nodes {
+        if let Some(Kind::Via(via)) = &n.kind {
+            let index = |layer: &str| {
+                metals
+                    .iter()
+                    .position(|m| m == layer)
+                    .expect("a via's metal")
+            };
+            let (low, high) = (index(&via.bottom), index(&via.top));
+            let layers = on.entry(nets[&via.name].as_str()).or_default();
+            layers.extend(metals[low..=high].iter().map(String::as_str));
+        }
+    }
+    for shape in drawn {
+        on.entry(&shape.net).or_default().insert(&shape.layer);
+    }
+    let names: Vec<&str> = graph.spacings.iter().map(|s| s.name.as_str()).collect();
+    let mut statements = Vec::new();
+    for spacing in &graph.spacings {
+        let n = &spacing.name;
+        if n.is_empty() || n.starts_with('$') || names.iter().filter(|m| **m == n).count() > 1 {
+            return Err(Error::Layout(format!(
+                "spacing {}: spacings need unique, nonempty names without a $ prefix",
+                repr(n)
+            )));
+        }
+        if let Some(wrong) = spacing_problem(&spacing.a, &spacing.b, spacing.times) {
+            return Err(Error::Layout(format!("spacing {n}: {wrong}")));
+        }
+        let unknown: Vec<&str> = spacing
+            .a
+            .iter()
+            .chain(&spacing.b)
+            .map(String::as_str)
+            .filter(|net| !known.contains(net))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !unknown.is_empty() {
+            return Err(Error::Layout(format!(
+                "spacing {n}: {} {} no net of the graph, its pins or what is drawn before it",
+                unknown.join(" and "),
+                if unknown.len() == 1 { "is" } else { "are" }
+            )));
+        }
+        let has = |nets: &[String], layer: &str| {
+            nets.iter()
+                .any(|net| on.get(net.as_str()).is_some_and(|l| l.contains(layer)))
+        };
+        let shared = upper
+            .iter()
+            .any(|layer| has(&spacing.a, layer) && has(&spacing.b, layer));
+        if !shared {
+            return Err(Error::Layout(format!(
+                "spacing {n}: {} and {} have no shapes on one metal of {}, so it keeps nothing apart",
+                spacing.a.join(", "),
+                spacing.b.join(", "),
+                upper.join(", ")
+            )));
+        }
+        let statement = spaced(&spacing.a, &spacing.b, spacing.times);
+        if let Some(wrong) = routed_spacing_problem(name, frozen, stated, &statement) {
+            return Err(Error::Layout(format!("spacing {n}: {wrong}")));
+        }
+        statements.push(statement);
+    }
+    Ok(statements)
+}
+
+#[cfg(test)]
+#[path = "spacings_tests.rs"]
+mod tests;
