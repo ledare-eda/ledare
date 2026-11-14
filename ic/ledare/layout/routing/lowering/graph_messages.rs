@@ -3,14 +3,17 @@
 //! makes at decoding: a node's kind unset, an enum UNSPECIFIED or of a value
 //! that graph.proto doesn't know, a correspondence's `about` unset, and a
 //! name that repeats where the lowering asks for unique ones, each in the
-//! Python's words and order.
+//! Python's words and order; and an access's bound decoded as its
+//! `access_bound_of_message` decodes it.
 
 use std::collections::HashSet;
 
 use buffa::{EnumValue, Enumeration};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
-use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
+use graph_rust_proto::ledare::routing::{Graph, SpatialOrder, access_bound};
 use python_format::repr;
+use results::{AccessBound, BoundSide};
+use shapes::Shape;
 
 /// Refuse `message` where graph_messages.py's `graph_of_message` refuses
 /// it, in its words, the first that it meets: its nodes, its segments, the
@@ -66,6 +69,46 @@ pub fn check_graph(message: &Graph) -> Result<(), String> {
 /// as graph_messages.py's `order_of_message` does.
 pub fn check_order(order: &SpatialOrder, field: &str) -> Result<(), String> {
     word(&order.direction, &format!("{field}.direction")).map(|_| ())
+}
+
+/// The bound that `message` holds (`access_bound_of_message`): refused
+/// where its obstacle or the obstacle's rectangle is unset, the rectangle
+/// empty, the obstacle's source of a value that cell.proto doesn't know, or
+/// its side UNSPECIFIED or unknown, in that order.
+pub fn access_bound_of_message(
+    message: &graph_rust_proto::ledare::routing::AccessBound,
+) -> Result<AccessBound, String> {
+    let shape = message
+        .obstacle
+        .as_option()
+        .ok_or("access bound obstacle: unset")?;
+    let rect = shape
+        .rect
+        .as_option()
+        .ok_or("access bound obstacle.rect: unset")?;
+    let rect = crate::rows_messages::rect_of(rect, "access bound obstacle.rect")?;
+    if let EnumValue::Unknown(source) = shape.source {
+        return Err(format!(
+            "access bound obstacle.source: unknown value {source}"
+        ));
+    }
+    word(&message.side, "access bound side")?;
+    let side = match message.side.as_known() {
+        Some(access_bound::Side::ABOVE) => BoundSide::Above,
+        _ => BoundSide::Below,
+    };
+    Ok(AccessBound {
+        access: message.access.clone(),
+        obstacle: Shape {
+            layer: shape.layer.clone(),
+            rect,
+            net: shape.net.clone(),
+            source: shape.source.to_i32(),
+            relaxed_strip: shape.relaxed_strip,
+        },
+        side,
+        limit: message.limit,
+    })
 }
 
 /// A node's refusal (`_node_of`): its kind unset, a pin's native area or a

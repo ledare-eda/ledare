@@ -658,7 +658,7 @@ fn a_cycle_of_orders_is_reported_as_the_cycle() {
             assert_eq!(conflict.rows[3].terms, terms(&[("c", -1)]));
             assert_eq!((conflict.rows[0].lower, conflict.rows[3].lower), (2, -6));
             assert_eq!(conflict.factors, ones(4));
-            assert_eq!(conflict.of, c.edges.len());
+            assert_eq!(usize::try_from(conflict.of), Ok(c.edges.len()));
         }
     }
 }

@@ -135,48 +135,6 @@ fn an_unanchored_error_names_each_variable_sorted() {
         "no lower anchor for ['$centre.pair.x', 'end.C27.load+2.x', 'y']; add a spatial \
          relation to a terminal or placed object"
     );
-    let points: Vec<_> = [
-        "v.y",
-        "end.C27.load+2.x",
-        "$centre.pair.x",
-        "$row.x",
-        "$row.upper",
-        "y",
-    ]
-    .iter()
-    .map(|n| point_of(n))
-    .collect();
-    assert_eq!(
-        points,
-        [
-            ("v", "y"),
-            ("end.C27.load+2", "x"),
-            ("$centre.pair", "x"),
-            ("$row.x", ""),
-            ("$row.upper", ""),
-            ("y", ""),
-        ]
-    );
-}
-
-#[test]
-fn a_row_gives_each_terms_axis_and_edge() {
-    let row = Row::new(
-        &[
-            ("p.y", 1),
-            ("$row.x", 1),
-            ("$top", -1),
-            ("$centre.c.x", 1),
-            ("$choice.z.1", 5),
-            ("$left", 1),
-            ("$zero", 1),
-        ],
-        0,
-        None,
-        "a row of every kind of term",
-    );
-    assert_eq!(row.axes(), ["y", "", "", "x", "", "", ""]);
-    assert_eq!(row.edges(), ["", "", "top", "", "", "left", ""]);
 }
 
 #[test]

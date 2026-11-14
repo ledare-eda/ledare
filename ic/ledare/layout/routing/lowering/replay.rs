@@ -75,7 +75,7 @@ fn conflict_message(conflict: &Conflict) -> trace::Conflict {
     let mut message = trace::Conflict {
         rows: conflict.rows.iter().map(row_message).collect(),
         grid: conflict.grid,
-        of: i64::try_from(conflict.of).expect("a count of 64 bits"),
+        of: conflict.of,
         stopped: conflict.stopped.clone(),
         off_grid: conflict.off_grid,
         chooses: conflict.chooses,

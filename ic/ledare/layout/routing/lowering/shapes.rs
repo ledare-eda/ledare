@@ -6,7 +6,10 @@
 //! `compare=False`), so that it sits in sets and keys as the Python's does:
 //! of two shapes that differ only in their source, a set holds the first,
 //! and a mapping keeps the first as its key. The lowering's own, apart from
-//! `joined::Shape`, which `_core` links and which has no source.
+//! `joined::Shape`, which `_core` links and which has no source. With it,
+//! cell.py's other values that the lowering's messages carry: a cell's edge
+//! (`Edge`) and a cut that a via named in a statement of single cuts drew
+//! (`NamedCut`).
 
 use std::hash::{Hash, Hasher};
 
@@ -61,6 +64,36 @@ impl Hash for Shape {
         self.net.hash(state);
         self.relaxed_strip.hash(state);
     }
+}
+
+/// An edge of a cell (cell.py's `Edge`): one that a port declares, or one at
+/// which the cell abuts its neighbours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    /// The edge as the Python names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Edge::Top => "top",
+            Edge::Bottom => "bottom",
+            Edge::Left => "left",
+            Edge::Right => "right",
+        }
+    }
+}
+
+/// A cut that a via that a statement of single cuts names drew, with the
+/// via's name, as the lowering knew it (cell.py's `NamedCut`, cell.proto's).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedCut {
+    pub via: String,
+    pub cut: Shape,
 }
 
 #[cfg(test)]

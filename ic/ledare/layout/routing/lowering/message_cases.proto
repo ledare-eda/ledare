@@ -7,12 +7,17 @@ import "ic/ledare/layout/rows/placed.proto";
 
 // The lowering's messages, each with what the Python's decoding says of it,
 // which the crate `messages`' tests hold the Rust's decoding to: the drawing
-// request of testdata/drawing.txtpb and the rows of testdata/rows.txtpb,
-// each as written and as each edit of message_edits.py leaves it, in the
-// table's order. message_cases.py writes them in the build.
+// request of testdata/drawing.txtpb, the rows of testdata/rows.txtpb, and the
+// room's request, the room and what a drawing drew of
+// testdata/room_request.txtpb, room.txtpb and drawn.txtpb, each as written
+// and as each edit of message_edits.py leaves it, in the table's order.
+// message_cases.py writes them in the build.
 message MessageCases {
   repeated DrawingCase drawings = 1;
   repeated RowsCase rows = 2;
+  repeated RoomRequestCase room_requests = 3;
+  repeated RoomCase rooms = 4;
+  repeated DrawnCase drawns = 5;
 }
 
 message DrawingCase {
@@ -41,6 +46,32 @@ message RowsCase {
   ledare.rows.Rows rows = 2;
   // rows_messages.py's `rows_of_message`'s refusal, "" where it takes the
   // rows, and the rows that it gives, described as a request's are.
+  string refused = 3;
+  string described = 4;
+}
+
+// Each of the room's request's, the room's and the drawing's result's cases:
+// the edit, by the words of its refusal or by what it shows; the message;
+// and the refusal of messages.py's `room_request_of_message`,
+// `room_of_message` or `drawn_of_message`, "" where it takes it, and the
+// value that it gives, described as a request's is.
+message RoomRequestCase {
+  string name = 1;
+  RoomRequest room_request = 2;
+  string refused = 3;
+  string described = 4;
+}
+
+message RoomCase {
+  string name = 1;
+  Room room = 2;
+  string refused = 3;
+  string described = 4;
+}
+
+message DrawnCase {
+  string name = 1;
+  Drawn drawn = 2;
   string refused = 3;
   string described = 4;
 }
