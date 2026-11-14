@@ -547,6 +547,39 @@ rust_test(
     ],
 )
 
+# The fingers that a cell's channels are, of fingers.py, in Rust
+# (proposals/lowering_in_rust.md, "Helpers outside the package"): the crate
+# `fingers`, canonical: `channels`, `_finger` and `_beside`, which the
+# statements' checks and, at the port's swap, latchup.py and techniques.py
+# read; nothing reads it before.
+rust_library(
+    name = "fingers_rust",
+    srcs = [
+        "fingers.rs",
+        "fingers_tests.rs",
+    ],
+    crate_name = "fingers",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":geometry_rust",
+        ":spacing_rust",
+        "//ic/ledare/circuit:circuit_rust_proto",
+    ],
+)
+
+# Each outcome of the recognition of a finger, in fingers.py's words, and
+# the channels among a cell's shapes, from the bottom left.
+rust_test(
+    name = "fingers_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":fingers_rust",
+)
+
 # ic.ledare.layout._core: the layout's geometric core in Rust, as the rows'
 # port moves it (proposals/done/rows_in_rust.md, "The extension"): the rules,
 # the spacing, the devices' drawing, the tap distance and rows:placed, each
