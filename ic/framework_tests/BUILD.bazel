@@ -1682,6 +1682,7 @@ py_test(
         "//ic/blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
         "//ic/blocks/voltage_divider:voltage_divider_units2_2_parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/layout/rows:declared",
         "//ic/ledare/layout/rows:inputs",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:placement_py_pb2",

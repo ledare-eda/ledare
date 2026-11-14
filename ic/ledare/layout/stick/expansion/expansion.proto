@@ -1,0 +1,37 @@
+// What Stick's expansion makes of a stick diagram's variant on its placed
+// rows (proposals/stick_blocks.md, "What the expansion reads and gives"):
+// the routing IR's graph, keyed by names that the diagram's labels and words
+// give, and each name's provenance, which the IR doesn't carry
+// (decisions/authored_routing.md, "The expansion names what it makes of the
+// graph and the statements from the diagram's labels, ...").
+//
+// `stick_expand` writes it in binary. The statements that the caller states
+// on the layout, the cell's abutting edges and its pins' places come with
+// the steps that make them (stick_blocks.md, 2f).
+
+syntax = "proto3";
+
+package ledare.stick;
+
+import "ic/ledare/layout/routing/graph.proto";
+
+message Expanded {
+  // Its nodes and segments in the order of the diagram's text.
+  ledare.routing.Graph graph = 1;
+  // Of each name that the graph holds, the rows' contacts' among them, in
+  // the graph's order: nodes, segments, then accesses.
+  repeated Origin provenance = 2;
+}
+
+// Where a name of the graph comes from in the diagram.
+message Origin {
+  string name = 1;
+  // The text range of the entry that makes it, in bytes of the diagram's
+  // file: a wire's definition, a join's call. A rows' contact's is that of
+  // the first join that takes it.
+  uint32 start = 2;
+  uint32 end = 3;
+  // What it is, in the diagram's words: "the via of the wire of \"tail\" on
+  // `t_tail` over one of `pair`'s contacts of \"tail\"".
+  string what = 4;
+}

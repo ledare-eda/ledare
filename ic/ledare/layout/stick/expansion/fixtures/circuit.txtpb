@@ -1,0 +1,128 @@
+# proto-file: ic/ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block that every fixture's diagram is of, on gf180mcuD, which copies
+# no block: a differential pair M1 and M2 on a tail M0, their loads M3 and
+# M4, a resistor R1 from outp to mid, and a MIM capacitor C1 from outp to
+# vss. net_images.txtpb pairs the
+# pair's and the loads' nets.
+top: "fixture"
+modules {
+  name: "fixture"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "mid" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bias", "inn", "inp", "mid", "outn", "outp", "tail", "vdd", "vss" ]
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "outp"
+        b: "vss"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M0"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "outn"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "outp"
+        b: "mid"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        width_nm: 800
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+  }
+}

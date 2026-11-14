@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_inp := track(wire("inp", gate(pair, "inp", cuts = "two_x"))),
+                pair := row("M1 M2", sd = "down"),
+                t_tail := track(wire("tail", contacts(pair, "tail", cuts = "one"))),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

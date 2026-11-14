@@ -1,9 +1,9 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1 and 1b are built, the rest isn't. Step 2 is detailed
-below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)); steps 3 to
-7 are to be detailed as step 2 lands. What step 2 needs has landed: Stick's
-front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
+Status: proposed; steps 1, 1b and 2a are built, the rest isn't. Step 2 is
+detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail));
+steps 3 to 7 are to be detailed as step 2 lands. What step 2 needs has landed:
+Stick's front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
 ([lowering.md](lowering.md), steps 10 and 11).
@@ -220,6 +220,10 @@ as the code that owns the format keeps its .proto:
   text range, and what it is in the diagram's words, as `Unpaired.point` says
   it.
 
+2a's `Expanded` holds the graph and the provenance (`Origin`: a name, its
+entry's byte range, and its words); 2f adds the statements, the abutting edges
+and the pins' places, with what makes them.
+
 A program, `stick_expand`, reads a variant's files as step 1's
 `stick_declarations` and `stick_check` read them, and the placed rows, and
 writes the `Expanded`, or the diagnostics at their places and exits 1, so that
@@ -240,8 +244,9 @@ the graph and the statements from the diagram's labels, ..."):
 | A labelled thing's wire or column | its label | `tail_trunk` |
 | A wire without a label | its track and its net; where the track holds two wires of the net, also its first join | `t_clk.clk`, `high.outp.outp_gates` |
 | A via where a column joins a wire, a rail or a strap | the column and what it joins | `vdd_left@t_vdd` |
-| What a `contacts` or `gate` join makes of one contact or gate strap: its escape, its via, its landing | the wire or strap, and the rows' name of the contact | `t_tail_pair.tail/pair.tail.sd.4` |
-| A segment | its wire, column, rail or strap, and its two nodes |  |
+| A join, where a wire's name holds it | a column by its label, or its via's; `contacts(of, net)` by its `of`, `gate(of, net)` by its `of` and `gate`; an `of` by its band's label, and its half after it | `pair.left`, `pair.right.gate` |
+| What a `contacts` or `gate` join makes of one contact or gate strap: its access, its via, its escape, its landing | the wire or strap, `/`, and the rows' name of the contact; the access so, its via and escape with `.via` and `.escape` after it, as `Design.access` names them | `t_tail_pair.tail/pair.tail.sd.4`, `t_tail_pair.tail/pair.tail.sd.4.via` |
+| A segment | its wire, column, rail or strap, `/`, and its two nodes' own parts, `-` between them: a contact's via by the rows' name of the contact | `t_tail.tail/pair.tail.sd.4-pair.tail.sd.5` |
 | A free end, an end at an edge | its wire or column, and its side or edge | `outn.top` |
 | A strap | its net and its first and last joins | `strap.vss.body-vss_pin` |
 | A correspondence | its statement's text as `print` writes it, after its frame's name where the layout has several frames | `half_turn(nets = {"outa": "outb"}, columns = {...}, within = [r3, r2], about = [...])` |
@@ -286,6 +291,23 @@ counting the row's contacts of both kinds, and a passive device's terminal
   (`Frame.offset`, none where one frame is placed).
 - **The side of an escape** is the side of the row that the wire's track stands
   on, as a picture's arrow gives it, not the contact's own `up`.
+- **Two contacts that face each other**, of the rows above and below a wire's
+  track, their windows overlapping across x, share one via, the upper one's
+  (stick_format.md, "Wires and joins"): each keeps its access and its escape, up
+  and down to that via. A picture refuses them (`_shared`). 2a's lowered test
+  lowers such vias on both PDKs, where the upper row's `sd` is `"down"` and the
+  lower's `"up"`; with the upper's `"up"`, its gate straps stand in its escape's
+  way, which the lowering refuses.
+- **A terminal that a wire of a neighbouring frame takes** is its pin, on the
+  wire's run where the wire is on the terminal's metal, else under a via from
+  that metal up to the wire's (`Via.at`), as a picture's `_terminals` lands on
+  one; a wire below the terminal's metal is refused, and so is a wire that takes
+  one terminal alone on its metal, which would draw nothing beyond it: a
+  picture's run from a terminal always runs on to something, and the lowering
+  refuses a pin that nothing meets. Its pin's native area is off, as
+  `Design.pin`'s default. A via on a capacitor's terminal b, which a picture
+  refuses as narrower than a via's pad, is the lowering's to refuse, as it reads
+  the PDK's figures and the expansion takes no name apart.
 - **`over`** is the set's middle contact, where its contacts are odd in number,
   which a column rises from as a collector's spine does; and the gap between the
   middle two where they are even, a landing between their vias (`Via.on`).
@@ -488,7 +510,21 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   contact taken through a bundle is `auto` (`Design.bundle`). Done when each
   fixture's graph names every node that its segments, accesses and exports name,
   each name once and none from a count, and its golden pins each name's
-  provenance.
+  provenance. Built: `stick_expansion::expand` (expand.rs, contacts.rs),
+  expansion.proto, `stick_expand`, the fixtures in
+  `ic/ledare/layout/stick/expansion/fixtures/` with fixtures_golden.txt, and the
+  text form that checks every fixture's graph for a dangling or shared name and
+  a name without its provenance (text.rs, `problems`), and the lowered fixtures'
+  test (lowered_test.py), which lowers facing contacts on shared vias and a
+  capacitor's terminal on both PDKs, and a resistor's terminal, on rows written
+  in the test, which it holds to the diagram's declarations (rows/declared.py)
+  until 2c places those. Until the later MRs draw them, `expand` refuses at its
+  place what they add (columns, straps, a rail's contacts, `end()`, `to`, `pin`,
+  a `contacts` or `gate` join's own `cuts`, the symmetry statements and the
+  statements but the gaps), so that no graph leaves out what its diagram says;
+  each MR lifts its own. So `stick_expand` refuses each of the seven diagrams
+  until 2b. Its fixtures are on gf180mcuD alone, and none labels a wire, which
+  only a statement's naming it allows; both wait for later MRs.
 - **2b. The rest of the geometry.** The columns and their joins with wires,
   rails and straps, the landings in brackets, `over`, the rails and their
   continuation, the straps, the diodes and the joins of two rows, the passive
@@ -496,14 +532,14 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   and `resolve`'s check of the ports' edges. Its tests are fixtures of each, in
   the crate, done as 2a's are.
 - **2c. The seven end to end.** The `Layout` entry that places a `Declarations`
-  message, if step 1 doesn't add it, tested in ic/ledare/layout; the lowered
-  fixtures' test; and in `ic/framework_tests` the harness, its tests by block
-  and PDK, sized from what it measures, with the list of the variants that fail
-  and what each fails with, the golden and the comparison. It comes after step
-  1b, so that the Miller OTA's rows place. Done when the harness draws the seven
-  in their 20 variants, each passing or listed with its stage, what it fails
-  with and why, and the MR's description gives the comparison's table and the
-  tests' measured times.
+  message, if step 1 doesn't add it, tested in ic/ledare/layout, by which the
+  lowered fixtures' test then places its rows; and in `ic/framework_tests` the
+  harness, its tests by block and PDK, sized from what it measures, with the
+  list of the variants that fail and what each fails with, the golden and the
+  comparison. It comes after step 1b, so that the Miller OTA's rows place. Done
+  when the harness draws the seven in their 20 variants, each passing or listed
+  with its stage, what it fails with and why, and the MR's description gives the
+  comparison's table and the tests' measured times.
 - **2d. The written order.** The orders that stick_format.md's "What the order
   binds" says the lowering keeps, as the graph's orders between the things'
   nodes, segments and the rows' bounds: two columns whose metal on one layer
