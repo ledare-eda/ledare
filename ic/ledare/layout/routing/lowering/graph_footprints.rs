@@ -1,0 +1,1720 @@
+//! The graph's footprints and relations in one lowering's solve, in Rust
+//! (proposals/lowering_in_rust.md, step 6): graph_footprints.py's
+//! `assembled`, the pads at each node and of each choice (`Pads`), the
+//! segments' and the straight runs' footprints and what they join, the
+//! pins' windows, the anchors, the cell's edges, the extents, the orders and
+//! the accesses' bounds, in the graph's order, which the Python's calls
+//! follow one for one. Its mappings keep their order of insertion, as the
+//! Python's dicts do (`exact::Ordered`). Each refusal is the Python's, in
+//! its words, the first that it meets. Its arithmetic on a request's
+//! coordinates is exact, as the Python's ints are; a value derived from the
+//! request that passes 64 bits where a 64-bit type takes it is refused
+//! there, in the Python's words: a difference where the Constraints hold it
+//! (`Constraints::add`), and a via's regions and a rail window's middle
+//! before the rules' `_core` takes them.
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+
+use constraints::Constraints;
+use devices::primitives::{self, Around, Stack};
+use exact::{Ordered, floor_div_wide};
+use geometry::Rect;
+use graph_rows::{Lanes, OrderSpaces, Track};
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::pin::NativeArea;
+use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, Via};
+use metric::Solver;
+use placing::{Expr, Footprint, Region, Wide};
+use proofs::{direction, um};
+use reading::{Read, RowsHeld};
+use results::{AccessBound, Clusters, CutChoice, Way, way};
+use routing_ir::horizontal;
+use shapes::Shape;
+use tech::{LeastRows, Tech};
+use via_rows::{OptionRows, Pick};
+
+/// Why the graph's relations can't be assembled: the lowering's refusal,
+/// in the Python's words (`LayoutError`); an UnspecifiedGeometry; the
+/// relations' own failure, a ConstraintError (a reflection off the grid);
+/// or the rules' (`TechError`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    Geometry(String),
+    Constraint(metric::Error),
+    Rules(tech::Error),
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+impl From<metric::Error> for Error {
+    fn from(error: metric::Error) -> Error {
+        match error {
+            // A refusal of the request, a LayoutError.
+            metric::Error::Refused(text) => Error::Layout(text),
+            error => Error::Constraint(error),
+        }
+    }
+}
+
+impl From<proofs::Error> for Error {
+    fn from(error: proofs::Error) -> Error {
+        match error {
+            proofs::Error::Layout(text) => Error::Layout(text),
+            proofs::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<graph_rows::Error> for Error {
+    fn from(error: graph_rows::Error) -> Error {
+        match error {
+            graph_rows::Error::Layout(text) => Error::Layout(text),
+            graph_rows::Error::Geometry(text) => Error::Geometry(text),
+            graph_rows::Error::Constraint(error) => Error::Constraint(error),
+            graph_rows::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<via_rows::Error> for Error {
+    fn from(error: via_rows::Error) -> Error {
+        match error {
+            via_rows::Error::Layout(text) => Error::Layout(text),
+            via_rows::Error::Geometry(text) => Error::Geometry(text),
+            via_rows::Error::Constraint(error) => Error::Constraint(error),
+            via_rows::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<devices::Error> for Error {
+    fn from(error: devices::Error) -> Error {
+        match error {
+            devices::Error::Tech(error) => Error::Rules(error),
+            // The Python's own exceptions of the devices, a bug's, which no
+            // via's pads raise on the rules.
+            other => panic!("{other}"),
+        }
+    }
+}
+
+impl From<widths::Error> for Error {
+    fn from(error: widths::Error) -> Error {
+        match error {
+            widths::Error::Layout(text) => Error::Layout(text),
+            widths::Error::Rules(error) => Error::Rules(error),
+            widths::Error::Draw(error) => Error::from(error),
+        }
+    }
+}
+
+/// The pads at each node (`caps`), and of the vias whose cuts the solve
+/// chooses, each with its choice and the cuts of its stack that the choice
+/// covers (`chosen_of`): its pads by option and for each of the kind's
+/// ways, the squares within its pin that its first cut keeps by option,
+/// its footprints and the edges that the solve places where the options
+/// differ, what of `caps` its options' pads are, and the nodes that hold
+/// them; the metals that each node reaches (`layers`) (`_Pads`).
+#[derive(Clone, Debug)]
+pub struct Pads {
+    pub caps: Ordered<String, Vec<Shape>>,
+    /// Of each node's `caps`, by place, whether it is a pad of a via whose
+    /// cuts the solve chooses, its first option's: the Python's
+    /// `choice_ids`, which holds those shapes by their identity, as two
+    /// equal shapes may be of different vias.
+    choice_caps: HashMap<String, Vec<bool>>,
+    pub chosen_of: Ordered<String, (CutChoice, BTreeSet<String>)>,
+    pub layers: HashMap<String, BTreeSet<String>>,
+    pub option_pads: Ordered<String, Vec<Vec<Shape>>>,
+    pub kind_pads: Ordered<String, Ordered<Way, Vec<Shape>>>,
+    pub option_within: Ordered<String, Vec<Option<Region>>>,
+    pub choice_fps: Ordered<String, Vec<Footprint>>,
+    pub edge_vars: Ordered<String, Vec<String>>,
+    pub choice_at: Ordered<String, Vec<String>>,
+}
+
+impl Pads {
+    /// `shape` among `node`'s pads, last; `chosen` where it is a pad of a
+    /// via whose cuts the solve chooses (`choice_ids`).
+    fn push(&mut self, node: &str, shape: Shape, chosen: bool) {
+        // Python's KeyError where `caps` doesn't hold the node: it holds
+        // every node.
+        self.caps.get_mut(node).expect("a node's pads").push(shape);
+        self.choice_caps
+            .entry(node.to_string())
+            .or_default()
+            .push(chosen);
+    }
+
+    /// Whether `node`'s `index`th pad is one of a via whose cuts the solve
+    /// chooses, by its first option (`id(s) in choice_ids`). Each pad is
+    /// marked as it is pushed.
+    pub fn of_choice(&self, node: &str, index: usize) -> bool {
+        self.choice_caps
+            .get(node)
+            .and_then(|marks| marks.get(index))
+            .copied()
+            .expect("a pad's mark")
+    }
+
+    /// `node`'s pads but those of the vias whose cuts the solve chooses,
+    /// in their order.
+    fn unchosen(&self, node: &str) -> impl Iterator<Item = &Shape> {
+        let pads = self.caps.get(node).expect("a node's pads");
+        pads.iter()
+            .enumerate()
+            .filter(move |&(i, _)| !self.of_choice(node, i))
+            .map(|(_, s)| s)
+    }
+
+    /// `caps[node]`, with the pads of each via whose choice `pick` names as
+    /// that option, and none of another choice's (`caps_of`).
+    pub fn caps_of(&self, node: &str, pick: &Pick) -> Vec<Shape> {
+        let Some(at) = self.choice_at.get(node) else {
+            return self.caps.get(node).expect("a node's pads").clone();
+        };
+        let mut out: Vec<Shape> = self.unchosen(node).cloned().collect();
+        for v in at {
+            let choice = &self.chosen_of.get(v.as_str()).expect("a via's choice").0;
+            let Some(k) = picked(pick, &choice.name) else {
+                continue;
+            };
+            let option = &self
+                .option_pads
+                .get(v.as_str())
+                .expect("a via's pads by option")[k];
+            if node == v {
+                out.extend(option.iter().cloned());
+            } else {
+                let layers = self.layers.get(node).expect("a node's metals");
+                out.extend(option.iter().filter(|s| layers.contains(&s.layer)).cloned());
+            }
+        }
+        out
+    }
+
+    /// The choices of the vias whose pads `caps` holds at `at`, each once,
+    /// in the order found (`choices_at`).
+    pub fn choices_at(&self, at: &[&str]) -> Vec<CutChoice> {
+        let mut found: Ordered<String, CutChoice> = Ordered::new();
+        for node in at {
+            for v in self.choice_at.get(*node).into_iter().flatten() {
+                let choice = &self.chosen_of.get(v.as_str()).expect("a via's choice").0;
+                found.setdefault(choice.name.clone(), || choice.clone());
+            }
+        }
+        found.iter().map(|(_, c)| c.clone()).collect()
+    }
+}
+
+/// `pick`'s option of the choice `name`, None where it names none.
+fn picked(pick: &Pick, name: &str) -> Option<usize> {
+    pick.iter().find(|(n, _)| n == name).map(|&(_, k)| k)
+}
+
+/// The one solve's relations that the graph states (`constraints`), before
+/// the keep-off and the rows' own, with the variables that it pins, in the
+/// order given (`pinned`); the footprints, a straight run's as one, and
+/// each segment's own; the pads at each node and of each choice (`Pads`)
+/// and the rows of each option (`OptionRows`); the first vias above a
+/// matched device's metal (`matched_vias`); what the orders keep apart by
+/// and the orders that the layout states of those that a picture leaves
+/// open; the accesses whose cuts the solve chooses, with their choices,
+/// and what their bounds read (`bounds`); and the joints of each shape
+/// drawn before the routing (`proofs::native_joints`) (`Assembled`); and the
+/// reading that it holds, as the assembly left it (`read`).
+pub struct Assembled<'a, 'r, S: Solver + Clone> {
+    pub read: &'a Read<'r>,
+    pub constraints: Constraints<S>,
+    pub pinned: Vec<(String, i64)>,
+    pub footprints: Vec<Footprint>,
+    pub local_segments: Ordered<String, Footprint>,
+    pub pad_sets: Pads,
+    pub option_rows: OptionRows,
+    pub around: Ordered<String, Around>,
+    pub order_spaces: OrderSpaces<'a>,
+    pub stated_held: Vec<SpatialOrder>,
+    pub access_choice: Ordered<String, Vec<CutChoice>>,
+    pub lanes: Lanes<'a>,
+    pub joints: Vec<BTreeSet<String>>,
+}
+
+impl<S: Solver + Clone> Assembled<'_, '_, S> {
+    /// The accesses' bounds by native metal in their lanes, by the proofs
+    /// that the caller gives (`bounds`, `graph_rows::access_bounds`).
+    pub fn bounds<T: Solver + Clone>(
+        &self,
+        proofs: &mut Constraints<T>,
+        capsf: Option<graph_rows::Caps>,
+        only: Option<&str>,
+    ) -> Result<(Vec<Wide>, Vec<AccessBound>), graph_rows::Error> {
+        graph_rows::access_bounds(&self.lanes, proofs, capsf, only)
+    }
+
+    /// `shape`, `owner`'s, drawn before the routing, moving with its row
+    /// and its frame (`moving`, `_shape_moving`), where the constraints
+    /// don't pin them.
+    pub fn moving(&self, held: &RowsHeld, owner: &str, shape: &Shape) -> Footprint {
+        placing::moving(
+            &self.constraints.pinned,
+            owner,
+            shape,
+            &held.shape_rows,
+            &held.rows_at,
+            &held.shape_frames,
+        )
+    }
+}
+
+/// `difference` stated (`constraints.add(*difference)`), refused where the
+/// Constraints would hold it past their 64 bits.
+fn add<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    difference: &Wide,
+) -> Result<(), Error> {
+    constraints.add(
+        &difference.before,
+        &difference.after,
+        difference.distance,
+        &difference.reason,
+        &difference.names,
+        "",
+    )?;
+    Ok(())
+}
+
+/// The names of a relation, as the Python's tuples of them.
+fn names(of: &[&str]) -> Vec<String> {
+    of.iter().map(|n| n.to_string()).collect()
+}
+
+/// `name`'s value in `map`. Panics where it has none, where the Python
+/// raises KeyError: the reading holds every node's.
+fn of<'m, V>(map: &'m Ordered<String, V>, name: &str) -> &'m V {
+    map.get(name)
+        .unwrap_or_else(|| panic!("{name}, a KeyError in the Python"))
+}
+
+/// A via's pads as the rules draw them, of no known source, as the
+/// Python's `Shape(layer, rect, net)`.
+fn shapes_of(drawn: Vec<devices::Shape>) -> Vec<Shape> {
+    drawn
+        .into_iter()
+        .map(|s| Shape::new(&s.layer, s.rect, &s.net))
+        .collect()
+}
+
+/// `regions`, by cut, that via `n`'s cuts fill, as the rules' `_core` takes
+/// them (`_regions_held`): refused where an edge of one passes the 64 bits
+/// in which it takes a rectangle, before it takes them, in the Python's
+/// words.
+fn regions_held(n: &Via, regions: &Ordered<String, Region>) -> Result<Vec<(String, Rect)>, Error> {
+    regions
+        .iter()
+        .map(|(cut, region)| match region.rect() {
+            Some(rect) => Ok((cut.clone(), rect)),
+            None => Err(Error::Layout(format!(
+                "{}: its {cut} cuts' region {}, past the 64 bits in which the rules take a \
+                 rectangle",
+                n.name,
+                region.text()
+            ))),
+        })
+        .collect()
+}
+
+/// What `_pads` gives besides the pads: the access landings that a small
+/// native gate pad sizes, by the pin's layer; the first vias above a
+/// matched device's metal, with how far their first cut's pads enclose it,
+/// and the squares that it keeps within each pin (`matched_vias`); and the
+/// metals that each net's width leaves out.
+struct Padded {
+    sized_landings: Ordered<String, String>,
+    around: Ordered<String, Around>,
+    within: Ordered<String, Vec<Region>>,
+    left_out: HashMap<String, Vec<String>>,
+}
+
+/// The pads at each node, none yet, and of the vias of `choices` (`Pads`);
+/// what `Padded` holds; and each choice's options' rows, none yet
+/// (`_pads`).
+fn pads(
+    read: &Read,
+    pins: &Ordered<String, Shape>,
+    choices: &[CutChoice],
+) -> Result<(Pads, Padded, OptionRows), Error> {
+    let (graph, nodes, terminals, tech) = (&read.graph, &read.nodes, &read.terminals, read.tech);
+    let mut caps = Ordered::new();
+    for (n, _) in nodes.iter() {
+        caps.insert(n.clone(), Vec::new());
+    }
+    // A small native gate pad cannot credit the access's area. Size its
+    // landing instead of requiring an independently area-sized escape as
+    // well.
+    let mut sized_landings = Ordered::new();
+    for access in &graph.accesses {
+        let Some(terminal) = terminals.get(access.pin.as_str()) else {
+            continue;
+        };
+        let auto = matches!(
+            &of(nodes, &access.pin).kind,
+            Some(Kind::Pin(pin)) if pin.native_area.as_known() == Some(NativeArea::AUTO)
+        );
+        if auto
+            && !read
+                .native_area
+                .contains(&(access.pin.clone(), terminal.layer.clone()))
+        {
+            sized_landings.insert(access.landing.clone(), terminal.layer.clone());
+        }
+    }
+    // The first vias above a matched device's metal (`Rows.matched`).
+    let (around, within) = cuts::matched_vias(read.request, graph, nodes, pins, tech)?;
+    // The metals that each net's width leaves out (layers=), where its
+    // vias' pads stay those of one cut.
+    let mut left_out: HashMap<String, Vec<String>> = HashMap::new();
+    for w in graph.widths.iter().filter(|w| !w.layers.is_empty()) {
+        let left: Vec<String> = tech
+            .pdk()
+            .layout
+            .metals
+            .iter()
+            .skip(1)
+            .filter(|m| !w.layers.contains(m))
+            .cloned()
+            .collect();
+        for net in &w.nets {
+            left_out.insert(net.clone(), left.clone());
+        }
+    }
+    // The vias whose cuts the solve chooses, each with its choice and the
+    // cuts of its stack that the choice covers; and each choice's options'
+    // differences, which `choose_cuts` states.
+    let mut chosen_of = Ordered::new();
+    let mut option_rows = OptionRows::default();
+    for c in choices {
+        for (v, cuts) in &c.members {
+            chosen_of.insert(v.clone(), (c.clone(), cuts.clone()));
+        }
+    }
+    for c in choices {
+        option_rows
+            .by
+            .insert(c.name.clone(), vec![Vec::new(); c.options.len()]);
+    }
+    let pad_sets = Pads {
+        caps,
+        choice_caps: HashMap::new(),
+        chosen_of,
+        layers: read.layers.clone(),
+        option_pads: Ordered::new(),
+        kind_pads: Ordered::new(),
+        option_within: Ordered::new(),
+        choice_fps: Ordered::new(),
+        edge_vars: Ordered::new(),
+        choice_at: Ordered::new(),
+    };
+    let padded = Padded {
+        sized_landings,
+        around,
+        within,
+        left_out,
+    };
+    Ok((pad_sets, padded, option_rows))
+}
+
+/// A via's pads, the layer of the native pin whose landing it sizes, and
+/// the regions that its cuts fill with arrays (`_via_pads`).
+type ViaPads = (Vec<Shape>, Option<String>, Ordered<String, widths::Region>);
+
+/// Via `n`'s pads, its first option's where the solve chooses its cuts,
+/// with its pads for each of the kind's ways and by option (`pad_sets`);
+/// the layer of the native pin whose landing it sizes, if it does; and the
+/// regions that its cuts fill with arrays (`_via_pads`).
+fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Result<ViaPads, Error> {
+    let tech = read.tech;
+    let alias = of(&read.alias, &n.name);
+    let net = of(&read.nets, &n.name);
+    // Incident runs meet area directly or through checked native metal.
+    // Pads need enclosure, not another independent area rectangle.
+    let mut landed: BTreeSet<String> = match &n.at {
+        Some(at) if read.terminals.contains_key(at.as_str()) => read
+            .layers
+            .get(at.as_str())
+            .expect("a node's metals")
+            .clone(),
+        _ => BTreeSet::new(),
+    };
+    if n.on.as_option().is_some() {
+        // The track's metal, which meets area.
+        landed.insert(n.bottom.clone());
+    }
+    let meeting: &[Segment] = read.incident.get(alias.as_str()).map_or(&[], Vec::as_slice);
+    landed.extend(meeting.iter().map(|s| s.layer.clone()));
+    let sized = padded.sized_landings.get(n.name.as_str()).cloned();
+    if let Some(sized) = &sized {
+        landed.remove(sized);
+    }
+    let around = padded.around.get(n.name.as_str());
+    let continued: BTreeSet<String> = read.continued.iter().map(|(s, _)| s.clone()).collect();
+    let left = padded
+        .left_out
+        .get(net.as_str())
+        .map_or(&[][..], Vec::as_slice);
+    let regions = widths::arrays(
+        tech,
+        n,
+        meeting,
+        &read.stated,
+        &continued,
+        &read.terminals,
+        &read.rails,
+        &read.tracks,
+        left,
+        around,
+    )?;
+    let landed: Vec<String> = landed.into_iter().collect();
+    let drawn = |regions: &Ordered<String, Region>| -> Result<Vec<Shape>, Error> {
+        let stack = Stack {
+            landed: landed.clone(),
+            regions: regions_held(n, regions)?,
+            around: around.cloned().unwrap_or_default(),
+            ..Stack::default()
+        };
+        Ok(shapes_of(primitives::via(
+            tech, &n.bottom, &n.top, 0, 0, net, &stack,
+        )?))
+    };
+    let mut pads = drawn(&regions)?;
+    if let Some((choice, mine)) = pad_sets.chosen_of.get(n.name.as_str()).cloned() {
+        // Its pads for each of the kind's ways, one cut or two along either
+        // axis, whatever its options, which name the ways.
+        let mut ways: Ordered<Way, Vec<Shape>> = Ordered::new();
+        ways.insert(Way::One, pads.clone());
+        let mut inside: Ordered<Way, Option<Region>> = Ordered::new();
+        inside.insert(Way::One, None);
+        for axis in [Way::X, Way::Y] {
+            let mut axes: Ordered<String, Way> = Ordered::new();
+            for cut in &mine {
+                axes.insert(cut.clone(), axis);
+            }
+            let at = n.at.as_deref();
+            let mut squares: Ordered<String, Vec<Region>> = Ordered::new();
+            if let Some(at) = at.filter(|at| padded.within.contains_key(*at)) {
+                squares.insert(at.to_string(), Vec::new());
+            }
+            via_rows::within_two(tech, n, &read.terminals, &axes, &mut squares)?;
+            let square = at
+                .and_then(|at| squares.get(at))
+                .and_then(|found| found.first())
+                .copied();
+            inside.insert(axis, square);
+            let two = via_rows::two_cuts(tech, n, &regions, &axes, around)?;
+            ways.insert(axis, drawn(&two)?);
+        }
+        let by_option: Vec<Vec<Shape>> = choice
+            .options
+            .iter()
+            .map(|o| ways.get(&way(o)).expect("a way's pads").clone())
+            .collect();
+        let within: Vec<Option<Region>> = choice
+            .options
+            .iter()
+            .map(|o| *inside.get(&way(o)).expect("a way's square"))
+            .collect();
+        pads = by_option[0].clone();
+        pad_sets.kind_pads.insert(n.name.clone(), ways);
+        pad_sets.option_pads.insert(n.name.clone(), by_option);
+        pad_sets.option_within.insert(n.name.clone(), within);
+    }
+    Ok((pads, sized, regions))
+}
+
+/// The area of `r`, exact, as the Python's int of two spans.
+fn area(r: &Rect) -> u128 {
+    let span = |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
+    span(r.x0, r.x1) * span(r.y0, r.y1)
+}
+
+/// Via `n`'s `pads` as footprints and at the nodes that hold them, by
+/// option where the solve chooses its cuts, at its pin or junction and on
+/// its track; and why its pads are as wide as they are, and whether a
+/// landing's pad meets its pin's native area (`_via_placed`).
+#[allow(clippy::too_many_arguments)]
+fn via_placed<S: Solver + Clone>(
+    read: &mut Read,
+    pad_sets: &mut Pads,
+    n: &Via,
+    pads: Vec<Shape>,
+    sized: Option<String>,
+    stated_regions: &Ordered<String, widths::Region>,
+    constraints: &mut Constraints<S>,
+    footprints: &mut Vec<Footprint>,
+    option_rows: &mut OptionRows,
+) -> Result<(), Error> {
+    let tech = read.tech;
+    let alias = of(&read.alias, &n.name).clone();
+    let net = of(&read.nets, &n.name).clone();
+    if !stated_regions.is_empty() {
+        // Its arrays' pads, which a width makes, as a conflict says.
+        let across = stated_regions
+            .iter()
+            .map(|(_, r)| (r.x1 - r.x0).max(r.y1 - r.y0))
+            .max()
+            .expect("a region");
+        let why = format!(
+            "its cuts arrays, its pads up to {} um across by {}",
+            um(across),
+            widths::named(&read.graph.widths, &net)
+        );
+        read.widened_by.insert(n.name.clone(), why);
+    }
+    if let Some(sized) = &sized {
+        let mut meets = false;
+        for s in pads.iter().filter(|s| s.layer == *sized) {
+            let need = tech.area(sized)?;
+            if need <= 0 || area(&s.rect) >= need.unsigned_abs().into() {
+                meets = true;
+                break;
+            }
+        }
+        if meets {
+            read.native_area.insert((alias.clone(), sized.clone()));
+        }
+    }
+    let chosen = pad_sets.chosen_of.get(n.name.as_str()).cloned();
+    if let Some((choice, _)) = &chosen {
+        pad_sets
+            .choice_at
+            .setdefault(n.name.clone(), Vec::new)
+            .push(n.name.clone());
+        if let Some(at) = &n.at {
+            pad_sets
+                .choice_at
+                .setdefault(at.clone(), Vec::new)
+                .push(n.name.clone());
+        }
+        let options = pad_sets
+            .option_pads
+            .get(n.name.as_str())
+            .expect("a via's pads by option");
+        let (fps, variables, rows) =
+            via_rows::choice_footprints(&n.name, &net, options, &alias, tech.grid());
+        let by = option_rows
+            .by
+            .get_mut(choice.name.as_str())
+            .expect("a choice's options");
+        for (k, differences) in rows.iter().enumerate() {
+            by[k].extend(differences.iter().cloned());
+        }
+        for difference in via_rows::edge_bounds(&rows) {
+            add(constraints, &difference)?;
+        }
+        footprints.extend(fps.iter().cloned());
+        pad_sets.choice_fps.insert(n.name.clone(), fps);
+        pad_sets.edge_vars.insert(n.name.clone(), variables);
+    } else {
+        let joins = BTreeSet::from([alias.clone()]);
+        footprints.extend(
+            pads.iter()
+                .map(|s| placing::at(&n.name, &n.name, s, joins.clone())),
+        );
+    }
+    let of_choice = chosen.is_some();
+    for s in &pads {
+        pad_sets.push(&n.name, s.clone(), of_choice);
+    }
+    if let Some(at) = &n.at {
+        for axis in ["x", "y"] {
+            constraints.equal(
+                &format!("{}.{axis}", n.name),
+                &format!("{at}.{axis}"),
+                &format!("{} at {at}", n.name),
+                &names(&[&n.name, at]),
+                "",
+            )?;
+        }
+        let layers = read.layers.get(at.as_str()).expect("a node's metals");
+        for s in pads.iter().filter(|s| layers.contains(&s.layer)) {
+            pad_sets.push(at, s.clone(), of_choice);
+        }
+    }
+    if n.on.as_option().is_some() {
+        // On the track's line, at or between its ends' x, the left one
+        // first along the track's run.
+        let Track {
+            ends: (first, last),
+            ..
+        } = of(&read.tracks, &n.name);
+        constraints.equal(
+            &format!("{}.y", n.name),
+            &format!("{first}.y"),
+            &format!("{}: on the track of {first} and {last}", n.name),
+            &names(&[&n.name, first]),
+            "",
+        )?;
+        for (low, high, word) in [
+            (first, &n.name, format!("no further left than {first}")),
+            (&n.name, last, format!("no further right than {last}")),
+        ] {
+            let end = if low == first { first } else { last };
+            constraints.add(
+                &format!("{low}.x"),
+                &format!("{high}.x"),
+                0,
+                &format!("{}: on its track, {word}", n.name),
+                &names(&[&n.name, end]),
+                "",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Why each point at the end of a wire of a stated width is as wide as it
+/// is, where nothing else says (`read.widened_by`, `_ends_widened`).
+fn ends_widened(read: &mut Read) {
+    if read.stated.is_empty() {
+        return;
+    }
+    for n in &read.graph.nodes {
+        let name = proofs::name(n);
+        if matches!(n.kind, Some(Kind::Pin(_))) || read.widened_by.contains_key(name) {
+            continue;
+        }
+        let point = of(&read.alias, name);
+        let widest = read
+            .graph
+            .segments
+            .iter()
+            .filter(|s| {
+                read.stated.contains(&s.name)
+                    && (of(&read.alias, &s.start) == point || of(&read.alias, &s.end) == point)
+            })
+            .map(|s| s.width)
+            .max();
+        if let Some(widest) = widest {
+            let why = format!(
+                "at the end of a wire {} um wide by {}",
+                um(widest.into()),
+                widths::named(&read.graph.widths, of(&read.nets, name))
+            );
+            read.widened_by.insert(name.to_string(), why);
+        }
+    }
+}
+
+/// Each segment's relations, along and across, its length in the
+/// objective, its pads at its ends (`pad_sets.caps`) and its footprint
+/// (`_segment_footprints`).
+fn segment_footprints<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &mut Pads,
+    constraints: &mut Constraints<S>,
+    footprints: &mut Vec<Footprint>,
+) -> Result<(), Error> {
+    let tech = read.tech;
+    for s in &read.graph.segments {
+        let wide = placing::wide(tech, s.width, &s.layer)?;
+        let half = floor_div_wide(wide, 2);
+        let (along, across) = if horizontal(s) {
+            ("x", "y")
+        } else {
+            ("y", "x")
+        };
+        let towards = direction(s);
+        constraints.equal(
+            &format!("{}.{across}", s.start),
+            &format!("{}.{across}", s.end),
+            &format!("{}: {towards} alignment", s.name),
+            &names(&[&s.name]),
+            "",
+        )?;
+        let (before, after) = if matches!(towards, "right" | "up") {
+            (&s.start, &s.end)
+        } else {
+            (&s.end, &s.start)
+        };
+        constraints.add(
+            &format!("{before}.{along}"),
+            &format!("{after}.{along}"),
+            tech.grid().into(),
+            &format!("{}: positive {towards} length", s.name),
+            &names(&[&s.name]),
+            "",
+        )?;
+        // A wire to a boundary is as long as the edge makes it, and a wire
+        // to a reaching end as long as its counterparts make it.
+        let held = |n: &str| read.boundaries.contains_key(n) || read.reaching.contains_key(n);
+        if !held(&s.start) && !held(&s.end) {
+            for (endpoint, coefficient) in [(after, 1), (before, -1)] {
+                let variable = format!("{endpoint}.{along}");
+                let was = constraints
+                    .objective
+                    .get(variable.as_str())
+                    .copied()
+                    .unwrap_or(0);
+                constraints.objective.insert(variable, was + coefficient);
+            }
+        }
+        let net = of(&read.nets, &s.start);
+        let edge = |v: i128| i64::try_from(v).expect("a wire's half of 64 bits");
+        let square = Rect::checked(edge(-half), edge(-half), edge(half), edge(half))
+            .unwrap_or_else(|e| panic!("{e}"));
+        for end in [&s.start, &s.end] {
+            let cap = Shape::new(&s.layer, square, net);
+            pad_sets.push(end, cap.clone(), false);
+            if let Some(Kind::Via(via)) = &of(&read.nodes, end).kind
+                && let Some(at) = &via.at
+            {
+                pad_sets.push(at, cap, false);
+            }
+        }
+        let joins = BTreeSet::from([
+            of(&read.alias, &s.start).clone(),
+            of(&read.alias, &s.end).clone(),
+        ]);
+        let (x0, y0, x1, y1) = if horizontal(s) {
+            (
+                Expr::new(&format!("{before}.x"), -half),
+                Expr::new(&format!("{}.y", s.start), -half),
+                Expr::new(&format!("{after}.x"), half),
+                Expr::new(&format!("{}.y", s.start), half),
+            )
+        } else {
+            (
+                Expr::new(&format!("{}.x", s.start), -half),
+                Expr::new(&format!("{before}.y"), -half),
+                Expr::new(&format!("{}.x", s.start), half),
+                Expr::new(&format!("{after}.y"), half),
+            )
+        };
+        footprints.push(Footprint {
+            owner: s.name.clone(),
+            layer: s.layer.clone(),
+            net: net.clone(),
+            x0,
+            y0,
+            x1,
+            y1,
+            joins,
+            of: Vec::new(),
+        });
+    }
+    Ok(())
+}
+
+/// What a run's least length depends on: its layer, whether it runs along
+/// x, its width, and the rectangles on its layer of the pads before and
+/// after it.
+type RunKey = (String, bool, i128, Vec<Rect>, Vec<Rect>);
+
+/// How long `run` must be between the pads `before` and `after` it
+/// (`graph_rows::least_length`), held in `least_lengths` by what it
+/// depends on (`_run_length`).
+fn run_length(
+    tech: &Tech,
+    least_lengths: &mut HashMap<RunKey, i128>,
+    run: &Segment,
+    before: &[Shape],
+    after: &[Shape],
+    wide: i128,
+) -> Result<i128, Error> {
+    let on = |pads: &[Shape]| -> Vec<Rect> {
+        pads.iter()
+            .filter(|s| s.layer == run.layer)
+            .map(|s| s.rect)
+            .collect()
+    };
+    let key = (
+        run.layer.clone(),
+        horizontal(run),
+        wide,
+        on(before),
+        on(after),
+    );
+    if let Some(&found) = least_lengths.get(&key) {
+        return Ok(found);
+    }
+    let found = graph_rows::least_length(tech, run, before, after, wide)?;
+    least_lengths.insert(key, found);
+    Ok(found)
+}
+
+/// `footprints` with each straight run's segments as one footprint, each
+/// run as long as its pads' area needs, by option where the solve chooses
+/// its pads (`site_picks`); and each segment's own footprint
+/// (`_run_footprints`).
+fn run_footprints<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &Pads,
+    constraints: &mut Constraints<S>,
+    footprints: &[Footprint],
+    option_rows: &mut OptionRows,
+) -> Result<(Vec<Footprint>, Ordered<String, Footprint>), Error> {
+    let tech = read.tech;
+    // Area belongs to a continuous straight run, not each authored
+    // subdivision. Keep local footprints for order/export references; use
+    // the union for physical separation and emission.
+    let segment_names: BTreeSet<&str> = read
+        .graph
+        .segments
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    let mut local_segments: Ordered<String, Footprint> = Ordered::new();
+    for f in footprints
+        .iter()
+        .filter(|f| segment_names.contains(f.owner.as_str()))
+    {
+        local_segments.insert(f.owner.clone(), f.clone());
+    }
+    // The least lengths of runs, by what they depend on: most runs end at
+    // pads like others'.
+    let mut least_lengths: HashMap<RunKey, i128> = HashMap::new();
+    let mut physical: Vec<Footprint> = footprints
+        .iter()
+        .filter(|f| !local_segments.contains_key(f.owner.as_str()))
+        .cloned()
+        .collect();
+    for run in &read.runs {
+        let (first, last) = (&run[0], &run[run.len() - 1]);
+        let wide = placing::wide(tech, first.width, &first.layer)?;
+        let along = if horizontal(first) { "x" } else { "y" };
+        let towards = direction(first);
+        let (before, after) = if matches!(towards, "right" | "up") {
+            (&first.start, &last.end)
+        } else {
+            (&last.end, &first.start)
+        };
+        let run_names: Vec<String> = run.iter().map(|s| s.name.clone()).collect();
+        let area = format!("run of {}: minimum area", run_names.join(", "));
+        let ending = pad_sets.choices_at(&[before.as_str(), after.as_str()]);
+        let native = run.iter().any(|s| {
+            [&s.start, &s.end].iter().any(|n| {
+                read.native_area
+                    .contains(&(of(&read.alias, n).clone(), first.layer.clone()))
+            })
+        });
+        let (from, to) = (format!("{before}.{along}"), format!("{after}.{along}"));
+        let least_run = if native {
+            i128::from(tech.grid())
+        } else if !ending.is_empty() {
+            // As long as the pads at its ends of each combination of the
+            // options of the choices there need (`site_picks`), which that
+            // combination holds; at least the least of them, which any
+            // does.
+            let picks = via_rows::site_picks(&ending, &area, true)?;
+            let mut lengths = Vec::new();
+            for p in &picks {
+                lengths.push(run_length(
+                    tech,
+                    &mut least_lengths,
+                    first,
+                    &pad_sets.caps_of(before, p),
+                    &pad_sets.caps_of(after, p),
+                    wide,
+                )?);
+            }
+            let mut least: Option<i128> = None;
+            for p in via_rows::free_picks(&ending, &area)? {
+                let length = run_length(
+                    tech,
+                    &mut least_lengths,
+                    first,
+                    &pad_sets.caps_of(before, &p),
+                    &pad_sets.caps_of(after, &p),
+                    wide,
+                )?;
+                least = Some(least.map_or(length, |l| l.min(length)));
+            }
+            let run_refs: Vec<&str> = run_names.iter().map(String::as_str).collect();
+            for (pick, length) in picks.iter().zip(lengths) {
+                option_rows
+                    .of(pick)
+                    .push(Wide::new(&from, &to, length, &area, &run_refs));
+            }
+            // Python's ValueError of `min` where no pick is free: every
+            // group gives one at least.
+            least.expect("a free pick")
+        } else {
+            run_length(
+                tech,
+                &mut least_lengths,
+                first,
+                of(&pad_sets.caps, before),
+                of(&pad_sets.caps, after),
+                wide,
+            )?
+        };
+        constraints.add(&from, &to, least_run, &area, &run_names, "")?;
+        let head = of(&local_segments, &first.name);
+        let tail = of(&local_segments, &last.name);
+        let mut joins = BTreeSet::new();
+        for s in run {
+            joins.insert(of(&read.alias, &s.start).clone());
+            joins.insert(of(&read.alias, &s.end).clone());
+        }
+        physical.push(Footprint {
+            x0: if towards == "left" {
+                &tail.x0
+            } else {
+                &head.x0
+            }
+            .clone(),
+            x1: if towards == "right" {
+                &tail.x1
+            } else {
+                &head.x1
+            }
+            .clone(),
+            y0: if towards == "down" {
+                &tail.y0
+            } else {
+                &head.y0
+            }
+            .clone(),
+            y1: if towards == "up" { &tail.y1 } else { &head.y1 }.clone(),
+            joins,
+            ..head.clone()
+        });
+    }
+    Ok((physical, local_segments))
+}
+
+/// What each of `footprints` is joined to of the metal that it may
+/// overlap: a landing's pad on its track's layer, the track's run, and a
+/// run's ends, the run; and the landings refused that the rules keep from
+/// their tracks' cuts (`unstacked`) (`_joins`).
+fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
+    // A landing's pad on its track's layer is the track's metal: joined to
+    // the track's run, to its ends, and, through the run, to the other pads
+    // on it, wherever along the track the landing stands.
+    let mut owned: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, f) in footprints.iter().enumerate() {
+        owned.entry(f.owner.as_str()).or_default().push(i);
+    }
+    let mut joined: Vec<(usize, String)> = Vec::new();
+    for (name, track) in read.tracks.iter() {
+        let Some(run) = &track.run else {
+            continue;
+        };
+        for &i in owned.get(run[0].name.as_str()).into_iter().flatten() {
+            joined.push((i, of(&read.alias, name).clone()));
+        }
+    }
+    for (i, joint) in joined {
+        footprints[i].joins.insert(joint);
+    }
+    // End pads joined by one selected straight conductor are parts of that
+    // conductor, even if their minimum-area metal overlaps. The runs that
+    // each point ends a segment of, by the run's layer.
+    let mut ending: HashMap<(&str, &str), BTreeSet<String>> = HashMap::new();
+    for run in &read.runs {
+        for s in run {
+            for end in [&s.start, &s.end] {
+                ending
+                    .entry((run[0].layer.as_str(), end.as_str()))
+                    .or_default()
+                    .insert(format!("$run:{}", run[0].name));
+            }
+        }
+    }
+    for f in footprints.iter_mut() {
+        let mut joins: BTreeSet<String> = ending
+            .get(&(f.layer.as_str(), f.owner.as_str()))
+            .cloned()
+            .unwrap_or_default();
+        if let Some(landing) = read.landings.get(f.owner.as_str())
+            && let Some(on) = landing.on.as_option()
+            && f.layer == landing.bottom
+        {
+            let track = of(&read.tracks, &landing.name);
+            joins.insert(of(&read.alias, &on.first).clone());
+            joins.insert(of(&read.alias, &on.second).clone());
+            if let Some(run) = &track.run {
+                joins.insert(format!("$run:{}", run[0].name));
+            }
+        }
+        if !joins.is_empty() {
+            // As the Python makes the footprint again, of no fill's objects.
+            f.joins.extend(joins);
+            f.of = Vec::new();
+        }
+    }
+    graph_rows::unstacked(
+        read.tech,
+        &read.landings,
+        &read.tracks,
+        footprints,
+        &read.alias,
+    )?;
+    Ok(())
+}
+
+/// The window that `name`'s pin holds what lands on it in (its rects about
+/// the pin's point, `native`, exact): its terminal shrunk by them, across
+/// the rows from the row's offset, which the pin moves with, across the
+/// frames from its frame's; with `centred`, at its middle across a rail,
+/// whose height a conflict says (`rail`) (`_window`). Refused where that
+/// middle passes the 64 bits in which the rules' `_core` takes it, before it
+/// takes it, in the Python's words.
+fn window(
+    tech: &Tech,
+    held_rows: &RowsHeld,
+    name: &str,
+    terminal: &Shape,
+    native: &[Region],
+    centred: bool,
+    rail: &str,
+) -> Result<Vec<Wide>, via_rows::Error> {
+    let mut out = Vec::new();
+    let pad = native.iter().copied().reduce(|a, b| Region {
+        x0: a.x0.min(b.x0),
+        y0: a.y0.min(b.y0),
+        x1: a.x1.max(b.x1),
+        y1: a.y1.max(b.y1),
+    });
+    let row = held_rows.pin_rows.get(name).map_or("$zero", String::as_str);
+    let frame = held_rows
+        .pin_frames
+        .get(name)
+        .map_or("$zero", String::as_str);
+    let t = Region::of(&terminal.rect);
+    let shrunk = |edge: i128, by: Option<i128>| edge - by.unwrap_or(0);
+    for (axis, mut low, mut high, base) in [
+        (
+            "x",
+            shrunk(t.x0, pad.map(|p| p.x0)),
+            shrunk(t.x1, pad.map(|p| p.x1)),
+            frame,
+        ),
+        (
+            "y",
+            shrunk(t.y0, pad.map(|p| p.y0)),
+            shrunk(t.y1, pad.map(|p| p.y1)),
+            row,
+        ),
+    ] {
+        let at = i128::from(held_rows.rows_at.get(base).copied().unwrap_or(0));
+        if centred && axis == "y" && low < high {
+            // The rules' `_core` takes the middle in 64 bits: refused past
+            // them, before it takes it.
+            let middle = floor_div_wide(low + high, 2);
+            let Ok(taken) = i64::try_from(middle) else {
+                return Err(via_rows::Error::Layout(format!(
+                    "{name}: the middle of its native {} pin window, {middle} nm, past the 64 \
+                     bits in which the rules take a length",
+                    terminal.layer
+                )));
+            };
+            let snapped = tech.snap_down(taken)?;
+            low = snapped.into();
+            high = snapped.into();
+        }
+        // Where what lands on the pin is wider than its window, the two
+        // contradict whatever else holds: say both sizes.
+        let mut why = rail.to_string();
+        if low > high
+            && let Some(pad) = pad
+        {
+            let (size, landing, word, more) = if axis == "x" {
+                (t.width(), pad.width(), "wide", "wider")
+            } else {
+                (t.height(), pad.height(), "tall", "taller")
+            };
+            why += &format!(
+                " (the {} that lands on it, {} um {word}, is {more} than the window, {} um)",
+                terminal.layer,
+                um(landing),
+                um(size)
+            );
+        }
+        out.push(Wide::new(
+            base,
+            &format!("{name}.{axis}"),
+            low - at,
+            &format!(
+                "{name}: native {} pin window lower {axis}{why}",
+                terminal.layer
+            ),
+            &[name],
+        ));
+        out.push(Wide::new(
+            &format!("{name}.{axis}"),
+            base,
+            at - high,
+            &format!(
+                "{name}: native {} pin window upper {axis}{why}",
+                terminal.layer
+            ),
+            &[name],
+        ));
+    }
+    Ok(out)
+}
+
+/// Each pin's window, which holds what lands on it, by option where the
+/// solve chooses the cuts of what lands on it (`pin_windows`, `_windows`).
+fn windows<S: Solver + Clone>(
+    read: &Read,
+    held_rows: &RowsHeld,
+    pad_sets: &Pads,
+    within: &Ordered<String, Vec<Region>>,
+    option_rows: &mut OptionRows,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    let (tech, terminals, rails, widened_by) =
+        (read.tech, &read.terminals, &read.rails, &read.widened_by);
+    // Every pin is a landing window, shrunk by its selected native
+    // footprints. An exported pin needs no routing of its own: its point is
+    // in its window.
+    let exported: BTreeSet<String> = read
+        .graph
+        .exports
+        .iter()
+        .map(|e| e.segment.clone())
+        .collect();
+    // A rail's height where a via of a stated width's arrays lands on it,
+    // as a conflict says, as the rail holds the via's pads.
+    let mut held: HashMap<String, String> = HashMap::new();
+    for n in &read.graph.nodes {
+        let Some(Kind::Via(via)) = &n.kind else {
+            continue;
+        };
+        let Some(at) = &via.at else {
+            continue;
+        };
+        if rails.contains(at) && widened_by.contains_key(via.name.as_str()) {
+            let Some(terminal) = terminals.get(at.as_str()) else {
+                continue;
+            };
+            let height = i128::from(terminal.rect.y1) - i128::from(terminal.rect.y0);
+            held.insert(at.clone(), format!(", in a rail {} um tall", um(height)));
+        }
+    }
+    let window_of =
+        |name: &str, terminal: &Shape, pick: &Pick| -> Result<Vec<Wide>, via_rows::Error> {
+            let mut native: Vec<Region> = pad_sets
+                .caps_of(name, pick)
+                .iter()
+                .filter(|s| s.layer == terminal.layer)
+                .map(|s| Region::of(&s.rect))
+                .collect();
+            native.extend(within.get(name).into_iter().flatten().copied());
+            let mut centred = false;
+            for v in pad_sets.choice_at.get(name).into_iter().flatten() {
+                let (choice, cuts) = pad_sets.chosen_of.get(v.as_str()).expect("a via's choice");
+                let Some(k) = picked(pick, &choice.name) else {
+                    continue;
+                };
+                let inner = pad_sets
+                    .option_within
+                    .get(v.as_str())
+                    .expect("a via's squares")[k];
+                if let Some(inner) = inner {
+                    native.push(inner);
+                }
+                centred |= rails.contains(name)
+                    && !widened_by.contains_key(v.as_str())
+                    && !via_choices::axes_of(&choice.options[k], cuts).is_empty();
+            }
+            let rail = held.get(name).map_or("", String::as_str);
+            window(tech, held_rows, name, terminal, &native, centred, rail)
+        };
+    let landings = |name: &str| pad_sets.choices_at(&[name]);
+    via_rows::pin_windows(
+        terminals,
+        &landings,
+        &pad_sets.caps,
+        &exported,
+        rails,
+        &window_of,
+        option_rows,
+        constraints,
+    )?;
+    Ok(())
+}
+
+/// Each node where `anchors` holds it, across the rows from its pin's
+/// row's offset, across the frames from its frame's (`_anchored_nodes`).
+fn anchored_nodes<S: Solver + Clone>(
+    read: &Read,
+    held_rows: &RowsHeld,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    for (node, axis, value, reason) in graph_rows::anchors(
+        read.request,
+        &read.graph,
+        &read.nodes,
+        &read.terminals,
+        &read.runs,
+        &read.continued,
+    ) {
+        let variable = format!("{node}.{axis}");
+        // A wire that continues a rail starts at the rail's middle, which
+        // moves with the rail's row, and at its end, which moves with its
+        // frame.
+        let bases = if axis == "y" {
+            &held_rows.pin_rows
+        } else {
+            &held_rows.pin_frames
+        };
+        let base = bases.get(node.as_str()).map_or("$zero", String::as_str);
+        let value = value - i128::from(held_rows.rows_at.get(base).copied().unwrap_or(0));
+        let named = names(&[&node]);
+        constraints.add(base, &variable, value, &reason, &named, "")?;
+        constraints.add(&variable, base, -value, &reason, &named, "")?;
+    }
+    Ok(())
+}
+
+/// The cell's edges, beyond every node's pads, by option where the solve
+/// chooses them (`edges`, `_cell_edges`).
+fn cell_edges<S: Solver + Clone>(
+    read: &Read,
+    held_rows: &RowsHeld,
+    pad_sets: &Pads,
+    constraints: &mut Constraints<S>,
+    option_rows: &mut OptionRows,
+) -> Result<(), Error> {
+    // The cell's edges hold each choice's pads at each node where its
+    // option holds, an edge being a max of the pads, and always as far as
+    // the least of each group's reach, which any way does, read by the
+    // groups that the vias form without statements, each alone
+    // (`free_groups`).
+    let mut by_option: Ordered<String, Vec<Pick>> = Ordered::new();
+    for (node, _) in pad_sets.choice_at.iter() {
+        let picks = pad_sets
+            .choices_at(&[node.as_str()])
+            .iter()
+            .flat_map(|c| (0..c.options.len()).map(move |k| vec![(c.name.clone(), k)]))
+            .collect();
+        by_option.insert(node.clone(), picks);
+    }
+    let mut least: Ordered<String, Vec<Vec<Pick>>> = Ordered::new();
+    for (node, _) in pad_sets.choice_at.iter() {
+        let groups = via_rows::free_groups(&pad_sets.choices_at(&[node.as_str()]), node)?;
+        least.insert(
+            node.clone(),
+            groups.into_iter().map(|(_, picks)| picks).collect(),
+        );
+    }
+    let mut flat: Ordered<String, Vec<Pick>> = Ordered::new();
+    for (n, picks) in by_option.iter() {
+        let mut all = picks.clone();
+        all.extend(of(&least, n).iter().flatten().cloned());
+        flat.insert(n.clone(), all);
+    }
+    let mut edge_rows: HashMap<String, Vec<Vec<Wide>>> = flat
+        .iter()
+        .map(|(n, picks)| (n.clone(), vec![Vec::new(); picks.len()]))
+        .collect();
+    let mut options: Ordered<String, Vec<Vec<Shape>>> = Ordered::new();
+    for (n, picks) in flat.iter() {
+        options.insert(
+            n.clone(),
+            picks.iter().map(|pick| pad_sets.caps_of(n, pick)).collect(),
+        );
+    }
+    let mut edge_option = |node: &str, i: usize, difference: Wide| {
+        edge_rows.get_mut(node).expect("a node's options' rows")[i].push(difference);
+    };
+    let boundaries: Vec<_> = read.boundaries.iter().map(|(_, b)| b).collect();
+    graph_rows::edges(
+        read.request,
+        constraints,
+        &pad_sets.caps,
+        &boundaries,
+        held_rows.placed,
+        Some(&held_rows.rows_at),
+        Some(&options),
+        Some(&mut edge_option),
+        read.tech,
+    )?;
+    for (node, picks) in by_option.iter() {
+        let rows = edge_rows
+            .get(node.as_str())
+            .expect("a node's options' rows");
+        let mut at = picks.len();
+        for group in of(&least, node) {
+            let free = &rows[at..at + group.len()];
+            at += group.len();
+            for difference in via_rows::edge_bounds(free) {
+                add(constraints, &difference)?;
+            }
+        }
+        for (pick, differences) in picks.iter().zip(rows) {
+            option_rows.of(pick).extend(differences.iter().cloned());
+        }
+    }
+    Ok(())
+}
+
+/// The footprints of each node, segment and object, which the orders keep
+/// apart (`OrderSpaces`): a node's pads, a segment's own and its ends', and
+/// an object's box, which moves with its row and frame; and each segment's
+/// own, which an order of its items' own shapes keeps apart
+/// (`SpatialOrder.own`) (`_extents`).
+type Extents = (
+    Ordered<String, Vec<Footprint>>,
+    Ordered<String, Vec<Footprint>>,
+);
+
+fn extents(
+    read: &Read,
+    held_rows: &RowsHeld,
+    pad_sets: &Pads,
+    footprints: &[Footprint],
+    local_segments: &Ordered<String, Footprint>,
+) -> Extents {
+    let mut extents: Ordered<String, Vec<Footprint>> = Ordered::new();
+    for n in &read.names {
+        extents.insert(n.clone(), Vec::new());
+    }
+    let routed = footprints
+        .iter()
+        .filter(|f| !local_segments.contains_key(f.owner.as_str()))
+        .chain(local_segments.iter().map(|(_, f)| f));
+    for f in routed {
+        extents
+            .get_mut(f.owner.as_str())
+            .unwrap_or_else(|| panic!("{}, a KeyError in the Python", f.owner))
+            .push(f.clone());
+    }
+    for n in &read.graph.nodes {
+        let name = proofs::name(n);
+        let joins = BTreeSet::from([of(&read.alias, name).clone()]);
+        let mut found: Vec<Footprint> = pad_sets
+            .unchosen(name)
+            .map(|s| placing::at(name, name, s, joins.clone()))
+            .collect();
+        for v in pad_sets.choice_at.get(name).into_iter().flatten() {
+            let layers = read.layers.get(name).expect("a node's metals");
+            for f in of(&pad_sets.choice_fps, v) {
+                if name == v {
+                    found.push(f.clone());
+                } else if layers.contains(&f.layer) {
+                    found.push(Footprint {
+                        owner: name.to_string(),
+                        ..f.clone()
+                    });
+                }
+            }
+        }
+        extents
+            .get_mut(name)
+            .expect("a node's extents")
+            .extend(found);
+    }
+    let mut own: Ordered<String, Vec<Footprint>> = Ordered::new();
+    for s in &read.graph.segments {
+        own.insert(s.name.clone(), of(&extents, &s.name).clone());
+    }
+    for s in &read.graph.segments {
+        let mut ends = of(&extents, &s.start).clone();
+        ends.extend(of(&extents, &s.end).iter().cloned());
+        extents
+            .get_mut(s.name.as_str())
+            .expect("a segment's extents")
+            .extend(ends);
+    }
+    for (name, o) in read.objects.iter() {
+        // Across the rows, from the offset of the row that the object is
+        // of; across the frames, from its frame's.
+        let rect = o.rect;
+        let row = held_rows
+            .object_rows
+            .get(name.as_str())
+            .filter(|r| !r.is_empty());
+        let at = row.map_or(0, |r| {
+            held_rows.rows_at.get(r.as_str()).copied().unwrap_or(0)
+        });
+        let across = held_rows
+            .object_frames
+            .get(name.as_str())
+            .map_or("$zero", String::as_str);
+        let dx = i128::from(held_rows.rows_at.get(across).copied().unwrap_or(0));
+        let at = i128::from(at);
+        let up = row.map_or("$zero", String::as_str);
+        extents.insert(
+            name.clone(),
+            vec![Footprint {
+                owner: name.clone(),
+                layer: String::new(),
+                net: String::new(),
+                x0: Expr::new(across, i128::from(rect.x0) - dx),
+                y0: Expr::new(up, i128::from(rect.y0) - at),
+                x1: Expr::new(across, i128::from(rect.x1) - dx),
+                y1: Expr::new(up, i128::from(rect.y1) - at),
+                joins: BTreeSet::new(),
+                of: Vec::new(),
+            }],
+        );
+    }
+    (extents, own)
+}
+
+/// The graph's orders (`graph_orders`), its correspondences and its
+/// reaching ends' pulls, which break the solve's ties after the cell's
+/// edges; the space that a layerless object keeps, what the orders keep
+/// apart by, and the orders that the layout states of those that a picture
+/// leaves open (`held_orders`) (`_orders`).
+#[allow(clippy::too_many_arguments)]
+fn orders<'a, S: Solver + Clone>(
+    read: &'a Read,
+    held_rows: &RowsHeld,
+    constraints: &mut Constraints<S>,
+    extents: Ordered<String, Vec<Footprint>>,
+    own: Ordered<String, Vec<Footprint>>,
+    clustered: Option<&Clusters>,
+    choices: &[CutChoice],
+    completing: bool,
+) -> Result<(i64, OrderSpaces<'a>, Vec<SpatialOrder>), Error> {
+    let tech = read.tech;
+    // The space that a layerless object keeps from everything, as the
+    // layout draws two nets' shapes apart (`Tech.drawn_space`).
+    let mut default_space: Option<i64> = None;
+    for s in &read.graph.segments {
+        let space = tech.drawn_space(&s.layer, None, LeastRows::default())?;
+        default_space = Some(default_space.map_or(space, |most| most.max(space)));
+    }
+    let default_space = default_space.unwrap_or(tech.grid());
+    // The arrays' rule, held by the rooms that the pass takes.
+    let clusters = clustered.cloned().unwrap_or_default().held(choices);
+    let order_spaces = OrderSpaces {
+        tech,
+        extents,
+        own,
+        widened_by: &read.widened_by,
+        objects: &read.objects,
+        default_space,
+        spaced: &read.spaced,
+        clustered: clusters,
+        gaps: RefCell::new(HashMap::new()),
+        wide: RefCell::new(HashMap::new()),
+    };
+    let stated_held = open_orders::held_orders(read.request, &read.graph, completing);
+    graph_rows::graph_orders(constraints, &read.graph, &order_spaces, &stated_held)?;
+    graph_rows::correspondences(
+        constraints,
+        &read.graph,
+        &read.nodes,
+        &read.terminals,
+        &held_rows.pin_rows,
+        &held_rows.pin_frames,
+        &held_rows.rows_at,
+    )?;
+    let pulls = graph_rows::reach(constraints, &read.graph, &read.reaching);
+    // The solve's own variables break its ties before the graph's
+    // coordinates: the cell's edges, by side, then the pulls' distances as
+    // reach adds them.
+    let mut ties: Vec<String> = ["bottom", "left", "right", "top"]
+        .iter()
+        .map(|side| format!("${side}"))
+        .collect();
+    ties.extend(pulls);
+    ties.append(&mut constraints.ties);
+    constraints.ties = ties;
+    let accesses = &read.graph.accesses;
+    let unique: BTreeSet<&str> = accesses.iter().map(|a| a.name.as_str()).collect();
+    if unique.len() != accesses.len()
+        || accesses
+            .iter()
+            .any(|a| a.name.is_empty() || a.name.starts_with('$'))
+    {
+        return Err(Error::Layout("native accesses need unique names".into()));
+    }
+    Ok((default_space, order_spaces, stated_held))
+}
+
+/// The accesses whose cuts the solve chooses, with their choices; and what
+/// the accesses' bounds by native metal in their lanes read
+/// (`graph_rows::Lanes`) (`_accesses_bounded`).
+fn accesses_bounded<'a>(
+    read: &'a Read,
+    held_rows: &'a RowsHeld,
+    pad_sets: &Pads,
+    default_space: i64,
+) -> (Ordered<String, Vec<CutChoice>>, Lanes<'a>) {
+    // What is drawn before the routing, by layer, in its order.
+    let mut drawn_by_layer: Ordered<String, Vec<Shape>> = Ordered::new();
+    for shape in &read.base_shapes {
+        drawn_by_layer
+            .setdefault(shape.layer.clone(), Vec::new)
+            .push(shape.clone());
+    }
+    // The accesses whose landing, or the vias of whose envelope, the solve
+    // chooses the cuts of, with every such choice: their bounds are by
+    // option (`site_picks`).
+    let mut access_choice: Ordered<String, Vec<CutChoice>> = Ordered::new();
+    for access in &read.graph.accesses {
+        let mut at: Vec<&str> = vec![&access.landing, &access.pin];
+        at.extend(access.envelope.iter().map(String::as_str));
+        let found = pad_sets.choices_at(&at);
+        if !found.is_empty() {
+            access_choice.insert(access.name.clone(), found);
+        }
+    }
+    // The shapes and pins as placed, which the accesses' bounds read, for
+    // the room too, after the single-cut pass moves them with its rows.
+    let lanes = Lanes {
+        tech: read.tech,
+        graph: &read.graph,
+        nodes: &read.nodes,
+        caps: pad_sets.caps.clone(),
+        access_choice: access_choice.clone(),
+        placed_shapes: &read.base_shapes,
+        placed_terminals: read.terminals.clone(),
+        drawn_by_layer,
+        default_space,
+        spaced: &read.spaced,
+        shape_rows: &held_rows.shape_rows,
+        shape_frames: &held_rows.shape_frames,
+        rows_at: &held_rows.rows_at,
+    };
+    (access_choice, lanes)
+}
+
+/// The variables that a lowering's Constraints pin (`assembled`): each
+/// row's and frame's offset that the solve doesn't decide, at its value, in
+/// the rows' order, as the Python's dict keeps them.
+pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
+    held_rows
+        .rows_at
+        .iter()
+        .filter(|(k, _)| !held_rows.free_rows.contains(k))
+        .map(|(k, &v)| (k.clone(), v))
+        .collect()
+}
+
+/// The graph's relations in the one solve, with the footprints and the
+/// pads that they place (`Assembled`), in the graph's order; its stated
+/// orders held as a pass that completes the graph's open orders holds them,
+/// where `completing` (`held_orders`) (`assembled`). It sets in `read` why
+/// a via's or a wire's end's pads are as wide as they are
+/// (`widened_by`), and the landings' pads that meet their pins' native area
+/// (`native_area`), as the Python's does, before what it gives borrows
+/// `read`. Its Constraints solve by `solver`.
+pub fn assembled<'a, 'r, S: Solver + Clone>(
+    read: &'a mut Read<'r>,
+    held_rows: &'a RowsHeld<'_>,
+    pins: &Ordered<String, Shape>,
+    choices: &[CutChoice],
+    clustered: Option<&Clusters>,
+    completing: bool,
+    solver: S,
+) -> Result<Assembled<'a, 'r, S>, Error> {
+    let tech = read.tech;
+    let pinned = pinned(held_rows);
+    let given: Vec<(&str, i64)> = pinned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let mut constraints = Constraints::new(tech.grid(), &given, solver);
+    // Ties in the metric solve's objective go by the graph's order, which a
+    // picture gives in reading order and authored code as it adds things:
+    // the same whatever the objects are called.
+    constraints.ties = read
+        .graph
+        .nodes
+        .iter()
+        .flat_map(|n| ["x", "y"].map(|axis| format!("{}.{axis}", proofs::name(n))))
+        .collect();
+    let mut footprints: Vec<Footprint> = Vec::new();
+    let (mut pad_sets, padded, mut option_rows) = pads(read, pins, choices)?;
+    let vias: Vec<Via> = read
+        .graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.as_ref().clone()),
+            _ => None,
+        })
+        .collect();
+    for n in &vias {
+        let (pads, sized, stated_regions) = via_pads(read, &mut pad_sets, n, &padded)?;
+        via_placed(
+            read,
+            &mut pad_sets,
+            n,
+            pads,
+            sized,
+            &stated_regions,
+            &mut constraints,
+            &mut footprints,
+            &mut option_rows,
+        )?;
+    }
+    ends_widened(read);
+    segment_footprints(read, &mut pad_sets, &mut constraints, &mut footprints)?;
+    let (mut footprints, local_segments) = run_footprints(
+        read,
+        &pad_sets,
+        &mut constraints,
+        &footprints,
+        &mut option_rows,
+    )?;
+    joins(read, &mut footprints)?;
+    windows(
+        read,
+        held_rows,
+        &pad_sets,
+        &padded.within,
+        &mut option_rows,
+        &mut constraints,
+    )?;
+    anchored_nodes(read, held_rows, &mut constraints)?;
+    cell_edges(
+        read,
+        held_rows,
+        &pad_sets,
+        &mut constraints,
+        &mut option_rows,
+    )?;
+    let (extents, own) = extents(read, held_rows, &pad_sets, &footprints, &local_segments);
+    // What follows reads `read` alone, as what it gives borrows it.
+    let read: &'a Read<'r> = read;
+    let (default_space, order_spaces, stated_held) = orders(
+        read,
+        held_rows,
+        &mut constraints,
+        extents,
+        own,
+        clustered,
+        choices,
+        completing,
+    )?;
+    let (access_choice, lanes) = accesses_bounded(read, held_rows, &pad_sets, default_space);
+    // Before the solve and any fill, so that what the proof takes as one
+    // conductor is what the fills and the candidates do.
+    let joints = proofs::native_joints(
+        tech,
+        &read.graph,
+        &read.terminals,
+        &footprints,
+        &read.base_shapes,
+    )?;
+    Ok(Assembled {
+        read,
+        constraints,
+        pinned,
+        footprints,
+        local_segments,
+        pad_sets,
+        option_rows,
+        around: padded.around,
+        order_spaces,
+        stated_held,
+        access_choice,
+        lanes,
+        joints,
+    })
+}
+
+#[cfg(test)]
+#[path = "graph_footprints_tests.rs"]
+mod tests;

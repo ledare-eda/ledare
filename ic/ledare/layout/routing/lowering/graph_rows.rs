@@ -40,7 +40,7 @@ use placing::{Footprint, Region, Wide, at, moving, static_width};
 use proofs::{direction, separated, um};
 use request::Request;
 use results::{AccessBound, BoundSide, Clusters, CutChoice};
-use routing_ir::{horizontal, transformed_side};
+use routing_ir::{horizontal, same_order, transformed_side};
 use shapes::Shape;
 use spacings::Asked;
 use tech::{LeastRows, Tech};
@@ -1229,18 +1229,6 @@ pub fn order_differences(
         }
     }
     Ok(out)
-}
-
-/// Whether two orders are the same, as the Python's records compare: by
-/// each field but the label, which orders.py's `SpatialOrder` leaves out of
-/// its equality (how the client writes the order, not what it states),
-/// whatever else their messages carry.
-fn same_order(a: &SpatialOrder, b: &SpatialOrder) -> bool {
-    a.direction == b.direction
-        && a.items == b.items
-        && a.name == b.name
-        && a.layers == b.layers
-        && a.own == b.own
 }
 
 /// The differences of the graph's orders but `held`'s (`graph_orders`),

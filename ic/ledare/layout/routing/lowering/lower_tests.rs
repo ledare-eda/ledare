@@ -139,15 +139,19 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
 #[test]
 fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
     // The written drawing request, its rules sky130A's, and its first
-    // request, which the conversion takes and the reading reads.
+    // request, which the conversion takes, the reading reads and the
+    // assembly assembles, without its order, which names an object that
+    // the request doesn't hold: its trace the assembly's event, and the
+    // drawing's none, which the port doesn't begin.
     let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
     drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
-    let first = drawing.first.as_option().expect("a first request").clone();
+    let mut first = drawing.first.as_option().expect("a first request").clone();
+    first.graph.get_or_insert_default().orders.clear();
     let here = directory("not_yet");
-    for (request, entry) in [
-        (Kind::First(Box::new(first.clone())), "first"),
-        (Kind::NeededRoom(Box::new(first)), "needed_room"),
-        (Kind::Drawing(Box::new(drawing)), "drawing"),
+    for (request, entry, events) in [
+        (Kind::First(Box::new(first.clone())), "first", 1),
+        (Kind::NeededRoom(Box::new(first)), "needed_room", 1),
+        (Kind::Drawing(Box::new(drawing)), "drawing", 0),
     ] {
         let message = lowering::LoweringRequest {
             request: Some(request),
@@ -162,8 +166,54 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
         );
         let written = std::fs::read(traces.join(format!("0.{entry}.binpb"))).expect("its trace");
         let trace = Trace::decode_from_slice(&written).expect("a trace");
-        assert_eq!((trace.entry.as_str(), trace.events.len()), (entry, 0));
+        assert_eq!((trace.entry.as_str(), trace.events.len()), (entry, events));
+        for event in &trace.events {
+            assert!(matches!(
+                event.kind,
+                Some(trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind::Assembled(_))
+            ));
+        }
     }
+}
+
+#[test]
+fn a_refusal_of_the_assembly_is_its_result_written_whole() {
+    // The written drawing request's first request, its order naming an
+    // object that the request doesn't hold, which the assembly refuses
+    // (graph_orders.py's `graph_orders`), as the Python does: the refusal
+    // its result, and its trace no event, the assembly's ending in it.
+    let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
+    drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
+    let first = drawing.first.as_option().expect("a first request").clone();
+    let message = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(first))),
+        ..Default::default()
+    };
+    let here = directory("assembly_refused");
+    let (status, out, err) = ran(
+        &["--trace=traces", "-", "-"],
+        &here,
+        &message.encode_to_vec(),
+    );
+    assert_eq!((status, err.as_str()), (0, ""));
+    let result = lowering::Result::decode_from_slice(&out).expect("a result");
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Refused(refused)) = &failure.failure
+    else {
+        panic!("a refusal: {failure:?}");
+    };
+    assert_eq!(
+        (refused.kind.as_known(), refused.text.as_str()),
+        (
+            Some(lowering::refused::Kind::REQUEST),
+            "orders[0]: unknown or empty object row.lower"
+        )
+    );
+    let written = std::fs::read(here.join("traces/0.first.binpb")).expect("its trace");
+    let trace = Trace::decode_from_slice(&written).expect("a trace");
+    assert_eq!((trace.entry.as_str(), trace.events.len()), ("first", 0));
 }
 
 /// A file of the runfiles, by its place in them, as `native_test` passes

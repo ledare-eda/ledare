@@ -10,8 +10,8 @@
 //! was invoked, or `-` for stdin or stdout, as lower.py takes them. With
 //! `--trace`, each request of the lowering writes its trace (trace.proto) to
 //! `<dir>/<n>.<entry>.binpb`, numbered in the order in which they began, its
-//! header first and each event appended as it happens, so that a trace cut
-//! short decodes as its events so far.
+//! header first and each event appended as it happens (`traces::Events`),
+//! so that a trace cut short decodes as its events so far.
 //!
 //! During the port it lowers each request as far as the port goes (the
 //! crate `passes`): it reads the request, refuses a malformed one as
@@ -57,7 +57,8 @@ use lowering_rust_proto::ledare::lowering;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
 use passes::Lowered;
-use trace_rust_proto::ledare::routing::Trace;
+use trace_rust_proto::ledare::routing::{Event, Trace};
+use traces::Events;
 
 /// The exit statuses (the module's documentation).
 const MALFORMED: u8 = 1;
@@ -212,6 +213,36 @@ impl Traces {
     }
 }
 
+/// A request's trace being written: its file, each event appended as it
+/// happens, as the encoding of a `Trace` of that event alone, so that a
+/// trace cut short decodes as its events so far; and the first write that
+/// failed, after which it writes none.
+struct Tracing {
+    file: Option<File>,
+    failed: Option<io::Error>,
+}
+
+impl Events for Tracing {
+    fn event(&mut self, event: Event) {
+        let Some(file) = &mut self.file else {
+            return;
+        };
+        if self.failed.is_some() {
+            return;
+        }
+        let appended = Trace {
+            events: vec![event],
+            ..Default::default()
+        };
+        if let Err(error) = file
+            .write_all(&appended.encode_to_vec())
+            .and_then(|()| file.flush())
+        {
+            self.failed = Some(error);
+        }
+    }
+}
+
 /// Why a request wasn't lowered: an entry that isn't ported yet as far
 /// as the request goes, by its name; its trace that couldn't be written;
 /// or a result that no message holds, in the encoder's words (lower.py's
@@ -227,15 +258,22 @@ enum Stopped {
 /// the port an entry stops past what is ported.
 fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::Result, Stopped> {
     let entry = request.entry();
-    if let Some(traces) = traces {
-        traces.begin(entry).map_err(Stopped::Trace)?;
-    }
-    let found = match &request {
-        Converted::First(first) => passes::first(first),
-        Converted::Drawing(drawing) => passes::drawing(drawing),
-        Converted::Room(room) => passes::room_of(room),
-        Converted::NeededRoom(needed) => passes::needed_room(needed),
+    let mut tracing = Tracing {
+        file: match traces {
+            Some(traces) => Some(traces.begin(entry).map_err(Stopped::Trace)?),
+            None => None,
+        },
+        failed: None,
     };
+    let found = match &request {
+        Converted::First(first) => passes::first(first, &mut tracing),
+        Converted::Drawing(drawing) => passes::drawing(drawing),
+        Converted::Room(room) => passes::room_of(room, &mut tracing),
+        Converted::NeededRoom(needed) => passes::needed_room(needed, &mut tracing),
+    };
+    if let Some(error) = tracing.failed {
+        return Err(Stopped::Trace(error));
+    }
     let given = match found {
         Ok(Lowered::Drawn(drawn)) => Given::Drawn(Box::new(messages::drawn_message(&drawn))),
         Ok(Lowered::Decision(decision)) => {

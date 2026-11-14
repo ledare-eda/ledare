@@ -4,9 +4,11 @@
 //! request needs (`needed_room`) each run their preamble, the checks of
 //! the request that come before any pass (`_current`, `_unreserved`, the
 //! rules built from the request's PDK descriptor, `stated_orders`,
-//! `stated_alike`), and their first pass's reading (reading's `read` and
-//! `rows_held`), in the Python's order, and stop there, `Stopped::NotYet`,
-//! where the assembly, which follows, isn't ported yet; a drawing request
+//! `stated_alike`), and their first pass's start, in the Python's order:
+//! its reading (reading's `read` and `rows_held`) and its assembly
+//! (graph_footprints' `assembled`), whose `assembled` event they give to
+//! their trace (`traces::Events`); they stop there, `Stopped::NotYet`,
+//! where the discovery, which follows, isn't ported yet; a drawing request
 //! (`drawing`) stops at its start. A failure on the way is the Python's,
 //! as the program's result holds it (`Failure`); where the Python's
 //! entries catch it, a room's request and a request's room, the result is
@@ -15,6 +17,7 @@
 
 use exact::Ordered;
 use failures::{ConstraintFailure, Failure, InvalidKind, Lead, RefusedKind};
+use graph_footprints::assembled;
 use graph_order::UNHELD;
 use graph_rust_proto::ledare::routing::Graph;
 use lowered_rows::Object;
@@ -23,6 +26,7 @@ use request::{Drawing, Request, RoomRequest};
 use results::{Decision, Drawn, Room};
 use shapes::Shape;
 use tech::Tech;
+use traces::Events;
 
 /// What an entry gives (lower.py's `_result`): what a request drew, its
 /// decision, a room, or no room.
@@ -96,6 +100,79 @@ fn room_failed(error: reading::Error) -> Result<Lowered, Stopped> {
     }
 }
 
+/// Why a pass couldn't begin: its reading's error, or its assembly's.
+enum Begun {
+    Read(reading::Error),
+    Assembled(graph_footprints::Error),
+}
+
+/// A ConstraintError that a pass raises before it makes its constraints'
+/// solve, of `held` and the constraint's `reason`, or of a conflict, with
+/// no orders and no crossings, its lead the default.
+fn constraint_failed(
+    held: Option<conflicts::Held>,
+    reason: String,
+    conflict: Option<conflicts::Conflict>,
+) -> Stopped {
+    Stopped::Failed(Box::new(Failure::Constraint(ConstraintFailure {
+        held,
+        conflict,
+        reason,
+        lead: Lead::Conflict,
+        notes: Vec::new(),
+        orders: Vec::new(),
+        crossings: None,
+    })))
+}
+
+/// What a pass's assembly's `error` raises out of the entry: a refusal, an
+/// UnspecifiedGeometry, a ConstraintError, which the assembly raises
+/// before its discovery, so with no orders and no crossings, or the rules'
+/// failure. The assembly solves nothing, so no other failure of the
+/// metric's.
+fn assembly_failed(error: graph_footprints::Error) -> Stopped {
+    match error {
+        graph_footprints::Error::Layout(text) => refused(text),
+        graph_footprints::Error::Geometry(text) => Stopped::Failed(Box::new(Failure::Refused {
+            kind: RefusedKind::Geometry,
+            text,
+        })),
+        graph_footprints::Error::Constraint(metric::Error::Constraint {
+            held,
+            reason,
+            conflict,
+        }) => constraint_failed(held, reason, conflict.map(|c| *c)),
+        graph_footprints::Error::Constraint(other) => {
+            panic!("the assembly, which solves nothing, failed as a solve does: {other:?}")
+        }
+        graph_footprints::Error::Rules(error) => rules_failed(error),
+    }
+}
+
+/// What a pass's start's `error` raises out of the first request.
+fn begun_failed(error: Begun) -> Stopped {
+    match error {
+        Begun::Read(error) => read_failed(error),
+        Begun::Assembled(error) => assembly_failed(error),
+    }
+}
+
+/// What a room's pass gives of its start's `error`: no room where the
+/// Python's entry catches it, a LayoutError, a ConstraintError among them;
+/// else the rules' failure, which it raises.
+fn room_begun(error: Begun) -> Result<Lowered, Stopped> {
+    match error {
+        Begun::Read(error) => room_failed(error),
+        Begun::Assembled(graph_footprints::Error::Rules(error)) => Err(rules_failed(error)),
+        Begun::Assembled(error) => {
+            // A LayoutError (a refusal, an UnspecifiedGeometry or a
+            // ConstraintError), which the entry catches.
+            let _failed = assembly_failed(error);
+            Ok(Lowered::NoRoom)
+        }
+    }
+}
+
 /// The lowering's first request (`first`): refused where its pins and
 /// objects are of the rows as they stood before a lowering placed them
 /// again (`_current`), or it names a node, a segment or an object as the
@@ -104,8 +181,9 @@ fn room_failed(error: reading::Error) -> Result<Lowered, Stopped> {
 /// states (`stated_orders`) and the gaps that the statements hold equal
 /// (`stated_alike`); and its single-cut pass (`_lower_cut_choices`,
 /// `_choices_of`, `_single_cut`), every via one cut and every gap free,
-/// completing the graph's open orders, as far as its reading.
-pub fn first(request: &Request) -> Result<Lowered, Stopped> {
+/// completing the graph's open orders, as far as its assembly, whose event
+/// goes to `events`.
+pub fn first(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stopped> {
     let objects = request.objects.clone().unwrap_or_default();
     current(request, &request.pins, &objects).map_err(refused)?;
     unreserved(&request.graph, &objects).map_err(refused)?;
@@ -113,14 +191,16 @@ pub fn first(request: &Request) -> Result<Lowered, Stopped> {
     let (stated, _used) = open_orders::stated_orders(request, &request.graph, &objects);
     let _alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
-    reading_of(
+    begun(
         request,
         &stated,
         &request.pins,
         request.objects.as_ref(),
         &tech,
+        true,
+        events,
     )
-    .map_err(read_failed)?;
+    .map_err(begun_failed)?;
     Err(Stopped::NotYet)
 }
 
@@ -136,11 +216,12 @@ pub fn drawing(_request: &Drawing) -> Result<Lowered, Stopped> {
 /// request names what the lowering names its own (`_unreserved`) or a gap
 /// that no two adjacent rows are (`stated_alike`); and the single-cut
 /// pass that builds again the constraints that the room reads
-/// (`_room_made`, `_single_room`), as far as its reading, whose refusal
+/// (`_room_made`, `_single_room`), completing, as far as its assembly,
+/// whose event goes to `events`, and whose refusal, or its reading's,
 /// gives no room: the pass, refused, builds again with the stated orders
-/// held on their own (`held_orders`), which reads the same request and is
-/// refused alike.
-pub fn room_of(room: &RoomRequest) -> Result<Lowered, Stopped> {
+/// held on their own (`held_orders`), which reads and assembles the same
+/// request and is refused alike, before any event.
+pub fn room_of(room: &RoomRequest, events: &mut dyn Events) -> Result<Lowered, Stopped> {
     let request = &room.request;
     if request.placed.native_rows.is_none() {
         return Ok(Lowered::NoRoom);
@@ -151,14 +232,16 @@ pub fn room_of(room: &RoomRequest) -> Result<Lowered, Stopped> {
     let _alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
     let (stated, _) = open_orders::stated_orders(request, &request.graph, &objects);
-    if let Err(error) = reading_of(
+    if let Err(error) = begun(
         request,
         &stated,
         &request.pins,
         request.objects.as_ref(),
         &tech,
+        true,
+        events,
     ) {
-        return room_failed(error);
+        return room_begun(error);
     }
     Err(Stopped::NotYet)
 }
@@ -169,19 +252,22 @@ pub fn room_of(room: &RoomRequest) -> Result<Lowered, Stopped> {
 /// hold equal (`stated_alike`), and the constraints built as the decide
 /// pass's discovery finds the crossings (`_built`,
 /// `_discovery_crossings`), whose single-cut pass, which completes
-/// nothing, goes as far as its reading, whose refusal gives no room.
-pub fn needed_room(request: &Request) -> Result<Lowered, Stopped> {
+/// nothing, goes as far as its assembly, whose event goes to `events`, and
+/// whose refusal, or its reading's, gives no room.
+pub fn needed_room(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stopped> {
     let tech = rules(request)?;
     let _alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
-    if let Err(error) = reading_of(
+    if let Err(error) = begun(
         request,
         &request.graph,
         &request.pins,
         request.objects.as_ref(),
         &tech,
+        false,
+        events,
     ) {
-        return room_failed(error);
+        return room_begun(error);
     }
     Err(Stopped::NotYet)
 }
@@ -193,18 +279,41 @@ fn rules(request: &Request) -> Result<Tech, Stopped> {
     Tech::new(request.rules.clone()).map_err(rules_failed)
 }
 
-/// What a pass of every gap free reads of `graph` on `request` as it
-/// begins (`assembly.lower`'s `reading.read` and `reading.rows_held`), on
-/// which its assembly, not ported yet, builds.
-fn reading_of(
+/// What a single-cut pass makes of `graph` on `request` as it begins
+/// (`assembly.lower`'s `reading.read`, `reading.rows_held` and
+/// `graph_footprints.assembled`), every gap free and every via one cut, no
+/// choice and no clusters, completing the graph's open orders where
+/// `completing`: its `assembled` event, given to `events`, on which its
+/// discovery, not ported yet, builds.
+fn begun(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
     objects: Option<&Ordered<String, Object>>,
     tech: &Tech,
-) -> Result<(), reading::Error> {
-    let read = reading::read(request, graph, pins, objects, tech)?;
-    reading::rows_held(request, &read.graph, pins, &read.objects, true)?;
+    completing: bool,
+    events: &mut dyn Events,
+) -> Result<(), Begun> {
+    let mut read = reading::read(request, graph, pins, objects, tech).map_err(Begun::Read)?;
+    // The rows as held, of the graph as read, as the Python's `rows_held`
+    // reads `read.graph`, every gap free.
+    let held =
+        reading::rows_held(request, &read.graph, pins, &read.objects, true).map_err(Begun::Read)?;
+    let found = assembled(
+        &mut read,
+        &held,
+        pins,
+        &[],
+        None,
+        completing,
+        metric::Native,
+    )
+    .map_err(Begun::Assembled)?;
+    events.event(traces::assembled(
+        &found.footprints,
+        &found.constraints,
+        &found.pinned,
+    ));
     Ok(())
 }
 

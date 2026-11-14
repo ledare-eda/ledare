@@ -442,15 +442,16 @@ rooms and the failures.
     (`transient`, its reflections, sums and choices); an access's bound where
     its record holds it, as its message does; and a width, a length or a
     rectangle before the rules' `_core` takes it (the wide metal's space, a row
-    of cuts' count, a run's area's rectangles). Each in words of the Python's
-    that name the relation and the value. The solver's arrays and a message's
-    fields take nothing past 64 bits then. One narrows sooner, a known
-    difference that faults where the Python's int goes on to fail at its
-    message: a footprint's shape at the solve's coordinates, which geometry's
-    64-bit `Rect` holds (`Footprint::shape`). The crates build with overflow
-    checks (`-Coverflow-checks=on`), so that an overflow past those types faults
-    rather than wraps. cpsat.h's own checks (a row that the box could overflow;
-    an optimum compared in 128 bits) are shared. Rejected: i64 with overflow
+    of cuts' count, a run's area's rectangles, a via's cuts' regions, a rail
+    window's middle). Each in words of the Python's that name the relation and
+    the value. The solver's arrays and a message's fields take nothing past 64
+    bits then. One narrows sooner, a known difference that faults where the
+    Python's int goes on to fail at its message: a footprint's shape at the
+    solve's coordinates, which geometry's 64-bit `Rect` holds
+    (`Footprint::shape`). The crates build with overflow checks
+    (`-Coverflow-checks=on`), so that an overflow past those types faults rather
+    than wraps. cpsat.h's own checks (a row that the box could overflow; an
+    optimum compared in 128 bits) are shared. Rejected: i64 with overflow
     checks, which faults on decodable geometry where the Python's int goes on,
     as near either end of 64 bits. The elimination's `Fraction`s are whole
     throughout, as it only multiplies and adds whole coefficients and bounds, so
@@ -821,7 +822,34 @@ else of `//...` reruns.
     IndexError), a frame none of whose shapes is drawn before the routing where
     the cell abuts, and a request's extent of the shapes drawn before the
     routing with no shape where it abuts (each a `max()` of nothing, a
-    ValueError).
+    ValueError). 6c is in too, which meets step 6's mark: graph_footprints'
+    `assembled` (the crate `graph_footprints`), with cuts' `matched_vias` (the
+    crate `cuts`, which step 8 completes), open_orders' `held_orders`, proofs'
+    `native_joints`, the routing IR's equality of two orders (`same_order`, in
+    `routing_ir`), and the trace's `assembled` event (the crate `traces`). A
+    first request, a failed lowering's room and the room that a request needs
+    run their first pass's assembly too, and stop after its event, where the
+    discovery begins (step 7); `lower` writes each event to the trace as it
+    happens. On the full recording, the 2 first requests that the assembly
+    refuses are the same, and every request that reaches it has its first
+    `assembled` event equal: of its 2,262 requests, 46 are the same, 0 differ, 0
+    are malformed, and of the 2,216 not yet, the 1,639 first requests and rooms
+    each have their first event the same, and the 577 drawing requests stop at
+    their start. The assembly's test holds the Rust's to what the Python's gives
+    on the same edits, which assembled_cases.py, testonly, writes in the build,
+    as message_cases.py writes the decoding's; the other tests' answers are the
+    Python's, from a probe, not kept. Another, not kept, held the Rust
+    `assembled` to the Python's on every one of its 4,639 calls recorded from
+    the curated corpus' and the full recording's lowerings, by the SHA-256 of a
+    text of all that it gives and sets in its reading. Three things that raised
+    a bare exception on a decodable request, or would pass 64 bits where the
+    rules' `_core` takes them, are refused in both programs, in the same words:
+    an access from a pin of the routing whose landing names no node (proofs.py's
+    `native_joints`, a KeyError), in the words of the accesses' bounds, which
+    meet it after; a via's regions past 64 bits, which a width's arrays may
+    give, before the rules' `via` takes them (graph_footprints.py's
+    `_regions_held`); and a rail window's middle past 64 bits, before
+    `snap_down` takes it (`_window`).
 
 07. **Discovery, orders and proofs,** about 5,450 lines: row_places, least_gaps,
     keep_off, array_rule, open_orders, proofs and sides, with `cornered` and its
@@ -865,10 +893,15 @@ else of `//...` reruns.
     - message_cases.py, which writes in the build what the Python's decoding
       says of each edited message, its genrule, and the comparison that holds
       the Rust's decoding to it (message_cases_tests.rs) go with the Python
-      decoders that they call, and nothing of them is frozen. The decoders' own
-      tests (messages_tests.rs), each kind of refusal and each edit that the
-      decoding takes with the Python's words written in the test, stay. Freezing
-      the comparison's output into a checked-in file was rejected: a large
+      decoders that they call, and nothing of them is frozen; so do
+      assembled_cases.py, which writes in the build what the Python's assembly
+      gives on the cases of the assembly's tests, its genrule, and the test that
+      holds the Rust's assembly to it (graph_footprints_tests.rs's
+      `each_assembly_is_the_pythons`, with assembled_testing.rs's text). The
+      decoders' own tests (messages_tests.rs), each kind of refusal and each
+      edit that the decoding takes with the Python's words written in the test,
+      stay, as do the assembly's tests of its refusals past 64 bits. Freezing
+      either comparison's output into a checked-in file was rejected: a large
       golden with no use once the Python is gone;
     - before it, each known difference that the Exactness bullet records is
       fixed, or shown to give the same program result as the Python's, its exit

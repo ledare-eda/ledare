@@ -1124,8 +1124,8 @@ py_test(
 # request, refuses a malformed one in lower.py's words, lowers it as far as
 # the port goes (the crate `passes`), writing the failure that it meets on the
 # way as its result, and past it stops, "lower: <entry> not yet ported", exit
-# 3, with its trace begun. Built in OR-Tools' configuration, as it links the
-# solver once it lowers.
+# 3, with its trace so far. Built in OR-Tools' configuration, as it links the
+# solver.
 rust_binary(
     name = "lower_rust_binary",
     srcs = [
@@ -1143,6 +1143,7 @@ rust_binary(
         ":passes_rust",
         ":request_rust",
         ":trace_rust_proto",
+        ":traces_rust",
         "@crates//:buffa",
     ],
 )
@@ -1753,6 +1754,7 @@ rust_library(
         ":exact_rust",
         ":lowered_rows_rust",
         ":request_rust",
+        ":routing_ir_rust",
         "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
         "@crates//:buffa",
@@ -1871,7 +1873,8 @@ native_clippy(
 
 # The passes of a lowering in Rust (proposals/lowering_in_rust.md, step 6):
 # passes.py's entries as far as the port goes, their preamble and their
-# first pass's reading, the crate `passes`.
+# first pass's reading and assembly, whose event they trace, the crate
+# `passes`.
 rust_library(
     name = "passes_rust",
     srcs = [
@@ -1887,25 +1890,28 @@ rust_library(
         ":conflicts_rust",
         ":exact_rust",
         ":failures_rust",
+        ":graph_footprints_rust",
         ":graph_order_rust",
         ":least_gaps_rust",
         ":lowered_rows_rust",
+        ":metric_rust",
         ":open_orders_rust",
         ":proofs_rust",
         ":reading_rust",
         ":request_rust",
         ":results_rust",
         ":shapes_rust",
+        ":traces_rust",
         "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
 )
 
-# Each entry's outcome on the reading's request and its edits, each the
-# Python's, its assembly stopped where it begins, built in OR-Tools'
-# configuration alone, as the crate reads the reading's, which links the
-# solver, which `passes_rust_test` runs there.
+# Each entry's outcome on the reading's request and its edits, and its
+# `assembled` event, each the Python's, its discovery stopped where it
+# begins, built in OR-Tools' configuration alone, as the crate reads the
+# reading's, which links the solver, which `passes_rust_test` runs there.
 rust_test(
     name = "passes_rust_unit_test",
     size = "small",
@@ -1915,7 +1921,10 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = _REQUEST_TESTING_DEPS,
+    deps = _REQUEST_TESTING_DEPS + [
+        ":trace_rust_proto",
+        "@crates//:sha2",
+    ],
 )
 
 native_test(
@@ -2096,6 +2105,217 @@ native_clippy(
     crate = ":via_rows_rust_unit_test",
 )
 
+# The realization's cuts in Rust (proposals/lowering_in_rust.md, steps 6
+# and 8): of cuts.py, the first vias above a matched device's metal and how
+# their first cut's conductors enclose it, which the assembly reads, the
+# crate `cuts`; step 8 brings the rest.
+rust_library(
+    name = "cuts_rust",
+    srcs = [
+        "cuts.rs",
+        "cuts_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "cuts",
+    crate_root = "cuts.rs",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        ":placing_rust",
+        ":request_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# The matched vias of the rows' matched contacts and of the drawn heads, by
+# the segments, the accesses, the pins and the tracks that join them, each
+# the Python's.
+rust_test(
+    name = "cuts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cuts_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    deps = _REQUEST_TESTING_DEPS + [":lowered_rows_rust"],
+)
+
+# The graph's footprints and relations in one lowering's solve in Rust
+# (proposals/lowering_in_rust.md, step 6): graph_footprints.py's
+# `assembled`, the pads at each node and of each choice, the segments' and
+# the runs' footprints, the pins' windows, the anchors, the cell's edges,
+# the extents, the orders and what the accesses' bounds read, the crate
+# `graph_footprints`. What links it builds in OR-Tools' configuration, as
+# its relations are the crate `constraints`'.
+rust_library(
+    name = "graph_footprints_rust",
+    srcs = [
+        "assembled_testing.rs",
+        "graph_footprints.rs",
+        "graph_footprints_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "graph_footprints",
+    crate_root = "graph_footprints.rs",
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":constraints_rust",
+        ":cuts_rust",
+        ":exact_rust",
+        ":graph_rows_rust",
+        ":metric_rust",
+        ":open_orders_rust",
+        ":placing_rust",
+        ":proofs_rust",
+        ":reading_rust",
+        ":results_rust",
+        ":routing_ir_rust",
+        ":shapes_rust",
+        ":via_choices_rust",
+        ":via_rows_rust",
+        ":widths_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# What the Python's assembly gives on the cases of the crate
+# `graph_footprints`' tests, the same edits of the hand-written first request
+# and of the reading's request, as text, which assembled_cases.py writes in
+# the build.
+py_binary(
+    name = "assembled_cases",
+    testonly = True,
+    srcs = ["assembled_cases.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
+        "//ic/ledare/layout:statements_py_pb2",
+        "//ic/ledare/layout/routing:graph_py_pb2",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/rows:placed_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
+genrule(
+    name = "assembled_cases_txt",
+    testonly = True,
+    srcs = [
+        "testdata/drawing.txtpb",
+        "testdata/rows.txtpb",
+    ],
+    outs = ["assembled_cases.txt"],
+    cmd = "$(execpath :assembled_cases) $(execpath testdata/drawing.txtpb) " +
+          "$(execpath testdata/rows.txtpb) $@",
+    tools = [":assembled_cases"],
+)
+
+# The assembly of the reading's request and of its edits on both PDKs,
+# with choices and without, matched vias, correspondences, rows and frames,
+# and each refusal, each the Python's (assembled_cases.txt), built in
+# OR-Tools' configuration alone, which `graph_footprints_rust_test` runs
+# there.
+rust_test(
+    name = "graph_footprints_rust_unit_test",
+    size = "small",
+    crate = ":graph_footprints_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = _REQUEST_TESTING_DEPS + [
+        ":request_rust",
+        "//ic/ledare/layout:python_format_rust",
+    ],
+)
+
+native_test(
+    name = "graph_footprints_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    # The Python's text, written in the repository's own configuration, with
+    # its tool, rather than in OR-Tools', where the test is built.
+    data = [":assembled_cases_txt"],
+    env = {"ASSEMBLED_CASES": "$(rlocationpath :assembled_cases_txt)"},
+    test = ":graph_footprints_rust_unit_test",
+)
+
+native_clippy(
+    name = "graph_footprints_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":graph_footprints_rust_unit_test",
+)
+
+# The Rust lowering's trace (proposals/lowering_in_rust.md, "Comparing"):
+# where a request's events go, and the lowering's values as trace.proto's
+# messages, as tracing.py writes the Python's, the crate `traces`. What
+# links it builds in OR-Tools' configuration, as it reads a Constraints.
+rust_library(
+    name = "traces_rust",
+    srcs = [
+        "traces.rs",
+        "traces_tests.rs",
+    ],
+    crate_name = "traces",
+    crate_root = "traces.rs",
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":constraints_rust",
+        ":metric_rust",
+        ":placing_rust",
+        ":trace_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The footprints, the rows and the constraints as tracing.py writes them,
+# built in OR-Tools' configuration alone, which `traces_rust_test` runs
+# there.
+rust_test(
+    name = "traces_rust_unit_test",
+    size = "small",
+    crate = ":traces_rust",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+)
+
+native_test(
+    name = "traces_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":traces_rust_unit_test",
+)
+
+native_clippy(
+    name = "traces_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":traces_rust_unit_test",
+)
+
 # The array rule's raster, array_rule.py's NumPy and SciPy in Rust
 # (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
 # the grid that they share, SciPy's filters and labels, the narrow parts
@@ -2179,6 +2399,29 @@ py_test(
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The assembly's refusals of what raised a bare exception on a request that
+# decodes, an access whose landing names no node, and of the values that it
+# gives the rules in 64 bits, a via's regions and a rail window's middle.
+py_test(
+    name = "assembled_test",
+    size = "small",
+    srcs = ["assembled_test.py"],
+    data = ["testdata/drawing.txtpb"],
+    deps = [
+        ":lower",
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
+        "//ic/ledare/layout/routing:graph_py_pb2",
+        "//ic/ledare/layout/routing:ir",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

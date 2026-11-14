@@ -1,7 +1,7 @@
 //! The routing IR's own small methods that the Rust lowering reads, copied
 //! as Decided 03 of proposals/lowering_in_rust.md allows a trivial helper
 //! from outside the lowering's package: graph.py's `Segment.horizontal`,
-//! orders.py's `SpatialOrder.axis`, `edges` and `labelled`, and
+//! orders.py's `SpatialOrder.axis`, `edges`, `labelled` and its equality, and
 //! transforms.py's `transformed_side`, on graph.proto's messages, each as
 //! the Python computes it. A crate of its own, which reads nothing of the
 //! lowering's, so that each of the lowering's crates that reads one of them
@@ -44,6 +44,18 @@ pub fn edges(order: &SpatialOrder) -> Vec<(String, String)> {
         .windows(2)
         .map(|w| (w[0].clone(), w[1].clone()))
         .collect()
+}
+
+/// Whether two orders are the same, as the Python's records compare
+/// (orders.py's `SpatialOrder`'s equality): by each field but the label,
+/// which it leaves out (how the client writes the order, not what it
+/// states), whatever else their messages carry.
+pub fn same_order(a: &SpatialOrder, b: &SpatialOrder) -> bool {
+    a.direction == b.direction
+        && a.items == b.items
+        && a.name == b.name
+        && a.layers == b.layers
+        && a.own == b.own
 }
 
 /// How the lowering names `order`, at `index` among the graph's, in its

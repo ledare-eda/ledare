@@ -18,7 +18,11 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import AccessBound, Pin, Segment, Via
 from ic.ledare.layout.routing.lowering import graph_rows, placing, proofs
-from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.constraints import (
+    Constraints,
+    Difference,
+    in_64_bits,
+)
 from ic.ledare.layout.routing.lowering.cuts import matched_vias
 from ic.ledare.layout.routing.lowering.graph_rows import (
     Lanes,
@@ -201,6 +205,21 @@ def _pads(
     )
 
 
+def _regions_held(n: Via, regions: Mapping[str, Rect]) -> Mapping[str, Rect]:
+    """``regions``, by cut, that via ``n``'s cuts fill: refused where an
+    edge of one passes the 64 bits in which the rules' `_core` takes a
+    rectangle, before it takes them, a value derived from the request that
+    the lowering doesn't take (decisions/authored_routing.md, "The lowering's
+    requests and its results ... are messages ...")."""
+    for cut, r in regions.items():
+        if not all(in_64_bits(v) for v in (r.x0, r.y0, r.x1, r.y1)):
+            raise LayoutError(
+                f"{n.name}: its {cut} cuts' region {r}, past the 64 bits in which "
+                "the rules take a rectangle"
+            )
+    return regions
+
+
 def _via_pads(
     read: Read,
     pad_sets: _Pads,
@@ -264,7 +283,7 @@ def _via_pads(
         0,
         nets[n.name],
         landed=sorted(landed),
-        regions=regions,
+        regions=_regions_held(n, regions),
         around=around.get(n.name),
     )
     if n.name in chosen_of:
@@ -290,7 +309,9 @@ def _via_pads(
                 0,
                 nets[n.name],
                 landed=sorted(landed),
-                regions=two_cuts(tech, n, regions, axes, around.get(n.name)),
+                regions=_regions_held(
+                    n, two_cuts(tech, n, regions, axes, around.get(n.name))
+                ),
                 around=around.get(n.name),
             )
         kind_pads[n.name] = ways
@@ -715,7 +736,15 @@ def _window(
     ):
         at = rows_at.get(base, 0)
         if centred and axis == "y" and low < high:
-            low = high = tech.snap_down((low + high) // 2)
+            # The rules' `_core` takes the middle in 64 bits: refused past
+            # them, before it takes it.
+            middle = (low + high) // 2
+            if not in_64_bits(middle):
+                raise LayoutError(
+                    f"{name}: the middle of its native {terminal.layer} pin window, "
+                    f"{middle} nm, past the 64 bits in which the rules take a length"
+                )
+            low = high = tech.snap_down(middle)
         # Where what lands on the pin is wider than its window, the two
         # contradict whatever else holds: say both sizes.
         why = rail

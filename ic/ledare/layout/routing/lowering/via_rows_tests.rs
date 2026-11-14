@@ -360,7 +360,7 @@ fn the_free_picks_combine_the_groups_but_too_many() {
 
 /// A pin's window's differences as the probe's `window_of` gives them: by
 /// the sum of the pick's options, its window contradictory where it is 2.
-fn window_of(name: &str, terminal: &Shape, pick: &Pick) -> Vec<Wide> {
+fn window_of(name: &str, terminal: &Shape, pick: &Pick) -> Result<Vec<Wide>, Error> {
     let total: i128 = pick.iter().map(|&(_, k)| k as i128).sum();
     let r = terminal.rect;
     let mut out = vec![
@@ -388,7 +388,7 @@ fn window_of(name: &str, terminal: &Shape, pick: &Pick) -> Vec<Wide> {
             &[name],
         ));
     }
-    out
+    Ok(out)
 }
 
 #[test]

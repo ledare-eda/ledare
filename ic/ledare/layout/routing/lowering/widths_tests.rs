@@ -190,11 +190,11 @@ fn a_vias_cuts_fill_arrays_where_stated_widths_meet_it() {
     // A figure's enclosures of via1's cuts: 100 nm, past m1's and m2's own
     // 85 nm end enclosure, grows the array's region along the rail, its
     // height capped at the rail's; 80 nm, short of it, leaves it as it is.
-    let enclosed = |nm: i64| {
-        HashMap::from([(
+    let enclosed = |nm: i64| -> devices::primitives::Around {
+        vec![(
             "via1".to_string(),
             vec![("m1".to_string(), nm), ("m2".to_string(), nm)],
-        )])
+        )]
     };
     let (past, short) = (enclosed(100), enclosed(80));
     for (stated, left, rails, figure, expected) in [
@@ -247,7 +247,7 @@ fn a_vias_cuts_fill_arrays_where_stated_widths_meet_it() {
             &BTreeSet::new(),
             &terminals,
             &set(&rails),
-            &HashMap::new(),
+            &Ordered::new(),
             &left,
             figure,
         )
@@ -283,18 +283,18 @@ fn the_arrays_of_the_widest_wires_are_the_pythons() {
     );
     let names =
         |items: &[&str]| -> BTreeSet<String> { items.iter().map(|n| n.to_string()).collect() };
-    let around = HashMap::from([(
+    let around: devices::primitives::Around = vec![(
         "via1".to_string(),
         vec![("m1".to_string(), 100), ("m2".to_string(), 100)],
-    )]);
+    )];
     // Margins of 9 * 10^18 nm, which take the region's half past 64 bits.
-    let vast = HashMap::from([(
+    let vast: devices::primitives::Around = vec![(
         "via1".to_string(),
         vec![
             ("m1".to_string(), 9_000_000_000_000_000_000),
             ("m2".to_string(), 9_000_000_000_000_000_000),
         ],
-    )]);
+    )];
     let (half, past) = (4_611_686_018_427_387_903, 13_611_686_018_427_387_818);
     for (rails, figure, expected) in [
         (
@@ -323,7 +323,7 @@ fn the_arrays_of_the_widest_wires_are_the_pythons() {
             &BTreeSet::new(),
             &terminals,
             &names(&rails),
-            &HashMap::new(),
+            &Ordered::new(),
             &[],
             figure,
         )
@@ -350,13 +350,14 @@ fn a_landings_track_bounds_its_array_across() {
         ),
         (None, vec![]),
     ] {
-        let tracks = HashMap::from([(
+        let mut tracks = Ordered::new();
+        tracks.insert(
             "l".to_string(),
             Track {
                 run: track,
                 ends: ("t".into(), "u".into()),
             },
-        )]);
+        );
         let found = arrays(
             &tech,
             &landing,

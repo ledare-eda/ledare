@@ -2,7 +2,8 @@
 //! them, each answer the Python's (scratch/vias/probe.py): a segment's
 //! horizontality by each direction; an order's axis, edges and label by
 //! each direction, of no item, one and three, with and without a name and
-//! a label; and each side under each transform.
+//! a label; each side under each transform; and two orders the same as
+//! orders.py's `SpatialOrder` compares them, by each field but the label.
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::boundary::Side;
@@ -166,3 +167,48 @@ left half_turn: right
 right mirror_x: left
 right mirror_y: right
 right half_turn: left"#;
+
+#[test]
+fn two_orders_are_the_same_by_each_field_but_the_label() {
+    let order = SpatialOrder {
+        direction: EnumValue::from(Towards::LEFT_TO_RIGHT),
+        items: vec!["a".into(), "b".into()],
+        name: "n".into(),
+        layers: vec!["m1".into()],
+        own: false,
+        label: "l".into(),
+        ..Default::default()
+    };
+    assert!(same_order(&order, &order.clone()));
+    let relabelled = SpatialOrder {
+        label: "another".into(),
+        ..order.clone()
+    };
+    assert!(same_order(&order, &relabelled));
+    let others = [
+        SpatialOrder {
+            direction: EnumValue::from(Towards::BOTTOM_TO_TOP),
+            ..order.clone()
+        },
+        SpatialOrder {
+            items: vec!["b".into(), "a".into()],
+            ..order.clone()
+        },
+        SpatialOrder {
+            name: "".into(),
+            ..order.clone()
+        },
+        SpatialOrder {
+            layers: vec![],
+            ..order.clone()
+        },
+        SpatialOrder {
+            own: true,
+            ..order.clone()
+        },
+    ];
+    for other in &others {
+        assert!(!same_order(&order, other), "{other:?}");
+        assert!(!same_order(other, &order), "{other:?}");
+    }
+}
