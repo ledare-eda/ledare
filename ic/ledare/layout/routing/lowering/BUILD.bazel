@@ -716,6 +716,42 @@ rust_test(
     deps = [":py_random_rust"],
 )
 
+# The metric's exact algebra in Rust (proposals/lowering_in_rust.md,
+# "Starting early"): metric.py's certificate of a conflict's sum and its
+# elimination within the box, in arbitrary precision as the Python's
+# `Fraction` and ints are, the crate `certificates`, which the port's metric
+# reads.
+rust_library(
+    name = "certificates_rust",
+    srcs = [
+        "certificates.rs",
+        "certificates_tests.rs",
+    ],
+    crate_name = "certificates",
+    # Overflow checks, as Python's ints don't wrap: a count past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-rational",
+        "@crates//:num-traits",
+    ],
+)
+
+# The Python's answers on the calls that the lowering's, the routing's and
+# the pictures' tests make, on a chain whose factors pass 128 bits, on the
+# elimination's cap, and on each function's own cases.
+rust_test(
+    name = "certificates_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":certificates_rust",
+)
+
 # The array rule's raster, array_rule.py's NumPy and SciPy in Rust
 # (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
 # the grid that they share, SciPy's filters and labels, the narrow parts

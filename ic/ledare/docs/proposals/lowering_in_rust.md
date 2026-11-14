@@ -216,7 +216,7 @@ origin/main):
 | `LayoutError` | errors.py | 8 | The failure's kind |
 | `circuit_pb2`, `pdk_pb2`, `Pdk` |  |  | Messages, with buffa crates already |
 | NumPy, SciPy's `ndimage` |  |  | Plain vectors; the array rule's closing and labels written in Rust, about 100 lines |
-| `Fraction` |  |  | Arbitrary precision: num-bigint and num-rational, new crates |
+| `Fraction` |  |  | Arbitrary precision: num-bigint and num-rational 0.4 from crates.io, with num-integer's and num-traits' traits, which the crate `certificates` reads; num-rational's newest release takes num-bigint 0.4, not 0.5 |
 
 So the port adds about 1,000 lines of Python's helpers as Rust, besides the
 lowering, and `cornered`, which has no Python of its own to port: it reads
@@ -396,7 +396,13 @@ rooms and the failures.
     in 128 bits) are shared. cuts.py's `_halfway` leaves a contact's cuts
     unbounded along an axis at ±2^60 nm, rounded to the grid, which cut_room's
     frames double, to 2^61: within i64 by a factor of 4, so a larger bound would
-    fault in the Rust where the Python's int goes on.
+    fault in the Rust where the Python's int goes on. The elimination's
+    `Fraction`s are whole throughout, as it only multiplies and adds whole
+    coefficients and bounds, so the crate `certificates` computes it in
+    `BigInt`, and the null space, which divides, in `BigRational`. No fixed
+    width would do: a certificate's factors grow with the rows' count however
+    small their coefficients, as a chain of 83 rows, each x at least 3 times the
+    last, needs 3^81, past 2^127.
   - Rectangles: Python's `Rect` refuses an empty one when it is made, a
     `ValueError`, and `geometry::Rect::new` checks nothing, as its callers'
     rectangles are Python's, already checked. So the program's decoding of a
@@ -617,25 +623,31 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   `cut_connections` and `margins`. Status: the differences (the crate
   `differences`, !540), cut_room (`cut_room`, !542), the array rule's raster
   (`raster`, !545: the closing, SciPy's filters and labels, `_narrow` and the
-  cores' opening, but not `_cut_distance` or its callers, which step 2 changes)
-  and the helpers `cut_connections` and `margins`, `fingers` and the statements'
-  checks (crates of those names, beside their Python in ic/ledare/layout) are
-  ported, with two crates of the lowering's package, private to it, which its
-  later crates read: `exact`, Python's `//`, `%`, `math.gcd` and dicts' order,
-  and `py_random`, testonly, CPython's generator for a Python test's seeded
-  cases. The helpers read neither: they divide only by positive constants, by
-  `div_euclid`. Probes, not kept, found cut_room's Rust giving the Python's
-  results on each of 128,651 cases, seeded random ones and 42 calls recorded
-  from native_access_test.py's lowerings, and the raster's giving NumPy's and
-  SciPy's on 20,300 seeded masks and 5,060 seeded closings, of grids of 1 to 110
-  nm, and the helpers' the Python's on 20,400 seeded cases and 4,734 calls
-  recorded from the runs of redundant_cuts_test.py, native_access_test.py and
-  supplies_test.py, and the statements' checks and `fingers` the Python's on
-  40,200 seeded cases and 113 calls recorded from the runs of
-  statements_messages_test.py and the pictures' shield and same metal tests.
-  What cut_room found that this plan didn't foresee is in Exactness (the bounds'
-  headroom, rectangles, its refusal and seeded cases) and Comparing (an
-  optimised build).
+  cores' opening, but not `_cut_distance` or its callers, which step 2 changes),
+  metric's exact algebra (`certificates`: `_certificate` with `_null_space`,
+  `_whole` and `_proves`, and `_in_the_box` with `_eliminated`, taking the box's
+  half-width from its caller, as the crate `cpsat` builds only in OR-Tools'
+  configuration) and the helpers `cut_connections` and `margins`, `fingers` and
+  the statements' checks (crates of those names, beside their Python in
+  ic/ledare/layout) are ported, with two crates of the lowering's package,
+  private to it, which its later crates read: `exact`, Python's `//`, `%`,
+  `math.gcd` and dicts' order, and `py_random`, testonly, CPython's generator
+  for a Python test's seeded cases. The helpers read neither: they divide only
+  by positive constants, by `div_euclid`. Probes, not kept, found cut_room's
+  Rust giving the Python's results on each of 128,651 cases, seeded random ones
+  and 42 calls recorded from native_access_test.py's lowerings, and the raster's
+  giving NumPy's and SciPy's on 20,300 seeded masks and 5,060 seeded closings,
+  of grids of 1 to 110 nm, and the helpers' the Python's on 20,400 seeded cases
+  and 4,734 calls recorded from the runs of redundant_cuts_test.py,
+  native_access_test.py and supplies_test.py, and the statements' checks and
+  `fingers` the Python's on 40,200 seeded cases and 113 calls recorded from the
+  runs of statements_messages_test.py and the pictures' shield and same metal
+  tests, and the algebra's the Python's on 100,414 seeded cases and 24 calls
+  recorded from the runs of 28 of the lowering's, the routing's and the
+  pictures' test files. What cut_room found that this plan didn't foresee is in
+  Exactness (the bounds' headroom, rectangles, its refusal and seeded cases) and
+  Comparing (an optimised build), and what the algebra found in Exactness (the
+  elimination's whole numbers) and the table above (the crates' versions).
 
 Not earlier: the request's and results' types are 11.5's and 11.6c's messages,
 the metric `Row`'s fields 11.2's, the statements' checks read 11.4's statements,

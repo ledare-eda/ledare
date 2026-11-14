@@ -1,0 +1,469 @@
+//! The algebra's answers, each the Python's: on the calls that the
+//! lowering's, the routing's and the pictures' tests make (recorded from
+//! their runs), on a chain whose factors pass 128 bits, on
+//! conflict_test.py's elimination too long to finish, and on each
+//! function's own cases, among them what those miss.
+
+use super::*;
+
+/// The half-width of the box that the metric's coordinates stand in
+/// (cpsat.h's `kBox`, the crate `cpsat`'s `BOX`), which the metric passes.
+const BOX: i64 = 1 << 31;
+
+fn row(terms: &[(&str, i64)], lower: i64, upper: Option<i64>) -> Row<String> {
+    Row {
+        terms: terms.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
+        lower,
+        upper,
+    }
+}
+
+/// A row from its text: its terms, each `name` or `k name`, joined by `+`
+/// and `-`, then `>= lower` or `= value`, its lower bound and its upper.
+fn parsed(text: &str) -> Row<String> {
+    let (left, relation, bound) = if let Some((left, bound)) = text.split_once(" >= ") {
+        (left, ">=", bound)
+    } else {
+        let (left, bound) = text.split_once(" = ").expect("a relation");
+        (left, "=", bound)
+    };
+    let mut terms = Vec::new();
+    let mut sign = 1;
+    let mut coefficient = 1;
+    for token in left.split_whitespace() {
+        match token {
+            "+" => sign = 1,
+            "-" => sign = -1,
+            _ => match token.parse::<i64>() {
+                Ok(k) => coefficient = k,
+                Err(_) => {
+                    terms.push((token.to_string(), sign * coefficient));
+                    sign = 1;
+                    coefficient = 1;
+                }
+            },
+        }
+    }
+    let bound: i64 = bound.parse().expect("a bound");
+    Row {
+        terms,
+        lower: bound,
+        upper: (relation == "=").then_some(bound),
+    }
+}
+
+fn rows(texts: &[&str]) -> Vec<Row<String>> {
+    texts.iter().map(|text| parsed(text)).collect()
+}
+
+fn ints(values: &[i128]) -> Vec<BigInt> {
+    values.iter().map(|&v| BigInt::from(v)).collect()
+}
+
+fn fraction(numerator: i64, denominator: i64) -> BigRational {
+    BigRational::new(numerator.into(), denominator.into())
+}
+
+fn fractions(values: &[(i64, i64)]) -> Vec<BigRational> {
+    values.iter().map(|&(p, q)| fraction(p, q)).collect()
+}
+
+fn sum(taken: Vec<Taken<String>>, factors: &[i128]) -> Option<Boxed<String>> {
+    Some(Boxed::Sum {
+        taken,
+        factors: ints(factors),
+    })
+}
+
+fn boxed(name: &str) -> Taken<String> {
+    Taken::Box(name.to_string())
+}
+
+#[test]
+fn the_lowering_tests_conflicts_get_the_pythons_answers() {
+    // conflict_test.py's: a past 10, b past a by 10, and a + b = 20, on a
+    // grid of 5, which its sum shows, as does the elimination where the
+    // test leaves no certificate.
+    let three = rows(&["a >= 10", "b - a >= 10", "a + b = 20"]);
+    assert_eq!(certificate(&three), Some(ints(&[2, 1, -1])));
+    assert_eq!(
+        in_the_box(&three, BOX),
+        sum(
+            vec![Taken::Row(0), Taken::Row(1), Taken::Row(2)],
+            &[2, 1, -1]
+        )
+    );
+    // conflict_test.py's row past the box's top: no sum of its own, but
+    // with the box's bound.
+    let past = [row(&[("x", 1)], BOX + 1, None)];
+    assert_eq!(certificate(&past), None);
+    assert_eq!(
+        in_the_box(&past, BOX),
+        sum(vec![Taken::Row(0), boxed("x")], &[1, -1])
+    );
+    // conflict_test.py's 2 x = 1, which holds off the grid.
+    let half = rows(&["2 x = 1"]);
+    assert_eq!(certificate(&half), None);
+    assert_eq!(in_the_box(&half, BOX), Some(Boxed::Could));
+    // conflict_test.py's and segments_test.py's a at 0 and b at 1,
+    // reflected about a centre m, which holds with m a half.
+    let centred = rows(&["a = 0", "b = 1", "a + b - 2 m = 0"]);
+    assert_eq!(certificate(&centred), None);
+    assert_eq!(in_the_box(&centred, BOX), Some(Boxed::Could));
+    // conflict_test.py's equality shown as one: its factor negative.
+    let negative = rows(&["a = 0", "a - b >= 0", "a + b = 40"]);
+    assert_eq!(certificate(&negative), Some(ints(&[-2, 1, 1])));
+}
+
+#[test]
+fn the_routing_and_pictures_conflicts_get_the_pythons_certificates() {
+    // routing/authoring_test.py's transform that frees an axis that it
+    // reflects, the pictures' room_test.py's room that no gaps give,
+    // shared_tracks_test.py's column on the axis over an asymmetric row,
+    // and image_gaps_test.py's free gap that needs more than its pinned
+    // image, three of its conflicts.
+    let cases: [(&[&str], &[i128]); 7] = [
+        (
+            &["- p.x >= 2096", "- q.x >= -2144", "p.x + q.x = 1320"],
+            &[1, 1, 1],
+        ),
+        (&["a >= 20", "b >= 0", "a + b = 10"], &[1, 1, -1]),
+        (
+            &[
+                "pair+tail.t.sd.collect.via1.x - pair.t.sd.5.x = 0",
+                "pair+tail.t.sd.collect.spine.x - pair+tail.t.sd.collect.via1.x >= 1",
+                "pair.t.sd.5.x >= 0",
+                "2 pair+tail.t.sd.collect.spine.x = 0",
+            ],
+            &[2, 2, 2, -1],
+        ),
+        (
+            &[
+                "a.o1.sd.collect.via1.y - a.o1.sd.collect.via0.y = 0",
+                "a.o1.sd.collect.via2.y - a.o1.sd.collect.via1.y = 0",
+                "via.C48.a+1.y - a.o1.sd.collect.via2.y = 0",
+                "a.o1.sd.collect.via0.y - a.vss.sd.collect.via0.y >= 162",
+                "a.vss.sd.collect.via0.y - $row.b >= 296",
+                "$row.a - via.C48.a+1.y >= 239",
+                "- $row.c >= -608",
+                "$row.a - $row.b - $row.c = 0",
+            ],
+            &[1, 1, 1, 1, 1, 1, 1, -1],
+        ),
+        (
+            &[
+                "a.o1.sd.collect.via1.y - a.o1.sd.collect.via0.y = 0",
+                "a.o1.sd.collect.via2.y - a.o1.sd.collect.via1.y = 0",
+                "via.C48.a+1.y - a.o1.sd.collect.via2.y = 0",
+                "a.o1.sd.collect.via0.y - a.vss.sd.collect.via0.y >= 92",
+                "a.vss.sd.collect.via0.y - $row.b >= 260",
+                "$row.a - via.C48.a+1.y >= 234",
+                "- $row.c >= -572",
+                "$row.a - $row.b - $row.c = 0",
+            ],
+            &[1, 1, 1, 1, 1, 1, 1, -1],
+        ),
+        (
+            &[
+                "a.o1.sd.collect.via0.y - $pad.a.o1.sd.collect.via0.m2.y0 >= 50",
+                "$pad.a.vss.sd.collect.via0.m2.y1 - a.vss.sd.collect.via0.y >= 50",
+                "a.o1.sd.collect.via1.y - a.o1.sd.collect.via0.y = 0",
+                "a.o1.sd.collect.via2.y - a.o1.sd.collect.via1.y = 0",
+                "via.C48.c+2.y - d.o1.sd.collect.via2.y = 0",
+                "$pad.a.o1.sd.collect.via0.m2.y0 - $pad.a.vss.sd.collect.via0.m2.y1 >= 62",
+                "a.vss.sd.collect.via0.y - $row.b >= 269",
+                "via.C48.c+2.y >= 229",
+                "- $row.c >= -608",
+                "a.o1.sd.collect.via2.y + d.o1.sd.collect.via2.y - $row.a = 0",
+                "$row.a - $row.b - $row.c = 0",
+            ],
+            &[1, 1, 1, 1, -1, 1, 1, 1, 1, -1, -1],
+        ),
+        (
+            &[
+                "a.o1.sd.collect.via0.y - $pad.a.o1.sd.collect.via0.m1.y0 >= 32",
+                "a.vss.sd.collect.via0.y - $pad.a.vss.sd.collect.via0.m1.y0 >= 32",
+                "$pad.a.vss.sd.collect.via0.m1.y1 - a.vss.sd.collect.via0.y >= 32",
+                "via.C48.c+2.y - $pad.via.C48.c+2.m3.y0 >= 33",
+                "a.o1.sd.collect.via1.y - a.o1.sd.collect.via0.y = 0",
+                "a.o1.sd.collect.via2.y - a.o1.sd.collect.via1.y = 0",
+                "via.C48.c+2.y - d.o1.sd.collect.via2.y = 0",
+                "$pad.a.o1.sd.collect.via0.m1.y0 - $pad.a.vss.sd.collect.via0.m1.y1 >= 28",
+                "$pad.a.vss.sd.collect.via0.m1.y0 - $row.b >= 228",
+                "$pad.via.C48.c+2.m3.y0 >= 201",
+                "- $row.c >= -572",
+                "a.o1.sd.collect.via2.y + d.o1.sd.collect.via2.y - $row.a = 0",
+                "$row.a - $row.b - $row.c = 0",
+            ],
+            &[1, 1, 1, 1, 1, 1, -1, 1, 1, 1, 1, -1, -1],
+        ),
+    ];
+    for (texts, factors) in cases {
+        assert_eq!(certificate(&rows(texts)), Some(ints(factors)), "{texts:?}");
+    }
+}
+
+#[test]
+fn a_chain_of_83_rows_needs_factors_past_128_bits() {
+    // x1 >= 1, each next x at least 3 times the last, and x82 <= 0: x1's
+    // row is taken 3^81 times, past 2^127.
+    let mut chain = vec![row(&[("x1", 1)], 1, None)];
+    let names: Vec<String> = (1..=82).map(|i| format!("x{i}")).collect();
+    for pair in names.windows(2) {
+        chain.push(row(
+            &[(pair[1].as_str(), 1), (pair[0].as_str(), -3)],
+            0,
+            None,
+        ));
+    }
+    chain.push(row(&[("x82", 1)], i64::MIN, Some(0)));
+    let mut factors: Vec<BigInt> = (0..82u32).map(|i| BigInt::from(3).pow(81 - i)).collect();
+    factors.push(BigInt::from(-1));
+    assert_eq!(factors[0].bits(), 129);
+    assert_eq!(certificate(&chain), Some(factors));
+    // The elimination's sum leaves out the rows past the box's top, which
+    // the Python gives up on.
+    assert_eq!(in_the_box(&chain, BOX), None);
+}
+
+#[test]
+fn an_elimination_too_long_says_neither() {
+    // conflict_test.py's: five equalities in five variables near the box's
+    // top, which can't hold in integers but could off the grid, whose last
+    // step would build 2,572,816 inequalities: the elimination counts them
+    // first and gives up, having built what the Python built.
+    let a: [[i64; 5]; 5] = [
+        [0, 5, 1, 7, -1],
+        [0, 4, 2, 5, 0],
+        [0, 0, 1, 0, 0],
+        [-1, 3, 1, 3, 3],
+        [-1, 8, 3, 9, 4],
+    ];
+    let shift = BOX - 10;
+    let names: Vec<String> = (0..5).map(|j| format!("x{j}")).collect();
+    let equalities: Vec<Row<String>> = a
+        .iter()
+        .enumerate()
+        .map(|(i, coefficients)| {
+            let total = coefficients.iter().sum::<i64>() * shift + i64::from(i == 4);
+            let terms: Vec<(&str, i64)> = coefficients
+                .iter()
+                .zip(&names)
+                .filter(|(k, _)| **k != 0)
+                .map(|(&k, n)| (n.as_str(), k))
+                .collect();
+            row(&terms, total, Some(total))
+        })
+        .collect();
+    assert_eq!(certificate(&equalities), None);
+    let mut built = Vec::new();
+    let found = in_the_box_building(&equalities, BOX, &mut |n| built.push(n));
+    assert_eq!(found, None);
+    assert_eq!(built, [23, 35, 150, 3731]);
+    assert!(built.iter().all(|&n| n <= MOST_KEPT));
+}
+
+#[test]
+fn a_sum_proves_rows_only_without_a_variable_and_past_nothing() {
+    let x_past_1 = row(&[("x", 1)], 1, None);
+    let x_before_0 = row(&[("x", -1)], 0, None);
+    assert!(proves(
+        &[x_past_1.clone(), x_before_0.clone()],
+        &ints(&[1, 1])
+    ));
+    // A factor of 0.
+    assert!(!proves(
+        &[x_past_1.clone(), x_before_0.clone()],
+        &ints(&[1, 0])
+    ));
+    // A negative factor of a row without an upper bound.
+    let x_past_0 = row(&[("x", 1)], 0, None);
+    assert!(!proves(&[x_past_1.clone(), x_past_0], &ints(&[1, -1])));
+    // A negative factor takes the upper bound: x >= 1 and x <= 0.
+    let x_at_most_0 = row(&[("x", 1)], i64::MIN, Some(0));
+    assert!(proves(
+        &[x_past_1.clone(), x_at_most_0.clone()],
+        &ints(&[1, -1])
+    ));
+    // Nothing in excess: x >= 0 and x <= 0.
+    let x_at_least_0 = row(&[("x", 1)], 0, None);
+    assert!(!proves(&[x_at_least_0, x_at_most_0], &ints(&[1, -1])));
+    // A variable left over.
+    let x_y_at_most_0 = row(&[("x", 1), ("y", 1)], i64::MIN, Some(0));
+    assert!(!proves(&[x_past_1, x_y_at_most_0], &ints(&[1, -1])));
+    // A name twice in a row, its coefficients added up.
+    let twice = row(&[("x", 1), ("x", 1)], 1, None);
+    assert!(proves(&[twice, x_before_0.clone()], &ints(&[1, 2])));
+    // Factors past 64 bits.
+    let three_x = row(&[("x", 3)], 1, None);
+    let big = ints(&[1 << 70, 3 << 70]);
+    assert!(proves(&[three_x, x_before_0], &big));
+    // A row without terms needs its own excess.
+    assert!(proves(&[row(&[], 1, None)], &ints(&[1])));
+    assert!(!proves(&[row(&[], 0, None)], &ints(&[1])));
+}
+
+#[test]
+fn a_sum_too_short_disproves_before_it_panics() {
+    // The Python's strict zip raises only once it has read the rows that
+    // have a factor; a factor of 0 among those disproves first.
+    let rows = [
+        row(&[("x", 1)], 1, None),
+        row(&[("x", -1)], 0, None),
+        row(&[], 5, None),
+    ];
+    assert!(!proves(&rows, &ints(&[0, 1])));
+}
+
+#[test]
+#[should_panic(expected = "a factor for each row")]
+fn a_sum_too_short_panics() {
+    // The Python raises ValueError: "zip() argument 2 is shorter than
+    // argument 1".
+    let rows = [row(&[("x", 1)], 1, None), row(&[("x", -1)], 0, None)];
+    proves(&rows, &ints(&[1]));
+}
+
+#[test]
+fn a_vector_is_made_whole_with_its_signs() {
+    let cases: [(Vec<BigRational>, &[i128]); 6] = [
+        (fractions(&[(1, 2), (-1, 3)]), &[3, -2]),
+        (fractions(&[(0, 1), (0, 1)]), &[0, 0]),
+        (fractions(&[(4, 1), (6, 1)]), &[2, 3]),
+        (fractions(&[(-4, 6)]), &[-1]),
+        (Vec::new(), &[]),
+        (fractions(&[(0, 1), (-3, 7)]), &[0, -1]),
+    ];
+    for (vector, expected) in cases {
+        assert_eq!(whole(&vector), ints(expected), "{vector:?}");
+    }
+    let big = BigInt::from(1u128 << 80);
+    let vector = [
+        BigRational::new(big.clone(), 3.into()),
+        BigRational::new(&big * BigInt::from(2), 9.into()),
+    ];
+    assert_eq!(whole(&vector), ints(&[3, 2]));
+}
+
+/// Vectors of fractions, as a matrix's rows or a basis.
+type Vectors = Vec<Vec<BigRational>>;
+
+#[test]
+fn the_null_space_is_the_pythons_basis() {
+    let column = |values: &[(i64, i64)]| fractions(values);
+    let cases: [(Vectors, usize, Vectors); 7] = [
+        (
+            vec![
+                column(&[(1, 1), (1, 1), (0, 1)]),
+                column(&[(0, 1), (1, 1), (1, 1)]),
+            ],
+            3,
+            vec![column(&[(1, 1), (-1, 1), (1, 1)])],
+        ),
+        // Of no constraint, every vector: a basis vector for each column.
+        (
+            vec![column(&[(0, 1), (0, 1)]), column(&[(0, 1), (0, 1)])],
+            2,
+            vec![column(&[(1, 1), (0, 1)]), column(&[(0, 1), (1, 1)])],
+        ),
+        (
+            Vec::new(),
+            2,
+            vec![column(&[(1, 1), (0, 1)]), column(&[(0, 1), (1, 1)])],
+        ),
+        (Vec::new(), 0, Vec::new()),
+        // A pivot below the first row, swapped up; of full rank, nothing.
+        (
+            vec![column(&[(0, 1), (1, 1)]), column(&[(1, 1), (0, 1)])],
+            2,
+            Vec::new(),
+        ),
+        (
+            vec![
+                column(&[(0, 1), (2, 1), (4, 1)]),
+                column(&[(3, 1), (0, 1), (1, 2)]),
+            ],
+            3,
+            vec![column(&[(-1, 6), (-2, 1), (1, 1)])],
+        ),
+        // Rows that others add up to.
+        (
+            vec![
+                column(&[(1, 1), (2, 1)]),
+                column(&[(2, 1), (4, 1)]),
+                column(&[(3, 1), (6, 1)]),
+            ],
+            2,
+            vec![column(&[(-2, 1), (1, 1)])],
+        ),
+    ];
+    for (columns, width, expected) in cases {
+        assert_eq!(null_space(&columns, width), expected, "{columns:?}");
+    }
+}
+
+#[test]
+fn a_certificate_is_one_sum_that_proves() {
+    // No rows, and rows of full rank: no sum.
+    assert_eq!(certificate::<String>(&[]), None);
+    assert_eq!(certificate(&rows(&["x >= 1", "y >= 1"])), None);
+    // x >= 0 and -x >= 0 add up to nothing, but need nothing.
+    assert_eq!(certificate(&rows(&["x >= 0", "- x >= 0"])), None);
+    // x >= 0 and x <= -1: the null space's vector proves where the rows
+    // come in this order, and its negation in the other.
+    let at_least = row(&[("x", 1)], 0, None);
+    let at_most = row(&[("x", 1)], i64::MIN, Some(-1));
+    assert_eq!(
+        certificate(&[at_least.clone(), at_most.clone()]),
+        Some(ints(&[1, -1]))
+    );
+    assert_eq!(certificate(&[at_most, at_least]), Some(ints(&[-1, 1])));
+    // A row without terms, past 0.
+    assert_eq!(certificate(&[row(&[], 1, None)]), Some(ints(&[1])));
+    // Rows that can't hold, one of which isn't needed: their null space has
+    // two dimensions.
+    let more = rows(&["x + y >= 3", "- x >= -1", "- y >= -1", "x - y = 0"]);
+    assert_eq!(certificate(&more), None);
+}
+
+#[test]
+fn the_elimination_tells_rows_that_could_hold_from_a_sum() {
+    // No rows hold.
+    assert_eq!(in_the_box::<String>(&[], BOX), Some(Boxed::Could));
+    // A row without terms, past 0, before any elimination.
+    assert_eq!(
+        in_the_box(&[row(&[], 1, None)], BOX),
+        sum(vec![Taken::Row(0)], &[1])
+    );
+    // Its sum leaves out the other row.
+    assert_eq!(
+        in_the_box(&[row(&[], 1, None), row(&[("x", 1)], 0, None)], BOX),
+        None
+    );
+    assert_eq!(
+        in_the_box(&rows(&["x >= 0", "- x >= 1"]), BOX),
+        sum(vec![Taken::Row(0), Taken::Row(1)], &[1, 1])
+    );
+    assert_eq!(
+        in_the_box(&rows(&["x + y >= 1", "- x - y >= 1"]), BOX),
+        sum(vec![Taken::Row(0), Taken::Row(1)], &[1, 1])
+    );
+    // Past the box of two variables: both of their bounds, by their names.
+    assert_eq!(
+        in_the_box(&rows(&["x + y >= 4294967297"]), BOX),
+        sum(vec![Taken::Row(0), boxed("x"), boxed("y")], &[1, -1, -1])
+    );
+    // A row of a lower bound past its upper: its two bounds add up to a
+    // contradiction that counts it 0 times, which leaves it out.
+    assert_eq!(in_the_box(&[row(&[("x", 1)], 1, Some(0))], BOX), None);
+    // Terms that cancel.
+    assert_eq!(
+        in_the_box(&rows(&["x - x >= 1"]), BOX),
+        sum(vec![Taken::Row(0)], &[1])
+    );
+    assert_eq!(in_the_box(&rows(&["x - x >= 0"]), BOX), Some(Boxed::Could));
+    assert_eq!(
+        in_the_box(&[row(&[("x", 3), ("y", -3)], 1, Some(2))], BOX),
+        Some(Boxed::Could)
+    );
+}
