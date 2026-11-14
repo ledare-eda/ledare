@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package ledare.routing;
+
+// What the Python binding of the native solver (_cpsat, cpsat_binding.cc)
+// gave on each of metric_corpus.binpb's models, which the crate `cpsat`'s
+// tests hold the C ABI to (metric_expectations.txtpb): each model minimized
+// as metric_corpus_test minimizes it, from its hint with a budget of 20, and
+// narrowed with a budget of 20, in the corpus's order.
+message MetricExpectations {
+  repeated MetricExpectation calls = 1;
+}
+
+message MetricExpectation {
+  // The model, by its layout and number in the corpus, and the call:
+  // "minimize" or "narrow".
+  string layout = 1;
+  int32 number = 2;
+  string call = 3;
+  // cpsat.h's Outcome, by its value.
+  int32 outcome = 4;
+  // Minimize's optimum, and a SHA-256 of its point, the values as
+  // little-endian int64s, in hex.
+  int64 objective = 5;
+  string point_sha256 = 6;
+  // The deterministic time that the call took, its bits as IEEE 754's
+  // double, and its conflicts.
+  fixed64 work_bits = 7;
+  int64 conflicts = 8;
+  // Narrow's rows, in their order, and its solves.
+  repeated int32 rows = 9;
+  int32 solves = 10;
+}

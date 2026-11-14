@@ -1,0 +1,419 @@
+//! The metric solve's solver, CP-SAT behind cpsat.h, for the lowering's
+//! Rust (proposals/lowering_in_rust.md, step 3): the three calls that the
+//! Python binding makes (cpsat_binding.cc), through cpsat.h's C ABI
+//! (cpsat_c.h), on slices that the caller owns. Each answers with its
+//! result, or with the solver's message where the solver failed, as the
+//! binding's message does, or where its C++ raised an exception, which the
+//! C ABI catches, so that none unwinds into Rust; the C++ checks the arrays,
+//! and this crate checks nothing that it checks.
+
+use std::ffi::{c_char, c_void};
+use std::fmt;
+
+/// The half-width of the box that columns without bounds of their own stand
+/// in, in grid units (cpsat.h's `kBox`).
+pub const BOX: i64 = 1 << 31;
+
+/// The bound of a row or a column that has no lower bound (`kNoLower`).
+pub const NO_LOWER: i64 = i64::MIN;
+
+/// The bound of a row or a column that has no upper bound (`kNoUpper`).
+pub const NO_UPPER: i64 = i64::MAX;
+
+/// The most deterministic time, in CP-SAT's units, that one solve may take
+/// (`kWorkLimit`).
+pub const WORK_LIMIT: f64 = 10.0;
+
+/// The most conflicts that one solve may take (`kConflictLimit`).
+pub const CONFLICT_LIMIT: i64 = 100_000;
+
+/// Rows of integer linear constraints in compressed sparse rows (cpsat.h's
+/// `Rows`): row r has the coefficients `coefficients[starts[r]..starts[r +
+/// 1]]` on the columns `columns[starts[r]..starts[r + 1]]`, and holds where
+/// `lower[r] <= a.x <= upper[r]`; each column within its bounds,
+/// [`NO_LOWER`] or [`NO_UPPER`] where it has none.
+#[derive(Clone, Copy, Debug)]
+pub struct Rows<'a> {
+    pub starts: &'a [i64],
+    pub columns: &'a [i32],
+    pub coefficients: &'a [i64],
+    pub lower: &'a [i64],
+    pub upper: &'a [i64],
+    pub column_lower: &'a [i64],
+    pub column_upper: &'a [i64],
+}
+
+/// The sum of `costs[i]` times column `columns[i]` (cpsat.h's `Objective`).
+#[derive(Clone, Copy, Debug)]
+pub struct Objective<'a> {
+    pub columns: &'a [i32],
+    pub costs: &'a [i64],
+}
+
+/// A metric solve's levels (cpsat.h's `Levels`): the objectives, in
+/// compressed sparse rows as [`Rows`]' are, minimized in turn; then the
+/// columns that break the ties, each at its least in turn; and the groups of
+/// columns that others determine, group g the columns
+/// `after[after_starts[g]..after_starts[g + 1]]`, which the columns
+/// `before[before_starts[g]..before_starts[g + 1]]` determine.
+#[derive(Clone, Copy, Debug)]
+pub struct Levels<'a> {
+    pub lead_starts: &'a [i64],
+    pub lead_columns: &'a [i32],
+    pub lead_costs: &'a [i64],
+    pub ties: &'a [i32],
+    pub before_starts: &'a [i64],
+    pub before: &'a [i32],
+    pub after_starts: &'a [i64],
+    pub after: &'a [i32],
+}
+
+/// How a solve ended (cpsat.h's `Outcome`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Every level has an optimum, which its bound proves.
+    Optimal,
+    /// No point meets the rows.
+    Infeasible,
+    /// A solve's result lies beyond half the box: nothing anchors it.
+    Unanchored,
+    /// A solve reached [`WORK_LIMIT`] or [`CONFLICT_LIMIT`] before it proved
+    /// either.
+    WorkLimit,
+    /// The budget ran out before or during a solve.
+    Budget,
+}
+
+/// What [`minimize`] found (cpsat.h's `Solution`): where optimal, the
+/// optimum and its point, one value per column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Solution {
+    pub outcome: Outcome,
+    pub objective: i64,
+    pub point: Vec<i64>,
+    /// The deterministic time and the conflicts that the solve took.
+    pub work: f64,
+    pub conflicts: i64,
+}
+
+/// What [`solve`] found (cpsat.h's `Solved`): the level that stopped it,
+/// each objective's optimum and, where optimal or unanchored, the point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Solved {
+    pub outcome: Outcome,
+    pub level: i32,
+    pub optima: Vec<i64>,
+    pub point: Vec<i64>,
+    /// The deterministic time, the most conflicts of a solve, and the solves
+    /// that it took.
+    pub work: f64,
+    pub conflicts: i64,
+    pub solves: i32,
+}
+
+/// What [`narrow`] found (cpsat.h's `Conflict`): where infeasible, rows that
+/// can't all hold, each of them needed, in their order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conflict {
+    pub outcome: Outcome,
+    pub rows: Vec<i32>,
+    /// The deterministic time, the most conflicts of a solve, and the solves.
+    pub work: f64,
+    pub conflicts: i64,
+    pub solves: i32,
+}
+
+/// Why a call gave no result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// The solver failed, with its message: arrays that disagree, a row that
+    /// the box could overflow, or a point that breaks a row.
+    Failed(String),
+    /// The solver's C++ raised an exception, which the C ABI caught: it ran
+    /// out of memory, or it raised another.
+    Raised(String),
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Fault::Failed(message) | Fault::Raised(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for Fault {}
+
+/// Minimizes `objective` over `rows`, from `hint`, one value per column
+/// where given (empty where not), within `budget` of deterministic time
+/// (cpsat.h's `Minimize`): the minimum over the box, never unbounded.
+pub fn minimize(
+    rows: &Rows<'_>,
+    objective: &Objective<'_>,
+    hint: &[i64],
+    budget: f64,
+) -> Result<Solution, Fault> {
+    let given = ffi::Rows::of(rows);
+    // SAFETY: every array that the call reads is a slice that outlives it,
+    // and the result is the solver's until `Owned` releases it.
+    let result = Owned(unsafe {
+        ffi::LedareCpsatMinimize(
+            &given,
+            ffi::Int32s::of(objective.columns),
+            ffi::Int64s::of(objective.costs),
+            ffi::Int64s::of(hint),
+            budget,
+        )
+    });
+    result.fault()?;
+    Ok(Solution {
+        outcome: result.outcome(),
+        objective: result.0.objective,
+        point: result.int64s(&result.0.point),
+        work: result.0.work,
+        conflicts: result.0.conflicts,
+    })
+}
+
+/// Solves `levels` over `rows` within `budget` of deterministic time
+/// (cpsat.h's `Solve`): the first objective from nothing, and each level
+/// after it from the point before it.
+pub fn solve(rows: &Rows<'_>, levels: &Levels<'_>, budget: f64) -> Result<Solved, Fault> {
+    let given = ffi::Rows::of(rows);
+    let levels = ffi::Levels::of(levels);
+    // SAFETY: as in `minimize`.
+    let result = Owned(unsafe { ffi::LedareCpsatSolve(&given, &levels, budget) });
+    result.fault()?;
+    Ok(Solved {
+        outcome: result.outcome(),
+        level: result.0.level,
+        optima: result.int64s(&result.0.optima),
+        point: result.int64s(&result.0.point),
+        work: result.0.work,
+        conflicts: result.0.conflicts,
+        solves: result.0.solves,
+    })
+}
+
+/// Narrows infeasible `rows` to rows that can't all hold, each of them
+/// needed, within `budget` of deterministic time (cpsat.h's `Narrow`).
+pub fn narrow(rows: &Rows<'_>, budget: f64) -> Result<Conflict, Fault> {
+    let given = ffi::Rows::of(rows);
+    // SAFETY: as in `minimize`.
+    let result = Owned(unsafe { ffi::LedareCpsatNarrow(&given, budget) });
+    result.fault()?;
+    Ok(Conflict {
+        outcome: result.outcome(),
+        rows: result.int32s(&result.0.rows),
+        work: result.0.work,
+        conflicts: result.0.conflicts,
+        solves: result.0.solves,
+    })
+}
+
+/// cpsat.h's constants as the C++ holds them, which [`BOX`], [`NO_LOWER`],
+/// [`NO_UPPER`], [`WORK_LIMIT`] and [`CONFLICT_LIMIT`] copy, for the tests
+/// that hold the copies to them.
+pub fn native_constants() -> (i64, i64, i64, f64, i64) {
+    // SAFETY: the call reads and writes nothing of the caller's.
+    let found = unsafe { ffi::LedareCpsatConstantsOf() };
+    (
+        found.r#box,
+        found.no_lower,
+        found.no_upper,
+        found.work_limit,
+        found.conflict_limit,
+    )
+}
+
+/// A result of the C ABI's, which the solver owns until this releases it.
+struct Owned(ffi::Result);
+
+impl Owned {
+    /// Why the call gave no result, where it gave none.
+    fn fault(&self) -> Result<(), Fault> {
+        let fault: fn(String) -> Fault = match self.0.status {
+            0 => return Ok(()),
+            1 => Fault::Failed,
+            2 => Fault::Raised,
+            other => panic!("cpsat_c.h has no status {other}"),
+        };
+        let message = if self.0.error_size == 0 {
+            String::new()
+        } else {
+            // SAFETY: the message is the solver's `error_size` bytes, valid
+            // until `drop`.
+            let bytes =
+                unsafe { std::slice::from_raw_parts(self.0.error.cast::<u8>(), self.0.error_size) };
+            String::from_utf8_lossy(bytes).into_owned()
+        };
+        Err(fault(message))
+    }
+
+    fn outcome(&self) -> Outcome {
+        match self.0.outcome {
+            0 => Outcome::Optimal,
+            1 => Outcome::Infeasible,
+            2 => Outcome::Unanchored,
+            3 => Outcome::WorkLimit,
+            4 => Outcome::Budget,
+            other => panic!("cpsat.h has no outcome {other}"),
+        }
+    }
+
+    /// The values of one of the result's arrays, copied.
+    fn int64s(&self, values: &ffi::Int64s) -> Vec<i64> {
+        if values.size == 0 {
+            return Vec::new();
+        }
+        // SAFETY: the array is the solver's `size` values, valid until `drop`.
+        unsafe { std::slice::from_raw_parts(values.data, values.size) }.to_vec()
+    }
+
+    /// As `int64s`, of int32 values.
+    fn int32s(&self, values: &ffi::Int32s) -> Vec<i32> {
+        if values.size == 0 {
+            return Vec::new();
+        }
+        // SAFETY: as in `int64s`.
+        unsafe { std::slice::from_raw_parts(values.data, values.size) }.to_vec()
+    }
+}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        // SAFETY: the result is the solver's, released once, here.
+        unsafe { ffi::LedareCpsatFree(&mut self.0) }
+    }
+}
+
+/// cpsat_c.h's declarations.
+mod ffi {
+    use super::{c_char, c_void};
+
+    #[repr(C)]
+    pub struct Int64s {
+        pub data: *const i64,
+        pub size: usize,
+    }
+
+    impl Int64s {
+        pub fn of(values: &[i64]) -> Int64s {
+            Int64s {
+                data: values.as_ptr(),
+                size: values.len(),
+            }
+        }
+    }
+
+    #[repr(C)]
+    pub struct Int32s {
+        pub data: *const i32,
+        pub size: usize,
+    }
+
+    impl Int32s {
+        pub fn of(values: &[i32]) -> Int32s {
+            Int32s {
+                data: values.as_ptr(),
+                size: values.len(),
+            }
+        }
+    }
+
+    #[repr(C)]
+    pub struct Rows {
+        starts: Int64s,
+        columns: Int32s,
+        coefficients: Int64s,
+        lower: Int64s,
+        upper: Int64s,
+        column_lower: Int64s,
+        column_upper: Int64s,
+    }
+
+    impl Rows {
+        pub fn of(rows: &super::Rows<'_>) -> Rows {
+            Rows {
+                starts: Int64s::of(rows.starts),
+                columns: Int32s::of(rows.columns),
+                coefficients: Int64s::of(rows.coefficients),
+                lower: Int64s::of(rows.lower),
+                upper: Int64s::of(rows.upper),
+                column_lower: Int64s::of(rows.column_lower),
+                column_upper: Int64s::of(rows.column_upper),
+            }
+        }
+    }
+
+    #[repr(C)]
+    pub struct Levels {
+        lead_starts: Int64s,
+        lead_columns: Int32s,
+        lead_costs: Int64s,
+        ties: Int32s,
+        before_starts: Int64s,
+        before: Int32s,
+        after_starts: Int64s,
+        after: Int32s,
+    }
+
+    impl Levels {
+        pub fn of(levels: &super::Levels<'_>) -> Levels {
+            Levels {
+                lead_starts: Int64s::of(levels.lead_starts),
+                lead_columns: Int32s::of(levels.lead_columns),
+                lead_costs: Int64s::of(levels.lead_costs),
+                ties: Int32s::of(levels.ties),
+                before_starts: Int64s::of(levels.before_starts),
+                before: Int32s::of(levels.before),
+                after_starts: Int64s::of(levels.after_starts),
+                after: Int32s::of(levels.after),
+            }
+        }
+    }
+
+    #[repr(C)]
+    pub struct Constants {
+        pub r#box: i64,
+        pub no_lower: i64,
+        pub no_upper: i64,
+        pub work_limit: f64,
+        pub conflict_limit: i64,
+    }
+
+    #[repr(C)]
+    pub struct Result {
+        pub status: i32,
+        pub error: *const c_char,
+        pub error_size: usize,
+        pub outcome: i32,
+        pub objective: i64,
+        pub level: i32,
+        pub point: Int64s,
+        pub optima: Int64s,
+        pub rows: Int32s,
+        pub work: f64,
+        pub conflicts: i64,
+        pub solves: i32,
+        pub owner: *mut c_void,
+    }
+
+    unsafe extern "C" {
+        pub fn LedareCpsatConstantsOf() -> Constants;
+        pub fn LedareCpsatMinimize(
+            rows: *const Rows,
+            objective_columns: Int32s,
+            objective_costs: Int64s,
+            hint: Int64s,
+            budget: f64,
+        ) -> Result;
+        pub fn LedareCpsatSolve(rows: *const Rows, levels: *const Levels, budget: f64) -> Result;
+        pub fn LedareCpsatNarrow(rows: *const Rows, budget: f64) -> Result;
+        pub fn LedareCpsatFree(result: *mut Result);
+    }
+}
+
+#[cfg(test)]
+#[path = "cpsat_tests.rs"]
+mod tests;

@@ -1,0 +1,801 @@
+//! The solver through the C ABI, as cpsat_test.py holds it through the
+//! Python binding: its optima, verdicts and work, its levels and their
+//! tie-breaks, and its narrowing of a conflict; each call's failures, and
+//! the exceptions of its C++, which none lets unwind; the constants copied
+//! from cpsat.h; and metric_corpus.binpb's solves, as recorded, as
+//! metric_corpus_test.py holds the binding to them, and as the Python
+//! binding gave them, to the bits of their work (metric_expectations.txtpb).
+
+use buffa::Message;
+use metric_corpus_rust_proto::ledare::routing::metric_model::Verdict;
+use metric_corpus_rust_proto::ledare::routing::{MetricCorpus, MetricModel};
+use metric_expectations_rust_proto::ledare::routing::{MetricExpectation, MetricExpectations};
+use sha2::{Digest, Sha256};
+
+use super::*;
+
+/// A row: its terms, (column, coefficient), and its bounds, None for none.
+type Row<'a> = (&'a [(i32, i64)], Option<i64>, Option<i64>);
+
+/// The arrays of [`Rows`], owned.
+struct Arrays {
+    starts: Vec<i64>,
+    columns: Vec<i32>,
+    coefficients: Vec<i64>,
+    lower: Vec<i64>,
+    upper: Vec<i64>,
+    column_lower: Vec<i64>,
+    column_upper: Vec<i64>,
+}
+
+impl Arrays {
+    fn rows(&self) -> Rows<'_> {
+        Rows {
+            starts: &self.starts,
+            columns: &self.columns,
+            coefficients: &self.coefficients,
+            lower: &self.lower,
+            upper: &self.upper,
+            column_lower: &self.column_lower,
+            column_upper: &self.column_upper,
+        }
+    }
+}
+
+/// `rows` over `columns` columns, the last `binaries` of them from 0 to 1,
+/// the rest free.
+fn rows(rows: &[Row<'_>], columns: usize, binaries: usize) -> Arrays {
+    let mut starts = vec![0];
+    for (terms, _, _) in rows {
+        starts.push(starts.last().unwrap() + terms.len() as i64);
+    }
+    let binary = |c: usize| c >= columns - binaries;
+    Arrays {
+        starts,
+        columns: rows
+            .iter()
+            .flat_map(|(t, _, _)| t.iter().map(|&(c, _)| c))
+            .collect(),
+        coefficients: rows
+            .iter()
+            .flat_map(|(t, _, _)| t.iter().map(|&(_, k)| k))
+            .collect(),
+        lower: rows
+            .iter()
+            .map(|&(_, lo, _)| lo.unwrap_or(NO_LOWER))
+            .collect(),
+        upper: rows
+            .iter()
+            .map(|&(_, _, hi)| hi.unwrap_or(NO_UPPER))
+            .collect(),
+        column_lower: (0..columns)
+            .map(|c| if binary(c) { 0 } else { NO_LOWER })
+            .collect(),
+        column_upper: (0..columns)
+            .map(|c| if binary(c) { 1 } else { NO_UPPER })
+            .collect(),
+    }
+}
+
+fn minimized(
+    arrays: &Arrays,
+    objective: &[(i32, i64)],
+    hint: &[i64],
+    budget: f64,
+) -> Result<Solution, Fault> {
+    let columns: Vec<i32> = objective.iter().map(|&(c, _)| c).collect();
+    let costs: Vec<i64> = objective.iter().map(|&(_, k)| k).collect();
+    minimize(
+        &arrays.rows(),
+        &Objective {
+            columns: &columns,
+            costs: &costs,
+        },
+        hint,
+        budget,
+    )
+}
+
+/// `groups` in compressed sparse rows: their starts, and their members.
+fn groups(groups: &[&[i32]]) -> (Vec<i64>, Vec<i32>) {
+    let mut starts = vec![0];
+    for group in groups {
+        starts.push(starts.last().unwrap() + group.len() as i64);
+    }
+    (
+        starts,
+        groups.iter().flat_map(|g| g.iter().copied()).collect(),
+    )
+}
+
+fn solved(
+    arrays: &Arrays,
+    leads: &[&[(i32, i64)]],
+    ties: &[i32],
+    determined: &[(&[i32], &[i32])],
+    budget: f64,
+) -> Result<Solved, Fault> {
+    let mut lead_starts = vec![0];
+    for lead in leads {
+        lead_starts.push(lead_starts.last().unwrap() + lead.len() as i64);
+    }
+    let lead_columns: Vec<i32> = leads
+        .iter()
+        .flat_map(|l| l.iter().map(|&(c, _)| c))
+        .collect();
+    let lead_costs: Vec<i64> = leads
+        .iter()
+        .flat_map(|l| l.iter().map(|&(_, k)| k))
+        .collect();
+    let befores: Vec<&[i32]> = determined.iter().map(|&(b, _)| b).collect();
+    let afters: Vec<&[i32]> = determined.iter().map(|&(_, a)| a).collect();
+    let (before_starts, before) = groups(&befores);
+    let (after_starts, after) = groups(&afters);
+    solve(
+        &arrays.rows(),
+        &Levels {
+            lead_starts: &lead_starts,
+            lead_columns: &lead_columns,
+            lead_costs: &lead_costs,
+            ties,
+            before_starts: &before_starts,
+            before: &before,
+            after_starts: &after_starts,
+            after: &after,
+        },
+        budget,
+    )
+}
+
+/// x - y >= 1 and y - x >= 1, over two free columns.
+fn apart() -> Arrays {
+    rows(
+        &[
+            (&[(0, 1), (1, -1)], Some(1), None),
+            (&[(0, -1), (1, 1)], Some(1), None),
+        ],
+        2,
+        0,
+    )
+}
+
+#[test]
+fn the_constants_are_cpsat_hs() {
+    assert_eq!(
+        native_constants(),
+        (BOX, NO_LOWER, NO_UPPER, WORK_LIMIT, CONFLICT_LIMIT)
+    );
+}
+
+#[test]
+fn an_optimum_and_its_point() {
+    // x >= 3, y >= x + 2: x + y is least at 3 and 5.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(3), None),
+            (&[(1, 1), (0, -1)], Some(2), None),
+        ],
+        2,
+        0,
+    );
+    let solution = minimized(&arrays, &[(0, 1), (1, 1)], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    assert_eq!(solution.objective, 8);
+    assert_eq!(solution.point, [3, 5]);
+    assert!(solution.work > 0.0);
+}
+
+#[test]
+fn a_minimum_that_nothing_else_bounds_is_the_boxs() {
+    // x <= 0 alone leaves x at the box's bottom.
+    let arrays = rows(&[(&[(0, 1)], None, Some(0))], 1, 0);
+    let solution = minimized(&arrays, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    assert_eq!(solution.objective, -BOX);
+}
+
+#[test]
+fn a_box_on_an_auxiliary_column_bounds_the_minimum() {
+    // x - t = 50000 and y = 75000 t: the box holds t to 28633 at most, so
+    // x's minimum is 21367; a level that the box binds so puts y beyond
+    // half the box.
+    let arrays = rows(
+        &[
+            (&[(0, 1), (1, -1)], Some(50000), Some(50000)),
+            (&[(2, 1), (1, -75000)], Some(0), Some(0)),
+        ],
+        3,
+        0,
+    );
+    let solution = minimized(&arrays, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    assert_eq!(solution.objective, 21367);
+    let solved = solved(&arrays, &[&[(0, 1)]], &[0, 1, 2], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Unanchored);
+    assert!(solved.point[2] < -BOX / 2);
+}
+
+#[test]
+fn a_minimum_below_half_the_box_is_a_minimum() {
+    // x = -20000: 75000 x's minimum lies beyond half the box, but no column
+    // does.
+    let arrays = rows(&[(&[(0, 1)], Some(-20000), Some(-20000))], 1, 0);
+    let solution = minimized(&arrays, &[(0, 75000)], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    assert_eq!(solution.objective, -1_500_000_000);
+}
+
+#[test]
+fn an_optimum_counts_only_where_the_bound_proves_it_exactly() {
+    // x = 2^28 and y from 0 to 1, minimizing 2^28 x + y from (2^28, 1):
+    // 2^56 + 1 and 2^56 are one double.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(1 << 28), Some(1 << 28)),
+            (&[(1, 1)], Some(0), Some(1)),
+        ],
+        2,
+        0,
+    );
+    let objective = [(0, 1 << 28), (1, 1)];
+    let solution = minimized(&arrays, &objective, &[1 << 28, 1], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    assert_eq!(solution.objective, 1 << 56);
+    // A solve's second level, from the first's point.
+    let first = solved(&arrays, &[&[(1, -1)], &objective], &[], &[], 20.0).unwrap();
+    assert_eq!(first.outcome, Outcome::Optimal);
+    let second = solved(&arrays, &[&[(0, 1)], &objective], &[], &[], 20.0).unwrap();
+    assert_eq!(second.optima, [1 << 28, 1 << 56]);
+    assert_eq!(second.point, [1 << 28, 0]);
+}
+
+#[test]
+fn rows_that_cant_hold_are_infeasible() {
+    let solution = minimized(&apart(), &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Infeasible);
+}
+
+#[test]
+fn a_row_without_terms_that_cant_hold_is_infeasible() {
+    // 0 >= 1: a row whose terms add up to nothing.
+    let arrays = rows(&[(&[(0, 1)], Some(0), None), (&[], Some(1), None)], 1, 0);
+    let solution = minimized(&arrays, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Infeasible);
+    let solved = solved(&arrays, &[&[(0, 1)]], &[0], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Infeasible);
+}
+
+#[test]
+fn a_budget_that_is_gone_solves_nothing() {
+    let solution = minimized(&apart(), &[(0, 1)], &[], 0.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Budget);
+    assert_eq!(solution.work, 0.0);
+}
+
+#[test]
+fn a_hint_gives_the_same_optimum() {
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(3), Some(10)),
+            (&[(1, 1), (0, -1)], Some(2), None),
+        ],
+        2,
+        0,
+    );
+    for hint in [&[][..], &[10, 20], &[3, 5]] {
+        let solution = minimized(&arrays, &[(1, 1)], hint, 20.0).unwrap();
+        assert_eq!(solution.objective, 5, "{hint:?}");
+    }
+}
+
+#[test]
+fn arrays_that_disagree_are_refused() {
+    let arrays = apart();
+    let rows = Rows {
+        lower: &arrays.lower[..1],
+        ..arrays.rows()
+    };
+    let objective = Objective {
+        columns: &[],
+        costs: &[],
+    };
+    let message = failed(minimize(&rows, &objective, &[], 20.0));
+    assert!(message.contains("different numbers of rows"), "{message}");
+    let message = failed(minimized(&arrays, &[(5, 1)], &[], 20.0));
+    assert!(message.contains("has no column 5"), "{message}");
+}
+
+/// The solver's message where `found` failed, and a panic where it didn't.
+fn failed<T: fmt::Debug>(found: Result<T, Fault>) -> String {
+    match found {
+        Err(Fault::Failed(message)) => message,
+        other => panic!("not a failure of the solver's: {other:?}"),
+    }
+}
+
+#[test]
+fn levels_that_disagree_are_refused() {
+    // An objective's starts that don't cover its columns.
+    let arrays = apart();
+    let levels = Levels {
+        lead_starts: &[0, 2],
+        lead_columns: &[0],
+        lead_costs: &[1],
+        ties: &[],
+        before_starts: &[0],
+        before: &[],
+        after_starts: &[0],
+        after: &[],
+    };
+    let message = failed(solve(&arrays.rows(), &levels, 20.0));
+    assert!(!message.is_empty());
+}
+
+#[test]
+fn a_narrowing_of_a_row_without_terms_is_refused() {
+    let arrays = rows(&[(&[(0, 1)], Some(0), None), (&[], Some(1), None)], 1, 0);
+    let message = failed(narrow(&arrays.rows(), 20.0));
+    assert!(!message.is_empty());
+}
+
+unsafe extern "C" {
+    /// cpsat_c_testing.cc's: whether every allocation of the C++ through
+    /// operator new fails, its throwing forms raising std::bad_alloc.
+    fn LedareCpsatTestingFailAllocations(fail: bool);
+}
+
+/// What `call` gives while every allocation of the solver's C++ through
+/// operator new fails.
+fn without_memory<T>(call: impl FnOnce() -> T) -> T {
+    // SAFETY: the flag is the test allocator's alone, and the tests run on
+    // one thread.
+    unsafe { LedareCpsatTestingFailAllocations(true) };
+    let found = call();
+    // SAFETY: as above.
+    unsafe { LedareCpsatTestingFailAllocations(false) };
+    found
+}
+
+const OUT_OF_MEMORY: &str = "the solver's C++ ran out of memory";
+
+#[test]
+fn no_exception_of_the_cs_leaves_a_call() {
+    // Each call's C++ raises std::bad_alloc at its first allocation, in
+    // building the rows, and in a failure, in writing its message: each
+    // answers that it raised, and the solver answers as before after it.
+    let arrays = apart();
+    let raised = Fault::Raised(OUT_OF_MEMORY.to_string());
+    assert_eq!(
+        without_memory(|| minimized(&arrays, &[(0, 1)], &[], 20.0)).err(),
+        Some(raised.clone())
+    );
+    assert_eq!(
+        without_memory(|| minimized(&arrays, &[(5, 1)], &[], 20.0)).err(),
+        Some(raised.clone())
+    );
+    assert_eq!(
+        without_memory(|| solved(&arrays, &[&[(0, 1)]], &[0, 1], &[], 20.0)).err(),
+        Some(raised.clone())
+    );
+    assert_eq!(
+        without_memory(|| narrow(&arrays.rows(), 20.0)).err(),
+        Some(raised)
+    );
+    assert_eq!(
+        minimized(&arrays, &[(0, 1)], &[], 20.0).unwrap().outcome,
+        Outcome::Infeasible
+    );
+    assert_eq!(narrow(&arrays.rows(), 20.0).unwrap().rows, [0, 1]);
+}
+
+#[test]
+fn an_answer_that_holds_nothing_allocates_nothing() {
+    // No rows, no columns and no budget: minimize and narrow answer without
+    // allocating, the answer an empty result with no owner, minimize's that
+    // its budget is gone and narrow's that rows hold, as no rows do. Solve's C++
+    // allocates its levels' work before it reads the budget, so it raises
+    // there, and answers once allocations succeed again.
+    let arrays = rows(&[], 0, 0);
+    let solution = without_memory(|| minimized(&arrays, &[], &[], 0.0)).unwrap();
+    assert_eq!(
+        (solution.outcome, solution.point.len()),
+        (Outcome::Budget, 0)
+    );
+    let conflict = without_memory(|| narrow(&arrays.rows(), 0.0)).unwrap();
+    assert_eq!(
+        (conflict.outcome, conflict.rows.len()),
+        (Outcome::Optimal, 0)
+    );
+    assert_eq!(
+        without_memory(|| solved(&arrays, &[&[]], &[], &[], 0.0)).err(),
+        Some(Fault::Raised(OUT_OF_MEMORY.to_string()))
+    );
+    let solved = solved(&arrays, &[&[]], &[], &[], 0.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Budget);
+}
+
+#[test]
+fn a_row_that_could_overflow_at_the_box_is_refused() {
+    let arrays = rows(&[(&[(0, 1 << 40)], Some(0), None)], 1, 0);
+    let message = failed(minimized(&arrays, &[(0, 1)], &[], 20.0));
+    assert!(message.contains("overflow"), "{message}");
+}
+
+#[test]
+fn a_model_whose_search_climbed_a_domain_solves_at_once() {
+    // x0 - x1 >= 118 and x0 + x1 = 0 among five free columns, which
+    // presolve's affine relations solve at once, as a solve and as a
+    // narrowing's (third_party/ortools/README.md).
+    let arrays = rows(
+        &[
+            (&[(0, 1), (1, -1)], Some(118), None),
+            (&[(1, 1), (0, 1)], Some(0), Some(0)),
+        ],
+        5,
+        0,
+    );
+    let solution = minimized(&arrays, &[], &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    assert!(solution.work < 0.01);
+    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Optimal);
+    assert!(conflict.work < 0.01);
+}
+
+#[test]
+fn the_same_model_gives_the_same_point_and_work() {
+    // One worker and a fixed seed: the point among the optima is the same
+    // every time, as is its work.
+    let arrays = rows(
+        &[
+            (&[(0, 1), (1, 1)], Some(10), None),
+            (&[(0, 1)], Some(0), Some(10)),
+        ],
+        2,
+        0,
+    );
+    let found: Vec<Solution> = (0..3)
+        .map(|_| minimized(&arrays, &[(0, 1), (1, 1)], &[], 20.0).unwrap())
+        .collect();
+    for solution in &found {
+        assert_eq!(solution.point, [0, 10]);
+        assert_eq!(solution.work.to_bits(), found[0].work.to_bits());
+    }
+}
+
+#[test]
+fn each_level_holds_the_optima_before_it() {
+    // x + y >= 10, both from 0 to 10: x + y's least, 10, then x's least
+    // among those, 0, then y's, 10.
+    let arrays = rows(
+        &[
+            (&[(0, 1), (1, 1)], Some(10), None),
+            (&[(0, 1)], Some(0), Some(10)),
+            (&[(1, 1)], Some(0), Some(10)),
+        ],
+        2,
+        0,
+    );
+    let solved = solved(&arrays, &[&[(0, 1), (1, 1)]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.optima, [10]);
+    assert_eq!(solved.point, [0, 10]);
+    // The first, then x's: x's least and the optimum fix y.
+    assert_eq!(solved.solves, 2);
+}
+
+#[test]
+fn the_first_level_that_cant_hold_is_infeasible() {
+    let solved = solved(&apart(), &[&[(0, 1)]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!((solved.outcome, solved.level), (Outcome::Infeasible, 0));
+}
+
+#[test]
+fn a_row_bound_less_the_fixed_columns_doesnt_wrap() {
+    // x = 5, y from 0 to 10, x + y >= INT64_MIN + 1.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(5), Some(5)),
+            (&[(1, 1)], Some(0), Some(10)),
+            (&[(0, 1), (1, 1)], Some(i64::MIN + 1), None),
+        ],
+        2,
+        0,
+    );
+    let solved = solved(&arrays, &[&[]], &[1], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.point, [5, 0]);
+}
+
+#[test]
+fn a_row_without_bounds_settles_no_tie() {
+    // Columns x, z, y: x = 0, z and y from 0 to 10, z + y >= 10, and x - y
+    // and y - x each without bounds.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(0), Some(0)),
+            (&[(1, 1)], Some(0), Some(10)),
+            (&[(2, 1)], Some(0), Some(10)),
+            (&[(1, 1), (2, 1)], Some(10), None),
+            (&[(0, 1), (2, -1)], None, None),
+            (&[(0, -1), (2, 1)], None, None),
+        ],
+        3,
+        0,
+    );
+    let solved = solved(&arrays, &[&[]], &[2, 1], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.point, [0, 10, 0]);
+}
+
+#[test]
+fn a_columns_coefficients_add_up_in_128_bits() {
+    // x + 2^62 c four times = 5, c fixed at 0: added up in int64 the
+    // coefficients wrapped to 0; kept, c is open in the equality, and x's
+    // tie-break is solved.
+    let terms = [
+        (0, 1),
+        (1, 1 << 62),
+        (1, 1 << 62),
+        (1, 1 << 62),
+        (1, 1 << 62),
+    ];
+    let mut arrays = rows(&[(&terms, Some(5), Some(5))], 2, 0);
+    arrays.column_lower[1] = 0;
+    arrays.column_upper[1] = 0;
+    let solved = solved(&arrays, &[&[]], &[0], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.point, [5, 0]);
+    assert_eq!(solved.solves, 2);
+}
+
+#[test]
+fn an_unanchored_tie_is_a_fault_of_the_model() {
+    // z appears in no row: its tie-break takes it to the box's bottom.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(0), None),
+            (&[(1, 1), (0, -1)], Some(0), None),
+        ],
+        3,
+        0,
+    );
+    let found = solved(&arrays, &[&[(1, 1)]], &[0, 1, 2], &[], 20.0).unwrap();
+    assert_eq!(found.outcome, Outcome::Unanchored);
+    assert_eq!(found.point[..2], [0, 0]);
+    assert!(found.point[2] < -BOX / 2);
+    let found = solved(&arrays, &[&[(1, 1)]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!(found.outcome, Outcome::Optimal);
+}
+
+#[test]
+fn a_determined_group_is_fixed_with_its_columns() {
+    // b (column 2), which x decides, is fixed once x is.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(0), Some(10)),
+            (&[(0, 1), (2, -5)], Some(0), None),
+            (&[(0, -1), (2, 6)], Some(-4), None),
+            (&[(1, 1)], Some(0), None),
+        ],
+        3,
+        1,
+    );
+    let solved = solved(&arrays, &[&[(1, 1)]], &[0, 2], &[(&[0], &[2])], 20.0).unwrap();
+    assert_eq!(solved.point, [0, 0, 0]);
+    assert_eq!(solved.solves, 2);
+}
+
+#[test]
+fn the_budget_stops_at_a_level() {
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(0), Some(10)),
+            (&[(1, 1)], Some(0), Some(10)),
+        ],
+        2,
+        0,
+    );
+    let solved = solved(&arrays, &[&[(0, 1)]], &[1], &[], 0.0).unwrap();
+    assert_eq!((solved.outcome, solved.level), (Outcome::Budget, 0));
+}
+
+#[test]
+fn a_conflict_is_the_rows_each_needed() {
+    // Apart from a group that holds: x >= 10, y >= x + 10, x + y = 20, and
+    // a row that isn't needed.
+    let arrays = rows(
+        &[
+            (&[(3, 1), (4, -1)], Some(0), None),
+            (&[(0, 1)], Some(10), None),
+            (&[(1, 1), (0, -1)], Some(10), None),
+            (&[(1, 1)], Some(-100), None),
+            (&[(0, 1), (1, 1)], Some(20), Some(20)),
+        ],
+        5,
+        0,
+    );
+    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [1, 2, 4]);
+}
+
+#[test]
+fn a_narrowing_whose_trials_could_climb_a_domain_finishes() {
+    let arrays = rows(
+        &[
+            (&[(0, 1), (1, -1)], Some(118), None),
+            (&[(1, 1), (0, 1)], Some(0), Some(0)),
+            (&[(0, 1), (2, 1)], Some(0), Some(0)),
+            (&[(2, 1), (3, -1)], Some(0), None),
+            (&[(3, 1), (4, -1)], Some(0), None),
+            (&[(4, 1)], Some(0), None),
+        ],
+        5,
+        0,
+    );
+    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0, 1, 2, 3, 4, 5]);
+    assert!(conflict.work < 1.0);
+}
+
+#[test]
+fn rows_that_hold_are_no_conflict() {
+    let arrays = rows(&[(&[(0, 1)], Some(0), None)], 1, 0);
+    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Optimal);
+}
+
+#[test]
+fn a_budget_that_is_gone_keeps_every_row() {
+    let conflict = narrow(&apart().rows(), 0.0).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Budget);
+    assert_eq!(conflict.rows, [0, 1]);
+}
+
+#[test]
+fn assumptions_hold_where_the_lp_solution_is_integral() {
+    // The narrowing assumes a literal for each row; third_party/ortools'
+    // lp_solution_assumptions.patch checks them where the LP solution is
+    // integral.
+    let conflict = narrow(&apart().rows(), 20.0).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0, 1]);
+}
+
+/// metric_corpus.binpb's solves.
+fn corpus() -> MetricCorpus {
+    MetricCorpus::decode_from_slice(include_bytes!(env!("METRIC_CORPUS")))
+        .expect("the corpus decodes")
+}
+
+fn rows_of(model: &MetricModel) -> Rows<'_> {
+    Rows {
+        starts: &model.starts,
+        columns: &model.columns,
+        coefficients: &model.coefficients,
+        lower: &model.lower,
+        upper: &model.upper,
+        column_lower: &model.column_lower,
+        column_upper: &model.column_upper,
+    }
+}
+
+#[test]
+fn every_solve_of_the_corpus_is_solved_as_recorded() {
+    let corpus = corpus();
+    let mut layouts: Vec<&str> = corpus
+        .models
+        .iter()
+        .filter(|m| m.kind != "fault")
+        .map(|m| m.layout.as_str())
+        .collect();
+    layouts.sort_unstable();
+    layouts.dedup();
+    assert_eq!(layouts.len(), 10);
+    assert_eq!(
+        corpus.models.iter().filter(|m| m.kind == "fault").count(),
+        3
+    );
+    for model in &corpus.models {
+        let at = format!("{} {}", model.layout, model.number);
+        let rows = rows_of(model);
+        let objective = Objective {
+            columns: &model.objective,
+            costs: &model.costs,
+        };
+        let solution = minimize(&rows, &objective, &model.hint, 20.0).unwrap();
+        let verdict = model.verdict.as_known().expect("a known verdict");
+        let outcome = match verdict {
+            Verdict::OPTIMAL | Verdict::UNBOUNDED => Outcome::Optimal,
+            Verdict::INFEASIBLE => Outcome::Infeasible,
+        };
+        assert_eq!(solution.outcome, outcome, "{at}");
+        match verdict {
+            Verdict::OPTIMAL => assert_eq!(solution.objective, model.optimum, "{at}"),
+            // A clearance that HiGHS called unbounded: the minimum over the
+            // box is near its edge, which fails any space.
+            Verdict::UNBOUNDED => assert!(solution.objective < -BOX / 2, "{at}"),
+            Verdict::INFEASIBLE => {
+                let conflict = narrow(&rows, 20.0).unwrap();
+                assert_eq!(conflict.outcome, Outcome::Infeasible, "{at}");
+                assert_eq!(conflict.rows, model.conflict, "{at}");
+            }
+        }
+    }
+}
+
+/// What the Python binding gave on metric_corpus.binpb's models.
+fn expectations() -> MetricExpectations {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = runfiles
+        .rlocation("_main/ic/ledare/layout/routing/lowering/metric_expectations.binpb")
+        .expect("the expectations are in the runfiles");
+    let bytes = std::fs::read(path).expect("the expectations read");
+    MetricExpectations::decode_from_slice(&bytes).expect("the expectations decode")
+}
+
+/// `point`'s SHA-256, its values as little-endian int64s, in hex.
+fn sha256(point: &[i64]) -> String {
+    let bytes: Vec<u8> = point.iter().flat_map(|v| v.to_le_bytes()).collect();
+    Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn outcome_value(outcome: Outcome) -> i32 {
+    match outcome {
+        Outcome::Optimal => 0,
+        Outcome::Infeasible => 1,
+        Outcome::Unanchored => 2,
+        Outcome::WorkLimit => 3,
+        Outcome::Budget => 4,
+    }
+}
+
+#[test]
+fn every_call_on_the_corpus_gives_what_the_python_binding_gave() {
+    // Each model minimized from its hint and narrowed, each with a budget of
+    // 20, as metric_expectations_update.py called the Python binding: the
+    // same outcome, optimum, point, work to its bits, conflicts, rows and
+    // solves.
+    let corpus = corpus();
+    let expected = expectations();
+    assert_eq!(expected.calls.len(), 2 * corpus.models.len());
+    for (model, calls) in corpus.models.iter().zip(expected.calls.chunks(2)) {
+        let rows = rows_of(model);
+        let objective = Objective {
+            columns: &model.objective,
+            costs: &model.costs,
+        };
+        let solution = minimize(&rows, &objective, &model.hint, 20.0).unwrap();
+        let conflict = narrow(&rows, 20.0).unwrap();
+        let found = [
+            MetricExpectation {
+                layout: model.layout.clone(),
+                number: model.number,
+                call: "minimize".to_string(),
+                outcome: outcome_value(solution.outcome),
+                objective: solution.objective,
+                point_sha256: sha256(&solution.point),
+                work_bits: solution.work.to_bits(),
+                conflicts: solution.conflicts,
+                ..Default::default()
+            },
+            MetricExpectation {
+                layout: model.layout.clone(),
+                number: model.number,
+                call: "narrow".to_string(),
+                outcome: outcome_value(conflict.outcome),
+                work_bits: conflict.work.to_bits(),
+                conflicts: conflict.conflicts,
+                rows: conflict.rows,
+                solves: conflict.solves,
+                ..Default::default()
+            },
+        ];
+        assert_eq!(calls, &found[..], "{} {}", model.layout, model.number);
+    }
+}

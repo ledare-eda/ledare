@@ -3,9 +3,13 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//third_party/ortools:native.bzl", "NATIVE", "native_extension")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_extension", "native_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -156,11 +160,160 @@ py_library(
     visibility = ["//ic/ledare/layout/routing:__subpackages__"],
 )
 
+# The solver behind a C ABI (cpsat_c.h), for the lowering's Rust
+# (proposals/lowering_in_rust.md, step 3), in OR-Tools' configuration as the
+# binding is.
+cc_library(
+    name = "cpsat_c",
+    srcs = ["cpsat_c.cc"],
+    hdrs = ["cpsat_c.h"],
+    copts = ["-std=c++20"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cpsat_library",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/types:span",
+    ],
+)
+
+# The crate `cpsat`: the solver's three calls in Rust, over the C ABI. What
+# links it builds in OR-Tools' configuration (native.bzl's `native_test`).
+rust_library(
+    name = "cpsat_rust",
+    srcs = [
+        "cpsat.rs",
+        "cpsat_tests.rs",
+    ],
+    crate_name = "cpsat",
+    link_deps = [":cpsat_c"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+)
+
+# The crate's tests, built in OR-Tools' configuration alone, which
+# `cpsat_rust_test` runs there and `cpsat_rust_unit_test_clippy` checks:
+# cpsat_test.py's cases through the C ABI, the constants copied from cpsat.h,
+# and metric_corpus.binpb's solves as recorded. `manual`, as lint's own
+# configuration can't check it (native.bzl's `native_clippy`).
+rust_test(
+    name = "cpsat_rust_unit_test",
+    size = "small",
+    compile_data = ["metric_corpus.binpb"],
+    crate = ":cpsat_rust",
+    # Read through the runfiles, as a generated file among compile_data
+    # moves the crate's sources where its root isn't.
+    data = [":metric_expectations_binpb"],
+    link_deps = [":cpsat_c_testing"],
+    rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":metric_corpus_rust_proto",
+        ":metric_expectations_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# For the crate's tests alone: every form of the global operator new and
+# delete replaced, so that a test can make every allocation of the solver's
+# C++ through them fail while it calls the C ABI, which must catch what that
+# raises.
+cc_library(
+    name = "cpsat_c_testing",
+    testonly = True,
+    srcs = ["cpsat_c_testing.cc"],
+    copts = ["-std=c++20"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    alwayslink = True,
+)
+
+# What the Python binding gave on each of metric_corpus.binpb's models
+# (metric_expectations.proto), which the crate's tests hold the C ABI to:
+# the textproto that metric_expectations_update writes, and its binary.
+proto_library(
+    name = "metric_expectations_proto",
+    srcs = ["metric_expectations.proto"],
+)
+
+py_proto_library(
+    name = "metric_expectations_py_pb2",
+    visibility = ["//visibility:private"],
+    deps = [":metric_expectations_proto"],
+)
+
+buffa_rust_library(
+    name = "metric_expectations_rust_proto",
+    proto = ":metric_expectations_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "metric_expectations_update",
+    srcs = ["metric_expectations_update.py"],
+    data = ["metric_corpus.binpb"],
+    deps = [
+        ":cpsat",
+        ":metric_corpus_py_pb2",
+        ":metric_expectations_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "metric_expectations_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":metric_expectations_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+binary_proto(
+    name = "metric_expectations_binpb",
+    testonly = True,
+    src = "metric_expectations.txtpb",
+    out = "metric_expectations.binpb",
+    compiler = ":metric_expectations_compiler",
+    message = "ic.ledare.layout.routing.lowering.metric_expectations_pb2.MetricExpectations",
+)
+
+native_test(
+    name = "cpsat_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":cpsat_rust_unit_test",
+)
+
+# Clippy's check of the crate's tests, in OR-Tools' configuration, which
+# `--config=lint` builds (native.bzl).
+native_clippy(
+    name = "cpsat_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":cpsat_rust_unit_test",
+)
+
 # Metric solves of the ten profiled layouts and HiGHS's faults, which the
 # native solver must solve as recorded (metric_corpus.proto).
 proto_library(
     name = "metric_corpus_proto",
     srcs = ["metric_corpus.proto"],
+)
+
+buffa_rust_library(
+    name = "metric_corpus_rust_proto",
+    proto = ":metric_corpus_proto",
+    visibility = ["//visibility:private"],
 )
 
 py_proto_library(
