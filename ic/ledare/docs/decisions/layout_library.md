@@ -16,38 +16,52 @@ one.
 
 **The layout's geometric core moves to Rust in stages, from the rows' placement,
 each piece behind an in-process Python extension that every Python caller of it
-calls, so that no logic is in both languages.** In Python, a block's author can
-read and step through the code that draws the block, and speed is no reason yet.
-The stages remain functions of plain data, and the rows' checks return
-structured problems for Python to render. The rows' placement moves first, as
-the Stick front end builds a diagram's graph on the placed rows and the stick
-view draws their plan, both in Rust (proposals/rows_in_rust.md). With it move
-what it reads and others read too: `tech`, the spacing, `primitives`, `mos` and
-`passives`, the tap distance, and the rows' gaps and facing (`rows:placed`),
-which the lowering, sign-off and `Layout` then call through the extension. Each
-step turns its Python module into calls of the extension, with its functions and
-types as they are, so that Python's tests test the Rust and the layout goldens
-gate the step against the Python it replaces; no step moves a layout.
+calls, so that no logic is in both languages; the routing's lowering moves
+whole, as a program on messages, written beside its Python and switched to once
+the two agree on every request.** In Python, a block's author can read and step
+through the code that draws the block, and speed is no reason yet. The stages
+remain functions of plain data, and the rows' checks return structured problems
+for Python to render. The rows' placement moves first, as the Stick front end
+builds a diagram's graph on the placed rows and the stick view draws their plan,
+both in Rust (proposals/rows_in_rust.md). With it move what it reads and others
+read too: `tech`, the spacing, `primitives`, `mos` and `passives`, the tap
+distance, and the rows' gaps and facing (`rows:placed`), which the lowering,
+sign-off and `Layout` then call through the extension. Each step turns its
+Python module into calls of the extension, with its functions and types as they
+are, so that Python's tests test the Rust and the layout goldens gate the step
+against the Python it replaces; no step moves a layout.
 
-Then, as the model holds: the routing's lowering, `connectivity`, `cell`'s
-`Shape` and `Pin` and `geometry`'s values, and `Layout`'s wiring and spacing
-(`connect`'s via stacks, `side_by_side`, the clearances), which call the core
-through the extension until they move. Until the lowering moves, Python's value
-types (`Rect`, `Transform`, `Shape`, `Pin`) cross the extension as they are,
-their data is in both languages, and a method of theirs is in both only as "A
-value type's data may be in both languages, ..." allows; geometry's algorithms
-over many rectangles (`regions`, `union_area`, `encloses`, ...) move with the
-first piece that reads them. Python retains block APIs, GDS writing and
-external-tool orchestration; the extension includes type stubs for its public
-types. *Rejected:* porting only the rows' placement, with the rules and geometry
-it shares written again in Rust (two implementations of shared rules, which
-tests of a sample of inputs don't hold together); the core ported beside Python
-and switched whole at the end (each piece would be in both languages for the
-whole port); a subprocess for each geometry call (repeats setup on a
-fine-grained API); moving before the model stabilizes (requires porting it
-twice); staying in Python for good (enumeration and a solver need the speed, and
-Rust's types show what Python's don't, such as which stage changes data that
-other stages read).
+Then, as the model holds: `connectivity`, `cell`'s `Shape` and `Pin` and
+`geometry`'s values, and `Layout`'s wiring and spacing (`connect`'s via stacks,
+`side_by_side`, the clearances), which call the core through the extension until
+they move. The routing's lowering moves otherwise, once proposals/lowering.md's
+step 11 has made it a pure function of a request message
+(proposals/lowering_in_rust.md): whole, as a program that reads a request and
+writes its result, which becomes the way that Ledare lowers; its Rust is written
+beside the Python, held to it by a comparison of every model and result over
+every request that the blocks and Ledare's tests make, and switched to in one MR
+that deletes the Python. Its entry is one function of a few coarse requests,
+with one caller, and its modules pass internal values (constraints, footprints)
+among themselves, which a boundary between ported and unported stages would
+convert across the extension, each stage a change to `_core` and a run of the
+suite; beside the Python, its duplication lasts the port alone, and the
+comparison holds the whole function on every request, not a sample of a shared
+piece's inputs. Until the lowering moves, Python's value types (`Rect`,
+`Transform`, `Shape`, `Pin`) cross the extension as they are, their data is in
+both languages, and a method of theirs is in both only as "A value type's data
+may be in both languages, ..." allows; geometry's algorithms over many
+rectangles (`regions`, `union_area`, `encloses`, ...) move with the first piece
+that reads them. Python retains block APIs, GDS writing and external-tool
+orchestration; the extension includes type stubs for its public types.
+*Rejected:* porting only the rows' placement, with the rules and geometry it
+shares written again in Rust (two implementations of shared rules, which tests
+of a sample of inputs don't hold together); the core ported beside Python and
+switched whole at the end, the lowering aside (each piece would be in both
+languages for the whole port); the lowering in stages behind the extension
+(above); a subprocess for each geometry call (repeats setup on a fine-grained
+API); moving before the model stabilizes (requires porting it twice); staying in
+Python for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't, such as which stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
