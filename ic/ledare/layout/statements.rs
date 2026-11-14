@@ -7,12 +7,11 @@
 //! (`generated_problem`); what a block's statements state (`single_nets`,
 //! `single_vias`, `stated_two_cut_vias`, `cut_mode`); a schematic's MOSFETs
 //! and a matched group's gates and shares of them under metal (`mosfets`,
-//! `gates`, `shares`, `covered_area`); and how a cell's shapes break the
-//! statements that shield a net (`unshielded_columns`). Canonical Rust,
-//! which layout.py, techniques.py, the routing's authoring and the pictures
-//! call at the port's swap. `unequal_shares` is not yet ported: its shares
-//! are written in Python's ".3g", which python_format's `format_general`
-//! writes (the port's step 2).
+//! `gates`, `shares`, `covered_area`) and the conductors on which those
+//! shares are further apart than equal metal allows (`unequal_shares`);
+//! and how a cell's shapes break the statements that shield a net
+//! (`unshielded_columns`). Canonical Rust, which layout.py, techniques.py,
+//! the routing's authoring and the pictures call at the port's swap.
 //!
 //! The checks read [`Stated`], records that mirror statements.py's, each
 //! field typed and each word of a fixed set an enum, rather than
@@ -45,7 +44,7 @@ use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, device, intent, match_
 use devices::Error as DrawError;
 use devices::primitives::{Stack, via};
 use geometry::{Rect, union_area};
-use python_format::{format_g, repr, true_divide};
+use python_format::{format_g, format_general, repr, true_divide};
 use spacing::Shape;
 use statements_rust_proto::ledare as messages;
 use statements_rust_proto::ledare::{cut_choices, ordered, same_metal, statement, two_cuts};
@@ -1284,6 +1283,47 @@ pub fn shares(
             (member.clone(), quotient)
         })
         .collect()
+}
+
+/// Each conductor of `COVERING` on which the shares of the members' gate
+/// area, their channels `found`, under `covering` are further apart than
+/// `EQUAL_METAL`, with each member's share, the most first, then by name
+/// (`unequal_shares`). The spread is the shares' float difference, held to
+/// `EQUAL_METAL + 1e-12` by the same IEEE operations as the Python's, and
+/// each share and the spread are written as Python's ".3g" writes them.
+/// Panics where `found` holds no member, in the words of the ValueError
+/// that Python's `max` raises, and where a member has no channel, as
+/// `shares` does.
+pub fn unequal_shares(found: &[(String, Vec<Rect>)], covering: &[Shape<'_>]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for layer in COVERING {
+        let share = shares(found, covering, layer);
+        let values = || share.iter().map(|(_, v)| *v);
+        let empty = "max() iterable argument is empty";
+        let most = values().reduce(f64::max).expect(empty);
+        let least = values().reduce(f64::min).expect(empty);
+        let spread = most - least;
+        if spread <= EQUAL_METAL + 1e-12 {
+            continue;
+        }
+        let mut ranked: Vec<&(String, f64)> = share.iter().collect();
+        // Python's sort by (-share, member), equal shares equal.
+        ranked.sort_by(|a, b| {
+            let by_share = b.1.partial_cmp(&a.1).expect("a share, no NaN");
+            by_share.then_with(|| a.0.cmp(&b.0))
+        });
+        let listed: Vec<String> = ranked
+            .iter()
+            .map(|(m, v)| format!("{} % of {m}'s", format_general(v * 100.0, 3)))
+            .collect();
+        problems.push(format!(
+            "{layer} over {} gate area, {} % apart, past {} %",
+            listed.join(", "),
+            format_general(spread * 100.0, 3),
+            format_g(EQUAL_METAL * 100.0)
+        ));
+    }
+    problems
 }
 
 /// The area of `channels` under `shapes`, the union of their parts over

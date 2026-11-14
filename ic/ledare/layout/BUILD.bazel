@@ -610,8 +610,9 @@ rust_library(
 )
 
 # Each statement's text and refusals, the messages' refusals, a block's
-# checks against its module, the gates and their shares, and the columns
-# and shields, on sky130A, each as statements.py gives it.
+# checks against its module, the gates, their shares and the conductors on
+# which the shares are unequal, and the columns and shields, on sky130A,
+# each as statements.py gives it.
 rust_test(
     name = "statements_rust_test",
     size = "small",

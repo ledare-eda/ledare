@@ -1065,6 +1065,146 @@ fn a_groups_gates_and_their_shares_under_metal() {
 }
 
 #[test]
+fn the_conductors_whose_shares_are_further_apart_than_equal_metal() {
+    // Each the problems that statements.py's `unequal_shares` gives on the
+    // same channels and shapes, from a scratch run of it.
+    let c = |x: i64| rect(x, 0, x + 150, 1000);
+    let members = |found: &[(&str, Vec<Rect>)]| -> Vec<(String, Vec<Rect>)> {
+        found
+            .iter()
+            .map(|(m, r)| (m.to_string(), r.clone()))
+            .collect()
+    };
+    let two = |a: Rect, b: Rect| members(&[("A", vec![a]), ("B", vec![b])]);
+    let (square, far) = (rect(0, 0, 100, 100), rect(1000, 0, 1100, 100));
+    let (big, beside) = (
+        rect(0, 0, 1_000_000, 1_000_000),
+        rect(2_000_000, 0, 3_000_000, 1_000_000),
+    );
+    let strip = shape("m4", rect(0, 0, 1_000_000, 10_000), "");
+    // Each case's members and their channels, the covering shapes, and the
+    // problems.
+    type Case<'a> = (Vec<(String, Vec<Rect>)>, Vec<Shape<'a>>, Vec<&'a str>);
+    let cases: Vec<Case<'_>> = vec![
+        (
+            members(&[("M1", vec![c(0)]), ("M4", vec![c(4000)])]),
+            vec![
+                shape("m1", rect(0, 0, 100, 500), "x"),
+                shape("m1", rect(50, 250, 150, 1000), "y"),
+                shape("li", rect(4000, 0, 4150, 1000), "z"),
+            ],
+            vec![
+                "li over 100 % of M4's, 0 % of M1's gate area, 100 % apart, past 1 %",
+                "m1 over 75 % of M1's, 0 % of M4's gate area, 75 % apart, past 1 %",
+            ],
+        ),
+        (
+            // The most first, then by name.
+            members(&[
+                ("C", vec![rect(0, 0, 300, 100)]),
+                ("B", vec![rect(1000, 0, 1300, 100)]),
+                ("A", vec![rect(2000, 0, 2300, 100)]),
+            ]),
+            vec![
+                shape("m2", rect(0, 0, 100, 100), ""),
+                shape("m2", rect(1000, 0, 1200, 100), ""),
+                shape("m2", rect(2000, 0, 2100, 100), ""),
+            ],
+            vec![
+                "m2 over 66.7 % of B's, 33.3 % of A's, 33.3 % of C's gate area, 33.3 % apart, \
+                 past 1 %",
+            ],
+        ),
+        // At equal metal's 1 %, and past it.
+        (
+            two(square, far),
+            vec![shape("m3", rect(0, 0, 1, 100), "")],
+            vec![],
+        ),
+        (
+            two(square, far),
+            vec![
+                shape("m3", rect(0, 0, 1, 100), ""),
+                shape("m3", rect(1, 0, 2, 1), ""),
+            ],
+            vec!["m3 over 1.01 % of A's, 0 % of B's gate area, 1.01 % apart, past 1 %"],
+        ),
+        // 1e-12 past it, within the tolerance, and 2e-12, past it.
+        (
+            two(big, beside),
+            vec![strip, shape("m4", rect(0, 10_000, 1, 10_001), "")],
+            vec![],
+        ),
+        (
+            two(big, beside),
+            vec![strip, shape("m4", rect(0, 10_000, 2, 10_001), "")],
+            vec!["m4 over 1 % of A's, 0 % of B's gate area, 1 % apart, past 1 %"],
+        ),
+        (
+            // ".3g" of shares near 100 % and below 0.0001 %.
+            members(&[
+                ("A", vec![rect(0, 0, 100_000, 1)]),
+                ("B", vec![rect(0, 10, 10_000_000, 11)]),
+                ("C", vec![rect(0, 20, 8000, 21)]),
+            ]),
+            vec![
+                shape("capm", rect(0, 0, 1, 1), ""),
+                shape("capm", rect(0, 10, 1, 11), ""),
+                shape("capm", rect(0, 20, 7999, 21), ""),
+            ],
+            vec![
+                "capm over 100 % of C's, 0.001 % of A's, 1e-05 % of B's gate area, 100 % apart, \
+                 past 1 %",
+            ],
+        ),
+        (
+            two(rect(0, 0, 100_000, 1), rect(0, 10, 100_000, 11)),
+            vec![
+                shape("m5", rect(0, 0, 12345, 1), ""),
+                shape("m5", rect(0, 10, 99995, 11), ""),
+            ],
+            vec!["m5 over 100 % of B's, 12.3 % of A's gate area, 87.7 % apart, past 1 %"],
+        ),
+        (
+            two(square, far),
+            vec![
+                shape("m1", rect(0, 0, 50, 100), ""),
+                shape("m1", rect(1000, 0, 1050, 100), ""),
+            ],
+            vec![],
+        ),
+        (
+            // Shapes that overlap over a gate count once.
+            two(square, far),
+            vec![
+                shape("m1", rect(0, 0, 60, 100), ""),
+                shape("m1", rect(40, 0, 100, 100), ""),
+                shape("li", rect(1000, 0, 1100, 100), ""),
+            ],
+            vec![
+                "li over 100 % of B's, 0 % of A's gate area, 100 % apart, past 1 %",
+                "m1 over 100 % of A's, 0 % of B's gate area, 100 % apart, past 1 %",
+            ],
+        ),
+    ];
+    for (i, (found, covering, expected)) in cases.iter().enumerate() {
+        assert_eq!(unequal_shares(found, covering), *expected, "case {i}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "max() iterable argument is empty")]
+fn unequal_shares_of_no_member_panics_as_pythons_max_raises() {
+    unequal_shares(&[], &[]);
+}
+
+#[test]
+#[should_panic(expected = "division by zero")]
+fn unequal_shares_of_a_member_of_no_channel_panics_as_the_python_raises() {
+    unequal_shares(&[("A".to_string(), Vec::new())], &[]);
+}
+
+#[test]
 fn a_wire_between_two_vias_is_a_column_however_short() {
     // techniques_test.py: on sky130A an m3 wire between two vias' pads, as
     // short as m3's minimum area lets it be with them, is shorter than one
