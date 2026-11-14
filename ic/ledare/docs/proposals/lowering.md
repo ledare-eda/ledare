@@ -931,7 +931,9 @@ the loop did, and its goldens move with it.
     by the lowering's variables (`$row.<row>`, `$frame.<frame>`), as the code
     holds them; keying them by row and by frame, which would name the client's
     objects, waits for the port ([lowering_in_rust.md](lowering_in_rust.md),
-    "Deferred until after the swap").
+    "Deferred until after the swap"). The room's request, a conflict with its
+    rows, a room and what a drawing drew are messages too, the rows' axes and
+    edges among them, which their terms give and the way back checks.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.

@@ -404,45 +404,57 @@ client states them, not the lowering alone); a package of their own (one message
 for one statement, in the package of the code that owns it); the relaxations as
 one message with a kind (the oneof's field says it, as the cell's records do).
 
-**The lowering's first request, its drawing request and its decision are
-messages (lowering.proto, in the lowering's package), each record field for
+**The lowering's requests and what it returns, a decision, a drawing or a room,
+are messages (lowering.proto, in the lowering's package), each record field for
 field, a mapping its entries in its order and a set its members sorted; they
 carry the statements', the graph's and the rows' own messages and copies of the
 PDK's descriptor and the schematic's module, and their conversion (messages.py)
 refuses on the way back what the records can't hold.** `Request`, `Drawing` and
 `Decision`, with what a decision holds (`Clusters`, `CutChoice`, `Crossing`,
-`Discovery`), are each a message of the same fields. A mapping is a repeated
-field of keyed entries, as the rows' are: the solve reads no mapping's order,
-but the lowering's errors name the first stale pin or bad object by it. A set is
-sorted by a key that lowering.proto states, so that a message is the same bytes
-from run to run. None is a message or an optional field left unset, told apart
-from an empty one: a request's objects, None or none, and a pass's selection or
-candidates, None or empty. A port's edge is circuit.proto's `Port.Edge`; a way
-of a via's cuts is an enum whose `ONE_CUT` is None; each shape carries its
-source, which its equality leaves out. A decision's offsets stay keyed by the
-lowering's variables (`$row.<row>`, `$frame.<frame>`), as the code holds them.
-The way back refuses, naming the field, a message that a record requires left
-unset, an enum UNSPECIFIED or unknown, a key or a member that comes twice, a
-rectangle unset or empty and a shape's source that cell.proto doesn't know; and,
-after the field that holds it, what the statements', the graph's and the rows'
-conversions refuse; and what the lowering would read wrongly or fail on, which
-the records could hold: a chosen option outside its choice's every way or a way
-that its options leave out, a choice with no option or none chosen, a pair of
-the arrays' rule without its layer's gaps, native rows whose names or gaps'
-lists don't hold together, and a drawing request's rows that aren't its first
-request's. So a program in another language, Rust through buffa, reads and
-writes the requests and the decision with no value that only one side holds; the
+`Discovery`), are each a message of the same fields; so are the room's request
+(`RoomRequest`), a conflict with its rows (`Conflict`, `ConflictRow`), a room
+(`Room`) and what a request drew (`Drawn`). A mapping is a repeated field of
+keyed entries, as the rows' are: the solve reads no mapping's order, but the
+lowering's errors name the first stale pin or bad object by it. A set is sorted
+by a key that lowering.proto states, so that a message is the same bytes from
+run to run. None is a message or an optional field left unset, told apart from
+an empty one: a request's objects, None or none, a pass's selection or
+candidates, None or empty, and a room's gaps, None or none. A port's edge is
+circuit.proto's `Port.Edge`; a way of a via's cuts is an enum whose `ONE_CUT` is
+None; each shape carries its source, which its equality leaves out. A conflict's
+row holds the axis and the edge of each term's variable (`Row.axes`,
+`Row.edges`), which the record makes from its terms where they are read, so that
+a reader in another language reads them rather than the variables' names, as the
+Python's readers do. A conflict's factors are integers in decimal, as
+trace.proto's are, as a certificate's can pass 64 bits. A decision's offsets
+stay keyed by the lowering's variables (`$row.<row>`, `$frame.<frame>`), as the
+code holds them. The way back refuses, naming the field, a message that a record
+requires left unset, an enum UNSPECIFIED or unknown, a key or a member that
+comes twice, a rectangle unset or empty and a shape's source that cell.proto
+doesn't know; and, after the field that holds it, what the statements', the
+graph's and the rows' conversions refuse; and what the lowering would read
+wrongly or fail on, which the records could hold: a chosen option outside its
+choice's every way or a way that its options leave out, a choice with no option
+or none chosen, a pair of the arrays' rule without its layer's gaps, native rows
+whose names or gaps' lists don't hold together, a drawing request's rows that
+aren't its first request's, a conflict's factors that aren't one for each row or
+a factor that isn't an integer in decimal, a row's axes or edges that its terms
+don't give, and a drawing's kept statement or order of another kind. So a
+program in another language, Rust through buffa, reads and writes the requests
+and what the lowering returns with no value that only one side holds; the
 conversions' tests take a hand-written drawing request to the same bytes in both
 languages, every picture fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
-requests of requests_test, which draw the same through their messages.
-*Rejected:* proto maps (their order isn't defined, and the errors read it); a
-set in the order that Python iterates it (a hash's order, so bytes that differ
-from run to run); an empty message read as None (none of the objects, or an
-empty selection, would come back as None); an edge enum of the lowering's own
-(the port's edge is the schematic's, which circuit.proto holds); the offsets by
-row and by frame now (a change to the decision's code, which the port writes
-once, lowering_in_rust.md's "Deferred until after the swap").
+requests of requests_test, which draw the same through their messages; and the
+drawings of some picture fixtures, a failed lowering's room's request and its
+room, and rooms and conflicts of every kind (results_messages_test). *Rejected:*
+proto maps (their order isn't defined, and the errors read it); a set in the
+order that Python iterates it (a hash's order, so bytes that differ from run to
+run); an empty message read as None (none of the objects, or an empty selection,
+would come back as None); an edge enum of the lowering's own (the port's edge is
+the schematic's, which circuit.proto holds); the offsets by row and by frame now
+(a change to the decision's code, which the port writes once,
+lowering_in_rust.md's "Deferred until after the swap").
 
 **A lowering's failure holds as records what its passes composed as words, and
 `failures.py` renders them; the texts that the failure carries from where they
