@@ -590,3 +590,33 @@ py_test(
         "//ic/ledare/signoff/drc:drc_check",
     ],
 )
+
+# The lowering's differences in Rust (proposals/lowering_in_rust.md,
+# "Starting early"): constraints.py's longest paths, tied classes and cycle
+# check, the crate `differences`, which the port's later steps read.
+rust_library(
+    name = "differences_rust",
+    srcs = [
+        "differences.rs",
+        "differences_tests.rs",
+    ],
+    crate_name = "differences",
+    # Overflow checks, as Python's ints don't wrap: a sum past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+)
+
+# constraints_test.py's case of the tied classes, held to the longest paths
+# along the edges themselves, and the cycle check held to Bellman-Ford's
+# passes run to the end on 2,000 seeded systems, of which it stops 788 before
+# their last pass, and to the passes and the waits that constraints.py's
+# check took on them and on fixed cases.
+rust_test(
+    name = "differences_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":differences_rust",
+)
